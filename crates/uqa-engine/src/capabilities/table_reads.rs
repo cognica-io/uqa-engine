@@ -9,6 +9,29 @@
 use crate::TableState;
 use uqa_execution::query::table_read::TableRead;
 impl TableRead for TableState {
+    fn statistics_owner(
+        &self,
+        source: &uqa_execution::cumulative::access::ScanSource,
+    ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        use uqa_execution::cumulative::access::ScanSource;
+        match source {
+            ScanSource::Heap | ScanSource::BitmapHeap(_) => {
+                Some(uqa_core::catalog_identity::CatalogObjectIdentity {
+                    oid: i64::from(self.relation_oids().relation),
+                    object_id: self.object_id(),
+                })
+            }
+            ScanSource::PrimaryKey => self
+                .key_constraints
+                .snapshot()
+                .iter()
+                .find(|key| key.kind == uqa_sql::ast::TableKeyConstraintKind::PrimaryKey)
+                .and_then(|key| key.index_identity),
+            ScanSource::Index(owner) => Some(*owner),
+            ScanSource::Direct => None,
+        }
+    }
+
     fn column_definitions(&self) -> Vec<uqa_sql::ast::ColumnDef> {
         self.columns.read().clone()
     }
@@ -92,6 +115,23 @@ impl Engine {
     }
 }
 impl QueryTableAccess for Engine {
+    fn scan_statistics(
+        &self,
+        table: &dyn TableRead,
+        source: uqa_execution::cumulative::access::ScanSource,
+    ) -> Result<uqa_execution::cumulative::access::RelationScan, SQLError> {
+        use uqa_execution::cumulative::access::RelationScan;
+        if !self.session.track_counts() {
+            return Ok(RelationScan::default());
+        }
+        let Some(owner) = table.statistics_owner(&source) else {
+            return Ok(RelationScan::default());
+        };
+        self.session
+            .cumulative
+            .relation_scan(&self.statistics.cumulative, owner, source)
+    }
+
     fn index_read_control(
         &self,
     ) -> Result<uqa_storage::read_control::StorageReadControl, SQLError> {
@@ -132,7 +172,7 @@ impl uqa_execution::query::indexed_filter::QueryIndexRead for Engine {
         field: &str,
         predicate: &uqa_core::Predicate,
         visit: &mut dyn FnMut(uqa_core::DocId) -> Result<(), SQLError>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<Option<uqa_execution::cumulative::access::ScanSource>, SQLError> {
         self.value_index_query_visit(table, field, predicate, visit)
     }
 

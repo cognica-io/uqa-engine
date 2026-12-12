@@ -37,6 +37,7 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Some(false));
         }
+        self.statistics.begin();
         self.serializable.observe_relation()?;
         let fields = self
             .projected_fields
@@ -85,6 +86,7 @@ impl ScoredDocumentSource {
         let Some(visited) = visited? else {
             return Ok(None);
         };
+        self.statistics.visited(visited);
         let Some(last) = last else {
             return Ok(Some(true));
         };
@@ -134,6 +136,7 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Some(Vec::new().into()));
         }
+        self.statistics.begin();
         self.serializable.observe_relation()?;
         let fields = self
             .projected_fields
@@ -161,7 +164,9 @@ impl ScoredDocumentSource {
             let mut rows = Vec::with_capacity(shared_rows.len());
             let mut size = self.batch_layout.for_schema(&self.schema)?;
             let mut largest_row = 0;
+            let mut visited = 0;
             for (doc_id, shared) in shared_rows {
+                visited += 1;
                 after = Some(doc_id);
                 let super::ScoredInputCursor::All { after: cursor } = &mut self.input else {
                     unreachable!("shared scan input changed variants")
@@ -182,6 +187,7 @@ impl ScoredDocumentSource {
                     }
                 }
             }
+            self.statistics.visited(visited);
             if !rows.is_empty() {
                 self.shared_page_rows = self
                     .scan_batch_bytes

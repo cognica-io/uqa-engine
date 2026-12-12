@@ -30,6 +30,13 @@ pub fn bind_direct_table_read<T>(
 
 /// Only column definitions, shared document reads and the stored values that indexes hold are exposed. A scan cannot mutate catalog state, obtain an engine, or acquire a storage write guard.
 pub trait TableRead: Send + Sync {
+    /// Physical ownership of a heap or its primary key, when the selected table is catalog-backed.
+    fn statistics_owner(
+        &self,
+        _source: &crate::cumulative::access::ScanSource,
+    ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        None
+    }
     fn column_definitions(&self) -> Vec<ColumnDef>;
     fn read_documents(&self) -> RwLockReadGuard<'_, uqa_storage::StorageHandle<dyn DocumentStore>>;
     /// Read the physical header of the selected version, which can change while its row values remain visible in a snapshot. An immutable source already carries its observed header.
@@ -58,6 +65,12 @@ pub trait TableRead: Send + Sync {
 
 /// The chosen transaction snapshot supplies a table generation and the command's row overlay separately.
 pub trait QueryTableAccess: super::indexed_filter::QueryIndexRead {
+    fn scan_statistics(
+        &self,
+        table: &dyn TableRead,
+        source: crate::cumulative::access::ScanSource,
+    ) -> Result<crate::cumulative::access::RelationScan, uqa_sql::SQLError>;
+
     fn index_read_control(
         &self,
     ) -> Result<uqa_storage::read_control::StorageReadControl, uqa_sql::SQLError>;

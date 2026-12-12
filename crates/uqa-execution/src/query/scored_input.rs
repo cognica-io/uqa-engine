@@ -269,6 +269,7 @@ impl ScoredInput {
 }
 
 pub struct ScoredDocumentSource {
+    statistics: crate::cumulative::access::RelationScan,
     index_read_control: uqa_storage::read_control::StorageReadControl,
     serializable: crate::serializable::SerializableScan,
     scan_batch_bytes: usize,
@@ -635,6 +636,7 @@ impl ScoredDocumentSource {
             lock_origin: None,
             recheck_pinned: false,
             recheck_documents: std::collections::BTreeMap::new(),
+            statistics: crate::cumulative::access::RelationScan::default(),
             serializable: crate::serializable::SerializableScan::default(),
         }
     }
@@ -654,6 +656,14 @@ impl ScoredDocumentSource {
         self.input = ScoredInputCursor::Captured(Box::new(entries));
         self.input_guarantees_presence = false;
         self.ordering.clear();
+        self
+    }
+
+    pub(super) fn with_scan_statistics(
+        mut self,
+        statistics: crate::cumulative::access::RelationScan,
+    ) -> Self {
+        self.statistics = statistics;
         self
     }
 
@@ -842,7 +852,8 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Vec::new());
         }
-        match &mut self.input {
+        self.statistics.begin();
+        let entries: Result<Vec<ScoredEntry>, SQLError> = match &mut self.input {
             ScoredInputCursor::Captured(entries) => entries
                 .by_ref()
                 .take(max_rows)
@@ -887,7 +898,10 @@ impl ScoredDocumentSource {
                     .map(|doc_id| ScoredEntry { doc_id, score: 0.0 })
                     .collect())
             }
-        }
+        };
+        let entries = entries?;
+        self.statistics.visited(entries.len());
+        Ok(entries)
     }
 }
 

@@ -33,7 +33,9 @@ impl LocalTableRowSource {
                 })?;
             if let Some(shared) = shared {
                 let reached_end = shared.is_empty();
+                let mut visited = 0;
                 for (id, shared) in shared {
+                    visited += 1;
                     self.after = Some(id);
                     let keep = shared.with_projected(|values| {
                         self.predicate
@@ -55,6 +57,7 @@ impl LocalTableRowSource {
                         }
                     }
                 }
+                self.statistics.visited(visited);
                 if reached_end || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                     break;
                 }
@@ -103,6 +106,7 @@ impl LocalTableRowSource {
             if let Some(last) = last {
                 self.after = Some(last);
             }
+            self.statistics.visited(visited);
             if visited == 0 || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                 break;
             }

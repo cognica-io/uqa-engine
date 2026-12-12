@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE public.lookup_sample (id integer, l integer, r integer)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO public.lookup_sample SELECT i, i*3, i*5 FROM generate_series(1,2000) AS g(i)"
+    },
+    {
+      "id": "left",
+      "sql": "CREATE INDEX lookup_left ON public.lookup_sample (l)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE public.lookup_sample"
+    },
+    {
+      "id": "save",
+      "sql": "CREATE TEMP TABLE scan_objects AS SELECT 'public.lookup_left'::regclass::oid AS k"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT id FROM public.lookup_sample WHERE l=150"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reported",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER INDEX public.lookup_left RENAME TO renamed_left"
+    },
+    {
+      "id": "renamed",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "undoRename",
+      "sql": "ALTER INDEX public.renamed_left RENAME TO lookup_left"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP INDEX public.lookup_left"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restored",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "drop2",
+      "sql": "DROP INDEX public.lookup_left"
+    },
+    {
+      "id": "flush2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "dropped",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE INDEX lookup_left ON public.lookup_sample (l)"
+    },
+    {
+      "id": "read2",
+      "sql": "SELECT id FROM public.lookup_sample WHERE l=150"
+    },
+    {
+      "id": "flush3",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "UPDATE scan_objects SET k='public.lookup_left'::regclass::oid"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "column",
+      "sql": "ALTER TABLE public.lookup_sample DROP COLUMN l"
+    },
+    {
+      "id": "flushColumn",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "afterColumn",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "newRight",
+      "sql": "CREATE INDEX lookup_right ON public.lookup_sample (r)"
+    },
+    {
+      "id": "readR",
+      "sql": "SELECT id FROM public.lookup_sample WHERE r = 250"
+    },
+    {
+      "id": "resetR",
+      "sql": "UPDATE scan_objects SET k='public.lookup_right'::regclass::oid"
+    },
+    {
+      "id": "flushR",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "beforeTable",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE public.lookup_sample"
+    },
+    {
+      "id": "flush4",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "retired",
+      "sql": "SELECT pg_stat_get_numscans(k), pg_stat_get_tuples_fetched(k) FROM scan_objects"
+    }
+  ]
+}

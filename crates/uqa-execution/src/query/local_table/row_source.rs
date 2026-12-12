@@ -65,6 +65,7 @@ impl LocalTableRowSource {
         if self.recheck_pins.is_some() {
             return self.next_pinned_physical_rows_batch(max_rows);
         }
+        self.statistics.begin();
         if self.candidates.is_some() {
             return self.next_candidate_physical_rows_batch(max_rows);
         }
@@ -107,6 +108,7 @@ impl LocalTableRowSource {
                 break;
             };
             self.after = Some(last);
+            self.statistics.visited(doc_ids.len());
 
             let shared_rows = store
                 .get_shared_fields(&doc_ids, &fields)
@@ -265,6 +267,7 @@ impl LocalTableRowSource {
                 break;
             };
             self.after = Some(last);
+            self.statistics.visited(doc_ids.len());
             let mut documents = store.get_stored_many(&doc_ids).map_err(|error| {
                 SQLError::Internal(format!(
                     "read rows with metadata from `{}`: {error}",

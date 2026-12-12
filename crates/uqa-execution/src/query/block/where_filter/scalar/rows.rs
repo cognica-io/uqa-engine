@@ -33,6 +33,7 @@ pub(super) struct ScalarRows<'a> {
     changes: DocumentChanges,
     control: StorageReadControl,
     serializable: SerializableScan,
+    statistics: crate::cumulative::access::RelationScan,
     candidates: Option<Candidates>,
     after: Option<DocId>,
     page: BudgetedVec<DocId>,
@@ -67,7 +68,15 @@ impl<'a> ScalarRows<'a> {
             &MemoryBudget::new(64 * 1024),
             context.scans.runtime.cancellation,
         );
+        let access = match &candidates {
+            Some(Candidates::Index(ids) | Candidates::Keys(ids)) => ids.scan_source(),
+            None => crate::cumulative::access::ScanSource::Heap,
+        };
         Ok(Self {
+            statistics: context
+                .scans
+                .tables
+                .scan_statistics(source.as_ref(), access)?,
             documents: context.documents,
             table,
             source,
@@ -204,8 +213,12 @@ impl<'a> ScalarRows<'a> {
 impl Iterator for ScalarRows<'_> {
     type Item = crate::ExecResult<crate::PhysicalRow>;
     fn next(&mut self) -> Option<Self::Item> {
+        self.statistics.begin();
         match self.next_identity() {
-            Ok(Some(id)) => Some(self.row(id).map_err(Into::into)),
+            Ok(Some(id)) => {
+                self.statistics.visited(1);
+                Some(self.row(id).map_err(Into::into))
+            }
             Ok(None) => None,
             Err(error) => Some(Err(error.into())),
         }

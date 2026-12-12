@@ -273,6 +273,39 @@ impl PhysicalIndexDefinitions {
         fields
     }
 
+    /// Select one catalog owner for a shared search accelerator. A partial index cannot
+    /// supply an unrestricted field predicate. Prefer a leading key, then a shorter
+    /// key and a stable catalog order when more than one declaration can supply it.
+    pub fn field_scan_owner(
+        &self,
+        table: &str,
+        table_id: [u8; 16],
+        columns: &[ColumnDef],
+        field: &ValueIndexKey,
+    ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        self.local_indexes(table)
+            .filter_map(|binding| {
+                let index = binding.index;
+                let definition = &index.definition;
+                let catalog = definition.catalog.as_ref()?;
+                if !definition.state.valid()
+                    || definition.predicate.is_some()
+                    || catalog.table_object_id != table_id
+                {
+                    return None;
+                }
+                let position = binding
+                    .search_fields(columns)
+                    .position(|key| &key == field)?;
+                Some((
+                    (position, index.keys.len(), catalog.identity.oid),
+                    catalog.identity,
+                ))
+            })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, identity)| identity)
+    }
+
     /// Fields that btree indexes carry beside their keys and that are no search key. Their accelerators hold the stored values for index-only reads and answer no predicate.
     pub fn carried_fields(
         &self,

@@ -34,9 +34,10 @@ impl QueryIndexRead for View {
         _: &str,
         predicate: &Predicate,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<Option<crate::cumulative::access::ScanSource>, SQLError> {
         self.index
             .visit_observing_with_catalog(predicate, None, || Ok(()), visit)
+            .map(|supported| supported.then_some(crate::cumulative::access::ScanSource::Direct))
     }
 
     fn command_overlay_changes(&self, table: &str) -> Result<Option<DocumentChanges>, SQLError> {

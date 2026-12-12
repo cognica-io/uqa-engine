@@ -25,11 +25,17 @@ enum IdentityStorage {
 /// An immutable, ascending, duplicate-free candidate set. Independent cursors share its captured source, with bounded resident state.
 #[derive(Clone)]
 pub struct SelectedIds {
+    pub(crate) source: crate::cumulative::access::ScanSource,
     storage: IdentityStorage,
     cancellation: CancellationToken,
 }
 
 impl SelectedIds {
+    pub(crate) fn with_source(mut self, source: crate::cumulative::access::ScanSource) -> Self {
+        self.source = source;
+        self
+    }
+
     /// Classify the complete ordered input once before either output is read. `true` goes to the first set, `false` to the second, and `None` omits the identity.
     pub(crate) fn partition(
         &self,
@@ -46,7 +52,10 @@ impl SelectedIds {
                 None => {}
             }
         }
-        Ok((first.finish(false)?, second.finish(false)?))
+        Ok((
+            first.finish(false)?.with_source(self.source.clone()),
+            second.finish(false)?.with_source(self.source.clone()),
+        ))
     }
 
     /// Freeze a callback-based producer before any consumer reads its identities.
@@ -81,6 +90,7 @@ impl SelectedIds {
         cancellation.check()?;
         if ids.len() <= bytes / size_of::<DocId>() {
             return Ok(Self {
+                source: crate::cumulative::access::ScanSource::Direct,
                 storage: IdentityStorage::Memory(ids.into()),
                 cancellation: cancellation.clone(),
             });
@@ -121,6 +131,10 @@ pub struct SelectedIdCursor {
 }
 
 impl SelectedIdCursor {
+    pub(crate) fn scan_source(&self) -> crate::cumulative::access::ScanSource {
+        self.source.source.clone()
+    }
+
     fn read(&mut self) -> Result<Option<DocId>, SQLError> {
         self.source.cancellation.check()?;
         let id = match &self.source.storage {
@@ -243,6 +257,7 @@ impl IdentityBuilder {
                     ids.dedup();
                 }
                 return Ok(SelectedIds {
+                    source: crate::cumulative::access::ScanSource::Direct,
                     storage: IdentityStorage::Memory(ids.into()),
                     cancellation: self.cancellation,
                 });
@@ -252,6 +267,7 @@ impl IdentityBuilder {
         writer.finish(&mut rows).map_err(physical_exec_error)?;
         if !sort || self.ascending {
             return Ok(SelectedIds {
+                source: crate::cumulative::access::ScanSource::Direct,
                 storage: IdentityStorage::Spill(
                     rows.into_shared(schema).map_err(physical_exec_error)?,
                 ),

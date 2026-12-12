@@ -24,6 +24,7 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Some(Vec::new().into()));
         }
+        self.statistics.begin();
         self.serializable.observe_relation()?;
         let fields = self
             .projected_fields
@@ -80,6 +81,7 @@ impl ScoredDocumentSource {
                 after = Some(last);
                 self.input = ScoredInputCursor::All { after };
             }
+            self.statistics.visited(visited);
             if visited == 0 || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                 break;
             }

@@ -267,10 +267,15 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     }
 
     let table_state = context.scans.tables.table(table)?;
+    let mut access = match &scored {
+        ScoredInput::All => crate::cumulative::access::ScanSource::Heap,
+        ScoredInput::Candidates(ids) => ids.source.clone(),
+        _ => crate::cumulative::access::ScanSource::Direct,
+    };
     // A filter that names its rows by `_doc_id` or by an integer primary key whose values are the rows' identities reads only those of them that exist and evaluates the whole filter on them.
     if matches!(scored, ScoredInput::All) {
-        if let Some(identities) = physical_filter.as_ref().and_then(|filter| {
-            crate::query::key_candidates::key_candidates(
+        if let Some((identities, source)) = physical_filter.as_ref().and_then(|filter| {
+            crate::query::key_candidates::key_selection(
                 filter,
                 params,
                 crate::query::key_candidates::IdentityColumns::new(
@@ -317,6 +322,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
                 }
             }
             drop(documents);
+            access = source;
             scored = ScoredInput::entries(entries, false);
         }
     }
@@ -334,6 +340,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             })
             .select(filter)?
             {
+                access = identities.source.clone();
                 scored = ScoredInput::Candidates(identities);
             }
         }
@@ -401,6 +408,10 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             .scans
             .tables
             .index_holds_fields(table, &table_state, &source_schema)?;
+    let statistics = context
+        .scans
+        .tables
+        .scan_statistics(table_state.as_ref(), access)?;
     let source = ScoredDocumentSource::new_with_metadata(
         table,
         table_state,
@@ -414,6 +425,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     .with_index_read_control(context.scans.tables.index_read_control()?)
     .with_index_only(index_only)
     .with_tuple_header_projection(ctes.tuple_header_projection)
+    .with_scan_statistics(statistics)
     .with_serializable_read(context.scans.tables.serializable_read(table)?)
     .with_table_oid(crate::catalog::projection::snapshot_table_relation_oid(
         &catalog,

@@ -60,7 +60,9 @@ pub trait ColumnDropCatalog {
     fn table(&self, table: &str) -> StorageBackendResult<Option<Box<dyn ColumnDropTable + '_>>>;
     fn entries(&self) -> ColumnDependencyEntries<'_>;
 }
-pub trait ColumnDropIndexes {
+pub trait ColumnDropIndexes:
+    crate::schema::indexes::registry::statistics::IndexStatisticsPublication
+{
     fn read_indexes(&self) -> IndexRowsRead<'_>;
     fn write_indexes(&self) -> IndexRowsWrite<'_>;
     fn drop_catalog_index(&self, name: &RelationIdentity) -> StorageBackendResult<()>;
@@ -268,6 +270,7 @@ pub fn preflight_dependencies(
     Ok(())
 }
 struct PreparedIndexRemoval {
+    changes: crate::schema::indexes::registry::statistics::IndexLifetimes,
     rows: CatalogIndexes,
     removals: Vec<(RelationIdentity, uqa_storage::ValueIndexKey)>,
 }
@@ -279,6 +282,7 @@ fn prepare_index_removal(
 ) -> StorageBackendResult<PreparedIndexRemoval> {
     let rows = indexes.read_indexes();
     let mut candidate = rows.clone();
+    let mut changes = crate::schema::indexes::registry::statistics::IndexLifetimes::default();
     let mut removals = Vec::new();
     for (name, row) in rows.iter() {
         if row.table_name == table && index_references_column(row, column)? {
@@ -289,6 +293,7 @@ fn prepare_index_removal(
                     name.qualified_name()
                 ))
             })?;
+            changes.removed(identity.identity)?;
             candidate.remove(name)?;
             removals.push((
                 name.clone(),
@@ -297,6 +302,7 @@ fn prepare_index_removal(
         }
     }
     Ok(PreparedIndexRemoval {
+        changes,
         rows: candidate,
         removals,
     })
@@ -312,6 +318,7 @@ impl PreparedIndexRemoval {
             indexes.remove_value_index(table, &physical_key)?;
         }
         **indexes.write_indexes() = self.rows;
+        self.changes.publish(indexes);
         Ok(())
     }
 }

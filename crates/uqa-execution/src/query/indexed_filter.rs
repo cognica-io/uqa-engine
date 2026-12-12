@@ -28,14 +28,14 @@ pub trait QueryIndexRead: Sync {
         field: &str,
         predicate: &Predicate,
     ) -> Result<Option<PostingList>, SQLError>;
-    /// Visit support without collecting a posting list, retaining the same selected snapshot and predicate observation. False means unsupported and must not follow any callback.
+    /// Visit support without collecting a posting list, retaining the same selected snapshot and predicate observation. Return the chosen access path. An unsupported predicate returns None without a callback.
     fn visit_value_index(
         &self,
         table: &str,
         field: &str,
         predicate: &Predicate,
         visit: &mut dyn FnMut(uqa_core::DocId) -> Result<(), SQLError>,
-    ) -> Result<bool, SQLError>;
+    ) -> Result<Option<crate::cumulative::access::ScanSource>, SQLError>;
     fn command_overlay_changes(&self, table: &str) -> Result<Option<DocumentChanges>, SQLError>;
     /// Capture command-only masks together with cached matches from the same frame stack.
     fn exact_command_matches(

@@ -94,15 +94,19 @@ impl IndexCandidates<'_> {
                 };
                 let mut union =
                     ids::IdentityBuilder::new(self.bytes - branch.bytes, self.cancellation);
+                let mut inputs = crate::cumulative::access::BitmapInputs::default();
                 for tree in branches {
                     let Some(selected) = branch.select_tree(tree)? else {
                         return Ok(None);
                     };
+                    inputs.include(&selected.source, selected.len())?;
                     for id in selected.cursor() {
                         union.push(id?)?;
                     }
                 }
-                union.finish(true).map(Some)
+                union
+                    .finish(true)
+                    .map(|ids| Some(ids.with_source(inputs.source())))
             }
             RetrievalExpr::Intersect(branches) => {
                 for tree in branches {

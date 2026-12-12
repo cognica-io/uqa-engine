@@ -95,6 +95,13 @@ fn relation_value(
             stats.reset_relation(oid);
             return Ok(Value::Void);
         }
+        Op::ScanCount => stats.relation(oid).access.scans,
+        Op::LastScan => return Ok(stats.relation(oid).last_scan.map_or(Value::Null, timestamp)),
+        Op::TuplesReturned => stats.relation(oid).access.returned,
+        Op::TuplesFetched => stats.relation(oid).access.fetched,
+        Op::TransactionScanCount => stats.pending_access(oid).scans,
+        Op::TransactionTuplesReturned => stats.pending_access(oid).returned,
+        Op::TransactionTuplesFetched => stats.pending_access(oid).fetched,
         Op::TransactionTuplesInserted => current().inserted,
         Op::TransactionTuplesUpdated => current().updated,
         Op::TransactionTuplesHOTUpdated => current().heap_only,

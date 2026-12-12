@@ -4,12 +4,21 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Keep heap statistics in the transaction scopes that own the corresponding writes.
+//! Keep heap and index statistics in the scopes that own the corresponding writes.
 
 use crate::{SessionContext, TableState, TransactionFrame};
 use std::mem;
 use uqa_execution::cumulative::relations::{HeapChange, RelationWrites, TupleCounts};
 use uqa_execution::cumulative::{DatabaseStatistics, SessionStatistics};
+
+impl uqa_execution::schema::indexes::registry::statistics::IndexStatisticsPublication
+    for crate::Engine
+{
+    fn publish_index_changes(&self, writes: RelationWrites) {
+        self.session
+            .with_relation_writes(&self.statistics.cumulative, |active| active.release(writes));
+    }
+}
 
 impl SessionContext {
     pub(crate) fn record_heap_change(
@@ -21,15 +30,22 @@ impl SessionContext {
         if !matches!(change, HeapChange::Create | HeapChange::Drop) && !self.track_counts() {
             return;
         }
-        let oid = table.relation_oids().relation;
+        self.with_relation_writes(database, |writes| {
+            writes.record(table.relation_oids().relation, table.object_id(), change);
+        });
+    }
+
+    fn with_relation_writes(
+        &self,
+        database: &DatabaseStatistics,
+        record: impl FnOnce(&mut RelationWrites),
+    ) {
         let mut stack = self.transactions.lock();
         if let Some(frame) = stack.last_mut() {
-            frame
-                .active_relation_writes()
-                .record(oid, table.object_id(), change);
+            record(frame.active_relation_writes());
         } else {
             let mut writes = RelationWrites::default();
-            writes.record(oid, table.object_id(), change);
+            record(&mut writes);
             writes.commit(&self.cumulative, database);
         }
     }

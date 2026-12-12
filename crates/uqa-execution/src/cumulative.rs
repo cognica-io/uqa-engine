@@ -7,6 +7,7 @@
 //! Cumulative activity belongs to the database, pending reports and statistics reads to the backend.
 //! Completed calls survive transaction rollback. Only published counters participate in a statistics snapshot.
 
+pub mod access;
 pub mod relations;
 use parking_lot::{Mutex, MutexGuard};
 use relations::{RelationDelta, RelationUsage};
@@ -81,7 +82,7 @@ struct StatisticsReads {
 
 #[derive(Default)]
 pub struct SessionStatistics {
-    pending: Mutex<Pending>,
+    pending: std::sync::Arc<Mutex<Pending>>,
     reads: Mutex<StatisticsReads>,
 }
 
@@ -167,12 +168,13 @@ impl SessionStatistics {
         let mut shared = database.functions.lock();
         if !pending.relations.is_empty() {
             let mut relations = database.relations.lock();
+            let at = uqa_core::clock_timestamp_micros();
             for (oid, delta) in pending.relations.drain() {
                 if let Some(current) = relations
                     .get_mut(&oid)
                     .filter(|v| v.identity == delta.identity)
                 {
-                    current.usage.publish(delta.usage);
+                    current.usage.publish(delta.usage, at);
                 }
             }
         }

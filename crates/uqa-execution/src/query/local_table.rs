@@ -20,6 +20,7 @@ mod row_source;
 pub type SharedLockOrigin = (crate::RowLockName, crate::RowLockName);
 
 pub struct LocalTableRowSource {
+    statistics: crate::cumulative::access::RelationScan,
     scan_batch_bytes: usize,
     batch_layout: crate::spill::EncodedBatchLayout,
     shared_page_rows: usize,
@@ -161,6 +162,20 @@ pub struct LocalTableScanConfig {
 }
 
 impl LocalTableRowSource {
+    pub(crate) fn with_scan_statistics(
+        mut self,
+        tables: &dyn super::table_read::QueryTableAccess,
+    ) -> Result<Self, uqa_sql::SQLError> {
+        let source = self
+            .candidates
+            .as_ref()
+            .map_or(crate::cumulative::access::ScanSource::Heap, |selected| {
+                selected.source.clone()
+            });
+        self.statistics = tables.scan_statistics(self.table.as_ref(), source)?;
+        Ok(self)
+    }
+
     pub fn new(config: LocalTableScanConfig) -> Self {
         let tuple_header_projection = config
             .tuple_header_projection
@@ -173,6 +188,7 @@ impl LocalTableRowSource {
             shared_page_rows: 1,
             cancellation: config.cancellation,
             read_control: None,
+            statistics: crate::cumulative::access::RelationScan::default(),
             serializable: crate::serializable::SerializableScan::new(config.serializable),
             table_name: config.table_name,
             table: config.table,

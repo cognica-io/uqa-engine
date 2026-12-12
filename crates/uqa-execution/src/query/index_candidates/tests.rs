@@ -27,14 +27,14 @@ impl QueryIndexRead for Index {
         field: &str,
         predicate: &Predicate,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<Option<crate::cumulative::access::ScanSource>, SQLError> {
         let Some(posting) = self.value_index_scan(table, field, predicate)? else {
-            return Ok(false);
+            return Ok(None);
         };
         for entry in posting.entries() {
             visit(entry.doc_id)?;
         }
-        Ok(true)
+        Ok(Some(crate::cumulative::access::ScanSource::Direct))
     }
 
     fn visit_exact_command_matches(
@@ -227,11 +227,11 @@ impl QueryIndexRead for ManyMatches {
         _: &str,
         _: &Predicate,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<Option<crate::cumulative::access::ScanSource>, SQLError> {
         for id in (0..65_536).rev() {
             visit(id)?;
         }
-        Ok(true)
+        Ok(Some(crate::cumulative::access::ScanSource::Direct))
     }
 
     fn visit_exact_command_matches(

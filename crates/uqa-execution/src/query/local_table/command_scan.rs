@@ -84,6 +84,8 @@ impl LocalTableRowSource {
                 Some(changes) => self.command_projected_rows(changes, &private_ids)?,
                 None => BTreeMap::new(),
             };
+            self.statistics
+                .visited(persisted_ids.len() + private_ids.len());
             let mut persisted_ids = persisted_ids.into_iter().peekable();
             let mut private_ids = private_ids.into_iter().peekable();
             for &id in &page {
@@ -132,6 +134,7 @@ impl LocalTableRowSource {
             let mut persisted =
                 self.command_projected_rows(&**self.table.read_documents(), &persisted_ids)?;
             let mut private = self.command_projected_rows(&changes, &private_ids)?;
+            self.statistics.visited(candidates.len());
             for candidate in candidates {
                 let (id, physical) = match candidate {
                     CommandScanCandidate::Persisted(id) => (id, persisted.remove(&id)),

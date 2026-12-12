@@ -32,6 +32,7 @@ pub(super) mod partitions;
 mod recheck;
 pub(super) mod rotation;
 pub(super) mod schema;
+pub mod statistics;
 pub(crate) mod validation;
 
 /// Names and the clustering preference preserve analyzed SQL identities. Definition changes invalidate the indexed relation's analysis.
@@ -41,7 +42,7 @@ pub enum IndexPublicationKind {
     Metadata,
 }
 
-pub trait IndexRegistryPublication {
+pub trait IndexRegistryPublication: statistics::IndexStatisticsPublication {
     fn index_catalog(&self) -> RetainedValue<CatalogIndexes>;
     fn index_table_persistence(
         &self,
@@ -180,10 +181,15 @@ impl IndexRegistryChange {
         }
         let publication = context.publication;
         let mut candidate = publication.index_catalog().as_ref().clone();
+        let mut changes = statistics::IndexLifetimes::default();
         for row in &self.removals {
+            changes.previous(row)?;
             candidate.remove(&row.relation)?;
         }
         for row in &self.upserts {
+            if let Some(previous) = candidate.get(&row.relation) {
+                changes.previous(previous)?;
+            }
             candidate.insert(
                 row.clone(),
                 publication.index_table_persistence(&row.table_name)?,
@@ -213,7 +219,11 @@ impl IndexRegistryChange {
         }
         for row in &self.upserts {
             publication.persist_index(row, IndexPublicationKind::Definition)?;
-            if index_definition(row)?.state.ready() {
+            let definition = index_definition(row)?;
+            if let Some(owner) = definition.catalog {
+                changes.selected(owner.identity)?;
+            }
+            if definition.state.ready() {
                 tables.insert(row.table_name.clone());
             }
         }
@@ -229,6 +239,7 @@ impl IndexRegistryChange {
             state.publish_constraints(change.columns, change.constraints)?;
         }
         publication.publish_indexes(candidate);
+        changes.publish(publication);
         // A partitioned index finishes after its own children. An attached index already owns its physical data.
         for step in partition_builds {
             let (table, index) = match step {

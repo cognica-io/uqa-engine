@@ -208,6 +208,7 @@ impl RelationWrites {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct RelationDelta {
+    pub(super) access: super::access::AccessCounts,
     tuples: TupleCounts,
     truncated: bool,
     live: i64,
@@ -217,6 +218,8 @@ pub(super) struct RelationDelta {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RelationUsage {
+    pub access: super::access::AccessCounts,
+    pub last_scan: Option<i64>,
     pub tuples: TupleCounts,
     pub live: i64,
     pub dead: i64,
@@ -329,7 +332,11 @@ impl SessionStatistics {
 }
 
 impl RelationUsage {
-    pub(super) fn publish(&mut self, delta: RelationDelta) {
+    pub(super) fn publish(&mut self, delta: RelationDelta, at: i64) {
+        self.access += delta.access;
+        if delta.access.scans != 0 {
+            self.last_scan = self.last_scan.max(Some(at));
+        }
         self.tuples += delta.tuples;
         if delta.truncated {
             self.live = 0;

@@ -45,6 +45,7 @@ impl ScoredDocumentSource {
             .collect::<Vec<_>>();
         loop {
             sink.check_cancelled()?;
+            self.statistics.begin();
             self.serializable.observe_relation()?;
             let mut size = None;
             let mut last = None;
@@ -94,6 +95,7 @@ impl ScoredDocumentSource {
                 after = Some(last);
                 self.input = ScoredInputCursor::All { after };
             }
+            self.statistics.visited(visited);
             if visited == 0 {
                 return Ok(true);
             }

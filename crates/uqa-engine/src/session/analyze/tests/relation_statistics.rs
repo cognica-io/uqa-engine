@@ -6,6 +6,16 @@
 
 use crate::tests::providers::Provider;
 
+const MUTATION_SCAN: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_mutation_scan.expected.json"
+);
+const INDEX_LIFETIME: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_index_lifetime.expected.json"
+);
+const INDEX: &str =
+    include_str!("../../../../../../tests/parity/pg18/relation_statistics_index.expected.json");
+const ACCESS: &str =
+    include_str!("../../../../../../tests/parity/pg18/relation_statistics_access.expected.json");
 const DML: &str =
     include_str!("../../../../../../tests/parity/pg18/relation_statistics_dml.expected.json");
 const TRUNCATE: &str =
@@ -42,7 +52,11 @@ fn relation_statistics_match_postgresql(
         LIFETIME,
         HOT,
         MAINTENANCE,
-        MAINTENANCE_TRANSACTION
+        MAINTENANCE_TRANSACTION,
+        ACCESS,
+        INDEX,
+        MUTATION_SCAN,
+        INDEX_LIFETIME
     )]
     transcript: &str,
 ) {
