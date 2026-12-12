@@ -7,7 +7,7 @@
 //! Table statistics follow the heap operation even if the transaction later aborts.
 //! The owning transaction frame retains changes to the population until its outcome is known.
 
-use super::{DatabaseStatistics, ObjectEntry, SessionStatistics, StatisticsFetch, StatisticsView};
+use super::{DatabaseStatistics, ObjectEntry, SessionStatistics, StatisticsView};
 use crate::mutation::staging::UpdatePlacement;
 use std::collections::HashMap;
 
@@ -210,7 +210,7 @@ impl RelationWrites {
 pub(super) struct RelationDelta {
     pub(super) access: super::access::AccessCounts,
     pub(super) blocks: super::blocks::BlockCounts,
-    tuples: TupleCounts,
+    pub(super) tuples: TupleCounts,
     truncated: bool,
     live: i64,
     dead: i64,
@@ -366,6 +366,7 @@ impl StatisticsView<'_> {
         if let Some(entry) = self.database.relations.lock().get_mut(&oid) {
             entry.usage = RelationUsage::default();
         }
+        self.record_reset();
     }
 
     pub(crate) fn relation(self, oid: u32) -> RelationUsage {
@@ -377,22 +378,11 @@ impl StatisticsView<'_> {
                 .map(|entry| entry.usage)
                 .unwrap_or_default()
         };
-        match self.fetch {
-            StatisticsFetch::None => current(),
-            StatisticsFetch::Cache => *self
-                .session
-                .reads
-                .lock()
-                .relations
-                .entry(oid)
-                .or_insert_with(current),
-            StatisticsFetch::Snapshot => self
-                .snapshot()
-                .relations
-                .get(&oid)
-                .copied()
-                .unwrap_or_default(),
-        }
+        self.read(
+            current,
+            |reads, published| *reads.relations.entry(oid).or_insert_with(published),
+            |reads| reads.relations.get(&oid).copied().unwrap_or_default(),
+        )
     }
 }
 

@@ -125,9 +125,12 @@ impl Engine {
             client_level,
             session.state.io_timing(),
         );
-        runtime
-            .diagnostics
-            .attach_io_backend(row_locks.active_io().backend(session.backend_process_id()));
+        runtime.diagnostics.attach_io_backend(
+            row_locks
+                .active_io()
+                .backend(session.backend_process_id())
+                .with_temporary_files(&session),
+        );
         session.state.attach_cancellation(&runtime.cancellation);
         let engine = Self {
             storage,
@@ -512,9 +515,12 @@ impl Engine {
         if let Some(process_id) = process_id {
             self.session.install_database_backend_process_id(process_id);
         }
-        self.runtime
-            .diagnostics
-            .attach_io_backend(locks.active_io().backend(self.backend_process_id()));
+        self.runtime.diagnostics.attach_io_backend(
+            locks
+                .active_io()
+                .backend(self.backend_process_id())
+                .with_temporary_files(&self.session),
+        );
         self.statistics = crate::statistics::shared_statistics(&locks);
         self.row_locks = locks;
         self.notification_hub = notification_hub;
@@ -605,9 +611,12 @@ impl Engine {
             client_level,
             session.state.io_timing(),
         );
-        runtime
-            .diagnostics
-            .attach_io_backend(row_locks.active_io().backend(session.backend_process_id()));
+        runtime.diagnostics.attach_io_backend(
+            row_locks
+                .active_io()
+                .backend(session.backend_process_id())
+                .with_temporary_files(&session),
+        );
         session.state.attach_cancellation(&runtime.cancellation);
         Self {
             storage: super::StorageContext::persistent(catalog, backend, provider),

@@ -284,7 +284,17 @@ impl<'a> CrossWaitGuard<'a> {
             state.resolve_wait(self.session_id)
         };
         match resolution {
-            WaitResolution::Deadlock => Err(deadlock_detected()),
+            WaitResolution::Deadlock => {
+                if let Some(backend) = state
+                    .backends
+                    .get(&self.session_id)
+                    .and_then(|locks| locks.activity.as_ref())
+                    .and_then(std::sync::Weak::upgrade)
+                {
+                    backend.deadlock_victim();
+                }
+                Err(deadlock_detected())
+            }
             WaitResolution::Reordered => Ok(true),
             WaitResolution::Waiting => Ok(false),
         }

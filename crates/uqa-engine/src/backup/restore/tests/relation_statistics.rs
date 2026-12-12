@@ -319,3 +319,72 @@ fn create_io_sources(db: &crate::Engine) {
     )
     .unwrap();
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_database_counters_track_the_new_database_and_retain_reset_grants(
+    #[case] provider: Provider,
+) {
+    let source = std::cell::OnceCell::new();
+    let (first, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            source
+                .set(std::sync::Arc::downgrade(&db.statistics))
+                .unwrap();
+            db.sql("CREATE ROLE old_reader;
+                    CREATE ROLE new_reader;
+                    GRANT EXECUTE ON FUNCTION pg_stat_reset() TO old_reader;
+                    CREATE TABLE events (id int primary key);
+                    INSERT INTO events VALUES (1),(2);
+                    CREATE VIEW activity AS SELECT datid,tup_inserted,pg_stat_get_db_tuples_inserted(datid) AS received
+                        FROM pg_catalog.pg_stat_database WHERE datname=current_database();
+                    CREATE VIEW cancellations AS SELECT datname,confl_deadlock FROM pg_catalog.pg_stat_database_conflicts;
+                    SELECT pg_stat_force_next_flush()", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "REVOKE EXECUTE ON FUNCTION pg_stat_reset() FROM old_reader;
+                    GRANT EXECUTE ON FUNCTION pg_stat_reset() TO new_reader;
+                    DELETE FROM events WHERE id=1;
+                    INSERT INTO events VALUES (3);
+                    SELECT pg_stat_force_next_flush()",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let original = source
+                .get()
+                .unwrap()
+                .ptr_eq(&std::sync::Arc::downgrade(&db.statistics));
+            let access = ["old_reader","new_reader"].map(|role|db.sql(&format!("SELECT has_function_privilege('{role}','pg_stat_reset()','EXECUTE') AS allowed"), &[]).unwrap().rows[0]["allowed"].clone());
+            let read = || {
+                let observed = db.sql("SELECT * FROM activity", &[]).unwrap().rows;
+                assert_eq!(observed.len(), 1);
+                assert_eq!(observed[0]["tup_inserted"], observed[0]["received"]);
+                observed[0]["received"].clone()
+            };
+            assert_eq!(read() != Value::Int(0), original);
+            let conflicts = db
+                .sql("SELECT * FROM cancellations ORDER BY datname", &[])
+                .unwrap()
+                .rows;
+            let events = db
+                .sql("SELECT id FROM events ORDER BY id", &[])
+                .unwrap()
+                .rows;
+            db.sql("SELECT pg_stat_reset(); BEGIN; INSERT INTO events VALUES (4); SELECT pg_stat_force_next_flush(); ROLLBACK",&[]).unwrap();
+            assert_eq!(read(), Value::Int(1));
+            (access, conflicts, events)
+        },
+    );
+    assert_eq!(first.0, [Value::Bool(true), Value::Bool(false)]);
+    assert_eq!(changed.0, [Value::Bool(false), Value::Bool(true)]);
+    assert_eq!(first.1, changed.1);
+    assert_eq!(first.2[0]["id"], Value::Int(1));
+    assert_eq!(changed.2[0]["id"], Value::Int(2));
+}

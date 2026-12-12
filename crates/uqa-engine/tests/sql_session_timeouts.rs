@@ -84,6 +84,11 @@ fn a_session_idle_in_a_transaction_is_terminated_and_its_locks_released() {
         sql(&other, "SELECT v FROM held WHERE id = 1").rows[0]["v"],
         Value::Int(3)
     );
+    idle.close().unwrap();
+    let totals=sql(&other, "SELECT sessions_fatal,sessions_killed,sessions_abandoned FROM pg_stat_database WHERE datname=current_database()");
+    assert_eq!(totals.rows[0]["sessions_fatal"], Value::Int(1));
+    assert_eq!(totals.rows[0]["sessions_killed"], Value::Int(0));
+    assert_eq!(totals.rows[0]["sessions_abandoned"], Value::Int(0));
 }
 
 #[test]

@@ -163,3 +163,48 @@ fn sequence_io_uses_the_database_and_session_statistics_boundaries(#[case] provi
     reader.sql("COMMIT", &[]).unwrap();
     assert_eq!(reads(), Value::Int(0));
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn database_reports_follow_the_activity_and_cumulative_snapshots(#[case] provider: usize) {
+    use uqa_core::Value;
+    let dir = tempfile::tempdir().unwrap();
+    let reader = crate::open_test_provider(provider, &dir.path().join("database-statistics"));
+    reader.sql("CREATE TABLE events(id int); SELECT pg_stat_force_next_flush(); SELECT pg_stat_reset(); BEGIN; SET LOCAL stats_fetch_consistency='snapshot'", &[]).unwrap();
+    let read = || {
+        let mut result=reader.sql("SELECT numbackends,tup_inserted,sessions FROM pg_stat_database WHERE datname=current_database()",&[]).unwrap().rows;
+        assert_eq!(result.len(), 1);
+        result.remove(0)
+    };
+    // The first cumulative read applies the new fetch mode and clears prior activity.
+    read();
+    let first = read();
+    assert_eq!(first["numbackends"], Value::Int(1));
+    assert_eq!(first["tup_inserted"], Value::Int(0));
+    let writer = reader.new_session().unwrap();
+    writer
+        .sql(
+            "INSERT INTO events VALUES (1),(2); SELECT pg_stat_force_next_flush()",
+            &[],
+        )
+        .unwrap();
+    let held = read();
+    assert_eq!(held["numbackends"], Value::Int(1));
+    assert_eq!(held["tup_inserted"], Value::Int(0));
+    assert_eq!(held["sessions"], Value::Int(0));
+    reader.sql("SELECT pg_stat_clear_snapshot()", &[]).unwrap();
+    let fresh = read();
+    assert_eq!(fresh["tup_inserted"], Value::Int(2));
+    assert_eq!(fresh["sessions"], Value::Int(1));
+    writer.sql("SELECT pg_stat_reset()", &[]).unwrap();
+    drop(writer);
+    let retained = read();
+    assert_eq!(retained["numbackends"], Value::Int(2));
+    assert_eq!(retained["tup_inserted"], Value::Int(2));
+    reader.sql("COMMIT", &[]).unwrap();
+    let after = read();
+    assert_eq!(after["numbackends"], Value::Int(1));
+    assert_eq!(after["tup_inserted"], Value::Int(0));
+}

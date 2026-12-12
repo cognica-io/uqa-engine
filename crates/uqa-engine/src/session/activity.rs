@@ -164,14 +164,26 @@ impl SessionContext {
             BackendState::Disabled
         };
         let query = query.map(|sql| (sql, self.activity_query_bytes()));
-        self.command_activity
-            .lock()
-            .report(state, now, transaction_start, query);
+        {
+            let mut command = self.command_activity.lock();
+            self.cumulative.report_activity(&command, now);
+            command.report(state, now, transaction_start, query);
+        }
         self.publish_activity();
     }
 }
 
+impl uqa_core::io_usage::active::TemporaryFileReporter for SessionContext {
+    fn closed(&self, bytes: u64) {
+        self.cumulative.temporary_file_closed(bytes);
+    }
+}
+
 impl BackendActivitySource for SessionContext {
+    fn deadlock_victim(&self) {
+        self.cumulative.deadlock_victim();
+    }
+
     fn bind_publication(
         &self,
         publication: Option<std::sync::Arc<uqa_execution::row_locks::BackendActivityPublisher>>,

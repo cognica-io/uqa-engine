@@ -85,19 +85,29 @@ impl Engine {
     }
 
     pub(super) fn record_transaction_completion(&self, completion: ExecutionCompletion) {
+        use uqa_execution::cumulative::database::TransactionOutcome;
+        let outcome = {
+            let mut counters = self.session.completion_counters.lock();
+            let (counter, outcome) = match completion {
+                ExecutionCompletion::Committed => {
+                    (&mut counters.committed, TransactionOutcome::Commit)
+                }
+                ExecutionCompletion::RolledBack => {
+                    (&mut counters.rolled_back, TransactionOutcome::Rollback)
+                }
+                ExecutionCompletion::Unknown => {
+                    (&mut counters.unknown, TransactionOutcome::Unknown)
+                }
+                _ => unreachable!("only a completed outer transaction publishes an outcome"),
+            };
+            *counter = counter.saturating_add(1);
+            outcome
+        };
         self.session
             .cumulative
-            .finish_transaction(&self.statistics.cumulative, || {
+            .finish_transaction(&self.statistics.cumulative, outcome, || {
                 self.durable.sql_user_functions.read()
             });
-        let mut counters = self.session.completion_counters.lock();
-        let counter = match completion {
-            ExecutionCompletion::Committed => &mut counters.committed,
-            ExecutionCompletion::RolledBack => &mut counters.rolled_back,
-            ExecutionCompletion::Unknown => &mut counters.unknown,
-            _ => unreachable!("only a completed outer transaction publishes an outcome"),
-        };
-        *counter = counter.saturating_add(1);
     }
 }
 

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_database` and `pg_stat_database_conflicts` with per-database activity, snapshot reads, temporary file usage and privileged reset through `pg_stat_reset()`.
 - Added table, index and sequence I/O statistics. DiskANN reports logical page reads and cache hits for each selected index. Sequence reservations distinguish shared position access from session-local values.
 - Added table and index activity views with sequential, point and bitmap scan counts, transaction-local statistics and per-index reset. Range scans now use both bounds when selecting candidate rows.
 - Added table change counters and maintenance statistics, including transaction-local tuple counts, heap-only updates, updates that move to a different page and ANALYZE and VACUUM reports. Rolling back a heap replacement retains the session's reserved tuple block.

@@ -56,7 +56,11 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
     use crate::catalog::builtin_routines::BackendFunction;
     if matches!(
         BackendFunction::by_oid(i64::from(oid)),
-        Some(BackendFunction::ResetFunctionCounters | BackendFunction::ResetTableCounters)
+        Some(
+            BackendFunction::ResetFunctionCounters
+                | BackendFunction::ResetTableCounters
+                | BackendFunction::ResetDatabaseCounters
+        )
     ) {
         return Some(&[OWNER_EXECUTE]);
     }

@@ -1,0 +1,584 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE db_meter(id int primary key, v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset",
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278,
+            2278
+          ],
+          "rows": [
+            [
+              "",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "INSERT INTO db_meter VALUES (1,1),(2,2)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ins"
+    },
+    {
+      "sql": "SAVEPOINT probe",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sv"
+    },
+    {
+      "sql": "UPDATE db_meter SET v=3 WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "upd"
+    },
+    {
+      "sql": "DELETE FROM db_meter WHERE id=1",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "del"
+    },
+    {
+      "sql": "ROLLBACK TO probe",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rb"
+    },
+    {
+      "sql": "SELECT tup_inserted, tup_updated, tup_deleted, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "xact_rollback",
+            "?column?"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "current"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "force"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT tup_inserted, tup_updated, tup_deleted, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "xact_rollback",
+            "?column?"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "2",
+              "1",
+              "1",
+              "0",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pub"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_again"
+    },
+    {
+      "sql": "SELECT tup_inserted, tup_updated, tup_deleted, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "xact_rollback",
+            "?column?"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "2",
+              "1",
+              "1",
+              "0",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "old"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters('db_meter'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_table_counters"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_table"
+    },
+    {
+      "sql": "SELECT pg_stat_clear_snapshot()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_clear_snapshot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "SELECT tup_inserted, pg_stat_get_tuples_inserted('db_meter'::regclass) FROM pg_stat_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tup_inserted",
+            "pg_stat_get_tuples_inserted"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "separate"
+    },
+    {
+      "sql": "INSERT INTO db_meter VALUES (3,3)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "next_ins"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "force_again"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "next_commit"
+    },
+    {
+      "sql": "SELECT tup_inserted, pg_stat_get_tuples_inserted('db_meter'::regclass) FROM pg_stat_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tup_inserted",
+            "pg_stat_get_tuples_inserted"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "changed"
+    },
+    {
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset",
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278,
+            2278
+          ],
+          "rows": [
+            [
+              "",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset_again"
+    },
+    {
+      "sql": "SELECT tup_inserted, pg_stat_get_tuples_inserted('db_meter'::regclass) FROM pg_stat_database WHERE datname=current_database()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tup_inserted",
+            "pg_stat_get_tuples_inserted"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "final"
+    },
+    {
+      "sql": "DROP TABLE db_meter",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    }
+  ]
+}

@@ -6,6 +6,13 @@
 
 use crate::tests::providers::Provider;
 
+const DATABASE_METADATA: &str =
+    include_str!("../../../../../../tests/parity/pg18/database_statistics_metadata.expected.json");
+const DATABASE_TRANSACTIONS: &str = include_str!(
+    "../../../../../../tests/parity/pg18/database_statistics_transactions.expected.json"
+);
+const DATABASE_DELTAS: &str =
+    include_str!("../../../../../../tests/parity/pg18/database_statistics_deltas.expected.json");
 const IO_LIFETIME: &str = include_str!(
     "../../../../../../tests/parity/pg18/relation_statistics_io_lifetime.expected.json"
 );
@@ -83,7 +90,10 @@ fn relation_statistics_match_postgresql(
         IO_ACCESS,
         IO_SEQUENCE,
         IO_INTROSPECTION,
-        IO_LIFETIME
+        IO_LIFETIME,
+        DATABASE_METADATA,
+        DATABASE_TRANSACTIONS,
+        DATABASE_DELTAS
     )]
     transcript: &str,
 ) {
@@ -92,4 +102,35 @@ fn relation_statistics_match_postgresql(
     // Each transcript fixes the order of SQL commands and statistics publication in one backend.
     engine.drive_statistics_manually();
     crate::tests::pg18_oracle::verify(&engine, transcript);
+}
+
+#[test]
+fn database_counts_the_last_temporary_file_handle_in_its_creating_session() {
+    use std::io::Write;
+    use uqa_core::Value;
+    let engine = crate::Engine::new();
+    let other = crate::Engine::new();
+    let usage = |db: &crate::Engine| {
+        db.sql("SELECT pg_stat_force_next_flush()", &[]).unwrap();
+        let rows=db.sql("SELECT temp_files,temp_bytes FROM pg_stat_database WHERE datname=current_database()",&[]).unwrap().rows;
+        (rows[0]["temp_files"].clone(), rows[0]["temp_bytes"].clone())
+    };
+    assert_eq!(usage(&engine), (Value::Int(0), Value::Int(0)));
+    let (last, bytes) = {
+        let _scope = engine.runtime.diagnostics.io_context().enter();
+        let mut file = uqa_storage::temporary_file::TemporaryFile::new().unwrap();
+        file.write_all(b"temporary tuple").unwrap();
+        let bytes = std::fs::metadata(file.path()).unwrap().len();
+        (file.reopen().unwrap(), i64::try_from(bytes).unwrap())
+    };
+    assert!(bytes > 0);
+    assert_eq!(usage(&engine), (Value::Int(0), Value::Int(0)));
+    {
+        let _scope = other.runtime.diagnostics.io_context().enter();
+        drop(last);
+    }
+    assert_eq!(usage(&other), (Value::Int(0), Value::Int(0)));
+    assert_eq!(usage(&engine), (Value::Int(1), Value::Int(bytes)));
+    engine.sql("SELECT pg_stat_reset()", &[]).unwrap();
+    assert_eq!(usage(&engine), (Value::Int(0), Value::Int(0)));
 }

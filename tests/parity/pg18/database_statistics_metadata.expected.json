@@ -1,0 +1,1163 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE stats_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_database','pg_stat_database_conflicts') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relnatts"
+          ],
+          "type_oids": [
+            19,
+            26,
+            26,
+            26,
+            18,
+            21
+          ],
+          "rows": [
+            [
+              "pg_stat_database",
+              "12270",
+              "12272",
+              "12271",
+              "v",
+              "30"
+            ],
+            [
+              "pg_stat_database_conflicts",
+              "12275",
+              "12277",
+              "12276",
+              "v",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_database','pg_stat_database_conflicts') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_database",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_database_conflicts",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grants"
+    },
+    {
+      "sql": "SET ROLE stats_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "become"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "numbackends",
+            "xact_commit",
+            "xact_rollback",
+            "blks_read",
+            "blks_hit",
+            "tup_returned",
+            "tup_fetched",
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "conflicts",
+            "temp_files",
+            "temp_bytes",
+            "deadlocks",
+            "checksum_failures",
+            "checksum_last_failure",
+            "blk_read_time",
+            "blk_write_time",
+            "session_time",
+            "active_time",
+            "idle_in_transaction_time",
+            "sessions",
+            "sessions_abandoned",
+            "sessions_fatal",
+            "sessions_killed",
+            "parallel_workers_to_launch",
+            "parallel_workers_launched",
+            "stats_reset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            23,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            701,
+            701,
+            701,
+            701,
+            701,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_database LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "numbackends",
+            "xact_commit",
+            "xact_rollback",
+            "blks_read",
+            "blks_hit",
+            "tup_returned",
+            "tup_fetched",
+            "tup_inserted",
+            "tup_updated",
+            "tup_deleted",
+            "conflicts",
+            "temp_files",
+            "temp_bytes",
+            "deadlocks",
+            "checksum_failures",
+            "checksum_last_failure",
+            "blk_read_time",
+            "blk_write_time",
+            "session_time",
+            "active_time",
+            "idle_in_transaction_time",
+            "sessions",
+            "sessions_abandoned",
+            "sessions_fatal",
+            "sessions_killed",
+            "parallel_workers_to_launch",
+            "parallel_workers_launched",
+            "stats_reset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            23,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            701,
+            701,
+            701,
+            701,
+            701,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database_conflicts LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "confl_tablespace",
+            "confl_lock",
+            "confl_snapshot",
+            "confl_bufferpin",
+            "confl_deadlock",
+            "confl_active_logicalslot"
+          ],
+          "type_oids": [
+            26,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_conflicts"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_database_conflicts LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "confl_tablespace",
+            "confl_lock",
+            "confl_snapshot",
+            "confl_bufferpin",
+            "confl_deadlock",
+            "confl_active_logicalslot"
+          ],
+          "type_oids": [
+            26,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_conflicts"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proisstrict,provolatile,proparallel FROM pg_proc WHERE proname LIKE 'pg_stat_get_db_%' OR proname='pg_stat_reset' ORDER BY oid",
+      "command_tags": [
+        "SELECT 35"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proisstrict",
+            "provolatile",
+            "proparallel"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            18,
+            18
+          ],
+          "rows": [
+            [
+              "1941",
+              "pg_stat_get_db_numbackends",
+              "23",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "1942",
+              "pg_stat_get_db_xact_commit",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "1943",
+              "pg_stat_get_db_xact_rollback",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "1944",
+              "pg_stat_get_db_blocks_fetched",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "1945",
+              "pg_stat_get_db_blocks_hit",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2274",
+              "pg_stat_reset",
+              "2278",
+              "f",
+              "v",
+              "s"
+            ],
+            [
+              "2758",
+              "pg_stat_get_db_tuples_returned",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2759",
+              "pg_stat_get_db_tuples_fetched",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2760",
+              "pg_stat_get_db_tuples_inserted",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2761",
+              "pg_stat_get_db_tuples_updated",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2762",
+              "pg_stat_get_db_tuples_deleted",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2844",
+              "pg_stat_get_db_blk_read_time",
+              "701",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "2845",
+              "pg_stat_get_db_blk_write_time",
+              "701",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3065",
+              "pg_stat_get_db_conflict_tablespace",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3066",
+              "pg_stat_get_db_conflict_lock",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3067",
+              "pg_stat_get_db_conflict_snapshot",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3068",
+              "pg_stat_get_db_conflict_bufferpin",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3069",
+              "pg_stat_get_db_conflict_startup_deadlock",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3070",
+              "pg_stat_get_db_conflict_all",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3074",
+              "pg_stat_get_db_stat_reset_time",
+              "1184",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3150",
+              "pg_stat_get_db_temp_files",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3151",
+              "pg_stat_get_db_temp_bytes",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3152",
+              "pg_stat_get_db_deadlocks",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3426",
+              "pg_stat_get_db_checksum_failures",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "3428",
+              "pg_stat_get_db_checksum_last_failure",
+              "1184",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6185",
+              "pg_stat_get_db_session_time",
+              "701",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6186",
+              "pg_stat_get_db_active_time",
+              "701",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6187",
+              "pg_stat_get_db_idle_in_transaction_time",
+              "701",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6188",
+              "pg_stat_get_db_sessions",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6189",
+              "pg_stat_get_db_sessions_abandoned",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6190",
+              "pg_stat_get_db_sessions_fatal",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6191",
+              "pg_stat_get_db_sessions_killed",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6309",
+              "pg_stat_get_db_conflict_logicalslot",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6355",
+              "pg_stat_get_db_parallel_workers_to_launch",
+              "20",
+              "t",
+              "s",
+              "r"
+            ],
+            [
+              "6356",
+              "pg_stat_get_db_parallel_workers_launched",
+              "20",
+              "t",
+              "s",
+              "r"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "routines"
+    },
+    {
+      "sql": "SELECT pg_stat_reset()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied"
+    },
+    {
+      "sql": "SELECT pg_stat_get_db_numbackends(404040), pg_stat_get_db_xact_commit(404040), pg_stat_get_db_xact_rollback(404040), pg_stat_get_db_blocks_fetched(404040), pg_stat_get_db_blocks_hit(404040), pg_stat_get_db_tuples_returned(404040), pg_stat_get_db_tuples_fetched(404040), pg_stat_get_db_tuples_inserted(404040), pg_stat_get_db_tuples_updated(404040), pg_stat_get_db_tuples_deleted(404040), pg_stat_get_db_conflict_all(404040), pg_stat_get_db_temp_files(404040), pg_stat_get_db_temp_bytes(404040), pg_stat_get_db_deadlocks(404040), pg_stat_get_db_checksum_failures(404040), pg_stat_get_db_checksum_last_failure(404040), pg_stat_get_db_blk_read_time(404040), pg_stat_get_db_blk_write_time(404040), pg_stat_get_db_session_time(404040), pg_stat_get_db_active_time(404040), pg_stat_get_db_idle_in_transaction_time(404040), pg_stat_get_db_sessions(404040), pg_stat_get_db_sessions_abandoned(404040), pg_stat_get_db_sessions_fatal(404040), pg_stat_get_db_sessions_killed(404040), pg_stat_get_db_parallel_workers_to_launch(404040), pg_stat_get_db_parallel_workers_launched(404040), pg_stat_get_db_stat_reset_time(404040), pg_stat_get_db_conflict_tablespace(404040), pg_stat_get_db_conflict_lock(404040), pg_stat_get_db_conflict_snapshot(404040), pg_stat_get_db_conflict_bufferpin(404040), pg_stat_get_db_conflict_startup_deadlock(404040), pg_stat_get_db_conflict_logicalslot(404040)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_db_numbackends",
+            "pg_stat_get_db_xact_commit",
+            "pg_stat_get_db_xact_rollback",
+            "pg_stat_get_db_blocks_fetched",
+            "pg_stat_get_db_blocks_hit",
+            "pg_stat_get_db_tuples_returned",
+            "pg_stat_get_db_tuples_fetched",
+            "pg_stat_get_db_tuples_inserted",
+            "pg_stat_get_db_tuples_updated",
+            "pg_stat_get_db_tuples_deleted",
+            "pg_stat_get_db_conflict_all",
+            "pg_stat_get_db_temp_files",
+            "pg_stat_get_db_temp_bytes",
+            "pg_stat_get_db_deadlocks",
+            "pg_stat_get_db_checksum_failures",
+            "pg_stat_get_db_checksum_last_failure",
+            "pg_stat_get_db_blk_read_time",
+            "pg_stat_get_db_blk_write_time",
+            "pg_stat_get_db_session_time",
+            "pg_stat_get_db_active_time",
+            "pg_stat_get_db_idle_in_transaction_time",
+            "pg_stat_get_db_sessions",
+            "pg_stat_get_db_sessions_abandoned",
+            "pg_stat_get_db_sessions_fatal",
+            "pg_stat_get_db_sessions_killed",
+            "pg_stat_get_db_parallel_workers_to_launch",
+            "pg_stat_get_db_parallel_workers_launched",
+            "pg_stat_get_db_stat_reset_time",
+            "pg_stat_get_db_conflict_tablespace",
+            "pg_stat_get_db_conflict_lock",
+            "pg_stat_get_db_conflict_snapshot",
+            "pg_stat_get_db_conflict_bufferpin",
+            "pg_stat_get_db_conflict_startup_deadlock",
+            "pg_stat_get_db_conflict_logicalslot"
+          ],
+          "type_oids": [
+            23,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            701,
+            701,
+            701,
+            701,
+            701,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              null,
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              null,
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unknown"
+    },
+    {
+      "sql": "SELECT pg_stat_get_db_numbackends(NULL), pg_stat_get_db_xact_commit(NULL), pg_stat_get_db_xact_rollback(NULL), pg_stat_get_db_blocks_fetched(NULL), pg_stat_get_db_blocks_hit(NULL), pg_stat_get_db_tuples_returned(NULL), pg_stat_get_db_tuples_fetched(NULL), pg_stat_get_db_tuples_inserted(NULL), pg_stat_get_db_tuples_updated(NULL), pg_stat_get_db_tuples_deleted(NULL), pg_stat_get_db_conflict_all(NULL), pg_stat_get_db_temp_files(NULL), pg_stat_get_db_temp_bytes(NULL), pg_stat_get_db_deadlocks(NULL), pg_stat_get_db_checksum_failures(NULL), pg_stat_get_db_checksum_last_failure(NULL), pg_stat_get_db_blk_read_time(NULL), pg_stat_get_db_blk_write_time(NULL), pg_stat_get_db_session_time(NULL), pg_stat_get_db_active_time(NULL), pg_stat_get_db_idle_in_transaction_time(NULL), pg_stat_get_db_sessions(NULL), pg_stat_get_db_sessions_abandoned(NULL), pg_stat_get_db_sessions_fatal(NULL), pg_stat_get_db_sessions_killed(NULL), pg_stat_get_db_parallel_workers_to_launch(NULL), pg_stat_get_db_parallel_workers_launched(NULL), pg_stat_get_db_stat_reset_time(NULL), pg_stat_get_db_conflict_tablespace(NULL), pg_stat_get_db_conflict_lock(NULL), pg_stat_get_db_conflict_snapshot(NULL), pg_stat_get_db_conflict_bufferpin(NULL), pg_stat_get_db_conflict_startup_deadlock(NULL), pg_stat_get_db_conflict_logicalslot(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_db_numbackends",
+            "pg_stat_get_db_xact_commit",
+            "pg_stat_get_db_xact_rollback",
+            "pg_stat_get_db_blocks_fetched",
+            "pg_stat_get_db_blocks_hit",
+            "pg_stat_get_db_tuples_returned",
+            "pg_stat_get_db_tuples_fetched",
+            "pg_stat_get_db_tuples_inserted",
+            "pg_stat_get_db_tuples_updated",
+            "pg_stat_get_db_tuples_deleted",
+            "pg_stat_get_db_conflict_all",
+            "pg_stat_get_db_temp_files",
+            "pg_stat_get_db_temp_bytes",
+            "pg_stat_get_db_deadlocks",
+            "pg_stat_get_db_checksum_failures",
+            "pg_stat_get_db_checksum_last_failure",
+            "pg_stat_get_db_blk_read_time",
+            "pg_stat_get_db_blk_write_time",
+            "pg_stat_get_db_session_time",
+            "pg_stat_get_db_active_time",
+            "pg_stat_get_db_idle_in_transaction_time",
+            "pg_stat_get_db_sessions",
+            "pg_stat_get_db_sessions_abandoned",
+            "pg_stat_get_db_sessions_fatal",
+            "pg_stat_get_db_sessions_killed",
+            "pg_stat_get_db_parallel_workers_to_launch",
+            "pg_stat_get_db_parallel_workers_launched",
+            "pg_stat_get_db_stat_reset_time",
+            "pg_stat_get_db_conflict_tablespace",
+            "pg_stat_get_db_conflict_lock",
+            "pg_stat_get_db_conflict_snapshot",
+            "pg_stat_get_db_conflict_bufferpin",
+            "pg_stat_get_db_conflict_startup_deadlock",
+            "pg_stat_get_db_conflict_logicalslot"
+          ],
+          "type_oids": [
+            23,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            701,
+            701,
+            701,
+            701,
+            701,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nulls"
+    },
+    {
+      "sql": "SELECT datid,datname,numbackends,xact_commit,xact_rollback,blks_read>=0,blks_hit>=0,tup_returned>=0,tup_fetched>=0,tup_inserted>=0,tup_updated>=0,tup_deleted>=0,stats_reset IS NULL FROM pg_catalog.pg_stat_database WHERE datid=0",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datid",
+            "datname",
+            "numbackends",
+            "xact_commit",
+            "xact_rollback",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            26,
+            19,
+            23,
+            20,
+            20,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "0",
+              null,
+              "0",
+              "0",
+              "0",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shared"
+    },
+    {
+      "sql": "SELECT datid=(SELECT oid FROM pg_database WHERE datname=d.datname),d.datname, numbackends>0 AS in_use,xact_commit>=0, xact_rollback>=0,checksum_failures, checksum_last_failure, sessions>=0, parallel_workers_to_launch>=parallel_workers_launched FROM pg_catalog.pg_stat_database d WHERE datname IN ('template0','uqa') ORDER BY datid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "datname",
+            "in_use",
+            "?column?",
+            "?column?",
+            "checksum_failures",
+            "checksum_last_failure",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            19,
+            16,
+            16,
+            16,
+            20,
+            1184,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "template0",
+              "f",
+              "t",
+              "t",
+              "0",
+              null,
+              "t",
+              "t"
+            ],
+            [
+              "t",
+              "uqa",
+              "t",
+              "t",
+              "t",
+              "0",
+              null,
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "counts"
+    },
+    {
+      "sql": "SELECT datname,confl_tablespace,confl_lock,confl_snapshot,confl_bufferpin,confl_deadlock,confl_active_logicalslot FROM pg_catalog.pg_stat_database_conflicts WHERE datname IN ('template0','uqa') ORDER BY datid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datname",
+            "confl_tablespace",
+            "confl_lock",
+            "confl_snapshot",
+            "confl_bufferpin",
+            "confl_deadlock",
+            "confl_active_logicalslot"
+          ],
+          "type_oids": [
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "template0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ],
+            [
+              "uqa",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "conflicts"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_stat_database d JOIN pg_stat_database_conflicts c USING(datid) WHERE d.conflicts <> (confl_tablespace+confl_lock+confl_snapshot+confl_bufferpin+confl_deadlock+confl_active_logicalslot)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "totals"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP ROLE stats_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    }
+  ]
+}

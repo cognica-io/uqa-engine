@@ -179,6 +179,9 @@ impl Engine {
         *self.session.activity_connection.write() = Some(
             uqa_execution::catalog::activity::BackendConnection::Client(connection.into()),
         );
+        self.session
+            .cumulative
+            .client_connected(&self.statistics.cumulative);
         self.session.publish_activity();
     }
 

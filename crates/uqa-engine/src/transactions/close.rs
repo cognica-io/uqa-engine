@@ -88,9 +88,15 @@ impl Engine {
         self.row_locks.close_temporary_roles(self.session_id);
         self.release_automatic_statistics_client();
         self.row_locks.unregister_backend_session(self.session_id)?;
-        self.session
-            .cumulative
-            .disconnect(&self.statistics.cumulative);
+        if self.runtime.cancellation.termination().is_some() {
+            self.session
+                .cumulative
+                .fatal_disconnect(&self.statistics.cumulative);
+        } else {
+            self.session
+                .cumulative
+                .disconnect(&self.statistics.cumulative);
+        }
         self.session.closure.finish();
         Ok(())
     }

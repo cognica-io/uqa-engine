@@ -395,6 +395,9 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
+        VirtualRelation::PgStatDatabase | VirtualRelation::PgStatDatabaseConflicts => {
+            cumulative_statistics::database::rows(context, relation)?
+        }
         VirtualRelation::PgStatUserFunctions | VirtualRelation::PgStatXactUserFunctions => {
             cumulative_statistics::function_rows(catalog, session, relation)?
         }

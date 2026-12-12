@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE stats_reader"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_database','pg_stat_database_conflicts') ORDER BY 1"
+    },
+    {
+      "id": "grants",
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_database','pg_stat_database_conflicts') ORDER BY 1"
+    },
+    {
+      "id": "become",
+      "sql": "SET ROLE stats_reader"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database LIMIT 0"
+    },
+    {
+      "id": "bare",
+      "sql": "SELECT * FROM pg_stat_database LIMIT 0"
+    },
+    {
+      "id": "qualified_conflicts",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database_conflicts LIMIT 0"
+    },
+    {
+      "id": "bare_conflicts",
+      "sql": "SELECT * FROM pg_stat_database_conflicts LIMIT 0"
+    },
+    {
+      "id": "routines",
+      "sql": "SELECT oid,proname,prorettype,proisstrict,provolatile,proparallel FROM pg_proc WHERE proname LIKE 'pg_stat_get_db_%' OR proname='pg_stat_reset' ORDER BY oid"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT pg_stat_reset()"
+    },
+    {
+      "id": "unknown",
+      "sql": "SELECT pg_stat_get_db_numbackends(404040), pg_stat_get_db_xact_commit(404040), pg_stat_get_db_xact_rollback(404040), pg_stat_get_db_blocks_fetched(404040), pg_stat_get_db_blocks_hit(404040), pg_stat_get_db_tuples_returned(404040), pg_stat_get_db_tuples_fetched(404040), pg_stat_get_db_tuples_inserted(404040), pg_stat_get_db_tuples_updated(404040), pg_stat_get_db_tuples_deleted(404040), pg_stat_get_db_conflict_all(404040), pg_stat_get_db_temp_files(404040), pg_stat_get_db_temp_bytes(404040), pg_stat_get_db_deadlocks(404040), pg_stat_get_db_checksum_failures(404040), pg_stat_get_db_checksum_last_failure(404040), pg_stat_get_db_blk_read_time(404040), pg_stat_get_db_blk_write_time(404040), pg_stat_get_db_session_time(404040), pg_stat_get_db_active_time(404040), pg_stat_get_db_idle_in_transaction_time(404040), pg_stat_get_db_sessions(404040), pg_stat_get_db_sessions_abandoned(404040), pg_stat_get_db_sessions_fatal(404040), pg_stat_get_db_sessions_killed(404040), pg_stat_get_db_parallel_workers_to_launch(404040), pg_stat_get_db_parallel_workers_launched(404040), pg_stat_get_db_stat_reset_time(404040), pg_stat_get_db_conflict_tablespace(404040), pg_stat_get_db_conflict_lock(404040), pg_stat_get_db_conflict_snapshot(404040), pg_stat_get_db_conflict_bufferpin(404040), pg_stat_get_db_conflict_startup_deadlock(404040), pg_stat_get_db_conflict_logicalslot(404040)"
+    },
+    {
+      "id": "nulls",
+      "sql": "SELECT pg_stat_get_db_numbackends(NULL), pg_stat_get_db_xact_commit(NULL), pg_stat_get_db_xact_rollback(NULL), pg_stat_get_db_blocks_fetched(NULL), pg_stat_get_db_blocks_hit(NULL), pg_stat_get_db_tuples_returned(NULL), pg_stat_get_db_tuples_fetched(NULL), pg_stat_get_db_tuples_inserted(NULL), pg_stat_get_db_tuples_updated(NULL), pg_stat_get_db_tuples_deleted(NULL), pg_stat_get_db_conflict_all(NULL), pg_stat_get_db_temp_files(NULL), pg_stat_get_db_temp_bytes(NULL), pg_stat_get_db_deadlocks(NULL), pg_stat_get_db_checksum_failures(NULL), pg_stat_get_db_checksum_last_failure(NULL), pg_stat_get_db_blk_read_time(NULL), pg_stat_get_db_blk_write_time(NULL), pg_stat_get_db_session_time(NULL), pg_stat_get_db_active_time(NULL), pg_stat_get_db_idle_in_transaction_time(NULL), pg_stat_get_db_sessions(NULL), pg_stat_get_db_sessions_abandoned(NULL), pg_stat_get_db_sessions_fatal(NULL), pg_stat_get_db_sessions_killed(NULL), pg_stat_get_db_parallel_workers_to_launch(NULL), pg_stat_get_db_parallel_workers_launched(NULL), pg_stat_get_db_stat_reset_time(NULL), pg_stat_get_db_conflict_tablespace(NULL), pg_stat_get_db_conflict_lock(NULL), pg_stat_get_db_conflict_snapshot(NULL), pg_stat_get_db_conflict_bufferpin(NULL), pg_stat_get_db_conflict_startup_deadlock(NULL), pg_stat_get_db_conflict_logicalslot(NULL)"
+    },
+    {
+      "id": "shared",
+      "sql": "SELECT datid,datname,numbackends,xact_commit,xact_rollback,blks_read>=0,blks_hit>=0,tup_returned>=0,tup_fetched>=0,tup_inserted>=0,tup_updated>=0,tup_deleted>=0,stats_reset IS NULL FROM pg_catalog.pg_stat_database WHERE datid=0"
+    },
+    {
+      "id": "counts",
+      "sql": "SELECT datid=(SELECT oid FROM pg_database WHERE datname=d.datname),d.datname, numbackends>0 AS in_use,xact_commit>=0, xact_rollback>=0,checksum_failures, checksum_last_failure, sessions>=0, parallel_workers_to_launch>=parallel_workers_launched FROM pg_catalog.pg_stat_database d WHERE datname IN ('template0','uqa') ORDER BY datid"
+    },
+    {
+      "id": "conflicts",
+      "sql": "SELECT datname,confl_tablespace,confl_lock,confl_snapshot,confl_bufferpin,confl_deadlock,confl_active_logicalslot FROM pg_catalog.pg_stat_database_conflicts WHERE datname IN ('template0','uqa') ORDER BY datid"
+    },
+    {
+      "id": "totals",
+      "sql": "SELECT count(*) FROM pg_stat_database d JOIN pg_stat_database_conflicts c USING(datid) WHERE d.conflicts <> (confl_tablespace+confl_lock+confl_snapshot+confl_bufferpin+confl_deadlock+confl_active_logicalslot)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE stats_reader"
+    }
+  ]
+}

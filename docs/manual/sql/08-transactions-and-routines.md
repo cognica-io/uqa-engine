@@ -240,6 +240,23 @@ For a DiskANN index, `idx_blks_read` counts logical graph pages supplied by the 
 
 Full and incremental restores retain sequence positions and index definitions. Restored databases start collecting their own statistics on first use.
 
+### Reading database statistics
+
+Use `pg_stat_database` to compare connections, completed transactions, tuple activity and temporary file use across databases. Each row identifies its database by `datid`. The extra row has OID zero, a NULL name and zero connections. It represents shared objects. `pg_stat_database_conflicts` has one row per database and separates recovery conflicts by cause.
+
+```sql
+SELECT datname, numbackends, xact_commit, xact_rollback,
+       tup_inserted, tup_updated, tup_deleted, temp_files, temp_bytes
+FROM pg_catalog.pg_stat_database
+WHERE datname = current_database();
+```
+
+`numbackends` uses the same activity snapshot as `pg_stat_activity`. Transaction totals count completed outer transactions. Tuple activity includes operations rolled back to a savepoint or at the end of a transaction. Temporary file usage is charged to the session that created the file when its last handle closes. The byte count includes encryption and framing. Database block totals use the page requests recorded for individual relations. Operations without an attributable measurement leave the corresponding counter unchanged.
+
+`pg_stat_force_next_flush()` requests publication at transaction completion. To reread published activity in the same transaction, call `pg_stat_clear_snapshot()`. A caller with execution privileges can use `pg_stat_reset()` to reset the current database's published counters, including table, index, sequence and function statistics. A single-object reset updates the database reset timestamp and leaves its totals intact.
+
+Full and incremental backups preserve stored queries and grants on statistics functions. Each restored database collects its own runtime statistics.
+
 ### Inspecting session memory
 
 `pg_catalog.pg_backend_memory_contexts` shows memory owned by the current database session. Each row identifies a context, its position in the tree and its used, free and total bytes. The last element of `path` identifies the context within that snapshot. Drop the last element to find its parent in the same snapshot.

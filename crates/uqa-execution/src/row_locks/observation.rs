@@ -45,6 +45,20 @@ impl BackendActivityRecord {
 
 pub(crate) type BackendActivityRows = Arc<[BackendActivityRecord]>;
 
+pub(crate) struct DatabaseBackends(BackendActivityRows);
+
+impl DatabaseBackends {
+    pub(crate) fn count(&self, oid: u32) -> usize {
+        self.0
+            .iter()
+            .filter(|record| {
+                let database = record.activity.status.connection.database();
+                database.map_or(0, |(id, _)| id) == i64::from(oid)
+            })
+            .count()
+    }
+}
+
 impl RowLockManager {
     /// Bind the lock manager's session number to the SQL backend PID assigned by the database.
     pub fn allocate_backend_session(&self, process_id: i32) -> Result<u64, SQLError> {
@@ -114,6 +128,13 @@ impl RowLockManager {
         if let Some(transaction) = self.virtual_transaction(observer) {
             *transaction.activity_snapshot.lock() = None;
         }
+    }
+
+    pub(crate) fn database_backends(
+        &self,
+        observer: Option<u64>,
+    ) -> Result<DatabaseBackends, SQLError> {
+        self.backend_activity(observer).map(DatabaseBackends)
     }
 
     fn capture_backend_activity(&self) -> Result<BackendActivityRows, SQLError> {

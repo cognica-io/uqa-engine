@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "metadata",
+      "sql": "SELECT oid,proname,prorettype,proargtypes,proisstrict,provolatile,proparallel,prosrc,prolang,prosecdef,procost FROM pg_proc WHERE proname = 'pg_stat_reset'"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TEMP TABLE database_meter(a int)"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset(), pg_stat_force_next_flush()"
+    },
+    {
+      "id": "baseline",
+      "sql": "select xact_commit, xact_rollback, tup_inserted, tup_updated, tup_deleted, sessions, stats_reset IS NOT NULL from pg_stat_database where datname=current_database()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "inserts",
+      "sql": "INSERT INTO database_meter SELECT * FROM generate_series(1,3)"
+    },
+    {
+      "id": "up",
+      "sql": "UPDATE database_meter SET a=5 WHERE a=1"
+    },
+    {
+      "id": "del",
+      "sql": "DELETE FROM database_meter WHERE a=2"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "force2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT xact_commit, xact_rollback, tup_inserted, tup_updated,tup_deleted,active_time>0,session_time>0,idle_in_transaction_time>=0,stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "snapshot",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "save",
+      "sql": "SELECT xact_commit, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "reset2",
+      "sql": "SELECT pg_stat_reset()"
+    },
+    {
+      "id": "cached",
+      "sql": "SELECT xact_commit, xact_rollback,tup_inserted FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "clear",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "fresh",
+      "sql": "SELECT xact_commit, xact_rollback,tup_inserted FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    }
+  ]
+}
