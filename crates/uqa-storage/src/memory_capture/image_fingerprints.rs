@@ -37,6 +37,11 @@ pub struct MemoryImageOwner {
 }
 
 impl MemoryImageOwner {
+    /// A weak reference keeps the allocation identity unique even after its contents have been released.
+    pub fn shares_image(&self, other: &Self) -> bool {
+        Weak::ptr_eq(&self.owner, &other.owner)
+    }
+
     /// Identify an owner whose complete encoded contents stay immutable while its allocation is shared. The weak reference detects copy-on-write detachment and cannot pin the owner's payload.
     pub fn from_arc<T: Send + Sync + 'static>(value: &Arc<T>) -> Self {
         let erased: Arc<dyn Send + Sync> = value.clone();
@@ -140,9 +145,7 @@ impl MemoryImageGeneration {
         let (scope, fingerprint) = cache.get(key)?;
         let valid = match (scope, owner) {
             (Scope::Group(id, version), None) => *id == self.source && *version == self.generation,
-            (Scope::Owner { owner: saved, .. }, Some(current)) => {
-                Weak::ptr_eq(&saved.owner, &current.owner)
-            }
+            (Scope::Owner { owner: saved, .. }, Some(current)) => saved.shares_image(current),
             _ => false,
         };
         valid.then_some(*fingerprint)
