@@ -159,6 +159,11 @@ jobs:
           fi
           llvm_bin="$(brew --prefix llvm@22)/bin"
           "$llvm_bin/clang" --version
+          # Symbolize from the binaries without attaching atos to the test process.
+          symbolizer="$llvm_bin/llvm-symbolizer"
+          "$symbolizer" --version
+          echo "ASAN_OPTIONS=$ASAN_OPTIONS:external_symbolizer_path=$symbolizer" >> "$GITHUB_ENV"
+          echo "UBSAN_OPTIONS=$UBSAN_OPTIONS:external_symbolizer_path=$symbolizer" >> "$GITHUB_ENV"
           echo "$llvm_bin" >> "$GITHUB_PATH"
           echo 'MACOSX_DEPLOYMENT_TARGET=15.0' >> "$GITHUB_ENV"
       - name: Prepare the Linux sanitizer build
