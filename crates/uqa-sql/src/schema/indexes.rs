@@ -158,6 +158,17 @@ pub(super) fn bind_key_expression(
     )?;
     let sites = crate::binding::syntax_sites::expression_syntax_sites(&lowered, &plan)?;
     crate::catalog::stored_ast::bind_stored_expression_sites(expression, &sites)?;
+    // Bare literals retain their source type until the key selects an
+    // operator class. A predicate supplies its own Boolean context.
+    if matches!(
+        site,
+        ExpressionSite::IndexKey | ExpressionSite::Statistics(_)
+    ) && crate::type_resolution::is_unknown_literal(&lowered.scalar)
+    {
+        return Ok(Some(ColumnType::Pseudo(
+            crate::ast::ExpressionPseudoType::Unknown,
+        )));
+    }
     Ok(ty)
 }
 

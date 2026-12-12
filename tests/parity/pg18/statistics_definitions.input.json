@@ -191,6 +191,74 @@
     {
       "id": "end",
       "sql": "DROP SCHEMA sx"
+    },
+    {
+      "id": "sort_source",
+      "sql": "CREATE TABLE sx_sort(i integer,j json,k jsonb,x xml,s text)"
+    },
+    {
+      "id": "sort_json",
+      "sql": "CREATE STATISTICS sx_j ON i,j FROM sx_sort"
+    },
+    {
+      "id": "sort_xml",
+      "sql": "CREATE STATISTICS sx_x ON i,x FROM sx_sort"
+    },
+    {
+      "id": "sort_jsonb",
+      "sql": "CREATE STATISTICS sx_k ON i,k FROM sx_sort"
+    },
+    {
+      "id": "sort_multi",
+      "sql": "CREATE STATISTICS sx_m ON i,(s::json) FROM sx_sort"
+    },
+    {
+      "id": "sort_unknown",
+      "sql": "CREATE STATISTICS sx_u ON i,('a') FROM sx_sort"
+    },
+    {
+      "id": "sort_single",
+      "sql": "CREATE STATISTICS sx_1 ON j FROM sx_sort"
+    },
+    {
+      "id": "sort_expr",
+      "sql": "CREATE STATISTICS sx_e ON (s::json) FROM sx_sort"
+    },
+    {
+      "id": "sort_ordered",
+      "sql": "CREATE STATISTICS sx_s ON i,(j::text) FROM sx_sort"
+    },
+    {
+      "id": "sort_present",
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='sx_sort'::regclass ORDER BY stxname"
+    },
+    {
+      "id": "sort_duplicate",
+      "sql": "CREATE STATISTICS IF NOT EXISTS sx_k ON x,j FROM sx_sort"
+    },
+    {
+      "id": "sort_drop",
+      "sql": "DROP TABLE sx_sort"
+    },
+    {
+      "id": "sort_index_table",
+      "sql": "CREATE TABLE sx_ix(i int)"
+    },
+    {
+      "id": "sort_index_unknown",
+      "sql": "CREATE INDEX ON sx_ix (('a'))"
+    },
+    {
+      "id": "sort_index_null",
+      "sql": "CREATE INDEX ON sx_ix ((NULL))"
+    },
+    {
+      "id": "sort_index_typed",
+      "sql": "CREATE INDEX ON sx_ix (('a'::text))"
+    },
+    {
+      "id": "sort_index_drop",
+      "sql": "DROP TABLE sx_ix"
     }
   ]
 }

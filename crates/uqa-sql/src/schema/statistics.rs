@@ -14,8 +14,13 @@ use super::{
     SchemaBindingContext,
 };
 use crate::{
-    ast::{ColumnDef, GeneratedColumnKind, IndexKey, StatisticsKind, StatisticsSelection},
-    catalog::statistics::StatisticsKeys,
+    ast::{
+        ColumnDef, ColumnType, Expr, ExpressionPseudoType, GeneratedColumnKind, IndexKey,
+        StatisticsKind, StatisticsSelection,
+    },
+    catalog::{
+        index::operator_classes::has_default_btree_operator_class, statistics::StatisticsKeys,
+    },
     SQLError, SQLNotice,
 };
 
@@ -65,32 +70,48 @@ pub fn automatic_name(
     names::allocate_object_name(table, &component, "stat", available)
 }
 
-pub struct BoundStatisticsKeys(Vec<IndexKey>);
+pub struct BoundStatisticsKeys(Vec<BoundKey>);
+
+enum BoundKey {
+    Column(String),
+    Expression(Box<Expr>, ColumnType),
+}
 
 impl BoundStatisticsKeys {
     pub fn bind(
         context: &SchemaBindingContext<'_, '_>,
         table: &str,
         columns: &[ColumnDef],
-        mut fields: Vec<IndexKey>,
+        fields: Vec<IndexKey>,
     ) -> Result<Self, SQLError> {
-        for key in &mut fields {
-            let IndexKey::Expression(expression) = key else {
-                continue;
-            };
-            if let Some(ty) = bind_key_expression(
-                context.catalog,
-                context.binding,
-                table,
-                expression,
-                ExpressionSite::Statistics(columns),
-            )? {
-                if let Some(name) = keys::expression_column(expression, &ty, columns) {
-                    *key = IndexKey::Column(name);
+        let mut bound = Vec::with_capacity(fields.len());
+        for key in fields {
+            let key = match key {
+                IndexKey::Column(name) => BoundKey::Column(name),
+                IndexKey::Expression(mut expression) => {
+                    let ty = bind_key_expression(
+                        context.catalog,
+                        context.binding,
+                        table,
+                        &mut expression,
+                        ExpressionSite::Statistics(columns),
+                    )?;
+                    if let Some(name) = ty
+                        .as_ref()
+                        .and_then(|ty| keys::expression_column(&expression, ty, columns))
+                    {
+                        BoundKey::Column(name)
+                    } else {
+                        BoundKey::Expression(
+                            expression,
+                            ty.unwrap_or(ColumnType::Pseudo(ExpressionPseudoType::Unknown)),
+                        )
+                    }
                 }
-            }
+            };
+            bound.push(key);
         }
-        Ok(Self(fields))
+        Ok(Self(bound))
     }
 
     pub fn define(
@@ -104,18 +125,23 @@ impl BoundStatisticsKeys {
                 format!("cannot have more than {MAX_DIMENSIONS} columns in statistics"),
             ));
         }
+        let single = self.0.len() == 1;
         let mut numbers = Vec::new();
         let mut expressions = Vec::new();
         for key in self.0 {
             match key {
-                IndexKey::Column(name) => numbers.push(attribute(columns, &name)?),
-                IndexKey::Expression(expr) => {
+                BoundKey::Column(name) => numbers.push(statistics_column(columns, &name)?),
+                BoundKey::Expression(expr, ty) => {
                     validate_expression(columns, &expr)?;
+                    if !single && !has_default_btree_operator_class(&ty) {
+                        return Err(SQLError::Unsupported(format!(
+                            "expression cannot be used in multivariate statistics because its type {} has no default btree operator class",ty.display_name()
+                        )));
+                    }
                     expressions.push(*expr);
                 }
             }
         }
-        let single = numbers.len() + expressions.len() == 1;
         if single
             && !expressions.is_empty()
             && !matches!(selection, StatisticsSelection::Kinds(k) if k.is_empty())
@@ -184,7 +210,7 @@ impl StatisticsKeys {
             let column =
                 crate::catalog::relation_attributes::column_by_number(columns, i64::from(number))
                     .ok_or_else(|| SQLError::UnknownColumn(number.to_string()))?;
-            attribute(columns, &column.name)?;
+            statistics_column(columns, &column.name)?;
         }
         for expression in &self.expressions {
             control.check()?;
@@ -198,7 +224,19 @@ fn system_column() -> SQLError {
     SQLError::Unsupported("statistics creation on system columns is not supported".into())
 }
 
-fn attribute(columns: &[ColumnDef], name: &str) -> Result<i16, SQLError> {
+// Expression inputs need not be orderable. The selected result type is
+// checked only for expressions that participate in a multivariate key.
+fn statistics_column(columns: &[ColumnDef], name: &str) -> Result<i16, SQLError> {
+    let (position, column) = attribute(columns, name)?;
+    if !has_default_btree_operator_class(&column.ty) {
+        return Err(SQLError::Unsupported(format!(
+            "column \"{name}\" cannot be used in statistics because its type {} has no default btree operator class",column.ty.display_name()
+        )));
+    }
+    crate::catalog::relation_attributes::column_number(column, position)
+}
+
+fn attribute<'a>(columns: &'a [ColumnDef], name: &str) -> Result<(usize, &'a ColumnDef), SQLError> {
     if is_system_column(name) {
         return Err(system_column());
     }
@@ -216,5 +254,5 @@ fn attribute(columns: &[ColumnDef], name: &str) -> Result<i16, SQLError> {
             "statistics creation on virtual generated columns is not supported".into(),
         ));
     }
-    crate::catalog::relation_attributes::column_number(column, position)
+    Ok((position, column))
 }

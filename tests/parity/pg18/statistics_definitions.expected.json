@@ -897,6 +897,279 @@
       ],
       "notices": [],
       "id": "end"
+    },
+    {
+      "sql": "CREATE TABLE sx_sort(i integer,j json,k jsonb,x xml,s text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_source"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_j ON i,j FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "column \"j\" cannot be used in statistics because its type json has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_json"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_x ON i,x FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "column \"x\" cannot be used in statistics because its type xml has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_xml"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_k ON i,k FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_jsonb"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_m ON i,(s::json) FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "expression cannot be used in multivariate statistics because its type json has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_multi"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_u ON i,('a') FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "expression cannot be used in multivariate statistics because its type unknown has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_unknown"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_1 ON j FROM sx_sort",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "column \"j\" cannot be used in statistics because its type json has no default btree operator class",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_single"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_e ON (s::json) FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_expr"
+    },
+    {
+      "sql": "CREATE STATISTICS sx_s ON i,(j::text) FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_ordered"
+    },
+    {
+      "sql": "SELECT stxname FROM pg_statistic_ext WHERE stxrelid='sx_sort'::regclass ORDER BY stxname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stxname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "sx_e"
+            ],
+            [
+              "sx_k"
+            ],
+            [
+              "sx_s"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort_present"
+    },
+    {
+      "sql": "CREATE STATISTICS IF NOT EXISTS sx_k ON x,j FROM sx_sort",
+      "command_tags": [
+        "CREATE STATISTICS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42710",
+          "message": "statistics object \"sx_k\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "sort_duplicate"
+    },
+    {
+      "sql": "DROP TABLE sx_sort",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_drop"
+    },
+    {
+      "sql": "CREATE TABLE sx_ix(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_index_table"
+    },
+    {
+      "sql": "CREATE INDEX ON sx_ix (('a'))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "data type unknown has no default operator class for access method \"btree\"",
+        "detail": null,
+        "hint": "You must specify an operator class for the index or define a default operator class for the data type."
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_index_unknown"
+    },
+    {
+      "sql": "CREATE INDEX ON sx_ix ((NULL))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "data type unknown has no default operator class for access method \"btree\"",
+        "detail": null,
+        "hint": "You must specify an operator class for the index or define a default operator class for the data type."
+      },
+      "results": [],
+      "notices": [],
+      "id": "sort_index_null"
+    },
+    {
+      "sql": "CREATE INDEX ON sx_ix (('a'::text))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_index_typed"
+    },
+    {
+      "sql": "DROP TABLE sx_ix",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sort_index_drop"
     }
   ]
 }
