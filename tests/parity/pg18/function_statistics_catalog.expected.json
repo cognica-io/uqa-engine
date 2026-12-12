@@ -1,0 +1,963 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT name,setting,context,category,short_desc,boot_val,enumvals FROM pg_settings WHERE name IN ('track_functions','stats_fetch_consistency','track_counts') ORDER BY name",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting",
+            "context",
+            "category",
+            "short_desc",
+            "boot_val",
+            "enumvals"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            1009
+          ],
+          "rows": [
+            [
+              "stats_fetch_consistency",
+              "cache",
+              "user",
+              "Statistics / Cumulative Query and Index Statistics",
+              "Sets the consistency of accesses to statistics data.",
+              "cache",
+              "{none,cache,snapshot}"
+            ],
+            [
+              "track_counts",
+              "on",
+              "superuser",
+              "Statistics / Cumulative Query and Index Statistics",
+              "Collects statistics on database activity.",
+              "on",
+              null
+            ],
+            [
+              "track_functions",
+              "none",
+              "superuser",
+              "Statistics / Cumulative Query and Index Statistics",
+              "Collects function-level statistics on database activity.",
+              "none",
+              "{none,pl,all}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "settings"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_user_functions','pg_stat_xact_user_functions') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relnatts"
+          ],
+          "type_oids": [
+            19,
+            26,
+            26,
+            26,
+            18,
+            21
+          ],
+          "rows": [
+            [
+              "pg_stat_user_functions",
+              "12279",
+              "12281",
+              "12280",
+              "v",
+              "6"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "12284",
+              "12286",
+              "12285",
+              "v",
+              "6"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.atttypmod,a.attcollation,a.attnotnull FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON a.attrelid=c.oid WHERE a.attnum>0 AND c.relname IN ('pg_stat_user_functions','pg_stat_xact_user_functions') ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "atttypmod",
+            "attcollation",
+            "attnotnull"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            23,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_user_functions",
+              "1",
+              "funcid",
+              "26",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_user_functions",
+              "2",
+              "schemaname",
+              "19",
+              "-1",
+              "950",
+              "f"
+            ],
+            [
+              "pg_stat_user_functions",
+              "3",
+              "funcname",
+              "19",
+              "-1",
+              "950",
+              "f"
+            ],
+            [
+              "pg_stat_user_functions",
+              "4",
+              "calls",
+              "20",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_user_functions",
+              "5",
+              "total_time",
+              "701",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_user_functions",
+              "6",
+              "self_time",
+              "701",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "1",
+              "funcid",
+              "26",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "2",
+              "schemaname",
+              "19",
+              "-1",
+              "950",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "3",
+              "funcname",
+              "19",
+              "-1",
+              "950",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "4",
+              "calls",
+              "20",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "5",
+              "total_time",
+              "701",
+              "-1",
+              "0",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "6",
+              "self_time",
+              "701",
+              "-1",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "columns"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_user_functions LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcid",
+            "schemaname",
+            "funcname",
+            "calls",
+            "total_time",
+            "self_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_user_functions LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcid",
+            "schemaname",
+            "funcname",
+            "calls",
+            "total_time",
+            "self_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_xact_user_functions LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcid",
+            "schemaname",
+            "funcname",
+            "calls",
+            "total_time",
+            "self_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pending"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_xact_user_functions LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "funcid",
+            "schemaname",
+            "funcname",
+            "calls",
+            "total_time",
+            "self_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            20,
+            701,
+            701
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pending2"
+    },
+    {
+      "sql": "SELECT oid,proname,provolatile,proparallel,proisstrict,prorettype,proargtypes,prosrc FROM pg_catalog.pg_proc WHERE oid IN (2978,2979,2980,3046,3047,3048,3777,2137,3788) ORDER BY oid",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "prorettype",
+            "proargtypes",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            18,
+            16,
+            26,
+            30,
+            25
+          ],
+          "rows": [
+            [
+              "2137",
+              "pg_stat_force_next_flush",
+              "v",
+              "r",
+              "f",
+              "2278",
+              "",
+              "pg_stat_force_next_flush"
+            ],
+            [
+              "2978",
+              "pg_stat_get_function_calls",
+              "s",
+              "r",
+              "t",
+              "20",
+              "26",
+              "pg_stat_get_function_calls"
+            ],
+            [
+              "2979",
+              "pg_stat_get_function_total_time",
+              "s",
+              "r",
+              "t",
+              "701",
+              "26",
+              "pg_stat_get_function_total_time"
+            ],
+            [
+              "2980",
+              "pg_stat_get_function_self_time",
+              "s",
+              "r",
+              "t",
+              "701",
+              "26",
+              "pg_stat_get_function_self_time"
+            ],
+            [
+              "3046",
+              "pg_stat_get_xact_function_calls",
+              "v",
+              "r",
+              "t",
+              "20",
+              "26",
+              "pg_stat_get_xact_function_calls"
+            ],
+            [
+              "3047",
+              "pg_stat_get_xact_function_total_time",
+              "v",
+              "r",
+              "t",
+              "701",
+              "26",
+              "pg_stat_get_xact_function_total_time"
+            ],
+            [
+              "3048",
+              "pg_stat_get_xact_function_self_time",
+              "v",
+              "r",
+              "t",
+              "701",
+              "26",
+              "pg_stat_get_xact_function_self_time"
+            ],
+            [
+              "3777",
+              "pg_stat_reset_single_function_counters",
+              "v",
+              "s",
+              "t",
+              "2278",
+              "26",
+              "pg_stat_reset_single_function_counters"
+            ],
+            [
+              "3788",
+              "pg_stat_get_snapshot_timestamp",
+              "s",
+              "r",
+              "t",
+              "1184",
+              "",
+              "pg_stat_get_snapshot_timestamp"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "functions"
+    },
+    {
+      "sql": "CREATE ROLE stats_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_user_functions','pg_stat_xact_user_functions') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_user_functions",
+              "t",
+              "f"
+            ],
+            [
+              "pg_stat_xact_user_functions",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grants"
+    },
+    {
+      "sql": "SELECT proname,has_function_privilege('stats_reader',oid,'EXECUTE') FROM pg_proc WHERE oid IN (2978,2979,2980,3046,3047,3048,3777,2137,3788) ORDER BY oid",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "has_function_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_force_next_flush",
+              "t"
+            ],
+            [
+              "pg_stat_get_function_calls",
+              "t"
+            ],
+            [
+              "pg_stat_get_function_total_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_function_self_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_xact_function_calls",
+              "t"
+            ],
+            [
+              "pg_stat_get_xact_function_total_time",
+              "t"
+            ],
+            [
+              "pg_stat_get_xact_function_self_time",
+              "t"
+            ],
+            [
+              "pg_stat_reset_single_function_counters",
+              "f"
+            ],
+            [
+              "pg_stat_get_snapshot_timestamp",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "access"
+    },
+    {
+      "sql": "SET ROLE stats_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "run"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_function_counters(0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset_single_function_counters",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied"
+    },
+    {
+      "sql": "SET track_functions='all'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to set parameter \"track_functions\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied2"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "force"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_stat_reset_single_function_counters(oid) TO stats_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant"
+    },
+    {
+      "sql": "SET ROLE stats_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "again"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_function_counters(0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_function_counters"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "allowed"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leave"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_stat_reset_single_function_counters(oid) FROM stats_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke"
+    },
+    {
+      "sql": "DROP ROLE stats_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "CREATE SCHEMA sh",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "CREATE FUNCTION sh.pg_stat_get_function_calls(arg text) RETURNS int LANGUAGE SQL AS 'SELECT length($1)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "CREATE FUNCTION sh.pg_stat_get_function_calls(arg oid) RETURNS bigint LANGUAGE SQL AS 'SELECT 73::bigint'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SET search_path = sh,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "search"
+    },
+    {
+      "sql": "SELECT pg_stat_get_function_calls('abcd'::text),pg_stat_get_function_calls(0::oid),pg_catalog.pg_stat_get_function_calls(0::oid),pg_catalog.pg_stat_get_xact_function_total_time(NULL::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_get_function_calls",
+            "pg_stat_get_function_calls",
+            "pg_stat_get_function_calls",
+            "pg_stat_get_xact_function_total_time"
+          ],
+          "type_oids": [
+            23,
+            20,
+            20,
+            701
+          ],
+          "rows": [
+            [
+              "4",
+              "73",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore"
+    },
+    {
+      "sql": "DROP FUNCTION sh.pg_stat_get_function_calls(text),sh.pg_stat_get_function_calls(oid)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "DROP SCHEMA sh",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove"
+    }
+  ]
+}

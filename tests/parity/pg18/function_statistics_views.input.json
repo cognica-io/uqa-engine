@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA funcstat"
+    },
+    {
+      "id": "definition",
+      "sql": "CREATE FUNCTION funcstat.inner_fn(i integer) RETURNS integer LANGUAGE plpgsql STRICT AS $$BEGIN RETURN i*2; END$$"
+    },
+    {
+      "id": "outer",
+      "sql": "CREATE FUNCTION funcstat.outer_fn(i integer) RETURNS integer LANGUAGE plpgsql AS $$BEGIN RETURN funcstat.inner_fn(i) + funcstat.inner_fn(i+1); END$$"
+    },
+    {
+      "id": "inline",
+      "sql": "CREATE FUNCTION funcstat.inline_fn(i integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1+1'"
+    },
+    {
+      "id": "outline",
+      "sql": "CREATE FUNCTION funcstat.outline_fn(i integer) RETURNS integer LANGUAGE SQL AS 'SELECT max(x) FROM (VALUES($1),($1+1)) AS v(x)'"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT funcstat.outer_fn(2)"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "off",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "track",
+      "sql": "SET track_functions = 'pl'"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "more",
+      "sql": "SELECT funcstat.outer_fn(4),funcstat.inner_fn(NULL),funcstat.outline_fn(5)"
+    },
+    {
+      "id": "tx",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "live",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "flush2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "total",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "now",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "all",
+      "sql": "SET track_functions='all'"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "calls",
+      "sql": "SELECT funcstat.inline_fn(2),funcstat.outline_fn(3),funcstat.inner_fn(10)"
+    },
+    {
+      "id": "all_tx",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_xact_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "flush3",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_function_counters('funcstat.inner_fn(integer)'::regprocedure)"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP FUNCTION funcstat.inner_fn(integer),funcstat.outer_fn(integer),funcstat.inline_fn(integer),funcstat.outline_fn(integer)"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA funcstat"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT funcname,calls,total_time>=self_time AS inclusive,self_time>=0 AS nonnegative FROM pg_stat_user_functions WHERE schemaname='funcstat' ORDER BY 1"
+    },
+    {
+      "id": "restore",
+      "sql": "RESET track_functions"
+    }
+  ]
+}
