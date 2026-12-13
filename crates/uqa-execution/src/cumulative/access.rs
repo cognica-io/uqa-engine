@@ -8,7 +8,8 @@
 //! The transaction boundary publishes deltas only to the object incarnation selected by the scan.
 
 use super::{
-    DatabaseStatistics, ObjectEntry, RelationObservation, SessionStatistics, StatisticsView,
+    DatabaseStatistics, ObjectEntry, Pending, RelationObservation, SessionStatistics,
+    StatisticsView,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -225,11 +226,11 @@ impl RelationScan {
             if let Some(inputs) = read.bitmap.take() {
                 let mut pending = read.relation.pending.lock();
                 for (&(index, identity), counts) in &inputs.0 {
-                    ObjectEntry::slot(&mut pending.relations, index, identity).access += *counts;
+                    pending.record_access(index, identity, *counts);
                 }
             } else if read.searches != 0 {
                 let scans = std::mem::take(&mut read.searches);
-                read.record(AccessCounts {
+                read.relation.record_access(AccessCounts {
                     scans,
                     ..AccessCounts::default()
                 });
@@ -251,7 +252,7 @@ impl RelationScan {
         let Some(read) = &self.0 else { return };
         let rows = i64::try_from(rows).expect("a row batch fits in a signed address");
         if rows != 0 {
-            read.record(AccessCounts {
+            read.relation.record_access(AccessCounts {
                 scans: 0,
                 returned: if read.method == AccessMethod::BitmapHeap {
                     0
@@ -268,9 +269,20 @@ impl RelationScan {
     }
 }
 
-impl Observation {
-    fn record(&self, changes: AccessCounts) {
-        self.relation.report(|delta| delta.access += changes);
+impl RelationObservation {
+    fn record_access(&self, changes: AccessCounts) {
+        self.pending
+            .lock()
+            .record_access(self.oid, self.identity, changes);
+    }
+}
+
+impl Pending {
+    fn record_access(&mut self, oid: u32, identity: [u8; 16], changes: AccessCounts) {
+        if changes.scans != 0 {
+            self.last_stop = None;
+        }
+        ObjectEntry::slot(&mut self.relations, oid, identity).access += changes;
     }
 }
 
