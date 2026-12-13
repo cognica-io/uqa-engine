@@ -427,6 +427,7 @@ mod persistent;
 mod predefined_roles;
 mod providers;
 mod reindex;
+mod relation_statistics;
 mod role_ownership;
 mod role_settings;
 mod routine_bindings;

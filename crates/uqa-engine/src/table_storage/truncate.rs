@@ -100,12 +100,7 @@ impl Engine {
             &self.index_registry_context(),
             name,
             || {
-                self.clear_heap_retirements(table)?;
-                if let Some(catalog) = self.serialized_tuple_catalog(table) {
-                    table
-                        .document_id_namespace()
-                        .retire_serialized_tuple_end(catalog)?;
-                }
+                self.detach_heap_generation(table)?;
                 let catalog =
                     self.storage.catalog.as_deref().filter(|_| {
                         table.persistence != uqa_sql::ast::RelationPersistence::Temporary
@@ -199,8 +194,134 @@ impl Engine {
             }
         }
         self.value_indexes_truncate(table_name, &t)?;
+        self.session.record_heap_change(
+            &self.statistics.cumulative,
+            &t,
+            uqa_execution::cumulative::relations::HeapChange::Truncate,
+        );
         self.mark_column_stats_dirty_by_count(table_name, &t, removed_count)
             .map_err(|err| SQLError::Internal(format!("invalidate column stats: {err}")))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::tests::providers::Provider;
+
+    #[rstest::rstest]
+    #[case::memory(Provider::Memory)]
+    #[case::sqlite_native(Provider::SQLiteNative)]
+    #[case::sqlite_kv(Provider::SQLiteKeyValue)]
+    #[case::redb(Provider::Redb)]
+    fn heap_rollback_keeps_the_original_block_and_its_next_free_offset(
+        #[case] provider: Provider,
+        #[values(false, true)] savepoint: bool,
+        #[values(
+            "TRUNCATE located",
+            "TRUNCATE located; INSERT INTO located VALUES(1,30)",
+            "DROP TABLE located",
+            "DROP TABLE located; CREATE TABLE located (id integer); INSERT INTO located VALUES (2)"
+        )]
+        replacement: &str,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let db = provider.open(&directory.path().join("blocks"));
+        let sql = |text| db.sql(text, &[]).unwrap();
+        sql(
+            "CREATE TABLE located(id integer PRIMARY KEY, payload integer);
+             INSERT INTO located VALUES (1,10)",
+        );
+        let position = || {
+            db.get_query_document_metadata("located", 1)
+                .unwrap()
+                .unwrap()
+                .tuple_location()
+                .unwrap()
+        };
+        let first = position();
+        sql("BEGIN");
+        if savepoint {
+            sql("SAVEPOINT original_heap");
+        }
+        sql("UPDATE located SET payload = 20");
+        let attempted = position();
+        assert_eq!(attempted.block(), first.block());
+        assert_ne!(attempted, first);
+        sql(replacement);
+        if savepoint {
+            sql("ROLLBACK TO original_heap; COMMIT");
+        } else {
+            sql("ROLLBACK");
+        }
+        assert_eq!(position(), first);
+        sql("UPDATE located SET payload = 40");
+        let after = position();
+        assert_eq!(
+            after.block(),
+            first.block(),
+            "{first:?} {attempted:?} {after:?}"
+        );
+        assert!(after.offset() > attempted.offset());
+    }
+
+    #[rstest::rstest]
+    #[case::sqlite_native(Provider::SQLiteNative)]
+    #[case::sqlite_kv(Provider::SQLiteKeyValue)]
+    #[case::redb(Provider::Redb)]
+    fn tuple_blocks_survive_nested_heap_rollbacks_without_becoming_shared(
+        #[case] provider: Provider,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let writer = provider.open(&directory.path().join("blocks"));
+        let update = |session: &crate::Engine| {
+            session
+                .sql("UPDATE located SET payload = payload + 1", &[])
+                .unwrap();
+            session
+                .get_query_document_metadata("located", 1)
+                .unwrap()
+                .unwrap()
+                .tuple_location()
+                .unwrap()
+        };
+        writer
+            .sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, payload integer);
+                    INSERT INTO located VALUES (1,10); BEGIN; SAVEPOINT original",
+                &[],
+            )
+            .unwrap();
+        let initial = update(&writer);
+        writer
+            .sql(
+                "TRUNCATE located; INSERT INTO located VALUES (1,20);
+                    DROP TABLE located; ROLLBACK TO original",
+                &[],
+            )
+            .unwrap();
+        let second = update(&writer);
+        assert_eq!(second.block(), initial.block());
+        assert!(second.offset() > initial.offset());
+        writer
+            .sql("DROP TABLE located; ROLLBACK TO original; COMMIT", &[])
+            .unwrap();
+        let peer = writer.new_session().unwrap();
+        peer.sql("BEGIN", &[]).unwrap();
+        let other = update(&peer);
+        assert_ne!(other.block(), second.block());
+        let counts = peer
+            .sql(
+                "SELECT pg_stat_get_xact_tuples_hot_updated('located'::regclass) AS hot,
+                    pg_stat_get_xact_tuples_newpage_updated('located'::regclass) AS moved",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(counts.rows[0]["hot"], uqa_core::Value::Int(0));
+        assert_eq!(counts.rows[0]["moved"], uqa_core::Value::Int(1));
+        peer.sql("COMMIT", &[]).unwrap();
+        let last = update(&writer);
+        assert_eq!(last.block(), initial.block());
+        assert!(last.offset() > second.offset());
     }
 }

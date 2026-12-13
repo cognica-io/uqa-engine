@@ -1,0 +1,184 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA rowstat"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE rowstat.hot (id integer PRIMARY KEY, k integer, v text, extra integer, flag boolean, payload integer)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO rowstat.hot VALUES (1, 10, 'a', 20, false, 30)"
+    },
+    {
+      "id": "plain",
+      "sql": "CREATE INDEX by_k ON rowstat.hot (k) INCLUDE (extra)"
+    },
+    {
+      "id": "expression",
+      "sql": "CREATE INDEX by_v ON rowstat.hot (lower(v)) WHERE flag"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "same",
+      "sql": "UPDATE rowstat.hot SET k = 10, id = 1"
+    },
+    {
+      "id": "same_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "other",
+      "sql": "UPDATE rowstat.hot SET payload = 31"
+    },
+    {
+      "id": "other_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "key",
+      "sql": "UPDATE rowstat.hot SET k = 11"
+    },
+    {
+      "id": "key_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "included",
+      "sql": "UPDATE rowstat.hot SET extra = 21"
+    },
+    {
+      "id": "included_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "expr",
+      "sql": "UPDATE rowstat.hot SET v = 'A'"
+    },
+    {
+      "id": "expr_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "predicate",
+      "sql": "UPDATE rowstat.hot SET flag = true"
+    },
+    {
+      "id": "predicate_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "primary",
+      "sql": "UPDATE rowstat.hot SET id = 2"
+    },
+    {
+      "id": "primary_change",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT before_hot"
+    },
+    {
+      "id": "work",
+      "sql": "UPDATE rowstat.hot SET payload = NULL"
+    },
+    {
+      "id": "during",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "restore",
+      "sql": "ROLLBACK TO before_hot"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "release",
+      "sql": "RELEASE before_hot"
+    },
+    {
+      "id": "publish",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "shared",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "transient",
+      "sql": "UPDATE rowstat.hot SET payload = 33"
+    },
+    {
+      "id": "erase",
+      "sql": "TRUNCATE rowstat.hot"
+    },
+    {
+      "id": "truncated",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_xact_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "abort",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "publish_abort",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "aborted",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP INDEX rowstat.by_k"
+    },
+    {
+      "id": "unindexed",
+      "sql": "UPDATE rowstat.hot SET k = 12"
+    },
+    {
+      "id": "publish_unindexed",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after_drop",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_hot_updated('rowstat.hot'::regclass), pg_catalog.pg_stat_get_tuples_newpage_updated('rowstat.hot'::regclass)"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA rowstat CASCADE"
+    }
+  ]
+}

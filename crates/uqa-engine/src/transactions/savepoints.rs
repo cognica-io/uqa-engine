@@ -64,6 +64,7 @@ impl Engine {
             lock_mark: keep_mark,
             row_changes,
             statistics_changes: frame.statistics_changes.clone(),
+            relation_writes: uqa_execution::cumulative::relations::RelationWrites::default(),
             deferred_foreign_key_checks,
             deferred_constraint_trigger_events,
             pending_listen_actions,
@@ -104,6 +105,7 @@ impl Engine {
         frame
             .prepared_changes
             .release(frame.savepoints[position].prepared_change_mark);
+        frame.release_relation_writes(position);
         frame.savepoints.truncate(position);
         for xid in frame.xid_levels.drain(position + 1..).flatten() {
             xid.subcommit();
@@ -177,6 +179,11 @@ impl Engine {
                 &self.session.routine_bodies,
             );
         let keep_mark = savepoint.lock_mark;
+        frame.abort_savepoint_writes(
+            position,
+            &self.session.cumulative,
+            &self.statistics.cumulative,
+        );
         frame.restore_mutation_savepoint(position);
         frame.restore_pending_notification_savepoint(position);
         frame.savepoints.truncate(position + 1);

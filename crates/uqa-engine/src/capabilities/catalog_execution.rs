@@ -111,6 +111,10 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn active_tuples(&self, oid: u32) -> uqa_execution::cumulative::relations::TupleCounts {
+        self.session.active_tuples(oid)
+    }
+
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
         Some(self.session.statistics_view(&self.statistics.cumulative))
     }
@@ -190,6 +194,10 @@ impl CatalogSession for Engine {
     }
 }
 impl CatalogSession for SessionExecutionView<'_> {
+    fn active_tuples(&self, oid: u32) -> uqa_execution::cumulative::relations::TupleCounts {
+        self.session.active_tuples(oid)
+    }
+
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
         Some(self.session.statistics_view(self.cumulative))
     }

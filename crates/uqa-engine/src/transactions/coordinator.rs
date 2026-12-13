@@ -319,6 +319,7 @@ impl Engine {
             row_changes: Vec::new(),
             fixed_identities: None,
             statistics_changes: crate::statistics::StatisticsChanges::new(),
+            relation_writes: uqa_execution::cumulative::relations::RelationWrites::default(),
             statistics_settlement: crate::statistics::StatisticsSettlement::default(),
             deferred_foreign_key_checks,
             deferred_constraint_trigger_events,

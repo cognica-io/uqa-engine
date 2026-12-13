@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added table change counters and maintenance statistics, including transaction-local tuple counts, heap-only updates, updates that move to a different page and ANALYZE and VACUUM reports. Rolling back a heap replacement retains the session's reserved tuple block.
 - Added function call counts and execution times in `pg_stat_user_functions` and `pg_stat_xact_user_functions`, with per-session tracking, statistics snapshots, publication and per-function resets.
 
 - Added `pg_config`, `pg_file_settings`, `pg_hba_file_rules` and `pg_ident_file_mappings`. A Rust host can publish a complete file snapshot for inspection across sessions.

@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA rowstat"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE rowstat.sample (id integer, v text)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO rowstat.sample VALUES (1, 'one'),(2,'two'),(3,'three')"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "base",
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "another",
+      "sql": "INSERT INTO rowstat.sample VALUES(5,'five')"
+    },
+    {
+      "id": "del",
+      "sql": "DELETE FROM rowstat.sample WHERE id=1"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE rowstat.sample SET v='four' WHERE id=2"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE rowstat.sample"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "publish",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "vacuum",
+      "sql": "VACUUM rowstat.sample"
+    },
+    {
+      "id": "ctrl",
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "off",
+      "sql": "SET track_counts = off"
+    },
+    {
+      "id": "analyze_off",
+      "sql": "ANALYZE rowstat.sample"
+    },
+    {
+      "id": "vac_off",
+      "sql": "VACUUM rowstat.sample"
+    },
+    {
+      "id": "untracked",
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "on",
+      "sql": "RESET track_counts"
+    },
+    {
+      "id": "full",
+      "sql": "ANALYZE rowstat.sample(id,v)"
+    },
+    {
+      "id": "all_cols",
+      "sql": "SELECT pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass), pg_stat_get_analyze_count('rowstat.sample'::regclass), pg_stat_get_vacuum_count('rowstat.sample'::regclass), pg_stat_get_autoanalyze_count('rowstat.sample'::regclass), pg_stat_get_autovacuum_count('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA rowstat CASCADE"
+    }
+  ]
+}

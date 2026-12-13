@@ -11,11 +11,7 @@ use uqa_core::memory::MemoryBudget;
 fn fixture(provider: Provider) -> (tempfile::TempDir, Engine) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("statistics-production.db"));
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    engine.drive_statistics_manually();
     engine.sql("CREATE TABLE distribution (id integer, payload text); INSERT INTO distribution SELECT i, lpad(i::text, 1000, 'x') FROM generate_series(1, 128) AS i", &[]).unwrap();
     (directory, engine)
 }
@@ -56,7 +52,12 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
         retained.cancellation(),
         &engine.runtime.cancellation,
     );
-    let (statistics, rows, extended) = engine
+    let AnalyzedTable {
+        statistics,
+        rows,
+        extended,
+        maintenance,
+    } = engine
         .collect_table_analyze_statistics(
             "public.distribution",
             &members,
@@ -66,6 +67,7 @@ fn native_distribution_collection_rejects_before_large_output_and_recovers(
         )
         .unwrap();
     assert!(extended.is_none());
+    assert!(maintenance.is_none());
     assert_eq!(rows, 128);
     assert_eq!(statistics["payload"].distinct_count, 128);
     assert_eq!(statistics["payload"].histogram.len(), 101);

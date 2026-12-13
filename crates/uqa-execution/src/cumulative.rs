@@ -7,7 +7,9 @@
 //! Cumulative activity belongs to the database, pending reports and statistics reads to the backend.
 //! Completed calls survive transaction rollback. Only published counters participate in a statistics snapshot.
 
-use parking_lot::Mutex;
+pub mod relations;
+use parking_lot::{Mutex, MutexGuard};
+use relations::{RelationDelta, RelationUsage};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use uqa_sql::semantics::parameters::statistics::{FunctionTracking, StatisticsFetch};
@@ -17,22 +19,35 @@ const REPORT_INTERVAL: Duration = Duration::from_secs(1);
 
 type FunctionID = [u8; 16];
 
-/// The SQL accessors take a `pg_proc` OID, even between DROP and the outer transaction boundary.
-/// A replacement retains its identity, a later occupant of that OID cannot inherit an old report.
+/// SQL accessors use OIDs. Late reports also have to match the object that owned the OID.
 #[derive(Clone, Copy, Debug)]
-struct FunctionEntry {
-    identity: FunctionID,
-    usage: FunctionUsage,
+struct ObjectEntry<T> {
+    identity: [u8; 16],
+    usage: T,
 }
 
-impl FunctionEntry {
-    fn new(identity: FunctionID) -> Self {
+impl<T: Default> ObjectEntry<T> {
+    fn new(identity: [u8; 16]) -> Self {
         Self {
             identity,
-            usage: FunctionUsage::default(),
+            usage: T::default(),
         }
     }
+
+    fn slot<K: Eq + std::hash::Hash>(
+        entries: &mut HashMap<K, Self>,
+        oid: K,
+        identity: [u8; 16],
+    ) -> &mut T {
+        let entry = entries.entry(oid).or_insert_with(|| Self::new(identity));
+        if entry.identity != identity {
+            *entry = Self::new(identity);
+        }
+        &mut entry.usage
+    }
 }
+
+type FunctionEntry = ObjectEntry<FunctionUsage>;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct FunctionUsage {
@@ -44,11 +59,13 @@ pub(crate) struct FunctionUsage {
 #[derive(Default)]
 pub struct DatabaseStatistics {
     functions: Mutex<HashMap<i64, FunctionEntry>>,
+    relations: Mutex<HashMap<u32, ObjectEntry<RelationUsage>>>,
 }
 
 #[derive(Default)]
 struct Pending {
     functions: HashMap<i64, FunctionEntry>,
+    relations: HashMap<u32, ObjectEntry<RelationDelta>>,
     changed: HashSet<FunctionID>,
     charged: Duration,
     force_report: bool,
@@ -58,6 +75,7 @@ struct Pending {
 #[derive(Default)]
 struct StatisticsReads {
     functions: HashMap<i64, Option<FunctionUsage>>,
+    relations: HashMap<u32, RelationUsage>,
     captured: Option<i64>,
 }
 
@@ -148,10 +166,21 @@ impl SessionStatistics {
             return;
         }
         pending.last_report = Some(now);
-        if pending.functions.is_empty() {
+        if pending.functions.is_empty() && pending.relations.is_empty() {
             return;
         }
         let mut shared = database.functions.lock();
+        if !pending.relations.is_empty() {
+            let mut relations = database.relations.lock();
+            for (oid, delta) in pending.relations.drain() {
+                if let Some(current) = relations
+                    .get_mut(&oid)
+                    .filter(|v| v.identity == delta.identity)
+                {
+                    current.usage.publish(delta.usage);
+                }
+            }
+        }
         for (oid, entry) in pending.functions.drain() {
             // Don't recreate an entry removed by a concurrent DROP.
             if let Some(current) = shared
@@ -168,7 +197,25 @@ impl SessionStatistics {
     }
 }
 
-impl StatisticsView<'_> {
+impl<'a> StatisticsView<'a> {
+    fn snapshot(self) -> MutexGuard<'a, StatisticsReads> {
+        let mut reads = self.session.reads.lock();
+        if reads.captured.is_none() {
+            let routines = self.database.functions.lock();
+            let relations = self.database.relations.lock();
+            reads.captured = Some(uqa_core::clock_timestamp_micros());
+            reads.functions.extend(
+                routines
+                    .iter()
+                    .map(|(&oid, entry)| (oid, Some(entry.usage))),
+            );
+            reads
+                .relations
+                .extend(relations.iter().map(|(&oid, entry)| (oid, entry.usage)));
+        }
+        reads
+    }
+
     pub(crate) fn force_next_flush(self) {
         self.session.pending.lock().force_report = true;
     }
@@ -207,17 +254,7 @@ impl StatisticsView<'_> {
                 .functions
                 .entry(oid)
                 .or_insert_with(current),
-            StatisticsFetch::Snapshot => {
-                let mut reads = self.session.reads.lock();
-                if reads.captured.is_none() {
-                    let shared = self.database.functions.lock();
-                    reads.captured = Some(uqa_core::clock_timestamp_micros());
-                    reads
-                        .functions
-                        .extend(shared.iter().map(|(&oid, entry)| (oid, Some(entry.usage))));
-                }
-                reads.functions.get(&oid).copied().flatten()
-            }
+            StatisticsFetch::Snapshot => self.snapshot().functions.get(&oid).copied().flatten(),
         }
     }
 
@@ -239,15 +276,15 @@ impl StatisticsView<'_> {
         let (charged, total) = {
             let mut pending = self.session.pending.lock();
             let charged = pending.charged;
-            let entry = pending.functions.entry(oid).or_insert_with(|| {
-                self.database
-                    .functions
-                    .lock()
-                    .entry(oid)
-                    .or_insert_with(|| FunctionEntry::new(identity));
-                FunctionEntry::new(identity)
-            });
-            (charged, entry.usage.total)
+            if pending
+                .functions
+                .get(&oid)
+                .is_none_or(|entry| entry.identity != identity)
+            {
+                FunctionEntry::slot(&mut self.database.functions.lock(), oid, identity);
+            }
+            let entry = FunctionEntry::slot(&mut pending.functions, oid, identity);
+            (charged, entry.total)
         };
         let start = Instant::now();
         let result = run()?;
@@ -259,11 +296,7 @@ impl StatisticsView<'_> {
             .expect("the session's charged time only increases");
         let own = elapsed.saturating_sub(nested);
         pending.charged += own;
-        let usage = &mut pending
-            .functions
-            .entry(oid)
-            .or_insert_with(|| FunctionEntry::new(identity))
-            .usage;
+        let usage = FunctionEntry::slot(&mut pending.functions, oid, identity);
         usage.calls = usage.calls.saturating_add(1);
         // Recursive calls have already incremented the same total. The outer interval includes them.
         usage.total = total + elapsed;

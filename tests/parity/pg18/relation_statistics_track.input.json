@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA rowstat"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE rowstat.sample (id integer, v text)"
+    },
+    {
+      "id": "track",
+      "sql": "SHOW track_counts"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "off",
+      "sql": "SET track_counts = off"
+    },
+    {
+      "id": "txn",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "begin_off",
+      "sql": "INSERT INTO rowstat.sample VALUES (1,'a')"
+    },
+    {
+      "id": "local",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "turn_on",
+      "sql": "SET LOCAL track_counts = on"
+    },
+    {
+      "id": "update_on",
+      "sql": "UPDATE rowstat.sample SET v='c' WHERE id=1"
+    },
+    {
+      "id": "local2",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "pending",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "off_pub",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "on",
+      "sql": "SET track_counts = on"
+    },
+    {
+      "id": "report",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "on_pub",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "txn2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "tracked",
+      "sql": "INSERT INTO rowstat.sample VALUES (2,'b')"
+    },
+    {
+      "id": "counts",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "turn_off",
+      "sql": "SET LOCAL track_counts = off"
+    },
+    {
+      "id": "repeat",
+      "sql": "UPDATE rowstat.sample SET v='d' WHERE id=1"
+    },
+    {
+      "id": "post",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "recorded",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT * FROM rowstat.sample ORDER BY id"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA rowstat CASCADE"
+    }
+  ]
+}

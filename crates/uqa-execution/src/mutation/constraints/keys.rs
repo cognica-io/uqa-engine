@@ -9,6 +9,7 @@ use super::{
     dml_storage_error, missing_document_error, ConstraintContext, DocId, Document,
     EnforcedKeyExecution, SQLError, TableKeyConstraint, Value,
 };
+use crate::mutation::staging::UpdatePlacement;
 use sha2::{Digest, Sha256};
 use uqa_sql::semantics::period::{period_ranges, period_values_overlap};
 
@@ -262,59 +263,111 @@ pub fn validate_key_constraints_with_previous(
     ignored_doc_id: Option<DocId>,
     previous: Option<&Document>,
 ) -> Result<(), SQLError> {
-    let constraints = context
-        .catalog
-        .enforced_keys(table)
-        .map_err(|err| dml_storage_error("constraint validation", err))?;
-    let indexes = context.indexes.index_definitions()?;
-    let retain_entries = previous
-        .is_some_and(|previous| indexes.inputs_unchanged(table, &constraints, previous, document));
-    for constraint in constraints {
-        // PostgreSQL retains entries only when no indexed input changes, including expression, predicate and INCLUDE dependencies in other indexes.
-        if retain_entries && !constraint.without_overlaps {
-            continue;
-        }
-        let Some(values) = constraint.values(context, table, document)? else {
-            continue;
-        };
-        if constraint.without_overlaps {
-            validate_period_exclusion(
-                context,
-                table,
-                &constraint,
-                document,
-                ignored_doc_id,
-                false,
-            )?;
-            continue;
-        }
-        let Some(conflict_id) =
-            constraint.find_conflict(context, table, &values, ignored_doc_id)?
-        else {
-            continue;
-        };
-        if ignored_doc_id == Some(conflict_id) {
-            continue;
-        }
-        let name = constraint.name.as_deref().unwrap_or("<unnamed>");
-        return Err(SQLError::Diagnostic {
-            sqlstate: "23505".into(),
-            message: format!("duplicate key value violates unique constraint \"{name}\""),
-            detail: super::diagnostics::unique_key_detail(context, table, &constraint, &values)?,
-            hint: None,
-        });
-    }
-    if !retain_entries {
-        indexes.validate_key_comparisons(
+    let checks = KeyChecks::prepare(context, table, document)?;
+    let update = previous.map(|row| UpdatePlacement::same_page(checks.inputs_unchanged(row)));
+    checks.validate(ignored_doc_id, update)
+}
+
+/// Retain one set of index definitions for both the heap decision and the
+/// following key checks. A rejected index entry still leaves an attempted heap write.
+pub(in crate::mutation) struct KeyChecks<'a> {
+    context: ConstraintContext<'a>,
+    table: &'a str,
+    document: &'a Document,
+    constraints: Vec<uqa_sql::catalog::index::EnforcedKey>,
+    indexes: std::sync::Arc<crate::catalog::index::physical::PhysicalIndexDefinitions>,
+}
+
+impl<'a> KeyChecks<'a> {
+    pub(in crate::mutation) fn prepare(
+        context: ConstraintContext<'a>,
+        table: &'a str,
+        document: &'a Document,
+    ) -> Result<Self, SQLError> {
+        let constraints = context
+            .catalog
+            .enforced_keys(table)
+            .map_err(|err| dml_storage_error("constraint validation", err))?;
+        let indexes = context.indexes.index_definitions()?;
+        Ok(Self {
             context,
             table,
             document,
-            if previous.is_some() {
-                None
-            } else {
-                ignored_doc_id
-            },
-        )?;
+            constraints,
+            indexes,
+        })
     }
-    Ok(())
+
+    pub(in crate::mutation) fn inputs_unchanged(&self, previous: &Document) -> bool {
+        self.indexes
+            .inputs_unchanged(self.table, &self.constraints, previous, self.document)
+    }
+
+    pub(in crate::mutation) fn validate(
+        self,
+        ignored_doc_id: Option<DocId>,
+        update: Option<UpdatePlacement>,
+    ) -> Result<(), SQLError> {
+        let retain_entries = update == Some(UpdatePlacement::HeapOnly);
+        let Self {
+            context,
+            table,
+            document,
+            constraints,
+            indexes,
+        } = self;
+        for constraint in constraints {
+            // PostgreSQL retains entries only when no indexed input changes, including expression, predicate and INCLUDE dependencies in other indexes.
+            if retain_entries && !constraint.without_overlaps {
+                continue;
+            }
+            let Some(values) = constraint.values(context, table, document)? else {
+                continue;
+            };
+            if constraint.without_overlaps {
+                validate_period_exclusion(
+                    context,
+                    table,
+                    &constraint,
+                    document,
+                    ignored_doc_id,
+                    false,
+                )?;
+                continue;
+            }
+            let Some(conflict_id) =
+                constraint.find_conflict(context, table, &values, ignored_doc_id)?
+            else {
+                continue;
+            };
+            if ignored_doc_id == Some(conflict_id) {
+                continue;
+            }
+            let name = constraint.name.as_deref().unwrap_or("<unnamed>");
+            return Err(SQLError::Diagnostic {
+                sqlstate: "23505".into(),
+                message: format!("duplicate key value violates unique constraint \"{name}\""),
+                detail: super::diagnostics::unique_key_detail(
+                    context,
+                    table,
+                    &constraint,
+                    &values,
+                )?,
+                hint: None,
+            });
+        }
+        if !retain_entries {
+            indexes.validate_key_comparisons(
+                context,
+                table,
+                document,
+                if update.is_some() {
+                    None
+                } else {
+                    ignored_doc_id
+                },
+            )?;
+        }
+        Ok(())
+    }
 }

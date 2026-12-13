@@ -21,6 +21,17 @@ impl Engine {
         notification_commit: Option<NotificationCommitGuard<'_>>,
         wrote_records: bool,
     ) -> Result<(), SQLError> {
+        committed.release_relation_writes(0);
+        if stack.is_empty() {
+            // Include the just-committed heap writes when transaction completion
+            // consumes a pending statistics flush.
+            std::mem::take(&mut committed.relation_writes)
+                .commit(&self.session.cumulative, &self.statistics.cumulative);
+            // Storage has confirmed publication. Later cache/notification cleanup
+            // may fail, but cannot change this commit into a rollback.
+            self.record_transaction_completion(super::ExecutionCompletion::Committed);
+            self.session.release_transaction_object_state();
+        }
         if committed.storage_savepoint.is_none() {
             committed.prepared_changes.invalidate_with_routines(
                 self.session.prepared.write().values_mut(),
@@ -68,6 +79,9 @@ impl Engine {
             for xid in committed.xid_levels.drain(..).flatten() {
                 xid.subcommit();
             }
+            parent
+                .active_relation_writes()
+                .release(committed.relation_writes);
             parent.prepared_changes.append(committed.prepared_changes);
             parent.next_lock_mark = parent.next_lock_mark.max(committed.next_lock_mark);
             parent.constraint_modes = committed.constraint_modes;

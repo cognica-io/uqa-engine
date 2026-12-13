@@ -106,22 +106,63 @@ impl TableTupleVersions {
 }
 
 impl crate::Engine {
+    pub(crate) fn resume_tuple_block(&self, table: &crate::TableState) {
+        if let TableTupleVersions::Persistent { cursor, .. } = &table.tuple_versions {
+            let namespace = table.document_id_namespace();
+            if let Some(reservation) = self.session.displaced_tuple_blocks.lock().get(&namespace) {
+                *cursor.lock() = *reservation;
+            }
+        }
+    }
+
+    /// Count retirements visible to the same storage snapshot that ANALYZE samples.
+    pub(crate) fn heap_retirement_count(
+        &self,
+        table: &crate::TableState,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<u64> {
+        match &table.tuple_versions {
+            TableTupleVersions::Memory(_) => {
+                let capture = table.heap_retirements.read().capture(control)?;
+                u64::try_from(capture.len())
+                    .map_err(|error| StorageBackendError::backend("count heap retirements", error))
+            }
+            TableTupleVersions::Persistent { .. } => {
+                let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
+                    StorageBackendError::Other("persistent table has no catalog session".into())
+                })?;
+                let keys =
+                    uqa_storage::mvcc::HeapRetirementKeys::for_table(table.document_id_namespace());
+                let mut locations = catalog.heap_retirement_locations(&keys, control)?;
+                locations.try_fold(0_u64, |count, row| {
+                    control.check()?;
+                    row.map(|_| count + 1)
+                })
+            }
+        }
+    }
+
     pub(crate) fn reclaim_heap_retirements(
         &self,
         table: &crate::TableState,
         control: &StorageReadControl,
-    ) -> StorageBackendResult<()> {
+    ) -> StorageBackendResult<u64> {
         if table.tuple_versions.installations().is_none() {
-            return Ok(());
+            return self.heap_retirement_count(table, control);
         }
         let namespace = table.document_id_namespace();
         let directory = self.storage.tuple_mark_writer(&table.tuple_versions)?;
-        let pruned = |location| {
+        let mut remaining = 0_u64;
+        let mut pruned = |location| {
             control.check()?;
-            Ok(matches!(
+            let gone = matches!(
                 directory.read_record(namespace, location, control)?,
                 None | Some(uqa_storage::mvcc::TupleVersionRecord::Dead)
-            ))
+            );
+            if !gone {
+                remaining += 1;
+            }
+            Ok(gone)
         };
         match &table.tuple_versions {
             TableTupleVersions::Memory(_) => {
@@ -143,10 +184,12 @@ impl crate::Engine {
                 uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace)
                     .reclaim(catalog, control, pruned)
             }
-        }
+        }?;
+        Ok(remaining)
     }
 
-    pub(crate) fn clear_heap_retirements(
+    /// A rollback can reattach this generation after its table binding has disappeared. Allocation is nontransactional. Keep the last slot including aborted writes so that the restored session cannot reuse their addresses.
+    pub(crate) fn detach_heap_generation(
         &self,
         table: &crate::TableState,
     ) -> StorageBackendResult<()> {
@@ -157,16 +200,29 @@ impl crate::Engine {
             TableTupleVersions::Memory(_) => {
                 table.heap_retirements.write_with_control(&control)?.clear();
             }
-            TableTupleVersions::Persistent { .. } => {
+            TableTupleVersions::Persistent { cursor, .. } => {
                 let catalog = self.storage.catalog.as_deref().ok_or_else(|| {
                     StorageBackendError::Other("persistent table has no catalog session".into())
                 })?;
+                let namespace = table.document_id_namespace();
+                let reservation = *cursor.lock();
+                if reservation.generation() == namespace.generation
+                    && reservation.last().is_some()
+                    && self.transaction_depth() != 0
+                {
+                    self.session.displaced_tuple_blocks.lock().insert_budgeted(
+                        namespace,
+                        reservation,
+                        &self.session.query_retention,
+                    )?;
+                }
                 catalog.delete_heap_retirements(
-                    &uqa_storage::mvcc::HeapRetirementKeys::for_table(
-                        table.document_id_namespace(),
-                    ),
+                    &uqa_storage::mvcc::HeapRetirementKeys::for_table(namespace),
                     &control,
                 )?;
+                if let Some(catalog) = self.serialized_tuple_catalog(table) {
+                    namespace.retire_serialized_tuple_end(catalog)?;
+                }
             }
         }
         Ok(())

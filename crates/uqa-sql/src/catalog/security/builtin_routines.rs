@@ -54,7 +54,10 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
         return Some(&entry.execute_acl);
     }
     use crate::catalog::builtin_routines::BackendFunction;
-    if i64::from(oid) == BackendFunction::ResetFunctionCounters.entry().oid {
+    if matches!(
+        BackendFunction::by_oid(i64::from(oid)),
+        Some(BackendFunction::ResetFunctionCounters | BackendFunction::ResetTableCounters)
+    ) {
         return Some(&[OWNER_EXECUTE]);
     }
     let declaration = crate::catalog::record_function::CatalogRecord::by_oid(i64::from(oid))?;

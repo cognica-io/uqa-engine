@@ -72,18 +72,14 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(CatalogRecord, CatalogRecord::SharedMemoryAllocations),
     declaration!(CatalogRecord, CatalogRecord::BackendMemoryContexts),
     declaration!(CatalogRecord, CatalogRecord::SharedMemoryAllocationsNUMA),
-    declaration!(Backend, BackendFunction::CurrentPID),
-    declaration!(Backend, BackendFunction::BlockingPIDs),
-    declaration!(Backend, BackendFunction::ClearStatisticsSnapshot),
-    declaration!(Backend, BackendFunction::ForceStatisticsFlush),
-    declaration!(Backend, BackendFunction::StatisticsSnapshotTimestamp),
-    declaration!(Backend, BackendFunction::ResetFunctionCounters),
-    declaration!(Backend, BackendFunction::FunctionCalls),
-    declaration!(Backend, BackendFunction::FunctionTotalTime),
-    declaration!(Backend, BackendFunction::FunctionSelfTime),
-    declaration!(Backend, BackendFunction::TransactionFunctionCalls),
-    declaration!(Backend, BackendFunction::TransactionFunctionTotalTime),
-    declaration!(Backend, BackendFunction::TransactionFunctionSelfTime),
-    declaration!(Backend, BackendFunction::NUMAAvailable),
     declaration!(@entry crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME, FunctionDispatch::IndexBuildPhaseName),
 ];
+
+macro_rules! backend_declarations {
+    ($($operation:ident => $signature:expr,)*) => {
+        pub(super) const BACKEND: &[Declaration] = &[
+            $(declaration!(Backend, BackendFunction::$operation),)*
+        ];
+    };
+}
+crate::catalog::builtin_routines::backend_routines!(backend_declarations);

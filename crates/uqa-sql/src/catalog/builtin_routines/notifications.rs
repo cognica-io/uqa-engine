@@ -10,132 +10,86 @@ use super::BuiltinRoutineCatalogEntry;
 use crate::catalog::record_function::CatalogRecord;
 use serde::{Deserialize, Serialize};
 
-/// Scalar operations on a database backend and its statistics snapshot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BackendFunction {
-    CurrentPID,
-    BlockingPIDs,
-    ClearStatisticsSnapshot,
-    ForceStatisticsFlush,
-    StatisticsSnapshotTimestamp,
-    ResetFunctionCounters,
-    FunctionCalls,
-    FunctionTotalTime,
-    FunctionSelfTime,
-    TransactionFunctionCalls,
-    TransactionFunctionTotalTime,
-    TransactionFunctionSelfTime,
-    NUMAAvailable,
+/// The operation and its signature are shared by `pg_proc`, scalar binding, plan copying and stored query input.
+macro_rules! backend_routines {
+    ($emit:ident) => {
+        $emit! {
+            CurrentPID => CURRENT_PID,
+            BlockingPIDs => BLOCKING_PIDS,
+            ClearStatisticsSnapshot => CLEAR_STATISTICS_SNAPSHOT,
+            ForceStatisticsFlush => statistics_entry(2137, "pg_stat_force_next_flush", false, "v", "r", 2278, &[]),
+            StatisticsSnapshotTimestamp => statistics_entry(3788, "pg_stat_get_snapshot_timestamp", true, "s", "r", 1184, &[]),
+            ResetFunctionCounters => statistics_entry(3777, "pg_stat_reset_single_function_counters", true, "v", "s", 2278, &[26]),
+            FunctionCalls => statistics_entry(2978, "pg_stat_get_function_calls", true, "s", "r", 20, &[26]),
+            FunctionTotalTime => statistics_entry(2979, "pg_stat_get_function_total_time", true, "s", "r", 701, &[26]),
+            FunctionSelfTime => statistics_entry(2980, "pg_stat_get_function_self_time", true, "s", "r", 701, &[26]),
+            TransactionFunctionCalls => statistics_entry(3046, "pg_stat_get_xact_function_calls", true, "v", "r", 20, &[26]),
+            TransactionFunctionTotalTime => statistics_entry(3047, "pg_stat_get_xact_function_total_time", true, "v", "r", 701, &[26]),
+            TransactionFunctionSelfTime => statistics_entry(3048, "pg_stat_get_xact_function_self_time", true, "v", "r", 701, &[26]),
+            NUMAAvailable => NUMA_AVAILABLE,
+            TuplesInserted => statistics_entry(1931, "pg_stat_get_tuples_inserted", true, "s", "r", 20, &[26]),
+            TuplesUpdated => statistics_entry(1932, "pg_stat_get_tuples_updated", true, "s", "r", 20, &[26]),
+            TuplesHOTUpdated => statistics_entry(1972, "pg_stat_get_tuples_hot_updated", true, "s", "r", 20, &[26]),
+            TuplesNewPageUpdated => statistics_entry(6217, "pg_stat_get_tuples_newpage_updated", true, "s", "r", 20, &[26]),
+            TuplesDeleted => statistics_entry(1933, "pg_stat_get_tuples_deleted", true, "s", "r", 20, &[26]),
+            LiveTuples => statistics_entry(2878, "pg_stat_get_live_tuples", true, "s", "r", 20, &[26]),
+            DeadTuples => statistics_entry(2879, "pg_stat_get_dead_tuples", true, "s", "r", 20, &[26]),
+            TransactionTuplesInserted => statistics_entry(3040, "pg_stat_get_xact_tuples_inserted", true, "v", "r", 20, &[26]),
+            TransactionTuplesUpdated => statistics_entry(3041, "pg_stat_get_xact_tuples_updated", true, "v", "r", 20, &[26]),
+            TransactionTuplesHOTUpdated => statistics_entry(3043, "pg_stat_get_xact_tuples_hot_updated", true, "v", "r", 20, &[26]),
+            TransactionTuplesNewPageUpdated => statistics_entry(6218, "pg_stat_get_xact_tuples_newpage_updated", true, "v", "r", 20, &[26]),
+            TransactionTuplesDeleted => statistics_entry(3042, "pg_stat_get_xact_tuples_deleted", true, "v", "r", 20, &[26]),
+            ModificationsSinceAnalyze => statistics_entry(3177, "pg_stat_get_mod_since_analyze", true, "s", "r", 20, &[26]),
+            AnalyzeCount => statistics_entry(3056, "pg_stat_get_analyze_count", true, "s", "r", 20, &[26]),
+            LastAnalyzeTime => statistics_entry(2783, "pg_stat_get_last_analyze_time", true, "s", "r", 1184, &[26]),
+            TotalAnalyzeTime => statistics_entry(6360, "pg_stat_get_total_analyze_time", true, "s", "r", 701, &[26]),
+            AutoAnalyzeCount => statistics_entry(3057, "pg_stat_get_autoanalyze_count", true, "s", "r", 20, &[26]),
+            LastAutoAnalyzeTime => statistics_entry(2784, "pg_stat_get_last_autoanalyze_time", true, "s", "r", 1184, &[26]),
+            TotalAutoAnalyzeTime => statistics_entry(6361, "pg_stat_get_total_autoanalyze_time", true, "s", "r", 701, &[26]),
+            VacuumCount => statistics_entry(3054, "pg_stat_get_vacuum_count", true, "s", "r", 20, &[26]),
+            LastVacuumTime => statistics_entry(2781, "pg_stat_get_last_vacuum_time", true, "s", "r", 1184, &[26]),
+            TotalVacuumTime => statistics_entry(6358, "pg_stat_get_total_vacuum_time", true, "s", "r", 701, &[26]),
+            AutoVacuumCount => statistics_entry(3055, "pg_stat_get_autovacuum_count", true, "s", "r", 20, &[26]),
+            LastAutoVacuumTime => statistics_entry(2782, "pg_stat_get_last_autovacuum_time", true, "s", "r", 1184, &[26]),
+            TotalAutoVacuumTime => statistics_entry(6359, "pg_stat_get_total_autovacuum_time", true, "s", "r", 701, &[26]),
+            ResetTableCounters => statistics_entry(3776, "pg_stat_reset_single_table_counters", true, "v", "s", 2278, &[26]),
+            InsertsSinceVacuum => statistics_entry(5053, "pg_stat_get_ins_since_vacuum", true, "s", "r", 20, &[26]),
+        }
+    };
 }
+pub(crate) use backend_routines;
+
+macro_rules! declare_backend {
+    ($($operation:ident => $signature:expr,)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum BackendFunction {
+            $($operation,)*
+        }
+
+        impl BackendFunction {
+            pub(super) const ALL: &[Self] = &[$(Self::$operation,)*];
+
+            pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
+                match self {
+                    $(Self::$operation => $signature,)*
+                }
+            }
+        }
+    };
+}
+backend_routines!(declare_backend);
 
 impl BackendFunction {
-    const ALL: [Self; 13] = [
-        Self::CurrentPID,
-        Self::BlockingPIDs,
-        Self::ClearStatisticsSnapshot,
-        Self::ForceStatisticsFlush,
-        Self::StatisticsSnapshotTimestamp,
-        Self::ResetFunctionCounters,
-        Self::FunctionCalls,
-        Self::FunctionTotalTime,
-        Self::FunctionSelfTime,
-        Self::TransactionFunctionCalls,
-        Self::TransactionFunctionTotalTime,
-        Self::TransactionFunctionSelfTime,
-        Self::NUMAAvailable,
-    ];
-
-    pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
-        match self {
-            Self::CurrentPID => CURRENT_PID,
-            Self::BlockingPIDs => BLOCKING_PIDS,
-            Self::ClearStatisticsSnapshot => CLEAR_STATISTICS_SNAPSHOT,
-            Self::ForceStatisticsFlush => {
-                statistics_entry(2137, "pg_stat_force_next_flush", false, "v", "r", 2278, &[])
-            }
-            Self::StatisticsSnapshotTimestamp => statistics_entry(
-                3788,
-                "pg_stat_get_snapshot_timestamp",
-                true,
-                "s",
-                "r",
-                1184,
-                &[],
-            ),
-            Self::ResetFunctionCounters => statistics_entry(
-                3777,
-                "pg_stat_reset_single_function_counters",
-                true,
-                "v",
-                "s",
-                2278,
-                &[26],
-            ),
-            Self::FunctionCalls => statistics_entry(
-                2978,
-                "pg_stat_get_function_calls",
-                true,
-                "s",
-                "r",
-                20,
-                &[26],
-            ),
-            Self::FunctionTotalTime => statistics_entry(
-                2979,
-                "pg_stat_get_function_total_time",
-                true,
-                "s",
-                "r",
-                701,
-                &[26],
-            ),
-            Self::FunctionSelfTime => statistics_entry(
-                2980,
-                "pg_stat_get_function_self_time",
-                true,
-                "s",
-                "r",
-                701,
-                &[26],
-            ),
-            Self::TransactionFunctionCalls => statistics_entry(
-                3046,
-                "pg_stat_get_xact_function_calls",
-                true,
-                "v",
-                "r",
-                20,
-                &[26],
-            ),
-            Self::TransactionFunctionTotalTime => statistics_entry(
-                3047,
-                "pg_stat_get_xact_function_total_time",
-                true,
-                "v",
-                "r",
-                701,
-                &[26],
-            ),
-            Self::TransactionFunctionSelfTime => statistics_entry(
-                3048,
-                "pg_stat_get_xact_function_self_time",
-                true,
-                "v",
-                "r",
-                701,
-                &[26],
-            ),
-            Self::NUMAAvailable => NUMA_AVAILABLE,
-        }
-    }
-
     pub fn by_oid(oid: i64) -> Option<Self> {
-        Self::ALL.into_iter().find(|op| op.entry().oid == oid)
+        Self::ALL.iter().copied().find(|op| op.entry().oid == oid)
     }
 
     pub fn lookup(name: &str) -> Option<Self> {
         super::lookup_catalog_name(name, |local| {
-            Self::ALL.into_iter().find(|op| op.entry().name == local)
+            Self::ALL
+                .iter()
+                .copied()
+                .find(|op| op.entry().name == local)
         })
     }
 }
@@ -228,19 +182,6 @@ catalog_routines! {
     CatalogRecord::MultiXactMembers.entry(),
     CatalogRecord::Activity.entry(),
     CatalogRecord::Progress.entry(),
-    CURRENT_PID,
-    BLOCKING_PIDS,
-    CLEAR_STATISTICS_SNAPSHOT,
-    BackendFunction::ForceStatisticsFlush.entry(),
-    BackendFunction::StatisticsSnapshotTimestamp.entry(),
-    BackendFunction::ResetFunctionCounters.entry(),
-    BackendFunction::FunctionCalls.entry(),
-    BackendFunction::FunctionTotalTime.entry(),
-    BackendFunction::FunctionSelfTime.entry(),
-    BackendFunction::TransactionFunctionCalls.entry(),
-    BackendFunction::TransactionFunctionTotalTime.entry(),
-    BackendFunction::TransactionFunctionSelfTime.entry(),
-    NUMA_AVAILABLE,
     BuiltinRoutineCatalogEntry {
         oid: 3035,
         name: "pg_listening_channels",

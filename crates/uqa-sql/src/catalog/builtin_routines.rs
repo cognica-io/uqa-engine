@@ -328,6 +328,7 @@ mod introspection;
 mod large_objects;
 mod namespaces;
 mod notifications;
+pub(crate) use notifications::backend_routines;
 pub use notifications::BackendFunction;
 mod numeric;
 mod operator_support;
@@ -510,6 +511,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     shells::ROUTINES,
     comments::ROUTINES,
     notifications::ROUTINES,
+    &routine_entries!(BackendFunction::ALL, BackendFunction::entry),
     &[super::access_methods::INDEX_BUILD_PHASE_NAME],
     privileges::ROUTINES,
     ranges::ROUTINES,

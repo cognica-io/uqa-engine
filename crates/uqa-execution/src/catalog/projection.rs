@@ -22,7 +22,7 @@ pub use uqa_sql::catalog::domain::domain_object_oid;
 pub mod active_io;
 pub mod activity;
 pub mod configuration;
-pub(crate) mod function_statistics;
+pub(crate) mod cumulative_statistics;
 mod identity_claims;
 mod locks;
 pub mod progress;
@@ -392,7 +392,7 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
         VirtualRelation::PgStatUserFunctions | VirtualRelation::PgStatXactUserFunctions => {
-            function_statistics::rows(catalog, session, relation)?
+            cumulative_statistics::function_rows(catalog, session, relation)?
         }
         VirtualRelation::PgStatisticExtData
         | VirtualRelation::PgStatsExt

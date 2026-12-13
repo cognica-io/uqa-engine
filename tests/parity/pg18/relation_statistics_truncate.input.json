@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA rowstat"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE rowstat.sample (id integer, v text)"
+    },
+    {
+      "id": "track",
+      "sql": "SHOW track_counts"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "start",
+      "sql": "INSERT INTO rowstat.sample VALUES (1,'a'),(2,'b')"
+    },
+    {
+      "id": "publish",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "txn",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pre",
+      "sql": "UPDATE rowstat.sample SET v='c' WHERE id=1"
+    },
+    {
+      "id": "pre_total",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "truncate",
+      "sql": "TRUNCATE rowstat.sample"
+    },
+    {
+      "id": "truncated",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "post",
+      "sql": "INSERT INTO rowstat.sample VALUES (3,'d')"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "report",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "rolled",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "txn2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "change",
+      "sql": "INSERT INTO rowstat.sample VALUES (4,'e')"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT s"
+    },
+    {
+      "id": "remove",
+      "sql": "TRUNCATE rowstat.sample"
+    },
+    {
+      "id": "replace",
+      "sql": "INSERT INTO rowstat.sample VALUES (5,'f'),(6,'g')"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "revert",
+      "sql": "ROLLBACK TO s"
+    },
+    {
+      "id": "remaining",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "finish",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "publish2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after_savepoint",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "txn3",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "replaced",
+      "sql": "INSERT INTO rowstat.sample VALUES (7,'h')"
+    },
+    {
+      "id": "cut",
+      "sql": "TRUNCATE rowstat.sample"
+    },
+    {
+      "id": "new",
+      "sql": "INSERT INTO rowstat.sample VALUES (8,'i')"
+    },
+    {
+      "id": "after_cut",
+      "sql": "SELECT pg_catalog.pg_stat_get_xact_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_xact_tuples_deleted('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "report2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "committed",
+      "sql": "SELECT pg_catalog.pg_stat_get_tuples_inserted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_updated('rowstat.sample'::regclass), pg_catalog.pg_stat_get_tuples_deleted('rowstat.sample'::regclass), pg_catalog.pg_stat_get_live_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_dead_tuples('rowstat.sample'::regclass), pg_catalog.pg_stat_get_mod_since_analyze('rowstat.sample'::regclass), pg_catalog.pg_stat_get_ins_since_vacuum('rowstat.sample'::regclass)"
+    },
+    {
+      "id": "final_rows",
+      "sql": "SELECT id, v FROM rowstat.sample ORDER BY id"
+    },
+    {
+      "id": "end",
+      "sql": "DROP SCHEMA rowstat CASCADE"
+    }
+  ]
+}

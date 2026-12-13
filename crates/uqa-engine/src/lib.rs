@@ -384,6 +384,7 @@ struct TransactionFrame {
     /// The index of the rows the transaction changed, which reads at a fixed snapshot take views of; only the outer frame keeps one.
     fixed_identities: Option<uqa_execution::query::document_changes::ChangedIdentities>,
     statistics_changes: statistics::StatisticsChanges,
+    relation_writes: uqa_execution::cumulative::relations::RelationWrites,
     /// What this frame's commit did with its statistics changes, for the session to take over when the commit has succeeded.
     statistics_settlement: statistics::StatisticsSettlement,
     deferred_foreign_key_checks: Vec<DeferredForeignKeyCheck>,
@@ -453,6 +454,7 @@ struct TransactionSavepoint {
     /// The length of the frame's row changes at the savepoint. The changes only grow after it, so a rollback truncates them to this length.
     row_changes: usize,
     statistics_changes: statistics::StatisticsChanges,
+    relation_writes: uqa_execution::cumulative::relations::RelationWrites,
     deferred_foreign_key_checks: Vec<DeferredForeignKeyCheck>,
     deferred_constraint_trigger_events:
         Vec<uqa_execution::mutation::triggers::DeferredConstraintTriggerEvent>,

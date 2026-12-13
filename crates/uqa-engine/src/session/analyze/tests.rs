@@ -13,6 +13,17 @@ use uqa_core::Value;
 mod locking;
 mod memory_threshold;
 mod production;
+mod relation_statistics;
+
+impl Engine {
+    /// Keep the initial publication and each subsequent analysis at a specified point in the test schedule.
+    pub(super) fn drive_statistics_manually(&self) {
+        self.release_automatic_statistics_client();
+        self.session
+            .statistics_worker
+            .store(true, Ordering::Release);
+    }
+}
 
 fn sessions(provider: usize) -> (tempfile::TempDir, Engine, Engine) {
     let directory = tempfile::tempdir().unwrap();
@@ -31,11 +42,7 @@ fn sessions(provider: usize) -> (tempfile::TempDir, Engine, Engine) {
     };
     let reader = writer.new_session().unwrap();
     for engine in [&writer, &reader] {
-        engine.release_automatic_statistics_client();
-        engine
-            .session
-            .statistics_worker
-            .store(true, Ordering::Release);
+        engine.drive_statistics_manually();
     }
     writer
         .sql(
@@ -290,11 +297,7 @@ fn automatic_analyze_preserves_prior_local_statistics_after_parent_rows_are_dele
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auto-inh-delete.db");
     let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, std::sync::atomic::Ordering::Release);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE inh_auto_p (id integer);
@@ -345,11 +348,7 @@ fn legacy_plain_array_statistics_preserve_unknown_provenance_on_ordinary_parent(
     let path = directory.path().join("legacy-ordinary-parent.db");
     {
         let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
-        engine.release_automatic_statistics_client();
-        engine
-            .session
-            .statistics_worker
-            .store(true, Ordering::Release);
+        engine.drive_statistics_manually();
         engine
             .sql(
                 "CREATE TABLE leg_p (id integer);
@@ -384,11 +383,7 @@ fn legacy_plain_array_statistics_preserve_unknown_provenance_on_ordinary_parent(
         engine.close().unwrap();
     }
     let reopened = crate::tests::providers::Provider::SQLiteNative.open(&path);
-    reopened.release_automatic_statistics_client();
-    reopened
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    reopened.drive_statistics_manually();
     // Legacy plain-array stats on an ordinary parent with children have unknown provenance and
     // must not be exposed as local (inherited = false) before refresh.
     let before = reopened
@@ -432,11 +427,7 @@ fn empty_hierarchy_analyze_preserves_prior_distributions_and_records_zero_rows()
     let path = directory.path().join("empty-hierarchy-preserve.db");
     {
         let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
-        engine.release_automatic_statistics_client();
-        engine
-            .session
-            .statistics_worker
-            .store(true, Ordering::Release);
+        engine.drive_statistics_manually();
         engine
             .sql(
                 "CREATE TABLE emp_p (id integer);
@@ -530,11 +521,7 @@ fn automatic_analyze_preserves_explicit_statistics_for_skipped_column_types() {
     let path = directory.path().join("auto-preserve-skipped-cols.db");
     {
         let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
-        engine.release_automatic_statistics_client();
-        engine
-            .session
-            .statistics_worker
-            .store(true, Ordering::Release);
+        engine.drive_statistics_manually();
         engine
             .sql(
                 "CREATE TABLE auto_skip (id integer, tags integer[], meta jsonb);
@@ -607,11 +594,7 @@ fn sampled_automatic_analyze_publishes_pg18_stadistinct_in_pg_stats() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auto-pg-stadistinct.db");
     let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE auto_ndv (v integer);
@@ -652,11 +635,7 @@ fn automatic_partial_index_statistics_use_only_matching_sample_rows(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("sampled-index"));
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE sampled(id integer, active boolean);

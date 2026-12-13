@@ -294,6 +294,8 @@ impl Engine {
             outer.fixed_identities = None;
         }
         if let Some(frame) = stack.last_mut() {
+            std::mem::take(frame.active_relation_writes())
+                .abort(&self.session.cumulative, &self.statistics.cumulative);
             rollback_state.restore_frame(frame, backend_aborted);
         }
         cleanup_errors

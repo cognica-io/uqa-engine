@@ -196,16 +196,8 @@ fn backend_value(
             }
             Ok(Value::Void)
         }
-        BackendFunction::ForceStatisticsFlush
-        | BackendFunction::StatisticsSnapshotTimestamp
-        | BackendFunction::ResetFunctionCounters
-        | BackendFunction::FunctionCalls
-        | BackendFunction::FunctionTotalTime
-        | BackendFunction::FunctionSelfTime
-        | BackendFunction::TransactionFunctionCalls
-        | BackendFunction::TransactionFunctionTotalTime
-        | BackendFunction::TransactionFunctionSelfTime => {
-            projection::function_statistics::scalar(&context.catalog, function, arguments)
+        operation => {
+            projection::cumulative_statistics::scalar(&context.catalog, operation, arguments)
         }
     }
 }

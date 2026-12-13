@@ -15,7 +15,7 @@ pub(crate) mod native_storage;
 pub(crate) mod notification_registry;
 
 #[path = "../tests/support/pg18_oracle.rs"]
-mod pg18_oracle;
+pub(crate) mod pg18_oracle;
 #[path = "../tests/support/waits.rs"]
 pub(crate) mod waits;
 
