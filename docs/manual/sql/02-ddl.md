@@ -963,7 +963,7 @@ DROP TABLE district_sales;
 
 ## Publications
 
-```sql
+```text
 CREATE PUBLICATION name [ FOR { ALL TABLES | member [, ...] } ]
     [ WITH ( parameter [ = value ] [, ...] ) ]
 ALTER PUBLICATION name { ADD | SET | DROP } member [, ...]
@@ -1002,6 +1002,9 @@ CREATE PUBLICATION recent_orders FOR TABLE order_events (id, amount) WHERE (id >
 SELECT tablename, attnames, rowfilter
 FROM pg_catalog.pg_publication_tables
 WHERE pubname = 'recent_orders';
+SELECT relid, pg_catalog.pg_relation_is_publishable(relid) AS publishable,
+       pg_catalog.pg_get_expr(qual, relid) AS row_filter
+FROM pg_catalog.pg_get_publication_tables('recent_orders');
 ALTER PUBLICATION recent_orders SET (publish = 'insert');
 DROP PUBLICATION recent_orders;
 DROP TABLE order_events;
