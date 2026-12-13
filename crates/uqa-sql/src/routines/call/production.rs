@@ -8,7 +8,7 @@
 
 use super::{ColumnType, ExpressionPlan, RoutineOverloadContext, SQLError, ScalarCallArgument};
 use crate::routines::resolution::OwnedStaticFunctionMatch;
-use uqa_core::memory::{Produced, ProductionControl, ProductionString, ProductionVec};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub type OwnedArgumentTypeInference<'a> =
     dyn FnMut(&ExpressionPlan) -> Result<Option<Produced<ColumnType>>, SQLError> + 'a;
@@ -106,24 +106,13 @@ impl<'a> OwnedProcedureCallAnalysis<'a> {
         )? {
             return Ok(resolved);
         }
-        let mut signature = ProductionString::new(*control);
-        for (index, ty) in argument_types.iter().enumerate() {
-            if index != 0 {
-                signature.push_str(", ")?;
-            }
-            signature.push_str(ty.as_ref().map_or("unknown", super::column_type_name))?;
-        }
-        let signature = signature.finish()?;
-        let message = control.format(format_args!(
-            "procedure {name}({}) does not exist",
-            signature.as_str()
-        ))?;
-        let hint = control.copy_text("No procedure matches the given name and argument types. You might need to add explicit type casts.")?;
-        Err(SQLError::Diagnostic {
-            sqlstate: control.copy_text("42883")?.into_parts().0,
-            message: message.into_parts().0,
-            detail: None,
-            hint: Some(hint.into_parts().0),
-        })
+        Err(
+            super::RoutineCallKind::Procedure.undefined_call_with_control(
+                name,
+                &self.names,
+                argument_types,
+                control,
+            )?,
+        )
     }
 }

@@ -27,13 +27,13 @@ struct ExtremaCall {
 
 impl ExtremaComparison {
     pub(super) fn bound(
-        name: &str,
+        operation: Option<super::AggregateOperation>,
         mut ty: Option<&uqa_sql::ColumnType>,
         collation: u32,
         control: &ProductionControl<'_>,
     ) -> Self {
-        let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-        if !name.eq_ignore_ascii_case("min") && !name.eq_ignore_ascii_case("max") {
+        use super::AggregateOperation::{Maximum, Minimum};
+        if !matches!(operation, Some(Minimum | Maximum)) {
             return Self::default();
         }
         while let Some(uqa_sql::ColumnType::Domain { base, .. }) = ty {

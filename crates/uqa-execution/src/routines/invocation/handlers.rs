@@ -22,9 +22,9 @@ use uqa_sql::{
     routines::{
         invocation::{
             anonymous_record_shape_error, call_output_schema, call_signature,
-            coerce_anonymous_record_value, output_column_names, routine_resolution_error,
-            runtime_record_column_type,
+            coerce_anonymous_record_value, output_column_names, runtime_record_column_type,
         },
+        resolution::RoutineCallKind,
         result_check::{
             validate_anonymous_record_result, SQLFunctionResultColumn, SQLFunctionResultKind,
         },
@@ -45,17 +45,16 @@ pub fn run_call(
         name,
         call_args,
         Some(argument_types),
-        "procedure",
+        RoutineCallKind::Procedure,
         explicit_variadic,
     )? {
         Some(resolved) => resolved,
         None => {
-            return Err(routine_resolution_error(
-                "procedure",
-                name,
-                call_args,
-                "does not exist",
-            ));
+            let names = call_args
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect::<Vec<_>>();
+            return Err(RoutineCallKind::Procedure.undefined_call(name, &names, argument_types));
         }
     };
     let ResolvedRoutine {
@@ -101,11 +100,12 @@ pub fn call_user_scalar_function(
     name: &str,
     args: &[(Option<String>, Value)],
 ) -> Option<Result<Value, SQLError>> {
-    let resolved = match resolve_routine(context, name, args, None, "function", false) {
-        Ok(Some(resolved)) => resolved,
-        Ok(None) => return None,
-        Err(e) => return Some(Err(e)),
-    };
+    let resolved =
+        match resolve_routine(context, name, args, None, RoutineCallKind::Function, false) {
+            Ok(Some(resolved)) => resolved,
+            Ok(None) => return None,
+            Err(e) => return Some(Err(e)),
+        };
     Some(execute_resolved_scalar_function(
         context, name, args, resolved, None,
     ))
@@ -252,11 +252,12 @@ pub fn resolved_user_function_returns_set(
     name: &str,
     args: &[(Option<String>, Value)],
 ) -> Option<Result<bool, SQLError>> {
-    let resolved = match resolve_routine(context, name, args, None, "function", false) {
-        Ok(Some(resolved)) => resolved,
-        Ok(None) => return None,
-        Err(error) => return Some(Err(error)),
-    };
+    let resolved =
+        match resolve_routine(context, name, args, None, RoutineCallKind::Function, false) {
+            Ok(Some(resolved)) => resolved,
+            Ok(None) => return None,
+            Err(error) => return Some(Err(error)),
+        };
     let function = resolved.function;
     if function.def.is_procedure {
         return Some(Err(SQLError::Routine {
@@ -296,11 +297,12 @@ pub fn call_user_table_function(
     args: &[(Option<String>, Value)],
     record_definition: Option<AnonymousRecordDefinition<'_>>,
 ) -> Option<Result<SQLTableFunctionResult, SQLError>> {
-    let resolved = match resolve_routine(context, name, args, None, "function", false) {
-        Ok(Some(resolved)) => resolved,
-        Ok(None) => return None,
-        Err(e) => return Some(Err(e)),
-    };
+    let resolved =
+        match resolve_routine(context, name, args, None, RoutineCallKind::Function, false) {
+            Ok(Some(resolved)) => resolved,
+            Ok(None) => return None,
+            Err(e) => return Some(Err(e)),
+        };
     Some(execute_resolved_table_function(
         context,
         name,

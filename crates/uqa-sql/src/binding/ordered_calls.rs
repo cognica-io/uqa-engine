@@ -23,6 +23,25 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
+    /// Only an unbound call can select a registration in the invoking runtime.
+    pub(super) fn callback(
+        routines: &dyn crate::routines::RoutineResolution,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<Self>, SQLError> {
+        if binding.is_some() || !routines.has_untyped_function_with_control(name, control)? {
+            return Ok(None);
+        }
+        Ok(Some(
+            if routines.has_registered_aggregate_function_with_control(name, control)? {
+                Self::Aggregate
+            } else {
+                Self::Ordinary
+            },
+        ))
+    }
+
     pub(crate) fn from_aggregate(
         signature: crate::catalog::aggregates::AggregateSignature,
         ordered_type: Option<&str>,
@@ -46,17 +65,12 @@ pub(crate) fn uses_ordered_arguments(
     ordered: usize,
 ) -> bool {
     syntax == FunctionOrderSyntax::WithinGroup
-        || (syntax == FunctionOrderSyntax::Legacy
-            && ordered > 0
-            && binding.is_none_or(|binding| binding.builtin)
-            && is_ordered_set(name))
+        || (syntax == FunctionOrderSyntax::Legacy && ordered > 0 && is_ordered_set(name, binding))
 }
 
-pub(super) fn is_ordered_set(name: &str) -> bool {
-    let name = crate::semantics::builtin_function_dispatch_name(name);
-    crate::catalog::aggregates::overloads(&name).any(|(_, signature)| {
-        signature.kind == crate::catalog::aggregates::AggregateKind::OrderedSet
-    })
+pub(super) fn is_ordered_set(name: &str, binding: Option<&FunctionBinding>) -> bool {
+    use crate::catalog::aggregates::AggregateOperation;
+    AggregateOperation::resolve(name, binding).is_some_and(AggregateOperation::is_ordered_set)
 }
 
 /// Resolve declared signatures together with SQL catalog routines. Ordered inputs
@@ -217,18 +231,24 @@ pub(super) fn validate_builtin_aggregate_arguments(
     arguments: &[crate::ScalarExpr],
     missing_signature: impl FnOnce() -> SQLError,
 ) -> Result<(), SQLError> {
-    let selected = binding.map_or(name, |binding| binding.name.as_ref());
-    if !crate::semantics::is_builtin_aggregate_call(name, binding) || is_ordered_set(selected) {
+    let Some(operation) = crate::catalog::aggregates::AggregateOperation::resolve(name, binding)
+    else {
+        return Ok(());
+    };
+    if operation.is_ordered_set() {
         return Ok(());
     }
-    let local = crate::semantics::builtin_aggregate_dispatch_name(selected);
     let direct = DirectArguments::from(arguments);
     let argument_count = match direct {
         DirectArguments::Values(count) => count,
         DirectArguments::Star => 0,
     };
-    let local = crate::semantics::builtin_function_dispatch_name(local);
-    let accepts = crate::catalog::aggregates::overloads(&local).any(|(entry, _)| {
+    let accepts = crate::catalog::aggregates::overloads(
+        name,
+        binding,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .any(|(entry, _)| {
         let width = entry.argument_types.len();
         if entry.variadic_type() == 0 {
             (width - entry.default_arguments..=width).contains(&argument_count)
@@ -322,5 +342,63 @@ impl super::SchemaScope {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_ordered_set, uses_ordered_arguments, validate_builtin_aggregate_arguments};
+    use crate::ast::{FunctionBinding, FunctionOrderSyntax};
+    use crate::catalog::{aggregates, builtin_routines};
+    use crate::{SQLError, ScalarExpr};
+    use uqa_core::memory::ProductionControl;
+
+    #[test]
+    fn aggregate_order_uses_the_selected_overload_even_after_renaming() {
+        for agg in aggregates::builtin_aggregates() {
+            let binding = FunctionBinding::builtin_with_oid(
+                "unrelated",
+                std::num::NonZeroU32::new(agg.fn_oid),
+                None,
+            );
+            let ordered = agg.signature().kind == aggregates::AggregateKind::OrderedSet;
+            assert_eq!(is_ordered_set("other.mode", Some(&binding)), ordered);
+            assert_eq!(
+                uses_ordered_arguments(FunctionOrderSyntax::Legacy, "sum", Some(&binding), 1),
+                ordered,
+            );
+            if let Some(operation) = aggregates::AggregateOperation::resolve("sum", Some(&binding))
+            {
+                assert_eq!(operation.is_ordered_set(), ordered);
+            }
+        }
+        let mut shadow = FunctionBinding::builtin_by_name("pg_catalog.mode", None);
+        shadow.builtin = false;
+        assert!(!is_ordered_set("mode", Some(&shadow)));
+        assert!(is_ordered_set(r#""pg_catalog"."mode""#, None));
+        assert!(!is_ordered_set(r#"pg_catalog."MODE""#, None));
+        assert!(!is_ordered_set("other.mode", None));
+    }
+
+    #[test]
+    fn selected_parameterless_count_rejects_a_value_argument() {
+        let oid = builtin_routines::declaration_oid(
+            "pg_catalog.count",
+            &[],
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .expect("parameterless count");
+        let binding = FunctionBinding::builtin_with_oid("count", Some(oid), None);
+        let validate = |args: &[ScalarExpr]| {
+            validate_builtin_aggregate_arguments("count", Some(&binding), args, || {
+                SQLError::Internal("wrong argument count".into())
+            })
+        };
+        validate(&[ScalarExpr::Star]).unwrap();
+        assert!(matches!(
+            validate(&[ScalarExpr::Literal(uqa_core::Value::Null)]),
+            Err(SQLError::Internal(_))
+        ));
     }
 }

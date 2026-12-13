@@ -155,18 +155,14 @@ pub fn is_builtin_aggregate_call(
     name: &str,
     binding: Option<&crate::ast::FunctionBinding>,
 ) -> bool {
-    if binding.is_some_and(|binding| !binding.builtin || binding.dispatch.is_some()) {
-        return false;
-    }
-    let name = binding.map_or(name, |binding| binding.name.as_ref());
-    crate::ast::is_builtin_aggregate_function(builtin_aggregate_dispatch_name(name))
+    crate::catalog::aggregates::AggregateOperation::resolve(name, binding).is_some()
 }
 
-/// Borrow the local name for an already selected built-in aggregate kernel. This does not select a routine: registered aggregates and scalar overloads must keep their selected identities before entering built-in execution. No name or argument allocation occurs for each input row.
+/// Return the catalog identifier for a built-in aggregate or the input for an unknown name.
 pub fn builtin_aggregate_dispatch_name(name: &str) -> &str {
-    match name.split_once('.') {
-        Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
-        _ => name,
+    match crate::catalog::aggregates::AggregateOperation::resolve(name, None) {
+        Some(operation) => operation.identifier(),
+        None => name,
     }
 }
 

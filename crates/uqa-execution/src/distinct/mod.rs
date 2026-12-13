@@ -36,7 +36,7 @@ pub(crate) use encoding::{
     canonical_row_lock_keys_with_catalog, key_equality_values,
 };
 pub(crate) use encoding::{
-    encode_evaluated_join_key, encode_sql_key_with_collations,
+    compact_text_pair_key, encode_evaluated_join_key, encode_sql_key_with_collations,
     encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
     hash_collated_row_with_catalog, hash_typed_non_null_key, JoinKeyContext,
 };
@@ -248,6 +248,19 @@ impl PhysicalOperator for Distinct<'_> {
         self.reset_seen();
         self.child.close()
     }
+}
+
+#[cfg(test)]
+pub(crate) fn text_datum(text: &str) -> uqa_core::Value {
+    let oid = uqa_sql::catalog::type_metadata::pg_type_oid(&uqa_sql::ColumnType::Text);
+    let size = u32::try_from(text.len() + std::mem::size_of::<u32>()).unwrap();
+    let mut bytes = (size << 2).to_le_bytes().to_vec();
+    bytes.extend_from_slice(text.as_bytes());
+    uqa_core::Value::Datum(uqa_core::DatumValue::new(
+        u32::try_from(oid).unwrap(),
+        0,
+        bytes,
+    ))
 }
 
 #[cfg(test)]

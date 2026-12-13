@@ -49,13 +49,7 @@ fn fixed_character_key_normalization_observes_cancellation_before_padding_work()
 }
 use uqa_core::{memory::MemoryBudget, CancellationToken, DatumValue};
 
-fn text_datum(text: &str) -> Value {
-    let mut bytes = ((u32::try_from(text.len()).unwrap() + 4) << 2)
-        .to_le_bytes()
-        .to_vec();
-    bytes.extend_from_slice(text.as_bytes());
-    Value::Datum(DatumValue::new(25, 0, bytes))
-}
+use crate::distinct::text_datum;
 
 #[test]
 fn admitted_sql_keys_preserve_native_bytes_and_observe_physical_values() {

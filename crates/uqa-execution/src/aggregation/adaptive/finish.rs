@@ -85,16 +85,12 @@ impl AdaptiveAggregateSet {
             values.pop();
             PhysicalRow::from_values(values)
         };
-        let (key, mut accumulators) = super::super::partial_state::decode_partial_group(
+        super::super::partial_state::decode_partial_group(
             row,
-            &self.aggregate_targets,
+            &self.accumulator_templates,
             self.accumulator_budget,
             self.group_types.len(),
-        )?;
-        for (accumulator, template) in accumulators.iter_mut().zip(&self.accumulator_templates) {
-            template.restore_comparison(accumulator);
-        }
-        Ok((key, accumulators))
+        )
     }
 
     fn finish_spilled(

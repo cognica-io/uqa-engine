@@ -91,16 +91,92 @@ pub(super) fn infer_with_control(
         .transpose()
 }
 
-pub(super) fn unresolved_call_signature_with_control(
+/// Diagnostics display the parser's identifier components without SQL quoting.
+/// Keep the original qualified spelling on the call for subsequent resolution.
+fn signature_prefix<'a>(
+    name: &str,
+    control: &ProductionControl<'a>,
+) -> Result<ProductionString<'a>, SQLError> {
+    let mut signature = ProductionString::new(*control);
+    let components = if name.contains('"') {
+        crate::parse_regobject_name_with_control(name, control)?
+    } else {
+        None
+    };
+    if let Some(components) = components {
+        for (index, component) in components.iter().enumerate() {
+            if index != 0 {
+                signature.push('.')?;
+            }
+            signature.push_str(component)?;
+        }
+    } else {
+        signature.push_str(name)?;
+    }
+    signature.push('(')?;
+    Ok(signature)
+}
+
+/// Format a call whose argument type names are available only at runtime.
+pub(crate) fn diagnostic_signature(name: &str, arguments: &str) -> String {
+    let control = ProductionControl::uncontrolled();
+    let mut signature = signature_prefix(name, &control).expect("ordinary signature prefix");
+    signature
+        .push_str(arguments)
+        .expect("ordinary argument types");
+    signature.push(')').expect("ordinary signature suffix");
+    signature
+        .finish()
+        .expect("ordinary signature")
+        .into_uncontrolled()
+        .expect("ordinary signature has no reservation")
+}
+
+pub(crate) fn unresolved_call_signature(
+    name: &str,
+    names: &[Option<String>],
+    types: &[Option<ColumnType>],
+) -> String {
+    unresolved_call_signature_with_control(name, names, types, &ProductionControl::uncontrolled())
+        .expect("ordinary unresolved signature formatter")
+        .into_uncontrolled()
+        .expect("ordinary signature has no reservation")
+}
+
+pub(super) fn typed_signature<'a, 'b>(
+    name: &str,
+    arguments: impl Iterator<Item = (Option<&'a str>, Option<&'b ColumnType>)>,
+) -> String {
+    typed_signature_with_control(name, arguments, &ProductionControl::uncontrolled())
+        .expect("ordinary unresolved signature formatter")
+        .into_uncontrolled()
+        .expect("ordinary signature has no reservation")
+}
+
+pub(crate) fn unresolved_call_signature_with_control(
     name: &str,
     names: &[Option<String>],
     types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>, SQLError> {
-    let mut signature = ProductionString::new(*control);
-    signature.push_str(name)?;
-    signature.push('(')?;
-    for (position, (name, ty)) in names.iter().zip(types).enumerate() {
+    typed_signature_with_control(
+        name,
+        types
+            .iter()
+            .enumerate()
+            .map(|(index, ty)| (names.get(index).and_then(Option::as_deref), ty.as_ref())),
+        control,
+    )
+}
+
+fn typed_signature_with_control<'a, 'b>(
+    name: &str,
+    arguments: impl Iterator<Item = (Option<&'a str>, Option<&'b ColumnType>)>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>, SQLError> {
+    let mut signature = signature_prefix(name, control)?;
+    for (position, (name, ty)) in arguments.enumerate() {
+        control.check()?;
         if position > 0 {
             signature.push_str(", ")?;
         }
