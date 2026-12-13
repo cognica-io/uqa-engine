@@ -48,6 +48,7 @@ impl ScoredDocumentSource {
             self.statistics.begin();
             self.serializable.observe_relation()?;
             let mut size = None;
+            let mut page = self.statistics.page();
             let mut last = None;
             let mut failure = None;
             let mut largest_row = 0;
@@ -59,6 +60,7 @@ impl ScoredDocumentSource {
                     self.shared_page_rows,
                     &fields,
                     &mut |id, values| {
+                        page.visit();
                         last = Some(id);
                         let result = (|| -> ExecResult<()> {
                             // Ordinary shared pages validate their layout only after finding a row, before its predicate.
@@ -95,7 +97,6 @@ impl ScoredDocumentSource {
                 after = Some(last);
                 self.input = ScoredInputCursor::All { after };
             }
-            self.statistics.visited(visited);
             if visited == 0 {
                 return Ok(true);
             }

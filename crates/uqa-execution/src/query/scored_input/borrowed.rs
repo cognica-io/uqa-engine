@@ -35,12 +35,14 @@ impl ScoredDocumentSource {
         let mut size = self.batch_layout.for_schema(&self.schema)?;
         while rows.len() < max_rows {
             let remaining = max_rows - rows.len();
+            let mut page = self.statistics.page();
             let mut last = None;
             let mut failure = None;
             let visited = self
                 .table
                 .read_documents()
                 .for_each_next_fields_borrowed(after, remaining, &fields, &mut |id, values| {
+                    page.visit();
                     last = Some(id);
                     // Only positional evaluation and owned row construction are allowed here: neither can reenter the provider.
                     let result = (|| -> ExecResult<()> {
@@ -81,7 +83,6 @@ impl ScoredDocumentSource {
                 after = Some(last);
                 self.input = ScoredInputCursor::All { after };
             }
-            self.statistics.visited(visited);
             if visited == 0 || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                 break;
             }
