@@ -6,13 +6,16 @@
 
 use super::*;
 use crate::catalog::index::value::ColumnValueIndex;
+use crate::cumulative::access::{ScanIndex, ScanSource};
 use crate::mutation::overlay::CommandMutationOverlay;
 use parking_lot::Mutex;
 use std::{collections::BTreeMap, sync::Arc};
+use uqa_core::catalog_identity::CatalogObjectIdentity;
 use uqa_sql::ast::BinaryOp;
 use uqa_storage::{read_control::StorageReadControl, DocumentMetadata, StoredDocument};
 
 struct View {
+    owner: CatalogObjectIdentity,
     index: ColumnValueIndex,
     frames: Mutex<Vec<CommandMutationOverlay>>,
     fixed: DocumentChanges,
@@ -38,7 +41,7 @@ impl QueryIndexRead for View {
     ) -> Result<Option<crate::cumulative::access::ScanSource>, SQLError> {
         self.index
             .visit_observing_with_catalog(predicate, None, || Ok(()), visit)
-            .map(|supported| supported.then_some(crate::cumulative::access::ScanSource::Direct))
+            .map(|supported| supported.then_some(ScanSource::index(self.owner)))
     }
 
     fn command_overlay_changes(&self, table: &str) -> Result<Option<DocumentChanges>, SQLError> {
@@ -114,6 +117,10 @@ fn layered_view() -> View {
     )
     .unwrap();
     View {
+        owner: CatalogObjectIdentity {
+            oid: 205,
+            object_id: [3; 16],
+        },
         index: ColumnValueIndex::build(
             "v",
             [
@@ -198,27 +205,7 @@ fn selected_index_candidates_freeze_newest_command_and_fixed_versions() {
                 expected
             );
         }
-        // Both sides must restrict the captured identities before the residual runs.
-        // Reversed comparisons also exercise the stored-column side of both bounds.
-        let column = || ScalarExpr::Column("v".into());
-        let predicate = |lhs, op, rhs| ScalarExpr::Binary {
-            op,
-            lhs: Box::new(lhs),
-            rhs: Box::new(rhs),
-        };
-        let range = ScalarExpr::And(vec![
-            predicate(ScalarExpr::Param(1), BinaryOp::Less, column()),
-            predicate(column(), BinaryOp::Equal, column()),
-            predicate(ScalarExpr::Param(2), BinaryOp::GreaterEqual, column()),
-        ]);
-        let bounded = IndexCandidates {
-            params: &[
-                SQLParam::scalar(Value::Int(9)),
-                SQLParam::scalar(Value::Int(10)),
-            ],
-            ..context
-        };
-        assert_eq!(bounded.test_ids(&range).unwrap(), Some(vec![4, 5, 6, 7]));
+        check_range(&context, view.owner);
 
         let hidden = IndexCandidates {
             command_visible: false,
@@ -234,4 +221,35 @@ fn selected_index_candidates_freeze_newest_command_and_fixed_versions() {
             [1, 2, 4, 7],
         );
     }
+}
+
+fn check_range(context: &IndexCandidates<'_>, expected_owner: CatalogObjectIdentity) {
+    // Both sides must restrict the captured identities before the residual runs.
+    // Reversed comparisons also exercise the stored-column side of both bounds.
+    let column = || ScalarExpr::Column("v".into());
+    let predicate = |lhs, op, rhs| ScalarExpr::Binary {
+        op,
+        lhs: Box::new(lhs),
+        rhs: Box::new(rhs),
+    };
+    let range = ScalarExpr::And(vec![
+        predicate(ScalarExpr::Param(1), BinaryOp::Less, column()),
+        predicate(column(), BinaryOp::Equal, column()),
+        predicate(ScalarExpr::Param(2), BinaryOp::GreaterEqual, column()),
+    ]);
+    let bounded = IndexCandidates {
+        params: &[
+            SQLParam::scalar(Value::Int(9)),
+            SQLParam::scalar(Value::Int(10)),
+        ],
+        ..*context
+    };
+    let ids = bounded.select(&range).unwrap().expect("indexed range");
+    assert_eq!(
+        ids.cursor().collect::<Result<Vec<_>, _>>().unwrap(),
+        [4, 5, 6, 7]
+    );
+    assert!(
+        matches!(ids.source, ScanSource::Index{key:ScanIndex::Catalog(owner),searches:1} if owner==expected_owner)
+    );
 }

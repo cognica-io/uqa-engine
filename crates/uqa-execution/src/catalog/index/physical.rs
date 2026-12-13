@@ -50,6 +50,15 @@ pub(crate) struct LocalIndex<'a> {
 
 impl<'a> LocalIndex<'a> {
     fn search_fields(self, columns: &[ColumnDef]) -> impl Iterator<Item = ValueIndexKey> + 'a {
+        self.search_keys(columns).map(|(_, field)| field)
+    }
+
+    /// A tuple accelerator represents the entire key. Each column keeps
+    /// its declared ordinal, including after an expression key.
+    fn search_keys(
+        self,
+        columns: &[ColumnDef],
+    ) -> impl Iterator<Item = (usize, ValueIndexKey)> + 'a {
         let btree = self.index.method == Some(BTREE.oid);
         let tuple = btree && self.index.stores_tuple(&self.index.collations(columns));
         let stores_columns = btree
@@ -60,15 +69,18 @@ impl<'a> LocalIndex<'a> {
                 .owning_constraint
                 .is_some();
         tuple
-            .then(|| ValueIndexKey::Index(self.key.clone()))
+            .then(|| (0, ValueIndexKey::Index(self.key.clone())))
             .into_iter()
             .chain(
                 self.index
                     .keys
                     .iter()
+                    .enumerate()
                     .filter(move |_| stores_columns)
-                    .filter_map(IndexKey::column)
-                    .map(|name| ValueIndexKey::Column(name.to_owned())),
+                    .filter_map(|(ordinal, key)| {
+                        key.column()
+                            .map(|name| (ordinal, ValueIndexKey::Column(name.to_owned())))
+                    }),
             )
     }
 
@@ -298,9 +310,7 @@ impl PhysicalIndexDefinitions {
             .filter_map(|binding| {
                 let index = binding.index;
                 let owner = index.scan_owner(table_id)?;
-                let position = binding
-                    .search_fields(columns)
-                    .position(|key| &key == field)?;
+                let (position, _) = binding.search_keys(columns).find(|(_, key)| key == field)?;
                 Some(((position, index.keys.len(), owner.oid), owner))
             })
             .min_by_key(|(rank, _)| *rank)
