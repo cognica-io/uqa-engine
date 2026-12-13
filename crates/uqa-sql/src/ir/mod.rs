@@ -14,7 +14,7 @@ pub(crate) mod children;
 mod collation;
 mod equality;
 mod quantified;
-pub use quantified::BoundSubqueryTest;
+pub use quantified::{ArrayComparison, BoundSubqueryTest};
 pub(crate) mod observation;
 pub(crate) mod ownership;
 pub use collation::ResultCollation;
@@ -26,8 +26,8 @@ pub use call_arguments::{
     validate_scalar_call_arguments, ScalarCallArgument,
 };
 pub use retained::{
-    ConstantValueSource, ConstantValueStorage, RetainedConstantValue, RetainedLiteralData,
-    RetainedScalarLiteral,
+    literal_value_with_control, ConstantValueSource, ConstantValueStorage, LiteralValue,
+    RetainedConstantValue, RetainedLiteralData, RetainedScalarLiteral,
 };
 
 use crate::ast::{

@@ -24,9 +24,17 @@ pub(crate) fn publishable(table: &CatalogTableSnapshot) -> bool {
 pub(crate) struct Membership<'a> {
     pub publication: &'a StoredPublication,
     pub declared: Option<&'a PublishedTable>,
+    includes_schema: bool,
 }
 
-impl Membership<'_> {
+impl<'a> Membership<'a> {
+    /// A schema contributes all rows. The table-specific filter still constrains replica identity.
+    pub fn effective_filter(self) -> Option<&'a uqa_sql::ast::Expr> {
+        self.declared
+            .filter(|_| !self.includes_schema)
+            .and_then(|t| t.filter.as_ref())
+    }
+
     pub fn publishes_column(self, column: &ColumnDef, number: i16) -> bool {
         if let Some(selected) = self.declared.filter(|t| !t.columns.is_empty()) {
             return selected.columns.binary_search(&number).is_ok();
@@ -46,23 +54,21 @@ pub(crate) fn direct<'a>(
     if !publishable(table) {
         return Ok(None);
     }
-    let declared = if publication.all_tables
-        || !publication.schemas.is_empty()
-            && publication
-                .schemas
-                .binary_search_by_key(&schema_oid(catalog, &name.schema)?, |s| s.namespace)
-                .is_ok()
-    {
-        None
-    } else if let Some(i) = publication.table_index(table.catalog_oids.relation) {
-        Some(&publication.tables[i])
-    } else {
-        return Ok(None);
-    };
-    Ok(Some(Membership {
-        publication,
-        declared,
-    }))
+    let declared = publication
+        .table_index(table.catalog_oids.relation)
+        .map(|index| &publication.tables[index]);
+    let includes_schema = !publication.schemas.is_empty()
+        && publication
+            .schemas
+            .binary_search_by_key(&schema_oid(catalog, &name.schema)?, |s| s.namespace)
+            .is_ok();
+    Ok(
+        (publication.all_tables || includes_schema || declared.is_some()).then_some(Membership {
+            publication,
+            declared,
+            includes_schema,
+        }),
+    )
 }
 
 pub(crate) fn ancestors(
@@ -125,6 +131,7 @@ pub(super) fn output<'t, 'p>(
                         own.unwrap_or(Membership {
                             publication,
                             declared: None,
+                            includes_schema: false,
                         }),
                     )
                 }));

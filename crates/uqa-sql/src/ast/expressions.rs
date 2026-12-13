@@ -837,6 +837,31 @@ pub enum ComparisonOperator {
 }
 
 impl ComparisonOperator {
+    /// Apply the selected comparison to the ordering of two non-NULL operands.
+    #[must_use]
+    pub(crate) const fn accepts(self, order: std::cmp::Ordering) -> bool {
+        match self {
+            Self::Equal => order.is_eq(),
+            Self::NotEqual => !order.is_eq(),
+            Self::Less => order.is_lt(),
+            Self::LessEqual => order.is_le(),
+            Self::Greater => order.is_gt(),
+            Self::GreaterEqual => order.is_ge(),
+        }
+    }
+
+    /// The same comparison after exchanging its operands.
+    #[must_use]
+    pub(crate) const fn commuted(self) -> Self {
+        match self {
+            Self::Less => Self::Greater,
+            Self::LessEqual => Self::GreaterEqual,
+            Self::Greater => Self::Less,
+            Self::GreaterEqual => Self::LessEqual,
+            Self::Equal | Self::NotEqual => self,
+        }
+    }
+
     const OPERATORS: [Self; 6] = [
         Self::Equal,
         Self::NotEqual,

@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE COLLATION public.pub_custom FROM \"C\""
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE pub_cast (id int PRIMARY KEY, n numeric, g integer GENERATED ALWAYS AS (n) VIRTUAL, txt text, ctxt text COLLATE public.pub_custom)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE PUBLICATION pub_expr FOR TABLE pub_cast WHERE ((txt COLLATE public.pub_custom) = 'x')"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE PUBLICATION pub_expr FOR TABLE pub_cast WHERE (ctxt = 'x')"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION pub_expr FOR TABLE pub_cast WHERE (lower(txt COLLATE public.pub_custom) = 'x')"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION pub_expr FOR TABLE pub_cast WHERE (false AND random() > 0)"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE PUBLICATION pub_expr FOR TABLE pub_cast WHERE (true OR pg_catalog.random() > 0)"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE PUBLICATION pub_expr FOR TABLE pub_cast WHERE (false AND (txt COLLATE public.pub_custom) = 'x')"
+    },
+    {
+      "id": "q9",
+      "sql": "CREATE PUBLICATION pub_numeric FOR TABLE pub_cast WHERE (g > 1)"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT rowfilter FROM pg_publication_tables WHERE pubname = 'pub_numeric'"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT pg_get_expr(prqual,prrelid) FROM pg_publication_rel JOIN pg_publication p ON p.oid = prpubid WHERE pubname = 'pub_numeric'"
+    },
+    {
+      "id": "q12",
+      "sql": "DROP PUBLICATION pub_numeric"
+    },
+    {
+      "id": "q13",
+      "sql": "DROP TABLE pub_cast"
+    },
+    {
+      "id": "q14",
+      "sql": "DROP COLLATION public.pub_custom"
+    }
+  ]
+}

@@ -28,11 +28,66 @@ pub struct MutationStatementContext<'a, S: Clone + 'static> {
 }
 impl<S: Clone + 'static> Copy for MutationStatementContext<'_, S> {}
 
+/// The hierarchy scan visits each parent first. Keep the statement target,
+/// ordinary inheritance and the original order of the remaining result relations.
+fn prune_targets(
+    catalog: &crate::catalog::CatalogReadView,
+    context: &uqa_sql::semantics::partition::PartitionContext<'_>,
+    relations: uqa_core::memory::Produced<Vec<String>>,
+    qualifier: &str,
+    predicate: &uqa_sql::ScalarExpr,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Vec<String>>, SQLError> {
+    let tables = &catalog.snapshot().tables;
+    let table = |name: &str| {
+        let key = uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
+        tables
+            .get(&key)
+            .ok_or_else(|| SQLError::UnknownTable(name.into()))
+    };
+    let (mut names, lease) = relations.into_parts();
+    // A directly named result relation is opened even for an empty scan.
+    let mut retained = 1;
+    for index in 1..names.len() {
+        control.check()?;
+        let child = &names[index];
+        let hierarchy = &table(child)?.hierarchy;
+        if let Some((parent, bound)) = uqa_sql::semantics::partition::parent_bound(hierarchy)? {
+            if !names[..retained].iter().any(|name| name == parent) {
+                continue;
+            }
+            let definition = table(parent)?;
+            let spec = definition
+                .hierarchy
+                .partition_spec
+                .as_ref()
+                .ok_or_else(|| {
+                    SQLError::Internal("partition parent has no partition key".into())
+                })?;
+            let candidate = uqa_sql::semantics::partition::PartitionCandidate {
+                parent,
+                child,
+                columns: &definition.columns,
+                spec,
+                bound,
+            };
+            if !candidate.may_match(context, qualifier, predicate, control)? {
+                continue;
+            }
+        }
+        names.swap(retained, index);
+        retained += 1;
+    }
+    names.truncate(retained);
+    Ok(control.finish(names, lease)?)
+}
+
 impl<'a, S: Clone + 'static> MutationStatementContext<'a, S> {
     pub(crate) fn change_targets(
         &self,
         relation: &str,
         descendants: bool,
+        restriction: Option<(&str, &uqa_sql::ScalarExpr)>,
         changes: impl IntoIterator<Item = crate::catalog::publications::Change>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Vec<String>>, SQLError> {
@@ -42,6 +97,19 @@ impl<'a, S: Clone + 'static> MutationStatementContext<'a, S> {
             .catalog
             .hierarchy_scan_tables_with_control(relation, descendants, control)?;
         let catalog = referential.triggers.projection.catalog_read_view();
+        let relations =
+            if let Some((qualifier, predicate)) = restriction.filter(|_| relations.len() > 1) {
+                prune_targets(
+                    &catalog,
+                    &referential.constraints.partitions,
+                    relations,
+                    qualifier,
+                    predicate,
+                    control,
+                )?
+            } else {
+                relations
+            };
         for change in changes {
             change.admit(&catalog, &relations, control)?;
         }
