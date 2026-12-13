@@ -61,7 +61,7 @@ impl ScoredDocumentSource {
                         }
                     }
                     let extras = metadata.for_row(doc_id, 0.0)?;
-                    let row = crate::ProjectedRow::new(
+                    let row = self.projection_properties.row(
                         &self.schema,
                         &self.projected_slots,
                         values,
@@ -271,8 +271,12 @@ impl ScoredDocumentSource {
             &mut |doc_id, entry, _fields, values, slot| {
                 let metadata = self.row_metadata(doc_id, entry.score);
                 let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
-                let row =
-                    crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
+                let row = self.projection_properties.row(
+                    &self.schema,
+                    &self.projected_slots,
+                    values,
+                    &extras,
+                );
                 let mut row = crate::PhysicalRow::from_values(row.into_values());
                 row.tuple_slot = slot;
                 rows.push(self.append_metadata_attributes(row, doc_id, entry.score)?);
@@ -296,8 +300,12 @@ impl ScoredDocumentSource {
             &mut |doc_id, entry, _fields, values, slot| {
                 let metadata = self.row_metadata(doc_id, entry.score);
                 let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
-                let row =
-                    crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
+                let row = self.projection_properties.row(
+                    &self.schema,
+                    &self.projected_slots,
+                    values,
+                    &extras,
+                );
                 let mut row = crate::PhysicalRow::from_values(row.into_values());
                 row.tuple_slot = slot;
                 let row = self
@@ -572,8 +580,12 @@ impl ScoredDocumentSource {
             allow_borrowed,
             &mut |doc_id, entry, _fields, values, _| {
                 let extras = metadata.for_row(doc_id, entry.score)?;
-                let row =
-                    crate::ProjectedRow::new(&self.schema, &self.projected_slots, values, extras);
+                let row = self.projection_properties.row(
+                    &self.schema,
+                    &self.projected_slots,
+                    values,
+                    extras,
+                );
                 executor.consume_projected_row(&row)
             },
         )

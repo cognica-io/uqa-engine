@@ -9,10 +9,7 @@
 
 use super::StatisticsContext;
 use crate::catalog::{projection, view::StoredViewKind, CatalogReadView};
-use crate::row_locks::{
-    binding::{bind_relation, RelationBinding},
-    RelationLockMode,
-};
+use crate::row_locks::RelationLockMode;
 use std::borrow::Cow;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
 use uqa_sql::{
@@ -28,51 +25,32 @@ impl StatisticsContext<'_> {
         control: &ProductionControl<'_>,
     ) -> Result<(RelationIdentity, RelationKind), SQLError> {
         let catalog = &self.authority.catalog;
-        let binding = bind_relation(
+        catalog.bind_ddl_source(
             self.locks,
+            self.relations,
+            requested,
             RelationLockMode::ShareUpdateExclusive,
-            false,
-            || {
-                let (name, kind) = catalog
-                    .try_resolve_visible_relation_kind(requested)?
-                    .ok_or_else(|| SQLError::UnknownTable(requested.into()))?;
-                let identity =
-                    RelationIdentity::from_legacy_name(&name).map_err(SQLError::Internal)?;
-                let object_id = self
-                    .relations
-                    .relation_object_id_with_control(&name, control)?;
-                Ok(Some(RelationBinding {
-                    name,
-                    object_id,
-                    value: (identity, kind),
-                }))
+            control,
+            |identity, kind| match kind {
+                RelationKind::Table
+                | RelationKind::MaterializedView
+                | RelationKind::ForeignTable => Ok(()),
+                _ => Err(SQLError::Diagnostic {
+                    sqlstate: "42809".into(),
+                    message: format!(
+                        "cannot define statistics for relation \"{}\"",
+                        identity.name
+                    ),
+                    detail: Some(
+                        catalog
+                            .bound_relation_catalog_kind(identity, kind)?
+                            .unsupported_detail()
+                            .into(),
+                    ),
+                    hint: None,
+                }),
             },
-            |binding| {
-                let (identity, kind) = &binding.value;
-                match kind {
-                    RelationKind::Table
-                    | RelationKind::MaterializedView
-                    | RelationKind::ForeignTable => Ok(()),
-                    _ => Err(SQLError::Diagnostic {
-                        sqlstate: "42809".into(),
-                        message: format!(
-                            "cannot define statistics for relation \"{}\"",
-                            identity.name
-                        ),
-                        detail: Some(
-                            catalog
-                                .bound_relation_catalog_kind(identity, *kind)?
-                                .unsupported_detail()
-                                .into(),
-                        ),
-                        hint: None,
-                    }),
-                }
-            },
-        )?;
-        binding
-            .map(|row| row.value)
-            .ok_or_else(|| SQLError::UnknownTable(requested.into()))
+        )
     }
 }
 

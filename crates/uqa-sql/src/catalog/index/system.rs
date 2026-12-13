@@ -407,6 +407,80 @@ impl SystemKey {
                 ),
             ],
         },
+        Self {
+            relation: VirtualRelation::PgPublication,
+            name: "pg_publication_oid_index",
+            bootstrap_heap_offsets: (181, 3193),
+            index_oid: 6110,
+            constraint: Some(SystemKeyConstraint::Primary(10293)),
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10292,
+                "pg_publication_oid_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgPublication,
+            name: "pg_publication_pubname_index",
+            bootstrap_heap_offsets: (182, 3194),
+            index_oid: 6111,
+            constraint: Some(SystemKeyConstraint::Unique(10294)),
+            columns: &[SystemKeyColumn::new("pubname")],
+        },
+        Self {
+            relation: VirtualRelation::PgPublicationNamespace,
+            name: "pg_publication_namespace_oid_index",
+            bootstrap_heap_offsets: (184, 3198),
+            index_oid: 6238,
+            constraint: Some(SystemKeyConstraint::Primary(10296)),
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10295,
+                "pg_publication_namespace_oid_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgPublicationNamespace,
+            name: "pg_publication_namespace_pnnspid_pnpubid_index",
+            bootstrap_heap_offsets: (185, 3199),
+            index_oid: 6239,
+            constraint: Some(SystemKeyConstraint::Unique(10297)),
+            columns: &[
+                SystemKeyColumn::new("pnnspid"),
+                SystemKeyColumn::new("pnpubid"),
+            ],
+        },
+        Self {
+            relation: VirtualRelation::PgPublicationRel,
+            name: "pg_publication_rel_oid_index",
+            bootstrap_heap_offsets: (187, 3206),
+            index_oid: 6112,
+            constraint: Some(SystemKeyConstraint::Primary(10299)),
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10298,
+                "pg_publication_rel_oid_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgPublicationRel,
+            name: "pg_publication_rel_prrelid_prpubid_index",
+            bootstrap_heap_offsets: (188, 3207),
+            index_oid: 6113,
+            constraint: Some(SystemKeyConstraint::Unique(10300)),
+            columns: &[
+                SystemKeyColumn::new("prrelid"),
+                SystemKeyColumn::new("prpubid"),
+            ],
+        },
+        Self {
+            relation: VirtualRelation::PgPublicationRel,
+            name: "pg_publication_rel_prpubid_index",
+            bootstrap_heap_offsets: (189, 3209),
+            index_oid: 6116,
+            constraint: None,
+            columns: &[SystemKeyColumn::new("prpubid")],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

@@ -13,30 +13,7 @@ use crate::{
     type_resolution::{RoutineCallDescriptor, RoutineSignatureMatchError},
     SQLError,
 };
-use uqa_core::memory::{Produced, ProductionControl, ProductionString};
-
-pub(in crate::routines::resolution) fn arguments(
-    call: RoutineCallDescriptor<'_>,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<String>, SQLError> {
-    let mut output = ProductionString::new(*control);
-    for (index, ty) in call.argument_types.iter().enumerate() {
-        control.check()?;
-        if index != 0 {
-            output.push_str(", ")?;
-        }
-        if let Some(name) = call.argument_names.get(index).and_then(Option::as_deref) {
-            output.push_str(name)?;
-            output.push_str(" => ")?;
-        }
-        if let Some(ty) = ty {
-            output.push_str(&ty.regtype_name_with_control(control)?)?;
-        } else {
-            output.push_str("unknown")?;
-        }
-    }
-    Ok(output.finish()?)
-}
+use uqa_core::memory::{ProductionControl, ProductionString};
 
 pub(in crate::routines::resolution) fn kind(
     name: &str,
@@ -49,13 +26,18 @@ pub(in crate::routines::resolution) fn kind(
     if definition.is_procedure == expected.is_procedure() {
         return Ok(());
     }
-    let arguments = arguments(call, control)?;
+    let signature = crate::type_resolution::unresolved_call_signature_with_control(
+        name,
+        call.argument_names,
+        call.argument_types,
+        control,
+    )?;
     let (suffix, hint) = if definition.is_procedure {
         ("is a procedure", "To call a procedure, use CALL.")
     } else {
         ("is not a procedure", "To call a function, use SELECT.")
     };
-    let message = control.format(format_args!("{name}({}) {suffix}", &*arguments))?;
+    let message = control.format(format_args!("{} {suffix}", &*signature))?;
     let hint = control.copy_text(hint)?;
     let sqlstate = control.copy_text("42809")?;
     Err(SQLError::Diagnostic {
@@ -100,12 +82,13 @@ pub(in crate::routines::resolution) fn resolution(
     suffix: &str,
     control: &ProductionControl<'_>,
 ) -> Result<SQLError, SQLError> {
-    let arguments = arguments(call, control)?;
-    let message = control.format(format_args!(
-        "{} {name}({}) {suffix}",
-        kind.name(),
-        &*arguments
-    ))?;
+    let signature = crate::type_resolution::unresolved_call_signature_with_control(
+        name,
+        call.argument_names,
+        call.argument_types,
+        control,
+    )?;
+    let message = control.format(format_args!("{} {} {suffix}", kind.name(), &*signature))?;
     let hint = if sqlstate == "42725" {
         control.format(format_args!(
             "Could not choose a best candidate {}. You might need to add explicit type casts.",

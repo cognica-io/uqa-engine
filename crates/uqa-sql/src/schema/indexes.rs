@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Bind index and statistics expressions against the declared row type. Only indexes require immutable expressions.
+//! Bind stored table expressions against the declared row type and their SQL context.
 
 use super::{generated::bind_schema_column_references, SchemaExpressionCatalog};
 use crate::plan::ExpressionPlan;
@@ -47,13 +47,25 @@ pub(super) fn bind_index_predicate(
     table: &str,
     expression: &mut Expr,
 ) -> Result<(), SQLError> {
-    match bind_key_expression(
+    bind_predicate(
         engine,
         binding,
         table,
         expression,
         ExpressionSite::IndexPredicate,
-    )? {
+        |_| SQLError::TypeMismatch("argument of WHERE must be type boolean".into()),
+    )
+}
+
+pub(super) fn bind_predicate(
+    engine: &dyn SchemaExpressionCatalog,
+    binding: &BindingContext<'_>,
+    table: &str,
+    expression: &mut Expr,
+    site: ExpressionSite<'_>,
+    type_error: impl FnOnce(&ColumnType) -> SQLError,
+) -> Result<(), SQLError> {
+    match bind_key_expression(engine, binding, table, expression, site)? {
         Some(ref ty) if crate::type_resolution::base_type(ty) == &ColumnType::Boolean => Ok(()),
         None => {
             if let Expr::Literal(value) = expression {
@@ -61,9 +73,7 @@ pub(super) fn bind_index_predicate(
             }
             Ok(())
         }
-        Some(_) => Err(SQLError::TypeMismatch(
-            "argument of WHERE must be type boolean".into(),
-        )),
+        Some(ty) => Err(type_error(&ty)),
     }
 }
 
@@ -71,6 +81,7 @@ pub(super) enum ExpressionSite<'a> {
     IndexKey,
     IndexPredicate,
     Statistics(&'a [crate::ast::ColumnDef]),
+    Publication(&'a [crate::ast::ColumnDef]),
 }
 
 pub(super) fn bind_key_expression(
@@ -84,28 +95,39 @@ pub(super) fn bind_key_expression(
         ExpressionSite::IndexKey => "index expression",
         ExpressionSite::IndexPredicate => "index predicate",
         ExpressionSite::Statistics(_) => "statistics expression",
+        ExpressionSite::Publication(_) => "WHERE",
     };
     let mut plan = ExpressionPlan::lower(expression.clone());
     if !plan.subqueries.is_empty() {
+        if matches!(site, ExpressionSite::Publication(_)) {
+            return Err(super::publications::unsupported_filter());
+        }
         return Err(expression_error(
             "0A000",
             format!("cannot use subquery in {context}"),
         ));
     }
+    let plural = if matches!(site, ExpressionSite::Publication(_)) {
+        ""
+    } else {
+        "s"
+    };
     if crate::semantics::aggregates::contains_aggregate(engine, &plan.scalar) {
         return Err(expression_error(
             "42803",
-            format!("aggregate functions are not allowed in {context}s"),
+            format!("aggregate functions are not allowed in {context}{plural}"),
         ));
     }
     if crate::semantics::windows::expr_has_window(&plan.scalar) {
         return Err(expression_error(
             "42P20",
-            format!("window functions are not allowed in {context}s"),
+            format!("window functions are not allowed in {context}{plural}"),
         ));
     }
     let columns = match site {
-        ExpressionSite::Statistics(columns) => std::borrow::Cow::Borrowed(columns),
+        ExpressionSite::Statistics(columns) | ExpressionSite::Publication(columns) => {
+            std::borrow::Cow::Borrowed(columns)
+        }
         ExpressionSite::IndexKey | ExpressionSite::IndexPredicate => std::borrow::Cow::Owned(
             engine
                 .schema_expression_columns(table)?
@@ -126,12 +148,14 @@ pub(super) fn bind_key_expression(
     plan.scalar = ExpressionPlan::lower(expression.clone()).scalar;
     let row_type = crate::FunctionTypeResolver::resolve_type_name(engine, table)?;
     let schema = match site {
-        ExpressionSite::Statistics(_) => super::constraints::row_policy_schema_with_control(
-            &relation.name,
-            &columns,
-            row_type.as_ref(),
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-        )?,
+        ExpressionSite::Statistics(_) | ExpressionSite::Publication(_) => {
+            super::constraints::row_policy_schema_with_control(
+                &relation.name,
+                &columns,
+                row_type.as_ref(),
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+        }
         ExpressionSite::IndexKey | ExpressionSite::IndexPredicate => {
             row_schema(table, &columns, row_type.as_ref())?
         }
@@ -145,7 +169,7 @@ pub(super) fn bind_key_expression(
     )? {
         return Err(expression_error(
             "0A000",
-            format!("set-returning functions are not allowed in {context}s"),
+            format!("set-returning functions are not allowed in {context}{plural}"),
         ));
     }
     let lowered = plan.clone();
@@ -161,7 +185,7 @@ pub(super) fn bind_key_expression(
     // Bare literals retain their source type until the key selects an
     // operator class. A predicate supplies its own Boolean context.
     Ok(match site {
-        ExpressionSite::IndexPredicate => ty,
+        ExpressionSite::IndexPredicate | ExpressionSite::Publication(_) => ty,
         ExpressionSite::IndexKey | ExpressionSite::Statistics(_) => {
             key_expression_type(expression, ty)
         }

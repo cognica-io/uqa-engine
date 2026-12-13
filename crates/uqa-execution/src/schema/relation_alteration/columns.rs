@@ -15,12 +15,22 @@ pub struct ColumnRenameContext<'a> {
     pub routines: crate::routines::rewrites::RoutineRewriteContext<'a>,
     pub events: crate::schema::events::context::EventLifecycleContext<'a>,
     pub values: crate::schema::composites::values::CompositeValueContext<'a>,
+    pub publications: crate::catalog::publications::PublicationContext<'a>,
     pub statistics: crate::catalog::statistics::StatisticsContext<'a>,
     pub changes: &'a dyn crate::schema::publication::dependencies::CatalogPublicationChanges,
     pub tuples: &'a dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
 }
 
 impl ColumnRenameContext<'_> {
+    pub(super) fn rewrite_expressions(
+        &self,
+        oid: u32,
+        rewrite: impl Fn(&mut uqa_sql::ast::Expr) -> Result<(), String>,
+    ) -> Result<(), SQLError> {
+        self.statistics.rewrite_keys(oid, &rewrite)?;
+        self.publications.rewrite_filters(oid, rewrite)
+    }
+
     pub(crate) fn rename(
         &self,
         relation: &RelationIdentity,
@@ -74,7 +84,9 @@ impl ColumnRenameContext<'_> {
         .map_err(|error| {
             uqa_sql::catalog::errors::storage_error("rename dependent view column", &error)
         })?;
-        self.statistics.rename_column(relation_oid, from, to)
+        self.rewrite_expressions(relation_oid, |expr| {
+            uqa_sql::schema::dependencies::rewrites::rename_schema_expr_column(expr, from, to)
+        })
     }
 
     /// Routine and event rewrites use the new published row descriptor.

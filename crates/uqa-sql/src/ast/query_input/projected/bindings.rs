@@ -140,7 +140,8 @@ projected_enum!(CatalogRecord {
     IO,
     WAL,
     BackendIO,
-    BackendWAL
+    BackendWAL,
+    PublicationTables
 });
 
 macro_rules! backend_operations {

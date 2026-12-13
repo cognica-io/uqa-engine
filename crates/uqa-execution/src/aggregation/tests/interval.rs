@@ -116,7 +116,7 @@ fn interval_aggregate_partial_states_preserve_infinities_and_finite_overflow_aft
     use super::super::partial_state::{
         decode_partial_group, encode_partial_group, merge_accumulators,
     };
-    use crate::{Batch, RowSchema, ScalarExpr, SpillBuffer};
+    use crate::{Batch, RowSchema, SpillBuffer};
 
     let reference: serde_json::Value = serde_json::from_str(include_str!("interval.json")).unwrap();
     let cases: Vec<_> = reference["cases"]
@@ -156,16 +156,11 @@ fn interval_aggregate_partial_states_preserve_infinities_and_finite_overflow_aft
                 panic!("reference index")
             };
             let index = usize::try_from(*index).unwrap();
-            let target = ScalarExpr::Func {
-                name: cases[index]["name"].as_str().unwrap().into(),
-                binding: None,
-                args: vec![],
-                distinct: false,
-                order_by: vec![],
-                order_syntax: uqa_sql::ast::FunctionCallSyntax::default(),
-                filter: None,
-            };
-            let (_, mut states) = decode_partial_group(row, &[target], 1024, 1).unwrap();
+            let template = super::super::AggregateAccumulatorTemplate::builtin(
+                cases[index]["name"].as_str().unwrap(),
+                None,
+            );
+            let (_, mut states) = decode_partial_group(row, &[template], 1024, 1).unwrap();
             if let Ok(accumulator) = &mut restored[index] {
                 if let Err(error) = merge_accumulators(accumulator, states.pop().unwrap(), None) {
                     restored[index] = Err(error);

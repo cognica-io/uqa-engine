@@ -81,6 +81,15 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
         )?;
     }
     crate::mutation::routine_calls::delete(context, stmt, params, inherited_ctes)?;
+    let target_tables = context.change_targets(
+        &stmt.table,
+        stmt.include_descendants,
+        stmt.predicate
+            .as_ref()
+            .map(|expr| (stmt.target_qualifier.as_str(), expr)),
+        [crate::catalog::publications::Change::Delete],
+        &control,
+    )?;
     let has_before_statement_trigger = !context
         .mutation
         .preparation
@@ -196,13 +205,6 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
                 && stmt.source.is_none()
                 && stmt.predicate.is_some()
                 && !predicate_is_volatile;
-            let target_tables = read_context
-                .mutation
-                .preparation
-                .referential
-                .constraints
-                .catalog
-                .hierarchy_scan_tables(&stmt.table, stmt.include_descendants)?;
             let mut candidates = crate::mutation::candidate_ids::CandidateIds::new(
                 context.mutation.rules.rules.memory.work_mem_bytes()?,
                 cancel.clone(),

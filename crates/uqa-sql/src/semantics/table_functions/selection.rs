@@ -59,21 +59,23 @@ pub(crate) fn resolve_table_function_binding_for_types_with_control(
 
 pub(super) fn builtin_table_function_overloads_with_control(
     name: &str,
-    _arguments: &[Option<ColumnType>],
+    arguments: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<BuiltinFunctionOverload>>, SQLError> {
     control.check()?;
     let mut output = ProductionVec::new(*control);
-    if crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
-        || matches!(
-            name,
-            "generate_series"
-                | "regexp_matches"
-                | "regexp_split_to_table"
-                | "ts_token_type"
-                | "unnest"
-        )
-    {
+    if let Some(record) = crate::catalog::record_function::CatalogRecord::lookup(name) {
+        if let Some(declaration) =
+            BuiltinFunctionOverload::from_catalog_entry(&record.entry(), arguments.len(), control)?
+        {
+            output.push_produced(declaration)?;
+        }
+        return Ok(output.finish()?);
+    }
+    if matches!(
+        name,
+        "generate_series" | "regexp_matches" | "regexp_split_to_table" | "ts_token_type" | "unnest"
+    ) {
         let declarations =
             crate::type_resolution::fixed_builtin_overloads_with_control(name, control)?
                 .expect("set functions have fixed catalog signatures");

@@ -79,6 +79,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         | Statement::TextSearch(_)
         | Statement::Collation(_)
         | Statement::Statistics(_)
+        | Statement::Publication(_)
         | Statement::EventTrigger(_)
         | Statement::DropTransform(_)
         | Statement::SecurityLabel(_)

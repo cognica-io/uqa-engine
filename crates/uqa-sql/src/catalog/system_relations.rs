@@ -88,12 +88,15 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgPublication => ("pg_catalog", "pg_publication", i64::from(super::dependencies::PUBLICATION_CLASS), Table, 88, 1913),
     PgSubscription => ("pg_catalog", "pg_subscription", i64::from(super::dependencies::SUBSCRIPTION_CLASS), Table, 89, 1937),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, View, 90, 1969),
 }
 
 impl SystemRelation {
+    /// Publication scans, privileges and dependencies share one relation.
+    #[allow(non_upper_case_globals)]
+    pub const PgPublication: Self = Self::Projected(VirtualRelation::PgPublication);
+
     /// The large object directory identity shared by catalog scans and security labels.
     #[allow(non_upper_case_globals)]
     pub const PgLargeObjectMetadata: Self = Self::Projected(VirtualRelation::PgLargeObjectMetadata);

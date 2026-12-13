@@ -11,7 +11,7 @@ use crate::ast::{ColumnDef, Expr, GeneratedColumnKind};
 use crate::{semantics::aggregates, ColumnType, SQLError};
 
 pub(crate) mod eligibility;
-mod virtual_security;
+pub(super) mod virtual_security;
 
 #[cfg(test)]
 mod tests;

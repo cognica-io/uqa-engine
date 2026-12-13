@@ -90,7 +90,7 @@ pub fn table_relation_oid_from(
     Err(SQLError::UnknownTable(table.to_string()))
 }
 
-/// The relation that holds `oid`, as `regclassout` finds it: a table, view, sequence, foreign table, index or system relation of the catalog.
+/// The relation that holds `oid`, as `regclassout` finds it: a table, view, sequence, foreign table, composite type, index or system relation of the catalog.
 pub fn relation_identity_for_oid(
     catalog: &CatalogReadView,
     oid: i64,
@@ -140,6 +140,12 @@ pub fn relation_identity_for_oid(
         .find(|(_, table)| crate::catalog::projection::foreign_table_relation_oid(table) == oid)
     {
         return Ok(Some(identity.clone()));
+    }
+    if let Some(definition) = catalog
+        .composites()
+        .find(|definition| i64::from(definition.relation_oid) == oid)
+    {
+        return Ok(Some(definition.identity.clone()));
     }
     Ok(super::catalog_index_by_oid(catalog, oid)?.map(|index| index.relation.clone()))
 }

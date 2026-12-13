@@ -14,7 +14,9 @@ use crate::catalog::{
     context::CatalogContext,
     projection,
     security::{
+        routine_inquiry::has_function_privilege_value,
         sequence_inquiry::SequencePrivilegeReadContext, table_inquiry::TablePrivilegeContext,
+        type_inquiry::has_type_privilege_value,
     },
     sequence_introspection::SequenceIntrospectionContext,
 };
@@ -372,21 +374,16 @@ fn catalog_operation(
         }
         CatalogScalar::SchemaPrivilege => context.schemas.has_schema_privilege_value(arguments),
         CatalogScalar::FunctionPrivilege => {
-            crate::catalog::security::routine_inquiry::has_function_privilege_value(
-                &context.catalog,
-                arguments,
-            )
+            has_function_privilege_value(&context.catalog, arguments)
         }
-        CatalogScalar::TypePrivilege => {
-            crate::catalog::security::type_inquiry::has_type_privilege_value(
-                &context.catalog,
-                arguments,
-            )
-        }
+        CatalogScalar::TypePrivilege => has_type_privilege_value(&context.catalog, arguments),
         CatalogScalar::SequencePrivilege => context
             .sequence_privileges
             .has_sequence_privilege_value(arguments),
 
+        CatalogScalar::RelationPublishable => {
+            projection::relation_publishable(&context.catalog, arguments)
+        }
         CatalogScalar::StatisticsDefinition
         | CatalogScalar::StatisticsColumns
         | CatalogScalar::StatisticsExpressions

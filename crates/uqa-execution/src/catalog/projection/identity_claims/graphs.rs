@@ -72,6 +72,9 @@ fn class_oids(
         | CatalogOidClass::EnumLabel
         | CatalogOidClass::Policy
         | CatalogOidClass::Statistics
+        | CatalogOidClass::Publication
+        | CatalogOidClass::PublicationRelation
+        | CatalogOidClass::PublicationNamespace
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Rewrite
         | CatalogOidClass::Procedure => Box::new(std::iter::empty()),

@@ -214,6 +214,10 @@ virtual_relations! {
     PgStatCheckpointer => ("pg_catalog", "pg_stat_checkpointer", View, 12297, 177, 3147; 12_299, 12_298, 0x0),
     PgStatIO => ("pg_catalog", "pg_stat_io", View, 12301, 178, 3158; 12_303, 12_302, 0x0),
     PgStatWAL => ("pg_catalog", "pg_stat_wal", View, 12305, 179, 3178; 12_307, 12_306, 0x0),
+    PgPublication => ("pg_catalog", "pg_publication", Table, i64::from(dependencies::PUBLICATION_CLASS), 88, 1913; 10107, 10106, 0x3FF),
+    PgPublicationNamespace => ("pg_catalog", "pg_publication_namespace", Table, i64::from(dependencies::PUBLICATION_NAMESPACE_CLASS), 183, 3195; 10109, 10108, 0x7),
+    PgPublicationRel => ("pg_catalog", "pg_publication_rel", Table, i64::from(dependencies::PUBLICATION_RELATION_CLASS), 186, 3201; 10111, 10110, 0x7),
+    PgPublicationTables => ("pg_catalog", "pg_publication_tables", View, 12068, 190, 3210; 12070, 12069, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -365,6 +369,9 @@ impl VirtualRelation {
             | Self::PgDefaultACL
             | Self::PgParameterACL
             | Self::PgLargeObjectMetadata
+            | Self::PgPublication
+            | Self::PgPublicationRel
+            | Self::PgPublicationNamespace
             | Self::PgStatisticExt
             | Self::PgCollation
             | Self::PgPolicy => Some(&["oid"]),

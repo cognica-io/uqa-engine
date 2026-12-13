@@ -351,6 +351,28 @@ impl<K: Ord, T> DefinitionRegistry<K, T> {
     }
 }
 
+impl<T: StoredDefinition> DefinitionRegistry<String, T> {
+    /// Publish a single admitted, database-local row under its unique SQL identifier.
+    pub(crate) fn insert_named_record(
+        &mut self,
+        name: &str,
+        row: Produced<T>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.contains_key(name) {
+            return Err(crate::ast::stored_input::invalid().into());
+        }
+        let row = row
+            .into_budgeted()
+            .map_err(|_| SQLError::Internal("stored definition requires a memory budget".into()))?;
+        let name = control
+            .copy_text(name)?
+            .into_budgeted()
+            .map_err(|_| SQLError::Internal("stored identifier requires a memory budget".into()))?;
+        self.insert_image_entry(name, row)
+    }
+}
+
 impl<K: DefinitionKey, T: StoredDefinition<K::View>> DefinitionRegistry<K, T> {
     /// Move decoded payloads into their native tree without copying or releasing their admission. The calling image or stored-catalog owner supplies the required semantic validation boundary.
     pub(crate) fn insert_image_entry(

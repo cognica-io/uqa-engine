@@ -28,6 +28,7 @@ use uqa_sql::catalog::{
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::ForeignWrappers,
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
+    publications::{CapturedPublications, Publications},
     range_type::StoredRange,
     shell_type::StoredShellType,
     statistics::{CapturedStatisticsObjects, StatisticsObjects},
@@ -88,6 +89,7 @@ catalog_sources! {
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
     statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture;
+    publications: Publications => CapturedPublications, Publications::capture;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;
     collation_definitions: CollationDefinitions => CapturedCollationDefinitions, CollationDefinitions::capture;

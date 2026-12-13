@@ -76,6 +76,10 @@ pub const TABLESPACE_CLASS: u32 = 1213;
 pub const SUBSCRIPTION_CLASS: u32 = 6100;
 /// `pg_publication`.
 pub const PUBLICATION_CLASS: u32 = 6104;
+/// `pg_publication_rel`.
+pub const PUBLICATION_RELATION_CLASS: u32 = 6106;
+/// `pg_publication_namespace`.
+pub const PUBLICATION_NAMESPACE_CLASS: u32 = 6237;
 /// `pg_event_trigger`.
 pub const EVENT_TRIGGER_CLASS: u32 = 3466;
 /// `pg_largeobject`, the class of a large object even though its owner is in `pg_largeobject_metadata`.

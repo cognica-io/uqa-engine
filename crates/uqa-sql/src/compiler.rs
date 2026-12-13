@@ -39,6 +39,7 @@ mod hierarchy;
 mod locking;
 mod merge;
 mod names;
+mod publications;
 mod ranges;
 mod relations;
 mod returning;

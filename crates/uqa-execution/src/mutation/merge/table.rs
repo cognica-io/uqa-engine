@@ -123,11 +123,23 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
         });
     }
     let target_qual = stmt.target_qualifier.clone();
-    let target_tables = referential
-        .locking
-        .catalog
-        .hierarchy_scan_tables_with_control(target_table, stmt.include_descendants, &control)?;
     let statement_events = super::statement_events::MergeStatementEvents::from_plan(stmt);
+    let target_tables = context.change_targets(
+        target_table,
+        stmt.include_descendants,
+        None,
+        [
+            statement_events
+                .update
+                .then_some(crate::catalog::publications::Change::Update),
+            statement_events
+                .delete
+                .then_some(crate::catalog::publications::Change::Delete),
+        ]
+        .into_iter()
+        .flatten(),
+        &control,
+    )?;
     let mut ctes = mutation
         .scopes
         .command_scope(stmt.statement_privilege_subject.as_ref(), false)?;

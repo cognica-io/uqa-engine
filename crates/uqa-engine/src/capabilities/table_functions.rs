@@ -82,6 +82,17 @@ impl TableFunctionSession for Engine {
     fn listening_channels(&self) -> Vec<String> {
         self.listening_channels()
     }
+    fn publication_table_rows(
+        &self,
+        arguments: &[(Option<String>, uqa_core::Value)],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::publication_table_rows(
+            &self.catalog_execution(),
+            arguments,
+            control,
+        )
+    }
     fn backend_activity_rows(
         &self,
         pid: Option<i32>,

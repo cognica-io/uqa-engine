@@ -228,3 +228,41 @@ impl CatalogContext<'_> {
         })
     }
 }
+
+impl CatalogContext<'_> {
+    /// Lock a visible relation and validate the currently selected kind on every resolution attempt.
+    pub(crate) fn bind_ddl_source(
+        &self,
+        locks: &dyn crate::row_locks::binding::RelationLockSession,
+        relations: &dyn crate::row_locks::binding::RelationLockCatalog,
+        requested: &str,
+        mode: crate::row_locks::RelationLockMode,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        mut validate: impl FnMut(&uqa_core::RelationIdentity, RelationKind) -> Result<(), SQLError>,
+    ) -> Result<(uqa_core::RelationIdentity, RelationKind), SQLError> {
+        use crate::row_locks::binding::{bind_relation, RelationBinding};
+        use uqa_core::RelationIdentity;
+        let binding = bind_relation(
+            locks,
+            mode,
+            false,
+            || {
+                let (name, kind) = self
+                    .try_resolve_visible_relation_kind(requested)?
+                    .ok_or_else(|| SQLError::UnknownTable(requested.into()))?;
+                let identity =
+                    RelationIdentity::from_legacy_name(&name).map_err(SQLError::Internal)?;
+                let object_id = relations.relation_object_id_with_control(&name, control)?;
+                Ok(Some(RelationBinding {
+                    name,
+                    object_id,
+                    value: (identity, kind),
+                }))
+            },
+            |binding| validate(&binding.value.0, binding.value.1),
+        )?;
+        binding
+            .map(|row| row.value)
+            .ok_or_else(|| SQLError::UnknownTable(requested.into()))
+    }
+}

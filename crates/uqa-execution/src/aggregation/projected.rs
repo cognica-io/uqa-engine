@@ -8,7 +8,7 @@
 
 use std::hash::BuildHasher;
 
-use crate::{try_pack_compact_text_pair, ExecResult, RowSchema, ScalarExpr};
+use crate::{ExecResult, RowSchema, ScalarExpr};
 use uqa_core::Value;
 use uqa_sql::expr::RowLookup;
 
@@ -65,20 +65,51 @@ pub(super) fn group_hash<S: BuildHasher, Row: RowLookup>(
     )
 }
 
-pub(super) fn compact_text_pair<Row: RowLookup>(
-    columns: &[ProjectedGroupColumn],
-    row: &Row,
-) -> Option<u64> {
-    let [ProjectedGroupColumn::Text(first), ProjectedGroupColumn::Text(second)] = columns else {
-        return None;
-    };
-    try_pack_compact_text_pair(
-        [
-            row.positional_column(*first),
-            row.positional_column(*second),
-        ]
-        .into_iter(),
-    )
+/// Positions of the two uncollated text keys, resolved once for the input schema.
+pub(super) struct TextPair {
+    first: usize,
+    second: usize,
+}
+
+impl TextPair {
+    pub(super) fn compile(columns: &[ProjectedGroupColumn]) -> Option<Self> {
+        let [ProjectedGroupColumn::Text(first), ProjectedGroupColumn::Text(second)] = columns
+        else {
+            return None;
+        };
+        Some(Self {
+            first: *first,
+            second: *second,
+        })
+    }
+
+    #[inline]
+    pub(super) fn key<Row: RowLookup>(
+        &self,
+        row: &Row,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    ) -> Result<Option<u64>, uqa_sql::SQLError> {
+        let first = row.positional_column(self.first);
+        let second = row.positional_column(self.second);
+        // Stored and expanded representations of a SQL value must select the same index.
+        if matches!(first, Some(Value::Datum(_))) || matches!(second, Some(Value::Datum(_))) {
+            return Self::stored_key(first, second, catalog);
+        }
+        Ok(crate::distinct::compact_text_pair_key(first, second))
+    }
+
+    fn stored_key(
+        first: Option<&Value>,
+        second: Option<&Value>,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    ) -> Result<Option<u64>, uqa_sql::SQLError> {
+        let first = super::observation::read(first.unwrap_or(&Value::Null), catalog)?;
+        let second = super::observation::read(second.unwrap_or(&Value::Null), catalog)?;
+        Ok(crate::distinct::compact_text_pair_key(
+            Some(&first),
+            Some(&second),
+        ))
+    }
 }
 
 #[inline]

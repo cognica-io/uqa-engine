@@ -22,6 +22,7 @@ mod indexes;
 mod locking;
 mod namespaces;
 mod primitives;
+mod publications;
 mod ranges;
 mod referenced_partition;
 mod relation_hierarchy;

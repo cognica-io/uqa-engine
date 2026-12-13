@@ -13,6 +13,7 @@ use uqa_execution::{
     catalog::{
         collations::CollationCatalogInput, domain::DomainRestoreState,
         event_triggers::persistence::EventTriggerCatalogInput,
+        publications::persistence::PublicationCatalogInput,
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultACLInput,
@@ -72,6 +73,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     StatisticsObjects {
         input: StatisticsCatalogInput,
+        domains: DomainRestoreState,
+    },
+    Publications {
+        input: PublicationCatalogInput,
         domains: DomainRestoreState,
     },
     TextSearchDefinitions {
@@ -294,6 +299,31 @@ impl PersistentAuthorityInput {
             .write()
             .replace_durable(statistics);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = PublicationCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.publications.read().budget(),
+            control,
+        )?;
+        Ok(Self::Publications { input, domains })
+    }
+
+    fn read_publications(
+        mut input: PublicationCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(publications) = input.advance(1)? else {
+            return Ok(Self::Publications { input, domains });
+        };
+        engine
+            .durable
+            .publications
+            .write()
+            .replace_durable(publications);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let input = TextSearchCatalogInput::new(
             Arc::clone(catalog),
             limits,
@@ -386,7 +416,7 @@ impl PersistentAuthorityInput {
         control.check()?;
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let durable = &engine.durable;
-        let next = match self {
+        Ok(AuthorityProgress::Pending(match self {
             Self::Begin(domains) => Self::begin_system_authority(engine, domains, limits, control)?,
             Self::System { mut input, domains } => match input.advance(1)? {
                 None => Self::System { input, domains },
@@ -454,6 +484,9 @@ impl PersistentAuthorityInput {
             Self::StatisticsObjects { input, domains } => {
                 Self::read_statistics_objects(input, domains, engine, limits, control)?
             }
+            Self::Publications { input, domains } => {
+                Self::read_publications(input, domains, engine, limits, control)?
+            }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?
             }
@@ -479,7 +512,6 @@ impl PersistentAuthorityInput {
                 }
                 None => Self::Builtins { input, retained },
             },
-        };
-        Ok(AuthorityProgress::Pending(next))
+        }))
     }
 }

@@ -47,6 +47,7 @@ mod retained_literal;
 mod retained_rows;
 pub use retained_literal::RetainedInputLiteral;
 mod collations;
+mod publications;
 mod role_specification;
 mod routine_attributes;
 mod routine_security;
@@ -94,6 +95,10 @@ pub use namespaces::*;
 pub use object_acl::ObjectACLEntry;
 pub use overriding::OverridingKind;
 pub use pattern_operator::PatternOperator;
+pub use publications::{
+    PublicationChange, PublicationMember, PublicationOptions, PublicationParameters,
+    PublicationStmt, PublishedActions,
+};
 pub use ranges::*;
 pub use reference_name::ReferenceName;
 pub use referenced_partition::ReferencedPartitionConstraint;
@@ -868,6 +873,7 @@ pub enum Statement {
         skip_locked: bool,
     },
     Statistics(StatisticsStmt),
+    Publication(PublicationStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -66,19 +66,12 @@ impl dyn EventTriggerPublication + '_ {
         previous: Option<&str>,
         replacement: Option<(&str, StoredEventTrigger)>,
     ) -> Result<(), SQLError> {
-        let mut next = self.event_triggers();
-        let name = replacement.as_ref().map(|(name, _)| *name);
-        if let Some(previous) = previous.filter(|previous| Some(*previous) != name) {
-            next.remove(previous)?;
-        }
-        if let Some((name, row)) = replacement {
-            next.insert(name.to_owned(), row)?;
-        }
-        if let Some(session) = self.event_trigger_storage() {
-            let replacement =
-                name.map(|name| (name, next.get(name).expect("inserted event trigger")));
-            persistence::write(&session, previous, replacement)?;
-        }
+        let next = super::named_tuples::changed(
+            self.event_triggers(),
+            self.event_trigger_storage(),
+            previous,
+            replacement,
+        )?;
         self.publish_event_triggers(next);
         Ok(())
     }
@@ -167,16 +160,7 @@ impl EventTriggerContext<'_> {
     }
 
     fn lock_name(&self, name: &str) -> Result<(), SQLError> {
-        let lock = self.roles.session.acquire_shared_catalog(
-            SharedCatalogLock::Name {
-                class_id: EVENT_TRIGGER_CLASS,
-                name,
-            },
-            RelationLockMode::AccessExclusive,
-        )?;
-        self.roles.session.refresh_shared_catalog()?;
-        lock.retain();
-        Ok(())
+        super::named_tuples::lock_name::<StoredEventTrigger>(self.roles.session, name)
     }
 
     fn with_locked<T>(
@@ -184,25 +168,13 @@ impl EventTriggerContext<'_> {
         name: &str,
         read: impl FnOnce(&StoredEventTrigger) -> Result<T, SQLError>,
     ) -> Result<Option<T>, SQLError> {
-        self.lock_name(name)?;
-        let Some(oid) = self.definitions().get(name).map(|row| row.oid) else {
-            return Ok(None);
-        };
-        let guard = self.roles.session.acquire_shared_catalog(
-            SharedCatalogLock::Object {
-                class_id: EVENT_TRIGGER_CLASS,
-                oid: oid.get(),
-            },
-            RelationLockMode::AccessExclusive,
-        )?;
-        self.roles.session.refresh_shared_catalog()?;
-        let current = self.definitions();
-        let row = current
-            .get(name)
-            .filter(|row| row.oid == oid)
-            .ok_or_else(|| missing(name))?;
-        guard.retain();
-        read(row).map(Some)
+        super::named_tuples::with_locked(
+            self.roles.session,
+            name,
+            || self.definitions(),
+            missing,
+            read,
+        )
     }
 
     fn copy_for_alter(&self, name: &str) -> Result<Produced<StoredEventTrigger>, SQLError> {

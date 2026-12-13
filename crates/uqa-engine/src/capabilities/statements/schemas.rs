@@ -250,3 +250,51 @@ impl uqa_execution::catalog::statistics::StatisticsTransactions for Engine {
         self.with_definition_publication(|engine| engine.statistics_context().execute(statement))
     }
 }
+
+impl uqa_execution::catalog::publications::PublicationRegistry for Engine {
+    fn publications(&self) -> uqa_sql::catalog::publications::Publications {
+        self.durable.publications.read().clone()
+    }
+
+    fn publication_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
+        self.persistent_catalog_session()
+    }
+
+    fn publish_publications(&self, registry: uqa_sql::catalog::publications::Publications) {
+        *self.durable.publications.write() = registry;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl Engine {
+    pub(crate) fn publication_context(
+        &self,
+    ) -> uqa_execution::catalog::publications::PublicationContext<'_> {
+        uqa_execution::catalog::publications::PublicationContext {
+            catalog: self.catalog_execution(),
+            database: self.database_privilege_inquiry(),
+            roles: uqa_execution::catalog::security::roles::locking::RoleLockContext {
+                roles: self,
+                session: self,
+            },
+            authority: self,
+            registry: self,
+            deletion: self,
+            notices: self,
+            schema: self,
+            bindings: self,
+            locks: self,
+            relations: self,
+            writer: self,
+        }
+    }
+}
+
+impl uqa_execution::catalog::publications::PublicationTransactions for Engine {
+    fn execute_publication(
+        &self,
+        statement: &uqa_sql::ast::PublicationStmt,
+    ) -> Result<(), SQLError> {
+        self.with_definition_publication(|engine| engine.publication_context().execute(statement))
+    }
+}

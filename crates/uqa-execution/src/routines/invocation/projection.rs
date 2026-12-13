@@ -15,7 +15,7 @@ use super::{
 };
 use crate::functions::SQLTableFunctionResult;
 use uqa_core::Value;
-use uqa_sql::{ast::FunctionBinding, SQLError};
+use uqa_sql::{ast::FunctionBinding, routines::resolution::RoutineCallKind, SQLError};
 
 pub enum RoutineProjectionResult {
     Scalar(Value),
@@ -59,7 +59,7 @@ pub fn call_user_projection_function(
 ) -> Option<Result<RoutineProjectionResult, SQLError>> {
     let selected = match binding {
         Some(binding) => resolve_described_bound_routine(context, binding, args, retained),
-        None => resolve_routine(context, name, args, None, "function", false),
+        None => resolve_routine(context, name, args, None, RoutineCallKind::Function, false),
     };
     let resolved = match selected {
         Ok(Some(resolved)) => resolved,

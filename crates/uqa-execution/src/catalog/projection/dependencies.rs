@@ -21,6 +21,7 @@ mod foreign;
 mod indexes;
 mod objects;
 mod policies;
+mod publications;
 mod queries;
 mod recorder;
 mod references;
@@ -84,6 +85,7 @@ impl CatalogDependencies {
         builder.record_defaults()?;
         builder.record_indexes()?;
         builder.record_statistics()?;
+        builder.record_publications()?;
         builder.record_routines()?;
         builder.record_triggers()?;
         builder.record_event_triggers();

@@ -4,9 +4,39 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::ast::{ComparisonOperator, FunctionBinding};
+use super::ScalarExpr;
+use crate::ast::{ComparisonOperator, FunctionBinding, FunctionDispatch, Quantifier};
 use uqa_core::memory::{AllocationObserver, ObserveAllocations};
+use uqa_core::Value;
 use uqa_core::ValueRetentionError;
+
+/// The array comparison selected for an ANY or ALL expression, including an IN list rewritten during binding.
+pub struct ArrayComparison<'a> {
+    pub quantifier: Quantifier,
+    pub operator: ComparisonOperator,
+    pub operand: &'a ScalarExpr,
+    pub array: &'a ScalarExpr,
+}
+
+impl<'a> ArrayComparison<'a> {
+    /// The third argument carries the parser's comparison token for the selected operation.
+    pub fn from_call(dispatch: FunctionDispatch, args: &'a [ScalarExpr]) -> Option<Self> {
+        let quantifier = match dispatch {
+            FunctionDispatch::AnyOperator => Quantifier::Any,
+            FunctionDispatch::AllOperator => Quantifier::All,
+            _ => return None,
+        };
+        let [operand, array, ScalarExpr::Literal(Value::Str(symbol))] = args else {
+            return None;
+        };
+        Some(Self {
+            quantifier,
+            operator: ComparisonOperator::from_symbol(symbol)?,
+            operand,
+            array,
+        })
+    }
+}
 
 /// The selected implementation and catalog OID of every test against a subquery output column.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

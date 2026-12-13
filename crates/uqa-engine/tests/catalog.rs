@@ -48,6 +48,8 @@ mod lock_status;
 mod pg18_constraint_lifecycle;
 #[path = "catalog/predefined_roles.rs"]
 mod predefined_roles;
+#[path = "catalog/publications.rs"]
+mod publications;
 #[path = "catalog/regcollation.rs"]
 mod regcollation;
 #[path = "catalog/relation_creation_namespaces.rs"]

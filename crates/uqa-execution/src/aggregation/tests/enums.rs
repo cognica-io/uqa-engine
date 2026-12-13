@@ -98,7 +98,7 @@ fn extrema_keep_transition_enum_state_across_groups_and_partial_merges() {
         assert!(error.to_string().contains("enum_16384"));
 
         let mut restored = AggregateAccumulator::builtin(name);
-        template.restore_comparison(&mut restored);
+        template.apply_binding(&mut restored);
         restored
             .observe_with_enum_catalog(&physical(11), Some(&catalog))
             .unwrap();

@@ -112,6 +112,7 @@ fn encode_selected_row<'a>(
 }
 
 /// Pack exactly two text-or-NULL values of at most three bytes each into an injective integer key. `None` selects the general collision-safe encoder for every other row.
+#[inline]
 pub fn try_pack_compact_text_pair<'a>(
     values: impl ExactSizeIterator<Item = Option<&'a Value>>,
 ) -> Option<u64> {
@@ -119,8 +120,13 @@ pub fn try_pack_compact_text_pair<'a>(
         return None;
     }
     let mut values = values;
-    let first = compact_text_component(values.next()?)?;
-    let second = compact_text_component(values.next()?)?;
+    compact_text_pair_key(values.next()?, values.next()?)
+}
+
+#[inline]
+pub(crate) fn compact_text_pair_key(first: Option<&Value>, second: Option<&Value>) -> Option<u64> {
+    let first = compact_text_component(first)?;
+    let second = compact_text_component(second)?;
     Some(u64::from(first) << 32 | u64::from(second))
 }
 

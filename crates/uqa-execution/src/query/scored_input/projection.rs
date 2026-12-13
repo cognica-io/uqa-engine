@@ -32,6 +32,21 @@ pub(super) struct ProjectionProperties {
 }
 
 impl ProjectionProperties {
+    #[inline]
+    pub(super) fn row<'schema, 'row>(
+        &self,
+        schema: &'schema crate::RowSchema,
+        slots: &'schema [ProjectedValueSlot],
+        fields: &'row [&'row uqa_core::Value],
+        extras: &'row [Option<uqa_core::Value>],
+    ) -> crate::ProjectedRow<'schema, 'row> {
+        if self.identity && fields.len() == schema.len() {
+            crate::ProjectedRow::from_fields(schema, fields)
+        } else {
+            crate::ProjectedRow::new(schema, slots, fields, extras)
+        }
+    }
+
     pub(super) fn new(
         definitions: &[ColumnDef],
         fields: &[String],

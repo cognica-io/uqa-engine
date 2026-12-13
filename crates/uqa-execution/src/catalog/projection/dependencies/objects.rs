@@ -62,6 +62,11 @@ pub(super) enum ConstraintOwner {
 #[derive(Debug, Clone)]
 pub(super) enum MemberObject {
     EventTrigger(String),
+    Publication(String),
+    PublicationMember {
+        publication: u32,
+        target: ObjectAddress,
+    },
     RangeCast {
         source: u32,
         target: u32,

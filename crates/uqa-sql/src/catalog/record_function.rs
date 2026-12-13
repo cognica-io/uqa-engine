@@ -45,7 +45,24 @@ pub enum CatalogRecord {
     WAL,
     BackendIO,
     BackendWAL,
+    PublicationTables,
 }
+
+const PUBLICATION_OUTPUT: [i64; 4] = [
+    OperandType::Oid as i64,
+    OperandType::Oid as i64,
+    super::type_metadata::INT2_VECTOR_OID,
+    super::type_metadata::NODE_TREE_OID,
+];
+const PUBLICATION_OIDS: &[i64] = &[
+    OperandType::TextArray as i64,
+    PUBLICATION_OUTPUT[0],
+    PUBLICATION_OUTPUT[1],
+    PUBLICATION_OUTPUT[2],
+    PUBLICATION_OUTPUT[3],
+];
+static PUBLICATION_TYPES: std::sync::LazyLock<[ColumnType; PUBLICATION_OUTPUT.len()]> =
+    std::sync::LazyLock::new(|| fields::column_types(PUBLICATION_OUTPUT));
 
 const MCV_OUTPUT: [i64; 5] = [
     OperandType::Int4 as i64,
@@ -101,11 +118,12 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
         Self::MCVListItems,
+        Self::PublicationTables,
         Self::Activity,
         Self::SharedMemoryAllocations,
         Self::SharedMemoryAllocationsNUMA,
@@ -135,6 +153,12 @@ impl CatalogRecord {
             Self::BackendIO => super::server_statistics::BACKEND_IO.routine,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.routine,
             Self::Activity => backend_activity::ROUTINE,
+            Self::PublicationTables => BuiltinRoutineIdentity {
+                oid: 6119,
+                name: "pg_get_publication_tables",
+                kind: 'f',
+                argument_types: PUBLICATION_OIDS.split_at(1).0,
+            },
             Self::Progress => backend_progress::ROUTINE,
             Self::ActiveIO => fields::ACTIVE_IO.routine,
             Self::Config => ConfigurationView::Build.fields().routine,
@@ -171,6 +195,7 @@ impl CatalogRecord {
             Self::BackendIO => super::server_statistics::BACKEND_IO.names,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.names,
             Self::Activity => backend_activity::ALL_NAMES,
+            Self::PublicationTables => &["pubname", "pubid", "relid", "attrs", "qual"],
             Self::Progress => backend_progress::NAMES,
             Self::ActiveIO => fields::ACTIVE_IO.names,
             Self::Config => ConfigurationView::Build.fields().names,
@@ -204,6 +229,7 @@ impl CatalogRecord {
             Self::BackendIO => super::server_statistics::BACKEND_IO.oids,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.oids,
             Self::Activity => backend_activity::ALL_OIDS,
+            Self::PublicationTables => PUBLICATION_OIDS,
             Self::Progress => backend_progress::OIDS,
             Self::ActiveIO => fields::ACTIVE_IO.oids,
             Self::Config => ConfigurationView::Build.fields().oids,
@@ -230,6 +256,7 @@ impl CatalogRecord {
             Self::BackendIO => super::server_statistics::BACKEND_IO.modes,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.modes,
             Self::Activity => backend_activity::MODES,
+            Self::PublicationTables => &["v", "o", "o", "o", "o"],
             Self::Progress => backend_progress::MODES,
             Self::ActiveIO => fields::ACTIVE_IO.modes,
             Self::Config => ConfigurationView::Build.fields().modes,
@@ -262,6 +289,7 @@ impl CatalogRecord {
             Self::BackendIO => (super::server_statistics::BACKEND_IO.types)(),
             Self::BackendWAL => (super::server_statistics::BACKEND_WAL.types)(),
             Self::Activity => backend_activity::OUTPUT_TYPES,
+            Self::PublicationTables => &*PUBLICATION_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
             Self::ActiveIO => fields::ACTIVE_IO.types,
             Self::Config => (ConfigurationView::Build.fields().types)(),
@@ -275,6 +303,13 @@ impl CatalogRecord {
             Self::WaitEvents => WAIT_EVENT_OUTPUT_TYPES,
             Self::MultiXactMembers => MEMBER_OUTPUT_TYPES,
             Self::MCVListItems => &*MCV_OUTPUT_TYPES,
+        }
+    }
+
+    pub const fn variadic_type(self) -> i64 {
+        match self {
+            Self::PublicationTables => OperandType::Text as i64,
+            _ => 0,
         }
     }
 
@@ -294,6 +329,7 @@ impl CatalogRecord {
                     | Self::Progress
                     | Self::Config
                     | Self::MCVListItems
+                    | Self::PublicationTables
                     | Self::Archiver
                     | Self::WAL
                     | Self::SLRU
@@ -366,6 +402,7 @@ impl CatalogRecord {
             | Self::IdentFileMappings
             | Self::Locks
             | Self::MCVListItems
+            | Self::PublicationTables
             | Self::MultiXactMembers => 1000.0,
             Self::WaitEvents => 250.0,
             Self::SharedMemoryAllocations | Self::SharedMemoryAllocationsNUMA => 50.0,
@@ -388,6 +425,7 @@ impl CatalogRecord {
             | Self::ActiveIO
             | Self::Locks
             | Self::MCVListItems
+            | Self::PublicationTables
             | Self::MultiXactMembers
             | Self::SharedMemoryAllocations
             | Self::Config

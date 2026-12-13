@@ -13,7 +13,7 @@ use super::{
         push_prepared_insert_spill_row, PreparedInsertSpillRow,
     },
     known_new::KnownNewInserts,
-    rows::{prepare_insert_input, stage_insert_input},
+    rows::{prepare_insert_input, route_insert, stage_insert_input},
     source::{InsertSelectConsumer, InsertSelectIdentity, PreparedInsertSelect},
     supplied_identities::SuppliedIdentities,
     triggers::insert_statement_events,
@@ -28,7 +28,7 @@ use crate::{
         },
         command_scope::MutationOverlayScope,
         conflict::update::InsertConflictLocks,
-        constraints::{partition_insert_target, ConstraintStatement},
+        constraints::ConstraintStatement,
         identity::{
             insert_identity_columns, persist_auto_increment_identity,
             prepare_auto_increment_identity, prepare_insert_identity,
@@ -342,6 +342,13 @@ pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
             )?;
         }
         crate::mutation::routine_calls::insert(context, stmt, params, inherited_ctes)?;
+        if conflict_update_columns.is_some() {
+            crate::catalog::publications::Change::Update.admit(
+                &triggers.projection.catalog_read_view(),
+                std::slice::from_ref(&stmt.table),
+                &control,
+            )?;
+        }
     }
     let has_before_insert_statement_trigger = insert_original_query
         && !triggers
@@ -619,18 +626,8 @@ pub(crate) fn run_table_insert_from<S: Clone + Send + Sync + 'static>(
                         "prepare INSERT identity",
                     )?;
                     has_prepared_auto_identity |= prepared_auto_identity.is_some();
-                    let target_table = partition_insert_target(
-                        preparation.referential.constraints,
-                        statement,
-                        &stmt.table,
-                        &document,
-                        params,
-                        stmt.include_descendants,
-                    )?;
-                    preparation.referential.locking.session.lock_relation(
-                        &target_table,
-                        crate::row_locks::RelationLockMode::RowExclusive,
-                    )?;
+                    let target_table =
+                        route_insert(&preparation, stmt, statement, &document, params, &control)?;
                     let insert_identity = match prepared_auto_identity {
                         Some(identity) => identity,
                         None => prepare_insert_identity(

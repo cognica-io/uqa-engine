@@ -26,6 +26,14 @@ pub(crate) const STATISTICS_EXPRESSIONS: BuiltinRoutineCatalogEntry = super::str
     "s",
     false,
 );
+pub(crate) const RELATION_PUBLISHABLE: BuiltinRoutineCatalogEntry = super::strict_scalar(
+    6121,
+    "pg_relation_is_publishable",
+    &[2205],
+    super::super::operators::OperandType::Bool as i64,
+    "s",
+    false,
+);
 pub(crate) const STATISTICS_VISIBLE: BuiltinRoutineCatalogEntry =
     super::strict_scalar(3403, "pg_statistics_obj_is_visible", &[26], 16, "s", false);
 
@@ -289,5 +297,6 @@ catalog_routines! {
     @StatisticsDefinition STATISTICS_DEFINITION,
     @StatisticsColumns STATISTICS_COLUMNS,
     @StatisticsExpressions STATISTICS_EXPRESSIONS,
+    @RelationPublishable RELATION_PUBLISHABLE,
     @StatisticsVisible STATISTICS_VISIBLE,
 }

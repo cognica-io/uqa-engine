@@ -123,6 +123,15 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
         &assigned_columns,
     );
     crate::mutation::routine_calls::update(context, stmt, params, inherited_ctes)?;
+    let target_tables = context.change_targets(
+        &stmt.table,
+        stmt.include_descendants,
+        stmt.predicate
+            .as_ref()
+            .map(|expr| (stmt.target_qualifier.as_str(), expr)),
+        [crate::catalog::publications::Change::Update],
+        &control,
+    )?;
     let has_before_statement_trigger = !context
         .mutation
         .preparation
@@ -226,6 +235,7 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                     context,
                     read_context,
                     stmt,
+                    &target_tables,
                     source,
                     params,
                     ctes,
@@ -233,13 +243,6 @@ pub fn run_table_update<S: Clone + Send + Sync + 'static>(
                     &policies,
                 );
             }
-            let target_tables = read_context
-                .mutation
-                .preparation
-                .referential
-                .constraints
-                .catalog
-                .hierarchy_scan_tables(&stmt.table, stmt.include_descendants)?;
             let target_hierarchy = read_context
                 .mutation
                 .preparation

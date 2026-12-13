@@ -47,45 +47,13 @@ pub(crate) fn retain_computed_integer(
     .expect("ordinary computed integer owner")
 }
 
-pub(super) enum LiteralValue<'a> {
-    Borrowed(&'a Value),
-    Owned(Produced<Value>),
-}
-
-impl std::ops::Deref for LiteralValue<'_> {
-    type Target = Value;
-    fn deref(&self) -> &Value {
-        match self {
-            Self::Borrowed(value) => value,
-            Self::Owned(value) => value,
-        }
-    }
-}
+pub(super) use uqa_sql::ir::literal_value_with_control;
+#[cfg(test)]
+use uqa_sql::ir::LiteralValue;
 
 #[cfg(test)]
 pub(super) fn literal_value(expression: &ScalarExpr) -> Result<Option<LiteralValue<'_>>, SQLError> {
     literal_value_with_control(expression, &ProductionControl::uncontrolled())
-}
-
-pub(super) fn literal_value_with_control<'a>(
-    expression: &'a ScalarExpr,
-    control: &ProductionControl<'_>,
-) -> Result<Option<LiteralValue<'a>>, SQLError> {
-    control.check()?;
-    Ok(match expression {
-        ScalarExpr::Literal(value) | ScalarExpr::TypedLiteral { value, .. } => {
-            Some(LiteralValue::Borrowed(value))
-        }
-        ScalarExpr::RetainedLiteral(literal) => {
-            uqa_sql::expr::check_statement_cancellation()?;
-            Some(match literal.value.resident_value() {
-                Some(value) => LiteralValue::Borrowed(value),
-                None => LiteralValue::Owned(literal.value.read_with_control(control)?),
-            })
-        }
-        ScalarExpr::Collated { expr, .. } => return literal_value_with_control(expr, control),
-        _ => None,
-    })
 }
 
 pub(super) fn is_coalesce(name: &str, binding: Option<&FunctionBinding>) -> bool {

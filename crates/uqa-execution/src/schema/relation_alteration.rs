@@ -66,9 +66,16 @@ pub fn rewrite_relation_rename_dependents(
 ) -> StorageBackendResult<()> {
     dependencies
         .column_rename_context()
-        .statistics
-        .rename_relation(oid, from, &to.qualified_name())
-        .map_err(|error| StorageBackendError::backend("rename statistics relation", error))?;
+        .rewrite_expressions(oid, |expr| {
+            uqa_sql::schema::dependencies::rewrites::rename_schema_expr_relation(
+                expr,
+                from,
+                &to.qualified_name(),
+            )
+        })
+        .map_err(|error| {
+            StorageBackendError::backend("rename relation in catalog expressions", error)
+        })?;
     dependencies.rewrite_views(&BTreeMap::from([(from.clone(), to.clone())]))?;
     dependencies
         .rewrite_routines(from, to)

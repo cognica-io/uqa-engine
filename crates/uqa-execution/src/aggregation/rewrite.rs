@@ -7,8 +7,8 @@
 //! Aggregate expression replacement, input extraction, and observation.
 
 use super::{
-    eval_scalar, AggregateAccumulator, AggregateAccumulatorTemplate, SQLError, ScalarEvalContext,
-    ScalarExpr, ScalarOrder, Value,
+    eval_scalar, AggregateAccumulator, AggregateAccumulatorTemplate, AggregateOperation, SQLError,
+    ScalarEvalContext, ScalarExpr, ScalarOrder, Value,
 };
 
 pub fn aggregate_input_value(
@@ -17,8 +17,17 @@ pub fn aggregate_input_value(
     order_by: &[ScalarOrder],
     ctx: &ScalarEvalContext<'_>,
 ) -> Result<Value, SQLError> {
-    let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-    if name.eq_ignore_ascii_case("count") && (args.is_empty() || matches!(args, [ScalarExpr::Star]))
+    input_value(AggregateOperation::resolve(name, None), args, order_by, ctx)
+}
+
+fn input_value(
+    operation: Option<AggregateOperation>,
+    args: &[ScalarExpr],
+    order_by: &[ScalarOrder],
+    ctx: &ScalarEvalContext<'_>,
+) -> Result<Value, SQLError> {
+    if operation == Some(AggregateOperation::Count)
+        && (args.is_empty() || matches!(args, [ScalarExpr::Star]))
     {
         return Ok(Value::Int(1));
     }
@@ -26,14 +35,14 @@ pub fn aggregate_input_value(
     // direct positional argument; the value to fold comes from
     // `WITHIN GROUP (ORDER BY ...)` which the compiler parks in
     // `order_by[0]`.
-    if is_ordered_set_aggregate(name) {
+    if operation.is_some_and(AggregateOperation::is_ordered_set) {
         return order_by
             .first()
             .map(|ob| eval_scalar(&ob.expr, ctx))
             .transpose()
             .map(|v| v.unwrap_or(Value::Null));
     }
-    if name.eq_ignore_ascii_case("string_agg") {
+    if operation == Some(AggregateOperation::StringAggregate) {
         let [value, delimiter] = args else {
             return Err(SQLError::TypeMismatch(
                 "string_agg requires 2 arguments".into(),
@@ -47,26 +56,28 @@ pub fn aggregate_input_value(
             Value::List(vec![value, delimiter])
         });
     }
-    if is_json_object_aggregate(name) {
+    if let Some(kind) = operation.filter(|kind| kind.is_json_object()) {
         return match args {
             [key_expr, value_expr] => {
                 let key = eval_scalar(key_expr, ctx)?;
                 if matches!(key, Value::Null) {
-                    return Err(json_object_aggregate_null_key(name));
+                    return Err(json_object_aggregate_null_key(kind));
                 }
                 let value = eval_scalar(value_expr, ctx)?;
                 Ok(Value::List(vec![key, value]))
             }
             _ => Err(SQLError::TypeMismatch(format!(
-                "{name} requires 2 arguments"
+                "{} requires 2 arguments",
+                kind.identifier()
             ))),
         };
     }
-    if is_json_array_aggregate(name) {
+    if let Some(kind) = operation.filter(|kind| kind.is_json_array()) {
         return match args {
             [arg] => eval_scalar(arg, ctx),
             _ => Err(SQLError::TypeMismatch(format!(
-                "{name} requires 1 argument"
+                "{} requires 1 argument",
+                kind.identifier()
             ))),
         };
     }
@@ -117,6 +128,7 @@ pub fn aggregate_accumulator_templates(
         .map(|expression| match expression {
             ScalarExpr::Func {
                 name,
+                binding,
                 args,
                 distinct,
                 order_by,
@@ -134,7 +146,12 @@ pub fn aggregate_accumulator_templates(
                     .iter()
                     .map(|key| resolve_key(&key.expr))
                     .collect::<Result<Vec<_>, _>>()?;
-                if let Some(function) = context.registered_aggregate_function(name) {
+                let registered = match binding {
+                    Some(selected) if selected.builtin => None,
+                    Some(selected) => context.registered_aggregate_function(&selected.name),
+                    None => context.registered_aggregate_function(name),
+                };
+                if let Some(function) = registered {
                     let mut template = AggregateAccumulatorTemplate::registered(function);
                     if *distinct {
                         for arg in args {
@@ -146,31 +163,35 @@ pub fn aggregate_accumulator_templates(
                         .with_ordering(if has_enums { ordering_types.len() } else { 0 })
                         .with_ordering_types(ordering_types, &control));
                 }
-                let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
+                let operation = AggregateOperation::resolve(name, binding.as_ref());
                 let input = args
                     .first()
                     .map(resolve_key)
                     .transpose()?
                     .unwrap_or_default();
                 let mut template = AggregateAccumulatorTemplate::builtin_with_control(
-                    name,
+                    operation,
                     input.ty.as_ref(),
                     input.collation,
                     &control,
                 );
                 if *distinct {
-                    if is_json_object_aggregate(name) || name.eq_ignore_ascii_case("string_agg") {
+                    if operation.is_some_and(AggregateOperation::is_json_object)
+                        || operation == Some(AggregateOperation::StringAggregate)
+                    {
                         ordering_types.push(input);
                         for arg in args.iter().skip(1) {
                             ordering_types.push(resolve_key(arg)?);
                         }
                         template = template.with_distinct_arguments(args.len());
                     } else {
-                        ordering_types.push(if is_ordered_set_aggregate(name) {
-                            ordering_types.first().cloned().unwrap_or_default()
-                        } else {
-                            input
-                        });
+                        ordering_types.push(
+                            if operation.is_some_and(AggregateOperation::is_ordered_set) {
+                                ordering_types.first().cloned().unwrap_or_default()
+                            } else {
+                                input
+                            },
+                        );
                     }
                 }
                 Ok(template
@@ -234,7 +255,10 @@ pub fn observe_aggregate(
         return Ok(());
     }
 
-    let value = aggregate_input_value(name, args, order_by, ctx)?;
+    let operation = acc
+        .operation
+        .or_else(|| AggregateOperation::resolve(name, None));
+    let value = input_value(operation, args, order_by, ctx)?;
     observe_builtin_aggregate_value(acc, &value, distinct, order_by, ctx)
 }
 
@@ -268,12 +292,12 @@ pub fn observe_builtin_aggregate_value(
 }
 
 pub fn is_json_array_aggregate(name: &str) -> bool {
-    name.eq_ignore_ascii_case("json_agg") || name.eq_ignore_ascii_case("jsonb_agg")
+    AggregateOperation::resolve(name, None).is_some_and(AggregateOperation::is_json_array)
 }
 
 /// The transition-function error of `json_object_agg` and `jsonb_object_agg` for a NULL key.
-pub(super) fn json_object_aggregate_null_key(name: &str) -> SQLError {
-    if name.eq_ignore_ascii_case("jsonb_object_agg") {
+pub(super) fn json_object_aggregate_null_key(operation: AggregateOperation) -> SQLError {
+    if operation == AggregateOperation::JSONBObjectAggregate {
         SQLError::Routine {
             sqlstate: "22023".into(),
             message: "field name must not be null".into(),
@@ -287,11 +311,9 @@ pub(super) fn json_object_aggregate_null_key(name: &str) -> SQLError {
 }
 
 pub fn is_json_object_aggregate(name: &str) -> bool {
-    name.eq_ignore_ascii_case("json_object_agg") || name.eq_ignore_ascii_case("jsonb_object_agg")
+    AggregateOperation::resolve(name, None).is_some_and(AggregateOperation::is_json_object)
 }
 
 pub fn is_ordered_set_aggregate(name: &str) -> bool {
-    name.eq_ignore_ascii_case("percentile_cont")
-        || name.eq_ignore_ascii_case("percentile_disc")
-        || name.eq_ignore_ascii_case("mode")
+    AggregateOperation::resolve(name, None).is_some_and(AggregateOperation::is_ordered_set)
 }

@@ -12,6 +12,8 @@ use crate::SQLError;
 
 use super::{oids::stable_oid, operators::OperandType};
 
+pub(super) const NODE_TREE_OID: i64 = 194;
+pub(super) const INT2_VECTOR_OID: i64 = 22;
 mod builtins;
 mod production;
 pub(crate) use builtins::builtin_array_element_by_name;
@@ -141,10 +143,10 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regnamespace => 4089,
         ColumnType::Regrole => 4096,
         ColumnType::Regtype => 2206,
-        ColumnType::PgNodeTree => 194,
+        ColumnType::PgNodeTree => NODE_TREE_OID,
         ColumnType::Statistics(kind) => kind.type_oid(),
         ColumnType::ACLItem => 1033,
-        ColumnType::Int2Vector => 22,
+        ColumnType::Int2Vector => INT2_VECTOR_OID,
         ColumnType::OidVector => 30,
         ColumnType::AnyArray => 2277,
         ColumnType::Pseudo(pseudo) => i64::from(*pseudo as u32),

@@ -53,6 +53,7 @@ pub enum CatalogScalar {
     StatisticsColumns,
     StatisticsExpressions,
     StatisticsVisible,
+    RelationPublishable,
 }
 
 const GROUPS: &[&[(i64, CatalogScalar)]] = &[

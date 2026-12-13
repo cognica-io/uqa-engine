@@ -79,6 +79,11 @@ pub fn catalog_oid_in_use(
             .statistics_objects
             .values()
             .any(|row| i64::from(row.oid.get()) == oid)),
+        CatalogOidClass::Publication
+        | CatalogOidClass::PublicationRelation
+        | CatalogOidClass::PublicationNamespace => {
+            Ok(publication_oids(catalog).any(|claim| claim == (class, oid)))
+        }
         CatalogOidClass::EventTrigger => Ok(catalog
             .snapshot()
             .definitions
@@ -187,6 +192,7 @@ pub fn largest_catalog_oid(
     oids.extend(row_oids(super::pg_catalog::build_pg_authid(catalog)));
     oids.extend(row_oids(super::pg_catalog::build_pg_auth_members(catalog)?));
     oids.extend(super::events::rewrite_catalog_oids(catalog));
+    oids.extend(publication_oids(catalog).map(|(_, oid)| oid));
     oids.extend(
         snapshot
             .definitions
@@ -214,6 +220,30 @@ pub fn largest_catalog_oid(
         .filter_map(|oid| u32::try_from(oid).ok())
         .filter(|oid| *oid >= uqa_sql::catalog::oids::FIRST_NORMAL_OBJECT_ID)
         .max())
+}
+
+fn publication_oids(
+    catalog: &CatalogReadView,
+) -> impl Iterator<Item = (CatalogOidClass, i64)> + '_ {
+    use CatalogOidClass::{Publication, PublicationNamespace, PublicationRelation};
+    catalog
+        .snapshot()
+        .definitions
+        .publications
+        .values()
+        .flat_map(|row| {
+            std::iter::once((Publication, i64::from(row.oid.get())))
+                .chain(
+                    row.tables
+                        .iter()
+                        .map(|r| (PublicationRelation, i64::from(r.oid.get()))),
+                )
+                .chain(
+                    row.schemas
+                        .iter()
+                        .map(|r| (PublicationNamespace, i64::from(r.oid.get()))),
+                )
+        })
 }
 
 fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
@@ -355,6 +385,9 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::AttributeDefault
         | CatalogOidClass::Policy
         | CatalogOidClass::Statistics
+        | CatalogOidClass::Publication
+        | CatalogOidClass::PublicationRelation
+        | CatalogOidClass::PublicationNamespace
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Trigger => Err(SQLError::Internal(format!(
             "supplied {} catalog identities are not accepted",
@@ -363,19 +396,17 @@ pub fn validate_catalog_identity_claim(
         CatalogOidClass::Relation => {
             let mut found = false;
             for claim in relation_claims(catalog, resolution)? {
-                if claim.oid == identity.oid || claim.object_id == Some(identity.object_id) {
-                    if &claim.relation != target
-                        || claim.oid != identity.oid
-                        || claim.object_id != Some(identity.object_id)
-                        || found
-                    {
-                        return Err(SQLError::Internal(
-                            "supplied relation catalog identity conflicts with an existing row"
-                                .into(),
-                        ));
-                    }
-                    found = true;
+                let oid_matches = claim.oid == identity.oid;
+                let object_matches = claim.object_id == Some(identity.object_id);
+                if !oid_matches && !object_matches {
+                    continue;
                 }
+                if &claim.relation != target || !oid_matches || !object_matches || found {
+                    return Err(SQLError::Internal(
+                        "supplied relation catalog identity conflicts with an existing row".into(),
+                    ));
+                }
+                found = true;
             }
             Ok(found)
         }

@@ -11,31 +11,23 @@ pub fn partition_hierarchy_root(
     catalog: &dyn PartitionCatalog,
     table: &str,
 ) -> Result<Option<String>, SQLError> {
-    let mut current = catalog
+    let current = catalog
         .try_resolve_table_name(table)
         .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
         .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
-    let mut visited = BTreeSet::new();
     let mut participates = false;
-    loop {
-        if !visited.insert(current.clone()) {
-            return Err(SQLError::Internal(format!(
-                "partition hierarchy cycle reaches `{current}`"
-            )));
-        }
+    let chain = partition_lineage(current, |table| {
         let hierarchy = catalog
-            .try_table_hierarchy(&current)
+            .try_table_hierarchy(table)
             .map_err(|error| SQLError::Internal(format!("read partition hierarchy: {error}")))?;
         participates |= hierarchy.partition_spec.is_some() || hierarchy.is_partition();
-        if !hierarchy.is_partition() {
-            return Ok(participates.then_some(current));
-        }
-        current = hierarchy
-            .parents
-            .first()
-            .cloned()
-            .ok_or_else(|| SQLError::Internal("partition has no parent relation".into()))?;
-    }
+        partition_parent(&hierarchy)
+    })?;
+    Ok(if participates {
+        chain.into_iter().last()
+    } else {
+        None
+    })
 }
 
 fn resolve_table(catalog: &dyn PartitionCatalog, table: &str) -> Result<String, SQLError> {
@@ -50,7 +42,40 @@ pub fn partition_ancestor_tables(
     catalog: &dyn PartitionCatalog,
     table: &str,
 ) -> Result<Vec<String>, SQLError> {
-    let mut current = resolve_table(catalog, table)?;
+    partition_lineage(resolve_table(catalog, table)?, |current| {
+        let hierarchy = catalog
+            .try_table_hierarchy(current)
+            .map_err(|error| SQLError::Internal(format!("read partition hierarchy: {error}")))?;
+        partition_parent(&hierarchy)
+    })
+}
+
+/// Select only the declarative partition parent. Ordinary inheritance has independent membership.
+pub fn partition_parent(
+    hierarchy: &crate::ast::TableHierarchy,
+) -> Result<Option<String>, SQLError> {
+    Ok(parent_bound(hierarchy)?.map(|(parent, _)| parent.to_owned()))
+}
+
+/// Borrow the immediate parent and its bound together, excluding ordinary inheritance.
+pub fn parent_bound(
+    hierarchy: &crate::ast::TableHierarchy,
+) -> Result<Option<(&str, &crate::ast::PartitionBound)>, SQLError> {
+    let Some(bound) = &hierarchy.partition_bound else {
+        return Ok(None);
+    };
+    hierarchy
+        .parents
+        .first()
+        .map(|parent| Some((parent.as_str(), bound)))
+        .ok_or_else(|| SQLError::Internal("partition has no parent relation".into()))
+}
+
+/// Read a partition chain from a single catalog generation.
+pub fn partition_lineage(
+    mut current: String,
+    mut parent: impl FnMut(&str) -> Result<Option<String>, SQLError>,
+) -> Result<Vec<String>, SQLError> {
     let mut output = Vec::new();
     let mut visited = BTreeSet::new();
     loop {
@@ -59,18 +84,10 @@ pub fn partition_ancestor_tables(
                 "partition hierarchy cycle reaches `{current}`"
             )));
         }
-        let hierarchy = catalog
-            .try_table_hierarchy(&current)
-            .map_err(|error| SQLError::Internal(format!("read partition hierarchy: {error}")))?;
+        let next = parent(&current)?;
         output.push(current);
-        if !hierarchy.is_partition() {
-            return Ok(output);
-        }
-        current = hierarchy
-            .parents
-            .first()
-            .cloned()
-            .ok_or_else(|| SQLError::Internal("partition has no parent relation".into()))?;
+        let Some(next) = next else { return Ok(output) };
+        current = next;
     }
 }
 

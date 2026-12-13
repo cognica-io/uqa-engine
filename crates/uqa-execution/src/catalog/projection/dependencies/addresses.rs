@@ -83,6 +83,10 @@ pub enum CatalogObject {
     TextSearch(ObjectAddress),
     Collation(u32),
     Statistics(u32),
+    Publication {
+        oid: u32,
+        member: Option<ObjectAddress>,
+    },
     LargeObject(u32),
     DefaultACL(uqa_sql::catalog::security::default_acl::DefaultACLKey),
     UserMapping {
@@ -203,6 +207,9 @@ impl CatalogObjects {
             | POLICY_CLASS
             | REWRITE_CLASS
             | TRIGGER_CLASS
+            | uqa_sql::catalog::dependencies::PUBLICATION_CLASS
+            | uqa_sql::catalog::dependencies::PUBLICATION_NAMESPACE_CLASS
+            | uqa_sql::catalog::dependencies::PUBLICATION_RELATION_CLASS
             | uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS => self.member_object(address),
             _ => None,
         }
@@ -283,6 +290,14 @@ impl CatalogObjects {
             } => CatalogObject::Policy {
                 relation: self.relation(*owner)?.identity.clone(),
                 oid: address.object_id,
+            },
+            MemberObject::Publication(_) => CatalogObject::Publication {
+                oid: address.object_id,
+                member: None,
+            },
+            MemberObject::PublicationMember { publication, .. } => CatalogObject::Publication {
+                oid: *publication,
+                member: Some(address),
             },
             MemberObject::EventTrigger(name) => CatalogObject::EventTrigger {
                 name: name.clone(),

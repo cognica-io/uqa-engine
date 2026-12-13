@@ -40,6 +40,11 @@ pub trait TableFunctionSession {
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn listening_channels(&self) -> Vec<String>;
     fn lock_status_rows(&self) -> Result<crate::PhysicalProjectRows, SQLError>;
+    fn publication_table_rows(
+        &self,
+        arguments: &[(Option<String>, Value)],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn backend_activity_rows(
         &self,
         pid: Option<i32>,

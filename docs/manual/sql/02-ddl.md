@@ -961,6 +961,55 @@ DROP STATISTICS sales_by_area;
 DROP TABLE district_sales;
 ```
 
+## Publications
+
+```text
+CREATE PUBLICATION name [ FOR { ALL TABLES | member [, ...] } ]
+    [ WITH ( parameter [ = value ] [, ...] ) ]
+ALTER PUBLICATION name { ADD | SET | DROP } member [, ...]
+ALTER PUBLICATION name SET ( parameter [ = value ] [, ...] )
+ALTER PUBLICATION name OWNER TO role
+ALTER PUBLICATION name RENAME TO new_name
+DROP PUBLICATION [ IF EXISTS ] name [, ...] [ CASCADE | RESTRICT ]
+
+member = TABLE [ ONLY ] table_name [ * ] [ ( column_name [, ...] ) ] [ WHERE ( predicate ) ]
+       | TABLES IN SCHEMA { schema_name | CURRENT_SCHEMA }
+
+pg_catalog.pg_relation_is_publishable(relation oid) → boolean
+pg_catalog.pg_get_publication_tables(VARIADIC pubname text[])
+    → SETOF record (pubid oid, relid oid, attrs int2vector, qual pg_node_tree)
+```
+
+`name`, `new_name`, `table_name`, `column_name`, `schema_name` and `role` are identifiers. A table name can include its schema. Use `CURRENT_SCHEMA` for the current schema. The predicate is a Boolean expression over the table's columns.
+
+| Parameter | Value | Default |
+| --- | --- | --- |
+| `publish` | Comma-separated text listing the actions to publish. An empty string selects no actions. | `'insert, update, delete, truncate'` |
+| `publish_via_partition_root` | Boolean selecting the highest published partition ancestor for a change. | `false` |
+| `publish_generated_columns` | `'stored'` includes stored generated columns when there is no explicit column list. `'none'` omits them. | `'none'` |
+
+The DDL commands return command tags and no rows. `pg_relation_is_publishable` takes a relation OID and returns whether that relation can be published. It returns NULL for an unknown OID. Pass publication names as text values to `pg_get_publication_tables`, individually or in a `VARIADIC` array. Each result contains the publication and effective relation OIDs, the attribute numbers and the row filter. Use `pg_get_expr(qual, relid)` to display the filter. An empty or NULL array returns no rows.
+
+Membership changes are transactional. Start with an empty publication or choose permanent tables, entire schemas or all tables. `ADD` extends membership, `SET` replaces it and `DROP` removes members. Ordinary inheritance includes existing descendants unless the declaration uses `ONLY`. Partitions publish individually by default. These commands change catalog state without copying data or opening a network connection.
+
+`pg_catalog.pg_publication` stores the owner and options. `pg_publication_rel` and `pg_publication_namespace` identify explicit members. Query `pg_publication_tables` for effective tables, columns and filters. When the same publication includes a table explicitly and through its schema, the effective filter is NULL. The explicit filter still participates in replica identity checks.
+
+Creation requires `CREATE` on the database. Publishing all tables or a schema requires superuser privileges. Table filters require built-in types, collations, operators and immutable built-in functions. A partitioned parent requires `publish_via_partition_root = true` to specify a filter or column list. For published updates and deletes, the replica identity must cover the filter columns and the publication must include the identity columns. An insert-only publication can filter on other columns. `pg_get_publication_tables` reports an unknown publication with `42704` and a NULL array element with `22004`.
+
+```sql execute
+CREATE TABLE order_events (id integer PRIMARY KEY, amount integer);
+CREATE PUBLICATION recent_orders FOR TABLE order_events (id, amount) WHERE (id > 100);
+SELECT tablename, attnames, rowfilter
+FROM pg_catalog.pg_publication_tables
+WHERE pubname = 'recent_orders';
+SELECT relid, pg_catalog.pg_relation_is_publishable(relid) AS publishable,
+       pg_catalog.pg_get_expr(qual, relid) AS row_filter
+FROM pg_catalog.pg_get_publication_tables('recent_orders');
+ALTER PUBLICATION recent_orders SET (publish = 'insert');
+DROP PUBLICATION recent_orders;
+DROP TABLE order_events;
+```
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:
