@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE SCHEMA pub_ref"
+    },
+    {
+      "id": "q3",
+      "sql": "SET LOCAL search_path=pub_ref"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TABLE base(id int)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE TABLE child(note text) INHERITS(base)"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION pub_inherited FOR TABLE base (id) WHERE (id>2) WITH (publish='insert')"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE PUBLICATION pub_parent FOR TABLE ONLY base"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE TABLE later() INHERITS(base)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pubname,tablename,attnames,rowfilter FROM pg_publication_tables ORDER BY 1,2"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pubname,relname FROM pg_publication_rel JOIN pg_publication ON prpubid=pg_publication.oid JOIN pg_class ON prrelid=pg_class.oid ORDER BY 1,2"
+    },
+    {
+      "id": "q11",
+      "sql": "CREATE TABLE part(x int primary key) PARTITION BY RANGE(x)"
+    },
+    {
+      "id": "q12",
+      "sql": "CREATE TABLE leaf PARTITION OF part DEFAULT"
+    },
+    {
+      "id": "q13",
+      "sql": "CREATE PUBLICATION pub_all FOR ALL TABLES"
+    },
+    {
+      "id": "q14",
+      "sql": "CREATE PUBLICATION pub_root FOR ALL TABLES WITH (publish_via_partition_root)"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT pubname,tablename FROM pg_publication_tables WHERE tablename IN ('part','leaf') ORDER BY 1,2"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT c.relname FROM pg_get_publication_tables('pub_all','pub_root') p JOIN pg_class c ON c.oid=p.relid WHERE c.relname IN ('part','leaf')"
+    },
+    {
+      "id": "q17",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

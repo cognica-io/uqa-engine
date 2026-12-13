@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA pub_other"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE pub_other.data(id int primary key, val text)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE UNLOGGED TABLE pub_other.transient(id int)"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE VIEW pub_other.v AS SELECT id FROM pub_other.data"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION probe_changes FOR TABLE pub_other.data(id)"
+    },
+    {
+      "id": "q6",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.data"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE pub_other.data (id)"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER PUBLICATION probe_changes SET TABLE pub_other.data (id),pub_other.data(val)"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE pub_other.data WHERE(id>0)"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA pub_other"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER PUBLICATION probe_changes SET TABLES IN SCHEMA pub_other"
+    },
+    {
+      "id": "q12",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA pub_other"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE pub_other.data"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLES IN SCHEMA public"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.data (val)"
+    },
+    {
+      "id": "q16",
+      "sql": "ALTER PUBLICATION probe_changes SET TABLE pub_other.data"
+    },
+    {
+      "id": "q17",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.v"
+    },
+    {
+      "id": "q18",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.transient"
+    },
+    {
+      "id": "q19",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pg_class"
+    },
+    {
+      "id": "q20",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA pg_catalog"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA nonexistent"
+    },
+    {
+      "id": "q22",
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE missing"
+    },
+    {
+      "id": "q23",
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE missing"
+    },
+    {
+      "id": "q24",
+      "sql": "CREATE PUBLICATION probe_broad FOR ALL TABLES"
+    },
+    {
+      "id": "q25",
+      "sql": "ALTER PUBLICATION probe_broad ADD TABLE pub_other.data"
+    },
+    {
+      "id": "q26",
+      "sql": "ALTER PUBLICATION probe_broad SET TABLES IN SCHEMA public"
+    },
+    {
+      "id": "q27",
+      "sql": "ALTER PUBLICATION missing SET (publish = 'update')"
+    },
+    {
+      "id": "q28",
+      "sql": "DROP PUBLICATION IF EXISTS missing"
+    },
+    {
+      "id": "q29",
+      "sql": "DROP PUBLICATION probe_changes,probe_broad"
+    },
+    {
+      "id": "q30",
+      "sql": "DROP SCHEMA pub_other CASCADE"
+    }
+  ]
+}

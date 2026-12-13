@@ -1,0 +1,876 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE SCHEMA IF NOT EXISTS publication_store",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE TABLE publication_store.invoices (id int PRIMARY KEY, details text, qty int, total int generated always as (qty*2) stored)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE TABLE publication_store.orders (id int primary key)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_none",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_some FOR TABLE publication_store.invoices (qty,id) WHERE (id>=2 AND qty IS NOT NULL) WITH (publish='insert,update')",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_schema FOR TABLES IN SCHEMA publication_store WITH (publish_generated_columns='stored')",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_all FOR ALL TABLES WITH (publish_via_partition_root=true)",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT pubname,pubowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned,puballtables,pubinsert,pubupdate,pubdelete,pubtruncate,pubviaroot,pubgencols FROM pg_catalog.pg_publication WHERE pubname LIKE 'probe_%' ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "owned",
+            "puballtables",
+            "pubinsert",
+            "pubupdate",
+            "pubdelete",
+            "pubtruncate",
+            "pubviaroot",
+            "pubgencols"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": [
+            [
+              "probe_all",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "n"
+            ],
+            [
+              "probe_none",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f",
+              "n"
+            ],
+            [
+              "probe_schema",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f",
+              "s"
+            ],
+            [
+              "probe_some",
+              "t",
+              "f",
+              "t",
+              "t",
+              "f",
+              "f",
+              "f",
+              "n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "schemaname",
+            "tablename",
+            "attnames",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            1003,
+            25
+          ],
+          "rows": [
+            [
+              "probe_all",
+              "publication_store",
+              "invoices",
+              "{id,details,qty}",
+              null
+            ],
+            [
+              "probe_all",
+              "publication_store",
+              "orders",
+              "{id}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "invoices",
+              "{id,details,qty,total}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "orders",
+              "{id}",
+              null
+            ],
+            [
+              "probe_some",
+              "publication_store",
+              "invoices",
+              "{id,qty}",
+              "((id >= 2) AND (qty IS NOT NULL))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT p.pubname,c.relname,r.prattrs::text,pg_get_expr(r.prqual,r.prrelid) FROM pg_publication_rel r JOIN pg_publication p ON p.oid=r.prpubid JOIN pg_class c ON c.oid=r.prrelid ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "relname",
+            "prattrs",
+            "pg_get_expr"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "probe_some",
+              "invoices",
+              "1 3",
+              "((id >= 2) AND (qty IS NOT NULL))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT p.pubname,n.nspname FROM pg_publication_namespace pn JOIN pg_namespace n ON n.oid=pn.pnnspid JOIN pg_publication p ON p.oid=pn.pnpubid ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "nspname"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "probe_schema",
+              "publication_store"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "INSERT INTO publication_store.invoices VALUES (1,'a',3)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SAVEPOINT before_update",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "UPDATE publication_store.invoices SET qty=4",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "cannot update table \"invoices\"",
+        "detail": "Column used in the publication WHERE expression is not part of the replica identity.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "ROLLBACK TO before_update",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_some SET (publish = 'insert')",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "UPDATE publication_store.invoices SET qty=4",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_some ADD TABLE publication_store.orders",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ALTER TABLE publication_store.invoices RENAME COLUMN qty TO quantity",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "ALTER TABLE publication_store.orders RENAME TO renamed",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "CREATE TABLE publication_store.later (x int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "schemaname",
+            "tablename",
+            "attnames",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            1003,
+            25
+          ],
+          "rows": [
+            [
+              "probe_all",
+              "publication_store",
+              "invoices",
+              "{id,details,quantity}",
+              null
+            ],
+            [
+              "probe_all",
+              "publication_store",
+              "later",
+              "{x}",
+              null
+            ],
+            [
+              "probe_all",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "invoices",
+              "{id,details,quantity,total}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "later",
+              "{x}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ],
+            [
+              "probe_some",
+              "publication_store",
+              "invoices",
+              "{id,quantity}",
+              "((id >= 2) AND (quantity IS NOT NULL))"
+            ],
+            [
+              "probe_some",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_some SET TABLE publication_store.renamed",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_none ADD TABLES IN SCHEMA publication_store",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_some RENAME TO probe_new",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "SELECT pubname,pubowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned,puballtables,pubinsert,pubupdate,pubdelete,pubtruncate,pubviaroot,pubgencols FROM pg_catalog.pg_publication WHERE pubname LIKE 'probe_%' ORDER BY 1",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "owned",
+            "puballtables",
+            "pubinsert",
+            "pubupdate",
+            "pubdelete",
+            "pubtruncate",
+            "pubviaroot",
+            "pubgencols"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": [
+            [
+              "probe_all",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "n"
+            ],
+            [
+              "probe_new",
+              "t",
+              "f",
+              "t",
+              "f",
+              "f",
+              "f",
+              "f",
+              "n"
+            ],
+            [
+              "probe_none",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f",
+              "n"
+            ],
+            [
+              "probe_schema",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f",
+              "s"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 10"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "schemaname",
+            "tablename",
+            "attnames",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            1003,
+            25
+          ],
+          "rows": [
+            [
+              "probe_all",
+              "publication_store",
+              "invoices",
+              "{id,details,quantity}",
+              null
+            ],
+            [
+              "probe_all",
+              "publication_store",
+              "later",
+              "{x}",
+              null
+            ],
+            [
+              "probe_all",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ],
+            [
+              "probe_new",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ],
+            [
+              "probe_none",
+              "publication_store",
+              "invoices",
+              "{id,details,quantity}",
+              null
+            ],
+            [
+              "probe_none",
+              "publication_store",
+              "later",
+              "{x}",
+              null
+            ],
+            [
+              "probe_none",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "invoices",
+              "{id,details,quantity,total}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "later",
+              "{x}",
+              null
+            ],
+            [
+              "probe_schema",
+              "publication_store",
+              "renamed",
+              "{id}",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "schemaname",
+            "tablename",
+            "attnames",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            1003,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q30"
+    }
+  ]
+}

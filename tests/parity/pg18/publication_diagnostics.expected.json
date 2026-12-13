@@ -1,0 +1,425 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE publication_probe AS (id integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT pg_relation_is_publishable(typrelid), pg_relation_is_publishable(0) FROM pg_type WHERE typname = 'publication_probe'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_relation_is_publishable",
+            "pg_relation_is_publishable"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "DROP TYPE publication_probe",
+      "command_tags": [
+        "DROP TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE ROLE publication_observer",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_options",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_options WITH (publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "publication \"pub_options\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_missing SET (publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "publication \"pub_missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SET ROLE publication_observer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options SET (publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of publication pub_options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_forbidden WITH (publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for database uqa",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options SET (publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized value for publication option \"publish\": \"bogus\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options SET (publish='insert', publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_double WITH (publish='insert', publish='bogus')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_double WITH (publish_generated_columns='none', publish_generated_columns='bad')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_double WITH (publish_via_partition_root=false, publish_via_partition_root='bad')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_double WITH (publish='bogus', publish='insert')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized value for publication option \"publish\": \"bogus\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "CREATE TABLE pub_not_member(id int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options DROP TABLE pub_not_member WHERE (id > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "relation \"pub_not_member\" is not part of the publication",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options DROP TABLE pub_not_member (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "column list must not be specified in ALTER PUBLICATION ... DROP",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options ADD TABLE pub_not_member",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_options DROP TABLE pub_not_member WHERE (id > 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "cannot use a WHERE clause when removing a table from a publication",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "SELECT tablename FROM pg_publication_tables WHERE pubname = 'pub_options'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tablename"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "pub_not_member"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "DROP PUBLICATION pub_options",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "DROP TABLE pub_not_member",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "DROP ROLE publication_observer",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE pub_reader"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE ROLE pub_writer"
+    },
+    {
+      "id": "q3",
+      "sql": "GRANT CREATE ON DATABASE uqa TO pub_writer"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TABLE pub_restricted(id int)"
+    },
+    {
+      "id": "q5",
+      "sql": "SET ROLE pub_reader"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION pub_fail"
+    },
+    {
+      "id": "q7",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q8",
+      "sql": "SET ROLE pub_writer"
+    },
+    {
+      "id": "q9",
+      "sql": "CREATE PUBLICATION pub_normal"
+    },
+    {
+      "id": "q10",
+      "sql": "CREATE PUBLICATION pub_all FOR ALL TABLES"
+    },
+    {
+      "id": "q11",
+      "sql": "CREATE PUBLICATION pub_sch FOR TABLES IN SCHEMA public"
+    },
+    {
+      "id": "q12",
+      "sql": "ALTER PUBLICATION pub_normal ADD TABLES IN SCHEMA public"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER PUBLICATION pub_normal ADD TABLE pub_restricted"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER PUBLICATION pub_normal OWNER TO pub_reader"
+    },
+    {
+      "id": "q15",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q16",
+      "sql": "ALTER PUBLICATION pub_normal OWNER TO pub_reader"
+    },
+    {
+      "id": "q17",
+      "sql": "SET ROLE pub_writer"
+    },
+    {
+      "id": "q18",
+      "sql": "DROP PUBLICATION pub_normal"
+    },
+    {
+      "id": "q19",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q20",
+      "sql": "CREATE PUBLICATION pub_all FOR ALL TABLES"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER PUBLICATION pub_all OWNER TO pub_reader"
+    },
+    {
+      "id": "q22",
+      "sql": "DROP PUBLICATION pub_all,pub_normal"
+    },
+    {
+      "id": "q23",
+      "sql": "DROP TABLE pub_restricted"
+    },
+    {
+      "id": "q24",
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM pub_writer"
+    },
+    {
+      "id": "q25",
+      "sql": "DROP ROLE pub_reader,pub_writer"
+    }
+  ]
+}

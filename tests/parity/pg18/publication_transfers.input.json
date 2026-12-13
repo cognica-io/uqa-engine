@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE pub_owner"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE ROLE pub_target SUPERUSER"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE ROLE pub_regular"
+    },
+    {
+      "id": "q4",
+      "sql": "GRANT pub_regular, pub_target TO pub_owner"
+    },
+    {
+      "id": "q5",
+      "sql": "GRANT CREATE ON DATABASE uqa TO pub_regular"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION owner_ns FOR TABLES IN SCHEMA public"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE PUBLICATION owner_all FOR ALL TABLES"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER PUBLICATION owner_ns OWNER TO pub_owner"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER PUBLICATION owner_all OWNER TO pub_owner"
+    },
+    {
+      "id": "q10",
+      "sql": "SET ROLE pub_owner"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER PUBLICATION owner_ns OWNER TO pub_regular"
+    },
+    {
+      "id": "q12",
+      "sql": "ALTER PUBLICATION owner_all OWNER TO pub_regular"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER PUBLICATION owner_ns OWNER TO pub_target"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER PUBLICATION owner_all OWNER TO pub_target"
+    },
+    {
+      "id": "q15",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT pubname, pg_get_userbyid(pubowner) FROM pg_publication WHERE pubname IN ('owner_ns', 'owner_all') ORDER BY pubname"
+    },
+    {
+      "id": "q17",
+      "sql": "DROP PUBLICATION owner_ns,owner_all"
+    },
+    {
+      "id": "q18",
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM pub_regular"
+    },
+    {
+      "id": "q19",
+      "sql": "DROP ROLE pub_regular,pub_target,pub_owner"
+    }
+  ]
+}
