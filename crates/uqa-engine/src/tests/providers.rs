@@ -41,18 +41,23 @@ impl Provider {
     }
 
     pub(crate) fn open(self, path: &Path) -> Engine {
-        match self {
-            Self::Memory => Engine::new(),
-            Self::SQLiteNative => Engine::open(path).unwrap(),
-            Self::SQLiteKeyValue => Engine::from_persistent_provider(Arc::new(
-                uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap(),
-            ))
-            .unwrap(),
-            Self::Redb => Engine::from_persistent_provider(Arc::new(
-                uqa_storage_redb::RedbStorage::open(path).unwrap(),
-            ))
-            .unwrap(),
-        }
+        self.open_with_startup(path, crate::DatabaseStartup::default())
+    }
+
+    pub(crate) fn open_with_startup(self, path: &Path, startup: crate::DatabaseStartup) -> Engine {
+        let storage: Arc<dyn uqa_storage::PersistentStorageProvider> = match self {
+            Self::Memory => return startup.in_memory().unwrap(),
+            Self::SQLiteNative => Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
+                uqa_storage_sqlite::ManagedConnection::open(path).unwrap(),
+            )),
+            Self::SQLiteKeyValue => {
+                Arc::new(uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap())
+            }
+            Self::Redb => Arc::new(uqa_storage_redb::RedbStorage::open(path).unwrap()),
+        };
+        startup
+            .from_persistent_provider(storage, None, &[])
+            .unwrap()
     }
 }
 

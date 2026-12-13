@@ -539,9 +539,9 @@ impl PersistentEngineState {
         &self.engine
     }
 
-    pub(crate) fn activate(self) -> StorageBackendResult<Engine> {
+    pub(crate) fn activate(self, startup: crate::DatabaseStartup) -> StorageBackendResult<Engine> {
         let mut engine = self.finish()?;
-        engine.activate_persistent_provider(super::lifecycle::ClientStartup::Restore)?;
+        engine.activate_persistent_provider(super::lifecycle::ClientStartup::Restore(startup))?;
         Ok(engine)
     }
 

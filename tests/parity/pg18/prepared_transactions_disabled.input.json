@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SHOW max_prepared_transactions"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT name,setting,unit,category,short_desc,context,vartype,min_val,max_val,boot_val,reset_val,pending_restart FROM pg_catalog.pg_settings WHERE name='max_prepared_transactions'"
+    },
+    {
+      "id": "q3",
+      "sql": "SET max_prepared_transactions=4"
+    },
+    {
+      "id": "q4",
+      "sql": "PREPARE TRANSACTION 'outside'"
+    },
+    {
+      "id": "q5",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q6",
+      "sql": "PREPARE TRANSACTION 'disabled'"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT * FROM pg_prepared_xacts"
+    },
+    {
+      "id": "q8",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT 1/0"
+    },
+    {
+      "id": "q10",
+      "sql": "PREPARE TRANSACTION 'failed'"
+    },
+    {
+      "id": "q11",
+      "sql": "COMMIT PREPARED 'missing'"
+    },
+    {
+      "id": "q12",
+      "sql": "ROLLBACK PREPARED 'missing'"
+    },
+    {
+      "id": "q13",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q14",
+      "sql": "COMMIT PREPARED 'missing'"
+    },
+    {
+      "id": "q15",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q16",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q17",
+      "sql": "ROLLBACK PREPARED 'missing'"
+    },
+    {
+      "id": "q18",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q19",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q20",
+      "sql": "PREPARE TRANSACTION 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT * FROM pg_catalog.pg_prepared_xact()"
+    }
+  ]
+}

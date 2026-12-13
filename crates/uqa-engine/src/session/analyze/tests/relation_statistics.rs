@@ -426,3 +426,22 @@ fn server_wal_reports_follow_the_bound_session_without_an_explain_observer() {
     assert_eq!(own(), report);
     assert_eq!(group("pg_stat_wal")[0]["wal_records"], Value::Int(0));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn prepared_transaction_statistics_match_postgresql(#[case] provider: Provider) {
+    const STATISTICS: &str = include_str!(
+        "../../../../../../tests/parity/pg18/prepared_transactions_statistics.expected.json"
+    );
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open_with_startup(
+        &directory.path().join("prepared"),
+        crate::tests::prepared_transactions::configured(),
+    );
+    // The reference publishes pending tuple counts without any intervening ANALYZE.
+    engine.drive_statistics_manually();
+    crate::tests::pg18_oracle::verify(&engine, STATISTICS);
+}

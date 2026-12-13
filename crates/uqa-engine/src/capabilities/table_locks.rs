@@ -51,7 +51,10 @@ impl Engine {
     }
 
     fn table_relation_oid(&self, relation: &uqa_core::RelationIdentity) -> Option<u32> {
-        if let Some(table) = self.storage.tables.read().get(relation) {
+        if let Some(table) = self.storage.tables.read().get(relation).cloned() {
+            if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
+                self.session.record_temporary_access();
+            }
             return Some(table.relation_oids().relation);
         }
         if let Some(view) = self.durable.views.read().get(relation) {

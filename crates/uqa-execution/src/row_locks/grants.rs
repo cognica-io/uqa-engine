@@ -26,6 +26,18 @@ pub(super) struct MarkedStrength {
 }
 
 impl LockGrant {
+    pub(super) fn new(
+        session_id: u64,
+        identity: Option<super::KeyReservationIdentity>,
+        acquisition: MarkedStrength,
+    ) -> Self {
+        Self {
+            session_id,
+            identity,
+            acquisitions: vec![acquisition],
+        }
+    }
+
     pub(super) fn effective_strength(&self) -> LockStrength {
         self.acquisitions
             .iter()
@@ -139,16 +151,16 @@ pub(super) fn try_grant(
         }));
     }
     let acquisition_id = next_acquisition.fetch_add(1, Ordering::Relaxed);
-    grants.push(LockGrant {
+    grants.push(LockGrant::new(
         session_id,
-        identity: identity.cloned(),
-        acquisitions: vec![MarkedStrength {
+        identity.cloned(),
+        MarkedStrength {
             acquisition_id,
             strength,
             mark,
             xid,
-        }],
-    });
+        },
+    ));
     GrantAttempt::Granted(Some(RowLockAcquisition {
         session_id,
         key,

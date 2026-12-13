@@ -585,13 +585,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     }
                     if simple_query_batch
                         && implicit_segment_open
-                        && transaction.as_ref().is_some_and(|transaction| {
-                            matches!(
-                                transaction,
-                                uqa_sql::ast::TransactionStmt::Commit
-                                    | uqa_sql::ast::TransactionStmt::Rollback
-                            )
-                        })
+                        && transaction
+                            .as_ref()
+                            .is_some_and(uqa_sql::ast::TransactionStmt::ends_segment)
                     {
                         context.runtime.notices.push(
                             uqa_sql::semantics::effects::transaction_blocks::no_transaction_in_progress_warning(),
@@ -619,13 +615,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     execute()?
                 };
                 if simple_query_batch
-                    && transaction.as_ref().is_some_and(|transaction| {
-                        matches!(
-                            transaction,
-                            uqa_sql::ast::TransactionStmt::Commit
-                                | uqa_sql::ast::TransactionStmt::Rollback
-                        )
-                    })
+                    && transaction
+                        .as_ref()
+                        .is_some_and(uqa_sql::ast::TransactionStmt::ends_segment)
                 {
                     implicit_segment_open = false;
                 }

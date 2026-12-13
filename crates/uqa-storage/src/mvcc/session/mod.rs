@@ -12,6 +12,7 @@ mod multixact;
 mod notifications;
 mod observed;
 mod read;
+mod two_phase;
 pub use read::RecordRead;
 mod retained;
 pub use retained::CommittedReadBoundary;
@@ -558,6 +559,10 @@ impl KeyValueStore for VersionedKeyValueStore {
         self.persistence
             .serializable_coordinator()
             .map(|_| self as &dyn SerializableSession)
+    }
+
+    fn two_phase_session(&self) -> Option<&dyn crate::two_phase::TwoPhaseSession> {
+        Some(self)
     }
 
     fn reclaim_version_prefix(

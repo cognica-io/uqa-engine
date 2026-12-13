@@ -13,6 +13,7 @@ use uqa_analysis::AnalyzerResources;
 #[derive(Clone)]
 pub struct RestoreConfiguration {
     pub(super) options: RestoreOptions,
+    startup: crate::DatabaseStartup,
     registry: Option<Arc<Registry>>,
     analyzers: Option<AnalyzerResources>,
 }
@@ -22,6 +23,7 @@ impl fmt::Debug for RestoreConfiguration {
         formatter
             .debug_struct("RestoreConfiguration")
             .field("options", &self.options)
+            .field("startup", &self.startup)
             .field("registered_functions", &self.registry.is_some())
             .field("analyzer_resources", &self.analyzers.is_some())
             .finish()
@@ -32,6 +34,7 @@ impl From<RestoreOptions> for RestoreConfiguration {
     fn from(options: RestoreOptions) -> Self {
         Self {
             options,
+            startup: crate::DatabaseStartup::default(),
             registry: None,
             analyzers: None,
         }
@@ -41,7 +44,9 @@ impl From<RestoreOptions> for RestoreConfiguration {
 impl RestoreOptions {
     /// Use the authorizing runtime's SQL registrations and configured analyzer resources.
     pub fn with_runtime(self, runtime: &Engine) -> RestoreConfiguration {
-        let mut configuration = self.with_registered_functions(runtime);
+        let mut configuration = self
+            .with_registered_functions(runtime)
+            .with_database_startup(runtime.database_startup());
         configuration
             .analyzers
             .clone_from(&runtime.extensions.analyzer_resources);
@@ -60,6 +65,13 @@ impl RestoreOptions {
 }
 
 impl RestoreConfiguration {
+    /// Select the destination database settings before recovered locks become visible.
+    #[must_use]
+    pub fn with_database_startup(mut self, startup: crate::DatabaseStartup) -> Self {
+        self.startup = startup;
+        self
+    }
+
     /// Retain this Engine's scalar, table and aggregate registrations. A running restore holds them stable until it publishes, fails or is dropped.
     #[must_use]
     pub fn with_registered_functions(mut self, runtime: &Engine) -> Self {
@@ -78,6 +90,7 @@ impl RestoreConfiguration {
         AdmittedRestore {
             limits: self.options,
             bindings: RestoreBindings {
+                startup: self.startup,
                 registry: self.registry.map(|registry| {
                     let guard = registry.retain_for_restore();
                     (registry, guard)
@@ -96,6 +109,7 @@ pub(super) struct AdmittedRestore {
 
 #[derive(Clone, Default)]
 pub(crate) struct RestoreBindings {
+    pub(super) startup: crate::DatabaseStartup,
     registry: Option<(Arc<Registry>, Arc<()>)>,
     pub(super) analyzers: Option<AnalyzerResources>,
 }

@@ -21,12 +21,6 @@ use uqa_storage::{
 pub(crate) struct TableDefinitionCell<T: TableDefinitionValue>(CatalogCell<TableDefinition<T>>);
 
 impl<T: TableDefinitionValue> TableDefinitionCell<T> {
-    pub(crate) fn new(value: &T) -> StorageBackendResult<Self> {
-        Ok(Self(CatalogCell::new(
-            TableDefinition::new(value).map_err(publication_error)?,
-        )))
-    }
-
     pub(crate) fn from_generation(value: impl Into<CatalogGeneration<TableDefinition<T>>>) -> Self {
         Self(CatalogCell::from_snapshot(value))
     }
@@ -90,7 +84,7 @@ impl<T: TableDefinitionValue> TableDefinitionCell<T> {
     }
 }
 
-fn publication_error(error: uqa_sql::SQLError) -> uqa_storage::StorageBackendError {
+pub(crate) fn publication_error(error: uqa_sql::SQLError) -> uqa_storage::StorageBackendError {
     uqa_storage::StorageBackendError::backend("table definition publication", error)
 }
 

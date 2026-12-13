@@ -24,6 +24,7 @@ pub mod activity;
 pub mod configuration;
 pub(crate) mod cumulative_statistics;
 pub mod origin_status;
+pub mod prepared_transactions;
 use cumulative_statistics::relations::RelationView;
 mod identity_claims;
 mod locks;
@@ -241,6 +242,9 @@ fn select_relation_rows(
         VirtualRelation::PgTimezoneNames => timezones::names()?,
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(projection.session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(projection.session)?,
+        VirtualRelation::PgPreparedTransactions => {
+            return prepared_transactions::rows(context).map(CatalogRows::Stream)
+        }
         VirtualRelation::PgLocks => locks::rows(context)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgBackendMemoryContexts => {

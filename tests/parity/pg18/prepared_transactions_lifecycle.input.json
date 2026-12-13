@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE pending_write (id integer PRIMARY KEY, v text)"
+    },
+    {
+      "id": "q2",
+      "sql": "INSERT INTO pending_write VALUES (1,'old')"
+    },
+    {
+      "id": "q3",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q4",
+      "sql": "UPDATE pending_write SET v='new' WHERE id=1"
+    },
+    {
+      "id": "q5",
+      "sql": "SAVEPOINT partial"
+    },
+    {
+      "id": "q6",
+      "sql": "INSERT INTO pending_write VALUES (2,'discarded')"
+    },
+    {
+      "id": "q7",
+      "sql": "ROLLBACK TO partial"
+    },
+    {
+      "id": "q8",
+      "sql": "INSERT INTO pending_write VALUES (3,'committed')"
+    },
+    {
+      "id": "q9",
+      "sql": "PREPARE TRANSACTION 'first'"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT gid,transaction::text::bigint>0 AS assigned,prepared<=clock_timestamp() AS in_past,owner=current_user AS own,database=current_database() AS local_db FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT v.gid,p.transaction=v.transaction AS same_xid,p.prepared=v.prepared AS same_time,p.ownerid=(SELECT oid FROM pg_roles WHERE rolname=v.owner) AS owner_match,p.dbid=(SELECT oid FROM pg_database WHERE datname=v.database) AS db_match FROM pg_catalog.pg_prepared_xact() p JOIN pg_catalog.pg_prepared_xacts v USING(gid) ORDER BY 1"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT locktype,mode,granted,pid IS NULL AS detached FROM pg_catalog.pg_locks WHERE relation='pending_write'::regclass AND pid IS NULL ORDER BY 1,2"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT * FROM pending_write ORDER BY id"
+    },
+    {
+      "id": "q14",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q15",
+      "sql": "INSERT INTO pending_write VALUES (4,'aborted')"
+    },
+    {
+      "id": "q16",
+      "sql": "PREPARE TRANSACTION 'second'"
+    },
+    {
+      "id": "q17",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q18",
+      "sql": "PREPARE TRANSACTION 'first'"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q20",
+      "sql": "ROLLBACK PREPARED 'second'"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT * FROM pending_write ORDER BY id"
+    },
+    {
+      "id": "q23",
+      "sql": "COMMIT PREPARED 'first'"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT * FROM pending_write ORDER BY id"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT * FROM pg_prepared_xacts"
+    },
+    {
+      "id": "q26",
+      "sql": "SELECT locktype FROM pg_locks WHERE relation='pending_write'::regclass AND pid IS NULL"
+    },
+    {
+      "id": "q27",
+      "sql": "COMMIT PREPARED 'first'"
+    },
+    {
+      "id": "q28",
+      "sql": "DROP TABLE pending_write"
+    }
+  ]
+}

@@ -684,17 +684,20 @@ impl Transaction {
     }
 
     /// One physical attempt. False permits only re-preparation of derived effects after an authoritative snapshot rejection; no evaluated user changes are replayed.
+    pub(super) fn resolved_records(&self) -> &PreparedRecordCommit {
+        self.materialized
+            .as_ref()
+            .or(self.prepared.as_ref())
+            .expect("prepared once")
+    }
+
     fn publish_records(
         &mut self,
         persistence: &dyn VersionedPersistence,
         control: &StorageReadControl,
     ) -> Result<bool, CommitFailure> {
         let allocation = self.allocation.expect("sealed publication");
-        let prepared = self
-            .materialized
-            .as_ref()
-            .or(self.prepared.as_ref())
-            .expect("prepared once");
+        let prepared = self.resolved_records();
         #[cfg(feature = "test-support")]
         let published = crate::test_support::commit(allocation, || {
             persistence.commit_with_catalog_revision(allocation, prepared, control)

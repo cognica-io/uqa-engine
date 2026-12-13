@@ -88,7 +88,7 @@ pub(super) fn decode_value<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Storag
     serde_json::from_slice(bytes).map_err(StorageBackendError::from)
 }
 
-pub(super) fn encode_stored_document_value(
+pub(crate) fn encode_stored_document_value(
     document: &StoredDocument,
 ) -> StorageBackendResult<Vec<u8>> {
     let mut encoded = match document.metadata().tuple_location() {
@@ -110,7 +110,7 @@ pub(super) fn encode_stored_document_value(
     Ok(encoded)
 }
 
-pub(super) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult<StoredDocument> {
+pub(crate) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult<StoredDocument> {
     if let Some(record) = DocumentRecord::read(bytes)? {
         let stored: StoredDocumentV2 = decode_value(record.body)?;
         let metadata = stored

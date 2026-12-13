@@ -9,14 +9,14 @@
 use super::{Arc, DocId};
 
 /// The relation and stored row version addressed by a heavyweight tuple lock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct TupleLockTag {
     pub relation: u32,
     pub location: uqa_storage::TupleLocation,
 }
 
 /// The queue used by waiters for a single stored version or projected catalog row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TupleWaitTarget {
     Stored(TupleLockTag),
     Catalog { relation: u32, row: u64 },
@@ -85,7 +85,7 @@ pub(super) enum ManagerIdentity {
     Provider(usize),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(super) enum LockRelationIdentity {
     Table(Arc<str>),
     Tuple(TupleWaitTarget),

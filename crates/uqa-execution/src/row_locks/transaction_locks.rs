@@ -30,7 +30,9 @@ pub(super) const fn older_xid(first: u32, second: u32) -> u32 {
 }
 
 /// A backend slot and its nonzero local transaction number identify one live transaction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct VirtualTransactionId {
     pub backend: u32,
     pub local: u32,
@@ -182,12 +184,13 @@ pub(super) fn wait_claim(transaction: TransactionLockId) -> super::ByteClaim {
 impl RowLockManager {
     /// Whether this tuple member has a live transaction, including a released savepoint whose ancestor still owns an XID lock.
     pub fn transaction_in_progress(&self, xid: std::num::NonZeroU32) -> Result<bool, SQLError> {
-        if self
-            .state
-            .lock()
-            .backends
-            .values()
-            .any(|backend| backend.active_ancestor(xid.get()).is_some())
+        if self.prepared_holds_xid(xid.get())
+            || self
+                .state
+                .lock()
+                .backends
+                .values()
+                .any(|backend| backend.active_ancestor(xid.get()).is_some())
         {
             return Ok(true);
         }

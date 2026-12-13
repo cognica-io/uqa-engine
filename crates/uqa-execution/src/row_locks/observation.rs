@@ -224,9 +224,24 @@ impl RowLockManager {
             else {
                 return Ok(Vec::new());
             };
+            let pending = state.backends[&session]
+                .wait
+                .and_then(|(target, _)| match target {
+                    super::TransactionLockId::Assigned(xid) if self.prepared_holds_xid(xid) => {
+                        Some(super::prepared::BLOCKER_PID)
+                    }
+                    _ => None,
+                });
             state
                 .blocking_sessions(session)
-                .filter_map(|blocker| state.backends.get(&blocker).map(|b| b.pid))
+                .filter_map(|blocker| {
+                    state
+                        .backends
+                        .get(&blocker)
+                        .map(|b| b.pid)
+                        .or_else(|| self.prepared_blocker(blocker))
+                })
+                .chain(pending)
                 .collect()
         };
         pids.sort_unstable();

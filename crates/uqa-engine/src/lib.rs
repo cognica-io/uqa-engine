@@ -101,7 +101,7 @@ mod hook;
 mod models;
 mod notifications;
 mod open;
-pub use open::{ClientLogin, ClientLoginError, ClientSessionSource};
+pub use open::{ClientLogin, ClientLoginError, ClientSessionSource, DatabaseStartup};
 mod parameters;
 mod prepared;
 pub use prepared::{PreparedStatement, PreparedStatementDescription};
@@ -398,6 +398,11 @@ enum TransactionFrameKind {
     ImplicitStatement,
     SimpleQuery,
 }
+impl TransactionFrameKind {
+    fn is_implicit(self) -> bool {
+        matches!(self, Self::ImplicitRead | Self::ImplicitStatement)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TransactionCharacteristicsState {
@@ -435,16 +440,16 @@ pub(crate) struct ConstraintModeState {
 
 struct TransactionFrame {
     started_at_micros: i64,
-    /// Whether this outer frame is an implicit SQL-driver boundary rather than a user-visible `BEGIN` block. A simple-query batch promotes it when the batch reaches `BEGIN`.
-    implicit_statement: bool,
-    /// Whether the user has entered an explicit transaction block. A multi-statement simple-query message still owns one atomic frame, but `PostgreSQL` permits `DISCARD` there until `BEGIN` promotes it.
-    explicit_transaction_block: bool,
+    /// A simple query owns an atomic frame. BEGIN promotes it to an explicit block.
+    kind: TransactionFrameKind,
     storage_savepoint: Option<StorageSavepointId>,
     intent: TransactionIntent,
     backend_mode: BackendTransactionMode,
     status: TransactionStatus,
     characteristics: TransactionCharacteristicsState,
     first_snapshot_set: bool,
+    /// Temporary object access survives subtransaction abort.
+    temporary_access: bool,
     fixed_snapshot: Option<FixedTransactionSnapshot>,
     fixed_catalog_records: Option<Arc<uqa_storage::mvcc::CommittedReadBoundary>>,
     /// Last committed table catalog installed while a fixed row snapshot is active. Immutable fingerprints distinguish this transaction's own DDL overlay from definitions refreshed from sibling commits.

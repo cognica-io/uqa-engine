@@ -412,7 +412,10 @@ syntax_enum!(observe crate::ast::TransactionStmt {
     SetSnapshot(value0),
     Savepoint(value0),
     ReleaseSavepoint(value0),
-    RollbackToSavepoint(value0)
+    RollbackToSavepoint(value0),
+    Prepare(value0),
+    CommitPrepared(value0),
+    RollbackPrepared(value0)
 });
 
 syntax_struct!(observe crate::ast::TruncateTarget {

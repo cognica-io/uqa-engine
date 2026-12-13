@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "PREPARE TRANSACTION 'idle'"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT 1; PREPARE TRANSACTION 'implicit'"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q4",
+      "sql": "COMMIT PREPARED 'implicit'"
+    },
+    {
+      "id": "q5",
+      "sql": "BEGIN; SELECT 1; PREPARE TRANSACTION 'explicit'"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q7",
+      "sql": "ROLLBACK PREPARED 'explicit'"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT 1; COMMIT PREPARED 'absent'"
+    },
+    {
+      "id": "q9",
+      "sql": "BEGIN; SAVEPOINT s; PREPARE TRANSACTION 'nested'"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q11",
+      "sql": "ROLLBACK PREPARED 'nested'"
+    },
+    {
+      "id": "q12",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT 1/0"
+    },
+    {
+      "id": "q14",
+      "sql": "PREPARE TRANSACTION 'aborted'"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q16",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q17",
+      "sql": "PREPARE TRANSACTION ''"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q19",
+      "sql": "ROLLBACK PREPARED ''"
+    },
+    {
+      "id": "q20",
+      "sql": "COMMIT PREPARED 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'"
+    },
+    {
+      "id": "q21",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "q22",
+      "sql": "PREPARE TRANSACTION 'read-only'"
+    },
+    {
+      "id": "q23",
+      "sql": "COMMIT PREPARED 'read-only'"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT * FROM pg_prepared_xacts"
+    }
+  ]
+}

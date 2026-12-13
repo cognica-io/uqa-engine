@@ -17,7 +17,9 @@ mod cleanup;
 mod cross_process;
 mod deadlock;
 mod fastpath;
+mod prepared;
 pub(crate) use fastpath::relation_database;
+pub use prepared::Participant as PreparedParticipant;
 mod activity_publication;
 mod grants;
 mod identity;
@@ -118,6 +120,7 @@ pub struct RowLockManager {
     next_acquisition: AtomicU64,
     change_gate: RwLock<()>,
     change_preparation: RwLock<()>,
+    prepared: prepared::Directory,
     state: Mutex<LockTable>,
     active_io: Arc<uqa_core::io_usage::active::ActiveIORegistry>,
     temporary_roles: Mutex<HashMap<u64, std::collections::BTreeSet<u32>>>,

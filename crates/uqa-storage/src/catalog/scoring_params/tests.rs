@@ -5,6 +5,8 @@
 //
 
 use super::*;
+use crate::read_control::StorageReadControl;
+use uqa_core::memory::MemoryBudget;
 
 #[test]
 fn scoring_capture_admission_does_not_visit_or_copy_catalog_payloads() {

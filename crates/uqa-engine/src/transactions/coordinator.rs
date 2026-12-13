@@ -169,7 +169,7 @@ impl Engine {
             .transactions
             .lock()
             .last()
-            .is_some_and(|frame| !frame.implicit_statement)
+            .is_some_and(|frame| !frame.kind.is_implicit())
     }
 
     pub(crate) fn begin_implicit_statement_transaction(
@@ -222,8 +222,7 @@ impl Engine {
         let frame = stack.last_mut().ok_or_else(|| {
             SQLError::Internal("promote implicit transaction without an open frame".into())
         })?;
-        frame.implicit_statement = false;
-        frame.explicit_transaction_block = true;
+        frame.kind = TransactionFrameKind::ExplicitBlock;
         Ok(())
     }
 
@@ -278,19 +277,11 @@ impl Engine {
             (lock_mark, frame.next_lock_mark)
         });
         let backend_mode = self.frame_backend_mode(outer, defer_write_lock);
-        let (implicit_statement, explicit_transaction_block) = match kind {
-            TransactionFrameKind::ExplicitBlock => (false, true),
-            TransactionFrameKind::ImplicitStatement | TransactionFrameKind::ImplicitRead => {
-                (true, false)
-            }
-            TransactionFrameKind::SimpleQuery => (false, false),
-        };
         let nontransactional_sequence_values =
             Self::transaction_sequence_values(data_snapshot.as_ref().map(std::sync::Arc::as_ref));
         stack.push(TransactionFrame {
             started_at_micros,
-            implicit_statement,
-            explicit_transaction_block,
+            kind,
             storage_savepoint,
             intent: if read_only {
                 TransactionIntent::ReadOnly
@@ -301,6 +292,7 @@ impl Engine {
             status: TransactionStatus::Active,
             characteristics,
             first_snapshot_set: false,
+            temporary_access: false,
             fixed_snapshot: None,
             fixed_catalog_records: None,
             fixed_catalog_baseline: None,
@@ -402,7 +394,13 @@ impl Engine {
 
     /// Successful row marks and writes share the XID of the active frame. Direct operations with no frame have no transaction-level lock to retain.
     pub(crate) fn assign_tuple_xid_in_frame(&self) -> Result<Option<u32>, SQLError> {
-        let mut stack = self.session.transactions.lock();
+        self.assign_transaction_xid(&mut self.session.transactions.lock())
+    }
+
+    pub(super) fn assign_transaction_xid(
+        &self,
+        stack: &mut [TransactionFrame],
+    ) -> Result<Option<u32>, SQLError> {
         let Some(frame) = stack.last() else {
             return Ok(None);
         };

@@ -404,6 +404,10 @@ pub trait KeyValueStore: Send + Sync {
         None
     }
 
+    fn two_phase_session(&self) -> Option<&dyn crate::two_phase::TwoPhaseSession> {
+        None
+    }
+
     /// Reclaim obsolete records and committed history without a whole-file rewrite. Versioned wrappers must forward maintenance; serialized stores that eagerly remove obsolete values may keep the default.
     fn reclaim_obsolete(&self) -> StorageBackendResult<()> {
         if self.transaction_model().is_versioned() {
@@ -797,7 +801,7 @@ pub trait KeyValueStore: Send + Sync {
 }
 
 mod btree_index;
-mod codec;
+pub(crate) mod codec;
 pub mod conformance;
 mod document_store;
 mod hnsw_index;

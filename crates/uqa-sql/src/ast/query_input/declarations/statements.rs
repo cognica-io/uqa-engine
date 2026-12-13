@@ -422,6 +422,9 @@ stored_enum!(TransactionStmt {
     Savepoint (value),
     ReleaseSavepoint (value),
     RollbackToSavepoint (value),
+    Prepare (value),
+    CommitPrepared (value),
+    RollbackPrepared (value),
 });
 
 stored_struct!(TruncateTarget {

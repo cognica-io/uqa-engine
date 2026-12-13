@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Original scoring names and encoded values move through admitted native owners without interpretation.
+//! Original catalog keys and encoded values move through admitted native owners without interpretation.
 
-use super::{CapturedScoringParameters, ScoringParameters};
+use super::{CapturedCatalog, EncodedCatalog};
 use crate::{
     image_io::{ImageRead, ImageReader},
     read_control::StorageReadControl,
@@ -18,10 +18,8 @@ use uqa_core::{
     memory::{Budgeted, MemoryBudget},
 };
 
-const MAGIC: [u8; 8] = *b"UQASCP01";
-
 fn invalid() -> StorageBackendError {
-    StorageBackendError::Other("invalid scoring parameter image".into())
+    StorageBackendError::Other("invalid encoded catalog image".into())
 }
 
 async fn compare(
@@ -44,7 +42,7 @@ async fn compare(
     Ok(left.len().cmp(&right.len()))
 }
 
-impl ScoringParameters {
+impl<const SIGNATURE: u64> EncodedCatalog<SIGNATURE> {
     /// Build a private native catalog and transfer each decoded key/value lease into its entry. Clones and retained roots keep the allowance until the final owner retires.
     pub fn read_image(
         reader: &mut dyn Read,
@@ -75,7 +73,7 @@ impl ScoringParameters {
         mut input: AsyncImageInput<'_>,
         mutations: &MemoryBudget,
     ) -> StorageBackendResult<Self> {
-        if input.array::<8>().await? != MAGIC {
+        if input.array::<8>().await? != SIGNATURE.to_le_bytes() {
             return Err(invalid());
         }
         let count = input.count().await?;
@@ -102,7 +100,7 @@ impl ScoringParameters {
     }
 }
 
-impl CapturedScoringParameters {
+impl<const SIGNATURE: u64> CapturedCatalog<SIGNATURE> {
     /// Initialize fixed cursor state without scanning or copying the selected values.
     pub fn image_reader<'a>(
         &'a self,
@@ -110,10 +108,10 @@ impl CapturedScoringParameters {
     ) -> StorageBackendResult<ImageReader<'a>> {
         control.check()?;
         let mut header = [0; 16];
-        header[..8].copy_from_slice(&MAGIC);
+        header[..8].copy_from_slice(&SIGNATURE.to_le_bytes());
         header[8..].copy_from_slice(&(self.len() as u64).to_le_bytes());
         ImageReader::new(
-            ParametersImage {
+            CatalogImage {
                 entries: self.iter(),
                 header,
                 header_length: 16,
@@ -127,7 +125,7 @@ impl CapturedScoringParameters {
     }
 }
 
-struct ParametersImage<'a, I> {
+struct CatalogImage<'a, I> {
     entries: I,
     header: [u8; 16],
     header_length: usize,
@@ -137,7 +135,7 @@ struct ParametersImage<'a, I> {
     control: &'a StorageReadControl,
 }
 
-impl<'a, I: Iterator<Item = (&'a String, &'a String)> + Send> ImageRead for ParametersImage<'a, I> {
+impl<'a, I: Iterator<Item = (&'a String, &'a String)> + Send> ImageRead for CatalogImage<'a, I> {
     fn read(&mut self, output: &mut [u8]) -> StorageBackendResult<usize> {
         let mut written = 0;
         while written < output.len() {
@@ -171,6 +169,3 @@ impl<'a, I: Iterator<Item = (&'a String, &'a String)> + Send> ImageRead for Para
         Ok(written)
     }
 }
-
-#[cfg(test)]
-mod tests;

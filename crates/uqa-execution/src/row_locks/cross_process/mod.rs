@@ -607,6 +607,16 @@ mod fallback {
             Ok(Ok(()))
         }
 
+        pub(in crate::row_locks) fn inherit_slot_claim(
+            &self,
+            _original: u64,
+            _successor: u64,
+            _relation: u64,
+            _mode: RelationLockMode,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
         pub(in crate::row_locks) fn try_slot_claim(
             &self,
             _session: u64,

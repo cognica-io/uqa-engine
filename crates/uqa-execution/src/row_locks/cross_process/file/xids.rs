@@ -18,7 +18,9 @@ use super::{
     TRANSACTION_XID_STATE_VERSION,
 };
 
-use crate::row_locks::transaction_locks::{following_xid, native_claim, FIRST_TRANSACTION_XID};
+use crate::row_locks::transaction_locks::{
+    following_xid, native_claim, older_xid, FIRST_TRANSACTION_XID,
+};
 use crate::row_locks::TransactionLockId;
 
 /// Transaction IDs one durable reservation covers at most. A coordinator reserves one identifier first and doubles each later reservation, so a process that ends without returning its reservation wastes fewer identifiers than it used.
@@ -143,8 +145,30 @@ impl FileLockCoordinator {
     }
 
     fn allocate_locked(&self, xids: &mut TransactionXids) -> Result<u32, String> {
-        let (next, mut limit) = self.read_xid_cursor(xids)?;
-        if next == limit {
+        let (next, limit) = self.read_xid_cursor(xids)?;
+        self.reserve_through(xids, next, limit)?;
+        Ok(next)
+    }
+
+    /// Restored data can include detached XIDs from the source allocator.
+    /// Skip the recovered range before another transaction can take its IDs.
+    pub(in crate::row_locks) fn reserve_prepared_xid(&self, latest: u32) -> Result<(), String> {
+        self.with_xid_allocator(|xids| {
+            let (next, limit) = self.read_xid_cursor(xids)?;
+            if older_xid(latest, next) == next {
+                self.reserve_through(xids, latest, limit)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn reserve_through(
+        &self,
+        xids: &mut TransactionXids,
+        next: u32,
+        mut limit: u32,
+    ) -> Result<(), String> {
+        if older_xid(next, limit) == limit {
             // The reservation is used up, or nothing vouches for its cursor. The new limit is durable before any identifier below it is handed out.
             limit = reservation_limit(next, xids.reservation);
             self.write_transaction_xid_limit(limit)?;
@@ -160,7 +184,7 @@ impl FileLockCoordinator {
         cursor[16..24].copy_from_slice(&u64::from(limit).to_be_bytes());
         write_all_at(&self.file, &cursor, TRANSACTION_XID_CURSOR_OFFSET)
             .map_err(|error| format!("write transaction XID cursor failed: {error}"))?;
-        Ok(next)
+        Ok(())
     }
 
     /// The first transaction ID that no durable reservation covers. A sidecar written before reservations existed stores its next transaction ID here, which is the limit of an empty reservation.

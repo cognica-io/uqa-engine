@@ -38,19 +38,17 @@ pub(super) fn complete_idle_transaction(
     notices: &crate::query::NoticeQueue,
     statement: &uqa_sql::ast::TransactionStmt,
 ) -> Option<uqa_sql::SQLResult> {
-    if transactions.transaction_depth() != 0
-        || !matches!(
-            statement,
-            uqa_sql::ast::TransactionStmt::Commit | uqa_sql::ast::TransactionStmt::Rollback
-        )
-    {
+    if transactions.transaction_depth() != 0 || !statement.ends_segment() {
         return None;
     }
     notices.push(
         uqa_sql::semantics::effects::transaction_blocks::no_transaction_in_progress_warning(),
     );
     Some(uqa_sql::SQLResult::empty().with_command_tag(
-        uqa_sql::result::completion::transaction_completion(statement, false),
+        uqa_sql::result::completion::transaction_completion(
+            statement,
+            matches!(statement, uqa_sql::ast::TransactionStmt::Prepare(_)),
+        ),
     ))
 }
 

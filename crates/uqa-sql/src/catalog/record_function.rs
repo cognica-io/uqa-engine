@@ -62,6 +62,7 @@ pub enum CatalogRecord {
     CopyLogicalSlotPlugin,
     WALSenders,
     WALReceiver,
+    PreparedTransactions,
 }
 
 const PUBLICATION_OUTPUT: [i64; 4] = [
@@ -136,7 +137,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; Self::WALReceiver as usize + 1] = [
+    pub const ALL: [Self; Self::PreparedTransactions as usize + 1] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -174,6 +175,7 @@ impl CatalogRecord {
         Self::CopyLogicalSlotPlugin,
         Self::WALSenders,
         Self::WALReceiver,
+        Self::PreparedTransactions,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -189,6 +191,7 @@ impl CatalogRecord {
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.routine,
             Self::WALSenders => super::wal_activity::SENDERS.routine,
             Self::WALReceiver => super::wal_activity::RECEIVER.routine,
+            Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.routine,
             Self::ReplicationSlots => slots::SLOTS.routine,
             Self::ReplicationSlotStats => slots::COUNTERS.routine,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.routine,
@@ -246,6 +249,7 @@ impl CatalogRecord {
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.names,
             Self::WALSenders => super::wal_activity::SENDERS.names,
             Self::WALReceiver => super::wal_activity::RECEIVER.names,
+            Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.names,
             Self::ReplicationSlots => slots::SLOTS.names,
             Self::ReplicationSlotStats => slots::COUNTERS.names,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.names,
@@ -295,6 +299,7 @@ impl CatalogRecord {
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.oids,
             Self::WALSenders => super::wal_activity::SENDERS.oids,
             Self::WALReceiver => super::wal_activity::RECEIVER.oids,
+            Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.oids,
             Self::ReplicationSlots => slots::SLOTS.oids,
             Self::ReplicationSlotStats => slots::COUNTERS.oids,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.oids,
@@ -337,6 +342,7 @@ impl CatalogRecord {
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.modes,
             Self::WALSenders => super::wal_activity::SENDERS.modes,
             Self::WALReceiver => super::wal_activity::RECEIVER.modes,
+            Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.modes,
             Self::ReplicationSlots => slots::SLOTS.modes,
             Self::ReplicationSlotStats => slots::COUNTERS.modes,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.modes,
@@ -385,6 +391,7 @@ impl CatalogRecord {
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.types,
             Self::WALSenders => super::wal_activity::SENDERS.types,
             Self::WALReceiver => super::wal_activity::RECEIVER.types,
+            Self::PreparedTransactions => super::prepared_transactions::TRANSACTIONS.types,
             Self::ReplicationSlots => slots::SLOTS.types,
             Self::ReplicationSlotStats => slots::COUNTERS.types,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.types,
@@ -583,6 +590,7 @@ impl CatalogRecord {
             Self::FileSettings
             | Self::HBAFileRules
             | Self::IdentFileMappings
+            | Self::PreparedTransactions
             | Self::Locks
             | Self::MCVListItems
             | Self::PublicationTables
@@ -621,6 +629,7 @@ impl CatalogRecord {
             | Self::BackendMemoryContexts
             | Self::ActiveIO
             | Self::ReplicationOriginStatus
+            | Self::PreparedTransactions
             | Self::Locks
             | Self::MCVListItems
             | Self::PublicationTables

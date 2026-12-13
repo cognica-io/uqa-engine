@@ -19,6 +19,36 @@ A statement that fails inside an explicit transaction aborts the transaction as 
 
 On native SQLite, SQLite Key/Value and redb, SERIALIZABLE SQL selects its first data snapshot and registers its original transaction participant before binding the first snapshot-bearing statement. Session defaults also apply to implicit statements. BEGIN, SET TRANSACTION, SHOW and savepoints alone do not select that snapshot. SERIALIZABLE READ ONLY DEFERRABLE waits for the overlapping writers needed to establish a safe snapshot; an unsafe candidate is replaced before the statement executes. Cancellation reports `57014` through normal transaction-error recovery. A safe snapshot retains its selected data even when newer catalog definitions become visible after the wait. Read-only temporary DML and ANALYZE keep their existing permissions. The [completed concurrent-storage plan](../../plans/0008-concurrent-storage-transactions.md#merge-closure-ledger) records provider isolation and direct API acceptance; the full PostgreSQL upstream isolation corpus remains a separate [compatibility gate](09-compatibility.md).
 
+## Prepared transactions
+
+Use a prepared transaction when a coordinator must decide whether to commit after the issuing session has released the transaction. Configure `max_prepared_transactions` at database startup. The default is zero. A SQL `SET` command cannot change this limit. The [Rust API](../reference/02-rust-engine-api.md#construct-an-engine) configures both new and restored databases.
+
+| Statement | Effect |
+| --- | --- |
+| `PREPARE TRANSACTION 'gid'` | Detach the current transaction, keep its locks and end the session's transaction block. Other sessions cannot see its writes yet. |
+| `COMMIT PREPARED 'gid'` | Publish the prepared writes and release the locks. |
+| `ROLLBACK PREPARED 'gid'` | Discard the prepared writes and release the locks. |
+
+Choose a unique identifier shorter than 200 bytes. Run each finish command outside a transaction block in the same database, as the preparing role or a superuser.
+
+`pg_catalog.pg_prepared_xacts` lists the transaction ID (`transaction xid`), identifier (`gid text`), prepare time (`prepared timestamptz`), role (`owner name`) and database (`database name`). A prepared transaction has no session PID. Its rows in `pg_locks` have a null `pid`, and `pg_blocking_pids` returns zero for a prepared blocker.
+
+Preparing fails if the transaction accessed temporary objects, created a holdable cursor or used `LISTEN`, `UNLISTEN` or `NOTIFY` (`0A000`). Disabled preparation raises `55000`, a duplicate identifier raises `42710` and an exhausted capacity raises `53200`. Finishing an unknown transaction raises `42704`. A different role without superuser privileges receives `42501`.
+
+For example, with a positive limit, submit the following commands separately. The pending row is visible to the coordinator through `pg_prepared_xacts`. The insert becomes visible to readers after the commit.
+
+```sql
+CREATE TABLE deliveries(id integer PRIMARY KEY);
+BEGIN;
+INSERT INTO deliveries VALUES (1);
+PREPARE TRANSACTION 'delivery-1';
+SELECT transaction, gid, prepared, owner, database FROM pg_catalog.pg_prepared_xacts;
+COMMIT PREPARED 'delivery-1';
+SELECT * FROM deliveries;
+```
+
+Pending transactions survive closing and reopening a persistent database. Full and incremental backups retain pending transactions, including their locks. Open or restore the database with capacity for all pending transactions. A coordinator must finish each transaction to release its locks.
+
 ## Explicit table locks
 
 ```text

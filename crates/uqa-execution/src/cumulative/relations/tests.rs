@@ -270,3 +270,43 @@ fn physical_placements_survive_nested_truncation_regardless_of_the_outcome() {
         assert_eq!(database.relations.lock()[&oid].usage.tuples, expected);
     }
 }
+
+#[test]
+fn an_analyze_estimate_depends_on_when_the_session_flushes_its_committed_tuples() {
+    use std::time::Instant;
+    let oid = 42;
+    let identity = [1; 16];
+    for analyze_first in [false, true] {
+        let database = DatabaseStatistics::default();
+        let writer = SessionStatistics::default();
+        let worker = SessionStatistics::default();
+        let mut writes = RelationWrites::default();
+        for _ in 0..2 {
+            writes.record(oid, identity, HeapChange::Insert);
+        }
+        writes.commit(&writer, &database);
+        let sample = || {
+            worker.report_maintenance(
+                &database,
+                oid,
+                identity,
+                MaintenanceReport::new(Instant::now(), MaintenanceAction::AutomaticAnalyze, 2, 0)
+                    .unwrap(),
+                TupleCounts::default(),
+            );
+        };
+        // PostgreSQL replaces the estimate at ANALYZE. A later flush adds
+        // the pending delta even when the sample already included those rows.
+        if analyze_first {
+            sample();
+        }
+        writer.disconnect(&database);
+        if !analyze_first {
+            sample();
+        }
+        let result = worker.view(&database, StatisticsFetch::None).relation(oid);
+        assert_eq!(result.tuples.inserted, 2);
+        assert_eq!(result.live, if analyze_first { 4 } else { 2 });
+        assert_eq!(result.autoanalyze.count, 1);
+    }
+}

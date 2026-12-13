@@ -488,6 +488,13 @@ pub(super) fn compile_transaction(stmt: &pg_query::protobuf::TransactionStmt) ->
                 TransactionStmt::Rollback
             }
         }
+        TransactionStmtKind::TransStmtPrepare => TransactionStmt::Prepare(stmt.gid.clone()),
+        TransactionStmtKind::TransStmtCommitPrepared => {
+            TransactionStmt::CommitPrepared(stmt.gid.clone())
+        }
+        TransactionStmtKind::TransStmtRollbackPrepared => {
+            TransactionStmt::RollbackPrepared(stmt.gid.clone())
+        }
         TransactionStmtKind::TransStmtSavepoint => {
             TransactionStmt::Savepoint(stmt.savepoint_name.clone())
         }

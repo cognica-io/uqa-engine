@@ -26,7 +26,7 @@ const REPORT_INTERVAL: Duration = Duration::from_secs(1);
 type FunctionID = [u8; 16];
 
 /// SQL accessors use OIDs. Late reports also have to match the object that owned the OID.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct ObjectEntry<T> {
     identity: [u8; 16],
     usage: T,

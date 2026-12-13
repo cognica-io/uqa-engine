@@ -98,6 +98,7 @@ pub(super) fn compare_live_and_restored<T: std::fmt::Debug + PartialEq, G>(
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
     let (source, guard) = open_source(&directory.path().join("source"));
+    let startup = source.database_startup();
     let initial = observe(&source, Observation::Live);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));
@@ -120,7 +121,8 @@ pub(super) fn compare_live_and_restored<T: std::fmt::Debug + PartialEq, G>(
                 &repository,
                 root.backup(),
                 destination(provider, &path),
-                RestoreOptions::new(32 << 20, 8 << 20),
+                RestoreConfiguration::from(RestoreOptions::new(32 << 20, 8 << 20))
+                    .with_database_startup(startup),
                 &control,
             )
             .unwrap();

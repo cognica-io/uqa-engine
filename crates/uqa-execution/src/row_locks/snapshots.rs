@@ -301,11 +301,14 @@ impl RowLockManager {
             Some(coordinator) => coordinator
                 .transaction_snapshot_xmin()
                 .map_err(SQLError::Internal),
-            None => Ok(state
-                .backends
-                .values()
-                .filter_map(super::transaction_locks::BackendLocks::top_level_xid)
-                .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid)),
+            None => Ok(self.with_prepared_xids(|pending| {
+                state
+                    .backends
+                    .values()
+                    .filter_map(super::transaction_locks::BackendLocks::top_level_xid)
+                    .chain(pending)
+                    .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid)
+            })),
         }
     }
 

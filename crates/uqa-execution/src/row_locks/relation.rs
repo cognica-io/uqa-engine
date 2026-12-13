@@ -11,7 +11,9 @@ use super::cross_process::{
 };
 use super::{CrossAttachment, CrossWaitGuard, LockTable, RowLockManager, SQLError, WAIT_SLICE};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[repr(u8)]
 pub enum RelationLockMode {
     AccessShare,
@@ -25,6 +27,17 @@ pub enum RelationLockMode {
 }
 
 impl RelationLockMode {
+    fn strong_tag(
+        self,
+        path: super::fastpath::RelationPath,
+    ) -> Option<super::fastpath::FastPathTag> {
+        path.local().filter(|_| self > Self::ShareUpdateExclusive)
+    }
+
+    pub(super) fn strong_partition(self, path: super::fastpath::RelationPath) -> Option<u16> {
+        self.strong_tag(path).map(|tag| tag.partition)
+    }
+
     pub(super) const ALL: [Self; 8] = [
         Self::AccessShare,
         Self::RowShare,
@@ -149,7 +162,7 @@ impl Drop for ScopedRelationLock<'_> {
 pub(super) struct MarkedRelationMode {
     pub(super) acquisition_id: u64,
     pub(super) mode: RelationLockMode,
-    /// None belongs to a command guard spanning multiple transactions.
+    /// A command guard or a detached owner releases its own unmarked mode.
     pub(super) transaction_mark: Option<u32>,
     pub(super) fastpath: bool,
     pub(super) strong_partition: Option<u16>,
@@ -416,9 +429,9 @@ impl RowLockManager {
         } else {
             super::fastpath::RelationPath::SharedTable
         };
-        let _local_strong = local_path
-            .local()
-            .filter(|_| request.mode > RelationLockMode::ShareUpdateExclusive)
+        let _local_strong = request
+            .mode
+            .strong_tag(local_path)
             .map(|tag| super::fastpath::StrongRequest::new(self, tag));
         self.wait_for_relation(request, wait, coordinator, identity.as_mut(), local_path)
     }
@@ -592,6 +605,31 @@ enum RelationGrantAttempt {
 }
 
 impl LockTable {
+    /// Publish a mode after admission or transfer from its original owner.
+    /// Its strong partition must remain pinned until the mode is released.
+    pub(super) fn record_relation_grant(
+        &mut self,
+        table: u64,
+        session_id: u64,
+        mode: MarkedRelationMode,
+    ) {
+        if let Some(partition) = mode.strong_partition {
+            self.fast_path.add_strong(partition);
+        }
+        let grants = self.relations.entry(table).or_default();
+        if let Some(owner) = grants
+            .iter_mut()
+            .find(|grant| grant.session_id == session_id)
+        {
+            owner.acquisitions.push(mode);
+        } else {
+            grants.push(RelationLockGrant {
+                session_id,
+                acquisitions: vec![mode],
+            });
+        }
+    }
+
     pub(super) fn register_relation_wait(
         &mut self,
         table: u64,
@@ -639,16 +677,15 @@ impl RowLockManager {
                 .iter()
                 .flat_map(|held| &held.acquisitions)
                 .any(|held| held.mode > RelationLockMode::ShareUpdateExclusive);
-        if grants
-            .iter()
-            .any(|grant| grant.session_id != session_id && grant.conflicting_mode(mode).is_some())
-        {
-            return RelationGrantAttempt::Conflict;
+        let mut existing = None;
+        for grant in grants.iter() {
+            if grant.session_id == session_id {
+                existing = Some(grant);
+            } else if grant.conflicting_mode(mode).is_some() {
+                return RelationGrantAttempt::Conflict;
+            }
         }
-        let existing = grants
-            .iter_mut()
-            .find(|grant| grant.session_id == session_id);
-        if let Some(held) = existing.as_deref().and_then(|grant| {
+        if let Some(held) = existing.and_then(|grant| {
             grant.acquisitions.iter().find(|acquisition| {
                 acquisition.mode == mode || (tuple_mark && acquisition.mode > mode)
             })
@@ -658,9 +695,7 @@ impl RowLockManager {
         if state
             .waiting_relations
             .blockers(table, session_id, mode, |wanted| {
-                existing
-                    .as_deref()
-                    .is_some_and(|grant| grant.conflicting_mode(wanted).is_some())
+                existing.is_some_and(|grant| grant.conflicting_mode(wanted).is_some())
             })
             .next()
             .is_some()
@@ -670,7 +705,6 @@ impl RowLockManager {
         let acquisition_id = self.next_acquisition.fetch_add(1, super::Ordering::Relaxed);
         if let Some(tag) = local_tag.filter(|_| fastpath) {
             let existing_slot = existing
-                .as_deref()
                 .is_some_and(|grant| grant.acquisitions.iter().any(|acquired| acquired.fastpath));
             state
                 .fast_path
@@ -679,27 +713,17 @@ impl RowLockManager {
                 .or_default()
                 .grant(tag, table, mode, existing_slot);
         }
-        let strong_partition = local_tag
-            .filter(|_| mode > RelationLockMode::ShareUpdateExclusive)
-            .map(|tag| tag.partition);
-        if let Some(partition) = strong_partition {
-            state.fast_path.add_strong(partition);
-        }
-        let acquisition = MarkedRelationMode {
-            acquisition_id,
-            mode,
-            transaction_mark: Some(mark),
-            fastpath,
-            strong_partition,
-        };
-        if let Some(existing) = existing {
-            existing.acquisitions.push(acquisition);
-        } else {
-            grants.push(RelationLockGrant {
-                session_id,
-                acquisitions: vec![acquisition],
-            });
-        }
+        state.record_relation_grant(
+            table,
+            session_id,
+            MarkedRelationMode {
+                acquisition_id,
+                mode,
+                transaction_mark: Some(mark),
+                fastpath,
+                strong_partition: mode.strong_partition(local_path),
+            },
+        );
         RelationGrantAttempt::Granted(acquisition_id)
     }
 }

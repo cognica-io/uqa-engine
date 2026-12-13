@@ -69,7 +69,9 @@ fn persistent_sequence_input_keeps_selected_definitions_values_authority_and_liv
     let mut restored = session.finish().unwrap();
     // Complete the same provider attachment as the restored-provider constructor before issuing live sequence operations.
     restored
-        .activate_persistent_provider(crate::open::lifecycle::ClientStartup::Restore)
+        .activate_persistent_provider(crate::open::lifecycle::ClientStartup::Restore(
+            crate::DatabaseStartup::default(),
+        ))
         .unwrap();
     let occupied = control
         .memory()

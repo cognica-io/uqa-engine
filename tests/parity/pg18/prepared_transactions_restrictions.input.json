@@ -1,0 +1,184 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TEMP TABLE pending_temp(i int)"
+    },
+    {
+      "id": "q3",
+      "sql": "PREPARE TRANSACTION 'temp-create'"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TEMP TABLE pending_temp(i int)"
+    },
+    {
+      "id": "q5",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT * FROM pending_temp"
+    },
+    {
+      "id": "q7",
+      "sql": "PREPARE TRANSACTION 'temp-read'"
+    },
+    {
+      "id": "q8",
+      "sql": "DROP TABLE pending_temp"
+    },
+    {
+      "id": "q9",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q10",
+      "sql": "LISTEN pending_channel"
+    },
+    {
+      "id": "q11",
+      "sql": "PREPARE TRANSACTION 'listen'"
+    },
+    {
+      "id": "q12",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q13",
+      "sql": "NOTIFY pending_channel"
+    },
+    {
+      "id": "q14",
+      "sql": "PREPARE TRANSACTION 'notify'"
+    },
+    {
+      "id": "q15",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q16",
+      "sql": "DECLARE saved CURSOR WITH HOLD FOR SELECT 1"
+    },
+    {
+      "id": "q17",
+      "sql": "PREPARE TRANSACTION 'hold'"
+    },
+    {
+      "id": "q18",
+      "sql": "CREATE ROLE pending_owner"
+    },
+    {
+      "id": "q19",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q20",
+      "sql": "PREPARE TRANSACTION 'owns'"
+    },
+    {
+      "id": "q21",
+      "sql": "SET ROLE pending_owner"
+    },
+    {
+      "id": "q22",
+      "sql": "COMMIT PREPARED 'owns'"
+    },
+    {
+      "id": "q23",
+      "sql": "ROLLBACK PREPARED 'owns'"
+    },
+    {
+      "id": "q24",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q25",
+      "sql": "COMMIT PREPARED 'owns'"
+    },
+    {
+      "id": "q26",
+      "sql": "DROP ROLE pending_owner"
+    },
+    {
+      "id": "q27",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q28",
+      "sql": "PREPARE TRANSACTION 'a'"
+    },
+    {
+      "id": "q29",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q30",
+      "sql": "PREPARE TRANSACTION 'b'"
+    },
+    {
+      "id": "q31",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q32",
+      "sql": "PREPARE TRANSACTION 'c'"
+    },
+    {
+      "id": "q33",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q34",
+      "sql": "PREPARE TRANSACTION 'd'"
+    },
+    {
+      "id": "q35",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q36",
+      "sql": "PREPARE TRANSACTION 'e'"
+    },
+    {
+      "id": "q37",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q38",
+      "sql": "PREPARE TRANSACTION 'a'"
+    },
+    {
+      "id": "q39",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q40",
+      "sql": "ROLLBACK PREPARED 'a'"
+    },
+    {
+      "id": "q41",
+      "sql": "ROLLBACK PREPARED 'b'"
+    },
+    {
+      "id": "q42",
+      "sql": "ROLLBACK PREPARED 'c'"
+    },
+    {
+      "id": "q43",
+      "sql": "ROLLBACK PREPARED 'd'"
+    },
+    {
+      "id": "q44",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    }
+  ]
+}

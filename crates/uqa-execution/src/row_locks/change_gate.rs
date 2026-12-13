@@ -55,17 +55,21 @@ impl RowChangeSnapshot<'_> {
         })? {
             coordinator.collect_running_xids(control, &mut running)?;
         } else {
-            for xid in self
-                .manager
-                .state
-                .lock()
-                .backends
-                .values()
-                .flat_map(super::transaction_locks::BackendLocks::running_xids)
-            {
-                control.check()?;
-                running.insert(xid)?;
-            }
+            let state = self.manager.state.lock();
+            self.manager.with_prepared_xids(
+                |pending| -> uqa_storage::StorageBackendResult<()> {
+                    for xid in state
+                        .backends
+                        .values()
+                        .flat_map(super::transaction_locks::BackendLocks::running_xids)
+                        .chain(pending)
+                    {
+                        control.check()?;
+                        running.insert(xid)?;
+                    }
+                    Ok(())
+                },
+            )?;
         }
         Ok(running)
     }
