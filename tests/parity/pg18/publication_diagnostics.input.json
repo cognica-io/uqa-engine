@@ -1,0 +1,112 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TYPE publication_probe AS (id integer)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_relation_is_publishable(typrelid), pg_relation_is_publishable(0) FROM pg_type WHERE typname = 'publication_probe'"
+    },
+    {
+      "id": "q3",
+      "sql": "DROP TYPE publication_probe"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE ROLE publication_observer"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION pub_options"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION pub_options WITH (publish='bogus')"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER PUBLICATION pub_missing SET (publish='bogus')"
+    },
+    {
+      "id": "q8",
+      "sql": "SET ROLE publication_observer"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER PUBLICATION pub_options SET (publish='bogus')"
+    },
+    {
+      "id": "q10",
+      "sql": "CREATE PUBLICATION pub_forbidden WITH (publish='bogus')"
+    },
+    {
+      "id": "q11",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q12",
+      "sql": "ALTER PUBLICATION pub_options SET (publish='bogus')"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER PUBLICATION pub_options SET (publish='insert', publish='bogus')"
+    },
+    {
+      "id": "q14",
+      "sql": "CREATE PUBLICATION pub_double WITH (publish='insert', publish='bogus')"
+    },
+    {
+      "id": "q15",
+      "sql": "CREATE PUBLICATION pub_double WITH (publish_generated_columns='none', publish_generated_columns='bad')"
+    },
+    {
+      "id": "q16",
+      "sql": "CREATE PUBLICATION pub_double WITH (publish_via_partition_root=false, publish_via_partition_root='bad')"
+    },
+    {
+      "id": "q17",
+      "sql": "CREATE PUBLICATION pub_double WITH (publish='bogus', publish='insert')"
+    },
+    {
+      "id": "q18",
+      "sql": "CREATE TABLE pub_not_member(id int)"
+    },
+    {
+      "id": "q19",
+      "sql": "ALTER PUBLICATION pub_options DROP TABLE pub_not_member WHERE (id > 0)"
+    },
+    {
+      "id": "q20",
+      "sql": "ALTER PUBLICATION pub_options DROP TABLE pub_not_member (id)"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER PUBLICATION pub_options ADD TABLE pub_not_member"
+    },
+    {
+      "id": "q22",
+      "sql": "ALTER PUBLICATION pub_options DROP TABLE pub_not_member WHERE (id > 0)"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT tablename FROM pg_publication_tables WHERE pubname = 'pub_options'"
+    },
+    {
+      "id": "q24",
+      "sql": "DROP PUBLICATION pub_options"
+    },
+    {
+      "id": "q25",
+      "sql": "DROP TABLE pub_not_member"
+    },
+    {
+      "id": "q26",
+      "sql": "DROP ROLE publication_observer"
+    }
+  ]
+}

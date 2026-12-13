@@ -1,0 +1,293 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA pub_both",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE TABLE pub_both.t(id int PRIMARY KEY,v int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE PUBLICATION pub_mix FOR TABLE pub_both.t WHERE (v>0), TABLES IN SCHEMA pub_both",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT schemaname,tablename,rowfilter FROM pg_publication_tables WHERE pubname='pub_mix'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "pub_both",
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT pg_get_expr(qual,relid) FROM pg_get_publication_tables('pub_mix')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_expr"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT pg_get_expr(prqual,prrelid) FROM pg_publication_rel JOIN pg_publication p ON p.oid = prpubid WHERE pubname='pub_mix'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_expr"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(v > 0)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "INSERT INTO pub_both.t VALUES(1,0)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "UPDATE pub_both.t SET v=1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "cannot update table \"t\"",
+        "detail": "Column used in the publication WHERE expression is not part of the replica identity.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "DELETE FROM pub_both.t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "cannot delete from table \"t\"",
+        "detail": "Column used in the publication WHERE expression is not part of the replica identity.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ALTER PUBLICATION pub_mix DROP TABLE pub_both.t",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "UPDATE pub_both.t SET v=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "DELETE FROM pub_both.t",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "DROP PUBLICATION pub_mix",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "DROP TABLE pub_both.t",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "DROP SCHEMA pub_both",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    }
+  ]
+}

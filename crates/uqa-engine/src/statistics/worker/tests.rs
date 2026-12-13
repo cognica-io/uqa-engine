@@ -35,34 +35,18 @@ fn persistent(provider: usize, path: &std::path::Path) -> Engine {
     }
 }
 
-fn manual_worker(engine: &Engine) {
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
-}
-
 #[test]
 fn private_maintenance_keeps_registered_declarations_without_holding_application_gates() {
     let directory = tempfile::tempdir().unwrap();
     let engine = persistent(0, &directory.path().join("functions.db"));
-    manual_worker(&engine);
+    engine.drive_statistics_manually();
     engine
         .register_scalar_function("catalog_value", |_: &[crate::Value]| {
             Ok(crate::Value::Int(5))
         })
         .unwrap();
     engine.sql("CREATE FUNCTION stored_value() RETURNS integer LANGUAGE SQL BEGIN ATOMIC SELECT catalog_value()::integer; END", &[]).unwrap();
-    let provider = engine.storage.provider.as_ref().unwrap();
-    let worker = Engine::from_maintenance_session(
-        provider.open_session().unwrap(),
-        Arc::clone(provider),
-        &engine.extensions,
-        Arc::clone(&engine.row_locks),
-        Arc::clone(&engine.notification_hub),
-    )
-    .unwrap();
+    let worker = engine.open_test_maintenance_session();
     let _active = worker.lock_statement_gate();
     assert!(worker.has_registered_scalar_function("catalog_value"));
     let mut handle = engine
@@ -140,7 +124,7 @@ fn unchanged_polls_skip_table_passes_but_peer_commits_and_age_still_refresh(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let engine = persistent(provider, &directory.path().join("deadlines.db"));
-    manual_worker(&engine);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE items (id INTEGER); INSERT INTO items VALUES (1); ANALYZE items",
@@ -148,7 +132,7 @@ fn unchanged_polls_skip_table_passes_but_peer_commits_and_age_still_refresh(
         )
         .unwrap();
     let peer = engine.new_session().unwrap();
-    manual_worker(&peer);
+    peer.drive_statistics_manually();
     let mut cache = cache::MaintenanceCache::default();
     let now = now_ms();
     refresh_due_tables_at(&engine, &mut cache, now).unwrap();
@@ -219,7 +203,7 @@ fn rolled_back_heap_changes_preserve_the_completed_statistics_pass(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let engine = persistent(provider, &directory.path().join("heap-statistics.db"));
-    manual_worker(&engine);
+    engine.drive_statistics_manually();
     engine
         .sql(
             "CREATE TABLE items (id integer); INSERT INTO items VALUES (1); ANALYZE items",
@@ -227,7 +211,7 @@ fn rolled_back_heap_changes_preserve_the_completed_statistics_pass(
         )
         .unwrap();
     let peer = engine.new_session().unwrap();
-    manual_worker(&peer);
+    peer.drive_statistics_manually();
     let mut cache = cache::MaintenanceCache::default();
     let now = now_ms();
     refresh_due_tables_at(&engine, &mut cache, now).unwrap();
@@ -255,11 +239,7 @@ fn unchanged_statistics_poll_needs_no_catalog_records() {
         Arc::new(SQLiteStorageBackend::new(connection.clone())),
     )
     .unwrap();
-    engine.release_automatic_statistics_client();
-    engine
-        .session
-        .statistics_worker
-        .store(true, Ordering::Release);
+    engine.drive_statistics_manually();
     engine.sql("CREATE TABLE items (id INTEGER); CREATE TABLE events (id INTEGER); ANALYZE items; ANALYZE events", &[]).unwrap();
     let mut cache = cache::MaintenanceCache::default();
     refresh_due_tables(&engine, &mut cache).unwrap();
@@ -303,7 +283,7 @@ fn a_committed_insert_invalidates_an_empty_statistics_publication(
 ) {
     let directory = tempfile::tempdir().unwrap();
     let writer = persistent(provider, &directory.path().join("empty-sample.db"));
-    manual_worker(&writer);
+    writer.drive_statistics_manually();
     writer
         .sql(
             "CREATE TABLE items (id INTEGER PRIMARY KEY, category TEXT)",
@@ -311,7 +291,7 @@ fn a_committed_insert_invalidates_an_empty_statistics_publication(
         )
         .unwrap();
     let worker = writer.new_session().unwrap();
-    manual_worker(&worker);
+    worker.drive_statistics_manually();
     let insert = || {
         writer
             .sql(
@@ -355,7 +335,7 @@ fn first_worker_session_during_insert_keeps_committed_statistics_current(
 
     let directory = tempfile::tempdir().unwrap();
     let writer = persistent(provider, &directory.path().join("initial-worker.db"));
-    manual_worker(&writer);
+    writer.drive_statistics_manually();
     writer
         .sql(
             "CREATE TABLE items (id INTEGER PRIMARY KEY, category TEXT)",

@@ -334,6 +334,83 @@ fn database_counts_the_last_temporary_file_handle_in_its_creating_session() {
 }
 
 #[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn database_reports_follow_the_activity_and_cumulative_snapshots(#[case] provider: Provider) {
+    use uqa_core::Value;
+
+    let dir = tempfile::tempdir().unwrap();
+    let reader = provider.open(&dir.path().join("database-statistics"));
+    reader.drive_statistics_manually();
+    reader
+        .sql(
+            "CREATE TABLE events(id int);
+             SELECT pg_stat_force_next_flush();
+             SELECT pg_stat_reset()",
+            &[],
+        )
+        .unwrap();
+    reader
+        .sql("BEGIN; SET LOCAL stats_fetch_consistency='snapshot'", &[])
+        .unwrap();
+    let read = || {
+        let mut rows = reader
+            .sql(
+                "SELECT numbackends, tup_inserted, sessions
+                 FROM pg_stat_database WHERE datname = current_database()",
+                &[],
+            )
+            .unwrap()
+            .rows;
+        assert_eq!(rows.len(), 1);
+        rows.remove(0)
+    };
+    // The first cumulative read applies the new fetch mode and clears prior activity.
+    read();
+    let first = read();
+    assert_eq!(first["numbackends"], Value::Int(1));
+    assert_eq!(first["tup_inserted"], Value::Int(0));
+    let writer = reader.new_session().unwrap();
+    writer.drive_statistics_manually();
+    writer
+        .sql(
+            "INSERT INTO events VALUES (1),(2); SELECT pg_stat_force_next_flush()",
+            &[],
+        )
+        .unwrap();
+    let held = read();
+    assert_eq!(held["numbackends"], Value::Int(1));
+    assert_eq!(held["tup_inserted"], Value::Int(0));
+    assert_eq!(held["sessions"], Value::Int(0));
+    reader.sql("SELECT pg_stat_clear_snapshot()", &[]).unwrap();
+    let fresh = read();
+    assert_eq!(fresh["numbackends"], Value::Int(2));
+    assert_eq!(fresh["tup_inserted"], Value::Int(2));
+    assert_eq!(fresh["sessions"], Value::Int(1));
+
+    // The maintenance backend belongs to the database but does not log in as a client.
+    let worker = reader.open_test_maintenance_session();
+    assert_eq!(read()["numbackends"], Value::Int(2));
+    reader.sql("SELECT pg_stat_clear_snapshot()", &[]).unwrap();
+    let active = read();
+    assert_eq!(active["numbackends"], Value::Int(3));
+    assert_eq!(active["sessions"], Value::Int(1));
+    writer.sql("SELECT pg_stat_reset()", &[]).unwrap();
+    drop(writer);
+    let retained = read();
+    assert_eq!(retained["numbackends"], Value::Int(3));
+    assert_eq!(retained["tup_inserted"], Value::Int(2));
+    reader.sql("COMMIT", &[]).unwrap();
+    let after = read();
+    assert_eq!(after["numbackends"], Value::Int(2));
+    assert_eq!(after["tup_inserted"], Value::Int(0));
+    assert_eq!(after["sessions"], Value::Int(0));
+    drop(worker);
+    assert_eq!(read()["numbackends"], Value::Int(1));
+}
+
+#[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]

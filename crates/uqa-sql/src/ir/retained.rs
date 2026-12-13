@@ -16,7 +16,45 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::{OwnedValue, Value};
 
-use crate::{ast::ColumnType, SQLError};
+use crate::{ast::ColumnType, SQLError, ScalarExpr};
+
+/// A planning constant in resident storage or a decoded value with its memory reservation.
+pub enum LiteralValue<'a> {
+    Borrowed(&'a Value),
+    Owned(Produced<Value>),
+}
+
+impl std::ops::Deref for LiteralValue<'_> {
+    type Target = Value;
+    fn deref(&self) -> &Value {
+        match self {
+            Self::Borrowed(value) => value,
+            Self::Owned(value) => value,
+        }
+    }
+}
+
+/// Read a literal without evaluating expressions. A collation wrapper retains metadata and leaves the underlying value unchanged.
+pub fn literal_value_with_control<'a>(
+    expression: &'a ScalarExpr,
+    control: &ProductionControl<'_>,
+) -> Result<Option<LiteralValue<'a>>, SQLError> {
+    control.check()?;
+    Ok(match expression {
+        ScalarExpr::Literal(value) | ScalarExpr::TypedLiteral { value, .. } => {
+            Some(LiteralValue::Borrowed(value))
+        }
+        ScalarExpr::RetainedLiteral(literal) => {
+            crate::expr::check_statement_cancellation()?;
+            Some(match literal.value.resident_value() {
+                Some(value) => LiteralValue::Borrowed(value),
+                None => LiteralValue::Owned(literal.value.read_with_control(control)?),
+            })
+        }
+        ScalarExpr::Collated { expr, .. } => return literal_value_with_control(expr, control),
+        _ => None,
+    })
+}
 
 /// Storage for an already evaluated value. Reading must reproduce the original value without invoking SQL or changing it; implementations own their resource until the final shared handle is dropped.
 pub trait ConstantValueSource: fmt::Debug + Send + Sync {

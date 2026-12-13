@@ -75,6 +75,30 @@
     {
       "id": "q18",
       "sql": "DROP ROLE sub_plan_reader"
+    },
+    {
+      "id": "q19",
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, binary=false,binary=bad)"
+    },
+    {
+      "id": "q20",
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, origin=none,origin=invalid)"
+    },
+    {
+      "id": "q21",
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, slot_name=NONE,slot_name='Bad%Name')"
+    },
+    {
+      "id": "q22",
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, synchronous_commit=on,synchronous_commit=bogus)"
+    },
+    {
+      "id": "q23",
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, streaming=off,streaming='later')"
+    },
+    {
+      "id": "q24",
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, binary=oops,binary=on)"
     }
   ]
 }
