@@ -335,13 +335,7 @@ fn comparison(expr: &Expr) -> Option<(&Expr, BinaryOp, &Value)> {
         return Some((lhs, *op, value));
     }
     if let Expr::Literal(value) | Expr::TypedLiteral { value, .. } = lhs.as_ref() {
-        let reversed = match operator.binary() {
-            BinaryOp::Less => BinaryOp::Greater,
-            BinaryOp::LessEqual => BinaryOp::GreaterEqual,
-            BinaryOp::Greater => BinaryOp::Less,
-            BinaryOp::GreaterEqual => BinaryOp::LessEqual,
-            other => other,
-        };
+        let reversed = operator.commuted().binary();
         return Some((
             rhs,
             reversed.with_input_collation(op.input_collation()),

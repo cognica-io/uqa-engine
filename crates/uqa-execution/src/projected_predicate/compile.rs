@@ -235,9 +235,12 @@ fn compiled_array_membership(
     params: &[SQLParam],
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ProjectedExpr>>, SQLError> {
-    let [expression, array, ScalarExpr::Literal(Value::Str(operator))] = args else {
+    use uqa_sql::ast::{ComparisonOperator, Quantifier};
+    let Some(comparison) = uqa_sql::ir::ArrayComparison::from_call(dispatch, args) else {
         return Ok(None);
     };
+    let expression = comparison.operand;
+    let array = comparison.array;
     let (ScalarExpr::Literal(Value::Array(array))
     | ScalarExpr::TypedLiteral {
         value: Value::Array(array),
@@ -246,9 +249,9 @@ fn compiled_array_membership(
     else {
         return Ok(None);
     };
-    let negated = match (dispatch, operator.as_str()) {
-        (uqa_sql::ast::FunctionDispatch::AnyOperator, "=") => false,
-        (uqa_sql::ast::FunctionDispatch::AllOperator, "<>" | "!=") => true,
+    let negated = match (comparison.quantifier, comparison.operator) {
+        (Quantifier::Any, ComparisonOperator::Equal) => false,
+        (Quantifier::All, ComparisonOperator::NotEqual) => true,
         _ => return Ok(None),
     };
     let builtin_elements = array

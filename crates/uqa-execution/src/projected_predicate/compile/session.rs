@@ -69,15 +69,25 @@ pub(super) fn required(
             Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)
         ) =>
         {
-            let [left, right, ..] = args.as_slice() else {
+            let Some(comparison) = binding
+                .dispatch
+                .and_then(|dispatch| uqa_sql::ir::ArrayComparison::from_call(dispatch, args))
+            else {
                 return Ok(false);
             };
-            let left = uqa_sql::scalar_type_with_control(left, schema, params, control)?;
-            let right = uqa_sql::scalar_type_with_control(right, schema, params, control)?;
+            let left =
+                uqa_sql::scalar_type_with_control(comparison.operand, schema, params, control)?;
+            let right =
+                uqa_sql::scalar_type_with_control(comparison.array, schema, params, control)?;
             let Some(ColumnType::Array(element)) = right.as_deref() else {
                 return Ok(false);
             };
-            needs_session(BinaryOp::Equal, left.as_deref(), Some(element), control)
+            needs_session(
+                comparison.operator.binary(),
+                left.as_deref(),
+                Some(element),
+                control,
+            )
         }
         _ => Ok(false),
     }
