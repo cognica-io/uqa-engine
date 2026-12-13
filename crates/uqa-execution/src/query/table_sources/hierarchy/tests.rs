@@ -89,9 +89,12 @@ impl RetrievalAccess for Retrieval {
                 for entry in entries {
                     capture.push(entry)?;
                 }
-                capture
-                    .finish()
-                    .map(crate::query::scored_input::ProducedScoredEntries::Captured)
+                capture.finish().map(|entries| {
+                    crate::query::scored_input::ProducedScoredEntries::Captured(
+                        Box::new(entries),
+                        crate::cumulative::access::RelationScan::default(),
+                    )
+                })
             })
             .transpose()
     }

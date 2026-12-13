@@ -75,7 +75,9 @@ fn evaluate(
                 ProducedScoredEntries::Materialized(entries) => {
                     source.with_retrieval_entries(entries)
                 }
-                ProducedScoredEntries::Captured(entries) => source.with_captured_entries(entries),
+                ProducedScoredEntries::Captured(entries, statistics) => {
+                    source.with_captured_entries(entries, statistics)
+                }
             };
             source.with_recheck_pins(target.recheck_pins)
         })
