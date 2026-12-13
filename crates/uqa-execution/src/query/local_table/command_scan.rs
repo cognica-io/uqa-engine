@@ -84,8 +84,7 @@ impl LocalTableRowSource {
                 Some(changes) => self.command_projected_rows(changes, &private_ids)?,
                 None => BTreeMap::new(),
             };
-            self.statistics
-                .visited(persisted_ids.len() + private_ids.len());
+            let mut observed = self.statistics.page();
             let mut persisted_ids = persisted_ids.into_iter().peekable();
             let mut private_ids = private_ids.into_iter().peekable();
             for &id in &page {
@@ -98,6 +97,7 @@ impl LocalTableRowSource {
                     continue;
                 }
                 .unwrap_or_else(|| crate::PhysicalRow::nulls(self.columns.len()));
+                observed.visit();
                 if let Some(predicate) = self.predicate.as_ref() {
                     if !predicate.keep_row(&self.physical_schema.view(&physical))? {
                         continue;
@@ -134,8 +134,9 @@ impl LocalTableRowSource {
             let mut persisted =
                 self.command_projected_rows(&**self.table.read_documents(), &persisted_ids)?;
             let mut private = self.command_projected_rows(&changes, &private_ids)?;
-            self.statistics.visited(candidates.len());
+            let mut observed = self.statistics.page();
             for candidate in candidates {
+                observed.visit();
                 let (id, physical) = match candidate {
                     CommandScanCandidate::Persisted(id) => (id, persisted.remove(&id)),
                     CommandScanCandidate::Overlay(id) => (id, private.remove(&id)),

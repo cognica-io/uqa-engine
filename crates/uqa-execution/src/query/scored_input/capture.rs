@@ -65,6 +65,7 @@ impl ScoredEntryCapture {
         Ok(CapturedScoredEntries {
             rows: Some(rows.read_rows().map_err(physical_exec_error)?),
             source: Some(rows),
+            access: crate::cumulative::access::ScanSource::Direct,
             remaining,
             cancellation: self.cancellation,
         })
@@ -75,11 +76,17 @@ impl ScoredEntryCapture {
 pub struct CapturedScoredEntries {
     rows: Option<SpillRows<SharedSpillReader>>,
     source: Option<SharedSpill>,
+    pub(crate) access: crate::cumulative::access::ScanSource,
     remaining: usize,
     cancellation: CancellationToken,
 }
 
 impl CapturedScoredEntries {
+    pub(crate) fn with_access(mut self, access: crate::cumulative::access::ScanSource) -> Self {
+        self.access = access;
+        self
+    }
+
     pub(crate) fn into_postings(self) -> Result<uqa_core::PostingList, SQLError> {
         self.map(|entry| {
             entry.map(|e| {
@@ -101,6 +108,7 @@ impl CapturedScoredEntries {
         Ok(Self {
             rows: Some(source.read_rows().map_err(physical_exec_error)?),
             source: Some(source.clone()),
+            access: self.access.clone(),
             remaining: self.remaining,
             cancellation: self.cancellation.clone(),
         })

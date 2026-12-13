@@ -134,29 +134,28 @@ impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
         Ok(Box::new(move || {
             let slot = keys.slot();
             let plan = &scope.subquery_plans()[slot];
-            let probe =
-                |key: Value| {
-                    if integer_identity {
-                        if let Some(id) = uqa_sql::semantics::key_identity::key_document_id(&key) {
-                            return SelectedIds::from_sorted(vec![id], bytes, &cancellation).map(
-                                |ids| {
-                                    Some(ids.with_source(
-                                        crate::cumulative::access::ScanSource::PrimaryKey,
-                                    ))
-                                },
-                            );
-                        }
+            let probe = |key: Value| {
+                if integer_identity {
+                    if let Some(id) = uqa_sql::semantics::key_identity::key_document_id(&key) {
+                        return SelectedIds::from_sorted(vec![id], bytes, &cancellation).map(
+                            |ids| {
+                                Some(ids.with_source(
+                                    crate::cumulative::access::ScanSource::primary_key(),
+                                ))
+                            },
+                        );
                     }
-                    capture_predicate(
-                        reads,
-                        &name,
-                        &field,
-                        &Predicate::Equals(key),
-                        command_visible,
-                        bytes,
-                        &cancellation,
-                    )
-                };
+                }
+                capture_predicate(
+                    reads,
+                    &name,
+                    &field,
+                    &Predicate::Equals(key),
+                    command_visible,
+                    bytes,
+                    &cancellation,
+                )
+            };
             match keys {
                 SubqueryKeys::Scalar(_) => {
                     let value = scope.scalar_subquery_value(
@@ -180,21 +179,28 @@ impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
                     };
                     let (keys, _key_memory) = keys.into_parts();
                     let mut complete = true;
-                    let mut source = crate::cumulative::access::ScanSource::Direct;
+                    let mut source: Option<crate::cumulative::access::ScanSource> = None;
                     let ids = SelectedIds::capture_visit(bytes, &cancellation, |emit| {
                         for key in keys {
                             let Some(ids) = probe(key)? else {
                                 complete = false;
                                 break;
                             };
-                            source = ids.source.clone();
+                            if let Some(seen) = &mut source {
+                                if !seen.merge_probe(&ids.source) {
+                                    complete = false;
+                                    break;
+                                }
+                            } else {
+                                source = Some(ids.source.clone());
+                            }
                             for id in ids.cursor() {
                                 emit(id?)?;
                             }
                         }
                         Ok(())
                     })?;
-                    Ok(complete.then(|| ids.with_source(source)))
+                    Ok(complete.then(|| ids.with_source(source.unwrap_or_default())))
                 }
             }
         }))
