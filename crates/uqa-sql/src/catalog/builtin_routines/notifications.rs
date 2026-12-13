@@ -128,6 +128,9 @@ macro_rules! backend_routines {
             CheckpointerCountPerformed => backend_entry(6377, "pg_stat_get_checkpointer_num_performed", true, "s", "r", 20, &[]),
             ResetBackendStatistics => backend_entry(6387, "pg_stat_reset_backend_stats", true, "v", "s", 2278, &[23]),
             ResetSubscriptionCounters => backend_entry(6232, "pg_stat_reset_subscription_stats", false, "v", "s", 2278, &[26]),
+            DropReplicationSlot => backend_entry(3780, "pg_drop_replication_slot", true, "v", "u", 2278, &[19]),
+            SyncReplicationSlots => backend_entry(6344, "pg_sync_replication_slots", true, "v", "u", 2278, &[]),
+            ResetReplicationSlot => backend_entry(6170, "pg_stat_reset_replication_slot", false, "v", "s", 2278, &[25]),
         }
     };
 }
@@ -274,6 +277,16 @@ catalog_routines! {
     CatalogRecord::BackendWAL.entry(),
     CatalogRecord::SubscriptionWorkers.entry(),
     CatalogRecord::SubscriptionStats.entry(),
+    CatalogRecord::ReplicationSlots.entry(),
+    CatalogRecord::ReplicationSlotStats.entry(),
+    CatalogRecord::CreatePhysicalSlot.entry(),
+    CatalogRecord::CreateLogicalSlot.entry(),
+    CatalogRecord::AdvanceSlot.entry(),
+    CatalogRecord::CopyPhysicalSlot.entry(),
+    CatalogRecord::CopyPhysicalSlotTemporary.entry(),
+    CatalogRecord::CopyLogicalSlot.entry(),
+    CatalogRecord::CopyLogicalSlotTemporary.entry(),
+    CatalogRecord::CopyLogicalSlotPlugin.entry(),
     CatalogRecord::Config.entry(),
     CatalogRecord::FileSettings.entry(),
     CatalogRecord::HBAFileRules.entry(),

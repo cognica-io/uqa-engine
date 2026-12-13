@@ -118,7 +118,16 @@ pub(super) fn invocation(
     actual: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Option<Box<RoutineInvocationBinding>>>, ValueRetentionError> {
-    if !matched.builtin.variadic {
+    // A FROM call evaluates named inputs in written order. Retain any permutation
+    // and holes for omitted defaults, even when the signature is fixed.
+    if !matched.builtin.variadic
+        && matched
+            .signature
+            .argument_positions
+            .iter()
+            .copied()
+            .eq(0..actual.len())
+    {
         return control.finish(None, control.empty_reservation());
     }
     let mut positions = ProductionVec::new(*control);
@@ -169,7 +178,9 @@ pub(super) fn invocation(
             argument_sources,
             parameter_types,
             return_type: Some(return_type),
-            variadic_mode: if matched.explicit_variadic {
+            variadic_mode: if !matched.builtin.variadic {
+                RoutineVariadicMode::None
+            } else if matched.explicit_variadic {
                 RoutineVariadicMode::Explicit { parameter_index }
             } else {
                 RoutineVariadicMode::Expanded { parameter_index }

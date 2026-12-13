@@ -15,7 +15,8 @@ fn snapshot(
     control: &ProductionControl<'_>,
 ) -> Result<impl Iterator<Item = Result<[Value; 4], SQLError>> + Send + use<>, SQLError> {
     control.check()?;
-    let positions = context.session.replication_origin_log()?;
+    let (store, cancel) = context.session.replication_store()?;
+    let positions = store.read(cancel)?;
     let memory = control.reserve(positions.retained_bytes())?;
     let catalog = context.catalog_read_view();
     let resources = control.capture();

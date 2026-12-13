@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT pg_create_physical_replication_slot('caught',false,true)::text"
+    },
+    {
+      "id": "q2",
+      "sql": "DO $$BEGIN PERFORM 1/0; EXCEPTION WHEN division_by_zero THEN NULL; END$$"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT slot_name FROM pg_replication_slots WHERE slot_name='caught'"
+    },
+    {
+      "id": "q4",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q5",
+      "sql": "SAVEPOINT hold"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT 1/0"
+    },
+    {
+      "id": "q7",
+      "sql": "ROLLBACK TO hold"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT slot_name FROM pg_replication_slots WHERE slot_name='caught'"
+    },
+    {
+      "id": "q9",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

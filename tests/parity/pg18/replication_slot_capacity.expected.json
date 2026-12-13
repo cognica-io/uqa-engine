@@ -1,0 +1,330 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SHOW max_replication_slots",
+      "command_tags": [
+        "SHOW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "max_replication_slots"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_0',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_1',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_2',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_3',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_4',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_5',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_6',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_6"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_7',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_8',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_9',false,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cap_9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_10',false,true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "53400",
+        "message": "all replication slots are in use",
+        "detail": null,
+        "hint": "Free one or increase \"max_replication_slots\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_replication_slots",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    }
+  ]
+}

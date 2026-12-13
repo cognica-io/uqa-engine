@@ -23,7 +23,7 @@ use uqa_sql::{
     SQLError,
 };
 use uqa_storage::{
-    replication_origin::{Change, OriginImage, OriginLog, Stamp},
+    replication_log::{Change, ReplicationImage, ReplicationLog, Stamp},
     CatalogFacade, PersistentStorageBackend, PersistentStorageSession, StorageBackendError,
 };
 
@@ -31,12 +31,12 @@ pub const CAPACITY: usize = DEFAULT_MAX_ACTIVE_REPLICATION_ORIGINS as usize;
 
 #[derive(Clone, Copy)]
 pub enum Store<'a> {
-    Memory(&'a RwLock<OriginImage>),
+    Memory(&'a RwLock<ReplicationImage>),
     Persistent(&'a dyn PersistentStorageBackend),
 }
 
-enum Reader<'a> {
-    Memory(&'a RwLock<OriginImage>),
+pub(in crate::catalog) enum Reader<'a> {
+    Memory(&'a RwLock<ReplicationImage>),
     Persistent(PersistentStorageSession),
 }
 
@@ -45,7 +45,10 @@ fn failure(error: StorageBackendError) -> SQLError {
 }
 
 impl<'a> Store<'a> {
-    fn open(self, cancel: &CancellationToken) -> Result<Reader<'a>, SQLError> {
+    pub(in crate::catalog) fn open(
+        self,
+        cancel: &CancellationToken,
+    ) -> Result<Reader<'a>, SQLError> {
         match self {
             Self::Memory(state) => Ok(Reader::Memory(state)),
             Self::Persistent(backend) => backend
@@ -55,27 +58,31 @@ impl<'a> Store<'a> {
         }
     }
 
-    pub fn read(self, cancel: &CancellationToken) -> Result<OriginLog, SQLError> {
+    pub fn read(self, cancel: &CancellationToken) -> Result<ReplicationLog, SQLError> {
         self.open(cancel)?.read()
     }
 }
 
 impl Reader<'_> {
-    fn read(&self) -> Result<OriginLog, SQLError> {
+    pub(in crate::catalog) fn read(&self) -> Result<ReplicationLog, SQLError> {
         match self {
             Self::Memory(state) => state.read().read(CAPACITY),
-            Self::Persistent(session) => OriginLog::read(session.catalog.as_ref(), CAPACITY),
+            Self::Persistent(session) => ReplicationLog::read(session.catalog.as_ref(), CAPACITY),
         }
         .map_err(failure)
     }
 
     fn publish(
         &self,
-        log: OriginLog,
+        log: ReplicationLog,
         id: ReplicationOriginID,
         change: Change,
     ) -> Result<(), SQLError> {
         let image = log.append(id.number(), change, CAPACITY).map_err(failure)?;
+        self.install(image)
+    }
+
+    pub(in crate::catalog) fn install(&self, image: ReplicationImage) -> Result<(), SQLError> {
         match self {
             Self::Memory(state) => *state.write() = image,
             Self::Persistent(session) => {
@@ -310,7 +317,7 @@ impl<'a> Progress<'a> {
 
 pub struct Publication<'a> {
     _guard: OriginGuard<'a>,
-    memory: Option<(&'a RwLock<OriginImage>, OriginImage)>,
+    memory: Option<(&'a RwLock<ReplicationImage>, ReplicationImage)>,
 }
 
 impl Publication<'_> {

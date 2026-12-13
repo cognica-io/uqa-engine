@@ -82,3 +82,51 @@ pub const ACTIVE_IO: Fields = record!(6399, "pg_get_aios";
     "f_localmem" => Boolean(Bool),
     "f_buffered" => Boolean(Bool),
 );
+
+macro_rules! report {
+    ($name:ident, $kind:ident, $oid:literal, $sql:literal, [$($arg:expr => $input:ident),* $(,)?],
+     [$($field:ident => $label:literal: $ty:ident($operand:ident)),+ $(,)?]
+     $(, [$($visible:ident),+ $(,)?])?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum $kind { $($field,)+ }
+
+        impl $kind {
+            pub const OUTPUT: &'static [Self] = &[$(Self::$field,)+];
+            $(pub const VIEW: &'static [Self] = &[$(Self::$visible,)+];)?
+
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$field => $label,)+ }
+            }
+
+            pub const fn column_type(self) -> $crate::ColumnType {
+                match self { $(Self::$field => $crate::ColumnType::$ty,)+ }
+            }
+        }
+
+        $crate::catalog::record_function::fields::report!(@fields $name,$oid,$sql,[$($arg => $input),*],
+            [$($field => $label: $ty($operand)),+]);
+    };
+    (@fields $name:ident, $oid:literal, $sql:literal, [$($arg:expr => $input:ident),* $(,)?],
+     [$($field:ident => $label:literal: $ty:ident($operand:ident)),+ $(,)?]) => {
+        pub(in crate::catalog) const $name: $crate::catalog::record_function::fields::Fields = {
+            use $crate::catalog::{builtin_routines::BuiltinRoutineIdentity, operators::OperandType, record_function::fields::Fields};
+            const INPUT: &[i64] = &[$(OperandType::$input as i64),*];
+            const NAMES: &[&str] = &[ $($arg,)* $($label,)+];
+            const MODES: [&str; NAMES.len()] = {
+                let mut modes = ["o"; NAMES.len()];
+                let mut i = 0;
+                while i < INPUT.len() { modes[i] = "i"; i+=1; }
+                modes
+            };
+            Fields {
+                routine: BuiltinRoutineIdentity { oid: $oid, name: $sql, kind: 'f', argument_types: INPUT },
+                names: NAMES,
+                types: &[$($crate::ColumnType::$ty,)+],
+                oids: &[$(OperandType::$input as i64,)* $(OperandType::$operand as i64,)+],
+                modes: &MODES,
+            }
+        };
+    };
+}
+
+pub(in crate::catalog) use report;

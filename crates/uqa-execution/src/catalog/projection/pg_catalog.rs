@@ -91,6 +91,9 @@ pub(super) fn replication_rows(
         subscriptions::{subscription_activity, subscription_stats},
     };
     use super::helpers::rows::{int_value, row, str_value};
+    if let Some(rows) = crate::catalog::replication_slots::rows(context, relation)? {
+        return Ok(Some(rows));
+    }
     if matches!(
         relation,
         super::VirtualRelation::PgStatSubscription

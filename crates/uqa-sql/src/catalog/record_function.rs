@@ -7,6 +7,7 @@
 //! Catalog signatures and OUT parameters of record-valued catalog routines.
 
 pub mod fields;
+use super::replication_slots::reports as slots;
 
 use super::{
     backend_activity, backend_progress,
@@ -49,6 +50,16 @@ pub enum CatalogRecord {
     ReplicationOriginStatus,
     SubscriptionWorkers,
     SubscriptionStats,
+    ReplicationSlots,
+    ReplicationSlotStats,
+    CreatePhysicalSlot,
+    CreateLogicalSlot,
+    AdvanceSlot,
+    CopyPhysicalSlot,
+    CopyPhysicalSlotTemporary,
+    CopyLogicalSlot,
+    CopyLogicalSlotTemporary,
+    CopyLogicalSlotPlugin,
 }
 
 const PUBLICATION_OUTPUT: [i64; 4] = [
@@ -123,7 +134,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; Self::SubscriptionStats as usize + 1] = [
+    pub const ALL: [Self; Self::CopyLogicalSlotPlugin as usize + 1] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -149,6 +160,16 @@ impl CatalogRecord {
         Self::BackendWAL,
         Self::SubscriptionWorkers,
         Self::SubscriptionStats,
+        Self::ReplicationSlots,
+        Self::ReplicationSlotStats,
+        Self::CreatePhysicalSlot,
+        Self::CreateLogicalSlot,
+        Self::AdvanceSlot,
+        Self::CopyPhysicalSlot,
+        Self::CopyPhysicalSlotTemporary,
+        Self::CopyLogicalSlot,
+        Self::CopyLogicalSlotTemporary,
+        Self::CopyLogicalSlotPlugin,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -162,6 +183,16 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.routine,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.routine,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.routine,
+            Self::ReplicationSlots => slots::SLOTS.routine,
+            Self::ReplicationSlotStats => slots::COUNTERS.routine,
+            Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.routine,
+            Self::CreateLogicalSlot => slots::CREATE_LOGICAL.routine,
+            Self::AdvanceSlot => slots::ADVANCE.routine,
+            Self::CopyPhysicalSlot => slots::COPY_PHYSICAL.routine,
+            Self::CopyPhysicalSlotTemporary => slots::COPY_PHYSICAL_TEMPORARY.routine,
+            Self::CopyLogicalSlot => slots::COPY_LOGICAL.routine,
+            Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.routine,
+            Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.routine,
             Self::Activity => backend_activity::ROUTINE,
             Self::PublicationTables => BuiltinRoutineIdentity {
                 oid: 6119,
@@ -207,6 +238,16 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.names,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.names,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.names,
+            Self::ReplicationSlots => slots::SLOTS.names,
+            Self::ReplicationSlotStats => slots::COUNTERS.names,
+            Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.names,
+            Self::CreateLogicalSlot => slots::CREATE_LOGICAL.names,
+            Self::AdvanceSlot => slots::ADVANCE.names,
+            Self::CopyPhysicalSlot => slots::COPY_PHYSICAL.names,
+            Self::CopyPhysicalSlotTemporary => slots::COPY_PHYSICAL_TEMPORARY.names,
+            Self::CopyLogicalSlot => slots::COPY_LOGICAL.names,
+            Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.names,
+            Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.names,
             Self::Activity => backend_activity::ALL_NAMES,
             Self::PublicationTables => &["pubname", "pubid", "relid", "attrs", "qual"],
             Self::Progress => backend_progress::NAMES,
@@ -244,6 +285,16 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.oids,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.oids,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.oids,
+            Self::ReplicationSlots => slots::SLOTS.oids,
+            Self::ReplicationSlotStats => slots::COUNTERS.oids,
+            Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.oids,
+            Self::CreateLogicalSlot => slots::CREATE_LOGICAL.oids,
+            Self::AdvanceSlot => slots::ADVANCE.oids,
+            Self::CopyPhysicalSlot => slots::COPY_PHYSICAL.oids,
+            Self::CopyPhysicalSlotTemporary => slots::COPY_PHYSICAL_TEMPORARY.oids,
+            Self::CopyLogicalSlot => slots::COPY_LOGICAL.oids,
+            Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.oids,
+            Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.oids,
             Self::Activity => backend_activity::ALL_OIDS,
             Self::PublicationTables => PUBLICATION_OIDS,
             Self::Progress => backend_progress::OIDS,
@@ -274,6 +325,16 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.modes,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.modes,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.modes,
+            Self::ReplicationSlots => slots::SLOTS.modes,
+            Self::ReplicationSlotStats => slots::COUNTERS.modes,
+            Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.modes,
+            Self::CreateLogicalSlot => slots::CREATE_LOGICAL.modes,
+            Self::AdvanceSlot => slots::ADVANCE.modes,
+            Self::CopyPhysicalSlot => slots::COPY_PHYSICAL.modes,
+            Self::CopyPhysicalSlotTemporary => slots::COPY_PHYSICAL_TEMPORARY.modes,
+            Self::CopyLogicalSlot => slots::COPY_LOGICAL.modes,
+            Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.modes,
+            Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.modes,
             Self::Activity => backend_activity::MODES,
             Self::PublicationTables => &["v", "o", "o", "o", "o"],
             Self::Progress => backend_progress::MODES,
@@ -310,6 +371,16 @@ impl CatalogRecord {
             Self::BackendWAL => (super::server_statistics::BACKEND_WAL.types)(),
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.types,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.types,
+            Self::ReplicationSlots => slots::SLOTS.types,
+            Self::ReplicationSlotStats => slots::COUNTERS.types,
+            Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.types,
+            Self::CreateLogicalSlot => slots::CREATE_LOGICAL.types,
+            Self::AdvanceSlot => slots::ADVANCE.types,
+            Self::CopyPhysicalSlot => slots::COPY_PHYSICAL.types,
+            Self::CopyPhysicalSlotTemporary => slots::COPY_PHYSICAL_TEMPORARY.types,
+            Self::CopyLogicalSlot => slots::COPY_LOGICAL.types,
+            Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.types,
+            Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.types,
             Self::Activity => backend_activity::OUTPUT_TYPES,
             Self::PublicationTables => &*PUBLICATION_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
@@ -336,15 +407,38 @@ impl CatalogRecord {
         }
     }
 
+    /// Trailing input defaults shared by scalar binding and FROM calls.
+    pub fn default_arguments(self) -> &'static [crate::ScalarExpr] {
+        macro_rules! boolean_defaults {
+            ($defaults:expr) => {{
+                static DEFAULTS: [crate::ScalarExpr; $defaults.0] =
+                    [const { crate::ScalarExpr::Literal(uqa_core::Value::Bool(false)) };
+                        $defaults.0];
+                &DEFAULTS
+            }};
+        }
+        match self {
+            Self::CreatePhysicalSlot => boolean_defaults!(super::builtin_routines::FALSE_PAIR),
+            Self::CreateLogicalSlot => boolean_defaults!(super::builtin_routines::FALSE_TRIPLE),
+            _ => &[],
+        }
+    }
+
     pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
         let identity = self.identity();
+        let (default_arguments, argument_defaults) = match self {
+            Self::CreatePhysicalSlot => super::builtin_routines::FALSE_PAIR,
+            Self::CreateLogicalSlot => super::builtin_routines::FALSE_TRIPLE,
+            _ => (0, None),
+        };
         BuiltinRoutineCatalogEntry {
             oid: identity.oid as i64,
             name: identity.name,
             kind: "f",
             strict: !matches!(
                 self,
-                Self::SubscriptionWorkers
+                Self::ReplicationSlots
+                    | Self::SubscriptionWorkers
                     | Self::Activity
                     | Self::Archiver
                     | Self::WAL
@@ -353,7 +447,9 @@ impl CatalogRecord {
             ),
             volatility: if matches!(
                 self,
-                Self::SubscriptionStats
+                Self::ReplicationSlotStats
+                    | Self::ReplicationSlots
+                    | Self::SubscriptionStats
                     | Self::SubscriptionWorkers
                     | Self::Activity
                     | Self::Progress
@@ -368,7 +464,9 @@ impl CatalogRecord {
             } else {
                 "v"
             },
-            parallel: if matches!(
+            parallel: if self.slot_administration() {
+                "u"
+            } else if matches!(
                 self,
                 Self::ReplicationOriginStatus
                     | Self::Activity
@@ -383,6 +481,7 @@ impl CatalogRecord {
                     | Self::BackendWAL
                     | Self::SubscriptionWorkers
                     | Self::SubscriptionStats
+                    | Self::ReplicationSlotStats
                     | Self::Config
             ) {
                 "r"
@@ -393,9 +492,14 @@ impl CatalogRecord {
             return_type: OperandType::Record as i64,
             argument_types: identity.argument_types,
             argument_names: self.all_names(),
-            default_arguments: 0,
-            argument_defaults: None,
+            default_arguments,
+            argument_defaults,
             source: match self {
+                Self::CopyPhysicalSlot => "pg_copy_physical_replication_slot_b",
+                Self::CopyPhysicalSlotTemporary => "pg_copy_physical_replication_slot_a",
+                Self::CopyLogicalSlot => "pg_copy_logical_replication_slot_c",
+                Self::CopyLogicalSlotTemporary => "pg_copy_logical_replication_slot_b",
+                Self::CopyLogicalSlotPlugin => "pg_copy_logical_replication_slot_a",
                 Self::MCVListItems => "pg_stats_ext_mcvlist_items",
                 _ => identity.name,
             },
@@ -420,8 +524,12 @@ impl CatalogRecord {
     pub const fn returns_set(self) -> bool {
         !matches!(
             self,
-            Self::Archiver | Self::WAL | Self::BackendWAL | Self::SubscriptionStats
-        )
+            Self::Archiver
+                | Self::WAL
+                | Self::BackendWAL
+                | Self::SubscriptionStats
+                | Self::ReplicationSlotStats
+        ) && !self.slot_administration()
     }
 
     pub const fn rows(self) -> f64 {
@@ -437,8 +545,18 @@ impl CatalogRecord {
             Self::IO => 30.0,
             Self::WAL => 0.0,
             Self::BackendIO => 5.0,
-            Self::BackendWAL | Self::SubscriptionStats => 0.0,
-            Self::SubscriptionWorkers => 10.0,
+            Self::BackendWAL
+            | Self::SubscriptionStats
+            | Self::ReplicationSlotStats
+            | Self::CreatePhysicalSlot
+            | Self::CreateLogicalSlot
+            | Self::AdvanceSlot
+            | Self::CopyPhysicalSlot
+            | Self::CopyPhysicalSlotTemporary
+            | Self::CopyLogicalSlot
+            | Self::CopyLogicalSlotTemporary
+            | Self::CopyLogicalSlotPlugin => 0.0,
+            Self::SubscriptionWorkers | Self::ReplicationSlots => 10.0,
             Self::Config => super::server_configuration::BUILD_ROWS,
             Self::FileSettings
             | Self::HBAFileRules
@@ -463,7 +581,17 @@ impl CatalogRecord {
             | Self::BackendIO
             | Self::BackendWAL
             | Self::SubscriptionWorkers
-            | Self::SubscriptionStats => 1.0,
+            | Self::SubscriptionStats
+            | Self::ReplicationSlots
+            | Self::ReplicationSlotStats
+            | Self::CreatePhysicalSlot
+            | Self::CreateLogicalSlot
+            | Self::AdvanceSlot
+            | Self::CopyPhysicalSlot
+            | Self::CopyPhysicalSlotTemporary
+            | Self::CopyLogicalSlot
+            | Self::CopyLogicalSlotTemporary
+            | Self::CopyLogicalSlotPlugin => 1.0,
             Self::Activity
             | Self::Progress
             | Self::BackendMemoryContexts

@@ -80,7 +80,8 @@ pub(super) struct StorageContext {
     pub(super) tables: Arc<TableRegistry>,
     pub(super) memory_capture: Option<uqa_storage::memory_capture::MemoryCaptureRegistry>,
     pub(super) memory_identity: Option<Arc<Mutex<Option<uqa_storage::mvcc::DatabaseId>>>>,
-    pub(super) memory_origin_log: Option<Arc<RwLock<uqa_storage::replication_origin::OriginImage>>>,
+    pub(super) memory_origin_log:
+        Option<Arc<RwLock<uqa_storage::replication_log::ReplicationImage>>>,
     pub(super) memory_multi_xacts: Option<Arc<uqa_storage::mvcc::MemoryMultiXactStore>>,
     pub(super) catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     pub(super) backend: Option<Arc<dyn uqa_storage::PersistentStorageBackend>>,

@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('bad_name','pgoutput',true,false,true)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('BadName','pgoutput')"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('')"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('with.dot')"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cascade',true,false)"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT slot_name,lsn IS NOT NULL AS has_lsn FROM pg_copy_physical_replication_slot('cascade','copy_base',true)"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT slot_name FROM pg_copy_logical_replication_slot('cascade','logical_copy')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('source','pgoutput')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT slot_name,lsn IS NOT NULL AS has_lsn FROM pg_copy_logical_replication_slot('source','second')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT slot_name FROM pg_copy_physical_replication_slot('source','physical_copy')"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT slot_name,end_lsn>=restart_lsn AS advanced FROM pg_replication_slot_advance('cascade','FFFFFFFF/FFFFFFFF') a JOIN pg_replication_slots b USING(slot_name) WHERE slot_name='cascade'"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('source','0/0')"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('unknown','0/1234')"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('source','FFFFFFFF/FFFFFFFF')"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT pg_drop_replication_slot('source')"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT pg_drop_replication_slot('second')"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT pg_drop_replication_slot('cascade')"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT pg_drop_replication_slot('copy_base')"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    }
+  ]
+}

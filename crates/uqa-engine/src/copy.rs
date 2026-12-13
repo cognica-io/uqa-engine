@@ -13,22 +13,26 @@ impl Engine {
     ///
     /// Complete records enter the table's INSERT row pipeline as they arrive. Routing, defaults, identity allocation, generated columns, constraints and triggers run within one atomic statement.
     pub fn copy_from(&self, statement: &str, mut input: impl Read) -> Result<u64, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, _) = crate::queries::SQLExecutionScope::enter(self, Some(statement));
-        let result = self.synchronize_for_copy().and_then(|()| {
-            uqa_execution::copy::copy_from(&self.copy_execution_context(), statement, &mut input)
-        });
-        result.map_err(|error| self.abort_sql_transaction_after_error(error))
+        crate::queries::SQLExecutionScope::run(self, Some(statement), |_| {
+            let result = self.synchronize_for_copy().and_then(|()| {
+                uqa_execution::copy::copy_from(
+                    &self.copy_execution_context(),
+                    statement,
+                    &mut input,
+                )
+            });
+            result.map_err(|error| self.abort_sql_transaction_after_error(error))
+        })
     }
 
     /// Write a `PostgreSQL` text or CSV `COPY ... TO STDOUT` stream and return the number of emitted rows.
     pub fn copy_to(&self, statement: &str, mut output: impl Write) -> Result<u64, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, _) = crate::queries::SQLExecutionScope::enter(self, Some(statement));
-        let result = self.synchronize_for_copy().and_then(|()| {
-            uqa_execution::copy::copy_to(&self.copy_execution_context(), statement, &mut output)
-        });
-        result.map_err(|error| self.abort_sql_transaction_after_error(error))
+        crate::queries::SQLExecutionScope::run(self, Some(statement), |_| {
+            let result = self.synchronize_for_copy().and_then(|()| {
+                uqa_execution::copy::copy_to(&self.copy_execution_context(), statement, &mut output)
+            });
+            result.map_err(|error| self.abort_sql_transaction_after_error(error))
+        })
     }
 
     fn synchronize_for_copy(&self) -> Result<(), SQLError> {

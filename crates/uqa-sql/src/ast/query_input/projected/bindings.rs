@@ -148,7 +148,17 @@ projected_enum!(CatalogRecord {
     PublicationTables,
     ReplicationOriginStatus,
     SubscriptionWorkers,
-    SubscriptionStats
+    SubscriptionStats,
+    ReplicationSlots,
+    ReplicationSlotStats,
+    CreatePhysicalSlot,
+    CreateLogicalSlot,
+    AdvanceSlot,
+    CopyPhysicalSlot,
+    CopyPhysicalSlotTemporary,
+    CopyLogicalSlot,
+    CopyLogicalSlotTemporary,
+    CopyLogicalSlotPlugin
 });
 
 macro_rules! backend_operations {

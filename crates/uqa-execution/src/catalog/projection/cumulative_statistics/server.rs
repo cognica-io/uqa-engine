@@ -166,7 +166,7 @@ fn single(
     }
 }
 
-pub(in crate::catalog::projection) fn required(
+pub(in crate::catalog) fn required(
     stats: Option<StatisticsView<'_>>,
 ) -> Result<StatisticsView<'_>, SQLError> {
     stats.ok_or_else(|| SQLError::Internal("statistics report requires a database session".into()))
@@ -177,17 +177,24 @@ pub(crate) fn record(
     report: Report,
     arguments: &[Value],
 ) -> Result<Value, SQLError> {
-    let Some(values) = single(required(stats)?, report, arguments.first())? else {
-        return Ok(Value::Null);
+    Ok(record_value(
+        report,
+        single(required(stats)?, report, arguments.first())?,
+    ))
+}
+
+pub(crate) fn record_value(report: Report, values: Option<Vec<Value>>) -> Value {
+    let Some(values) = values else {
+        return Value::Null;
     };
-    Ok(Value::Record(RecordValue::new(
+    Value::Record(RecordValue::new(
         report
             .output_names()
             .iter()
             .map(|name| (*name).to_owned())
             .zip(values)
             .collect(),
-    )))
+    ))
 }
 
 type Rows = Box<dyn Iterator<Item = Vec<Value>> + Send>;

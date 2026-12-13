@@ -269,6 +269,7 @@ pub use uqa_execution::catalog::sequence::SequenceState;
 pub use uqa_execution::catalog::subscriptions::{
     PublisherOperation, SubscriptionPublisher, SubscriptionTables,
 };
+pub use uqa_execution::cumulative::replication_slots::ReplicationSlotActivity;
 pub use uqa_execution::cumulative::subscriptions::{
     SubscriptionConflict, SubscriptionEvent, SubscriptionProgress, SubscriptionWorkerKind,
 };
@@ -299,6 +300,21 @@ impl SubscriptionWorker<'_> {
 }
 
 impl Engine {
+    /// Attribute a decoder batch or completed transaction to a logical replication slot.
+    pub fn report_replication_slot_activity(
+        &self,
+        name: &str,
+        event: ReplicationSlotActivity,
+    ) -> Result<(), SQLError> {
+        self.with_implicit_definition_transaction(|engine| {
+            uqa_execution::catalog::replication_slots::report_activity(
+                &engine.catalog_execution(),
+                name,
+                event,
+            )
+        })
+    }
+
     /// Register a worker for an enabled subscription owned by the current role.
     pub fn start_subscription_worker(
         &self,

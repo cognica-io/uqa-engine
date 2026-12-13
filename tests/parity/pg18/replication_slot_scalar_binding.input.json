@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT pg_catalog.pg_create_physical_replication_slot(temporary=>true,slot_name=>'scalar_slot')::text AS slot"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_catalog.pg_create_logical_replication_slot(failover=>true,plugin=>'pgoutput',slot_name=>'scalar_feed') IS NULL AS missing"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT slot_name,slot_type,temporary,failover,two_phase,restart_lsn IS NULL AS unreserved FROM pg_catalog.pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_drop_replication_slot('scalar_slot')"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_drop_replication_slot('scalar_feed')"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT slot_name,lsn IS NOT NULL FROM pg_create_physical_replication_slot('phys',true,true)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT slot_name,lsn IS NOT NULL FROM pg_copy_physical_replication_slot('phys','phys_b')"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT slot_name, lsn IS NOT NULL FROM pg_create_logical_replication_slot('a','pgoutput',false,true,true)"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT slot_name FROM pg_copy_logical_replication_slot('a','b')"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT slot_name FROM pg_copy_logical_replication_slot('a','c',true,'test_decoding')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_drop_replication_slot('a')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_drop_replication_slot('b')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    }
+  ]
+}

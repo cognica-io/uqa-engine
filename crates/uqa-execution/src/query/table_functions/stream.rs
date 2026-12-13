@@ -335,6 +335,16 @@ fn record_function_rows(
     }){
         return Ok(crate::SQLRowStream::new(std::iter::empty()));
     }
+    if operation.slot_administration()
+        || matches!(
+            operation,
+            CatalogRecord::ReplicationSlots | CatalogRecord::ReplicationSlotStats
+        )
+    {
+        return context
+            .session
+            .replication_slot_rows(operation, invocation, arguments, control);
+    }
     if operation.server_statistics() {
         return crate::catalog::projection::cumulative_statistics::server::stream(
             context.session.statistics_view(),

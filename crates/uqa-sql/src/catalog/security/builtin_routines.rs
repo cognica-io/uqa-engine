@@ -68,6 +68,7 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
                 | BackendFunction::ResetReplicationOriginTransaction
                 | BackendFunction::AdvanceReplicationOrigin
                 | BackendFunction::ReplicationOriginProgress
+                | BackendFunction::ResetReplicationSlot
                 | BackendFunction::ResetSubscriptionCounters
                 | BackendFunction::ResetFunctionCounters
                 | BackendFunction::ResetTableCounters

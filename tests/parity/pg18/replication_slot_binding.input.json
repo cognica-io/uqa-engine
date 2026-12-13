@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT * FROM pg_create_physical_replication_slot(immediately_reserve=>false,slot_name=>'named')"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT slot_name,lsn IS NULL FROM pg_create_logical_replication_slot(plugin=>'pgoutput',slot_name=>'named2',failover=>true)"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT slot_name,failover,two_phase,temporary FROM pg_replication_slots ORDER BY 1"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_create_physical_replication_slot('no_wal')::text"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_create_logical_replication_slot(NULL,'pgoutput')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_drop_replication_slot('named')"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_drop_replication_slot('named2')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_drop_replication_slot('no_wal')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('name','foo_missing')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('UP','foo_missing')"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('min',true)"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT slot_name,slot_type FROM pg_get_replication_slots() ORDER BY slot_name"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT pg_drop_replication_slot('min')"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT pg_drop_replication_slot(NULL)"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT pg_create_physical_replication_slot(NULL) IS NULL AS strict_null"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT pg_create_logical_replication_slot('unavailable','missing_plugin',true) IS NULL AS made"
+    }
+  ]
+}

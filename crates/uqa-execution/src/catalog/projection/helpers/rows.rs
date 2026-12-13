@@ -9,7 +9,7 @@
 use uqa_core::{ArrayValue, Value};
 use uqa_sql::{ResultRow, SQLError};
 
-pub(in crate::catalog::projection) fn timestamp(micros: i64) -> Value {
+pub(in crate::catalog) fn timestamp(micros: i64) -> Value {
     Value::Temporal(uqa_core::TemporalValue::TimestampTz {
         postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,
     })

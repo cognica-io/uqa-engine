@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_replication_slots','pg_stat_replication_slots') ORDER BY c.oid"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname IN ('pg_replication_slots','pg_stat_replication_slots') AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT * FROM pg_catalog.pg_replication_slots"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT * FROM pg_replication_slots"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_replication_slots"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT * FROM pg_stat_replication_slots"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT c.relname, has_table_privilege('public',c.oid,'SELECT') FROM pg_class c WHERE c.relname IN ('pg_replication_slots','pg_stat_replication_slots') ORDER BY c.oid"
+    }
+  ]
+}

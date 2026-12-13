@@ -1,0 +1,747 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE watch_slots",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE ROLE manage_slots WITH REPLICATION",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SET ROLE watch_slots",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('reader')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('reader','pgoutput')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('absent')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_replication_slot(NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset_replication_slot",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_copy_physical_replication_slot('absent','reader')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('absent','0/1')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pg_sync_replication_slots()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SET ROLE manage_slots",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('standby',true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "standby"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('other','pgoutput')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "other"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "has_db",
+            "attached",
+            "temporary",
+            "active",
+            "mine",
+            "has_xmin",
+            "has_catalog_xmin",
+            "reserved",
+            "confirmed",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "has_twophase",
+            "idle",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            25,
+            20,
+            16,
+            16,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "other",
+              "pgoutput",
+              "logical",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "standby",
+              null,
+              "physical",
+              "f",
+              "f",
+              "f",
+              "f",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "spill_txns",
+            "spill_count",
+            "spill_bytes",
+            "stream_txns",
+            "stream_count",
+            "stream_bytes",
+            "total_txns",
+            "total_bytes",
+            "reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "other",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_replication_slot('other')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_stat_reset_replication_slot",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "SET ROLE watch_slots",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "has_db",
+            "attached",
+            "temporary",
+            "active",
+            "mine",
+            "has_xmin",
+            "has_catalog_xmin",
+            "reserved",
+            "confirmed",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "has_twophase",
+            "idle",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            25,
+            20,
+            16,
+            16,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "other",
+              "pgoutput",
+              "logical",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "standby",
+              null,
+              "physical",
+              "f",
+              "f",
+              "f",
+              "f",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "spill_txns",
+            "spill_count",
+            "spill_bytes",
+            "stream_txns",
+            "stream_count",
+            "stream_bytes",
+            "total_txns",
+            "total_bytes",
+            "reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "other",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('other')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to use replication slots",
+        "detail": "Only roles with the REPLICATION attribute may use replication slots.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "SET ROLE manage_slots",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('other')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('standby')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "DROP ROLE manage_slots,watch_slots",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "SELECT pg_sync_replication_slots()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "replication slots can only be synchronized to a standby server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q29"
+    }
+  ]
+}

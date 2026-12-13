@@ -4,11 +4,13 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A compact log of applied replication transactions and administrative position changes.
+//! A compact log of applied replication transactions, origins and slot reservations.
 //!
 //! Every publication stores the checkpoint up to the preceding record and the exact
 //! bytes of the new record together. Recovery replays that record once. The local LSN
 //! is its end in the logical byte stream. Checkpoint compaction never renumbers bytes.
+
+pub mod slots;
 
 use std::sync::Arc;
 
@@ -50,8 +52,17 @@ struct Record {
     change: Change,
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Entry {
+    Origin(Record),
+    Output(slots::SlotChange),
+}
+
 #[derive(Default, Debug, PartialEq, Eq, Serialize)]
-pub struct OriginLog {
+pub struct ReplicationLog {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output: Option<Box<slots::Pool>>,
     end: u64,
     // PostgreSQL allocates the first free slot and scans in slot order.
     slots: Vec<Option<Position>>,
@@ -68,6 +79,7 @@ struct Publication<'a, C> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Checkpoint<'a> {
+    output: Option<Box<slots::Pool>>,
     end: u64,
     #[serde(borrow)]
     slots: &'a RawValue,
@@ -100,10 +112,10 @@ impl<'de> serde::de::Visitor<'de> for Slots {
 }
 
 fn invalid(reason: impl std::fmt::Display) -> StorageBackendError {
-    StorageBackendError::Other(format!("invalid replication origin log: {reason}"))
+    StorageBackendError::Other(format!("invalid replication log: {reason}"))
 }
 
-impl OriginLog {
+impl ReplicationLog {
     pub fn positions(&self) -> impl Iterator<Item = Position> + '_ {
         self.slots.iter().flatten().copied()
     }
@@ -114,6 +126,7 @@ impl OriginLog {
 
     pub fn retained_bytes(&self) -> usize {
         self.slots.capacity() * size_of::<Option<Position>>()
+            + self.output.as_deref().map_or(0, std::mem::size_of_val)
     }
 
     pub fn position(&self, id: ReplicationOriginNumber) -> Option<Position> {
@@ -140,6 +153,7 @@ impl OriginLog {
         let mut log = Self {
             end: checkpoint.end,
             slots,
+            output: checkpoint.output,
         };
         if log.slots.last().is_some_and(Option::is_none) {
             return Err(invalid("invalid checkpoint extent"));
@@ -150,12 +164,23 @@ impl OriginLog {
                 return Err(invalid("inconsistent checkpoint position"));
             }
         }
+        let previous_end = log.position_at_end();
+        if let Some(pool) = log.output.as_deref() {
+            pool.validate(previous_end)?;
+        }
         let bytes = publication.record.get();
-        let record: Record = serde_json::from_str(bytes).map_err(invalid)?;
+        let entry: Entry = serde_json::from_str(bytes).map_err(invalid)?;
         log.end = log
             .end
             .checked_add(bytes.len() as u64)
             .ok_or_else(|| invalid("local log position exhausted"))?;
+        let record = match entry {
+            Entry::Origin(record) => record,
+            Entry::Output(change) => {
+                log.replay_slot(change, previous_end)?;
+                return Ok(log);
+            }
+        };
         match record.change {
             Change::Drop => {
                 let slot = log
@@ -210,30 +235,37 @@ impl OriginLog {
         origin: ReplicationOriginNumber,
         change: Change,
         capacity: usize,
-    ) -> StorageBackendResult<OriginImage> {
-        let record =
-            serde_json::value::to_raw_value(&Record { origin, change }).map_err(invalid)?;
+    ) -> StorageBackendResult<ReplicationImage> {
+        self.append_entry(&Record { origin, change }, capacity)
+    }
+
+    fn append_entry(
+        self,
+        entry: &impl Serialize,
+        capacity: usize,
+    ) -> StorageBackendResult<ReplicationImage> {
+        let record = serde_json::value::to_raw_value(entry).map_err(invalid)?;
         let text = serde_json::to_string(&Publication {
             checkpoint: self,
             record: &record,
         })
         .map_err(invalid)?;
-        OriginImage::decode(text, capacity)
+        ReplicationImage::decode(text, capacity)
     }
 }
 
 /// The bytes pinned by a memory snapshot or installed atomically by the provider.
 #[derive(Clone, Default)]
-pub struct OriginImage(Arc<String>);
+pub struct ReplicationImage(Arc<String>);
 
-impl OriginImage {
+impl ReplicationImage {
     pub fn decode(text: String, capacity: usize) -> StorageBackendResult<Self> {
-        OriginLog::recover(&text, capacity)?;
+        ReplicationLog::recover(&text, capacity)?;
         Ok(Self(text.into()))
     }
 
-    pub fn read(&self, capacity: usize) -> StorageBackendResult<OriginLog> {
-        OriginLog::recover(&self.0, capacity)
+    pub fn read(&self, capacity: usize) -> StorageBackendResult<ReplicationLog> {
+        ReplicationLog::recover(&self.0, capacity)
     }
 
     pub fn publish(&self, catalog: &dyn CatalogFacade) -> StorageBackendResult<()> {
@@ -241,7 +273,7 @@ impl OriginImage {
     }
 }
 
-impl AsRef<[u8]> for OriginImage {
+impl AsRef<[u8]> for ReplicationImage {
     fn as_ref(&self) -> &[u8] {
         self.0.as_bytes()
     }
@@ -249,7 +281,7 @@ impl AsRef<[u8]> for OriginImage {
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod image {
-    use super::{Arc, OriginImage, StorageBackendError, StorageBackendResult};
+    use super::{Arc, ReplicationImage, StorageBackendError, StorageBackendResult};
     use crate::{
         image_io::{ImageRead, ImageReader},
         read_control::StorageReadControl,
@@ -257,10 +289,10 @@ mod image {
     use std::io::{Cursor, Read};
     use uqa_core::{image_io::ImageDecoder, memory::Budgeted};
 
-    struct Captured(Arc<Budgeted<OriginImage>>);
+    struct Captured(Arc<Budgeted<ReplicationImage>>);
     impl AsRef<[u8]> for Captured {
         fn as_ref(&self) -> &[u8] {
-            OriginImage::as_ref(&self.0)
+            ReplicationImage::as_ref(&self.0)
         }
     }
 
@@ -273,7 +305,7 @@ mod image {
         }
     }
 
-    impl OriginImage {
+    impl ReplicationImage {
         pub fn image_reader(
             captured: Arc<Budgeted<Self>>,
             control: &StorageReadControl,

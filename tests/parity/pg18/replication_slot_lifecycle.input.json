@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT * FROM pg_stat_get_replication_slot(NULL)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT * FROM pg_stat_get_replication_slot('missing')"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_stat_reset_replication_slot('missing')"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_drop_replication_slot('missing')"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_create_physical_replication_slot('idle')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_stat_reset_replication_slot('idle')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT * FROM pg_stat_get_replication_slot('idle')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('idle','0/1')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT slot_name FROM pg_copy_physical_replication_slot('idle','idle_copy')"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('idle')"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('reserved',true,true)"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('events','pgoutput',true,true)"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('main_feed','pgoutput',false,true,true)"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT pg_stat_reset_replication_slot('main_feed')"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_stat_reset_replication_slot(NULL)"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q24",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT pg_drop_replication_slot('main_feed')"
+    },
+    {
+      "id": "q26",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q29",
+      "sql": "SELECT pg_drop_replication_slot('events')"
+    },
+    {
+      "id": "q30",
+      "sql": "SELECT pg_drop_replication_slot('reserved')"
+    },
+    {
+      "id": "q31",
+      "sql": "SELECT pg_drop_replication_slot('idle')"
+    },
+    {
+      "id": "q32",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q33",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    }
+  ]
+}

@@ -74,17 +74,38 @@ pub(super) fn compare_source_restores<T: std::fmt::Debug + PartialEq>(
     change: impl FnOnce(&Engine),
     observe: impl Fn(&Engine) -> T,
 ) -> (T, T) {
+    compare_live_and_restored(
+        provider,
+        |path| (open_source(path), ()),
+        change,
+        |db, _| observe(db),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Observation {
+    Live,
+    Restored,
+}
+
+/// Keep backend-owned resources alive across the cuts, then release them before opening any restore.
+pub(super) fn compare_live_and_restored<T: std::fmt::Debug + PartialEq, G>(
+    provider: Provider,
+    open_source: impl FnOnce(&Path) -> (Engine, G),
+    change: impl FnOnce(&Engine),
+    observe: impl Fn(&Engine, Observation) -> T,
+) -> (T, T) {
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
-    let source = open_source(&directory.path().join("source"));
-    let initial = observe(&source);
+    let (source, guard) = open_source(&directory.path().join("source"));
+    let initial = observe(&source, Observation::Live);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));
     change(&source);
-    let changed = observe(&source);
+    let changed = observe(&source, Observation::Live);
     let child = capture(&source, &repository, Some(unchanged.backup()));
     let full = capture(&source, &repository, None);
-    drop(source);
+    drop((guard, source));
 
     let control = StorageReadControl::with_limit(32 << 20);
     for (name, root, expected) in [
@@ -105,7 +126,11 @@ pub(super) fn compare_source_restores<T: std::fmt::Debug + PartialEq>(
             .unwrap();
         prepare(&mut job);
         let restored = job.publish().unwrap();
-        assert_eq!(&observe(&restored), expected, "{name}");
+        assert_eq!(
+            &observe(&restored, Observation::Restored),
+            expected,
+            "{name}"
+        );
         drop((restored, job));
         retire_ancestor(&repository, root, &control);
         assert_eq!(control.memory().used(), 0);

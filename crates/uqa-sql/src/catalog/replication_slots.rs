@@ -6,24 +6,25 @@
 
 //! Names shared by slots and subscription configuration.
 
+pub mod reports;
+
 use crate::SQLError;
+use uqa_core::replication_slot::{SlotName, SlotNameError};
 
 pub fn validate_name(name: &str) -> Result<(), SQLError> {
-    let (sqlstate, reason, hint) = if name.is_empty() {
-        ("42602", "is too short", None)
-    } else if name.len() > super::name::MAX_BYTES {
-        ("42622", "is too long", None)
-    } else if !name
-        .bytes()
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-    {
-        (
+    slot_name(name).map(drop)
+}
+
+pub fn slot_name(name: &str) -> Result<SlotName, SQLError> {
+    let (sqlstate, reason, hint) = match SlotName::parse(name) {
+        Ok(value) => return Ok(value),
+        Err(SlotNameError::Empty) => ("42602", "is too short", None),
+        Err(SlotNameError::TooLong) => ("42622", "is too long", None),
+        Err(SlotNameError::Character) => (
             "42602",
             "contains invalid character",
             Some("Replication slot names may only contain lower case letters, numbers, and the underscore character.".into()),
-        )
-    } else {
-        return Ok(());
+        ),
     };
     Err(SQLError::Diagnostic {
         sqlstate: sqlstate.into(),

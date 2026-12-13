@@ -21,6 +21,42 @@ pub(crate) struct SQLExecutionScope<'a> {
 }
 
 impl<'a> SQLExecutionScope<'a> {
+    pub(crate) fn run<T>(
+        engine: &'a Engine,
+        text: Option<&str>,
+        operation: impl FnOnce(bool) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        Self::command(engine, || {
+            let (_execution, nested) = Self::enter(engine, text);
+            operation(nested)
+        })
+    }
+
+    /// A failed top-level command releases its backend's temporary slots.
+    /// Binding can fail before execution starts, and implicit rollback can
+    /// finish before the error reaches this boundary. Caught errors inside
+    /// a running statement leave the backend's slots intact.
+    pub(crate) fn command<T>(
+        engine: &'a Engine,
+        operation: impl FnOnce() -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let _statement = engine.lock_statement_gate();
+        operation().map_err(|error| {
+            if engine
+                .runtime
+                .sql_execution_depth
+                .load(std::sync::atomic::Ordering::Relaxed)
+                == 0
+            {
+                if let Err(cleanup) = engine.row_locks.retire_error_slots(engine.session_id) {
+                    return error
+                        .with_cleanup(cleanup, "temporary replication slot cleanup failed");
+                }
+            }
+            error
+        })
+    }
+
     pub(crate) fn enter(engine: &'a Engine, query: Option<&str>) -> (Self, bool) {
         let depth = &engine.runtime.sql_execution_depth;
         let statement_clock = &engine.session.statement_started_at_micros;
@@ -150,22 +186,22 @@ impl Engine {
         parse: impl FnOnce(&Self) -> Result<std::sync::Arc<uqa_sql::Statement>, SQLError>,
         register: impl FnOnce(&Self, std::sync::Arc<uqa_sql::Statement>) -> Result<R, SQLError>,
     ) -> Result<R, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self, sql);
-        self.run_prepared_operation(
-            || {
-                self.runtime.cancellation.check()?;
-                let statement = parse(self)?;
-                Ok((
-                    crate::transactions::prepared::PreparedOperation::Parse {
-                        statement: std::sync::Arc::clone(&statement),
-                        outermost: !nested,
-                    },
-                    statement,
-                ))
-            },
-            |statement| register(self, statement),
-        )
+        SQLExecutionScope::run(self, sql, |nested| {
+            self.run_prepared_operation(
+                || {
+                    self.runtime.cancellation.check()?;
+                    let statement = parse(self)?;
+                    Ok((
+                        crate::transactions::prepared::PreparedOperation::Parse {
+                            statement: std::sync::Arc::clone(&statement),
+                            outermost: !nested,
+                        },
+                        statement,
+                    ))
+                },
+                |statement| register(self, statement),
+            )
+        })
     }
 
     /// Execute a simple-query message, delivering each statement's result in order. The whole message is parsed before execution, and implicit transaction segments retain the same boundaries as [`Engine::sql`]. The final result is delivered only after its implicit transaction has committed. Earlier results may have been delivered when a later statement fails; such failure still rolls back its implicit segment. An empty message delivers one result with no command completion.
@@ -175,49 +211,34 @@ impl Engine {
         params: &[SQLParam],
         mut consume: impl FnMut(&SQLResult) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self, Some(query));
-        uqa_execution::statement::batch::execute_simple_query(
-            &self.batch_execution_context(),
-            query,
-            params,
-            nested,
-            &mut consume,
-        )
+        SQLExecutionScope::run(self, Some(query), |nested| {
+            uqa_execution::statement::batch::execute_simple_query(
+                &self.batch_execution_context(),
+                query,
+                params,
+                nested,
+                &mut consume,
+            )
+        })
     }
 
     /// Execute a complete SQL message and return its final result. Multiple statements retain their native implicit transaction segments and explicit transaction boundaries; an empty message returns an empty result without a command tag.
     pub fn sql(&self, query: &str, params: &[SQLParam]) -> Result<SQLResult, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self, Some(query));
-        if nested {
-            uqa_execution::statement::batch::execute_nested(
-                &self.batch_execution_context(),
-                query,
-                params,
-            )
-        } else {
-            uqa_execution::statement::batch::execute(&self.batch_execution_context(), query, params)
-        }
-    }
-
-    pub(crate) fn execute_compiled_prepared(
-        &self,
-        name: &str,
-        statement: std::sync::Arc<uqa_sql::Statement>,
-        sql: Option<&str>,
-        params: &[SQLParam],
-    ) -> Result<SQLResult, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self, sql);
-        uqa_execution::statement::batch::execute_prepared_statement(
-            &self.batch_execution_context(),
-            statement,
-            name,
-            sql,
-            params,
-            nested,
-        )
+        SQLExecutionScope::run(self, Some(query), |nested| {
+            if nested {
+                uqa_execution::statement::batch::execute_nested(
+                    &self.batch_execution_context(),
+                    query,
+                    params,
+                )
+            } else {
+                uqa_execution::statement::batch::execute(
+                    &self.batch_execution_context(),
+                    query,
+                    params,
+                )
+            }
+        })
     }
 
     /// Execute one read query into a bounded spill and return a columnar batch
@@ -225,21 +246,21 @@ impl Engine {
     /// result as `Vec<ResultRow>` in memory. The statement finishes and its
     /// snapshot is committed before the cursor is returned.
     pub fn sql_cursor(&self, query: &str, params: &[SQLParam]) -> Result<SQLCursor, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, nested) = SQLExecutionScope::enter(self, Some(query));
-        if nested {
-            uqa_execution::statement::cursor::execute_nested(
-                &self.batch_execution_context(),
-                query,
-                params,
-            )
-        } else {
-            uqa_execution::statement::cursor::execute(
-                &self.batch_execution_context(),
-                query,
-                params,
-            )
-        }
+        SQLExecutionScope::run(self, Some(query), |nested| {
+            if nested {
+                uqa_execution::statement::cursor::execute_nested(
+                    &self.batch_execution_context(),
+                    query,
+                    params,
+                )
+            } else {
+                uqa_execution::statement::cursor::execute(
+                    &self.batch_execution_context(),
+                    query,
+                    params,
+                )
+            }
+        })
     }
 
     /// Consume the bounded cursor synchronously without retaining batches.

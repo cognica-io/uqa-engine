@@ -329,6 +329,18 @@ mod fallback {
     }
 
     impl FileLockCoordinator {
+        pub(in crate::row_locks) fn set_temporary_slots(
+            &self,
+            _: u64,
+            _: &[uqa_storage::replication_log::slots::Slot],
+        ) -> Result<(), String> {
+            Err("no shared backend registry".into())
+        }
+        pub(in crate::row_locks) fn temporary_slots(
+            &self,
+        ) -> Result<Vec<(i32, uqa_storage::replication_log::slots::Slot)>, String> {
+            Err("no shared backend registry".into())
+        }
         pub(in crate::row_locks) fn select_origin(
             &self,
             _: u64,
