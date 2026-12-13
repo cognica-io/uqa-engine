@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA pub_write"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE pub_write.items (id integer, price integer, qty integer)"
+    },
+    {
+      "id": "q3",
+      "sql": "INSERT INTO pub_write.items VALUES (1, 10, 1)"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE PUBLICATION pub_write_change FOR TABLE pub_write.items"
+    },
+    {
+      "id": "q5",
+      "sql": "UPDATE pub_write.items SET qty=2 WHERE false"
+    },
+    {
+      "id": "q6",
+      "sql": "DELETE FROM pub_write.items WHERE false"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER PUBLICATION pub_write_change SET (publish = 'insert,delete')"
+    },
+    {
+      "id": "q8",
+      "sql": "UPDATE pub_write.items SET qty=2"
+    },
+    {
+      "id": "q9",
+      "sql": "DELETE FROM pub_write.items"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER TABLE pub_write.items ADD PRIMARY KEY(id)"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER PUBLICATION pub_write_change SET (publish='update,delete')"
+    },
+    {
+      "id": "q12",
+      "sql": "ALTER PUBLICATION pub_write_change SET TABLE pub_write.items (price, qty)"
+    },
+    {
+      "id": "q13",
+      "sql": "UPDATE pub_write.items SET price=15"
+    },
+    {
+      "id": "q14",
+      "sql": "DELETE FROM pub_write.items"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER PUBLICATION pub_write_change SET TABLE pub_write.items (price,qty) WHERE (qty>1)"
+    },
+    {
+      "id": "q16",
+      "sql": "UPDATE pub_write.items SET price=15"
+    },
+    {
+      "id": "q17",
+      "sql": "DELETE FROM pub_write.items"
+    },
+    {
+      "id": "q18",
+      "sql": "ALTER TABLE pub_write.items RENAME COLUMN qty TO amount"
+    },
+    {
+      "id": "q19",
+      "sql": "ALTER TABLE pub_write.items RENAME TO goods"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT tablename,attnames,rowfilter FROM pg_publication_tables WHERE pubname='pub_write_change'"
+    },
+    {
+      "id": "q21",
+      "sql": "UPDATE pub_write.goods SET price=16"
+    },
+    {
+      "id": "q22",
+      "sql": "ALTER PUBLICATION pub_write_change SET TABLE pub_write.goods (id,price) WHERE (id>1)"
+    },
+    {
+      "id": "q23",
+      "sql": "UPDATE pub_write.goods SET amount=3"
+    },
+    {
+      "id": "q24",
+      "sql": "DELETE FROM pub_write.goods"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT count(*) FROM pub_write.goods"
+    },
+    {
+      "id": "q26",
+      "sql": "DROP PUBLICATION pub_write_change"
+    },
+    {
+      "id": "q27",
+      "sql": "DROP TABLE pub_write.goods"
+    },
+    {
+      "id": "q28",
+      "sql": "DROP SCHEMA pub_write"
+    }
+  ]
+}

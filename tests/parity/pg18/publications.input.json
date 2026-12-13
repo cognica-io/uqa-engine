@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE SCHEMA IF NOT EXISTS publication_store"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE TABLE publication_store.invoices (id int PRIMARY KEY, details text, qty int, total int generated always as (qty*2) stored)"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TABLE publication_store.orders (id int primary key)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION probe_none"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION probe_some FOR TABLE publication_store.invoices (qty,id) WHERE (id>=2 AND qty IS NOT NULL) WITH (publish='insert,update')"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE PUBLICATION probe_schema FOR TABLES IN SCHEMA publication_store WITH (publish_generated_columns='stored')"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE PUBLICATION probe_all FOR ALL TABLES WITH (publish_via_partition_root=true)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pubname,pubowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned,puballtables,pubinsert,pubupdate,pubdelete,pubtruncate,pubviaroot,pubgencols FROM pg_catalog.pg_publication WHERE pubname LIKE 'probe_%' ORDER BY 1"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT p.pubname,c.relname,r.prattrs::text,pg_get_expr(r.prqual,r.prrelid) FROM pg_publication_rel r JOIN pg_publication p ON p.oid=r.prpubid JOIN pg_class c ON c.oid=r.prrelid ORDER BY 1,2"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT p.pubname,n.nspname FROM pg_publication_namespace pn JOIN pg_namespace n ON n.oid=pn.pnnspid JOIN pg_publication p ON p.oid=pn.pnpubid ORDER BY 1,2"
+    },
+    {
+      "id": "q13",
+      "sql": "INSERT INTO publication_store.invoices VALUES (1,'a',3)"
+    },
+    {
+      "id": "q14",
+      "sql": "SAVEPOINT before_update"
+    },
+    {
+      "id": "q15",
+      "sql": "UPDATE publication_store.invoices SET qty=4"
+    },
+    {
+      "id": "q16",
+      "sql": "ROLLBACK TO before_update"
+    },
+    {
+      "id": "q17",
+      "sql": "ALTER PUBLICATION probe_some SET (publish = 'insert')"
+    },
+    {
+      "id": "q18",
+      "sql": "UPDATE publication_store.invoices SET qty=4"
+    },
+    {
+      "id": "q19",
+      "sql": "ALTER PUBLICATION probe_some ADD TABLE publication_store.orders"
+    },
+    {
+      "id": "q20",
+      "sql": "ALTER TABLE publication_store.invoices RENAME COLUMN qty TO quantity"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER TABLE publication_store.orders RENAME TO renamed"
+    },
+    {
+      "id": "q22",
+      "sql": "CREATE TABLE publication_store.later (x int)"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3"
+    },
+    {
+      "id": "q24",
+      "sql": "ALTER PUBLICATION probe_some SET TABLE publication_store.renamed"
+    },
+    {
+      "id": "q25",
+      "sql": "ALTER PUBLICATION probe_none ADD TABLES IN SCHEMA publication_store"
+    },
+    {
+      "id": "q26",
+      "sql": "ALTER PUBLICATION probe_some RENAME TO probe_new"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT pubname,pubowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned,puballtables,pubinsert,pubupdate,pubdelete,pubtruncate,pubviaroot,pubgencols FROM pg_catalog.pg_publication WHERE pubname LIKE 'probe_%' ORDER BY 1"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3"
+    },
+    {
+      "id": "q29",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q30",
+      "sql": "SELECT pubname,schemaname,tablename,attnames,rowfilter FROM pg_catalog.pg_publication_tables WHERE pubname LIKE 'probe_%' ORDER BY 1,2,3"
+    }
+  ]
+}

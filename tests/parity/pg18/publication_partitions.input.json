@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE pub_tree(id int primary key,x int) partition by range(id)"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE pub_child partition of pub_tree for values from (0) to (50)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE PUBLICATION pt_plain FOR TABLE pub_tree"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE PUBLICATION pt_only FOR TABLE ONLY pub_tree"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION pt_filtered FOR TABLE pub_tree WHERE (id>0)"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION pt_cols FOR TABLE pub_tree(id)"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE PUBLICATION pt_root FOR TABLE pub_tree(id) WHERE (id>0) WITH (publish_via_partition_root=true)"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pubname,c.relname FROM pg_publication p JOIN pg_publication_rel r ON p.oid=r.prpubid JOIN pg_class c ON c.oid=r.prrelid ORDER BY 1,2"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT * FROM pg_publication_tables WHERE pubname LIKE 'pt_%' ORDER BY 1,2,3"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER PUBLICATION pt_root SET (publish_via_partition_root=false)"
+    },
+    {
+      "id": "q11",
+      "sql": "DROP TABLE pub_tree CASCADE"
+    },
+    {
+      "id": "q12",
+      "sql": "DROP PUBLICATION pt_plain,pt_only,pt_root"
+    }
+  ]
+}
