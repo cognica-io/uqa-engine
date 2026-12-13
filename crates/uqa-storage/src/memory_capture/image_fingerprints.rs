@@ -95,7 +95,7 @@ impl<F: Send + Sync + 'static> MemoryCaptureKey<F> {
         &self,
         cut: &MemoryCapture,
     ) -> StorageBackendResult<Option<MemoryImageGeneration>> {
-        if !Weak::ptr_eq(&self.registry, &cut.0.registry) || self.born > cut.0.id {
+        if !cut.follows(&self.registry, self.id) {
             return Err(super::selection::not_selected());
         }
         let state = cut.0.state.lock();

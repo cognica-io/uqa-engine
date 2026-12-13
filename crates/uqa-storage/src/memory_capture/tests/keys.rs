@@ -37,6 +37,31 @@ fn keys_read_unchanged_sources_and_preserve_the_selected_incarnation() {
     assert_eq!(control.memory().used(), 0);
 }
 
+#[test]
+fn interleaved_sources_and_cuts_keep_registration_order_after_retirement() {
+    let registry = MemoryCaptureRegistry::new();
+    let control = StorageReadControl::with_limit(16 * 1024);
+    let before = registry.capture(&control).unwrap();
+    let first = scalar(&registry, 1);
+    let middle = registry.capture(&control).unwrap();
+    let second = scalar(&registry, 2);
+    let key = second.key().unwrap();
+    let after = registry.capture(&control).unwrap();
+    assert!(key.captured(&middle).is_err());
+    assert!(key.image_generation(&middle).is_err());
+    assert!(first.captured(&before).is_err());
+    first.write().value = 3;
+    second.write().value = 4;
+    drop(second);
+    assert!(key.retained(&middle).is_err());
+    assert!(key.captured(&before).is_err());
+    assert_eq!(**key.captured(&after).unwrap(), 2);
+    assert_eq!(**first.captured(&middle).unwrap(), 1);
+    assert_eq!(**first.captured(&after).unwrap(), 1);
+    drop((before, middle, after, first));
+    assert_eq!(control.memory().used(), 0);
+}
+
 struct Bytes(Arc<Vec<u8>>);
 
 impl MemoryCaptureSource for Bytes {

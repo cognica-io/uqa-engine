@@ -123,6 +123,9 @@ struct Pending {
     catalog_activity: bool,
     force_report: bool,
     last_report: Option<Instant>,
+    // The most recent transaction stop applies to every scan in a report.
+    // A later idle flush or disconnect does not complete another transaction.
+    last_stop: Option<i64>,
 }
 
 #[derive(Default)]
@@ -198,6 +201,9 @@ impl SessionStatistics {
         let (mut changed, changed_subscriptions) = {
             let mut pending = self.pending.lock();
             pending.database.complete(outcome);
+            if !pending.relations.is_empty() {
+                pending.last_stop = Some(uqa_core::clock_timestamp_micros());
+            }
             (
                 std::mem::take(&mut pending.changed),
                 std::mem::take(&mut pending.changed_subscriptions),
@@ -267,7 +273,7 @@ impl SessionStatistics {
         let mut shared = database.functions.lock();
         if !pending.relations.is_empty() {
             let mut relations = database.relations.lock();
-            let at = uqa_core::clock_timestamp_micros();
+            let at = pending.last_stop.take();
             let Pending {
                 database: totals,
                 relations: reports,

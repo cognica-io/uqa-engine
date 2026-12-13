@@ -297,6 +297,7 @@ impl Engine {
         &self,
     ) -> uqa_execution::operator_tree::runtime::TreeExecutionContext<'_> {
         uqa_execution::operator_tree::runtime::TreeExecutionContext {
+            tables: self,
             driver: self.physical_driver_context(),
             optimizer: self,
             transaction: self,
