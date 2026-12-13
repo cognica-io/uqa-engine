@@ -113,15 +113,22 @@ fn identity_comparison_keeps_binary_suffixes_and_registry_reuse_is_bounded() {
         assert_eq!(identity.slot(), 0);
     }
     assert_eq!(coordinator.relation_registry_counts(), (0, 3));
-    assert!(std::fs::metadata(&coordinator.relation_path).unwrap().len() < 128 * 1024);
+    let registry_size = || std::fs::metadata(&coordinator.relation_path).unwrap().len();
+    let reused_size = registry_size();
+    assert!(
+        reused_size < 128 * 1024,
+        "{reused_size} bytes after slot reuse"
+    );
     // Replacing this key journals more pages than the registry keeps between allocations.
     let large = vec![0xff; 128 * 1024];
     drop(coordinator.pin_relation(&large, &cancel).unwrap());
+    assert!(registry_size() > reused_size);
     drop(
         coordinator
             .pin_relation(b"small replacement", &cancel)
             .unwrap(),
     );
+    assert!(registry_size() <= reused_size);
     let journal = read_rollback_journal(&coordinator);
     assert!((8..=64 * 1024).contains(&journal.len()));
     assert_eq!(&journal[..8], &[0; 8]);
