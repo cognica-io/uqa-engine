@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `CREATE SUBSCRIPTION`, `ALTER SUBSCRIPTION` and `DROP SUBSCRIPTION`, with ownership checks and subscription definitions in `pg_subscription`.
+- Added session and transaction controls for replication origins. `pg_replication_origin_status` reports local and remote log positions. Full and incremental backups preserve progress even when no table changes.
 - Added transactional replication origin registration, lookup and removal, with shared identifiers in `pg_replication_origin` and full and incremental backup support.
 - Added the `pg_lsn` type for log positions, with unsigned ordering, exact byte differences, numeric offsets and binary output. Columns, indexes and arrays retain these values across full and incremental backups.
 - Added publication DDL, the four publication catalogs, membership and eligibility functions, and replica identity checks for published changes. Full and incremental backups retain publication owners, options, column lists and row filters.
