@@ -67,9 +67,18 @@ impl CatalogIndexes {
     }
 
     pub fn without_table(&self, table: &str) -> StorageBackendResult<Self> {
+        self.excluding_table(table, |_| Ok(()))
+    }
+
+    pub(crate) fn excluding_table(
+        &self,
+        table: &str,
+        mut removed: impl FnMut(&CatalogIndexRow) -> StorageBackendResult<()>,
+    ) -> StorageBackendResult<Self> {
         let mut candidate = self.clone();
         for (relation, row) in self.iter() {
             if row.table_name == table {
+                removed(row)?;
                 candidate.remove(relation)?;
             }
         }

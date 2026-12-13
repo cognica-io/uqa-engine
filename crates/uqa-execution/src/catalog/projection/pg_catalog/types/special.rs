@@ -7,12 +7,16 @@
 //! Fixed record, unknown and catalog-row type metadata.
 
 use super::{schema_oid, PgTypeCatalogMetadata, PgTypeRoutineOids};
+use uqa_sql::catalog::{
+    VirtualRelation, INFORMATION_SCHEMA_CATALOG_ARRAY_TYPE, INFORMATION_SCHEMA_CATALOG_ROW_TYPE,
+};
 
 #[expect(
     clippy::too_many_lines,
     reason = "preserves fixed catalog metadata order"
 )]
 pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>> {
+    let catalog_name = VirtualRelation::InformationSchemaCatalogName;
     [
         PgTypeCatalogMetadata {
             oid: 2249,
@@ -103,9 +107,9 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             collation_oid: 0,
         },
         PgTypeCatalogMetadata {
-            oid: 13_314,
-            name: "_information_schema_catalog_name".into(),
-            namespace_oid: schema_oid("information_schema"),
+            oid: INFORMATION_SCHEMA_CATALOG_ARRAY_TYPE,
+            name: format!("_{}", catalog_name.name()).into(),
+            namespace_oid: schema_oid(catalog_name.namespace()),
             len: -1,
             by_value: false,
             kind: "b",
@@ -114,7 +118,7 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             delimiter: ",",
             relation_oid: 0,
             subscript: 6179,
-            element_oid: 13_315,
+            element_oid: INFORMATION_SCHEMA_CATALOG_ROW_TYPE,
             array_oid: 0,
             routines: PgTypeRoutineOids {
                 input: 750,
@@ -132,19 +136,19 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             collation_oid: 0,
         },
         PgTypeCatalogMetadata {
-            oid: 13_315,
-            name: "information_schema_catalog_name".into(),
-            namespace_oid: schema_oid("information_schema"),
+            oid: INFORMATION_SCHEMA_CATALOG_ROW_TYPE,
+            name: catalog_name.name().into(),
+            namespace_oid: schema_oid(catalog_name.namespace()),
             len: -1,
             by_value: false,
             kind: "c",
             category: "C",
             preferred: false,
             delimiter: ",",
-            relation_oid: 13_313,
+            relation_oid: catalog_name.oid(),
             subscript: 0,
             element_oid: 0,
-            array_oid: 13_314,
+            array_oid: INFORMATION_SCHEMA_CATALOG_ARRAY_TYPE,
             routines: PgTypeRoutineOids {
                 input: 2290,
                 output: 2291,

@@ -7,6 +7,7 @@
 //! Cumulative activity belongs to the database, pending reports and statistics reads to the backend.
 //! Completed calls survive transaction rollback. Only published counters participate in a statistics snapshot.
 
+pub mod access;
 pub mod relations;
 use parking_lot::{Mutex, MutexGuard};
 use relations::{RelationDelta, RelationUsage};
@@ -70,6 +71,9 @@ struct Pending {
     charged: Duration,
     force_report: bool,
     last_report: Option<Instant>,
+    // The latest transaction stop applies to all scans awaiting publication.
+    // Starting a new scan opens the interval again until its transaction ends.
+    last_stop: Option<i64>,
 }
 
 #[derive(Default)]
@@ -81,7 +85,7 @@ struct StatisticsReads {
 
 #[derive(Default)]
 pub struct SessionStatistics {
-    pending: Mutex<Pending>,
+    pending: std::sync::Arc<Mutex<Pending>>,
     reads: Mutex<StatisticsReads>,
 }
 
@@ -123,7 +127,13 @@ impl SessionStatistics {
         database: &DatabaseStatistics,
         routines: impl FnOnce() -> R,
     ) {
-        let mut changed = std::mem::take(&mut self.pending.lock().changed);
+        let mut changed = {
+            let mut pending = self.pending.lock();
+            if !pending.relations.is_empty() {
+                pending.last_stop = Some(uqa_core::clock_timestamp_micros());
+            }
+            std::mem::take(&mut pending.changed)
+        };
         if !changed.is_empty() {
             for routine in routines().values().flatten() {
                 if let Some(id) = routine.def.object_id {
@@ -156,6 +166,13 @@ impl SessionStatistics {
 
     fn report(&self, database: &DatabaseStatistics, now: Instant, disconnect: bool) {
         let mut pending = self.pending.lock();
+        // Read-only work can end without a physical transaction. Its first idle
+        // boundary or disconnect ends the scan interval, even if flushing waits.
+        if !pending.relations.is_empty() {
+            pending
+                .last_stop
+                .get_or_insert_with(uqa_core::clock_timestamp_micros);
+        }
         let forced = std::mem::take(&mut pending.force_report);
         if !forced
             && !disconnect
@@ -170,14 +187,14 @@ impl SessionStatistics {
             return;
         }
         let mut shared = database.functions.lock();
-        if !pending.relations.is_empty() {
+        if let Some(at) = pending.last_stop.take() {
             let mut relations = database.relations.lock();
             for (oid, delta) in pending.relations.drain() {
                 if let Some(current) = relations
                     .get_mut(&oid)
                     .filter(|v| v.identity == delta.identity)
                 {
-                    current.usage.publish(delta.usage);
+                    current.usage.publish(delta.usage, at);
                 }
             }
         }

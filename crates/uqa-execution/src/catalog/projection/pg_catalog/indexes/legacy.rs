@@ -19,6 +19,7 @@ pub(crate) fn catalog_index_relations(
     let mut roots = Vec::new();
     for index in catalog.catalog_indexes() {
         roots.push(CatalogIndexRelation {
+            system: None,
             relation: index.relation.clone(),
             table_name: index.table_name.clone(),
             index_type: index.index_type.clone(),
@@ -45,6 +46,7 @@ pub(crate) fn catalog_index_relations(
                 .as_ref()
                 .ok_or_else(|| SQLError::Internal("unnamed catalog key".into()))?;
             roots.push(CatalogIndexRelation {
+                system: None,
                 relation: RelationIdentity::new(&schema, name),
                 table_name: table.clone(),
                 index_type: if key.without_overlaps {
@@ -141,6 +143,7 @@ fn append_index_tree(
             let mut definition = index.definition.clone();
             definition.catalog = None;
             CatalogIndexRelation {
+                system: None,
                 definition,
                 relation: allocate_derived_index_name(
                     &schema,

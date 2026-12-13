@@ -15,7 +15,7 @@ use super::helpers::rows::{bool_value, catalog_array, catalog_usize, int_value, 
 use super::helpers::views::view_columns_for;
 use super::partitioning::partition_bound_node;
 use super::pg_catalog::{
-    catalog_index_relations, index_access_method_oid, pg_class_catalog_row, pg_class_row,
+    catalog_index_relations, index_access_method_oid, pg_class_catalog_row,
     pg_class_row_with_lifecycle, table_relation_oid_from, table_rowtype_oid_from,
 };
 use super::{CatalogContext, ResultRow, SQLError};
@@ -30,16 +30,18 @@ pub fn build_pg_class(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    let names = super::VirtualRelation::InformationSchemaCatalogName;
     let mut out = vec![pg_class_catalog_row(
         catalog,
-        13_313,
-        13_315,
-        "information_schema",
-        "information_schema_catalog_name",
-        "v",
-        1,
+        names.oid(),
+        uqa_sql::catalog::INFORMATION_SCHEMA_CATALOG_ROW_TYPE,
+        names.namespace(),
+        names.name(),
+        names.relation_kind().catalog_code(false),
+        catalog_usize(names.schema().len(), "catalog name column count")?,
         -1.0,
         false,
+        names.is_shared_catalog(),
     )];
     out.push(super::pg_catalog::language_class_row(catalog));
     out.push(super::pg_catalog::extension_class_row(catalog));
@@ -307,8 +309,10 @@ pub fn build_pg_class(
         } else {
             crate::catalog::services::RelationEstimate::from(0.0)
         };
-        let mut index_row = pg_class_row(
+        let mut index_row = pg_class_catalog_row(
             catalog,
+            index.oid(),
+            0,
             &index.relation.schema,
             &index.relation.name,
             index.relkind.catalog_code(),
@@ -318,8 +322,10 @@ pub fn build_pg_class(
             )?,
             tuples,
             false,
+            index
+                .system
+                .is_some_and(|system| system.key().relation.is_shared_catalog()),
         );
-        index_row.insert("oid".into(), int_value(index.oid()));
         if index.definition.catalog.is_some()
             && index.relkind == uqa_sql::catalog::resolution::CatalogRelationKind::Index
         {

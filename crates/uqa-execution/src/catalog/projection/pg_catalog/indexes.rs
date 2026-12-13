@@ -20,10 +20,10 @@ use super::super::helpers::rows::{
     bool_value, catalog_int2vector, catalog_oidvector, catalog_usize, int_value, row, str_value,
 };
 use super::system_indexes;
-use uqa_sql::catalog::index::system::SystemKey;
 
 #[derive(Debug, Clone)]
 pub struct CatalogIndexRelation {
+    pub(in crate::catalog::projection) system: Option<system_indexes::SystemIndexID>,
     pub relation: RelationIdentity,
     pub table_name: String,
     pub index_type: String,
@@ -44,17 +44,15 @@ impl CatalogIndexRelation {
     }
 
     pub fn oid(&self) -> i64 {
+        if let Some(system) = self.system {
+            return system.key().index_oid;
+        }
         self.definition.catalog.as_ref().map_or_else(
             || {
-                SystemKey::named(&self.relation.schema, &self.relation.name).map_or_else(
-                    || {
-                        relation_oid(
-                            self.relkind.catalog_code(),
-                            &self.relation.schema,
-                            &self.relation.name,
-                        )
-                    },
-                    |key| key.index_oid,
+                relation_oid(
+                    self.relkind.catalog_code(),
+                    &self.relation.schema,
+                    &self.relation.name,
                 )
             },
             |catalog| catalog.identity.oid,
@@ -201,6 +199,7 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
                 })
                 .transpose()?;
             Ok(CatalogIndexRelation {
+                system: None,
                 relation: row.relation.clone(),
                 table_name: row.table_name.clone(),
                 index_type: row.index_type.clone(),

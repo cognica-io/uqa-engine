@@ -50,6 +50,15 @@ pub(crate) struct LocalIndex<'a> {
 
 impl<'a> LocalIndex<'a> {
     fn search_fields(self, columns: &[ColumnDef]) -> impl Iterator<Item = ValueIndexKey> + 'a {
+        self.search_keys(columns).map(|(_, field)| field)
+    }
+
+    /// A tuple accelerator represents the entire key. Each column keeps
+    /// its declared ordinal, including after an expression key.
+    fn search_keys(
+        self,
+        columns: &[ColumnDef],
+    ) -> impl Iterator<Item = (usize, ValueIndexKey)> + 'a {
         let btree = self.index.method == Some(BTREE.oid);
         let tuple = btree && self.index.stores_tuple(&self.index.collations(columns));
         let stores_columns = btree
@@ -60,15 +69,18 @@ impl<'a> LocalIndex<'a> {
                 .owning_constraint
                 .is_some();
         tuple
-            .then(|| ValueIndexKey::Index(self.key.clone()))
+            .then(|| (0, ValueIndexKey::Index(self.key.clone())))
             .into_iter()
             .chain(
                 self.index
                     .keys
                     .iter()
+                    .enumerate()
                     .filter(move |_| stores_columns)
-                    .filter_map(IndexKey::column)
-                    .map(|name| ValueIndexKey::Column(name.to_owned())),
+                    .filter_map(|(ordinal, key)| {
+                        key.column()
+                            .map(|name| (ordinal, ValueIndexKey::Column(name.to_owned())))
+                    }),
             )
     }
 
@@ -271,6 +283,37 @@ impl PhysicalIndexDefinitions {
             fields.extend(LocalIndex { key, index }.search_fields(columns));
         }
         fields
+    }
+
+    /// Select one catalog owner for a shared search accelerator. A partial index cannot
+    /// supply an unrestricted field predicate. Prefer a leading key, then a shorter
+    /// key and a stable catalog order when more than one declaration can supply it.
+    pub fn field_scan_owner(
+        &self,
+        table: &str,
+        table_id: [u8; 16],
+        columns: &[ColumnDef],
+        field: &ValueIndexKey,
+    ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        self.local_indexes(table)
+            .filter_map(|binding| {
+                let index = binding.index;
+                let definition = &index.definition;
+                let catalog = definition.catalog.as_ref()?;
+                if !definition.state.valid()
+                    || definition.predicate.is_some()
+                    || catalog.table_object_id != table_id
+                {
+                    return None;
+                }
+                let (position, _) = binding.search_keys(columns).find(|(_, key)| key == field)?;
+                Some((
+                    (position, index.keys.len(), catalog.identity.oid),
+                    catalog.identity,
+                ))
+            })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, identity)| identity)
     }
 
     /// Fields that btree indexes carry beside their keys and that are no search key. Their accelerators hold the stored values for index-only reads and answer no predicate.

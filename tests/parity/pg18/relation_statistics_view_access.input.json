@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE public.access_sample (id integer PRIMARY KEY, v integer)"
+    },
+    {
+      "id": "plain",
+      "sql": "CREATE TABLE public.plain_sample (v integer)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO public.access_sample SELECT i, i*3 FROM generate_series(1,512) AS g(i)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE public.access_sample"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.access_sample'::regclass), pg_stat_reset_single_table_counters('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "noIndex",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_all_tables WHERE schemaname='public' AND relname='plain_sample'"
+    },
+    {
+      "id": "beforeIndex",
+      "sql": "SELECT i.indexrelname,i.idx_scan,i.last_idx_scan IS NOT NULL,i.idx_tup_read,i.idx_tup_fetch,i.relid=t.relid,i.indexrelid='public.access_sample_pkey'::regclass FROM pg_stat_user_indexes i JOIN pg_stat_user_tables t ON i.relid=t.relid WHERE t.relname='access_sample' AND t.schemaname='public'"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "first",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "limit",
+      "sql": "SELECT id FROM public.access_sample WHERE v > 12 LIMIT 2"
+    },
+    {
+      "id": "point",
+      "sql": "SELECT v FROM public.access_sample WHERE id=371"
+    },
+    {
+      "id": "work",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE public.access_sample SET v = v+2 WHERE id=17"
+    },
+    {
+      "id": "pending",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_all_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "snapshot",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "flush2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "afterIndex",
+      "sql": "SELECT i.indexrelname,i.idx_scan,i.last_idx_scan IS NOT NULL,i.idx_tup_read,i.idx_tup_fetch,i.relid=t.relid,i.indexrelid='public.access_sample_pkey'::regclass FROM pg_stat_user_indexes i JOIN pg_stat_user_tables t ON i.relid=t.relid WHERE t.relname='access_sample' AND t.schemaname='public'"
+    },
+    {
+      "id": "all",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_all_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "none",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "times",
+      "sql": "SELECT last_seq_scan IS NOT NULL, last_idx_scan IS NOT NULL FROM pg_stat_user_tables WHERE relname='access_sample'"
+    },
+    {
+      "id": "resetHeap",
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.access_sample'::regclass)"
+    },
+    {
+      "id": "retain",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "retainIndex",
+      "sql": "SELECT i.indexrelname,i.idx_scan,i.last_idx_scan IS NOT NULL,i.idx_tup_read,i.idx_tup_fetch,i.relid=t.relid,i.indexrelid='public.access_sample_pkey'::regclass FROM pg_stat_user_indexes i JOIN pg_stat_user_tables t ON i.relid=t.relid WHERE t.relname='access_sample' AND t.schemaname='public'"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO public.access_sample VALUES (700, 10)"
+    },
+    {
+      "id": "flush3",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "commit",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "visibility",
+      "sql": "SELECT (SELECT count(*) FROM pg_stat_sys_tables WHERE relname='access_sample'),(SELECT count(*) FROM pg_stat_sys_indexes WHERE indexrelname='access_sample_pkey'),(SELECT count(*) FROM pg_stat_user_tables WHERE relname='pg_tablespace'),(SELECT count(*) FROM pg_stat_user_indexes WHERE indexrelname='pg_tablespace_oid_index')"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE public.access_sample"
+    },
+    {
+      "id": "deleted",
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'"
+    },
+    {
+      "id": "deletedIndex",
+      "sql": "SELECT relname FROM pg_stat_all_indexes WHERE indexrelname='access_sample_pkey'"
+    },
+    {
+      "id": "finish",
+      "sql": "DROP TABLE public.plain_sample"
+    }
+  ]
+}

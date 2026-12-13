@@ -29,13 +29,16 @@ impl TableRemovalContext<'_> {
         if !self.catalog.contains_relation(&relation) {
             return Err(table_not_found(name));
         }
+        let mut changes = crate::schema::indexes::registry::statistics::IndexLifetimes::default();
         let indexes = self
             .indexes
             .publication
             .index_catalog()
-            .without_table(name)?;
+            .excluding_table(name, |row| changes.previous(row))?;
         self.events.drop_relation_events_inner(&relation)?;
         crate::schema::indexes::diskann::retire_table(&self.indexes, name)?;
-        self.publication.remove_state(name, &relation, indexes)
+        self.publication.remove_state(name, &relation, indexes)?;
+        changes.publish(self.indexes.publication);
+        Ok(())
     }
 }

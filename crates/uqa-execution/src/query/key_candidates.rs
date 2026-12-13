@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::cumulative::access::ScanSource;
 use uqa_core::{DocId, Value};
 use uqa_sql::{ast::BinaryOp, ast::ColumnDef, SQLParam, ScalarExpr};
 
@@ -49,14 +50,28 @@ pub(crate) fn key_candidates(
     params: &[SQLParam],
     columns: IdentityColumns<'_>,
 ) -> Option<Vec<DocId>> {
-    candidates(filter, params, columns).map(|identities| identities.into_iter().collect())
+    key_selection(filter, params, columns).map(|(ids, _)| ids)
+}
+
+pub(crate) fn key_selection(
+    filter: &ScalarExpr,
+    params: &[SQLParam],
+    columns: IdentityColumns<'_>,
+) -> Option<(Vec<DocId>, ScanSource)> {
+    candidates(filter, params, columns).map(|(identities, column)| {
+        let source = match column {
+            IdentityColumn::DocumentId => ScanSource::Direct,
+            IdentityColumn::Key => ScanSource::primary_key(),
+        };
+        (identities.into_iter().collect(), source)
+    })
 }
 
 fn candidates(
     filter: &ScalarExpr,
     params: &[SQLParam],
     columns: IdentityColumns<'_>,
-) -> Option<BTreeSet<DocId>> {
+) -> Option<(BTreeSet<DocId>, IdentityColumn)> {
     if let Some(membership) = uqa_sql::semantics::membership_operands(filter) {
         if membership.negated {
             return None;
@@ -72,13 +87,21 @@ fn candidates(
             };
             identities.extend(column.identities(&value)?);
         }
-        return Some(identities);
+        return Some((identities, column));
     }
     match filter {
         ScalarExpr::And(parts) => parts
             .iter()
             .filter_map(|part| candidates(part, params, columns))
-            .reduce(|left, right| left.intersection(&right).copied().collect()),
+            .reduce(|(left, a), (right, b)| {
+                // A direct document address already locates the row. The
+                // primary key in the same predicate only narrows that set.
+                let source = match (a, b) {
+                    (IdentityColumn::Key, IdentityColumn::Key) => IdentityColumn::Key,
+                    _ => IdentityColumn::DocumentId,
+                };
+                (left.intersection(&right).copied().collect(), source)
+            }),
         ScalarExpr::Binary {
             op: BinaryOp::Equal,
             lhs,
@@ -92,7 +115,7 @@ fn candidates(
                 };
             column
                 .identities(&value)
-                .map(|identities| identities.into_iter().collect())
+                .map(|identities| (identities.into_iter().collect(), column))
         }
         _ => None,
     }

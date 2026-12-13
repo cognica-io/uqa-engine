@@ -10,6 +10,7 @@ use uqa_sql::catalog::resolution::CatalogRelationKind;
 
 fn index(keys: Vec<IndexKey>, definition: IndexDefinition) -> CatalogIndexRelation {
     CatalogIndexRelation {
+        system: None,
         relation: RelationIdentity::new("public", "document_idx"),
         table_name: "public.documents".into(),
         index_type: "btree".into(),

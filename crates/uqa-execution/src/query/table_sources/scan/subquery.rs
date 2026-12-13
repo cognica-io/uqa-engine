@@ -33,7 +33,7 @@ pub(in crate::query) struct Runtime<'a, 's, S: Clone> {
     routines: &'a dyn RoutineResolution,
     scope: Arc<dyn SetFunctionRuntime + 'a>,
     pub(super) diagnostics: &'a crate::query::diagnostics::QueryDiagnostics,
-    reads: &'a dyn crate::query::table_read::QueryTableAccess,
+    pub(super) reads: &'a dyn crate::query::table_read::QueryTableAccess,
     params: &'a [SQLParam],
     bytes: usize,
     cancellation: CancellationToken,
@@ -137,7 +137,13 @@ impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
             let probe = |key: Value| {
                 if integer_identity {
                     if let Some(id) = uqa_sql::semantics::key_identity::key_document_id(&key) {
-                        return SelectedIds::from_sorted(vec![id], bytes, &cancellation).map(Some);
+                        return SelectedIds::from_sorted(vec![id], bytes, &cancellation).map(
+                            |ids| {
+                                Some(ids.with_source(
+                                    crate::cumulative::access::ScanSource::primary_key(),
+                                ))
+                            },
+                        );
                     }
                 }
                 capture_predicate(
@@ -173,19 +179,28 @@ impl<'a, 's, S: Clone> Runtime<'a, 's, S> {
                     };
                     let (keys, _key_memory) = keys.into_parts();
                     let mut complete = true;
+                    let mut source: Option<crate::cumulative::access::ScanSource> = None;
                     let ids = SelectedIds::capture_visit(bytes, &cancellation, |emit| {
                         for key in keys {
                             let Some(ids) = probe(key)? else {
                                 complete = false;
                                 break;
                             };
+                            if let Some(seen) = &mut source {
+                                if !seen.merge_probe(&ids.source) {
+                                    complete = false;
+                                    break;
+                                }
+                            } else {
+                                source = Some(ids.source.clone());
+                            }
                             for id in ids.cursor() {
                                 emit(id?)?;
                             }
                         }
                         Ok(())
                     })?;
-                    Ok(complete.then_some(ids))
+                    Ok(complete.then(|| ids.with_source(source.unwrap_or_default())))
                 }
             }
         }))

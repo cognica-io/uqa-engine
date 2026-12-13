@@ -76,7 +76,7 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     };
     let bytes = context.scans.runtime.work_mem_bytes()?;
     let cancellation = context.scans.runtime.cancellation;
-    let candidates = if let Some(keys) = crate::query::key_candidates::key_candidates(
+    let candidates = if let Some((keys, access)) = crate::query::key_candidates::key_selection(
         filter,
         params,
         crate::query::key_candidates::IdentityColumns::new(
@@ -85,7 +85,8 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
             |name| name,
         ),
     ) {
-        let keys = crate::query::SelectedIds::from_sorted(keys, bytes, cancellation)?;
+        let keys =
+            crate::query::SelectedIds::from_sorted(keys, bytes, cancellation)?.with_source(access);
         Some(rows::Candidates::Keys(keys.cursor()))
     } else {
         crate::query::index_candidates::IndexCandidates {

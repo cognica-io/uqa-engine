@@ -70,6 +70,7 @@ pub fn composite_class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>,
             )?,
             -1.0,
             false,
+            false,
         );
         row.insert("relowner".into(), int_value(definition.owner.oid));
         rows.push(row);

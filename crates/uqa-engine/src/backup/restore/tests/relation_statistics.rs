@@ -90,3 +90,113 @@ fn stored_table_counter_bindings_use_the_restored_database(#[case] provider: Pro
     assert_eq!(initial.1, [true, false].map(Value::Bool));
     assert_eq!(changed.1, [false, true].map(Value::Bool));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_index_views_follow_the_snapshot_and_count_new_scans(#[case] provider: Provider) {
+    let source = std::cell::OnceCell::new();
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            source
+                .set(std::sync::Arc::downgrade(&db.statistics))
+                .unwrap();
+            db.sql(
+                "CREATE SCHEMA usage;
+                 CREATE TABLE usage.events(id integer PRIMARY KEY, v integer, k integer);
+                 CREATE INDEX earlier ON usage.events(v);
+                 CREATE INDEX retained ON usage.events(k);
+                 CREATE VIEW usage.activity AS
+                     SELECT indexrelid, indexrelname, idx_scan, idx_tup_read, idx_tup_fetch,
+                            pg_stat_get_numscans(indexrelid) AS scans
+                     FROM pg_catalog.pg_stat_user_indexes
+                     WHERE schemaname = 'usage' AND relname = 'events';
+                 INSERT INTO usage.events VALUES (1,10,70), (2,20,80);
+                 SELECT v FROM usage.events WHERE id=1;
+                 SELECT pg_stat_force_next_flush()",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP INDEX usage.earlier;
+                 ALTER INDEX usage.retained RENAME TO renamed;
+                 CREATE INDEX later ON usage.events(v);
+                 DELETE FROM usage.events WHERE id=1;
+                 UPDATE usage.events SET v=25 WHERE id=2;
+                 INSERT INTO usage.events VALUES (3,30,90);
+                 SELECT v FROM usage.events WHERE id=3;
+                 SELECT pg_stat_force_next_flush()",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let original = source
+                .get()
+                .unwrap()
+                .ptr_eq(&std::sync::Arc::downgrade(&db.statistics));
+            let read = || {
+                db.sql("SELECT * FROM usage.activity ORDER BY indexrelname", &[])
+                    .unwrap()
+                    .rows
+            };
+            let before = read();
+            assert_eq!(before.len(), 3);
+            let primary = before
+                .iter()
+                .find(|record| record["indexrelname"] == Value::Str("events_pkey".into()))
+                .unwrap();
+            assert_eq!(primary["idx_scan"] != Value::Int(0), original);
+            if !original {
+                for row in &before {
+                    assert_eq!(row["scans"], Value::Int(0));
+                    assert_eq!(row["idx_scan"], Value::Int(0));
+                    assert_eq!(row["idx_tup_read"], Value::Int(0));
+                    assert_eq!(row["idx_tup_fetch"], Value::Int(0));
+                }
+            }
+            db.sql(
+                "SELECT pg_stat_reset_single_table_counters(indexrelid) FROM usage.activity",
+                &[],
+            )
+            .unwrap();
+            let result = db
+                .sql("SELECT v FROM usage.events WHERE id=2", &[])
+                .unwrap();
+            db.sql("SELECT pg_stat_force_next_flush()", &[]).unwrap();
+            let observed = read();
+            for record in &observed {
+                let expected = Value::Int(i64::from(record["indexrelid"] == primary["indexrelid"]));
+                for column in ["idx_scan", "scans", "idx_tup_read", "idx_tup_fetch"] {
+                    assert_eq!(record[column], expected, "{record:?}");
+                }
+            }
+            let names: Vec<_> = observed
+                .iter()
+                .map(|row| row["indexrelname"].clone())
+                .collect();
+            let identities: Vec<_> = observed
+                .iter()
+                .map(|row| row["indexrelid"].clone())
+                .collect();
+            (names, identities, result.rows[0]["v"].clone())
+        },
+    );
+    assert_eq!(
+        initial.0,
+        ["earlier", "events_pkey", "retained"].map(|name| Value::Str(name.into()))
+    );
+    assert_eq!(
+        changed.0,
+        ["events_pkey", "later", "renamed"].map(|name| Value::Str(name.into()))
+    );
+    assert_eq!(initial.1[1], changed.1[0]);
+    assert_eq!(initial.1[2], changed.1[2]);
+    assert_ne!(initial.1[0], changed.1[1]);
+    assert_eq!((initial.2, changed.2), (Value::Int(20), Value::Int(25)));
+}

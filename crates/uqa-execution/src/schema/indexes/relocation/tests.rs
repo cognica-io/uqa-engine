@@ -18,6 +18,12 @@ struct Publication {
     rows: RefCell<CatalogIndexes>,
 }
 
+impl crate::schema::indexes::registry::statistics::IndexStatisticsPublication for Publication {
+    fn publish_index_changes(&self, _: crate::cumulative::relations::RelationWrites) {
+        panic!("a rename preserves the index incarnation")
+    }
+}
+
 impl IndexRegistryPublication for Publication {
     fn rebuild_index(
         &self,

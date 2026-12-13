@@ -74,6 +74,7 @@ pub(in crate::catalog::projection) fn language_class_row(catalog: &CatalogReadVi
         9,
         4.0,
         true,
+        relation.is_shared_catalog(),
     )
 }
 

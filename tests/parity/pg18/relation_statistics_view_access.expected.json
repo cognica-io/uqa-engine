@@ -1,0 +1,1063 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE public.access_sample (id integer PRIMARY KEY, v integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE TABLE public.plain_sample (v integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain"
+    },
+    {
+      "sql": "INSERT INTO public.access_sample SELECT i, i*3 FROM generate_series(1,512) AS g(i)",
+      "command_tags": [
+        "INSERT 0 512"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "ANALYZE public.access_sample",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "analyze"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.access_sample'::regclass), pg_stat_reset_single_table_counters('public.access_sample_pkey'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_table_counters",
+            "pg_stat_reset_single_table_counters"
+          ],
+          "type_oids": [
+            2278,
+            2278
+          ],
+          "rows": [
+            [
+              "",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_all_tables WHERE schemaname='public' AND relname='plain_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              null,
+              null,
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "noIndex"
+    },
+    {
+      "sql": "SELECT i.indexrelname,i.idx_scan,i.last_idx_scan IS NOT NULL,i.idx_tup_read,i.idx_tup_fetch,i.relid=t.relid,i.indexrelid='public.access_sample_pkey'::regclass FROM pg_stat_user_indexes i JOIN pg_stat_user_tables t ON i.relid=t.relid WHERE t.relname='access_sample' AND t.schemaname='public'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelname",
+            "idx_scan",
+            "?column?",
+            "idx_tup_read",
+            "idx_tup_fetch",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            20,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "access_sample_pkey",
+              "0",
+              "f",
+              "0",
+              "0",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "beforeIndex"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "SELECT id FROM public.access_sample WHERE v > 12 LIMIT 2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ],
+            [
+              "6"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "limit"
+    },
+    {
+      "sql": "SELECT v FROM public.access_sample WHERE id=371",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1113"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "point"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "6",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "work"
+    },
+    {
+      "sql": "UPDATE public.access_sample SET v = v+2 WHERE id=17",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "update"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_all_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "6",
+              "2",
+              "2",
+              "0",
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pending"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "snapshot"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush2"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "6",
+              "2",
+              "2",
+              "0",
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT i.indexrelname,i.idx_scan,i.last_idx_scan IS NOT NULL,i.idx_tup_read,i.idx_tup_fetch,i.relid=t.relid,i.indexrelid='public.access_sample_pkey'::regclass FROM pg_stat_user_indexes i JOIN pg_stat_user_tables t ON i.relid=t.relid WHERE t.relname='access_sample' AND t.schemaname='public'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelname",
+            "idx_scan",
+            "?column?",
+            "idx_tup_read",
+            "idx_tup_fetch",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            20,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "access_sample_pkey",
+              "2",
+              "t",
+              "2",
+              "2",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "afterIndex"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_all_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "6",
+              "2",
+              "2",
+              "0",
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "all"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_xact_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "none"
+    },
+    {
+      "sql": "SELECT last_seq_scan IS NOT NULL, last_idx_scan IS NOT NULL FROM pg_stat_user_tables WHERE relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "times"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.access_sample'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_table_counters"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "resetHeap"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "2",
+              "2",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retain"
+    },
+    {
+      "sql": "SELECT i.indexrelname,i.idx_scan,i.last_idx_scan IS NOT NULL,i.idx_tup_read,i.idx_tup_fetch,i.relid=t.relid,i.indexrelid='public.access_sample_pkey'::regclass FROM pg_stat_user_indexes i JOIN pg_stat_user_tables t ON i.relid=t.relid WHERE t.relname='access_sample' AND t.schemaname='public'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelname",
+            "idx_scan",
+            "?column?",
+            "idx_tup_read",
+            "idx_tup_fetch",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            20,
+            16,
+            20,
+            20,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "access_sample_pkey",
+              "2",
+              "t",
+              "2",
+              "2",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retainIndex"
+    },
+    {
+      "sql": "INSERT INTO public.access_sample VALUES (700, 10)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush3"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "2",
+              "2",
+              "1",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT (SELECT count(*) FROM pg_stat_sys_tables WHERE relname='access_sample'),(SELECT count(*) FROM pg_stat_sys_indexes WHERE indexrelname='access_sample_pkey'),(SELECT count(*) FROM pg_stat_user_tables WHERE relname='pg_tablespace'),(SELECT count(*) FROM pg_stat_user_indexes WHERE indexrelname='pg_tablespace_oid_index')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count",
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "visibility"
+    },
+    {
+      "sql": "DROP TABLE public.access_sample",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    },
+    {
+      "sql": "SELECT seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del FROM pg_catalog.pg_stat_user_tables WHERE schemaname='public' AND relname='access_sample'",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seq_scan",
+            "seq_tup_read",
+            "idx_scan",
+            "idx_tup_fetch",
+            "n_tup_ins",
+            "n_tup_upd",
+            "n_tup_del"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "deleted"
+    },
+    {
+      "sql": "SELECT relname FROM pg_stat_all_indexes WHERE indexrelname='access_sample_pkey'",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "deletedIndex"
+    },
+    {
+      "sql": "DROP TABLE public.plain_sample",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "finish"
+    }
+  ]
+}

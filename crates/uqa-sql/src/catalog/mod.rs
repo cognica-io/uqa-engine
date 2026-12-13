@@ -66,6 +66,10 @@ pub const PG_CATALOG_SCHEMA: &str = "pg_catalog";
 pub const AG_CATALOG_SCHEMA: &str = "ag_catalog";
 
 mod virtual_relations;
+
+/// Bootstrap composite type and array for the information schema catalog name view.
+pub const INFORMATION_SCHEMA_CATALOG_ROW_TYPE: i64 = 13_315;
+pub const INFORMATION_SCHEMA_CATALOG_ARRAY_TYPE: i64 = 13_314;
 pub(crate) use virtual_relations::RecordProjection;
 pub use virtual_relations::{
     catalog_descriptors, resolve_virtual_relation, RecordFunctionView, SystemCatalogDescriptor,
@@ -879,6 +883,65 @@ impl VirtualRelation {
                     visit(column.name(), Inline(column.ty()));
                 }
             }
+            Self::PgStatAllTables | Self::PgStatSysTables | Self::PgStatUserTables => columns![
+                "relid" => Inline(ColumnType::Oid),
+                "schemaname" => Inline(ColumnType::Name),
+                "relname" => Inline(ColumnType::Name),
+                "seq_scan" => Inline(ColumnType::BigInteger),
+                "last_seq_scan" => Inline(ColumnType::TimestampTz),
+                "seq_tup_read" => Inline(ColumnType::BigInteger),
+                "idx_scan" => Inline(ColumnType::BigInteger),
+                "last_idx_scan" => Inline(ColumnType::TimestampTz),
+                "idx_tup_fetch" => Inline(ColumnType::BigInteger),
+                "n_tup_ins" => Inline(ColumnType::BigInteger),
+                "n_tup_upd" => Inline(ColumnType::BigInteger),
+                "n_tup_del" => Inline(ColumnType::BigInteger),
+                "n_tup_hot_upd" => Inline(ColumnType::BigInteger),
+                "n_tup_newpage_upd" => Inline(ColumnType::BigInteger),
+                "n_live_tup" => Inline(ColumnType::BigInteger),
+                "n_dead_tup" => Inline(ColumnType::BigInteger),
+                "n_mod_since_analyze" => Inline(ColumnType::BigInteger),
+                "n_ins_since_vacuum" => Inline(ColumnType::BigInteger),
+                "last_vacuum" => Inline(ColumnType::TimestampTz),
+                "last_autovacuum" => Inline(ColumnType::TimestampTz),
+                "last_analyze" => Inline(ColumnType::TimestampTz),
+                "last_autoanalyze" => Inline(ColumnType::TimestampTz),
+                "vacuum_count" => Inline(ColumnType::BigInteger),
+                "autovacuum_count" => Inline(ColumnType::BigInteger),
+                "analyze_count" => Inline(ColumnType::BigInteger),
+                "autoanalyze_count" => Inline(ColumnType::BigInteger),
+                "total_vacuum_time" => Inline(ColumnType::DoublePrecision),
+                "total_autovacuum_time" => Inline(ColumnType::DoublePrecision),
+                "total_analyze_time" => Inline(ColumnType::DoublePrecision),
+                "total_autoanalyze_time" => Inline(ColumnType::DoublePrecision),
+            ],
+            Self::PgStatXactAllTables | Self::PgStatXactSysTables | Self::PgStatXactUserTables => {
+                columns![
+                    "relid" => Inline(ColumnType::Oid),
+                    "schemaname" => Inline(ColumnType::Name),
+                    "relname" => Inline(ColumnType::Name),
+                    "seq_scan" => Inline(ColumnType::BigInteger),
+                    "seq_tup_read" => Inline(ColumnType::BigInteger),
+                    "idx_scan" => Inline(ColumnType::BigInteger),
+                    "idx_tup_fetch" => Inline(ColumnType::BigInteger),
+                    "n_tup_ins" => Inline(ColumnType::BigInteger),
+                    "n_tup_upd" => Inline(ColumnType::BigInteger),
+                    "n_tup_del" => Inline(ColumnType::BigInteger),
+                    "n_tup_hot_upd" => Inline(ColumnType::BigInteger),
+                    "n_tup_newpage_upd" => Inline(ColumnType::BigInteger),
+                ];
+            }
+            Self::PgStatAllIndexes | Self::PgStatSysIndexes | Self::PgStatUserIndexes => columns![
+                "relid" => Inline(ColumnType::Oid),
+                "indexrelid" => Inline(ColumnType::Oid),
+                "schemaname" => Inline(ColumnType::Name),
+                "relname" => Inline(ColumnType::Name),
+                "indexrelname" => Inline(ColumnType::Name),
+                "idx_scan" => Inline(ColumnType::BigInteger),
+                "last_idx_scan" => Inline(ColumnType::TimestampTz),
+                "idx_tup_read" => Inline(ColumnType::BigInteger),
+                "idx_tup_fetch" => Inline(ColumnType::BigInteger),
+            ],
             Self::PgStatUserFunctions | Self::PgStatXactUserFunctions => columns![
                 "funcid" => Inline(ColumnType::Oid),
                 "schemaname" => Inline(ColumnType::Name),

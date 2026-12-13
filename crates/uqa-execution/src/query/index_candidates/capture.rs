@@ -41,11 +41,11 @@ pub(crate) fn capture_predicate(
 ) -> Result<Option<SelectedIds>, SQLError> {
     let mut builder = IdentityBuilder::new(bytes, cancellation);
     let mut visited = false;
-    let supported = reads.visit_value_index(table, field, predicate, &mut |id| {
+    let source = reads.visit_value_index(table, field, predicate, &mut |id| {
         visited = true;
         builder.push(id)
     })?;
-    if !supported {
+    let Some(source) = source else {
         return if visited {
             Err(SQLError::Internal(
                 "declined index already returned candidates".into(),
@@ -53,8 +53,8 @@ pub(crate) fn capture_predicate(
         } else {
             Ok(None)
         };
-    }
-    let indexed = builder.finish(true)?;
+    };
+    let indexed = builder.finish(true)?.with_source(source.clone());
     if !command_visible {
         return Ok(Some(indexed));
     }
@@ -73,7 +73,9 @@ pub(crate) fn capture_predicate(
     if let Predicate::Equals(value) = predicate {
         if crate::catalog::index::value::field_is_index_safe(value) {
             if matches!(value, Value::Null) {
-                return output.finish(false).map(Some);
+                return output
+                    .finish(false)
+                    .map(|ids| Some(ids.with_source(source)));
             }
             let mut command = IdentityBuilder::new(bytes, cancellation);
             let mask = reads
@@ -102,7 +104,7 @@ pub(crate) fn capture_predicate(
             for id in command.cursor() {
                 output.push(id?)?;
             }
-            return output.finish(true).map(Some);
+            return output.finish(true).map(|ids| Some(ids.with_source(source)));
         }
     }
     // Merge the complete selected support with changed identities in their original order; changed-field evaluation still precedes all row consumers.
@@ -129,5 +131,7 @@ pub(crate) fn capture_predicate(
     for id in candidates {
         output.push(id?)?;
     }
-    output.finish(false).map(Some)
+    output
+        .finish(false)
+        .map(|ids| Some(ids.with_source(source)))
 }

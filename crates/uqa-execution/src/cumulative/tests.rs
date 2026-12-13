@@ -99,3 +99,112 @@ fn retiring_an_identity_discards_reports_for_an_earlier_occupant_of_its_oid() {
     remover.disconnect(&db);
     assert_eq!(after.function(71).unwrap().calls, 1);
 }
+
+#[test]
+fn a_delayed_report_keeps_the_last_transaction_stop() {
+    use super::access::ScanSource;
+    use uqa_core::catalog_identity::CatalogObjectIdentity;
+    let registry = uqa_sql::routines::registry::RoutineRegistry::new();
+    let db = DatabaseStatistics::default();
+    let owner = CatalogObjectIdentity {
+        oid: 71,
+        object_id: [3; 16],
+    };
+    for disconnect in [false, true] {
+        let session = SessionStatistics::default();
+        let view = session.view(&db, StatisticsFetch::None);
+        let start = Instant::now();
+        session.report(&db, start, false);
+        let mut scan = session.relation_scan(&db, owner, ScanSource::Heap).unwrap();
+        scan.begin();
+        session.finish_transaction(&db, || &registry);
+        let stop = session.pending.lock().last_stop.expect("transaction stop");
+        session.report(&db, start + REPORT_INTERVAL / 2, false);
+        assert_eq!(view.pending_access(71).scans, 1);
+        if disconnect {
+            session.disconnect(&db);
+        } else {
+            session.report(&db, start + REPORT_INTERVAL, false);
+        }
+        assert_eq!(view.relation(71).last_scan, Some(stop));
+        assert_eq!(view.pending_access(71).scans, 0);
+    }
+}
+
+#[test]
+fn an_interrupted_page_reports_the_prefix_up_to_the_error() {
+    use super::access::ScanSource;
+    use uqa_core::catalog_identity::CatalogObjectIdentity;
+    let session = SessionStatistics::default();
+    let db = DatabaseStatistics::default();
+    let owner = CatalogObjectIdentity {
+        oid: 72,
+        object_id: [4; 16],
+    };
+    let mut scan = session
+        .relation_scan(&db, owner, ScanSource::index(owner))
+        .unwrap();
+    scan.begin();
+    let visit = || {
+        let mut page = scan.page();
+        for item in [Ok(()), Err("stop"), Ok(())] {
+            page.visit();
+            item?;
+        }
+        Ok(())
+    };
+    assert_eq!(visit(), Err("stop"));
+    let access = session.view(&db, StatisticsFetch::None).pending_access(72);
+    assert_eq!((access.scans, access.returned, access.fetched), (1, 2, 2));
+}
+
+#[test]
+fn implicit_scans_finish_at_idle_or_disconnect_even_after_a_previous_stop() {
+    use super::access::ScanSource;
+    use uqa_core::catalog_identity::CatalogObjectIdentity;
+
+    let registry = uqa_sql::routines::registry::RoutineRegistry::new();
+    let owner = CatalogObjectIdentity {
+        oid: 73,
+        object_id: [6; 16],
+    };
+    for disconnect in [false, true] {
+        for earlier in [false, true] {
+            let db = DatabaseStatistics::default();
+            let session = SessionStatistics::default();
+            let view = session.view(&db, StatisticsFetch::None);
+            let start = Instant::now();
+            session.report(&db, start, false);
+            if earlier {
+                session
+                    .relation_scan(&db, owner, ScanSource::Heap)
+                    .unwrap()
+                    .begin();
+                session.finish_transaction(&db, || &registry);
+                // Simulate a transaction that finished a full reporting interval earlier.
+                let previous = uqa_core::clock_timestamp_micros()
+                    - i64::try_from(REPORT_INTERVAL.as_micros()).unwrap();
+                session.pending.lock().last_stop = Some(previous);
+            }
+            let before = uqa_core::clock_timestamp_micros();
+            session
+                .relation_scan(&db, owner, ScanSource::Heap)
+                .unwrap()
+                .begin();
+            if disconnect {
+                session.disconnect(&db);
+                assert!(view.relation(73).last_scan.is_some_and(|t| t >= before));
+            } else {
+                session.report(&db, start + REPORT_INTERVAL / 2, false);
+                let stop = session
+                    .pending
+                    .lock()
+                    .last_stop
+                    .expect("implicit stop at idle");
+                assert!(stop >= before);
+                session.report(&db, start + REPORT_INTERVAL, false);
+                assert_eq!(view.relation(73).last_scan, Some(stop));
+            }
+        }
+    }
+}

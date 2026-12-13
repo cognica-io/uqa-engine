@@ -37,12 +37,14 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Some(false));
         }
+        self.statistics.begin();
         self.serializable.observe_relation()?;
         let fields = self
             .projected_fields
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>();
+        let mut page = self.statistics.page();
         let mut last = None;
         let mut aggregate_error = None;
         let mut metadata = self.projected_metadata()?;
@@ -50,6 +52,7 @@ impl ScoredDocumentSource {
             .table
             .read_documents()
             .for_each_next_fields_borrowed(after, max_rows, &fields, &mut |doc_id, values| {
+                page.visit();
                 last = Some(doc_id);
                 let result = (|| -> ExecResult<()> {
                     if let Some(predicate) = self.predicate.as_ref() {
@@ -134,6 +137,7 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Some(Vec::new().into()));
         }
+        self.statistics.begin();
         self.serializable.observe_relation()?;
         let fields = self
             .projected_fields
@@ -161,7 +165,9 @@ impl ScoredDocumentSource {
             let mut rows = Vec::with_capacity(shared_rows.len());
             let mut size = self.batch_layout.for_schema(&self.schema)?;
             let mut largest_row = 0;
+            let mut page = self.statistics.page();
             for (doc_id, shared) in shared_rows {
+                page.visit();
                 after = Some(doc_id);
                 let super::ScoredInputCursor::All { after: cursor } = &mut self.input else {
                     unreachable!("shared scan input changed variants")
@@ -336,7 +342,9 @@ impl ScoredDocumentSource {
             .map(String::as_str)
             .collect::<Vec<_>>();
         if fields.is_empty() && self.input_guarantees_presence {
+            let mut page = self.statistics.page();
             for entry in entries {
+                page.visit();
                 if let Some(predicate) = self.predicate.as_ref() {
                     if !predicate.keep(&[])? {
                         continue;
@@ -349,6 +357,7 @@ impl ScoredDocumentSource {
         let doc_ids = entries.iter().map(|entry| entry.doc_id).collect::<Vec<_>>();
         let store = self.table.read_documents();
         if self.requires_materialization() {
+            let mut page = self.statistics.page();
             let mut documents =
                 store
                     .get_stored_many(&doc_ids)
@@ -360,6 +369,7 @@ impl ScoredDocumentSource {
                         .into()
                     })?;
             for entry in entries {
+                page.visit();
                 let mut document = documents.remove(&entry.doc_id).ok_or_else(|| {
                     SQLError::Internal(format!(
                         "access path returned document {}, but table `{}` omitted it",
@@ -421,6 +431,7 @@ impl ScoredDocumentSource {
         } else {
             Ok(None)
         };
+        let index_only = !matches!(indexed, Ok(None));
         let read = match indexed {
             Ok(Some(count)) => Ok(Some(count)),
             Err(error) => Err(error),
@@ -452,6 +463,13 @@ impl ScoredDocumentSource {
                     })
             }
         };
+        // The callback advances the aligned input before evaluating each
+        // predicate. A prefetched suffix has not been visited on failure.
+        if index_only {
+            self.statistics.index_only(index);
+        } else {
+            self.statistics.visited(index);
+        }
         if let Some(error) = materialization_error {
             return Err(error);
         }
@@ -487,6 +505,7 @@ impl ScoredDocumentSource {
             .map(String::as_str)
             .collect::<Vec<_>>();
         let store = self.table.read_documents();
+        let mut page = self.statistics.page();
         for entry in entries {
             let mut document = if let Some(document) = self.recheck_documents.get(&entry.doc_id) {
                 (**document).clone()
@@ -506,6 +525,7 @@ impl ScoredDocumentSource {
                 };
                 document
             };
+            page.visit();
             self.visit_stored_entry(entry, &fields, &mut document, visitor)?;
         }
         Ok(())

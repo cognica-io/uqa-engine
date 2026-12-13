@@ -168,11 +168,36 @@ impl crate::Engine {
         field: &str,
         predicate: &Predicate,
         visit: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<Option<uqa_execution::cumulative::access::ScanSource>, SQLError> {
+        use uqa_execution::cumulative::access::ScanSource;
         let read = self.serializable_table_read(table)?;
         let state = self.require_query_table(table)?;
         let field = ValueIndexKey::Column(field.into());
         let columns = state.columns.snapshot();
+        let selected = || -> Result<_, SQLError> {
+            if !self.session.track_counts() {
+                return Ok(ScanSource::Direct);
+            }
+            let select = || -> StorageBackendResult<_> {
+                let Some(name) = self.try_resolve_query_table_name(table)? else {
+                    return Ok(None);
+                };
+                Ok(self.physical_index_definitions()?.field_scan_owner(
+                    &name,
+                    state.object_id(),
+                    &columns,
+                    &field,
+                ))
+            };
+            select()
+                .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::index))
+                .map_err(|error| {
+                    uqa_execution::storage_errors::storage_error(
+                        "bind a selected index to its declaration",
+                        &error,
+                    )
+                })
+        };
         if !state.value_indexes.read().contains_key(&field) {
             if let Some((name, backend)) = self
                 .value_index_probe_backend(table, &state, &field)
@@ -189,28 +214,28 @@ impl crate::Engine {
                     if let Some(read) = &read {
                         read.observe_column_index(&columns, &field, predicate)?;
                     }
-                    return Ok(true);
+                    return selected().map(Some);
                 }
             }
         }
-        Ok(self
-            .read_value_index_state(table, &state, &field, |index| {
-                index
-                    .visit_observing_with_catalog(
-                        predicate,
-                        Some(self),
-                        &self.query_retention_control()?,
-                        || {
-                            if let Some(read) = &read {
-                                read.observe_column_index(&columns, &field, predicate)?;
-                            }
-                            Ok(())
-                        },
-                        visit,
-                    )
-                    .map(|supported| supported.then_some(()))
-            })?
-            .is_some())
+        self.read_value_index_state(table, &state, &field, |index| {
+            index
+                .visit_observing_with_catalog(
+                    predicate,
+                    Some(self),
+                    &self.query_retention_control()?,
+                    || {
+                        if let Some(read) = &read {
+                            read.observe_column_index(&columns, &field, predicate)?;
+                        }
+                        Ok(())
+                    },
+                    visit,
+                )
+                .map(|supported| supported.then_some(()))
+        })?
+        .map(|()| selected())
+        .transpose()
     }
 
     pub(crate) fn value_index_scan_state(

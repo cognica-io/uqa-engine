@@ -34,32 +34,36 @@ pub(crate) struct IndexCandidates<'a> {
 impl IndexCandidates<'_> {
     pub(crate) fn select(&self, filter: &ScalarExpr) -> Result<Option<SelectedIds>, SQLError> {
         self.cancellation.check()?;
+        let constants = RetrievalConstants {
+            params: self.params,
+            evaluate: &|expression, params| {
+                if !uqa_sql::semantics::mutation_inputs::expr_is_row_independent(expression) {
+                    return Err(SQLError::Internal("nonconstant index bound".into()));
+                }
+                crate::eval_scalar(expression, &crate::ScalarEvalContext::new(None, params))
+            },
+            stores: &|name| {
+                self.columns
+                    .iter()
+                    .any(|column| (self.visible)(&column.name) == name)
+            },
+        };
         if let ScalarExpr::And(parts) = filter {
-            // One answerable conjunct bounds the scan. The whole filter remains a residual, including other conjuncts and comparisons that can fail.
-            for part in parts {
-                if let Some(ids) = self.select(part)? {
-                    return Ok(Some(ids));
+            // Lower paired bounds together even if another term needs the residual filter.
+            // A single answerable conjunct bounds the scan. The complete predicate still runs.
+            for part in uqa_sql::retrieval::conjuncts(parts, &constants) {
+                use uqa_sql::retrieval::Conjunct;
+                let selected = match part {
+                    Conjunct::Range(tree) => self.select_tree(&tree)?,
+                    Conjunct::Part(part) => self.select(part)?,
+                };
+                if selected.is_some() {
+                    return Ok(selected);
                 }
             }
             return Ok(None);
         }
-        let lowered = uqa_sql::retrieval::lower_where(
-            filter,
-            &RetrievalConstants {
-                params: self.params,
-                evaluate: &|expression, params| {
-                    if !uqa_sql::semantics::mutation_inputs::expr_is_row_independent(expression) {
-                        return Err(SQLError::Internal("nonconstant index bound".into()));
-                    }
-                    crate::eval_scalar(expression, &crate::ScalarEvalContext::new(None, params))
-                },
-                stores: &|name| {
-                    self.columns
-                        .iter()
-                        .any(|column| (self.visible)(&column.name) == name)
-                },
-            },
-        );
+        let lowered = uqa_sql::retrieval::lower_where(filter, &constants);
         match lowered {
             Some(tree) => self.select_tree(&tree),
             None => Ok(None),
@@ -90,15 +94,19 @@ impl IndexCandidates<'_> {
                 };
                 let mut union =
                     ids::IdentityBuilder::new(self.bytes - branch.bytes, self.cancellation);
+                let mut inputs = crate::cumulative::access::BitmapInputs::default();
                 for tree in branches {
                     let Some(selected) = branch.select_tree(tree)? else {
                         return Ok(None);
                     };
+                    inputs.include(&selected.source, selected.len())?;
                     for id in selected.cursor() {
                         union.push(id?)?;
                     }
                 }
-                union.finish(true).map(Some)
+                union
+                    .finish(true)
+                    .map(|ids| Some(ids.with_source(inputs.source())))
             }
             RetrievalExpr::Intersect(branches) => {
                 for tree in branches {

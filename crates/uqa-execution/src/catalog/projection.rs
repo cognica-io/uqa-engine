@@ -23,6 +23,7 @@ pub mod active_io;
 pub mod activity;
 pub mod configuration;
 pub(crate) mod cumulative_statistics;
+use cumulative_statistics::relations::RelationView;
 mod identity_claims;
 mod locks;
 pub mod progress;
@@ -328,6 +329,9 @@ fn project_pg_metadata_rows(
     }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    if let Some(view) = RelationView::from_catalog(relation) {
+        return view.rows(catalog, resolution, session);
+    }
     Ok(match relation {
         VirtualRelation::PgNamespace => build_pg_namespace(catalog)?,
         VirtualRelation::PgClass => build_pg_class(context, catalog, resolution)?,

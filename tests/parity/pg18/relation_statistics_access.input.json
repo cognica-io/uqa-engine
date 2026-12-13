@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE public.access_sample (id integer PRIMARY KEY, v integer)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO public.access_sample SELECT i, i*3 FROM generate_series(1,1000) AS g(i)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE public.access_sample"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.access_sample'::regclass), pg_stat_reset_single_table_counters('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT pg_stat_get_numscans('public.access_sample'::regclass), pg_stat_get_tuples_returned('public.access_sample'::regclass), pg_stat_get_tuples_fetched('public.access_sample'::regclass), pg_stat_get_numscans('public.access_sample_pkey'::regclass), pg_stat_get_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "last",
+      "sql": "SELECT pg_stat_get_lastscan('public.access_sample'::regclass) IS NOT NULL AS last_table, pg_stat_get_lastscan('public.access_sample_pkey'::regclass) IS NOT NULL AS last_index"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "limit",
+      "sql": "SELECT id FROM public.access_sample WHERE v > 12 LIMIT 2"
+    },
+    {
+      "id": "limited",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "point",
+      "sql": "SELECT v FROM public.access_sample WHERE id=371"
+    },
+    {
+      "id": "found",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "miss",
+      "sql": "SELECT v FROM public.access_sample WHERE id=9999"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "full",
+      "sql": "SELECT sum(v) FROM public.access_sample"
+    },
+    {
+      "id": "scanned",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "prior",
+      "sql": "SELECT pg_stat_get_numscans('public.access_sample'::regclass), pg_stat_get_tuples_returned('public.access_sample'::regclass), pg_stat_get_tuples_fetched('public.access_sample'::regclass), pg_stat_get_numscans('public.access_sample_pkey'::regclass), pg_stat_get_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "flush2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT pg_stat_get_numscans('public.access_sample'::regclass), pg_stat_get_tuples_returned('public.access_sample'::regclass), pg_stat_get_tuples_fetched('public.access_sample'::regclass), pg_stat_get_numscans('public.access_sample_pkey'::regclass), pg_stat_get_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "last2",
+      "sql": "SELECT pg_stat_get_lastscan('public.access_sample'::regclass) IS NOT NULL AS last_table, pg_stat_get_lastscan('public.access_sample_pkey'::regclass) IS NOT NULL AS last_index"
+    },
+    {
+      "id": "begin2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT one"
+    },
+    {
+      "id": "point2",
+      "sql": "SELECT v FROM public.access_sample WHERE id=782"
+    },
+    {
+      "id": "found2",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO one"
+    },
+    {
+      "id": "restored",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.access_sample'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample'::regclass), pg_stat_get_xact_numscans('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_xact_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "flush3",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "combined",
+      "sql": "SELECT pg_stat_get_numscans('public.access_sample'::regclass), pg_stat_get_tuples_returned('public.access_sample'::regclass), pg_stat_get_tuples_fetched('public.access_sample'::regclass), pg_stat_get_numscans('public.access_sample_pkey'::regclass), pg_stat_get_tuples_returned('public.access_sample_pkey'::regclass), pg_stat_get_tuples_fetched('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "reset2",
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.access_sample'::regclass), pg_stat_reset_single_table_counters('public.access_sample_pkey'::regclass)"
+    },
+    {
+      "id": "reset_last",
+      "sql": "SELECT pg_stat_get_lastscan('public.access_sample'::regclass) IS NOT NULL AS last_table, pg_stat_get_lastscan('public.access_sample_pkey'::regclass) IS NOT NULL AS last_index"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE public.access_sample"
+    }
+  ]
+}

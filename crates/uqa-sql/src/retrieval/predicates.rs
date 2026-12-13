@@ -148,7 +148,7 @@ pub(super) fn lower_comparison(
 }
 
 /// What a conjunction holds once two bounds of one column have become one range.
-pub(super) enum Conjunct<'a> {
+pub enum Conjunct<'a> {
     /// A lower and an upper comparison of one column, at the place of the first of the two.
     Range(RetrievalExpr),
     /// A predicate that is lowered by itself.
@@ -213,7 +213,7 @@ fn range(
 }
 
 /// Independent analyzed bounds on one unchanged column retain a single range access path, whichever of them are strict, in whichever operand order and whatever else the conjunction holds: a bound that stays a comparison of its own selects every row on its side of the column. Coerced or differently qualified columns keep their separate comparisons, and so does a further bound on a column whose range is formed.
-pub(super) fn conjuncts<'a>(
+pub fn conjuncts<'a>(
     parts: &'a [ScalarExpr],
     constants: &RetrievalConstants<'_>,
 ) -> Vec<Conjunct<'a>> {

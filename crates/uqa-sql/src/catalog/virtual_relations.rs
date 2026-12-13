@@ -187,6 +187,15 @@ virtual_relations! {
     PgStatsExtExprs => ("pg_catalog", "pg_stats_ext_exprs", View, 12063, 149, 2826; 12_065, 12_064, 0x0),
     PgStatUserFunctions => ("pg_catalog", "pg_stat_user_functions", View, 12279, 151, 2845; 12_281, 12_280, 0x0),
     PgStatXactUserFunctions => ("pg_catalog", "pg_stat_xact_user_functions", View, 12284, 152, 2851; 12_286, 12_285, 0x0),
+    PgStatAllTables => ("pg_catalog", "pg_stat_all_tables", View, 12146, 153, 2857; 12_148, 12_147, 0x0),
+    PgStatSysTables => ("pg_catalog", "pg_stat_sys_tables", View, 12156, 154, 2887; 12_158, 12_157, 0x0),
+    PgStatUserTables => ("pg_catalog", "pg_stat_user_tables", View, 12165, 155, 2917; 12_167, 12_166, 0x0),
+    PgStatXactAllTables => ("pg_catalog", "pg_stat_xact_all_tables", View, 12151, 156, 2947; 12_153, 12_152, 0x0),
+    PgStatXactSysTables => ("pg_catalog", "pg_stat_xact_sys_tables", View, 12161, 157, 2959; 12_163, 12_162, 0x0),
+    PgStatXactUserTables => ("pg_catalog", "pg_stat_xact_user_tables", View, 12170, 158, 2971; 12_172, 12_171, 0x0),
+    PgStatAllIndexes => ("pg_catalog", "pg_stat_all_indexes", View, 12187, 159, 2983; 12_189, 12_188, 0x0),
+    PgStatSysIndexes => ("pg_catalog", "pg_stat_sys_indexes", View, 12192, 160, 2992; 12_194, 12_193, 0x0),
+    PgStatUserIndexes => ("pg_catalog", "pg_stat_user_indexes", View, 12196, 161, 3001; 12_198, 12_197, 0x0),
 }
 
 #[derive(Clone, Copy)]

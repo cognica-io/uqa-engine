@@ -24,6 +24,7 @@ impl ScoredDocumentSource {
         if max_rows == 0 {
             return Ok(Some(Vec::new().into()));
         }
+        self.statistics.begin();
         self.serializable.observe_relation()?;
         let fields = self
             .projected_fields
@@ -34,12 +35,14 @@ impl ScoredDocumentSource {
         let mut size = self.batch_layout.for_schema(&self.schema)?;
         while rows.len() < max_rows {
             let remaining = max_rows - rows.len();
+            let mut page = self.statistics.page();
             let mut last = None;
             let mut failure = None;
             let visited = self
                 .table
                 .read_documents()
                 .for_each_next_fields_borrowed(after, remaining, &fields, &mut |id, values| {
+                    page.visit();
                     last = Some(id);
                     // Only positional evaluation and owned row construction are allowed here: neither can reenter the provider.
                     let result = (|| -> ExecResult<()> {

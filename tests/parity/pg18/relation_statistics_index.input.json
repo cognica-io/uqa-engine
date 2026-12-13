@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE public.lookup_sample (id integer, l integer, r integer)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO public.lookup_sample SELECT i, i*3, i*5 FROM generate_series(1,2000) AS g(i)"
+    },
+    {
+      "id": "left",
+      "sql": "CREATE INDEX lookup_left ON public.lookup_sample (l)"
+    },
+    {
+      "id": "right",
+      "sql": "CREATE INDEX lookup_right ON public.lookup_sample (r)"
+    },
+    {
+      "id": "analyze",
+      "sql": "ANALYZE public.lookup_sample"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_table_counters('public.lookup_sample'::regclass), pg_stat_reset_single_table_counters('public.lookup_left'::regclass), pg_stat_reset_single_table_counters('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT pg_stat_get_numscans('public.lookup_sample'::regclass), pg_stat_get_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_numscans('public.lookup_left'::regclass), pg_stat_get_tuples_returned('public.lookup_left'::regclass), pg_stat_get_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_numscans('public.lookup_right'::regclass), pg_stat_get_tuples_returned('public.lookup_right'::regclass), pg_stat_get_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "eq",
+      "sql": "SELECT id FROM public.lookup_sample WHERE l=150"
+    },
+    {
+      "id": "first",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_xact_numscans('public.lookup_left'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_left'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_xact_numscans('public.lookup_right'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_right'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "miss",
+      "sql": "SELECT id FROM public.lookup_sample WHERE r=19"
+    },
+    {
+      "id": "second",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_xact_numscans('public.lookup_left'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_left'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_xact_numscans('public.lookup_right'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_right'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "range",
+      "sql": "SELECT sum(id) FROM public.lookup_sample WHERE l BETWEEN 3012 AND 3029"
+    },
+    {
+      "id": "third",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_xact_numscans('public.lookup_left'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_left'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_xact_numscans('public.lookup_right'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_right'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "union",
+      "sql": "SELECT sum(id) FROM public.lookup_sample WHERE l=150 OR r=250"
+    },
+    {
+      "id": "fourth",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_xact_numscans('public.lookup_left'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_left'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_xact_numscans('public.lookup_right'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_right'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "different",
+      "sql": "SELECT sum(id) FROM public.lookup_sample WHERE l=150 OR r=245"
+    },
+    {
+      "id": "fifth",
+      "sql": "SELECT pg_stat_get_xact_numscans('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_xact_numscans('public.lookup_left'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_left'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_xact_numscans('public.lookup_right'::regclass), pg_stat_get_xact_tuples_returned('public.lookup_right'::regclass), pg_stat_get_xact_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "flush2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "combined",
+      "sql": "SELECT pg_stat_get_numscans('public.lookup_sample'::regclass), pg_stat_get_tuples_returned('public.lookup_sample'::regclass), pg_stat_get_tuples_fetched('public.lookup_sample'::regclass), pg_stat_get_numscans('public.lookup_left'::regclass), pg_stat_get_tuples_returned('public.lookup_left'::regclass), pg_stat_get_tuples_fetched('public.lookup_left'::regclass), pg_stat_get_numscans('public.lookup_right'::regclass), pg_stat_get_tuples_returned('public.lookup_right'::regclass), pg_stat_get_tuples_fetched('public.lookup_right'::regclass)"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE public.lookup_sample"
+    }
+  ]
+}
