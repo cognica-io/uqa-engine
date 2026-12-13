@@ -217,7 +217,7 @@ fn index_entries_charge_heap_fetches_only_when_the_covering_read_declines() {
         let session = SessionStatistics::default();
         let database = DatabaseStatistics::default();
         let scan = session
-            .relation_scan(&database, owner, ScanSource::Index(owner))
+            .relation_scan(&database, owner, ScanSource::index(owner))
             .unwrap();
         let control = uqa_core::CancellationToken::new();
         let ids = SelectedIds::capture([Ok(1)], 64 * 1024, &control).unwrap();

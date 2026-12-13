@@ -18,9 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added `pg_stat_database` and `pg_stat_database_conflicts` with per-database activity, snapshot reads, temporary file usage and privileged reset through `pg_stat_reset()`.
 - Added table, index and sequence I/O statistics. DiskANN reports logical page reads and cache hits for each selected index. Sequence reservations distinguish shared position access from session-local values.
 - Added table and index activity views with sequential, point and bitmap scan counts, transaction-local statistics and per-index reset. Range scans now use both bounds when selecting candidate rows.
-- Added table change counters and maintenance statistics, including transaction-local tuple counts, heap-only updates, updates that move to a different page and ANALYZE and VACUUM reports. Rolling back a heap replacement retains the session's reserved tuple block.
-- Added function call counts and execution times in `pg_stat_user_functions` and `pg_stat_xact_user_functions`, with per-session tracking, statistics snapshots, publication and per-function resets.
-
+- Added transaction-local and published table write counters, including heap-only updates and updates that move to another page. With `track_counts` enabled, the engine also reports time spent in `ANALYZE` and `VACUUM`. Published write counts include rolled-back attempts. Live and dead tuple estimates reflect the transaction outcome.
+- Added `pg_stat_user_functions` and `pg_stat_xact_user_functions` to report call counts, total time and self time for each overload. Set `track_functions` to `pl` for PL/pgSQL or `all` to include SQL functions. Use `pg_stat_reset_single_function_counters(oid)` to reset one overload.
+- Function and table statistics now honor `stats_fetch_consistency`. Call `pg_stat_force_next_flush()` to request publication when the session next becomes idle outside a transaction.
 - Added `pg_config`, `pg_file_settings`, `pg_hba_file_rules` and `pg_ident_file_mappings`. A Rust host can publish a complete file snapshot for inspection across sessions.
 - Added `CREATE INDEX CONCURRENTLY` and `REINDEX CONCURRENTLY`. The progress view reports writer waits, key construction, validation and waits for old snapshots. Full and incremental backups retain the committed index state after a failed build.
 - Added `REINDEX` for individual indexes, tables, partition trees, schemas and the current database. The `pg_stat_progress_create_index` view identifies the index being rebuilt. Rebuilding a local index changes its `pg_class.relfilenode` and preserves its OID.
@@ -30,11 +30,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Charge nested array types in catalog views such as `pg_hba_file_rules` to the query memory budget.
-- Keep cached row counts across a concurrent `ANALYZE` on SQLite native, SQLite KV and redb when the table contents are unchanged. This avoids a full table scan on the next count.
+- Reduced stack use when planning scalar subqueries in `VALUES` rows and window definitions. This fixes a stack overflow on threads with small stacks.
+- Preserved the Emscripten toolchain when rebuilding libxml2 for WebAssembly.
+- Included the shared Rust benchmark sources in Python source distributions so the packaged Cargo workspace can resolve its benchmark targets.
+- Kept a session's tuple block reservation after it rolls back a heap replacement.
+- Charged nested array types in catalog views such as `pg_hba_file_rules` to the query memory budget.
+- Kept cached row counts across a concurrent `ANALYZE` on SQLite native, SQLite KV and redb when the table contents are unchanged. This avoids a full table scan on the next count.
 - Fixed a spurious `tuple concurrently updated` error when `GRANT` or `REVOKE` waited across a catalog refresh after `VACUUM FULL`.
-- Refresh heap and index populations in `pg_class` after a rewrite. Preserve the rows visible to a repeatable-read transaction across heap rewrites.
-- Rebuild expression indexes after copying all rows during a full heap rewrite. Each index now sees the complete replacement heap.
+- Refreshed heap and index populations in `pg_class` after a rewrite. Repeatable-read transactions retain their view of the original rows across heap rewrites.
+- Rebuilt expression indexes after copying all rows during a full heap rewrite. Each index now sees the complete replacement heap.
 
 ## [0.7.5] - 2026-12-11
 

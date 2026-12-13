@@ -100,8 +100,9 @@ pub struct MemoryCaptureRegistry(Arc<Registry>);
 struct Registry {
     admission: RwLock<()>,
     captures: Mutex<OwnedMap<u64, Weak<Capture>>>,
-    next_capture: AtomicU64,
-    next_cell: AtomicU64,
+    // Cell registration holds shared admission and taking a cut holds exclusive
+    // admission. One order identifies both and records which cells predate a cut.
+    next_identity: AtomicU64,
     images: image_fingerprints::RegistryImages,
 }
 
@@ -110,8 +111,7 @@ impl Default for Registry {
         Self {
             admission: RwLock::new(()),
             captures: Mutex::default(),
-            next_capture: AtomicU64::new(1),
-            next_cell: AtomicU64::new(1),
+            next_identity: AtomicU64::new(1),
             images: image_fingerprints::RegistryImages::default(),
         }
     }
@@ -165,7 +165,7 @@ impl MemoryCaptureRegistry {
             }
         };
         control.check()?;
-        let id = allocate(&self.0.next_capture)?;
+        let id = allocate(&self.0.next_identity)?;
         let capture = Arc::new(Capture {
             registry: Arc::downgrade(&self.0),
             id,
@@ -220,6 +220,10 @@ fn allocate(next: &AtomicU64) -> StorageBackendResult<u64> {
 pub struct MemoryCapture(Arc<Capture>);
 
 impl MemoryCapture {
+    fn follows(&self, registry: &Weak<Registry>, source: u64) -> bool {
+        Weak::ptr_eq(&self.0.registry, registry) && source < self.0.id
+    }
+
     /// Read-only access to this cut's original retention and cancellation scope.
     pub fn read_control(&self) -> &StorageReadControl {
         &self.0.control
@@ -235,7 +239,6 @@ impl MemoryCapture {
 pub struct MemoryCaptureKey<F: Send + Sync + 'static> {
     registry: Weak<Registry>,
     id: u64,
-    born: u64,
     source: Weak<dyn CaptureRead<F>>,
     source_bytes: usize,
 }
@@ -249,7 +252,6 @@ impl<F: Send + Sync + 'static> Clone for MemoryCaptureKey<F> {
         Self {
             registry: self.registry.clone(),
             id: self.id,
-            born: self.born,
             source: self.source.clone(),
             source_bytes: self.source_bytes,
         }
@@ -284,7 +286,7 @@ impl<F: Send + Sync + 'static> MemoryCaptureKey<F> {
         &self,
         capture: &MemoryCapture,
     ) -> StorageBackendResult<Option<Arc<Budgeted<F>>>> {
-        if !Weak::ptr_eq(&self.registry, &capture.0.registry) || capture.0.id < self.born {
+        if !capture.follows(&self.registry, self.id) {
             return Err(StorageBackendError::Other(
                 "source does not belong to this memory capture".into(),
             ));
@@ -428,7 +430,6 @@ struct RegisteredCell<T: MemoryCaptureSource> {
 struct Registration {
     registry: Arc<Registry>,
     id: u64,
-    born: u64,
 }
 
 impl<T: MemoryCaptureSource> MemoryCaptureCell<T> {
@@ -500,7 +501,6 @@ impl<T: MemoryCaptureSource> MemoryCaptureCell<T> {
         Ok(MemoryCaptureKey {
             registry: Arc::downgrade(&registration.registry),
             id: registration.id,
-            born: registration.born,
             source: Arc::downgrade(&source),
             source_bytes,
         })
@@ -591,9 +591,7 @@ impl<T: MemoryCaptureSource> MemoryCaptureCell<T> {
 impl<T: MemoryCaptureSource> CaptureRead<T::Frozen> for RegisteredCell<T> {
     fn captured(&self, capture: &MemoryCapture) -> StorageBackendResult<Arc<Budgeted<T::Frozen>>> {
         let registration = &self.registration;
-        if !Weak::ptr_eq(&capture.0.registry, &Arc::downgrade(&registration.registry))
-            || capture.0.id < registration.born
-        {
+        if !capture.follows(&Arc::downgrade(&registration.registry), registration.id) {
             return Err(StorageBackendError::Other(
                 "cell does not belong to this memory capture".into(),
             ));
@@ -634,7 +632,7 @@ impl Registration {
     fn preserve<T: MemoryCaptureSource>(&self, value: &T) -> RwLockReadGuard<'_, ()> {
         // Recursive read admission permits ordinary nested cell guards even when a capture is waiting. The enclosing transaction boundary supplies multi-cell atomicity.
         let admission = self.registry.admission.read_recursive();
-        let mut after = 0;
+        let mut after = self.id;
         loop {
             let next = {
                 let captures = self.registry.captures.lock();
@@ -644,11 +642,9 @@ impl Registration {
             };
             let Some((id, capture)) = next else { break };
             after = id;
-            if id >= self.born {
-                if let Some(capture) = capture {
-                    // The capture owns terminal failure handling; a failed backup cannot consume the source's write operation.
-                    drop(capture.frozen(self.id, value));
-                }
+            if let Some(capture) = capture {
+                // The cut owns failures so a failed backup cannot consume the source's write.
+                drop(capture.frozen(self.id, value));
             }
         }
         admission
