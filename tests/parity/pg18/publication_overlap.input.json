@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA pub_both"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE pub_both.t(id int PRIMARY KEY,v int)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE PUBLICATION pub_mix FOR TABLE pub_both.t WHERE (v>0), TABLES IN SCHEMA pub_both"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT schemaname,tablename,rowfilter FROM pg_publication_tables WHERE pubname='pub_mix'"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_get_expr(qual,relid) FROM pg_get_publication_tables('pub_mix')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_get_expr(prqual,prrelid) FROM pg_publication_rel JOIN pg_publication p ON p.oid = prpubid WHERE pubname='pub_mix'"
+    },
+    {
+      "id": "q7",
+      "sql": "INSERT INTO pub_both.t VALUES(1,0)"
+    },
+    {
+      "id": "q8",
+      "sql": "UPDATE pub_both.t SET v=1"
+    },
+    {
+      "id": "q9",
+      "sql": "DELETE FROM pub_both.t"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER PUBLICATION pub_mix DROP TABLE pub_both.t"
+    },
+    {
+      "id": "q11",
+      "sql": "UPDATE pub_both.t SET v=1"
+    },
+    {
+      "id": "q12",
+      "sql": "DELETE FROM pub_both.t"
+    },
+    {
+      "id": "q13",
+      "sql": "DROP PUBLICATION pub_mix"
+    },
+    {
+      "id": "q14",
+      "sql": "DROP TABLE pub_both.t"
+    },
+    {
+      "id": "q15",
+      "sql": "DROP SCHEMA pub_both"
+    }
+  ]
+}

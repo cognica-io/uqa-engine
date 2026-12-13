@@ -10,7 +10,9 @@ use crate::{
     mutation::{
         assignment::{validate_view_checks, ViewCheckContext},
         conflict::update::{InsertConflictLocks, InsertConflictPreparation},
-        constraints::{lock_document_key_dependencies, ConstraintStatement},
+        constraints::{
+            lock_document_key_dependencies, partition_insert_target, ConstraintStatement,
+        },
         identity::IdentityAllocationContext,
         prepared::PreparedInsertConflict,
         returning::{build_returning_row, ReturningProjectionRow},
@@ -23,6 +25,45 @@ use std::{borrow::Borrow, sync::Arc};
 use uqa_core::DocId;
 use uqa_sql::{plan::InsertPlan, SQLError, SQLParam};
 use uqa_storage::document_store::Document;
+
+/// Both VALUES and streamed input open the routed relation before preparing a row.
+/// A conflict update can reach a leaf even when uniqueness finds no conflicting row.
+pub(super) fn route_insert<S: Clone + 'static>(
+    services: &MutationPreparationContext<'_, S>,
+    stmt: &InsertPlan,
+    statement: ConstraintStatement<'_>,
+    document: &Document,
+    params: &[SQLParam],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<String, SQLError> {
+    let referential = &services.referential;
+    let target = partition_insert_target(
+        referential.constraints,
+        statement,
+        &stmt.table,
+        document,
+        params,
+        stmt.include_descendants,
+    )?;
+    referential
+        .locking
+        .session
+        .lock_relation(&target, crate::row_locks::RelationLockMode::RowExclusive)?;
+    if target != stmt.table
+        && matches!(
+            stmt.on_conflict.as_ref().map(|conflict| &conflict.action),
+            Some(uqa_sql::plan::ConflictActionPlan::Update { .. })
+        )
+    {
+        crate::catalog::publications::Change::Update.admit(
+            &referential.triggers.projection.catalog_read_view(),
+            std::slice::from_ref(&target),
+            control,
+        )?;
+    }
+    Ok(target)
+}
+
 pub struct StagedInsertRow {
     pub target_table: String,
     pub document: Arc<Document>,

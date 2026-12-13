@@ -42,6 +42,22 @@ pub struct PublicationOptions {
     pub stored_generated: Option<bool>,
 }
 
+/// `PostgreSQL` checks the database privilege and publication identity before reporting an option error.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PublicationParameters {
+    Valid(PublicationOptions),
+    Invalid(super::DeferredSQLError),
+}
+
+impl PublicationParameters {
+    pub fn resolve(self) -> Result<PublicationOptions, crate::SQLError> {
+        match self {
+            Self::Valid(options) => Ok(options),
+            Self::Invalid(error) => Err(error.into()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum PublicationMember {
     Table {
@@ -66,11 +82,11 @@ pub enum PublicationStmt {
         name: String,
         all_tables: bool,
         members: Vec<PublicationMember>,
-        options: PublicationOptions,
+        options: PublicationParameters,
     },
     Options {
         name: String,
-        options: PublicationOptions,
+        options: PublicationParameters,
     },
     Members {
         name: String,
