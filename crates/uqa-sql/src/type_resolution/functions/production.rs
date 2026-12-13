@@ -295,6 +295,80 @@ fn concat_type(
         .map(Some)
 }
 
+fn aggregate_result_type(
+    operation: crate::catalog::aggregates::AggregateOperation,
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    first: Option<&ColumnType>,
+    effective: Option<&ColumnType>,
+    ordered: Option<&ColumnType>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    use crate::catalog::aggregates::AggregateOperation as Op;
+    match operation {
+        Op::Count => inline(ColumnType::BigInteger, control),
+        Op::Sum => single_argument_aggregate_type(name, effective, aggregate_sum_type, control),
+        Op::Average => {
+            single_argument_aggregate_type(name, effective, aggregate_average_type, control)
+        }
+        Op::StandardDeviation
+        | Op::SampleStandardDeviation
+        | Op::PopulationStandardDeviation
+        | Op::Variance
+        | Op::SampleVariance
+        | Op::PopulationVariance => {
+            single_argument_aggregate_type(name, effective, aggregate_statistic_type, control)
+        }
+        // An enum domain cannot bind to the polymorphic enum signature.
+        Op::Minimum | Op::Maximum => {
+            let argument = match first {
+                Some(ColumnType::Domain { base, .. })
+                    if matches!(base_type(base), ColumnType::Enum(_)) =>
+                {
+                    None
+                }
+                _ => min_max_result_type(name, binding, first, control)?,
+            };
+            argument.map(Some).ok_or_else(|| {
+                super::super::function_resolution_error(
+                    "42883",
+                    name,
+                    &[None],
+                    &[first.cloned()],
+                    "does not exist",
+                )
+            })
+        }
+        Op::Mode | Op::DiscretePercentile => copy(ordered, control),
+        Op::ContinuousPercentile => optional_inline(
+            ordered.map(|ty| match base_type(ty) {
+                ColumnType::Interval => ColumnType::Interval,
+                _ => ColumnType::DoublePrecision,
+            }),
+            control,
+        ),
+        Op::ArrayAggregate => array(first, control),
+        Op::StringAggregate => optional_inline(
+            first.map(|ty| {
+                if matches!(ty, ColumnType::Bytea) {
+                    ColumnType::Bytea
+                } else {
+                    ColumnType::Text
+                }
+            }),
+            control,
+        ),
+        Op::JSONAggregate | Op::JSONObjectAggregate => inline(ColumnType::Json, control),
+        Op::JSONBAggregate | Op::JSONBObjectAggregate => inline(ColumnType::JsonB, control),
+        Op::BoolAnd | Op::BoolOr | Op::Every => single_argument_aggregate_type(
+            name,
+            effective,
+            |ty| matches!(base_type(ty), ColumnType::Boolean).then_some(ColumnType::Boolean),
+            control,
+        ),
+    }
+}
+
 fn aggregate_sum_type(ty: &ColumnType) -> Option<ColumnType> {
     Some(match base_type(ty) {
         ColumnType::SmallInteger | ColumnType::Integer => ColumnType::BigInteger,
@@ -447,7 +521,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     {
         return Ok(None);
     }
-    if name.contains('.')
+    let aggregate = crate::catalog::aggregates::AggregateOperation::resolve(original_name, binding);
+    if aggregate.is_none()
+        && name.contains('.')
         && resolver.is_none()
         && binding.and_then(|binding| binding.dispatch).is_none()
     {
@@ -462,8 +538,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         infer,
         control,
     )?;
-    if (name.contains('.')
-        || (resolver.is_some() && binding.is_some_and(|binding| !binding.builtin)))
+    if aggregate.is_none()
+        && (name.contains('.')
+            || (resolver.is_some() && binding.is_some_and(|binding| !binding.builtin)))
         && binding.and_then(|binding| binding.dispatch).is_none()
     {
         return extension_type(
@@ -511,6 +588,17 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     let effective_types = effective_types.finish()?;
     let effective = |position: usize| effective_types.get(position).copied().flatten();
     super::signatures::validate_variadic_prefix(original_name, args, &effective_types)?;
+    if let Some(operation) = aggregate {
+        return aggregate_result_type(
+            operation,
+            original_name,
+            binding,
+            argument(0),
+            effective(0),
+            ordered_argument_types.first().and_then(Option::as_ref),
+            control,
+        );
+    }
     // An explicit VARIADIC argument of a `VARIADIC "any"` built-in must be an array.
     if explicit_variadic && crate::expr::variadic_any::is_variadic_any(name) {
         if let Some(last) = effective_types.len().checked_sub(1).and_then(effective) {
@@ -530,7 +618,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             );
         }
     }
-    let ordered_argument = || ordered_argument_types.first().and_then(Option::as_ref);
+
     let first = || argument(0);
     let dispatch = match binding {
         Some(binding) => binding.dispatch,
@@ -830,39 +918,8 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             resolver,
             control,
         ),
-        "count" | "row_number" | "rank" | "dense_rank" => inline(ColumnType::BigInteger, control),
+        "row_number" | "rank" | "dense_rank" => inline(ColumnType::BigInteger, control),
         "percent_rank" | "cume_dist" => inline(ColumnType::DoublePrecision, control),
-        "sum" => single_argument_aggregate_type(name, effective(0), aggregate_sum_type, control),
-        "avg" => {
-            single_argument_aggregate_type(name, effective(0), aggregate_average_type, control)
-        }
-        "stddev" | "stddev_samp" | "stddev_pop" | "variance" | "var_samp" | "var_pop" => {
-            single_argument_aggregate_type(name, effective(0), aggregate_statistic_type, control)
-        }
-        // A domain argument selects its base type's `min` or `max`; `min(anyenum)` does not accept a domain over an enum.
-        "min" | "max" => match first() {
-            Some(domain @ ColumnType::Domain { base, .. })
-                if matches!(base_type(base), ColumnType::Enum(_)) =>
-            {
-                Err(super::super::function_resolution_error(
-                    "42883",
-                    name,
-                    &[None],
-                    std::slice::from_ref(&Some(domain.clone())),
-                    "does not exist",
-                ))
-            }
-            argument => match min_max_result_type(name, argument, control)? {
-                Some(result) => Ok(Some(result)),
-                None => Err(super::super::function_resolution_error(
-                    "42883",
-                    name,
-                    &[None],
-                    std::slice::from_ref(&argument.cloned()),
-                    "does not exist",
-                )),
-            },
-        },
         "lag" | "lead" | "first_value" | "last_value" | "nth_value" | "trim_array"
         | "array_sample" | "generate_series" => copy(first(), control),
         // `anycompatible` arguments: an `unknown` literal takes the type selected by the known arguments.
@@ -875,36 +932,13 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             let known = known.finish()?;
             super::compatible_array_result_type(name, &known, control)
         }
-        "mode" | "percentile_disc" => copy(ordered_argument(), control),
-        "percentile_cont" => optional_inline(
-            ordered_argument().map(|ty| match base_type(ty) {
-                ColumnType::Interval => ColumnType::Interval,
-                _ => ColumnType::DoublePrecision,
-            }),
-            control,
-        ),
-        "array_agg" => array(first(), control),
-        "string_agg" => optional_inline(
-            first().map(|ty| {
-                if matches!(ty, ColumnType::Bytea) {
-                    ColumnType::Bytea
-                } else {
-                    ColumnType::Text
-                }
-            }),
-            control,
-        ),
-        "json_agg"
-        | "json_object_agg"
-        | "json_array_elements"
+        "json_array_elements"
         | "json_extract_path"
         | "to_json"
         | "row_to_json"
         | "json_build_object"
         | "json_build_array" => inline(ColumnType::Json, control),
-        "jsonb_agg"
-        | "jsonb_object_agg"
-        | "jsonb_array_elements"
+        "jsonb_array_elements"
         | "jsonb_extract_path"
         | "json_delete_path"
         | "jsonb_set"
@@ -915,12 +949,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" | "aclexplode" => {
             inline(ColumnType::Record, control)
         }
-        "bool_and" | "bool_or" | "every" => single_argument_aggregate_type(
-            name,
-            effective(0),
-            |ty| matches!(base_type(ty), ColumnType::Boolean).then_some(ColumnType::Boolean),
-            control,
-        ),
         "starts_with" | "like" | "ilike" | "similar_to" | "regex_match_op" | "regex_imatch_op"
         | "isfinite" | "json_contains" | "json_contained_by" | "json_has_key"
         | "json_has_any_key" | "json_has_all_keys" | "jsonb_path_exists" | "jsonpath_exists"

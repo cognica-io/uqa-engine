@@ -9,8 +9,7 @@
 use super::frame::{BoundKind, CurrentRow, FrameCursor, FrameSpec, Membership};
 use super::partition::PartitionRows;
 use crate::aggregation::{
-    aggregate_value_with_args, observe_aggregate, AggregateAccumulator,
-    AggregateAccumulatorTemplate,
+    current_aggregate_value, observe_aggregate, AggregateAccumulator, AggregateAccumulatorTemplate,
 };
 use uqa_core::Value;
 use uqa_sql::ast::FrameExclusion;
@@ -137,7 +136,7 @@ impl WindowAggregate {
             self.aggregated_upto += 1;
         }
         self.result =
-            aggregate_value_with_args(&self.name, accumulator, &self.args, rows.enum_labels())?;
+            current_aggregate_value(&self.name, accumulator, &self.args, rows.enum_labels())?;
         Ok(self.result.clone())
     }
 }

@@ -499,3 +499,75 @@ fn check_stored_scalar_function(
     drop((restored, job));
     assert_eq!(control.memory().used(), 0);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn aggregate_overloads_follow_restored_views_and_their_input_rows(#[case] provider: Provider) {
+    let (before, after) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE readings(id integer PRIMARY KEY, n integer, valid boolean);
+                 INSERT INTO readings VALUES (1, 10, true), (2, 3, false), (3, 8, NULL);
+                 CREATE VIEW kept AS
+                     SELECT pg_catalog.sum(n) AS total, pg_catalog.every(valid) AS accepted
+                     FROM readings;
+                 CREATE VIEW prior AS SELECT count(n) AS n FROM readings",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE readings SET n = 15 WHERE id = 1;
+                 DELETE FROM readings WHERE id = 2;
+                 INSERT INTO readings VALUES (4, 1, true);
+                 DROP VIEW prior;
+                 CREATE VIEW latest AS SELECT every(valid) FILTER (WHERE n > 1) AS accepted FROM readings",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let result = db.sql("SELECT total, accepted FROM kept", &[]).unwrap();
+            let row = &result.rows[0];
+            let versions = db.sql(
+                "SELECT to_regclass('prior') IS NOT NULL AS old_view, to_regclass('latest') IS NOT NULL AS new_view",
+                &[],
+            ).unwrap();
+            let current = &versions.rows[0];
+            if current["new_view"] == Value::Bool(true) {
+                assert_eq!(
+                    db.sql("SELECT accepted FROM latest", &[]).unwrap().rows[0]["accepted"],
+                    Value::Bool(true)
+                );
+            }
+            [
+                row["total"].clone(),
+                row["accepted"].clone(),
+                current["old_view"].clone(),
+                current["new_view"].clone(),
+            ]
+        },
+    );
+    assert_eq!(
+        before,
+        [
+            Value::Int(21),
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Bool(false)
+        ]
+    );
+    assert_eq!(
+        after,
+        [
+            Value::Int(24),
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Bool(true)
+        ]
+    );
+}

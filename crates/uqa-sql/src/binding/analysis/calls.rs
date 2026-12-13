@@ -38,7 +38,7 @@ pub(in crate::binding) fn validate_call(
                 binding.as_ref(),
                 order_by.len(),
             );
-            if within_group || super::super::ordered_calls::is_ordered_set(name) {
+            if within_group || super::super::ordered_calls::is_ordered_set(name, binding.as_ref()) {
                 return validate_ordered_function(
                     routines,
                     ScalarFunctionValidation {

@@ -872,7 +872,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             field.derivation = field.derivation.combine(additional.diagnostics);
             return Ok(field);
         }
-        let selected = if within_group || super::super::ordered_calls::is_ordered_set(name) {
+        let selected = if within_group || super::super::ordered_calls::is_ordered_set(name, binding)
+        {
             self.select_ordered_function_arguments(name, binding, args, ordered, &arguments)?
         } else {
             self.select_function_arguments(name, binding, args, &arguments)?

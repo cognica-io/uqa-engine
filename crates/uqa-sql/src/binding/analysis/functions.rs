@@ -6,6 +6,7 @@
 
 //! Static column and routine lookup used by query analysis.
 
+use super::super::ordered_calls::{self, DirectArguments, Kind};
 use super::super::{ColumnType, SQLError, SQLParam, ScalarExpr};
 use crate::ast::FunctionBinding;
 use crate::routines::RoutineResolution;
@@ -258,48 +259,14 @@ pub(super) fn validate_ordered_function(
             );
         }
     }
-    let selected =
-        super::super::ordered_calls::resolve(name, *binding, &names, &types, variadic, *resolver)?;
-    let kind = if let Some((_, kind)) = selected {
-        kind
-    } else if crate::resolve_fixed_builtin_call(
-        name,
-        *binding,
-        &names,
-        &types,
-        variadic,
-        Some(*resolver),
-    )?
-    .is_some()
-        || resolver
-            .resolve_function_overload(name, *binding, &names, &types, variadic)?
-            .is_some()
-    {
-        super::super::ordered_calls::Kind::Ordinary
-    } else {
-        let lower = crate::semantics::builtin_function_dispatch_name(name);
-        if routines.has_registered_aggregate_function(name) {
-            super::super::ordered_calls::Kind::Aggregate
-        } else if routines.has_registered_scalar_function(name)
-            || crate::registry::is_registered(&lower)
-            || builtin_scalar_function(&lower, types.len())
-        {
-            super::super::ordered_calls::Kind::Ordinary
-        } else {
-            return Err(crate::type_resolution::function_resolution_error(
-                "42883",
-                name,
-                &names,
-                &types,
-                "does not exist",
-            ));
-        }
-    };
-    super::super::ordered_calls::validate(
+    let kind = resolve_modified_call(
+        routines, name, *binding, &names, &types, variadic, *resolver,
+    )?;
+    ordered_calls::validate(
         name,
         kind,
-        super::super::ordered_calls::Modifiers {
-            direct: super::super::ordered_calls::DirectArguments::from(*args),
+        ordered_calls::Modifiers {
+            direct: DirectArguments::from(*args),
             ordered: order_by.len(),
             within_group,
             distinct,
@@ -308,6 +275,56 @@ pub(super) fn validate_ordered_function(
         &names,
         &types,
     )
+}
+
+/// Window calls already contain the ordering expressions of WITHIN GROUP.
+/// Both syntaxes resolve the same complete signature before checking modifiers.
+fn resolve_modified_call(
+    routines: &dyn RoutineResolution,
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    names: &[Option<String>],
+    types: &[Option<ColumnType>],
+    variadic: bool,
+    resolver: &dyn FunctionTypeResolver,
+) -> Result<Kind, SQLError> {
+    let selected = ordered_calls::resolve(name, binding, names, types, variadic, resolver)?;
+    let kind = if let Some((_, kind)) = selected {
+        kind
+    } else if crate::resolve_fixed_builtin_call(
+        name,
+        binding,
+        names,
+        types,
+        variadic,
+        Some(resolver),
+    )?
+    .is_some()
+        || resolver
+            .resolve_function_overload(name, binding, names, types, variadic)?
+            .is_some()
+    {
+        Kind::Ordinary
+    } else {
+        let lower = crate::semantics::builtin_function_dispatch_name(name);
+        if routines.has_registered_aggregate_function(name) {
+            Kind::Aggregate
+        } else if routines.has_registered_scalar_function(name)
+            || crate::registry::is_registered(&lower)
+            || builtin_scalar_function(&lower, types.len())
+        {
+            Kind::Ordinary
+        } else {
+            return Err(crate::type_resolution::function_resolution_error(
+                "42883",
+                name,
+                names,
+                types,
+                "does not exist",
+            ));
+        }
+    };
+    Ok(kind)
 }
 
 fn validate_fixed_builtin(
@@ -403,15 +420,6 @@ fn uuid_compatible_type(ty: &ColumnType) -> bool {
     }
 }
 
-/// What `func_get_detail` found for a window call's name and arguments.
-enum WindowCallKind {
-    WindowFunction,
-    /// An ordered-set or hypothetical-set aggregate.
-    OrderedSetAggregate,
-    Aggregate,
-    Ordinary,
-}
-
 /// Validate a window call as `ParseFuncOrColumn` does: resolve the function by its arguments, which include a `WITHIN GROUP` call's ordering expressions, then reject what that kind of function cannot take. `call` holds the arguments, whether the call has `FILTER`, and its other aggregate modifiers.
 pub(in crate::binding) fn validate_window_function(
     routines: &dyn RoutineResolution,
@@ -421,8 +429,14 @@ pub(in crate::binding) fn validate_window_function(
     params: &[SQLParam],
     resolver: &dyn FunctionTypeResolver,
 ) -> Result<(), SQLError> {
-    let kind = window_call_kind(routines, name, args, schema, params, resolver)?
-        .ok_or_else(|| undefined_function(name, args, schema, params, resolver))?;
+    let direct = DirectArguments::from(args);
+    let arguments = match direct {
+        DirectArguments::Star => &[][..],
+        DirectArguments::Values(_) => args,
+    };
+    let (names, types, variadic) =
+        crate::function_call_argument_signature(arguments, schema, params, Some(resolver))?;
+    let kind = resolve_modified_call(routines, name, None, &names, &types, variadic, resolver)?;
     let wrong_object = |message: String| SQLError::Routine {
         sqlstate: "42809".into(),
         message,
@@ -432,7 +446,7 @@ pub(in crate::binding) fn validate_window_function(
         message: message.into(),
     };
     match kind {
-        WindowCallKind::Ordinary => {
+        Kind::Ordinary => {
             let modifier = if modifiers.distinct {
                 "DISTINCT"
             } else if modifiers.within_group {
@@ -450,7 +464,7 @@ pub(in crate::binding) fn validate_window_function(
                 "{modifier} specified, but {name} is not an aggregate function"
             )))
         }
-        WindowCallKind::OrderedSetAggregate => Err(if modifiers.within_group {
+        Kind::OrderedSet { .. } | Kind::Hypothetical => Err(if modifiers.within_group {
             unsupported(&format!(
                 "OVER is not supported for ordered-set aggregate {name}"
             ))
@@ -459,8 +473,8 @@ pub(in crate::binding) fn validate_window_function(
                 "WITHIN GROUP is required for ordered-set aggregate {name}"
             ))
         }),
-        WindowCallKind::Aggregate | WindowCallKind::WindowFunction => {
-            let aggregate = matches!(kind, WindowCallKind::Aggregate);
+        Kind::Aggregate | Kind::Window => {
+            let aggregate = matches!(kind, Kind::Aggregate);
             if modifiers.within_group {
                 return Err(wrong_object(if aggregate {
                     format!(
@@ -475,10 +489,8 @@ pub(in crate::binding) fn validate_window_function(
                     "DISTINCT is not implemented for window functions",
                 ));
             }
-            if aggregate && args.is_empty() {
-                return Err(wrong_object(format!(
-                    "{name}(*) must be used to call a parameterless aggregate function"
-                )));
+            if aggregate {
+                ordered_calls::validate_parameterless(name, direct)?;
             }
             if modifiers.ordered {
                 return Err(unsupported(
@@ -493,82 +505,6 @@ pub(in crate::binding) fn validate_window_function(
             Ok(())
         }
     }
-}
-
-/// `func_get_detail` for a window call: the built-in window functions, the ordered-set aggregates with their direct and ordered arguments, the built-in and registered aggregates, and then any other function the arguments resolve; `None` when nothing matches.
-fn window_call_kind(
-    routines: &dyn RoutineResolution,
-    name: &str,
-    args: &[ScalarExpr],
-    schema: &dyn ScalarTypeSchema,
-    params: &[SQLParam],
-    resolver: &dyn FunctionTypeResolver,
-) -> Result<Option<WindowCallKind>, SQLError> {
-    let lower = crate::semantics::builtin_function_dispatch_name(name);
-    let native = crate::semantics::windows::BuiltinWindowFunction::from_dispatch_name(&lower);
-    if native.is_some_and(|function| function.accepts(args.len())) {
-        return Ok(Some(WindowCallKind::WindowFunction));
-    }
-    let kind = match (lower.as_ref(), args.len()) {
-        ("percentile_cont" | "percentile_disc", 2)
-        | ("mode", 1)
-        | ("rank" | "dense_rank" | "percent_rank" | "cume_dist", 1..) => {
-            Some(WindowCallKind::OrderedSetAggregate)
-        }
-        (
-            "count" | "sum" | "avg" | "min" | "max" | "array_agg" | "json_agg" | "jsonb_agg"
-            | "bool_and" | "bool_or" | "stddev" | "stddev_samp" | "stddev_pop" | "variance"
-            | "var_samp" | "var_pop",
-            1,
-        )
-        | ("count", 0)
-        | ("string_agg" | "json_object_agg" | "jsonb_object_agg", 2) => {
-            Some(WindowCallKind::Aggregate)
-        }
-        _ if routines.has_registered_aggregate_function(name) => Some(WindowCallKind::Aggregate),
-        _ => None,
-    };
-    if kind.is_some() {
-        return Ok(kind);
-    }
-    // The built-in window and ordered-set functions have no other signatures; only a user routine can take these arguments.
-    if native.is_some()
-        || matches!(
-            lower.as_ref(),
-            "percentile_cont" | "percentile_disc" | "mode"
-        )
-    {
-        return Ok(
-            resolve_sql_function(routines, name, None, args, schema, params, resolver)?
-                .map(|_| WindowCallKind::Ordinary),
-        );
-    }
-    let call = ScalarExpr::Func {
-        order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: name.to_string(),
-        binding: None,
-        args: args.to_vec(),
-        distinct: false,
-        order_by: Vec::new(),
-        filter: None,
-    };
-    // A built-in aggregate reaching here has no overload for these arguments.
-    Ok((!crate::semantics::is_builtin_aggregate(&call)
-        && validate_scalar_function(
-            routines,
-            ScalarFunctionValidation {
-                name,
-                binding: None,
-                args,
-                order_by: &[],
-                expression: &call,
-                schema,
-                params,
-                resolver,
-            },
-        )
-        .is_ok())
-    .then_some(WindowCallKind::Ordinary))
 }
 
 pub(super) fn validate_table_function(

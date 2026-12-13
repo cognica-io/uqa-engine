@@ -6,14 +6,14 @@
 
 //! `QueryExpressionContext` adapter selecting adaptive or sort aggregation per grouping set.
 
+use super::analysis::{GroupingPlan, GroupingStrategy};
 use super::{QueryBlockPlan, QueryExpressionContext, SQLError, SQLParam, SpillBuffer};
 use crate::{AggregateExecutor, Batch, ExecResult, ProjectedRow, RowSchema};
 
 enum AggregateSet {
     Adaptive(Box<super::adaptive::AdaptiveAggregateSet>),
     Sorted {
-        statement: Box<QueryBlockPlan>,
-        relaxed: bool,
+        plan: Box<GroupingPlan>,
         input: SpillBuffer,
         phase_budget: usize,
         optimistic: Option<Box<super::adaptive::AdaptiveAggregateSet>>,
@@ -88,13 +88,13 @@ impl<'a> PhysicalAggregateExecutor<'a> {
                     }
                 }
                 support.require_implementation("GROUP BY")?;
-                if support.hashing
-                    && super::adaptive::supports_adaptive_grouping(context, &statement)
-                {
+                let plan =
+                    GroupingPlan::compile(context, statement, relaxed, &input_schema, params)?;
+                let strategy = plan.strategy(support.hashing);
+                if strategy == GroupingStrategy::Adaptive {
                     return super::adaptive::AdaptiveAggregateSet::new(
                         context,
-                        statement,
-                        relaxed,
+                        plan,
                         set_budget,
                         &input_schema,
                         params,
@@ -103,14 +103,11 @@ impl<'a> PhysicalAggregateExecutor<'a> {
                     .map(|set| AggregateSet::Adaptive(Box::new(set)));
                 }
                 let phase_budget = (set_budget / 3).max(1);
-                let optimistic = if support.hashing
-                    && super::adaptive::supports_optimistic_grouping(context, &statement)
-                {
+                let optimistic = if strategy == GroupingStrategy::Optimistic {
                     Some(Box::new(
                         super::adaptive::AdaptiveAggregateSet::new_optimistic(
                             context,
-                            statement.clone(),
-                            relaxed,
+                            plan.clone(),
                             (set_budget / 2).max(1),
                             phase_budget,
                             &input_schema,
@@ -127,8 +124,7 @@ impl<'a> PhysicalAggregateExecutor<'a> {
                     phase_budget
                 };
                 Ok(AggregateSet::Sorted {
-                    statement: Box::new(statement),
-                    relaxed,
+                    plan: Box::new(plan),
                     input: SpillBuffer::new(input_budget),
                     phase_budget,
                     optimistic,
@@ -153,8 +149,7 @@ impl<'a> PhysicalAggregateExecutor<'a> {
                 (*set).finish(self.context.as_ref(), &self.output_schema, self.params)
             }
             AggregateSet::Sorted {
-                statement,
-                relaxed,
+                plan,
                 input,
                 phase_budget,
                 optimistic,
@@ -170,13 +165,12 @@ impl<'a> PhysicalAggregateExecutor<'a> {
                 }
                 super::sort_fallback::aggregate_sorted_input(
                     self.context.as_ref(),
-                    &statement,
+                    *plan,
                     input,
                     &self.input_row_schema,
                     &self.output_schema,
                     self.params,
                     phase_budget,
-                    relaxed,
                     self.outer.as_ref(),
                 )
             }

@@ -21,12 +21,12 @@ mod projections;
 pub use projections::CatalogScalar;
 mod comments;
 mod identities;
+pub(crate) use identities::{
+    bootstrap_candidates, fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
+    named_routine_oid_with_control, operation_for_call,
+};
 pub use identities::{
     builtin_routine_identities, builtin_routine_identity, declaration_oid, BuiltinRoutineIdentity,
-};
-pub(crate) use identities::{
-    fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
-    named_routine_oid_with_control,
 };
 
 use crate::catalog::{
@@ -558,6 +558,10 @@ pub fn bootstrap_routines_named(name: &str) -> &'static [&'static BuiltinRoutine
 
 /// Read a bootstrap routine by its catalog OID.
 pub fn bootstrap_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+    bootstrap_entry(oid).copied()
+}
+
+fn bootstrap_entry(oid: i64) -> Option<&'static &'static BuiltinRoutineCatalogEntry> {
     static ROUTINES: std::sync::LazyLock<[&BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT]> =
         std::sync::LazyLock::new(|| {
             let mut rows = bootstrap_rows();
@@ -567,7 +571,7 @@ pub fn bootstrap_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatal
     ROUTINES
         .binary_search_by_key(&oid, |row| row.oid)
         .ok()
-        .map(|index| ROUTINES[index])
+        .map(|index| &ROUTINES[index])
 }
 
 #[cfg(test)]

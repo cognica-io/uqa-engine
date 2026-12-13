@@ -24,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Fixed `every(boolean)` in grouped queries, filtered aggregates and window frames. It now uses the same boolean conjunction as `bool_and`.
+- Kept the selected aggregate overload when inferring result types, grouping rows, evaluating window frames and merging spilled results. Grouping on projected columns reads their values directly without preparing duplicate expressions.
 - Matched PostgreSQL's display of quoted function and procedure names in overload errors, including embedded quotes and named arguments.
 - Reduced stack use when planning scalar subqueries in `VALUES` rows and window definitions. This fixes a stack overflow on threads with small stacks.
 - Preserved the Emscripten toolchain when rebuilding libxml2 for WebAssembly.

@@ -119,7 +119,7 @@ fn verify_arguments(
     );
     accumulator.buffers_mut().distinct.argument_count = None;
     accumulator.buffers_mut().distinct.values.key_types = None;
-    template.restore_comparison(&mut accumulator);
+    template.apply_binding(&mut accumulator);
     let mut observed = 0;
     accumulator
         .buffers()
