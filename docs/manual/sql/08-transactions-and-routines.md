@@ -226,6 +226,25 @@ The first query reports one insert, one update and one heap-only update. An upda
 
 Use `pg_stat_user_tables` to compare sequential and indexed reads and `pg_stat_user_indexes` to see which index supplied a row. The `pg_stat_all_tables` and `pg_stat_all_indexes` views include system relations. The `pg_stat_sys_tables` and `pg_stat_sys_indexes` views select system relations. The corresponding `pg_stat_xact_all_tables`, `pg_stat_xact_sys_tables` and `pg_stat_xact_user_tables` views report work the current session has yet to publish.
 
+Each table view returns one row per table or materialized view, including graph label tables. Each index view returns one row per index. The schema and relation identifiers match `pg_class`.
+
+| Views | Columns | SQL type |
+|---|---|---|
+| All | `relid` | `oid` |
+| All | `schemaname`, `relname` | `name` |
+| All | `idx_scan`, `idx_tup_fetch` | `bigint` |
+| Index | `indexrelid`, `indexrelname` | `oid`, `name`, respectively |
+| Index | `idx_tup_read` | `bigint` |
+| Table, including transaction views | `seq_scan`, `seq_tup_read`, `n_tup_ins`, `n_tup_upd`, `n_tup_del`, `n_tup_hot_upd`, `n_tup_newpage_upd` | `bigint` |
+| Cumulative table and index | `last_idx_scan` | `timestamp with time zone` |
+| Cumulative table | `last_seq_scan`, `last_vacuum`, `last_autovacuum`, `last_analyze`, `last_autoanalyze` | `timestamp with time zone` |
+| Cumulative table | `n_live_tup`, `n_dead_tup`, `n_mod_since_analyze`, `n_ins_since_vacuum`, `vacuum_count`, `autovacuum_count`, `analyze_count`, `autoanalyze_count` | `bigint` |
+| Cumulative table | `total_vacuum_time`, `total_autovacuum_time`, `total_analyze_time`, `total_autoanalyze_time` | `double precision` in milliseconds |
+
+A sequential scan counts visible tuples before filtering. A primary key lookup increments the scan count even when it finds no row. When several indexes contribute to a bitmap, each index counts its own entries and the table counts the distinct heap rows fetched. A table without indexes has NULL index totals. Scan timestamps use the most recent transaction stop time for the published counts. A scan time is NULL until the first scan is reported.
+
+Scan counts survive rollback. Resetting the table clears its own statistics. To reset an index, pass its `indexrelid` to `pg_stat_reset_single_table_counters`. Renaming an index preserves its history. Committing its removal retires that history.
+
 ```sql
 CREATE TABLE activity_sample (id integer PRIMARY KEY, units integer);
 INSERT INTO activity_sample VALUES (1, 5), (2, 8);
@@ -239,10 +258,6 @@ SELECT indexrelname, idx_scan, idx_tup_read, idx_tup_fetch
 FROM pg_catalog.pg_stat_user_indexes WHERE relid = 'activity_sample'::regclass;
 DROP TABLE activity_sample;
 ```
-
-A sequential scan counts visible tuples before filtering. A primary key lookup increments the scan count even when it finds no row. When several indexes contribute to a bitmap, each index counts its own entries and the table counts the distinct heap rows fetched. A table without indexes has NULL index totals. The last scan times refer to published work.
-
-Scan counts survive rollback. Resetting the table clears its own statistics. To reset an index, pass its `indexrelid` to `pg_stat_reset_single_table_counters`. Renaming an index preserves its history. Committing its removal retires that history.
 
 ### Reading relation I/O statistics
 

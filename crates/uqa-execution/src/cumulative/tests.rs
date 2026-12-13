@@ -125,3 +125,61 @@ fn retiring_an_identity_discards_reports_for_an_earlier_occupant_of_its_oid() {
     remover.disconnect(&db);
     assert_eq!(after.function(71).unwrap().calls, 1);
 }
+
+#[test]
+fn a_delayed_report_keeps_the_last_transaction_stop() {
+    use super::access::ScanSource;
+    use uqa_core::catalog_identity::CatalogObjectIdentity;
+    let registry = uqa_sql::routines::registry::RoutineRegistry::new();
+    let db = DatabaseStatistics::default();
+    let owner = CatalogObjectIdentity {
+        oid: 71,
+        object_id: [3; 16],
+    };
+    for disconnect in [false, true] {
+        let session = SessionStatistics::default();
+        let view = session.view(&db, StatisticsFetch::None);
+        let start = Instant::now();
+        session.report(&db, start, false);
+        let mut scan = session.relation_scan(&db, owner, ScanSource::Heap).unwrap();
+        scan.begin();
+        session.finish_transaction(&db, database::TransactionOutcome::Commit, || &registry);
+        let stop = session.pending.lock().last_stop.expect("transaction stop");
+        session.report(&db, start + REPORT_INTERVAL / 2, false);
+        assert_eq!(view.pending_access(71).scans, 1);
+        if disconnect {
+            session.disconnect(&db);
+        } else {
+            session.report(&db, start + REPORT_INTERVAL, false);
+        }
+        assert_eq!(view.relation(71).last_scan, Some(stop));
+        assert_eq!(view.pending_access(71).scans, 0);
+    }
+}
+
+#[test]
+fn an_interrupted_page_reports_the_prefix_up_to_the_error() {
+    use super::access::ScanSource;
+    use uqa_core::catalog_identity::CatalogObjectIdentity;
+    let session = SessionStatistics::default();
+    let db = DatabaseStatistics::default();
+    let owner = CatalogObjectIdentity {
+        oid: 72,
+        object_id: [4; 16],
+    };
+    let mut scan = session
+        .relation_scan(&db, owner, ScanSource::index(owner))
+        .unwrap();
+    scan.begin();
+    let visit = || {
+        let mut page = scan.page();
+        for item in [Ok(()), Err("stop"), Ok(())] {
+            page.visit();
+            item?;
+        }
+        Ok(())
+    };
+    assert_eq!(visit(), Err("stop"));
+    let access = session.view(&db, StatisticsFetch::None).pending_access(72);
+    assert_eq!((access.scans, access.returned, access.fetched), (1, 2, 2));
+}
