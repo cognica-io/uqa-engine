@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE p_route(k int UNIQUE,v int) PARTITION BY RANGE (k)"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE p_good PARTITION OF p_route FOR VALUES FROM (0) TO (10)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE TABLE p_bad PARTITION OF p_route FOR VALUES FROM (10) TO (20)"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE PUBLICATION p_invalid FOR TABLE p_route WHERE (missing_column > 0)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE PUBLICATION p_leaf FOR TABLE p_bad"
+    },
+    {
+      "id": "q6",
+      "sql": "ALTER PUBLICATION p_leaf ADD TABLE p_route WHERE (missing_column > 0)"
+    },
+    {
+      "id": "q7",
+      "sql": "INSERT INTO p_route VALUES (1,1),(11,1)"
+    },
+    {
+      "id": "q8",
+      "sql": "UPDATE p_route SET v=v+1 WHERE k=1"
+    },
+    {
+      "id": "q9",
+      "sql": "DELETE FROM p_route WHERE k=2"
+    },
+    {
+      "id": "q10",
+      "sql": "UPDATE p_route SET v=v+1 WHERE k=12"
+    },
+    {
+      "id": "q11",
+      "sql": "DELETE FROM p_route WHERE k=15"
+    },
+    {
+      "id": "q12",
+      "sql": "UPDATE p_route SET v=v+1 WHERE k>=3 AND k<9"
+    },
+    {
+      "id": "q13",
+      "sql": "UPDATE p_route SET v=v+1 WHERE k=1 OR k=17"
+    },
+    {
+      "id": "q14",
+      "sql": "DELETE FROM p_route WHERE k=35"
+    },
+    {
+      "id": "q15",
+      "sql": "INSERT INTO p_route VALUES (2,1) ON CONFLICT (k) DO UPDATE SET v=3"
+    },
+    {
+      "id": "q16",
+      "sql": "INSERT INTO p_route VALUES (12,1) ON CONFLICT (k) DO UPDATE SET v=3"
+    },
+    {
+      "id": "q17",
+      "sql": "INSERT INTO p_route SELECT 3,1 ON CONFLICT (k) DO UPDATE SET v=3"
+    },
+    {
+      "id": "q18",
+      "sql": "INSERT INTO p_route SELECT 13,1 ON CONFLICT (k) DO UPDATE SET v=3"
+    },
+    {
+      "id": "q19",
+      "sql": "INSERT INTO p_route VALUES(4,1),(14,1) ON CONFLICT (k) DO UPDATE SET v=3"
+    },
+    {
+      "id": "q20",
+      "sql": "INSERT INTO p_route SELECT 20,1 WHERE false ON CONFLICT (k) DO UPDATE SET v=3"
+    },
+    {
+      "id": "q21",
+      "sql": "INSERT INTO p_route VALUES(12,2) ON CONFLICT (k) DO NOTHING"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT * FROM p_route ORDER BY k"
+    },
+    {
+      "id": "q23",
+      "sql": "DROP PUBLICATION p_leaf"
+    },
+    {
+      "id": "q24",
+      "sql": "DROP TABLE p_route"
+    }
+  ]
+}

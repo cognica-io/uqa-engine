@@ -167,8 +167,7 @@ impl PublishedRelation<'_> {
         catalog: &CatalogReadView,
     ) -> Result<Option<Field>, SQLError> {
         self.selection
-            .declared
-            .and_then(|t| t.filter.as_ref())
+            .effective_filter()
             .map(|f| {
                 expression_nodes::table_predicate(context, catalog, self.name, self.table, f)
                     .map(Field::from)

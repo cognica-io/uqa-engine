@@ -7,12 +7,12 @@
 //! Streaming INSERT SELECT row preparation, with scopes bound by the statement owner.
 use super::{
     codec::{prepared_insert_spill_schema, push_prepared_insert_spill_row, PreparedInsertSpillRow},
-    rows::{prepare_insert_input, stage_insert_input},
+    rows::{prepare_insert_input, route_insert, stage_insert_input},
 };
 use crate::mutation::{
     assignment::apply_missing_column_defaults,
     conflict::update::InsertConflictLocks,
-    constraints::{partition_insert_target, ConstraintStatement},
+    constraints::ConstraintStatement,
     identity::{prepare_auto_increment_identity, prepare_insert_identity, InsertIdentityContext},
 };
 use crate::query::{projection::physical_work_mem_bytes, runtime::QueryRuntimeView, CTEScope};
@@ -209,7 +209,7 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
         destination: Option<crate::mutation::returning::ReturningDestination<'_>>,
     ) -> Result<crate::query::consumer::QueryConsumerControl, SQLError> {
         let mut state = self.state.borrow_mut();
-        let routed = state.route(&services, source_row)?;
+        let routed = state.route(&services, source_row, &self.production.control())?;
         if let Some(input) = state.prepare(&services, routed, policies)? {
             state.stage(&services, input, destination)?;
         }
@@ -226,6 +226,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
         &mut self,
         services: &InsertSourceContext<'_, S>,
         source_row: crate::OwnedPhysicalRow,
+        control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<RoutedInsertInput, SQLError> {
         services.runtime.check_cancelled()?;
         let Self {
@@ -330,18 +331,7 @@ impl<S: Clone + 'static> InsertSelectConsumerState<S> {
         )?;
         *has_prepared_auto_identity |= prepared_auto_identity.is_some();
         let statement = ConstraintStatement::new(statement_relation, supplied_columns);
-        let target_table = partition_insert_target(
-            rows.referential.constraints,
-            statement,
-            &stmt.table,
-            &document,
-            params,
-            stmt.include_descendants,
-        )?;
-        rows.referential.locking.session.lock_relation(
-            &target_table,
-            crate::row_locks::RelationLockMode::RowExclusive,
-        )?;
+        let target_table = route_insert(&rows, stmt, statement, &document, params, control)?;
         let insert_identity = match prepared_auto_identity {
             Some(identity) => identity,
             None => prepare_insert_identity(

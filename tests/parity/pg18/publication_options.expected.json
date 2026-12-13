@@ -382,6 +382,22 @@
       ],
       "notices": [],
       "id": "q22"
+    },
+    {
+      "sql": "DROP PUBLICATION pg_high,probe_empty,probe_generated,probe_repeat,probe_twice",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
     }
   ]
 }

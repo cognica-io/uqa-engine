@@ -1,0 +1,342 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE pub_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE ROLE pub_target SUPERUSER",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE ROLE pub_regular",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "GRANT pub_regular, pub_target TO pub_owner",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "GRANT CREATE ON DATABASE uqa TO pub_regular",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE PUBLICATION owner_ns FOR TABLES IN SCHEMA public",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE PUBLICATION owner_all FOR ALL TABLES",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "ALTER PUBLICATION owner_ns OWNER TO pub_owner",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER PUBLICATION owner_all OWNER TO pub_owner",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SET ROLE pub_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "ALTER PUBLICATION owner_ns OWNER TO pub_regular",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to change owner of publication \"owner_ns\"",
+        "detail": null,
+        "hint": "The owner of a FOR TABLES IN SCHEMA publication must be a superuser."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "ALTER PUBLICATION owner_all OWNER TO pub_regular",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to change owner of publication \"owner_all\"",
+        "detail": null,
+        "hint": "The owner of a FOR ALL TABLES publication must be a superuser."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ALTER PUBLICATION owner_ns OWNER TO pub_target",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "ALTER PUBLICATION owner_all OWNER TO pub_target",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT pubname, pg_get_userbyid(pubowner) FROM pg_publication WHERE pubname IN ('owner_ns', 'owner_all') ORDER BY pubname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "pg_get_userbyid"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "owner_all",
+              "pub_target"
+            ],
+            [
+              "owner_ns",
+              "pub_target"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "DROP PUBLICATION owner_ns,owner_all",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM pub_regular",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "DROP ROLE pub_regular,pub_target,pub_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    }
+  ]
+}

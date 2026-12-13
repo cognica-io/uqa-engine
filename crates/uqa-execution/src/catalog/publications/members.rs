@@ -200,6 +200,15 @@ impl PublicationContext<'_> {
         }
         let relation = NonZeroU32::new(table.catalog_oids.relation)
             .ok_or_else(|| SQLError::Internal("invalid publication table OID".into()))?;
+        if dropping {
+            // DROP checks the association before rejecting the presence of a predicate.
+            return Ok(Table {
+                identity,
+                relation,
+                columns: Vec::new(),
+                filter: filter.cloned(),
+            });
+        }
         let columns = publication_columns(&table.columns, &identity.name, columns)?;
         let filter = filter
             .map(|expr| {
@@ -227,6 +236,8 @@ impl PublicationContext<'_> {
 
     fn resolve_members(
         &self,
+        publication: &str,
+        via_root: bool,
         members: Vec<PublicationMember>,
         dropping: bool,
         control: &ProductionControl<'_>,
@@ -251,12 +262,6 @@ impl PublicationContext<'_> {
                         return Err(error(
                             "42601",
                             "column list must not be specified in ALTER PUBLICATION ... DROP",
-                        ));
-                    }
-                    if dropping && filter.is_some() {
-                        return Err(error(
-                            "42601",
-                            "cannot use a WHERE clause when removing a table from a publication",
                         ));
                     }
                     let names = self.table_names(&relation, only, control)?;
@@ -290,6 +295,23 @@ impl PublicationContext<'_> {
                                 ));
                             }
                             continue;
+                        }
+                        if !dropping && !via_root && table.hierarchy.partition_spec.is_some() {
+                            if filter.is_some() {
+                                let name = &identity.name;
+                                return Err(diagnostic(
+                                    "22023",
+                                    format!("cannot use publication WHERE clause for relation \"{name}\""),
+                                    "WHERE clause cannot be used for a partitioned table when publish_via_partition_root is false.",
+                                ));
+                            }
+                            if !columns.is_empty() {
+                                return Err(invalid_list(
+                                    publication,
+                                    &identity,
+                                    "Column lists cannot be specified for partitioned tables when publish_via_partition_root is false.",
+                                ));
+                            }
                         }
                         targets.tables.push(self.resolve_table(
                             identity,
@@ -326,25 +348,26 @@ impl PublicationContext<'_> {
                 format!("{kind} cannot be added to or dropped from FOR ALL TABLES publications."),
             ));
         }
-        if !self.authority.current_user_is_superuser() {
-            if row.all_tables {
-                return Err(error(
-                    "42501",
-                    "must be superuser to create FOR ALL TABLES publication",
-                ));
-            }
-            if has_schemas && action != PublicationChange::Drop {
-                return Err(error(
-                    "42501",
-                    if creating {
-                        "must be superuser to create FOR TABLES IN SCHEMA publication"
-                    } else {
-                        "must be superuser to add or set schemas"
-                    },
-                ));
-            }
+        if has_schemas
+            && action != PublicationChange::Drop
+            && !self.authority.current_user_is_superuser()
+        {
+            return Err(error(
+                "42501",
+                if creating {
+                    "must be superuser to create FOR TABLES IN SCHEMA publication"
+                } else {
+                    "must be superuser to add or set schemas"
+                },
+            ));
         }
-        let targets = self.resolve_members(members, action == PublicationChange::Drop, control)?;
+        let targets = self.resolve_members(
+            name,
+            row.via_root,
+            members,
+            action == PublicationChange::Drop,
+            control,
+        )?;
         if action == PublicationChange::Set {
             row.tables.retain(|r| {
                 targets.tables.iter().any(|t| {
@@ -421,6 +444,12 @@ impl PublicationContext<'_> {
             action,
         ) {
             (Ok(i), PublicationChange::Drop) => {
+                if filter.is_some() {
+                    return Err(error(
+                        "42601",
+                        "cannot use a WHERE clause when removing a table from a publication",
+                    ));
+                }
                 row.tables.remove(i);
                 return Ok(());
             }
@@ -445,29 +474,6 @@ impl PublicationContext<'_> {
                 &identity,
                 "Column lists cannot be specified in publications containing FOR TABLES IN SCHEMA elements.",
             ));
-        }
-        let view = self.catalog.catalog_read_view();
-        if !row.via_root
-            && view
-                .snapshot()
-                .tables
-                .get(&identity)
-                .is_some_and(|t| t.hierarchy.partition_spec.is_some())
-        {
-            if filter.is_some() {
-                return Err(diagnostic(
-                    "22023",
-                    format!("cannot use publication WHERE clause for relation \"{table}\""),
-                    "WHERE clause cannot be used for a partitioned table when publish_via_partition_root is false.",
-                ));
-            }
-            if !columns.is_empty() {
-                return Err(invalid_list(
-                    name,
-                    &identity,
-                    "Column lists cannot be specified for partitioned tables when publish_via_partition_root is false.",
-                ));
-            }
         }
         row.tables.insert(
             index,

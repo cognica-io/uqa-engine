@@ -32,7 +32,10 @@ use uqa_sql::{
         dependencies::{ObjectAddress, PUBLICATION_CLASS},
         named_definitions::StoredDefinition,
         publications::{Publications, StoredPublication},
-        roles::{identity::RoleBinding, require_set_role, resolve_role_specification},
+        roles::{
+            identity::RoleBinding, memberships::role_is_superuser, require_set_role,
+            resolve_role_specification,
+        },
         security::{
             database::DatabaseACLPrivilege, database_inquiry::DatabasePrivilegeInquiry,
             ownership::require_relation_ownership,
@@ -165,11 +168,22 @@ impl PublicationContext<'_> {
             )?;
             self.database
                 .ensure_database_privilege(owner, DatabaseACLPrivilege::Create)?;
-            if row.all_tables || !row.schemas.is_empty() {
-                return Err(error(
-                    "42501",
-                    format!("permission denied to change owner of publication \"{name}\""),
-                ));
+            if (row.all_tables || !row.schemas.is_empty())
+                && !role_is_superuser(&self.roles.roles.role_definitions(), owner)
+            {
+                let scope = if row.all_tables {
+                    "FOR ALL TABLES"
+                } else {
+                    "FOR TABLES IN SCHEMA"
+                };
+                return Err(SQLError::Diagnostic {
+                    sqlstate: "42501".into(),
+                    message: format!("permission denied to change owner of publication \"{name}\""),
+                    detail: None,
+                    hint: Some(format!(
+                        "The owner of a {scope} publication must be a superuser."
+                    )),
+                });
             }
         }
         let (mut row, _lease) = row.copy_definition(control)?.into_parts();
@@ -243,7 +257,14 @@ impl PublicationContext<'_> {
                 self.roles.lock(&owner, RelationLockMode::AccessShare)?;
                 self.database
                     .ensure_database_privilege(&role, DatabaseACLPrivilege::Create)?;
+                if all_tables && !self.authority.current_user_is_superuser() {
+                    return Err(error(
+                        "42501",
+                        "must be superuser to create FOR ALL TABLES publication",
+                    ));
+                }
                 self.reserve_name(&name)?;
+                let options = options.resolve()?;
                 let oid = self.allocate(CatalogOidClass::Publication)?;
                 let mut row = StoredPublication::new(oid, owner.identity(), all_tables);
                 row.apply_options(options);
@@ -276,6 +297,7 @@ impl PublicationContext<'_> {
             }
             PublicationStmt::Options { name, options } => {
                 let (mut row, _lease) = self.for_alter(&name, &control)?.into_parts();
+                let options = options.resolve()?;
                 if row.via_root && options.via_root == Some(false) {
                     let catalog = self.catalog.catalog_read_view();
                     for (identity, table) in catalog.snapshot().tables.iter() {

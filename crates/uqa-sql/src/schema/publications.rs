@@ -14,8 +14,12 @@ use super::{
     SchemaBindingContext,
 };
 use crate::{
-    ast::{ColumnDef, Expr, GeneratedColumnKind},
-    catalog::relation_attributes::column_number,
+    ast::{ColumnDef, Expr, FunctionVolatility, GeneratedColumnKind},
+    catalog::{
+        collations::{expression::ast_clause, CollationSelection},
+        relation_attributes::column_number,
+    },
+    semantics::volatility::builtin_function_volatility_with_control,
     SQLError,
 };
 use uqa_core::memory::ProductionControl;
@@ -87,6 +91,26 @@ pub fn publication_columns(
     Ok(list)
 }
 
+fn uses_user_collation(node: &Expr, columns: &[ColumnDef]) -> Result<bool, SQLError> {
+    let selected = match node {
+        Expr::Column(name) | Expr::QualifiedColumn { column: name, .. } => columns
+            .iter()
+            .find(|column| column.name == *name)
+            .and_then(|column| column.collation_oid)
+            .and_then(CollationSelection::from_oid),
+        Expr::Binary { op, .. } => op.input_collation(),
+        Expr::Func { binding, .. } => ast_clause(node)?
+            .and_then(|clause| clause.oid)
+            .and_then(CollationSelection::from_oid)
+            .or_else(|| binding.as_ref().and_then(|binding| binding.input_collation)),
+        Expr::TypedLiteral { collation_oid, .. } => {
+            collation_oid.and_then(CollationSelection::from_oid)
+        }
+        _ => None,
+    };
+    Ok(selected.is_some_and(CollationSelection::requires_catalog))
+}
+
 pub fn bind_filter(
     context: &SchemaBindingContext<'_, '_>,
     table: &str,
@@ -111,13 +135,19 @@ pub fn bind_filter(
     )?;
     walk_schema_expr_mut(&mut expr, &mut |node| {
         if let Expr::Column(name) | Expr::QualifiedColumn { column: name, .. } = node {
-            if let Some(generated) = columns
-                .iter()
-                .find(|c| c.name == *name)
-                .and_then(|c| c.generated.as_ref())
-                .filter(|g| g.kind == GeneratedColumnKind::Virtual)
-            {
-                *node = (*generated.expression).clone();
+            if let Some(column) = columns.iter().find(|c| c.name == *name) {
+                if let Some(generated) = column
+                    .generated
+                    .as_ref()
+                    .filter(|g| g.kind == GeneratedColumnKind::Virtual)
+                {
+                    // The retained generation expression supplies the input to the declared column's assignment.
+                    *node = Expr::Cast {
+                        implicit: true,
+                        expr: generated.expression.clone(),
+                        ty: column.ty.catalog_name(),
+                    };
+                }
             }
         }
         Ok(())
@@ -129,11 +159,29 @@ pub fn bind_filter(
                 return Err(invalid_filter("System columns are not allowed."));
             }
         }
-        if virtual_security::user_function(engine, node) {
-            return Err(invalid_function());
-        }
         if virtual_security::node_has_user_defined_type(engine, columns, node)? {
-            return Err(unsupported_filter());
+            return Err(invalid_filter("User-defined types are not allowed."));
+        }
+        if let Expr::Func {
+            name,
+            binding,
+            args,
+            ..
+        } = node
+        {
+            if virtual_security::user_function(engine, node)
+                || builtin_function_volatility_with_control(
+                    name,
+                    binding.as_ref(),
+                    args.len(),
+                    control,
+                )? != FunctionVolatility::Immutable
+            {
+                return Err(invalid_function());
+            }
+        }
+        if uses_user_collation(node, columns)? {
+            return Err(invalid_filter("User-defined collations are not allowed."));
         }
         Ok(())
     })?;

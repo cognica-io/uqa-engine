@@ -101,7 +101,7 @@ pub(super) fn run<S: Clone + 'static>(
     );
     let mut last_partition = None::<(String, bool)>;
     while let Some((row, bytes)) = rows.read()? {
-        let routed = state.route(services, row)?;
+        let routed = state.route(services, row, control)?;
         let buffer = match method {
             InsertMethod::Single => false,
             InsertMethod::Multiple => true,
