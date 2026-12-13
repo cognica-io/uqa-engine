@@ -49,7 +49,13 @@ impl Encoder<'_> {
             expression,
             (unknown && needs_input_context(expression)?).then_some(&input_type),
         )?;
-        Self::coerce(inner, &ty, format)
+        // A retained cast already selected by analysis can include an assignment
+        // conversion. Keep the narrower rules for coercions inferred by the encoder.
+        if implicit {
+            Self::coerce_assignment(inner, &ty)
+        } else {
+            Self::coerce(inner, &ty, format)
+        }
     }
 
     pub(super) fn coerce(
