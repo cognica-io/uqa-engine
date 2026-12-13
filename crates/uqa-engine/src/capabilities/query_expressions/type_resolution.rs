@@ -151,7 +151,7 @@ impl FunctionTypeResolver for ScopedEngineHook<'_> {
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
-        self.runtime.has_scalar_function_with_control(name, control)
+        self.engine.has_untyped_function_with_control(name, control)
     }
 
     fn has_untyped_function(&self, name: &str) -> bool {

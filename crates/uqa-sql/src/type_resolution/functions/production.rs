@@ -8,7 +8,9 @@
 
 mod aggregates;
 mod nullif;
+mod windows;
 use aggregates::min_max_result_type;
+pub(in crate::type_resolution) use windows::window_call_type;
 
 use super::super::common::{base_type, common_numeric_type, numeric_type};
 use super::super::{
@@ -620,6 +622,10 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     }
 
     let first = || argument(0);
+    if let Some(window) = crate::semantics::windows::BuiltinWindowFunction::from_dispatch_name(name)
+    {
+        return windows::result_type(window, first(), control);
+    }
     let dispatch = match binding {
         Some(binding) => binding.dispatch,
         None => crate::ast::ConditionalExpression::from_name(original_name)
@@ -918,10 +924,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             resolver,
             control,
         ),
-        "row_number" | "rank" | "dense_rank" => inline(ColumnType::BigInteger, control),
-        "percent_rank" | "cume_dist" => inline(ColumnType::DoublePrecision, control),
-        "lag" | "lead" | "first_value" | "last_value" | "nth_value" | "trim_array"
-        | "array_sample" | "generate_series" => copy(first(), control),
+        "trim_array" | "array_sample" | "generate_series" => copy(first(), control),
         // `anycompatible` arguments: an `unknown` literal takes the type selected by the known arguments.
         "array_cat" | "array_remove" | "array_replace" | "array_append" | "array_prepend" => {
             let mut known = ProductionVec::new(*control);
@@ -956,8 +959,8 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "overlaps" => inline(ColumnType::Boolean, control),
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
-        "ntile" | "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls"
-        | "num_nonnulls" | "array_position" | "json_array_length" | "jsonb_array_length" => {
+        "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls" | "num_nonnulls"
+        | "array_position" | "json_array_length" | "jsonb_array_length" => {
             inline(ColumnType::Integer, control)
         }
         "abs" => copy(first().map(base_type), control),

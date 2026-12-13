@@ -53,11 +53,15 @@ impl FunctionTypeResolver for RoutineOverloadContext<'_> {
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
         self.catalog
-            .has_registered_scalar_function_with_control(name, control)
+            .has_untyped_callback_with_control(name, control)
     }
 
     fn has_untyped_function(&self, name: &str) -> bool {
-        self.catalog.has_registered_scalar_function(name)
+        self.has_untyped_function_with_control(
+            name,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("uncontrolled callback lookup")
     }
 
     fn resolve_type_name(&self, name: &str) -> Result<Option<ColumnType>, SQLError> {

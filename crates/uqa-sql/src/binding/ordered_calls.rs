@@ -23,6 +23,25 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
+    /// Only an unbound call can select a registration in the invoking runtime.
+    pub(super) fn callback(
+        routines: &dyn crate::routines::RoutineResolution,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<Self>, SQLError> {
+        if binding.is_some() || !routines.has_untyped_function_with_control(name, control)? {
+            return Ok(None);
+        }
+        Ok(Some(
+            if routines.has_registered_aggregate_function_with_control(name, control)? {
+                Self::Aggregate
+            } else {
+                Self::Ordinary
+            },
+        ))
+    }
+
     pub(crate) fn from_aggregate(
         signature: crate::catalog::aggregates::AggregateSignature,
         ordered_type: Option<&str>,

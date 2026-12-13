@@ -8,6 +8,7 @@
 
 use crate::binding::preparation::{LiteralInput, SchemaContext};
 
+use super::super::ordered_calls::Kind;
 use super::ownership::{AnalysisType, AnalysisVec};
 use super::{ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr};
 use crate::ast::{BinaryOp, FunctionBinding};
@@ -50,10 +51,9 @@ impl ObservedFunctionArguments {
     pub(super) fn input_collation(
         &self,
         direct: usize,
-        kind: Option<super::super::ordered_calls::Kind>,
+        kind: Option<Kind>,
         within_group: bool,
     ) -> Result<Option<CollationSelection>, SQLError> {
-        use super::super::ordered_calls::Kind;
         let contributing = if !within_group {
             &self.values[..]
         } else if matches!(kind, Some(Kind::Hypothetical)) {
@@ -91,15 +91,32 @@ impl ObservedFunctionArguments {
     }
 }
 
+#[derive(Clone, Copy)]
+enum FunctionSource {
+    Callback(Kind),
+    Catalog(Option<Kind>),
+}
+
 pub(super) struct SelectedFunctionArguments {
     fixed_parameters: Option<&'static [ColumnType]>,
     observation: Option<crate::type_resolution::ArgumentObservation>,
     pub(super) overload: Option<Produced<ResolvedFunctionOverload>>,
     positions: Option<Produced<Vec<usize>>>,
-    pub(super) kind: Option<super::super::ordered_calls::Kind>,
+    source: FunctionSource,
 }
 
 impl SelectedFunctionArguments {
+    pub(super) fn is_runtime_callback(&self) -> bool {
+        matches!(self.source, FunctionSource::Callback(_))
+    }
+
+    pub(super) fn kind(&self) -> Option<Kind> {
+        match self.source {
+            FunctionSource::Callback(kind) => Some(kind),
+            FunctionSource::Catalog(kind) => kind,
+        }
+    }
+
     pub(super) fn validate_call_modifiers(
         &self,
         expression: &ScalarExpr,
@@ -142,13 +159,15 @@ impl SelectedFunctionArguments {
         arguments: &ObservedFunctionArguments,
     ) -> Result<(), SQLError> {
         let types = arguments.types()?;
-        let kind = self.kind.or(self
-            .overload
-            .as_ref()
-            .map(|_| super::super::ordered_calls::Kind::Ordinary));
+        let kind = self
+            .kind()
+            .or(self.overload.as_ref().map(|_| Kind::Ordinary));
         kind.map_or(Ok(()), |kind| {
             super::super::ordered_calls::validate(name, kind, modifiers, &arguments.names, &types)
         })?;
+        if self.is_runtime_callback() {
+            return Ok(());
+        }
         super::super::ordered_calls::validate_builtin_aggregate_arguments(
             name,
             self.overload
@@ -234,25 +253,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         args: &[ScalarExpr],
         arguments: &ObservedFunctionArguments,
     ) -> Result<SelectedFunctionArguments, SQLError> {
-        if binding.is_none()
-            && self
-                .routines
-                .has_untyped_function_with_control(name, &self.scope.control())?
-        {
-            let kind = if self
-                .routines
-                .has_registered_aggregate_function_with_control(name, &self.scope.control())?
-            {
-                super::super::ordered_calls::Kind::Aggregate
-            } else {
-                super::super::ordered_calls::Kind::Ordinary
-            };
+        if let Some(kind) = Kind::callback(self.routines, name, binding, &self.scope.control())? {
             return Ok(SelectedFunctionArguments {
                 fixed_parameters: None,
                 observation: None,
                 overload: None,
                 positions: None,
-                kind: Some(kind),
+                source: FunctionSource::Callback(kind),
             });
         }
         let types = arguments.types()?;
@@ -308,7 +315,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 &self.scope.control(),
             )?
         {
-            kind = Some(super::super::ordered_calls::Kind::Ordinary);
+            kind = Some(Kind::Ordinary);
             (array.overload, array.builtin_argument_positions)
         } else {
             (
@@ -331,7 +338,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             observation,
             overload,
             positions,
-            kind,
+            source: FunctionSource::Catalog(kind),
         })
     }
 
@@ -358,7 +365,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 observation: None,
                 overload: Some(selected),
                 positions: None,
-                kind: Some(kind),
+                source: FunctionSource::Catalog(Some(kind)),
             })
         } else if ordered.is_empty() {
             self.select_function_arguments(name, binding, args, arguments)
@@ -444,11 +451,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<FunctionResult, SQLError> {
         use crate::ast::FunctionDispatch;
 
-        if binding.is_none()
-            && self
-                .routines
-                .has_untyped_function_with_control(name, &self.scope.control())?
-        {
+        if selection.is_runtime_callback() {
             return Ok(FunctionResult::Selected(None));
         }
         if let Some(dispatch @ (FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct)) =
@@ -632,9 +635,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         } else {
             if binding.is_none()
                 && crate::expr::binds_input_collation_by_name(name)
-                && !self
-                    .routines
-                    .has_untyped_function_with_control(name, &control)?
+                && !selection.is_runtime_callback()
             {
                 let selected =
                     FunctionBinding::builtin_by_name_with_control(name, input_collation, &control)?;
@@ -751,8 +752,8 @@ fn ordered_result_type(
         RoutinePolymorphicType, RoutineSignatureProductionError,
     };
     if !matches!(
-        selection.kind,
-        Some(super::super::ordered_calls::Kind::OrderedSet {
+        selection.kind(),
+        Some(Kind::OrderedSet {
             polymorphic: true,
             ..
         })

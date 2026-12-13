@@ -571,3 +571,64 @@ fn aggregate_overloads_follow_restored_views_and_their_input_rows(#[case] provid
         ]
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_aggregate_callbacks_keep_their_call_sites(#[case] provider: Provider) {
+    let install = |engine: &Engine| {
+        engine
+            .register_aggregate_function("sum", || super::external_functions::Total(47))
+            .unwrap();
+    };
+    let runtime = Engine::new();
+    install(&runtime);
+    let (initial, changed) = super::providers::compare_configured_restores(
+        provider,
+        |path| {
+            let source = provider.open(path);
+            install(&source);
+            source
+                .sql(
+                    "CREATE TABLE samples(id integer PRIMARY KEY, label text);
+                 INSERT INTO samples VALUES (1, 'alpha'), (2, 'beta');
+                 CREATE VIEW running AS SELECT id, sum(label) OVER ()::integer AS callback,
+                     pg_catalog.sum(id) OVER () AS builtin FROM samples;
+                 CREATE VIEW totals AS SELECT sum(label)::integer AS callback FROM samples",
+                    &[],
+                )
+                .unwrap();
+            source
+        },
+        |source| {
+            source.sql(
+                "DELETE FROM samples WHERE id = 2;
+                 UPDATE samples SET label = 'delta' WHERE id = 1;
+                 INSERT INTO samples VALUES (4, 'gamma');
+                 DROP VIEW totals;
+                 CREATE VIEW totals AS SELECT sum(label ORDER BY id)::integer AS callback FROM samples",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            let result = engine
+                .sql(
+                    "SELECT r.callback AS frame, r.builtin, t.callback AS grouped
+                 FROM running r CROSS JOIN totals t ORDER BY r.id",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(result.rows.len(), 2);
+            for row in &result.rows {
+                assert_eq!(row["frame"], Value::Int(47));
+                assert_eq!(row["grouped"], Value::Int(47));
+            }
+            result.rows[0]["builtin"].clone()
+        },
+        RestoreOptions::new(32 << 20, 8 << 20).with_registered_functions(&runtime),
+    );
+    assert_eq!(initial, Value::Int(3));
+    assert_eq!(changed, Value::Int(5));
+}

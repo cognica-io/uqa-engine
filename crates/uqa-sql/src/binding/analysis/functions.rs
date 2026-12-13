@@ -291,6 +291,13 @@ fn resolve_modified_call(
     let selected = ordered_calls::resolve(name, binding, names, types, variadic, resolver)?;
     let kind = if let Some((_, kind)) = selected {
         kind
+    } else if let Some(callback) = Kind::callback(
+        routines,
+        name,
+        binding,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )? {
+        callback
     } else if crate::resolve_fixed_builtin_call(
         name,
         binding,

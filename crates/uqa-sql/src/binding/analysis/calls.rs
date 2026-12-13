@@ -6,6 +6,7 @@
 
 //! Validate a containing call after its original children have been analyzed.
 
+use super::super::ordered_calls::{self, DirectArguments, Kind, Modifiers};
 use super::functions::{
     validate_ordered_function, validate_scalar_function, validate_window_function,
     ScalarFunctionValidation,
@@ -32,13 +33,13 @@ pub(in crate::binding) fn validate_call(
             order_by,
             filter,
         } => {
-            let within_group = super::super::ordered_calls::uses_ordered_arguments(
+            let within_group = ordered_calls::uses_ordered_arguments(
                 *order_syntax,
                 name,
                 binding.as_ref(),
                 order_by.len(),
             );
-            if within_group || super::super::ordered_calls::is_ordered_set(name, binding.as_ref()) {
+            if within_group || ordered_calls::is_ordered_set(name, binding.as_ref()) {
                 return validate_ordered_function(
                     routines,
                     ScalarFunctionValidation {
@@ -69,24 +70,32 @@ pub(in crate::binding) fn validate_call(
                     resolver,
                 },
             )?;
-            if crate::semantics::is_builtin_aggregate(expression) {
-                return super::super::ordered_calls::validate_builtin_aggregate_arguments(
+            let kind = if let Some(callback) = Kind::callback(
+                routines,
+                name,
+                binding.as_ref(),
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )? {
+                callback
+            } else if crate::semantics::is_builtin_aggregate(expression) {
+                return ordered_calls::validate_builtin_aggregate_arguments(
                     name,
                     binding.as_ref(),
                     args,
                     || super::functions::undefined_function(name, args, schema, params, resolver),
                 );
-            }
-            if routines.has_registered_aggregate_function(name) {
-                return Ok(());
-            }
-            super::super::ordered_calls::validate(
+            } else if binding.is_none() && routines.has_registered_aggregate_function(name) {
+                Kind::Aggregate
+            } else {
+                Kind::Ordinary
+            };
+            ordered_calls::validate(
                 name,
-                super::super::ordered_calls::Kind::Ordinary,
-                super::super::ordered_calls::Modifiers {
-                    direct: super::super::ordered_calls::DirectArguments::from(args.as_slice()),
+                kind,
+                Modifiers {
+                    direct: DirectArguments::from(args.as_slice()),
                     ordered: order_by.len(),
-                    within_group: false,
+                    within_group,
                     distinct: *distinct,
                     filtered: filter.is_some(),
                 },
