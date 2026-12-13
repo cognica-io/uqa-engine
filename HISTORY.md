@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Preserve the declared argument positions when built-in functions with fixed signatures receive named arguments in a different order.
 - Charge nested array types in catalog views such as `pg_hba_file_rules` to the query memory budget.
 - Keep cached row counts across a concurrent `ANALYZE` on SQLite native, SQLite KV and redb when the table contents are unchanged. This avoids a full table scan on the next count.
 - Fixed a spurious `tuple concurrently updated` error when `GRANT` or `REVOKE` waited across a catalog refresh after `VACUUM FULL`.

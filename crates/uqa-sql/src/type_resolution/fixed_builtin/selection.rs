@@ -46,7 +46,15 @@ pub(super) fn resolve_overload_with_control(
     let builtin_oid = selected
         .declaration
         .selected_oid(selected.name, &types, control)?;
+    let invocation = selected.matched.invocation_with_control(
+        selected.declaration.argument_types,
+        &selected.declaration.return_type,
+        crate::ast::RoutineVariadicMode::None,
+        argument_types,
+        control,
+    )?;
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
+    let (invocation, invocation_memory) = invocation.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();
     // No fallible work separates the transferred payloads from their next value-first owner.
@@ -60,7 +68,7 @@ pub(super) fn resolve_overload_with_control(
                     argument_types: types,
                     builtin: true,
                     dispatch: None,
-                    invocation: None,
+                    invocation,
                     value_binding: None,
                     resolution_error: None,
                     input_collation: None,
@@ -71,7 +79,10 @@ pub(super) fn resolve_overload_with_control(
                 preferred_matches: selected.matched.preferred_matches,
                 precedes_pg_catalog: false,
             },
-            control.combine(name_memory, control.combine(return_memory, types_memory)),
+            control.combine(
+                invocation_memory,
+                control.combine(name_memory, control.combine(return_memory, types_memory)),
+            ),
         )
         .map_err(Into::into)
 }
