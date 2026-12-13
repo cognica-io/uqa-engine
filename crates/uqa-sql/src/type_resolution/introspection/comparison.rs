@@ -161,15 +161,8 @@ impl Binder<'_, '_> {
 }
 
 pub(super) fn comparison_operator(operator: &str) -> Option<BinaryOp> {
-    Some(match operator {
-        "=" => BinaryOp::Equal,
-        "<>" | "!=" => BinaryOp::NotEqual,
-        "<" => BinaryOp::Less,
-        "<=" => BinaryOp::LessEqual,
-        ">" => BinaryOp::Greater,
-        ">=" => BinaryOp::GreaterEqual,
-        _ => return None,
-    })
+    crate::ast::ComparisonOperator::from_symbol(operator)
+        .map(crate::ast::ComparisonOperator::binary)
 }
 
 #[cfg(test)]

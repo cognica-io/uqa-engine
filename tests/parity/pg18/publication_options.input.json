@@ -91,6 +91,10 @@
     {
       "id": "q22",
       "sql": "DROP TABLE publication_input"
+    },
+    {
+      "id": "q23",
+      "sql": "DROP PUBLICATION pg_high,probe_empty,probe_generated,probe_repeat,probe_twice"
     }
   ]
 }

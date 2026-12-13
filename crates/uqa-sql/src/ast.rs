@@ -96,7 +96,8 @@ pub use object_acl::ObjectACLEntry;
 pub use overriding::OverridingKind;
 pub use pattern_operator::PatternOperator;
 pub use publications::{
-    PublicationChange, PublicationMember, PublicationOptions, PublicationStmt, PublishedActions,
+    PublicationChange, PublicationMember, PublicationOptions, PublicationParameters,
+    PublicationStmt, PublishedActions,
 };
 pub use ranges::*;
 pub use reference_name::ReferenceName;

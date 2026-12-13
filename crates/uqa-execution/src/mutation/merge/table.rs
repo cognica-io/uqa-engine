@@ -127,6 +127,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
     let target_tables = context.change_targets(
         target_table,
         stmt.include_descendants,
+        None,
         [
             statement_events
                 .update

@@ -11,7 +11,8 @@ use super::{
     routines::compile_role_specification, tree::definition_option, NodeEnum, Result, SQLError,
 };
 use crate::ast::{
-    PublicationChange, PublicationMember, PublicationOptions, PublicationStmt, PublishedActions,
+    PublicationChange, PublicationMember, PublicationOptions, PublicationParameters,
+    PublicationStmt, PublishedActions,
 };
 use pg_query::protobuf::{
     AlterOwnerStmt, AlterPublicationAction, AlterPublicationStmt, CreatePublicationStmt,
@@ -25,11 +26,11 @@ fn syntax(message: impl Into<String>) -> SQLError {
     }
 }
 
-fn set<T>(slot: &mut Option<T>, value: T) -> Result<()> {
+fn set<T>(slot: &mut Option<T>, parse: impl FnOnce() -> Result<T>) -> Result<()> {
     if slot.is_some() {
         return Err(syntax("conflicting or redundant options"));
     }
-    *slot = Some(value);
+    *slot = Some(parse()?);
     Ok(())
 }
 
@@ -59,9 +60,9 @@ fn options(nodes: &[Node]) -> Result<PublicationOptions> {
     for node in nodes {
         let option = definition_option(option_element(node)?)?;
         match option.name.as_str() {
-            "publish" => set(&mut selected.actions, actions(&option.text()?)?)?,
-            "publish_via_partition_root" => set(&mut selected.via_root, option.boolean()?)?,
-            "publish_generated_columns" => {
+            "publish" => set(&mut selected.actions, || actions(&option.text()?))?,
+            "publish_via_partition_root" => set(&mut selected.via_root, || option.boolean())?,
+            "publish_generated_columns" => set(&mut selected.stored_generated, || {
                 let value = option
                     .value
                     .as_ref()
@@ -83,8 +84,8 @@ fn options(nodes: &[Node]) -> Result<PublicationOptions> {
                         hint: None,
                     });
                 };
-                set(&mut selected.stored_generated, stored)?;
-            }
+                Ok(stored)
+            })?,
             name => {
                 return Err(syntax(format!(
                     "unrecognized publication parameter: \"{name}\""
@@ -93,6 +94,13 @@ fn options(nodes: &[Node]) -> Result<PublicationOptions> {
         }
     }
     Ok(selected)
+}
+
+fn parameters(nodes: &[Node]) -> PublicationParameters {
+    match options(nodes) {
+        Ok(options) => PublicationParameters::Valid(options),
+        Err(error) => PublicationParameters::Invalid((&error).into()),
+    }
 }
 
 fn malformed() -> SQLError {
@@ -132,7 +140,7 @@ pub(super) fn create(stmt: &CreatePublicationStmt) -> Result<PublicationStmt> {
         name: stmt.pubname.clone(),
         all_tables: stmt.for_all_tables,
         members: stmt.pubobjects.iter().map(member).collect::<Result<_>>()?,
-        options: options(&stmt.options)?,
+        options: parameters(&stmt.options),
     })
 }
 
@@ -141,7 +149,7 @@ pub(super) fn alter(stmt: &AlterPublicationStmt) -> Result<PublicationStmt> {
     if !stmt.options.is_empty() {
         return Ok(PublicationStmt::Options {
             name,
-            options: options(&stmt.options)?,
+            options: parameters(&stmt.options),
         });
     }
     let action = match stmt.action() {
@@ -247,7 +255,7 @@ mod tests {
         assert_eq!(new_name, "sales");
         assert_eq!(names, &["sales", "other"]);
         assert_eq!(
-            *options,
+            options.clone().resolve().unwrap(),
             PublicationOptions {
                 actions: Some({
                     let mut actions = PublishedActions::default();
@@ -259,7 +267,10 @@ mod tests {
                 stored_generated: Some(true)
             }
         );
-        assert_eq!(empty.actions, Some(PublishedActions::default()));
+        assert_eq!(
+            empty.clone().resolve().unwrap().actions,
+            Some(PublishedActions::default())
+        );
         assert!(matches!(
             current.as_slice(),
             [PublicationMember::Schema(None)]

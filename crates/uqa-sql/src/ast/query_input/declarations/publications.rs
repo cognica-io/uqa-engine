@@ -6,7 +6,8 @@
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::{
-    PublicationChange, PublicationMember, PublicationOptions, PublicationStmt, PublishedActions,
+    PublicationChange, PublicationMember, PublicationOptions, PublicationParameters,
+    PublicationStmt, PublishedActions,
 };
 
 stored_struct!(PublishedActions { mask: required });
@@ -15,6 +16,7 @@ stored_struct!(PublicationOptions {
     via_root: optional,
     stored_generated: optional,
 });
+stored_enum!(PublicationParameters { Valid(value), Invalid(value) });
 stored_enum!(PublicationChange { Add, Drop, Set });
 stored_enum!(PublicationMember {
     Table { relation: required, only: required, columns: required, filter: optional, },

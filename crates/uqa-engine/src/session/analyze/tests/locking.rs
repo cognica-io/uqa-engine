@@ -78,15 +78,7 @@ fn analyze_reports_multiple_sample_blocks_until_publication_or_cancellation(
     assert_eq!(positions.rows[0]["position"], Value::Str("(0,1)".into()));
     assert_eq!(positions.rows[1]["position"], Value::Str("(1,1)".into()));
     let worker = if automatic {
-        let storage = blocker.storage.provider.as_ref().unwrap();
-        Engine::from_maintenance_session(
-            storage.open_session().unwrap(),
-            Arc::clone(storage),
-            &blocker.extensions,
-            Arc::clone(&blocker.row_locks),
-            Arc::clone(&blocker.notification_hub),
-        )
-        .unwrap()
+        blocker.open_test_maintenance_session()
     } else {
         blocker.new_session().unwrap()
     };
