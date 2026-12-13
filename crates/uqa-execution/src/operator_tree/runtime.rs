@@ -30,6 +30,7 @@ pub trait RetrievalTransactionState: Sync {
 #[derive(Clone, Copy)]
 pub struct TreeExecutionContext<'a> {
     pub driver: PhysicalDriverContext<'a>,
+    pub tables: &'a dyn crate::query::table_read::QueryTableAccess,
     pub optimizer: &'a dyn RetrievalPlanOptimizer,
     pub transaction: &'a dyn RetrievalTransactionState,
 }
@@ -132,8 +133,18 @@ fn capture_scored_entries(
     let driver = context.physical_driver(table, signal_table, params, tree)?;
     if capture_complete_scores {
         if let Some(entries) = driver.capture_scored_input(tree)? {
+            // Access paths for a deferred filter become known only after capture.
+            let statistics = match &entries.access {
+                crate::cumulative::access::ScanSource::Direct => {
+                    crate::cumulative::access::RelationScan::default()
+                }
+                source => context
+                    .tables
+                    .scan_statistics(context.tables.table(table)?.as_ref(), source.clone())?,
+            };
             return Ok(crate::query::scored_input::ProducedScoredEntries::Captured(
-                entries,
+                Box::new(entries),
+                statistics,
             ));
         }
     }

@@ -34,7 +34,7 @@ pub(in crate::query) fn defer_entries<'a>(
         Box::new(move || {
             let entries = match pending()? {
                 ProducedScoredEntries::Materialized(entries) => entries,
-                ProducedScoredEntries::Captured(entries) => {
+                ProducedScoredEntries::Captured(entries, statistics) => {
                     if top_k.is_some() {
                         return Err(SQLError::Internal(
                             "complete retrieval capture cannot apply a score cutoff".into(),
@@ -42,7 +42,7 @@ pub(in crate::query) fn defer_entries<'a>(
                     }
                     return Ok(Box::new(
                         source
-                            .with_captured_entries(entries)
+                            .with_captured_entries(entries, statistics)
                             .with_recheck_pins(pins)?,
                     ) as Box<dyn RowSource>);
                 }

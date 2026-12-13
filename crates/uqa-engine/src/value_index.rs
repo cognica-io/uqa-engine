@@ -190,7 +190,7 @@ impl crate::Engine {
                 ))
             };
             select()
-                .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::Index))
+                .map(|owner| owner.map_or(ScanSource::Direct, ScanSource::index))
                 .map_err(|error| {
                     uqa_execution::storage_errors::storage_error(
                         "bind a selected index to its declaration",

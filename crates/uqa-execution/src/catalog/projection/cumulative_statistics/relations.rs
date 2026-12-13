@@ -7,6 +7,7 @@
 //! Project table and index counters from the same relation and index identities as `pg_class` and `pg_index`.
 
 use crate::catalog::projection::{
+    ag_catalog::{graph_catalog_entries, label_relation_oid},
     helpers::{
         oids::split_schema_name,
         rows::{row, timestamp},
@@ -147,6 +148,16 @@ impl RelationView {
                 &identity.name,
                 table.hierarchy.partition_spec.is_some(),
             )?;
+        }
+        for graph in graph_catalog_entries(catalog)? {
+            for label in &graph.labels {
+                visit(
+                    oid(label_relation_oid(catalog, &graph.name, label))?,
+                    &graph.name,
+                    &label.name,
+                    false,
+                )?;
+            }
         }
         for (name, view) in catalog.views_of_kind(StoredViewKind::Materialized) {
             let (schema, name) = split_schema_name(&name)?;

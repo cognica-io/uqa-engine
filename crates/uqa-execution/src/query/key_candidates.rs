@@ -61,7 +61,7 @@ pub(crate) fn key_selection(
     candidates(filter, params, columns).map(|(identities, column)| {
         let source = match column {
             IdentityColumn::DocumentId => ScanSource::Direct,
-            IdentityColumn::Key => ScanSource::PrimaryKey,
+            IdentityColumn::Key => ScanSource::primary_key(),
         };
         (identities.into_iter().collect(), source)
     })
@@ -93,7 +93,13 @@ fn candidates(
         ScalarExpr::And(parts) => parts
             .iter()
             .filter_map(|part| candidates(part, params, columns))
-            .reduce(|(left, source), (right, _)| {
+            .reduce(|(left, a), (right, b)| {
+                // A direct document address already locates the row. The
+                // primary key in the same predicate only narrows that set.
+                let source = match (a, b) {
+                    (IdentityColumn::Key, IdentityColumn::Key) => IdentityColumn::Key,
+                    _ => IdentityColumn::DocumentId,
+                };
                 (left.intersection(&right).copied().collect(), source)
             }),
         ScalarExpr::Binary {
