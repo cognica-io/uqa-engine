@@ -593,6 +593,66 @@ fn window_kernels_keep_their_signatures_when_aggregate_callbacks_share_their_nam
 }
 
 #[test]
+fn scalar_registrations_do_not_claim_aggregate_calls() {
+    let eng = Engine::new();
+    eng.sql(
+        "CREATE TABLE samples (label text, n integer);
+         INSERT INTO samples VALUES ('a', 1), ('b', 2), ('a', 3);
+         CREATE VIEW saved AS SELECT sum(n) OVER () AS total FROM samples",
+        &[],
+    )
+    .unwrap();
+    for name in ["sum", "every", "mode"] {
+        eng.register_scalar_function(name, |_: &[Value]| Ok(Value::Int(41)))
+            .unwrap();
+    }
+    for (query, expected, ty) in [
+        (
+            "SELECT sum(n) AS total FROM samples",
+            Value::Int(6),
+            ColumnType::BigInteger,
+        ),
+        (
+            "SELECT sum(n) FILTER (WHERE n > 1) AS total FROM samples",
+            Value::Int(5),
+            ColumnType::BigInteger,
+        ),
+        (
+            "SELECT total FROM saved",
+            Value::Int(6),
+            ColumnType::BigInteger,
+        ),
+        (
+            "SELECT every(n > 1) OVER () AS total FROM samples",
+            Value::Bool(false),
+            ColumnType::Boolean,
+        ),
+        (
+            "SELECT mode() WITHIN GROUP (ORDER BY label) AS total FROM samples",
+            Value::Str("a".into()),
+            ColumnType::Text,
+        ),
+    ] {
+        let result = eng
+            .sql(query, &[])
+            .unwrap_or_else(|error| panic!("{query}: {error}"));
+        assert_eq!(result.column_types, [Some(ty)], "{query}");
+        assert!(!result.rows.is_empty(), "{query}");
+        for row in result.rows {
+            assert_eq!(row["total"], expected, "{query}");
+        }
+    }
+    for suffix in ["", " OVER ()"] {
+        let sql = format!("SELECT sum(label){suffix} FROM samples");
+        assert_eq!(
+            eng.sql(&sql, &[]).unwrap_err().sqlstate(),
+            Some("42883"),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
 fn registered_aggregates_keep_their_arguments_when_shadowing_catalog_names() {
     let eng = Engine::new();
     eng.sql("CREATE TABLE samples (label text, n integer)", &[])

@@ -8,18 +8,27 @@
 //! same-named aggregate callback handles calls without OVER.
 
 use super::{
-    copy, infer_types, inline, ColumnType, InferType, Produced, ProductionControl, SQLError,
-    ScalarExpr,
+    builtin_function_type_with_control, copy, infer_types, inline, ColumnType, FunctionTypeCall,
+    FunctionTypeResolver, InferType, Produced, ProductionControl, SQLError, SQLParam,
 };
 use crate::semantics::windows::BuiltinWindowFunction as Window;
 
 pub(in crate::type_resolution) fn window_call_type(
-    window: Window,
-    args: &[ScalarExpr],
+    call: FunctionTypeCall<'_>,
+    params: &[SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
     infer: &mut InferType<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
-    let args = crate::ir::scalar_call_arguments_with_control(args, control)?;
+    let window = {
+        let local =
+            crate::semantics::builtin_function_dispatch_name_with_control(call.name, control)?;
+        Window::from_dispatch_name(&local)
+    };
+    let Some(window) = window else {
+        return builtin_function_type_with_control(call, &[], params, resolver, infer, control);
+    };
+    let args = crate::ir::scalar_call_arguments_with_control(call.args, control)?;
     let types = infer_types(args.iter().map(|argument| argument.value), infer, control)?;
     result_type(window, types.first().and_then(Option::as_ref), control)
 }

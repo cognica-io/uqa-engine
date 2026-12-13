@@ -627,7 +627,7 @@ fn restored_aggregate_callbacks_keep_their_call_sites(#[case] provider: Provider
             }
             result.rows[0]["builtin"].clone()
         },
-        RestoreOptions::new(32 << 20, 8 << 20).with_registered_functions(&runtime),
+        &RestoreOptions::new(32 << 20, 8 << 20).with_registered_functions(&runtime),
     );
     assert_eq!(initial, Value::Int(3));
     assert_eq!(changed, Value::Int(5));

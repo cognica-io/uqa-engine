@@ -104,20 +104,12 @@ pub(super) fn call_type_with_control(
             if include_window_specification {
                 window_inputs(spec, resolver, infer, control)?;
             }
-            let local =
-                crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
-            if let Some(window) =
-                crate::semantics::windows::BuiltinWindowFunction::from_dispatch_name(&local)
-            {
-                return functions::window_call_type(window, args, infer, control);
-            }
-            functions::builtin_function_type_with_control(
+            functions::window_call_type(
                 functions::FunctionTypeCall {
                     name,
                     binding: None,
                     args,
                 },
-                &[],
                 params,
                 resolver,
                 infer,

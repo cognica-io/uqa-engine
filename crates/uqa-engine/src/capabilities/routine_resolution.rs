@@ -61,10 +61,10 @@ impl RoutineOverloadCatalog for Engine {
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
-        let runtime = self.query_runtime_view();
-        Ok(runtime.has_scalar_function_with_control(name, control)?
-            || runtime.has_aggregate_function_with_control(name, control)?)
+        self.query_runtime_view()
+            .has_untyped_expression_callback_with_control(name, control)
     }
+
     fn has_registered_scalar_function(&self, name: &str) -> bool {
         Engine::has_registered_scalar_function(self, name)
     }
