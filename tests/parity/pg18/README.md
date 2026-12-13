@@ -23,6 +23,23 @@ capture_reference() (
 PG_COMPLETION_CONNECTION='host=/tmp/uqa-pg18-reference port=55432 dbname=postgres user=uqa' capture_reference shared_description_oracle --context
 ```
 
+The publication transcripts cover catalog rows and functions, ownership, option and member diagnostics, inheritance, partition routing, row filters and replica identity. Use a disposable PostgreSQL 18.4 cluster with `wal_level=logical`, bootstrap superuser `uqa` and an empty database named `uqa`. These tests create roles, including a temporary superuser, and exercise database grants. Run each input in a new session. The inputs roll back or remove their objects so the full set can run repeatedly in the same database.
+
+From this directory, define `capture_reference` as above and set the connection to the disposable cluster. The example uses its default local socket and port.
+
+```sh
+(
+    set -eu
+    export PG_COMPLETION_CONNECTION='dbname=uqa user=uqa'
+    for input in publication*.input.json
+    do
+        capture_reference "${input%.input.json}"
+    done
+)
+```
+
+Compare the command tags, column names and type OIDs, rows, diagnostics and notices. The server build description appears in both `postgresql_version` and the initial `version` result and can differ between PostgreSQL 18.4 builds.
+
 The security label references use fresh PostgreSQL 18.4 databases. Capture the catalog transcript in a session with no label provider. For the registered-provider transcript, build PostgreSQL's `src/test/modules/dummy_seclabel` and load `dummy_seclabel` in the capture session using `session_preload_libraries`. The fixture exercises table, column and role labels through ownership changes, renames, rollback and deletion.
 
 ```sh
