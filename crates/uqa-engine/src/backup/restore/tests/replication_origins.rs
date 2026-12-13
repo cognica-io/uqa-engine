@@ -201,3 +201,37 @@ fn sessions_exclude_concurrent_apply_and_release_claims_on_disconnect(#[case] pr
         .unwrap();
     assert!(observe(&reopened).is_empty());
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn advancing_only_the_origin_invalidates_the_previous_backup_image(#[case] provider: Provider) {
+    let (before, after) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "SELECT pg_replication_origin_create('feed');
+                 SELECT pg_replication_origin_advance('feed','1/10')",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("SELECT pg_replication_origin_advance('feed','2/20')", &[])
+                .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT external_id,remote_lsn::text AS progress,local_lsn
+                 FROM pg_catalog.pg_replication_origin_status",
+                &[],
+            )
+            .unwrap()
+            .rows
+        },
+    );
+    assert_eq!(before[0]["progress"], uqa_core::Value::Str("1/10".into()));
+    assert_eq!(after[0]["progress"], uqa_core::Value::Str("2/20".into()));
+}
