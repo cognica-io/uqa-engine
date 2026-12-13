@@ -40,6 +40,11 @@ impl CapturedScoredEntries {
         cancellation: CancellationToken,
         merge: impl Fn(f64, f64) -> f64,
     ) -> Result<Self, SQLError> {
+        // A merged set visits each surviving heap row once. Each input
+        // index still contributes every entry it returned, including duplicates.
+        let mut inputs = crate::cumulative::access::BitmapInputs::default();
+        inputs.include(&self.access, self.remaining)?;
+        inputs.include(&right.access, right.remaining)?;
         let mut output = ScoredEntryCapture::new(bytes, cancellation)?;
         let mut left_entry = self.next().transpose()?;
         let mut right_entry = right.next().transpose()?;
@@ -75,6 +80,6 @@ impl CapturedScoredEntries {
                 output.push(entry?)?;
             }
         }
-        output.finish()
+        Ok(output.finish()?.with_access(inputs.source()))
     }
 }

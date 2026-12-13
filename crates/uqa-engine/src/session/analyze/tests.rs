@@ -10,6 +10,7 @@ use super::*;
 use std::sync::atomic::Ordering;
 use uqa_core::Value;
 
+mod extended_statistics;
 mod locking;
 mod memory_threshold;
 mod production;
@@ -23,6 +24,14 @@ impl Engine {
             .statistics_worker
             .store(true, Ordering::Release);
     }
+}
+
+fn verify_statistics(provider: crate::tests::providers::Provider, transcript: &str) {
+    // Only the ANALYZE commands in the reference may publish statistics between observations.
+    let dir = tempfile::tempdir().unwrap();
+    let engine = provider.open(&dir.path().join("statistics"));
+    engine.drive_statistics_manually();
+    crate::tests::pg18_oracle::verify(&engine, transcript);
 }
 
 fn sessions(provider: usize) -> (tempfile::TempDir, Engine, Engine) {
