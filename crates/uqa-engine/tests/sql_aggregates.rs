@@ -654,6 +654,39 @@ fn aggregate_value_buffer_spills_and_restores_ordered_and_unordered_values() {
 // =====================================================================
 
 #[test]
+fn aggregate_lookup_preserves_identifier_case_and_routine_kind_in_diagnostics() {
+    let eng = engine();
+    for (query, expected, kind) in [
+        (
+            r#"SELECT pg_catalog."SUM"(val => 1)"#,
+            "function pg_catalog.SUM(val => integer) does not exist",
+            "function",
+        ),
+        (
+            r#"SELECT pg_catalog."A.""é"(key => 3)"#,
+            r#"function pg_catalog.A."é(key => integer) does not exist"#,
+            "function",
+        ),
+        (
+            r#"CALL pg_catalog."A.""é"(key => 3)"#,
+            r#"procedure pg_catalog.A."é(key => integer) does not exist"#,
+            "procedure",
+        ),
+    ] {
+        let error = eng.sql(query, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42883"), "{query}");
+        assert_eq!(error.to_string(), expected, "{query}");
+        let uqa_sql::SQLError::Diagnostic {
+            hint: Some(hint), ..
+        } = error.primary()
+        else {
+            panic!("missing resolution hint for {query}");
+        };
+        assert_eq!(hint, &format!("No {kind} matches the given name and argument types. You might need to add explicit type casts."));
+    }
+}
+
+#[test]
 fn bool_and_all_true() {
     let eng = engine();
     eng.sql("CREATE TABLE t (id INTEGER PRIMARY KEY, flag BOOLEAN)", &[])

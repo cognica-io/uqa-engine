@@ -706,5 +706,7 @@ pub(super) fn undefined_function(
         })
         .collect::<Vec<_>>()
         .join(", ");
-    SQLError::undefined_function_call(&format!("{name}({signature})"))
+    SQLError::undefined_function_call(&crate::type_resolution::diagnostic_signature(
+        name, &signature,
+    ))
 }

@@ -13,10 +13,7 @@ use std::borrow::Cow;
 use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnType, FunctionBinding, RoutineInvocationBinding, RoutineVariadicMode},
-    routines::{
-        invocation::{routine_resolution_error, runtime_argument_types},
-        resolution::RoutineCallKind,
-    },
+    routines::{invocation::runtime_argument_types, resolution::RoutineCallKind},
     SQLError,
 };
 
@@ -37,7 +34,7 @@ pub(super) fn resolve_routine(
     name: &str,
     args: &[(Option<String>, Value)],
     declared_argument_types: Option<&[Option<ColumnType>]>,
-    kind: &str,
+    kind: RoutineCallKind,
     explicit_variadic: bool,
 ) -> Result<Option<ResolvedRoutine<'static>>, SQLError> {
     if context.lookup.lookup_visible_sql_functions(name)?.is_none() {
@@ -62,11 +59,6 @@ pub(super) fn resolve_routine(
             &inferred_argument_types
         }
     };
-    let call_kind = if kind == "procedure" {
-        RoutineCallKind::Procedure
-    } else {
-        RoutineCallKind::Function
-    };
     let matched = context
         .overloads
         .resolve_static_sql_routine_match(
@@ -75,9 +67,9 @@ pub(super) fn resolve_routine(
             &argument_names,
             argument_types,
             explicit_variadic,
-            call_kind,
+            kind,
         )?
-        .ok_or_else(|| routine_resolution_error(kind, name, args, "does not exist"))?;
+        .ok_or_else(|| kind.undefined_call(name, &argument_names, argument_types))?;
     let bound = materialize_arguments(
         context.runtime.expressions,
         &matched.function.def,
