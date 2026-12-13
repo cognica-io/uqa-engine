@@ -13,7 +13,7 @@ impl TableRead for TableState {
         &self,
         source: &uqa_execution::cumulative::access::ScanSource,
     ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
-        use uqa_execution::cumulative::access::ScanSource;
+        use uqa_execution::cumulative::access::{ScanIndex, ScanSource};
         match source {
             ScanSource::Heap | ScanSource::BitmapHeap(_) => {
                 Some(uqa_core::catalog_identity::CatalogObjectIdentity {
@@ -21,13 +21,19 @@ impl TableRead for TableState {
                     object_id: self.object_id(),
                 })
             }
-            ScanSource::PrimaryKey => self
+            ScanSource::Index {
+                key: ScanIndex::PrimaryKey,
+                ..
+            } => self
                 .key_constraints
                 .snapshot()
                 .iter()
                 .find(|key| key.kind == uqa_sql::ast::TableKeyConstraintKind::PrimaryKey)
                 .and_then(|key| key.index_identity),
-            ScanSource::Index(owner) => Some(*owner),
+            ScanSource::Index {
+                key: ScanIndex::Catalog(owner),
+                ..
+            } => Some(*owner),
             ScanSource::Direct => None,
         }
     }

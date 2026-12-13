@@ -33,9 +33,9 @@ impl LocalTableRowSource {
                 })?;
             if let Some(shared) = shared {
                 let reached_end = shared.is_empty();
-                let mut visited = 0;
+                let mut page = self.statistics.page();
                 for (id, shared) in shared {
-                    visited += 1;
+                    page.visit();
                     self.after = Some(id);
                     let keep = shared.with_projected(|values| {
                         self.predicate
@@ -57,18 +57,19 @@ impl LocalTableRowSource {
                         }
                     }
                 }
-                self.statistics.visited(visited);
                 if reached_end || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                     break;
                 }
                 continue;
             }
+            let mut page = self.statistics.page();
             let mut last = None;
             let mut failure = None;
             let visited = self
                 .table
                 .read_documents()
                 .for_each_next_fields_borrowed(self.after, remaining, &fields, &mut |id, values| {
+                    page.visit();
                     last = Some(id);
                     let result = (|| -> ExecResult<()> {
                         self.cancellation.check().map_err(SQLError::from)?;
@@ -106,7 +107,6 @@ impl LocalTableRowSource {
             if let Some(last) = last {
                 self.after = Some(last);
             }
-            self.statistics.visited(visited);
             if visited == 0 || (!rows.is_empty() && size.bytes() >= self.scan_batch_bytes) {
                 break;
             }
