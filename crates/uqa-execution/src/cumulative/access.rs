@@ -229,7 +229,7 @@ impl RelationScan {
             if let Some(inputs) = read.bitmap.take() {
                 let mut pending = read.pending.lock();
                 for (&(index, identity), counts) in &inputs.0 {
-                    ObjectEntry::slot(&mut pending.relations, index, identity).access += *counts;
+                    pending.record_access(index, identity, *counts);
                 }
             } else if read.searches != 0 {
                 let scans = std::mem::take(&mut read.searches);
@@ -274,8 +274,18 @@ impl RelationScan {
 
 impl Observation {
     fn record(&self, changes: AccessCounts) {
-        ObjectEntry::slot(&mut self.pending.lock().relations, self.oid, self.identity).access +=
-            changes;
+        self.pending
+            .lock()
+            .record_access(self.oid, self.identity, changes);
+    }
+}
+
+impl Pending {
+    fn record_access(&mut self, oid: u32, identity: [u8; 16], changes: AccessCounts) {
+        if changes.scans != 0 {
+            self.last_stop = None;
+        }
+        ObjectEntry::slot(&mut self.relations, oid, identity).access += changes;
     }
 }
 

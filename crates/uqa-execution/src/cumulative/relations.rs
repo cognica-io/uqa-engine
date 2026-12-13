@@ -342,10 +342,10 @@ impl SessionStatistics {
 }
 
 impl RelationUsage {
-    pub(super) fn publish(&mut self, delta: RelationDelta, at: Option<i64>) {
+    pub(super) fn publish(&mut self, delta: RelationDelta, at: i64) {
         self.access += delta.access;
         if delta.access.scans != 0 {
-            self.last_scan = self.last_scan.max(at);
+            self.last_scan = self.last_scan.max(Some(at));
         }
         self.tuples += delta.tuples;
         if delta.truncated {
