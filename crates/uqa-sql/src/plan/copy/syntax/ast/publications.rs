@@ -8,6 +8,7 @@ use super::{Copying, Result, SyntaxCopy};
 
 syntax_struct!(observe crate::ast::PublishedActions {mask});
 syntax_struct!(observe crate::ast::PublicationOptions {actions, via_root, stored_generated});
+syntax_enum!(observe crate::ast::PublicationParameters { Valid(value), Invalid(value) });
 syntax_enum!(observe crate::ast::PublicationChange { Add, Drop, Set });
 syntax_enum!(observe crate::ast::PublicationMember {
     Table { relation, only, columns, filter }, Schema(value0)

@@ -81,6 +81,8 @@ fn compare_values(
 mod admission;
 mod bounds;
 mod comparison;
+mod pruning;
+pub use pruning::PartitionCandidate;
 mod datum_text;
 mod hash;
 mod key;
@@ -182,13 +184,22 @@ fn routing_key(
 ) -> Result<RoutingKey, SQLError> {
     let (values, definitions) =
         evaluate_partition_keys(context, table, &spec.keys, document, params)?;
+    routing_key_from_values(context, spec, &definitions, values)
+}
+
+fn routing_key_from_values(
+    context: &PartitionContext<'_>,
+    spec: &crate::ast::PartitionSpec,
+    definitions: &[ColumnDef],
+    values: Vec<Value>,
+) -> Result<RoutingKey, SQLError> {
     let hash = (spec.strategy == crate::ast::PartitionStrategy::Hash)
-        .then(|| hash::row_hash(context, spec, &definitions, &values))
+        .then(|| hash::row_hash(context, spec, definitions, &values))
         .transpose()?;
     let types = spec
         .keys
         .iter()
-        .map(|key| key::key_type(context.types, key, &definitions))
+        .map(|key| key::key_type(context.types, key, definitions))
         .collect::<Result<_, _>>()?;
     Ok(RoutingKey {
         values,
@@ -480,7 +491,7 @@ mod order;
 pub use order::partition_bound_order;
 mod tree;
 pub use identity::{
-    foreign_key_scan_tables, partition_ancestor_tables, partition_hierarchy_root,
+    foreign_key_scan_tables, parent_bound, partition_ancestor_tables, partition_hierarchy_root,
     partition_identity_owner, partition_lineage, partition_parent,
 };
 pub use tree::{partition_tree, PartitionTreeNode};

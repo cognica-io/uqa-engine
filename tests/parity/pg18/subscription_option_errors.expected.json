@@ -284,6 +284,84 @@
       ],
       "notices": [],
       "id": "q18"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, binary=false,binary=bad)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, origin=none,origin=invalid)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, slot_name=NONE,slot_name='Bad%Name')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, synchronous_commit=on,synchronous_commit=bogus)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, streaming=off,streaming='later')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, binary=oops,binary=on)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "binary requires a Boolean value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q24"
     }
   ]
 }

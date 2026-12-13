@@ -18,11 +18,24 @@ mod relation_statistics;
 
 impl Engine {
     /// Keep the initial publication and each subsequent analysis at a specified point in the test schedule.
-    pub(super) fn drive_statistics_manually(&self) {
+    pub(crate) fn drive_statistics_manually(&self) {
         self.release_automatic_statistics_client();
         self.session
             .statistics_worker
             .store(true, Ordering::Release);
+    }
+
+    /// Open the same database backend as the statistics worker at a chosen point in a test.
+    pub(crate) fn open_test_maintenance_session(&self) -> Self {
+        let provider = self.storage.provider.as_ref().unwrap();
+        Self::from_maintenance_session(
+            provider.open_session().unwrap(),
+            Arc::clone(provider),
+            &self.extensions,
+            Arc::clone(&self.row_locks),
+            Arc::clone(&self.notification_hub),
+        )
+        .unwrap()
     }
 }
 

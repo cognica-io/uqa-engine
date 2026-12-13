@@ -98,24 +98,23 @@ fn skip(option: &DefinitionOption) -> Result<u64> {
 
 fn settings(options: &mut SubscriptionOptions, option: &DefinitionOption) -> Result<bool> {
     match option.name.as_str() {
-        "slot_name" => {
+        "slot_name" => set(&mut options.slot, || {
             let name = option.text()?;
-            let slot = if name == SubscriptionSlot::NONE {
+            Ok(if name == SubscriptionSlot::NONE {
                 SubscriptionSlot::None
             } else {
                 replication_slots::validate_name(&name)?;
                 SubscriptionSlot::Named(name.into_owned())
-            };
-            set(&mut options.slot, slot)?;
-        }
-        "binary" => set(&mut options.binary, option.boolean()?)?,
-        "streaming" => set(&mut options.streaming, streaming(option)?)?,
-        "two_phase" => set(&mut options.two_phase, option.boolean()?)?,
-        "disable_on_error" => set(&mut options.disable_on_error, option.boolean()?)?,
-        "password_required" => set(&mut options.password_required, option.boolean()?)?,
-        "run_as_owner" => set(&mut options.run_as_owner, option.boolean()?)?,
-        "failover" => set(&mut options.failover, option.boolean()?)?,
-        "origin" => {
+            })
+        })?,
+        "binary" => set(&mut options.binary, || option.boolean())?,
+        "streaming" => set(&mut options.streaming, || streaming(option))?,
+        "two_phase" => set(&mut options.two_phase, || option.boolean())?,
+        "disable_on_error" => set(&mut options.disable_on_error, || option.boolean())?,
+        "password_required" => set(&mut options.password_required, || option.boolean())?,
+        "run_as_owner" => set(&mut options.run_as_owner, || option.boolean())?,
+        "failover" => set(&mut options.failover, || option.boolean())?,
+        "origin" => set(&mut options.origin, || {
             let origin = option.text()?;
             if !ReplicationOriginID::valid_filter(&origin) {
                 return Err(SQLError::Routine {
@@ -123,13 +122,13 @@ fn settings(options: &mut SubscriptionOptions, option: &DefinitionOption) -> Res
                     message: format!("unrecognized origin value: \"{origin}\""),
                 });
             }
-            set(&mut options.origin, origin.into_owned())?;
-        }
-        name if name == SYNCHRONOUS_COMMIT.name => {
+            Ok(origin.into_owned())
+        })?,
+        name if name == SYNCHRONOUS_COMMIT.name => set(&mut options.synchronous_commit, || {
             let value = option.text()?;
             parse_setting(&SYNCHRONOUS_COMMIT, &value)?;
-            set(&mut options.synchronous_commit, value.into_owned())?;
-        }
+            Ok(value.into_owned())
+        })?,
         _ => return Ok(false),
     }
     Ok(true)
@@ -140,16 +139,16 @@ fn options(scope: Scope, nodes: &[Node]) -> Result<Options> {
     for node in nodes {
         let option = definition_option(option_element(node)?)?;
         match (scope, option.name.as_str()) {
-            (Scope::Create, "connect") => set(&mut selected.connect, option.boolean()?)?,
-            (Scope::Create, "create_slot") => set(&mut selected.create_slot, option.boolean()?)?,
+            (Scope::Create, "connect") => set(&mut selected.connect, || option.boolean())?,
+            (Scope::Create, "create_slot") => set(&mut selected.create_slot, || option.boolean())?,
             (Scope::Create | Scope::Enabled, "enabled") => {
-                set(&mut selected.enabled, option.boolean()?)?;
+                set(&mut selected.enabled, || option.boolean())?;
             }
             (Scope::Create | Scope::Publications | Scope::Refresh, "copy_data") => {
-                set(&mut selected.copy_data, option.boolean()?)?;
+                set(&mut selected.copy_data, || option.boolean())?;
             }
-            (Scope::Publications, "refresh") => set(&mut selected.refresh, option.boolean()?)?,
-            (Scope::Skip, "lsn") => set(&mut selected.skip, skip(&option)?)?,
+            (Scope::Publications, "refresh") => set(&mut selected.refresh, || option.boolean())?,
+            (Scope::Skip, "lsn") => set(&mut selected.skip, || skip(&option))?,
             (Scope::Create | Scope::Set, _) if settings(&mut selected.settings, &option)? => {}
             (_, name) => {
                 return Err(syntax(format!(

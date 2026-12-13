@@ -54,14 +54,20 @@ pub fn partition_ancestor_tables(
 pub fn partition_parent(
     hierarchy: &crate::ast::TableHierarchy,
 ) -> Result<Option<String>, SQLError> {
-    if !hierarchy.is_partition() {
+    Ok(parent_bound(hierarchy)?.map(|(parent, _)| parent.to_owned()))
+}
+
+/// Borrow the immediate parent and its bound together, excluding ordinary inheritance.
+pub fn parent_bound(
+    hierarchy: &crate::ast::TableHierarchy,
+) -> Result<Option<(&str, &crate::ast::PartitionBound)>, SQLError> {
+    let Some(bound) = &hierarchy.partition_bound else {
         return Ok(None);
-    }
+    };
     hierarchy
         .parents
         .first()
-        .cloned()
-        .map(Some)
+        .map(|parent| Some((parent.as_str(), bound)))
         .ok_or_else(|| SQLError::Internal("partition has no parent relation".into()))
 }
 

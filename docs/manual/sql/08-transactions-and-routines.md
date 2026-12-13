@@ -282,34 +282,30 @@ Full and incremental restores retain sequence positions and index definitions. R
 
 ### Reading database statistics
 
-Use `pg_stat_database` to compare connections, completed transactions, tuple activity and temporary file use across databases. Each row identifies its database by `datid`. The extra row has OID zero, a NULL name and zero connections. It represents shared objects. `pg_stat_database_conflicts` has one row per database and separates recovery conflicts by cause.
+Query `pg_stat_database` for connections, completed transactions, tuple activity and temporary file use. Query `pg_stat_database_conflicts` for recovery cancellations by cause. To read an individual counter, pass the database OID to its accessor, such as `pg_stat_get_db_xact_commit(datid)`. A NULL argument returns NULL. For an unknown OID, numeric accessors return zero and timestamp accessors return NULL.
 
-```sql
+Each view returns one row per database with `datid` of type `oid` and `datname` of type `name`. The extra row in `pg_stat_database` represents shared objects and has OID zero, a NULL name and zero connections. `numbackends` is an `integer`. Counts and byte totals are `bigint`. Durations are `double precision` milliseconds. `checksum_last_failure` and `stats_reset` are `timestamp with time zone` values and remain NULL until the corresponding event.
+
+`numbackends` uses the same activity snapshot as `pg_stat_activity`. Transaction totals count completed outer transactions. Tuple activity includes operations rolled back to a savepoint or at the end of a transaction. Temporary file usage is charged to the session that created the file when its last handle closes. The byte count includes encryption and framing. Database block totals use the page requests recorded for individual relations. Operations without an attributable measurement leave the corresponding counter unchanged.
+
+`pg_stat_force_next_flush()` requests publication at transaction completion. If the session has only transaction outcomes and elapsed time to report, it consumes the request and carries those totals forward. The totals become visible with the next report of activity or when the session closes. To reread published activity in the same transaction, call `pg_stat_clear_snapshot()`.
+
+`pg_stat_reset()` resets the current database's published counters, including table, index, sequence and function statistics. A single-object reset updates the database reset timestamp and leaves the database totals intact. Calling `pg_stat_reset()` without `EXECUTE` privilege raises SQLSTATE `42501`.
+
+Full and incremental backups preserve stored queries and grants on statistics functions. Each restored database collects its own runtime statistics.
+
+```sql execute
 SELECT datname, numbackends, xact_commit, xact_rollback,
        tup_inserted, tup_updated, tup_deleted, temp_files, temp_bytes
 FROM pg_catalog.pg_stat_database
 WHERE datname = current_database();
 ```
 
-`numbackends` uses the same activity snapshot as `pg_stat_activity`. Transaction totals count completed outer transactions. Tuple activity includes operations rolled back to a savepoint or at the end of a transaction. Temporary file usage is charged to the session that created the file when its last handle closes. The byte count includes encryption and framing. Database block totals use the page requests recorded for individual relations. Operations without an attributable measurement leave the corresponding counter unchanged.
-
-`pg_stat_force_next_flush()` requests publication at transaction completion. To reread published activity in the same transaction, call `pg_stat_clear_snapshot()`. A caller with execution privileges can use `pg_stat_reset()` to reset the current database's published counters, including table, index, sequence and function statistics. A single-object reset updates the database reset timestamp and leaves its totals intact.
-
-Full and incremental backups preserve stored queries and grants on statistics functions. Each restored database collects its own runtime statistics.
-
 ### Reading server and backend statistics
 
-Use `pg_stat_io` to group I/O by backend type, object and context. Use `pg_stat_get_backend_io(pid)` to isolate a running backend. A NULL field means the operation does not apply to that group. A zero means the counter has recorded no work since its last reset.
+Query `pg_stat_io` for I/O grouped by backend type, object and context. Use `pg_stat_wal` for server-wide WAL activity. To inspect one backend, pass its integer process ID to `pg_stat_get_backend_io(pid)` or `pg_stat_get_backend_wal(pid)`. Use `pg_backend_pid()` for the current session.
 
-```sql
-SELECT object, context, reads, read_bytes, read_time, hits
-FROM pg_catalog.pg_stat_get_backend_io(pg_backend_pid())
-WHERE object = 'relation'
-ORDER BY context;
-
-SELECT num_requested, num_done, stats_reset
-FROM pg_catalog.pg_stat_checkpointer;
-```
+The I/O functions return one row per applicable group. The WAL functions return a record with `wal_records`, `wal_fpi`, `wal_bytes`, `wal_buffers_full` and `stats_reset`. In both reports, counts are `bigint`, byte totals are `numeric`, and the reset time is a `timestamp with time zone`. I/O times are `double precision` milliseconds. A NULL operation field means the operation does not apply to that group. Zero means no work has been recorded since the last reset.
 
 For a DiskANN query, `read_bytes` counts the uncompressed pages supplied to the graph reader. With `track_io_timing` enabled, `read_time` measures milliseconds spent fetching those pages, excluding the caller's validation and copy work. The operating system or storage backend can serve those requests from a cache. The graph cache counts each new admission in `pg_stat_bgwriter.buffers_alloc` and each displaced entry in `pg_stat_io.evictions`. A pinned page can outlive its cache entry. A shared sequence reservation contributes a hit. Later values taken from that reservation require no additional I/O.
 
@@ -320,6 +316,15 @@ For file-backed SQLite databases, `pg_stat_checkpointer` reports requests from t
 A caller with execution privileges can reset one group with `pg_stat_reset_shared(target)`. The targets are `archiver`, `bgwriter`, `checkpointer`, `io`, `recovery_prefetch`, `slru` and `wal`. A NULL target resets all seven. Use `pg_stat_reset_slru(name)` for one SLRU group and `pg_stat_reset_backend_stats(pid)` for an individual backend's I/O and WAL counters. Backend and shared resets are independent. To refresh a cached observation in the same transaction, call `pg_stat_clear_snapshot()`.
 
 Full and incremental restores retain stored views and privileges. Each restored database and each new backend collect their own observations.
+
+Reset functions require `EXECUTE` privilege. A missing privilege raises SQLSTATE `42501`. An unknown or incorrectly capitalized shared target raises `22023`. `pg_stat_reset_slru` matches the `name` column of `pg_stat_slru` exactly, resets `other` for an unknown name and resets all groups for NULL. For a NULL or unknown PID, the I/O function returns no rows, the WAL function returns NULL and the backend reset changes no counters.
+
+```sql execute
+SELECT object, context, reads, read_bytes, read_time, hits
+FROM pg_catalog.pg_stat_get_backend_io(pg_backend_pid())
+WHERE object = 'relation'
+ORDER BY context;
+```
 
 ### Inspecting session memory
 
