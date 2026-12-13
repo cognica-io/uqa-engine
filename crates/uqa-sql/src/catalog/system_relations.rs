@@ -315,6 +315,9 @@ impl SystemRelation {
             P(VirtualRelation::PgStatIOSysSequences | VirtualRelation::PgStatIOUserSequences) => {
                 &[P(VirtualRelation::PgStatIOAllSequences)]
             }
+            P(VirtualRelation::PgStatDatabase | VirtualRelation::PgStatDatabaseConflicts) => {
+                &[P(VirtualRelation::PgDatabase)]
+            }
             P(VirtualRelation::PgStatAllTables) => &[P(PgClass), P(PgIndex), P(PgNamespace)],
             P(VirtualRelation::PgStatSysTables | VirtualRelation::PgStatUserTables) => {
                 &[P(VirtualRelation::PgStatAllTables)]

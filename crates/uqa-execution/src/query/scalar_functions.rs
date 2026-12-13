@@ -175,6 +175,9 @@ fn backend_value(
     function: BackendFunction,
     arguments: &[Value],
 ) -> Result<Value, SQLError> {
+    if let Some(stats) = context.catalog.session.statistics() {
+        stats.backend_routine(function.entry().oid);
+    }
     match function {
         BackendFunction::CurrentPID => {
             no_scalar_arguments(function.entry().name, arguments)?;

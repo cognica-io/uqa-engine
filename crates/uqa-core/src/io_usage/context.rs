@@ -81,6 +81,11 @@ impl IOContext {
         self.observation.as_ref()
     }
 
+    pub fn temporary_file_reporter(
+    ) -> Option<std::sync::Weak<dyn super::active::TemporaryFileReporter>> {
+        CURRENT.with_borrow(|current| current.context.backend.as_ref()?.temporary_files.clone())
+    }
+
     /// The file owns the slot. Attribute a backend only while it is executing in that same database.
     pub fn file_transfer<R>(
         registry: &ActiveIORegistry,

@@ -551,6 +551,18 @@ fn deadlock_victim_aborts_and_releases_its_row_locks() {
     survivor.sql("ROLLBACK", &[]).unwrap();
     aborted.sql("ROLLBACK", &[]).unwrap();
     aborted.sql("SELECT 1", &[]).unwrap();
+    for session in [&first, &victim] {
+        session
+            .sql("SELECT pg_stat_force_next_flush()", &[])
+            .unwrap();
+    }
+    let totals = root
+        .sql(
+            "SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(totals.rows[0]["deadlocks"], Value::Int(1));
 }
 
 #[test]

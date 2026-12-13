@@ -116,6 +116,9 @@ pub(crate) fn select_catalog_rows(
                 .map(CatalogRows::Materialized),
         );
     };
+    if let Some(stats) = session.statistics() {
+        stats.catalog_scan();
+    }
     let metadata = (!uqa_sql::catalog::SystemRelation::Projected(relation)
         .tracks_serializable_reads())
     .then(|| catalog.metadata_view());
@@ -395,6 +398,9 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
+        VirtualRelation::PgStatDatabase | VirtualRelation::PgStatDatabaseConflicts => {
+            cumulative_statistics::database::rows(context, relation)?
+        }
         VirtualRelation::PgStatUserFunctions | VirtualRelation::PgStatXactUserFunctions => {
             cumulative_statistics::function_rows(catalog, session, relation)?
         }

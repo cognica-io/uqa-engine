@@ -205,6 +205,8 @@ virtual_relations! {
     PgStatIOAllSequences => ("pg_catalog", "pg_statio_all_sequences", View, 12213, 168, 3064; 12_215, 12_214, 0x0),
     PgStatIOSysSequences => ("pg_catalog", "pg_statio_sys_sequences", View, 12218, 169, 3069; 12_220, 12_219, 0x0),
     PgStatIOUserSequences => ("pg_catalog", "pg_statio_user_sequences", View, 12222, 170, 3074; 12_224, 12_223, 0x0),
+    PgStatDatabase => ("pg_catalog", "pg_stat_database", View, 12270, 171, 3079; 12_272, 12_271, 0x0),
+    PgStatDatabaseConflicts => ("pg_catalog", "pg_stat_database_conflicts", View, 12275, 172, 3109; 12_277, 12_276, 0x0),
 }
 
 #[derive(Clone, Copy)]

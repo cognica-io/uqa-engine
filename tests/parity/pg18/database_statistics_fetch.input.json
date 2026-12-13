@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q2",
+      "sql": "SET LOCAL stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_stat_get_db_xact_commit(0) IS NOT NULL AS observed"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q6",
+      "sql": "SET LOCAL stats_fetch_consistency='cache'"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q8",
+      "sql": "SET LOCAL stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_stat_get_db_xact_commit(0) IS NOT NULL AS observed"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q12",
+      "sql": "SET LOCAL stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q14",
+      "sql": "SET LOCAL stats_fetch_consistency='cache'"
+    },
+    {
+      "id": "q15",
+      "sql": "SET LOCAL stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q17",
+      "sql": "SET LOCAL stats_fetch_consistency='none'"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q19",
+      "sql": "SET LOCAL stats_fetch_consistency='snapshot'"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT pg_stat_get_db_xact_commit(0) IS NOT NULL AS observed"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT pg_stat_get_snapshot_timestamp() IS NOT NULL AS pinned"
+    },
+    {
+      "id": "q25",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

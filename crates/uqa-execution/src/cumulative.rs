@@ -9,8 +9,9 @@
 
 pub mod access;
 pub mod blocks;
+pub mod database;
 pub mod relations;
-use parking_lot::{Mutex, MutexGuard};
+use parking_lot::Mutex;
 use relations::{RelationDelta, RelationUsage};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -60,6 +61,7 @@ pub(crate) struct FunctionUsage {
 
 #[derive(Default)]
 pub struct DatabaseStatistics {
+    usage: Mutex<database::DatabaseUsage>,
     functions: Mutex<HashMap<i64, FunctionEntry>>,
     relations: Mutex<HashMap<u32, ObjectEntry<RelationUsage>>>,
 }
@@ -100,10 +102,15 @@ impl RelationObservation {
 
 #[derive(Default)]
 struct Pending {
+    database: database::PendingDatabase,
     functions: HashMap<i64, FunctionEntry>,
     relations: HashMap<u32, ObjectEntry<RelationDelta>>,
     changed: HashSet<FunctionID>,
     charged: Duration,
+    // Catalog relation scans and the first lookup of a backend routine
+    // contribute activity even though the catalog has no stored heap here.
+    backend_routines: HashSet<i64>,
+    catalog_activity: bool,
     force_report: bool,
     last_report: Option<Instant>,
     // The latest transaction stop applies to all scans awaiting publication.
@@ -113,6 +120,8 @@ struct Pending {
 
 #[derive(Default)]
 struct StatisticsReads {
+    pending_change: Option<(std::sync::Weak<crate::row_locks::RowLockManager>, u64)>,
+    database: Option<database::DatabaseUsage>,
     functions: HashMap<i64, Option<FunctionUsage>>,
     relations: HashMap<u32, RelationUsage>,
     captured: Option<i64>,
@@ -144,6 +153,16 @@ impl SessionStatistics {
         }
     }
 
+    /// A change of fetch mode invalidates the two snapshots together at the
+    /// next cumulative read. Reading activity alone does not consume it.
+    pub fn change_fetch_mode(
+        &self,
+        locks: &std::sync::Arc<crate::row_locks::RowLockManager>,
+        observer: u64,
+    ) {
+        self.reads.lock().pending_change = Some((std::sync::Arc::downgrade(locks), observer));
+    }
+
     pub fn clear_snapshot(&self) {
         *self.reads.lock() = StatisticsReads::default();
     }
@@ -160,10 +179,12 @@ impl SessionStatistics {
     >(
         &self,
         database: &DatabaseStatistics,
+        outcome: database::TransactionOutcome,
         routines: impl FnOnce() -> R,
     ) {
         let mut changed = {
             let mut pending = self.pending.lock();
+            pending.database.complete(outcome);
             if !pending.relations.is_empty() {
                 pending.last_stop = Some(uqa_core::clock_timestamp_micros());
             }
@@ -209,6 +230,16 @@ impl SessionStatistics {
                 .get_or_insert_with(uqa_core::clock_timestamp_micros);
         }
         let forced = std::mem::take(&mut pending.force_report);
+        // A force request is consumed even for an empty report. Transaction
+        // outcomes and elapsed time accumulate until there is work to publish.
+        if !disconnect
+            && pending.functions.is_empty()
+            && pending.relations.is_empty()
+            && !pending.catalog_activity
+            && !pending.database.has_events()
+        {
+            return;
+        }
         if !forced
             && !disconnect
             && pending
@@ -218,21 +249,26 @@ impl SessionStatistics {
             return;
         }
         pending.last_report = Some(now);
-        if pending.functions.is_empty() && pending.relations.is_empty() {
-            return;
-        }
+        pending.catalog_activity = false;
         let mut shared = database.functions.lock();
         if let Some(at) = pending.last_stop.take() {
             let mut relations = database.relations.lock();
-            for (oid, delta) in pending.relations.drain() {
+            let Pending {
+                database: totals,
+                relations: reports,
+                ..
+            } = &mut *pending;
+            for (oid, delta) in reports.drain() {
                 if let Some(current) = relations
                     .get_mut(&oid)
                     .filter(|v| v.identity == delta.identity)
                 {
+                    totals.include(&delta.usage);
                     current.usage.publish(delta.usage, at);
                 }
             }
         }
+        pending.database.publish(&mut database.usage.lock(), now);
         for (oid, entry) in pending.functions.drain() {
             // Don't recreate an entry removed by a concurrent DROP.
             if let Some(current) = shared
@@ -249,12 +285,36 @@ impl SessionStatistics {
     }
 }
 
-impl<'a> StatisticsView<'a> {
-    fn snapshot(self) -> MutexGuard<'a, StatisticsReads> {
+impl StatisticsView<'_> {
+    /// A timestamp lookup observes the same fetch-mode transition as a counter
+    /// read, but must not create a snapshot when none has been acquired.
+    fn reads(&self) -> parking_lot::MutexGuard<'_, StatisticsReads> {
         let mut reads = self.session.reads.lock();
+        if let Some((registry, observer)) = reads.pending_change.take() {
+            *reads = StatisticsReads::default();
+            if let Some(locks) = registry.upgrade() {
+                locks.clear_activity_snapshot(Some(observer));
+            }
+        }
+        reads
+    }
+
+    fn read<T>(
+        self,
+        published: impl Fn() -> T,
+        cache: impl FnOnce(&mut StatisticsReads, &dyn Fn() -> T) -> T,
+        snapshot: impl FnOnce(&StatisticsReads) -> T,
+    ) -> T {
+        let mut reads = self.reads();
+        match self.fetch {
+            StatisticsFetch::None => return published(),
+            StatisticsFetch::Cache => return cache(&mut reads, &published),
+            StatisticsFetch::Snapshot => {}
+        }
         if reads.captured.is_none() {
             let routines = self.database.functions.lock();
             let relations = self.database.relations.lock();
+            reads.database = Some(*self.database.usage.lock());
             reads.captured = Some(uqa_core::clock_timestamp_micros());
             reads.functions.extend(
                 routines
@@ -265,7 +325,18 @@ impl<'a> StatisticsView<'a> {
                 .relations
                 .extend(relations.iter().map(|(&oid, entry)| (oid, entry.usage)));
         }
-        reads
+        snapshot(&reads)
+    }
+
+    pub(crate) fn backend_routine(self, oid: i64) {
+        let mut pending = self.session.pending.lock();
+        if pending.backend_routines.insert(oid) {
+            pending.catalog_activity = true;
+        }
+    }
+
+    pub(crate) fn catalog_scan(self) {
+        self.session.pending.lock().catalog_activity = true;
     }
 
     pub(crate) fn force_next_flush(self) {
@@ -277,13 +348,14 @@ impl<'a> StatisticsView<'a> {
     }
 
     pub(crate) fn snapshot_timestamp(self) -> Option<i64> {
-        self.session.reads.lock().captured
+        self.reads().captured
     }
 
     pub(crate) fn reset_function(self, oid: i64) {
         if let Some(entry) = self.database.functions.lock().get_mut(&oid) {
             entry.usage = FunctionUsage::default();
         }
+        self.record_reset();
     }
 
     pub(crate) fn pending_function(self, oid: i64) -> Option<FunctionUsage> {
@@ -296,18 +368,11 @@ impl<'a> StatisticsView<'a> {
     }
 
     pub(crate) fn function(self, oid: i64) -> Option<FunctionUsage> {
-        let current = || self.database.functions.lock().get(&oid).map(|v| v.usage);
-        match self.fetch {
-            StatisticsFetch::None => current(),
-            StatisticsFetch::Cache => *self
-                .session
-                .reads
-                .lock()
-                .functions
-                .entry(oid)
-                .or_insert_with(current),
-            StatisticsFetch::Snapshot => self.snapshot().functions.get(&oid).copied().flatten(),
-        }
+        self.read(
+            || self.database.functions.lock().get(&oid).map(|v| v.usage),
+            |reads, current| *reads.functions.entry(oid).or_insert_with(current),
+            |reads| reads.functions.get(&oid).copied().flatten(),
+        )
     }
 
     /// The caller has selected a stored routine and checked EXECUTE; a strict null return never enters here.

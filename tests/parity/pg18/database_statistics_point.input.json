@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE activity_meter(id int PRIMARY KEY, note int, tag int)"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE INDEX activity_tag ON activity_meter(tag)"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "add",
+      "sql": "INSERT INTO activity_meter VALUES(1,3,7)"
+    },
+    {
+      "id": "patch",
+      "sql": "UPDATE activity_meter SET note=4 WHERE id=1"
+    },
+    {
+      "id": "patched",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_xact_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "missing",
+      "sql": "UPDATE activity_meter SET note=4 WHERE id=2"
+    },
+    {
+      "id": "skipped",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_xact_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "ordinary",
+      "sql": "UPDATE activity_meter SET note=5 WHERE id=1 RETURNING *"
+    },
+    {
+      "id": "returned",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_xact_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "indexed",
+      "sql": "UPDATE activity_meter SET tag=9 WHERE id=1"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_xact_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "mark",
+      "sql": "SAVEPOINT before_patch"
+    },
+    {
+      "id": "another",
+      "sql": "UPDATE activity_meter SET tag=9 WHERE id=1"
+    },
+    {
+      "id": "equal",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_xact_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO before_patch"
+    },
+    {
+      "id": "after_undo",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_xact_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_tup_newpage_upd,n_tup_del FROM pg_stat_user_tables WHERE relname='activity_meter'"
+    },
+    {
+      "id": "counts",
+      "sql": "SELECT tup_inserted,tup_updated,tup_deleted FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE activity_meter"
+    }
+  ]
+}

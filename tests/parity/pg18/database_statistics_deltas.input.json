@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE db_meter(id int primary key, v int)"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "ins",
+      "sql": "INSERT INTO db_meter VALUES (1,1),(2,2)"
+    },
+    {
+      "id": "sv",
+      "sql": "SAVEPOINT probe"
+    },
+    {
+      "id": "upd",
+      "sql": "UPDATE db_meter SET v=3 WHERE id=1"
+    },
+    {
+      "id": "del",
+      "sql": "DELETE FROM db_meter WHERE id=1"
+    },
+    {
+      "id": "rb",
+      "sql": "ROLLBACK TO probe"
+    },
+    {
+      "id": "current",
+      "sql": "SELECT tup_inserted, tup_updated, tup_deleted, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "force",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "pub",
+      "sql": "SELECT tup_inserted, tup_updated, tup_deleted, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "begin_again",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "old",
+      "sql": "SELECT tup_inserted, tup_updated, tup_deleted, xact_rollback, stats_reset IS NOT NULL FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "reset_table",
+      "sql": "SELECT pg_stat_reset_single_table_counters('db_meter'::regclass)"
+    },
+    {
+      "id": "clear",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "separate",
+      "sql": "SELECT tup_inserted, pg_stat_get_tuples_inserted('db_meter'::regclass) FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "next_ins",
+      "sql": "INSERT INTO db_meter VALUES (3,3)"
+    },
+    {
+      "id": "force_again",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "next_commit",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT tup_inserted, pg_stat_get_tuples_inserted('db_meter'::regclass) FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "reset_again",
+      "sql": "SELECT pg_stat_reset(),pg_stat_force_next_flush()"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT tup_inserted, pg_stat_get_tuples_inserted('db_meter'::regclass) FROM pg_stat_database WHERE datname=current_database()"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP TABLE db_meter"
+    }
+  ]
+}

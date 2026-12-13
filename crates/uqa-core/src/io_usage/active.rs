@@ -149,6 +149,7 @@ impl ActiveIORegistry {
         BackendIO {
             registry: Arc::clone(self),
             pid,
+            temporary_files: None,
         }
     }
 
@@ -268,14 +269,31 @@ impl ActiveIORegistry {
     }
 }
 
+/// The last handle reports a file to the backend that created it, even when
+/// a different worker releases that handle.
+pub trait TemporaryFileReporter: Send + Sync {
+    fn closed(&self, bytes: u64);
+}
+
 /// A SQL backend and its database's slot table travel together when a statement dispatches work.
 #[derive(Clone)]
 pub struct BackendIO {
+    pub(super) temporary_files: Option<std::sync::Weak<dyn TemporaryFileReporter>>,
     registry: Arc<ActiveIORegistry>,
     pid: i32,
 }
 
 impl BackendIO {
+    #[must_use]
+    pub fn with_temporary_files<T: TemporaryFileReporter + 'static>(
+        mut self,
+        owner: &Arc<T>,
+    ) -> Self {
+        self.temporary_files =
+            Some(Arc::downgrade(owner) as std::sync::Weak<dyn TemporaryFileReporter>);
+        self
+    }
+
     pub(super) fn pid_for(&self, registry: &ActiveIORegistry) -> Option<i32> {
         std::ptr::eq(Arc::as_ptr(&self.registry), registry).then_some(self.pid)
     }

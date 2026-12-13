@@ -40,6 +40,7 @@ pub struct BlockTemporaryFile<const BYTES: usize> {
 }
 
 struct Owner<const BYTES: usize> {
+    reporter: Option<std::sync::Weak<dyn uqa_core::io_usage::active::TemporaryFileReporter>>,
     file: tempfile::NamedTempFile,
     space: Option<quota::Reservation>,
     cipher: XChaCha20Poly1305,
@@ -47,6 +48,17 @@ struct Owner<const BYTES: usize> {
     unpublished_tail: bool,
     #[cfg(test)]
     faults: tests::Faults,
+}
+
+impl<const BYTES: usize> Drop for Owner<BYTES> {
+    fn drop(&mut self) {
+        if let Some(reporter) = self.reporter.as_ref().and_then(std::sync::Weak::upgrade) {
+            // Charge the encrypted file including its framing, after the final resize.
+            if let Ok(metadata) = self.file.as_file().metadata() {
+                reporter.closed(metadata.len());
+            }
+        }
+    }
 }
 
 impl<const BYTES: usize> uqa_core::memory::ObserveAllocations for BlockTemporaryFile<BYTES> {
@@ -127,6 +139,7 @@ impl<const BYTES: usize> BlockTemporaryFile<BYTES> {
         Ok(Self {
             owner: Arc::new(Mutex::new(Owner {
                 file,
+                reporter: IOContext::temporary_file_reporter(),
                 space: None,
                 cipher,
                 length: 0,

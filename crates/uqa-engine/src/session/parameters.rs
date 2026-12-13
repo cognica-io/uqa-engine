@@ -190,7 +190,9 @@ impl Engine {
                 &reset
             };
             if old != current {
-                self.session.cumulative.clear_snapshot();
+                self.session
+                    .cumulative
+                    .change_fetch_mode(&self.row_locks, self.session_id);
             }
         }
         let mut state = self.session.state.write();

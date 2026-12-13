@@ -6,6 +6,7 @@
 
 //! Read pending or published statistics through the selected catalog operation and object OID.
 
+pub(super) mod database;
 pub(super) mod relations;
 
 use super::helpers::{oids::oid_argument, rows::timestamp};
@@ -48,6 +49,11 @@ pub(crate) fn scalar(
         .statistics()
         .ok_or_else(|| SQLError::Internal(format!("{name} requires a database session")))?;
     match function {
+        Op::ResetDatabaseCounters => {
+            no_scalar_arguments(name, arguments)?;
+            stats.reset_database();
+            return Ok(Value::Void);
+        }
         Op::ForceStatisticsFlush => {
             no_scalar_arguments(name, arguments)?;
             stats.force_next_flush();
@@ -74,6 +80,9 @@ pub(crate) fn scalar(
         _ => {
             let oid = u32::try_from(oid)
                 .map_err(|_| SQLError::TypeMismatch(format!("{name} requires an oid")))?;
+            if let Some(value) = database::scalar(context, stats, function, oid)? {
+                return Ok(value);
+            }
             return relation_value(context, stats, function, oid);
         }
     };

@@ -47,10 +47,27 @@ impl UpdatePlacement {
         }
     }
 
+    /// Direct replacements enter the heap without a staged SQL constraint check.
+    /// Use the same index inputs and page decision as a staged replacement.
+    pub fn replacement(
+        constraints: ConstraintContext<'_>,
+        table: &str,
+        previous: DocumentMetadata,
+        document: &Document,
+        next: DocumentMetadata,
+        field_changed: impl Fn(&str, &uqa_core::Value) -> Result<bool, SQLError>,
+        compare_row: impl FnOnce(&dyn Fn(&Document) -> bool) -> Result<bool, SQLError>,
+    ) -> Result<Self, SQLError> {
+        Self::between(previous, next, || {
+            KeyChecks::prepare(constraints, table, document)?
+                .stored_inputs_unchanged(field_changed, compare_row)
+        })
+    }
+
     pub(crate) fn between(
         previous: DocumentMetadata,
         next: DocumentMetadata,
-        inputs_unchanged: impl FnOnce() -> bool,
+        inputs_unchanged: impl FnOnce() -> Result<bool, SQLError>,
     ) -> Result<Self, SQLError> {
         let block = |header: DocumentMetadata| {
             header
@@ -59,7 +76,7 @@ impl UpdatePlacement {
                 .ok_or_else(|| SQLError::Internal("updated tuple has no heap location".into()))
         };
         if block(previous)? == block(next)? {
-            Ok(Self::same_page(inputs_unchanged()))
+            Ok(Self::same_page(inputs_unchanged()?))
         } else {
             Ok(Self::NewPage)
         }
@@ -152,7 +169,7 @@ impl MutationStagingContext<'_> {
         let checks = KeyChecks::prepare(self.constraints, table, &fields)?;
         let update = previous
             .map(|(_, row, header)| {
-                UpdatePlacement::between(header, metadata, || checks.inputs_unchanged(row))
+                UpdatePlacement::between(header, metadata, || Ok(checks.inputs_unchanged(row)))
             })
             .transpose()?;
         self.commands

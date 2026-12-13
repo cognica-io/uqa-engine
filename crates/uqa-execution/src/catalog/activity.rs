@@ -237,6 +237,9 @@ impl CommandProgress {
 
 /// The backend registry borrows a live source for each session and drops the registration on disconnect.
 pub trait BackendActivitySource: Send + Sync {
+    /// A lock request from this backend was selected as the victim of a wait cycle.
+    fn deadlock_victim(&self) {}
+
     /// Bind a session to the database's cross-process status registration when one exists.
     fn bind_publication(
         &self,

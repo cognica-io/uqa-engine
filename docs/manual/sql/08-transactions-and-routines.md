@@ -280,6 +280,27 @@ For a DiskANN index, `idx_blks_read` counts logical graph pages supplied by the 
 
 Full and incremental restores retain sequence positions and index definitions. Restored databases start collecting their own statistics on first use.
 
+### Reading database statistics
+
+Query `pg_stat_database` for connections, completed transactions, tuple activity and temporary file use. Query `pg_stat_database_conflicts` for recovery cancellations by cause. To read an individual counter, pass the database OID to its accessor, such as `pg_stat_get_db_xact_commit(datid)`. A NULL argument returns NULL. For an unknown OID, numeric accessors return zero and timestamp accessors return NULL.
+
+Each view returns one row per database with `datid` of type `oid` and `datname` of type `name`. The extra row in `pg_stat_database` represents shared objects and has OID zero, a NULL name and zero connections. `numbackends` is an `integer`. Counts and byte totals are `bigint`. Durations are `double precision` milliseconds. `checksum_last_failure` and `stats_reset` are `timestamp with time zone` values and remain NULL until the corresponding event.
+
+`numbackends` uses the same activity snapshot as `pg_stat_activity`. Transaction totals count completed outer transactions. Tuple activity includes operations rolled back to a savepoint or at the end of a transaction. Temporary file usage is charged to the session that created the file when its last handle closes. The byte count includes encryption and framing. Database block totals use the page requests recorded for individual relations. Operations without an attributable measurement leave the corresponding counter unchanged.
+
+`pg_stat_force_next_flush()` requests publication at transaction completion. If the session has only transaction outcomes and elapsed time to report, it consumes the request and carries those totals forward. The totals become visible with the next report of activity or when the session closes. To reread published activity in the same transaction, call `pg_stat_clear_snapshot()`.
+
+`pg_stat_reset()` resets the current database's published counters, including table, index, sequence and function statistics. A single-object reset updates the database reset timestamp and leaves the database totals intact. Calling `pg_stat_reset()` without `EXECUTE` privilege raises SQLSTATE `42501`.
+
+Full and incremental backups preserve stored queries and grants on statistics functions. Each restored database collects its own runtime statistics.
+
+```sql execute
+SELECT datname, numbackends, xact_commit, xact_rollback,
+       tup_inserted, tup_updated, tup_deleted, temp_files, temp_bytes
+FROM pg_catalog.pg_stat_database
+WHERE datname = current_database();
+```
+
 ### Inspecting session memory
 
 `pg_catalog.pg_backend_memory_contexts` shows memory owned by the current database session. Each row identifies a context, its position in the tree and its used, free and total bytes. The last element of `path` identifies the context within that snapshot. Drop the last element to find its parent in the same snapshot.

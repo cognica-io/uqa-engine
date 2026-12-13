@@ -10,7 +10,8 @@ use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
     FieldName, SQLError, TableState, Value,
 };
-use uqa_execution::mutation::staging::TupleRetirement;
+use uqa_execution::cumulative::relations::HeapChange;
+use uqa_execution::mutation::staging::{TupleRetirement, UpdatePlacement};
 use uqa_execution::query::document_projection::{
     materialize_tuple_fields_with_headers, TableDocumentProjection, TupleHeaders,
 };
@@ -188,19 +189,29 @@ impl Engine {
         doc_id: DocId,
         source: Option<DocumentMetadata>,
         document: &Document,
-    ) -> Result<(DocumentMetadata, Option<RetiredDocument>), SQLError> {
+    ) -> Result<(DocumentMetadata, Option<RetiredDocument>, HeapChange), SQLError> {
         let mut header = self.allocate_document_version(table, state)?;
-        let retirement = if let Some(source) = source {
-            let update = TupleRetirement::Update {
-                old: None,
-                new: document,
-                header: &mut header,
-            };
-            Some(self.retire_document_version(table, state, doc_id, source, update, None)?)
-        } else {
-            None
+        let Some(source) = source else {
+            return Ok((header, None, HeapChange::Insert));
         };
-        Ok((header, retirement))
+        let update = TupleRetirement::Update {
+            old: None,
+            new: document,
+            header: &mut header,
+        };
+        let retirement =
+            self.retire_document_version(table, state, doc_id, source, update, None)?;
+        let previous = self.previous_tuple(table, state, doc_id)?;
+        let placement = UpdatePlacement::replacement(
+            self.constraint_execution_context(),
+            table,
+            source,
+            document,
+            header,
+            |field, current| previous.field_changed(field, &Value::Null, current),
+            |compare| previous.compare(compare),
+        )?;
+        Ok((header, Some(retirement), HeapChange::Update(placement)))
     }
 
     pub(crate) fn retire_document_version(
@@ -1037,6 +1048,10 @@ impl Engine {
                 .delete(doc_id)
                 .map_err(|err| document_store_write_error(&err))
         })?;
+        if retirement.is_some() {
+            self.session
+                .record_heap_change(&self.statistics.cumulative, &t, HeapChange::Delete);
+        }
         self.persist_value_indexes_apply_write(&table_name, doc_id, None, None)?;
         if old_indexed.is_some() {
             self.value_indexes_apply_write(&t, doc_id, None)?;
