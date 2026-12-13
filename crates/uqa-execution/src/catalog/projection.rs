@@ -332,6 +332,9 @@ fn project_pg_metadata_rows(
     }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    if let Some(rows) = cumulative_statistics::server::rows(context, relation)? {
+        return Ok(rows);
+    }
     if let Some(view) = RelationView::from_catalog(relation) {
         return view.rows(catalog, resolution, session);
     }

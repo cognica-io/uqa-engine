@@ -64,7 +64,77 @@ pub struct DiskANNReader {
     resident: Arc<Budgeted<Resident>>,
 }
 
+struct PendingPage {
+    id: u64,
+    cached: Option<SharedPage>,
+    bytes: BudgetedVec<u8>,
+    complete: bool,
+}
+
 impl DiskANNReader {
+    fn read_missing(
+        &self,
+        ids: &[u64],
+        missing: &[u64],
+        slots: &mut [PendingPage],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<std::time::Duration> {
+        let mut provider_read_time = std::time::Duration::ZERO;
+        if !missing.is_empty() {
+            let timed = uqa_core::io_usage::IOContext::current().timing_enabled();
+            let mut failure = None;
+            let mut started = timed.then(std::time::Instant::now);
+            let source_result =
+                self.resident
+                    .source
+                    .read_graph_pages(missing, control, &mut |id, bytes| {
+                        if let Some(begin) = started.take() {
+                            provider_read_time += begin.elapsed();
+                        }
+                        if failure.is_some() {
+                            return Err(invalid("page visitor already failed"));
+                        }
+                        let mut accept = || -> StorageBackendResult<()> {
+                            control.check()?;
+                            let index = ids
+                                .binary_search(&id)
+                                .map_err(|_| invalid("unrequested page completion"))?;
+                            let slot = &mut slots[index];
+                            if slot.complete || slot.cached.is_some() {
+                                return Err(invalid(
+                                    "duplicate or unrequested cached page completion",
+                                ));
+                            }
+                            decode_page(
+                                self.manifest().input().generation,
+                                self.manifest().layout(),
+                                id,
+                                bytes,
+                                control,
+                            )?;
+                            slot.bytes.copy_from_slice(bytes);
+                            slot.complete = true;
+                            Ok(())
+                        };
+                        if let Err(error) = accept() {
+                            failure = Some(error);
+                            return Err(invalid("page visitor rejected data"));
+                        }
+                        started = timed.then(std::time::Instant::now);
+                        Ok(())
+                    });
+            if let Some(begin) = started {
+                provider_read_time += begin.elapsed();
+            }
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            source_result?;
+        }
+
+        Ok(provider_read_time)
+    }
+
     pub fn open(
         source: Arc<dyn DiskANNPageSource>,
         dimensions: u32,
@@ -232,12 +302,6 @@ impl DiskANNReader {
         result: &mut BudgetedVec<DiskANNPageLease>,
         control: &StorageReadControl,
     ) -> StorageBackendResult<DiskANNPageReadStats> {
-        struct Slot {
-            id: u64,
-            cached: Option<SharedPage>,
-            bytes: BudgetedVec<u8>,
-            complete: bool,
-        }
         let mut slots = BudgetedVec::new(control.memory());
         let mut missing = BudgetedVec::new(control.memory());
         slots.reserve(ids.len())?;
@@ -253,69 +317,35 @@ impl DiskANNReader {
                 }
                 missing.push(id)?;
             }
-            slots.push(Slot {
+            slots.push(PendingPage {
                 id,
                 cached,
                 bytes,
                 complete: false,
             })?;
         }
-        if !missing.is_empty() {
-            let mut failure = None;
-            let source_result =
-                self.resident
-                    .source
-                    .read_graph_pages(&missing, control, &mut |id, bytes| {
-                        if failure.is_some() {
-                            return Err(invalid("page visitor already failed"));
-                        }
-                        let mut accept = || -> StorageBackendResult<()> {
-                            control.check()?;
-                            let index = ids
-                                .binary_search(&id)
-                                .map_err(|_| invalid("unrequested page completion"))?;
-                            let slot = &mut slots[index];
-                            if slot.complete || slot.cached.is_some() {
-                                return Err(invalid(
-                                    "duplicate or unrequested cached page completion",
-                                ));
-                            }
-                            decode_page(
-                                self.manifest().input().generation,
-                                self.manifest().layout(),
-                                id,
-                                bytes,
-                                control,
-                            )?;
-                            slot.bytes.copy_from_slice(bytes);
-                            slot.complete = true;
-                            Ok(())
-                        };
-                        if let Err(error) = accept() {
-                            failure = Some(error);
-                            return Err(invalid("page visitor rejected data"));
-                        }
-                        Ok(())
-                    });
-            if let Some(error) = failure {
-                return Err(error);
-            }
-            source_result?;
-        }
+        let provider_read_time = self.read_missing(ids, &missing, &mut slots, control)?;
         if slots
             .iter()
             .any(|slot| slot.cached.is_none() && !slot.complete)
         {
             return Err(invalid("missing page completion"));
         }
+        let mut observed = DiskANNPageReadStats::default();
         let (slots, _slots_memory) = slots.into_parts();
         for slot in slots {
             let bytes = match slot.cached {
                 Some(page) => PageBytes::Cached(page),
-                None => match self.resident.cache.admit(slot.id, &slot.bytes, control)? {
-                    Some(page) => PageBytes::Cached(page),
-                    None => PageBytes::Owned(slot.bytes),
-                },
+                None => {
+                    match self
+                        .resident
+                        .cache
+                        .admit(slot.id, &slot.bytes, &mut observed, control)?
+                    {
+                        Some(page) => PageBytes::Cached(page),
+                        None => PageBytes::Owned(slot.bytes),
+                    }
+                }
             };
             result.push(DiskANNPageLease { id: slot.id, bytes })?;
         }
@@ -326,6 +356,8 @@ impl DiskANNReader {
             cache_hits: requests - pages,
             provider_pages: pages,
             provider_batches: u64::from(pages != 0),
+            provider_read_time,
+            ..observed
         })
     }
 

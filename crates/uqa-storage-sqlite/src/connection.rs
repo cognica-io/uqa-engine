@@ -183,6 +183,22 @@ pub struct ManagedConnection {
 }
 
 impl ManagedConnection {
+    pub(crate) fn checkpoint_statistics(
+        &self,
+    ) -> Option<&uqa_storage::checkpoints::CheckpointStatistics> {
+        #[cfg(not(target_os = "emscripten"))]
+        {
+            self.pool
+                .checkpoint
+                .as_ref()
+                .map(checkpoint::Checkpoint::statistics)
+        }
+        #[cfg(target_os = "emscripten")]
+        {
+            None
+        }
+    }
+
     /// Decoded document columns shared by every session of this database.
     pub(crate) fn decoded_columns(
         &self,

@@ -176,12 +176,16 @@ impl Engine {
         self.apply_login_settings();
         *self.session.activity_wait.lock() =
             Some(uqa_sql::catalog::wait_events::BackendWait::ClientRead);
-        *self.session.activity_connection.write() = Some(
-            uqa_execution::catalog::activity::BackendConnection::Client(connection.into()),
+        let connection =
+            uqa_execution::catalog::activity::BackendConnection::Client(connection.into());
+        let kind = connection.kind();
+        *self.session.activity_connection.write() = Some(connection);
+        self.session.cumulative.backend_connected(
+            &self.statistics.cumulative,
+            self.backend_process_id(),
+            self.session_id,
+            kind,
         );
-        self.session
-            .cumulative
-            .client_connected(&self.statistics.cumulative);
         self.session.publish_activity();
     }
 

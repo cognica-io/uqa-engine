@@ -24,6 +24,7 @@ struct Request {
 
 #[derive(Default)]
 struct Signal {
+    statistics: uqa_storage::checkpoints::CheckpointStatistics,
     request: Mutex<Request>,
     changed: Condvar,
     #[cfg(test)]
@@ -40,6 +41,10 @@ pub(super) struct Checkpoint {
 }
 
 impl Checkpoint {
+    pub(super) fn statistics(&self) -> &uqa_storage::checkpoints::CheckpointStatistics {
+        &self.signal.statistics
+    }
+
     pub(super) fn start(
         spec: &ConnectionSpec,
         source: Option<Arc<DatabaseSource>>,
@@ -102,7 +107,13 @@ impl Checkpoint {
                             connection.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
                                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
                             })?;
-                        Ok(busy != 0 || copied < frames)
+                        let incomplete = busy != 0 || copied < frames;
+                        // SQLite reports cumulative frames for the current log, including
+                        // earlier backfill. Only completion is attributable to this call.
+                        if !incomplete && frames >= 0 {
+                            worker_signal.statistics.performed();
+                        }
+                        Ok(incomplete)
                     })();
                     #[cfg(test)]
                     worker_events.finished(&result);
@@ -162,6 +173,7 @@ unsafe extern "C" fn schedule(
     if pages >= CHECKPOINT_PAGES {
         // SAFETY: install registers a non-null pointer retained by the owning pool through final connection close.
         let signal = unsafe { &*context.cast::<Signal>() };
+        signal.statistics.requested();
         signal.request.lock().pending = true;
         signal.changed.notify_one();
     }

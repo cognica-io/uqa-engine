@@ -46,6 +46,7 @@ impl PageCache {
         &self,
         id: u64,
         bytes: &[u8],
+        stats: &mut super::DiskANNPageReadStats,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<SharedPage>> {
         control.check()?;
@@ -73,6 +74,7 @@ impl PageCache {
                         .order
                         .push_back(id)
                         .expect("reserved cache order entry");
+                    stats.cache_admissions += 1;
                     return Ok(Some(page));
                 }
                 Err(StorageBackendError::Memory(
@@ -84,6 +86,7 @@ impl PageCache {
                         return Ok(None);
                     };
                     entries.pages.remove(&oldest);
+                    stats.cache_evictions += 1;
                 }
                 Err(error) => return Err(error),
             }

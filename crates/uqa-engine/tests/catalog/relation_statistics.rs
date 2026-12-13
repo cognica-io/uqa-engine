@@ -204,3 +204,72 @@ fn sequence_io_uses_the_database_and_session_statistics_boundaries(#[case] provi
     reader.sql("COMMIT", &[]).unwrap();
     assert_eq!(reads(), Value::Int(0));
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn backend_and_shared_io_have_distinct_lifetimes_and_resets(#[case] provider: usize) {
+    use uqa_core::Value;
+    let dir = tempfile::tempdir().unwrap();
+    let reader = crate::open_test_provider(provider, &dir.path().join("backend-io"));
+    let writer = reader.new_session().unwrap();
+    let pid = writer.sql("SELECT pg_backend_pid() AS id", &[]).unwrap();
+    let Value::Int(pid) = pid.rows[0]["id"] else {
+        panic!("writer PID")
+    };
+    let sql=format!("SELECT hits FROM pg_stat_get_backend_io({pid}) WHERE object='relation' AND context='normal'");
+    let local = || {
+        reader
+            .sql(&sql, &[])
+            .unwrap()
+            .rows
+            .first()
+            .map(|r| r["hits"].clone())
+    };
+    let shared = || {
+        reader.sql("SELECT hits FROM pg_stat_io WHERE backend_type='client backend' AND object='relation' AND context='normal'",&[]).unwrap().rows[0]["hits"].clone()
+    };
+    writer
+        .sql(
+            "CREATE SEQUENCE statistics_source; SELECT pg_stat_force_next_flush()",
+            &[],
+        )
+        .unwrap();
+    reader
+        .sql("BEGIN; SET LOCAL stats_fetch_consistency='snapshot'", &[])
+        .unwrap();
+    assert_eq!(local(), Some(Value::Int(0)));
+    writer
+        .sql(
+            "SELECT nextval('statistics_source'); SELECT pg_stat_force_next_flush()",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(shared(), Value::Int(0));
+    assert_eq!(local(), Some(Value::Int(0)));
+    reader.sql("SELECT pg_stat_clear_snapshot()", &[]).unwrap();
+    assert_eq!(shared(), Value::Int(1));
+    assert_eq!(local(), Some(Value::Int(1)));
+    reader
+        .sql("COMMIT; SELECT pg_stat_reset_shared('io')", &[])
+        .unwrap();
+    assert_eq!(shared(), Value::Int(0));
+    assert_eq!(local(), Some(Value::Int(1)));
+    reader
+        .sql(&format!("SELECT pg_stat_reset_backend_stats({pid})"), &[])
+        .unwrap();
+    assert_eq!(local(), Some(Value::Int(0)));
+    writer
+        .sql("SELECT nextval('statistics_source')", &[])
+        .unwrap();
+    reader
+        .sql("BEGIN; SET LOCAL stats_fetch_consistency='snapshot'", &[])
+        .unwrap();
+    assert_eq!(local(), Some(Value::Int(0)));
+    drop(writer);
+    assert_eq!(local(), None);
+    assert_eq!(shared(), Value::Int(0));
+    reader.sql("COMMIT", &[]).unwrap();
+    assert_eq!(shared(), Value::Int(1));
+}

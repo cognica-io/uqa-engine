@@ -8,6 +8,7 @@
 
 pub(super) mod database;
 pub(super) mod relations;
+pub(crate) mod server;
 
 use super::helpers::{oids::oid_argument, rows::timestamp};
 use crate::catalog::context::CatalogContext;
@@ -64,6 +65,9 @@ pub(crate) fn scalar(
             return Ok(stats.snapshot_timestamp().map_or(Value::Null, timestamp));
         }
         _ => {}
+    }
+    if let Some(value) = server::scalar(stats, function, arguments)? {
+        return Ok(value);
     }
     let Some(oid) = oid_argument(name, arguments)? else {
         return Ok(Value::Null);

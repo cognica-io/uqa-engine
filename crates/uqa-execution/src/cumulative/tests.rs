@@ -238,3 +238,51 @@ fn implicit_scans_finish_at_idle_or_disconnect_even_after_a_previous_stop() {
         }
     }
 }
+
+#[test]
+fn snapshots_resolve_live_backend_identities_before_reading_counters() {
+    use crate::catalog::activity::BackendType;
+    use uqa_core::io_usage::WALUsage;
+    let database = DatabaseStatistics::default();
+    let first = SessionStatistics::default();
+    let second = SessionStatistics::default();
+    let observer = SessionStatistics::default();
+    let view = observer.view(&database, StatisticsFetch::Snapshot);
+    let pid = 173;
+    assert!(view.backend(pid).is_none());
+    assert_eq!(view.snapshot_timestamp(), None);
+    first.backend_connected(&database, pid, 1, BackendType::Client);
+    let delta = WALUsage {
+        records: 3,
+        bytes: 121,
+        full_page_images: 1,
+        buffers_full: 2,
+    };
+    first.wal(delta);
+    first.report(&database, Instant::now(), false);
+    assert_eq!(view.backend(pid).unwrap().wal, delta);
+    assert_eq!(view.wal().counts, delta);
+    view.reset_backend(pid);
+    assert_eq!(view.backend(pid).unwrap().wal, delta);
+    view.clear_snapshot();
+    assert_eq!(view.backend(pid).unwrap().wal, WALUsage::default());
+    assert!(view.backend(pid).unwrap().reset.is_some());
+    assert_eq!(view.wal().counts, delta);
+    first.disconnect(&database);
+    assert!(view.backend(pid).is_none());
+    second.backend_connected(&database, pid, 2, BackendType::AutovacuumWorker);
+    assert!(view.backend(pid).is_none());
+    view.clear_snapshot();
+    let active = view.backend(pid).unwrap();
+    assert_eq!(active.kind, BackendType::AutovacuumWorker);
+    assert_eq!(active.reset, None);
+    second.wal(delta);
+    view.reset_shared(Some(server::ResetTarget::WAL));
+    assert_eq!(view.wal().counts, delta);
+    view.clear_snapshot();
+    assert_eq!(view.wal().counts, WALUsage::default());
+    second.disconnect(&database);
+    view.clear_snapshot();
+    assert!(view.backend(pid).is_none());
+    assert_eq!(view.wal().counts, delta);
+}

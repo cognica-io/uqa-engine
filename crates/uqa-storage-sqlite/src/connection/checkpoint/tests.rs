@@ -115,8 +115,18 @@ fn wal_commits_finish_while_maintenance_is_paused_and_shutdown_joins_it() {
                 .unwrap(),
             8 << 20
         );
+        let before = checkpoint.statistics().snapshot();
+        assert!(before.requested > 0);
+        assert_eq!(before.performed, 0);
         drop(paused);
         wait_for_completion(&events);
+        assert!(checkpoint.statistics().snapshot().performed > 0);
+        let sibling = connection.new_session();
+        let at = uqa_core::clock_timestamp_micros();
+        sibling.checkpoint_statistics().unwrap().reset(at);
+        let reset = checkpoint.statistics().snapshot();
+        assert_eq!((reset.requested, reset.performed, reset.reset), (0, 0, at));
+        drop(sibling);
         std::thread::scope(|threads| {
             let shutdown_gate = signal.shutdown_gate.lock();
             let closing = threads.spawn(move || {

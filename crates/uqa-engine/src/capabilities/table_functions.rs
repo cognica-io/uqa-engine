@@ -26,6 +26,9 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn statistics_view(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
+        uqa_execution::catalog::services::CatalogSession::statistics(self)
+    }
     fn backend_memory_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

@@ -19,6 +19,18 @@ const DATABASE_EMPTY: &str =
     include_str!("../../../../../../tests/parity/pg18/database_statistics_empty.expected.json");
 const DATABASE_FETCH: &str =
     include_str!("../../../../../../tests/parity/pg18/database_statistics_fetch.expected.json");
+const SERVER_METADATA: &str =
+    include_str!("../../../../../../tests/parity/pg18/server_statistics_metadata.expected.json");
+const SERVER_IO: &str =
+    include_str!("../../../../../../tests/parity/pg18/server_statistics_io.expected.json");
+const SERVER_ACTIONS: &str =
+    include_str!("../../../../../../tests/parity/pg18/server_statistics_actions.expected.json");
+const SERVER_SNAPSHOTS: &str =
+    include_str!("../../../../../../tests/parity/pg18/server_statistics_snapshots.expected.json");
+const SERVER_RESETS: &str =
+    include_str!("../../../../../../tests/parity/pg18/server_statistics_resets.expected.json");
+const SERVER_SLRU: &str =
+    include_str!("../../../../../../tests/parity/pg18/server_statistics_slru.expected.json");
 const IO_LIFETIME: &str = include_str!(
     "../../../../../../tests/parity/pg18/relation_statistics_io_lifetime.expected.json"
 );
@@ -105,7 +117,13 @@ fn relation_statistics_match_postgresql(
         DATABASE_DELTAS,
         DATABASE_POINT,
         DATABASE_EMPTY,
-        DATABASE_FETCH
+        DATABASE_FETCH,
+        SERVER_METADATA,
+        SERVER_IO,
+        SERVER_ACTIONS,
+        SERVER_SNAPSHOTS,
+        SERVER_RESETS,
+        SERVER_SLRU
     )]
     transcript: &str,
 ) {
@@ -438,4 +456,50 @@ fn database_records_document_writes_once(#[case] provider: Provider) {
     assert_eq!(counters["n_tup_upd"], Value::Int(4));
     assert_eq!(counters["n_tup_hot_upd"], Value::Int(2));
     assert_eq!(counters["n_tup_del"], Value::Int(1));
+}
+
+#[test]
+fn server_wal_reports_follow_the_bound_session_without_an_explain_observer() {
+    use uqa_core::{
+        io_usage::{IOContext, IOEvent, WALUsage},
+        Value,
+    };
+    let db = crate::Engine::new();
+    let context = db.runtime.diagnostics.io_context();
+    assert!(!context.timing_enabled());
+    db.sql("SET track_io_timing=on", &[]).unwrap();
+    assert!(context.timing_enabled());
+    let update = WALUsage {
+        records: 5,
+        full_page_images: 2,
+        bytes: 9001,
+        buffers_full: 1,
+    };
+    {
+        let _scope = context.enter();
+        IOContext::record(IOEvent::WAL(update));
+    }
+    db.sql("SELECT pg_stat_force_next_flush()", &[]).unwrap();
+    let group = |source: &str| {
+        db.sql(&format!("SELECT wal_records,wal_fpi,wal_bytes::bigint AS bytes,wal_buffers_full FROM {source}"),&[]).unwrap().rows
+    };
+    let own = || group("pg_stat_get_backend_wal(pg_backend_pid())");
+    let report = group("pg_stat_wal");
+    assert_eq!(own(), report);
+    for (name, value) in [
+        ("wal_records", update.records),
+        ("wal_fpi", update.full_page_images),
+        ("bytes", update.bytes),
+        ("wal_buffers_full", update.buffers_full),
+    ] {
+        assert_eq!(report[0][name], Value::Int(value.cast_signed()));
+    }
+    db.sql(
+        "SELECT pg_stat_reset_shared('wal');RESET track_io_timing",
+        &[],
+    )
+    .unwrap();
+    assert!(!context.timing_enabled());
+    assert_eq!(own(), report);
+    assert_eq!(group("pg_stat_wal")[0]["wal_records"], Value::Int(0));
 }

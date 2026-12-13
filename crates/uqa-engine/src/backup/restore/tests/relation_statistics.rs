@@ -253,7 +253,10 @@ fn restored_io_views_keep_sequence_and_vector_bindings_but_start_new_counters(
                 assert_eq!(index[0]["idx_blks_hit"], Value::Int(0));
             }
             db.sql(
-                "SELECT pg_stat_reset_single_table_counters(relid) FROM io.positions;
+                "SET track_io_timing=on;
+                 SELECT pg_stat_reset_shared('io');
+                 SELECT pg_stat_reset_backend_stats(pg_backend_pid());
+                 SELECT pg_stat_reset_single_table_counters(relid) FROM io.positions;
                     SELECT pg_stat_reset_single_table_counters(indexrelid) FROM io.pages",
                 &[],
             )
@@ -271,6 +274,24 @@ fn restored_io_views_keep_sequence_and_vector_bindings_but_start_new_counters(
             assert_eq!(entry["idx_blks_read"], entry["total_read"]);
             assert_eq!(entry["idx_blks_hit"], entry["total_hit"]);
             assert!(entry["total_read"] != Value::Int(0) || entry["total_hit"] != Value::Int(0));
+            let bytes = uqa_storage::diskann_index::format::PAGE_BYTES;
+            for report in [
+                "pg_catalog.pg_stat_io",
+                "pg_catalog.pg_stat_get_backend_io(pg_backend_pid())",
+            ] {
+                let usage=db.sql(&format!("SELECT reads,hits,read_bytes=reads*{bytes} AS units,
+                     (read_time>0)=(reads>0) AS timed,stats_reset IS NOT NULL AS reset
+                     FROM {report} WHERE backend_type='client backend' AND object='relation' AND context='normal'"),&[]).unwrap().rows;
+                assert_eq!(usage.len(), 1);
+                assert_eq!(usage[0]["reads"], entry["idx_blks_read"]);
+                let Value::Int(hits) = entry["idx_blks_hit"] else {
+                    panic!("index hit count")
+                };
+                assert_eq!(usage[0]["hits"], Value::Int(hits + 1));
+                for field in ["units", "timed", "reset"] {
+                    assert_eq!(usage[0][field], Value::Bool(true), "{field} in {report}");
+                }
+            }
             let rows = positions();
             for row in &rows {
                 let expected = Value::Int(i64::from(row["relname"] == Value::Str("s".into())));
@@ -387,4 +408,54 @@ fn restored_database_counters_track_the_new_database_and_retain_reset_grants(
     assert_eq!(first.1, changed.1);
     assert_eq!(first.2[0]["id"], Value::Int(1));
     assert_eq!(changed.2[0]["id"], Value::Int(2));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_server_reports_bind_to_new_owners_and_preserve_grants(#[case] provider: Provider) {
+    let (first, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE ROLE first_observer; CREATE ROLE next_observer;
+                GRANT EXECUTE ON FUNCTION pg_stat_reset_shared(text) TO first_observer;
+                CREATE VIEW traffic AS SELECT backend_type,object,context,stats_reset IS NOT NULL AS active FROM pg_catalog.pg_stat_io;
+                CREATE VIEW archive AS SELECT archived_count,failed_count FROM pg_catalog.pg_stat_archiver;
+                CREATE VIEW cache AS SELECT name,blks_read FROM pg_stat_get_slru();
+                CREATE VIEW journal AS SELECT wal_records,wal_fpi,wal_bytes FROM pg_catalog.pg_stat_wal;
+                SELECT pg_stat_reset_shared(NULL)",&[]).unwrap();
+        },
+        |db| {
+            db.sql("DROP VIEW archive;
+                CREATE VIEW prefetch AS SELECT prefetch,wal_distance FROM pg_catalog.pg_stat_recovery_prefetch;
+                REVOKE EXECUTE ON FUNCTION pg_stat_reset_shared(text) FROM first_observer;
+                GRANT EXECUTE ON FUNCTION pg_stat_reset_shared(text) TO next_observer;
+                CREATE OR REPLACE VIEW journal AS SELECT wal_records,wal_fpi,wal_bytes,wal_buffers_full FROM pg_catalog.pg_stat_get_wal();
+                SELECT pg_stat_reset_slru('transaction')",&[]).unwrap();
+        },
+        |db| {
+            let read = |sql: &str| db.sql(sql, &[]).unwrap().rows;
+            let allowed=["first_observer","next_observer"].map(|role|read(&format!("SELECT has_function_privilege('{role}','pg_stat_reset_shared(text)','EXECUTE') AS allowed"))[0]["allowed"].clone());
+            let traffic = read("SELECT * FROM traffic ORDER BY 1,2,3");
+            let slru = read("SELECT * FROM cache ORDER BY name");
+            let journal = read("SELECT * FROM journal");
+            let current=read("SELECT relname FROM pg_class WHERE relname IN ('archive','prefetch') ORDER BY relname");
+            let previous = read("SELECT stats_reset FROM pg_stat_checkpointer");
+            db.sql("SELECT pg_stat_reset_shared('checkpointer')", &[])
+                .unwrap();
+            let updated = read("SELECT pg_stat_get_checkpointer_stat_reset_time() AS stats_reset");
+            assert_ne!(updated, previous);
+            (allowed, traffic, slru, journal, current)
+        },
+    );
+    assert_eq!(first.0, [Value::Bool(true), Value::Bool(false)]);
+    assert_eq!(changed.0, [Value::Bool(false), Value::Bool(true)]);
+    assert_eq!(first.1, changed.1);
+    assert_eq!(first.2, changed.2);
+    assert!(!first.3[0].contains_key("wal_buffers_full"));
+    assert!(changed.3[0].contains_key("wal_buffers_full"));
+    assert_eq!(first.4[0]["relname"], Value::Str("archive".into()));
+    assert_eq!(changed.4[0]["relname"], Value::Str("prefetch".into()));
 }

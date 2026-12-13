@@ -42,8 +42,32 @@ fn analyzed_composite_rows_keep_complete_grouping_identity() {
 }
 
 #[test]
-fn array_and_row_ordering_expressions_keep_structural_group_identity() {
+fn ordering_expressions_keep_structural_group_identity() {
     for (left, right, expected) in [
+        ("n IS NULL", "n IS NULL", true),
+        ("n IS NOT NULL", "n IS NULL", false),
+        ("n IS NOT NULL", "m IS NOT NULL", false),
+        ("n BETWEEN 1 AND 3", "n BETWEEN 1 AND 3", true),
+        ("n BETWEEN 1 AND 3", "n BETWEEN 1 AND 4", false),
+        ("n IN (1, 2)", "n IN (1, 2)", true),
+        ("n IN (1, 2)", "n NOT IN (1, 2)", false),
+        ("n IN (1, 2)", "n IN (2, 1)", false),
+        ("CASE n WHEN 1 THEN 2 END", "CASE n WHEN 1 THEN 2 END", true),
+        (
+            "CASE n WHEN 1 THEN 2 END",
+            "CASE m WHEN 1 THEN 2 END",
+            false,
+        ),
+        (
+            "CASE WHEN n IS NULL THEN 2 END",
+            "CASE WHEN n IS NULL THEN 2 ELSE 3 END",
+            false,
+        ),
+        (
+            "CASE WHEN n IS NULL THEN 2 END",
+            "CASE WHEN n IS NULL THEN 3 END",
+            false,
+        ),
         ("ARRAY[n]", "ARRAY[n]", true),
         ("ROW(n, 0)", "ROW(n, 0)", true),
         ("ROW(ARRAY[n], 0)", "ROW(ARRAY[n], 0)", true),

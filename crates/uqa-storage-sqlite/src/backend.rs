@@ -191,6 +191,10 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         self.conn.retention_control()
     }
 
+    fn checkpoint_statistics(&self) -> Option<&uqa_storage::checkpoints::CheckpointStatistics> {
+        self.conn.checkpoint_statistics()
+    }
+
     fn notification_publications(
         &self,
     ) -> Option<&dyn uqa_storage::notifications::NotificationPublicationStore> {

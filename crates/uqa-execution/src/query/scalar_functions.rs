@@ -426,6 +426,17 @@ pub fn call_bound_builtin_with_control(
     if !binding.builtin {
         return None;
     }
+    if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(report)) = binding.dispatch {
+        if !report.returns_set() {
+            return Some(evaluate_catalog_arguments(arguments, control, |values| {
+                projection::cumulative_statistics::server::record(
+                    context.catalog.session.statistics(),
+                    report,
+                    values,
+                )
+            }));
+        }
+    }
     if let Some(uqa_sql::ast::FunctionDispatch::Backend(function)) = binding.dispatch {
         return Some(evaluate_catalog_arguments(arguments, control, |values| {
             backend_value(context, function, values)

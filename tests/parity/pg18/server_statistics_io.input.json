@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "groups",
+      "sql": "SELECT backend_type,object,context,reads IS NULL AS reads,read_bytes IS NULL AS read_bytes,read_time IS NULL AS read_time,writes IS NULL AS writes,write_bytes IS NULL AS write_bytes,write_time IS NULL AS write_time,writebacks IS NULL AS writebacks,writeback_time IS NULL AS writeback_time,extends IS NULL AS extends,extend_bytes IS NULL AS extend_bytes,extend_time IS NULL AS extend_time,hits IS NULL AS hits,evictions IS NULL AS evictions,reuses IS NULL AS reuses,fsyncs IS NULL AS fsyncs,fsync_time IS NULL AS fsync_time,stats_reset IS NULL AS stats_reset FROM pg_catalog.pg_stat_io ORDER BY 1,2,3"
+    },
+    {
+      "id": "from_fn",
+      "sql": "SELECT count(*),count(extend_time),count(writeback_time),count(read_bytes),count(writes),count(fsyncs) FROM pg_stat_get_io()"
+    },
+    {
+      "id": "bgwriter",
+      "sql": "SELECT (buffers_clean>=0),maxwritten_clean>=0,buffers_alloc>=0,stats_reset IS NULL AS started FROM pg_stat_bgwriter"
+    },
+    {
+      "id": "cp",
+      "sql": "SELECT num_timed>=0, num_requested>=0,num_done>=0,restartpoints_timed,restartpoints_req,restartpoints_done,write_time>=0,sync_time>=0,buffers_written>=0,slru_written>=0,stats_reset IS NULL FROM pg_stat_checkpointer"
+    },
+    {
+      "id": "arch",
+      "sql": "SELECT archived_count,last_archived_wal,last_archived_time,failed_count,last_failed_wal,last_failed_time,stats_reset IS NULL FROM pg_stat_archiver"
+    },
+    {
+      "id": "prefetch",
+      "sql": "SELECT stats_reset IS NULL,prefetch,hit,skip_init,skip_new,skip_fpw,skip_rep,wal_distance,block_distance,io_depth FROM pg_stat_recovery_prefetch"
+    },
+    {
+      "id": "wal",
+      "sql": "SELECT wal_records>=0,wal_fpi>=0,wal_bytes>=0,wal_buffers_full>=0,stats_reset IS NULL FROM pg_stat_wal"
+    },
+    {
+      "id": "slru",
+      "sql": "SELECT name,stats_reset IS NULL FROM pg_stat_slru ORDER BY name"
+    },
+    {
+      "id": "pid",
+      "sql": "SELECT backend_type,object,context,reads IS NULL,writes IS NULL,stats_reset IS NULL FROM pg_stat_get_backend_io(pg_backend_pid()) ORDER BY 1,2,3"
+    },
+    {
+      "id": "pidwal",
+      "sql": "SELECT wal_records>=0,wal_fpi>=0,wal_bytes>=0,wal_buffers_full>=0,stats_reset IS NULL FROM pg_stat_get_backend_wal(pg_backend_pid())"
+    },
+    {
+      "id": "pidnull",
+      "sql": "SELECT * FROM pg_stat_get_backend_wal(NULL)"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT * FROM pg_stat_get_backend_wal(-1)"
+    },
+    {
+      "id": "invalid_io",
+      "sql": "SELECT * FROM pg_stat_get_backend_io(-1)"
+    }
+  ]
+}

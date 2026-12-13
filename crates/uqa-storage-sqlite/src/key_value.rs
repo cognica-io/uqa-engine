@@ -108,6 +108,10 @@ impl KeyValueStore for SQLiteKeyValueStore {
         Some(self.records.retention_control())
     }
 
+    fn checkpoint_statistics(&self) -> Option<&uqa_storage::checkpoints::CheckpointStatistics> {
+        self.conn.checkpoint_statistics()
+    }
+
     fn notification_publications(
         &self,
     ) -> Option<&dyn uqa_storage::notifications::NotificationPublicationStore> {

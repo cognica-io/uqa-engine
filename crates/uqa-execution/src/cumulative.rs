@@ -11,6 +11,7 @@ pub mod access;
 pub mod blocks;
 pub mod database;
 pub mod relations;
+pub(crate) mod server;
 use parking_lot::Mutex;
 use relations::{RelationDelta, RelationUsage};
 use std::collections::{HashMap, HashSet};
@@ -61,6 +62,8 @@ pub(crate) struct FunctionUsage {
 
 #[derive(Default)]
 pub struct DatabaseStatistics {
+    server: Mutex<server::Server>,
+    checkpoints: uqa_storage::checkpoints::CheckpointStatistics,
     usage: Mutex<database::DatabaseUsage>,
     functions: Mutex<HashMap<i64, FunctionEntry>>,
     relations: Mutex<HashMap<u32, ObjectEntry<RelationUsage>>>,
@@ -102,6 +105,8 @@ impl RelationObservation {
 
 #[derive(Default)]
 struct Pending {
+    backend: Option<server::BackendID>,
+    wal: uqa_core::io_usage::WALUsage,
     database: database::PendingDatabase,
     functions: HashMap<i64, FunctionEntry>,
     relations: HashMap<u32, ObjectEntry<RelationDelta>>,
@@ -120,6 +125,7 @@ struct Pending {
 
 #[derive(Default)]
 struct StatisticsReads {
+    server: server::ReadCache,
     pending_change: Option<(std::sync::Weak<crate::row_locks::RowLockManager>, u64)>,
     database: Option<database::DatabaseUsage>,
     functions: HashMap<i64, Option<FunctionUsage>>,
@@ -135,6 +141,7 @@ pub struct SessionStatistics {
 
 #[derive(Clone, Copy)]
 pub struct StatisticsView<'a> {
+    checkpoints: &'a uqa_storage::checkpoints::CheckpointStatistics,
     database: &'a DatabaseStatistics,
     session: &'a SessionStatistics,
     fetch: StatisticsFetch,
@@ -147,6 +154,7 @@ impl SessionStatistics {
         fetch: StatisticsFetch,
     ) -> StatisticsView<'a> {
         StatisticsView {
+            checkpoints: &database.checkpoints,
             database,
             session: self,
             fetch,
@@ -235,6 +243,7 @@ impl SessionStatistics {
         if !disconnect
             && pending.functions.is_empty()
             && pending.relations.is_empty()
+            && pending.wal == uqa_core::io_usage::WALUsage::default()
             && !pending.catalog_activity
             && !pending.database.has_events()
         {
@@ -268,7 +277,19 @@ impl SessionStatistics {
                 }
             }
         }
-        pending.database.publish(&mut database.usage.lock(), now);
+        let backend = pending.backend;
+        if disconnect {
+            pending.backend = None;
+        }
+        let mut usage = database.usage.lock();
+        let blocks = pending.database.publish(&mut usage, now);
+        database.server.lock().publish(
+            backend,
+            blocks,
+            std::mem::take(&mut pending.wal),
+            disconnect,
+        );
+        drop(usage);
         for (oid, entry) in pending.functions.drain() {
             // Don't recreate an entry removed by a concurrent DROP.
             if let Some(current) = shared
@@ -314,7 +335,12 @@ impl StatisticsView<'_> {
         if reads.captured.is_none() {
             let routines = self.database.functions.lock();
             let relations = self.database.relations.lock();
-            reads.database = Some(*self.database.usage.lock());
+            let usage = self.database.usage.lock();
+            reads.database = Some(*usage);
+            reads
+                .server
+                .capture(&self.database.server.lock(), self.checkpoints);
+            drop(usage);
             reads.captured = Some(uqa_core::clock_timestamp_micros());
             reads.functions.extend(
                 routines

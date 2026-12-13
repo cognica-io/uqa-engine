@@ -26,7 +26,10 @@ fn diskann_page_work_uses_actual_cache_leases_and_keeps_concurrent_invocations_s
             page_requests: 1,
             cache_hits: 0,
             provider_pages: 1,
-            provider_batches: 1
+            provider_batches: 1,
+            provider_read_time: std::time::Duration::ZERO,
+            cache_admissions: 1,
+            cache_evictions: 0,
         }
     );
     assert_eq!(
@@ -39,6 +42,9 @@ fn diskann_page_work_uses_actual_cache_leases_and_keeps_concurrent_invocations_s
         cache_hits: 1,
         provider_pages: 0,
         provider_batches: 0,
+        provider_read_time: std::time::Duration::ZERO,
+        cache_admissions: 0,
+        cache_evictions: 0,
     };
     std::thread::scope(|scope| {
         let first = scope.spawn(|| reader.read_nodes_with_stats(&[2], &query).unwrap().1);
@@ -72,7 +78,10 @@ fn diskann_page_work_counts_fragment_requests_and_actual_provider_batches() {
             page_requests: 6,
             cache_hits: 0,
             provider_pages: 6,
-            provider_batches: 3
+            provider_batches: 3,
+            provider_read_time: std::time::Duration::ZERO,
+            cache_admissions: 0,
+            cache_evictions: 0,
         }
     );
     assert_eq!(source.graph_reads.load(Ordering::Relaxed), 6);
@@ -99,6 +108,9 @@ fn diskann_page_work_rejects_overflow_without_partially_updating_counts() {
             page_requests: 1,
             provider_pages: 1,
             provider_batches: 1,
+            provider_read_time: std::time::Duration::ZERO,
+            cache_admissions: 0,
+            cache_evictions: 0,
             cache_hits: 0
         })
         .is_err());

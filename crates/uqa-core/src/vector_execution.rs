@@ -11,8 +11,12 @@
 pub struct DiskANNPageReadStats {
     pub page_requests: u64,
     pub cache_hits: u64,
+    pub cache_admissions: u64,
+    pub cache_evictions: u64,
     pub provider_pages: u64,
     pub provider_batches: u64,
+    /// Timed graph provider calls exclude the per-page validation and copy visitor.
+    pub provider_read_time: std::time::Duration,
 }
 
 /// Successful vector-bearing tensor scores and their actual cosine evaluations. Repeated scoring is repeated work, not a distinct-document census.

@@ -132,7 +132,14 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     Config,
     FileSettings,
     HBAFileRules,
-    IdentFileMappings
+    IdentFileMappings,
+    SLRU,
+    RecoveryPrefetch,
+    Archiver,
+    IO,
+    WAL,
+    BackendIO,
+    BackendWAL
 });
 
 macro_rules! backend_operations {

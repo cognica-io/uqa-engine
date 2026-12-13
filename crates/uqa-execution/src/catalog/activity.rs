@@ -53,6 +53,38 @@ pub enum BackendConnection {
     PhysicalBackup(Arc<ClientConnection>),
 }
 
+/// Activity and cumulative I/O use the same backend identities, including
+/// the groups for which an embedded database has no running worker.
+macro_rules! backend_types {
+    ($($variant:ident => $label:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum BackendType { $($variant,)+ }
+        impl BackendType {
+            pub(crate) const ALL: &'static [Self] = &[$(Self::$variant,)+];
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$variant => $label,)+ }
+            }
+        }
+    };
+}
+
+backend_types! {
+    Client => "client backend",
+    AutovacuumLauncher => "autovacuum launcher",
+    AutovacuumWorker => "autovacuum worker",
+    BackgroundWorker => "background worker",
+    WALSender => "walsender",
+    SlotSyncWorker => "slotsync worker",
+    Standalone => "standalone backend",
+    BackgroundWriter => "background writer",
+    Checkpointer => "checkpointer",
+    IOWorker => "io worker",
+    Startup => "startup",
+    WALReceiver => "walreceiver",
+    WALSummarizer => "walsummarizer",
+    WALWriter => "walwriter",
+}
+
 impl BackendConnection {
     pub fn database(&self) -> Option<(i64, &'static str)> {
         match self {
@@ -71,12 +103,16 @@ impl BackendConnection {
         }
     }
 
-    pub const fn backend_type(&self) -> &'static str {
+    pub const fn kind(&self) -> BackendType {
         match self {
-            Self::Client(_) => "client backend",
-            Self::AutomaticAnalyze => "autovacuum worker",
-            Self::PhysicalBackup(_) => "walsender",
+            Self::Client(_) => BackendType::Client,
+            Self::AutomaticAnalyze => BackendType::AutovacuumWorker,
+            Self::PhysicalBackup(_) => BackendType::WALSender,
         }
+    }
+
+    pub const fn backend_type(&self) -> &'static str {
+        self.kind().name()
     }
 }
 

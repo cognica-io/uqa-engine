@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE stats_reader"
+    },
+    {
+      "id": "relations",
+      "sql": "SELECT c.relname,c.oid,c.reltype,t.typarray,c.relkind,c.relnatts FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.relname IN ('pg_stat_slru','pg_stat_recovery_prefetch','pg_stat_database','pg_stat_database_conflicts','pg_stat_archiver','pg_stat_bgwriter','pg_stat_checkpointer','pg_stat_io','pg_stat_wal') ORDER BY 1"
+    },
+    {
+      "id": "grants",
+      "sql": "SELECT relname,has_table_privilege('stats_reader',oid,'SELECT'),has_table_privilege('stats_reader',oid,'UPDATE') FROM pg_class WHERE relname IN ('pg_stat_slru','pg_stat_recovery_prefetch','pg_stat_database','pg_stat_database_conflicts','pg_stat_archiver','pg_stat_bgwriter','pg_stat_checkpointer','pg_stat_io','pg_stat_wal') ORDER BY 1"
+    },
+    {
+      "id": "routines",
+      "sql": "SELECT oid,proname,prorettype,proargtypes,proisstrict,provolatile,proparallel,prosrc,prolang,prosecdef,procost,proretset,prorows,proallargtypes,proargnames,proargmodes,proacl FROM pg_proc WHERE proname IN ('pg_stat_get_archiver','pg_stat_get_bgwriter_buf_written_clean','pg_stat_get_bgwriter_maxwritten_clean','pg_stat_get_buf_alloc','pg_stat_get_bgwriter_stat_reset_time','pg_stat_get_checkpointer_num_timed','pg_stat_get_checkpointer_num_requested','pg_stat_get_checkpointer_num_performed','pg_stat_get_checkpointer_restartpoints_timed','pg_stat_get_checkpointer_restartpoints_requested','pg_stat_get_checkpointer_restartpoints_performed','pg_stat_get_checkpointer_write_time','pg_stat_get_checkpointer_sync_time','pg_stat_get_checkpointer_buffers_written','pg_stat_get_checkpointer_slru_written','pg_stat_get_checkpointer_stat_reset_time','pg_stat_get_io','pg_stat_get_slru','pg_stat_get_wal','pg_stat_get_recovery_prefetch','pg_stat_reset_shared','pg_stat_reset_slru','pg_stat_get_backend_io','pg_stat_reset_backend_stats','pg_stat_get_backend_wal') ORDER BY oid"
+    },
+    {
+      "id": "perms",
+      "sql": "SELECT proname,has_function_privilege('stats_reader',oid,'EXECUTE') FROM pg_proc WHERE proname IN ('pg_stat_get_archiver','pg_stat_get_bgwriter_buf_written_clean','pg_stat_get_bgwriter_maxwritten_clean','pg_stat_get_buf_alloc','pg_stat_get_bgwriter_stat_reset_time','pg_stat_get_checkpointer_num_timed','pg_stat_get_checkpointer_num_requested','pg_stat_get_checkpointer_num_performed','pg_stat_get_checkpointer_restartpoints_timed','pg_stat_get_checkpointer_restartpoints_requested','pg_stat_get_checkpointer_restartpoints_performed','pg_stat_get_checkpointer_write_time','pg_stat_get_checkpointer_sync_time','pg_stat_get_checkpointer_buffers_written','pg_stat_get_checkpointer_slru_written','pg_stat_get_checkpointer_stat_reset_time','pg_stat_get_io','pg_stat_get_slru','pg_stat_get_wal','pg_stat_get_recovery_prefetch','pg_stat_reset_shared','pg_stat_reset_slru','pg_stat_get_backend_io','pg_stat_reset_backend_stats','pg_stat_get_backend_wal') ORDER BY oid"
+    },
+    {
+      "id": "become",
+      "sql": "SET ROLE stats_reader"
+    },
+    {
+      "id": "pg_stat_slru",
+      "sql": "SELECT * FROM pg_stat_slru LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_slru",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_slru LIMIT 0"
+    },
+    {
+      "id": "pg_stat_recovery_prefetch",
+      "sql": "SELECT * FROM pg_stat_recovery_prefetch LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_recovery_prefetch",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_recovery_prefetch LIMIT 0"
+    },
+    {
+      "id": "pg_stat_database",
+      "sql": "SELECT * FROM pg_stat_database LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_database",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database LIMIT 0"
+    },
+    {
+      "id": "pg_stat_database_conflicts",
+      "sql": "SELECT * FROM pg_stat_database_conflicts LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_database_conflicts",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_database_conflicts LIMIT 0"
+    },
+    {
+      "id": "pg_stat_archiver",
+      "sql": "SELECT * FROM pg_stat_archiver LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_archiver",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_archiver LIMIT 0"
+    },
+    {
+      "id": "pg_stat_bgwriter",
+      "sql": "SELECT * FROM pg_stat_bgwriter LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_bgwriter",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_bgwriter LIMIT 0"
+    },
+    {
+      "id": "pg_stat_checkpointer",
+      "sql": "SELECT * FROM pg_stat_checkpointer LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_checkpointer",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_checkpointer LIMIT 0"
+    },
+    {
+      "id": "pg_stat_io",
+      "sql": "SELECT * FROM pg_stat_io LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_io",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_io LIMIT 0"
+    },
+    {
+      "id": "pg_stat_wal",
+      "sql": "SELECT * FROM pg_stat_wal LIMIT 0"
+    },
+    {
+      "id": "qualified_pg_stat_wal",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_wal LIMIT 0"
+    },
+    {
+      "id": "denied_backend",
+      "sql": "SELECT pg_stat_reset_backend_stats(pg_backend_pid())"
+    },
+    {
+      "id": "denied_shared",
+      "sql": "SELECT pg_stat_reset_shared('wal')"
+    },
+    {
+      "id": "denied_slru",
+      "sql": "SELECT pg_stat_reset_slru('transaction')"
+    },
+    {
+      "id": "counts",
+      "sql": "SELECT count(*), count(read_time), count(write_time), count(fsync_time) FROM pg_stat_io"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE stats_reader"
+    }
+  ]
+}

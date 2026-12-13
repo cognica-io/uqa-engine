@@ -102,7 +102,7 @@ impl QueryDiagnostics {
     }
 
     pub fn attach_io_backend(&mut self, backend: uqa_core::io_usage::active::BackendIO) {
-        self.backend = Some(backend);
+        self.backend = Some(backend.with_timing(Arc::clone(&self.identity.io_timing)));
     }
 
     /// Select this session's active operation, including an explicit worker request. A different session on the same thread never inherits its I/O counters.

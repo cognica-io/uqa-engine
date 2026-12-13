@@ -60,6 +60,9 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
             BackendFunction::ResetFunctionCounters
                 | BackendFunction::ResetTableCounters
                 | BackendFunction::ResetDatabaseCounters
+                | BackendFunction::ResetShared
+                | BackendFunction::ResetSLRU
+                | BackendFunction::ResetBackendStatistics
         )
     ) {
         return Some(&[OWNER_EXECUTE]);

@@ -324,6 +324,13 @@ fn record_function_rows(
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     use uqa_sql::catalog::operators::OperandType;
     use uqa_sql::catalog::server_configuration::ConfigurationView;
+    if operation.server_statistics() {
+        return crate::catalog::projection::cumulative_statistics::server::stream(
+            context.session.statistics_view(),
+            operation,
+            arguments,
+        );
+    }
     match (operation, arguments) {
         (CatalogRecord::Config, []) => context
             .session

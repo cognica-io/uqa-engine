@@ -41,6 +41,9 @@ fn diskann_query_work_separates_reranking_changes_and_numeric_side_entries() {
                     cache_hits: 0,
                     provider_pages: 3,
                     provider_batches: 3,
+                    provider_read_time: std::time::Duration::ZERO,
+                    cache_admissions: 0,
+                    cache_evictions: 0,
                 },
                 side_entries: 1,
                 reranked: DiskANNScoringStats {
@@ -153,6 +156,9 @@ fn diskann_query_work_attributes_raw_definition_differences_without_inventing_or
                 cache_hits: 0,
                 provider_pages: 2,
                 provider_batches: 2,
+                provider_read_time: std::time::Duration::ZERO,
+                cache_admissions: 0,
+                cache_evictions: 0,
             },
             side_entries: 1,
             reranked: DiskANNScoringStats {
