@@ -41,12 +41,16 @@
       "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start"
     },
     {
+      "id": "before_slru",
+      "sql": "CREATE TEMP TABLE before_slru AS SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal"
+    },
+    {
       "id": "slru",
       "sql": "SELECT pg_stat_reset_shared('slru')"
     },
     {
-      "id": "slru_any",
-      "sql": "SELECT d.archiver > start.archiver AS archiver, d.bgwriter > start.bgwriter AS bgwriter, d.checkpointer > start.checkpointer AS checkpointer, d.io > start.io AS io, d.recovery_prefetch > start.recovery_prefetch AS recovery_prefetch, d.slru > start.slru AS slru, d.wal > start.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT max(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN start"
+      "id": "slru_only",
+      "sql": "SELECT d.archiver = before_slru.archiver AS archiver, d.bgwriter = before_slru.bgwriter AS bgwriter, d.checkpointer = before_slru.checkpointer AS checkpointer, d.io = before_slru.io AS io, d.recovery_prefetch = before_slru.recovery_prefetch AS recovery_prefetch, d.slru > before_slru.slru AS slru, d.wal = before_slru.wal AS wal FROM (SELECT (SELECT max(stats_reset) FROM pg_stat_archiver) AS archiver, (SELECT max(stats_reset) FROM pg_stat_bgwriter) AS bgwriter, (SELECT max(stats_reset) FROM pg_stat_checkpointer) AS checkpointer, (SELECT max(stats_reset) FROM pg_stat_io) AS io, (SELECT max(stats_reset) FROM pg_stat_recovery_prefetch) AS recovery_prefetch, (SELECT min(stats_reset) FROM pg_stat_slru) AS slru, (SELECT max(stats_reset) FROM pg_stat_wal) AS wal) d CROSS JOIN before_slru"
     },
     {
       "id": "peer",
@@ -70,7 +74,7 @@
     },
     {
       "id": "drop",
-      "sql": "DROP TABLE start"
+      "sql": "DROP TABLE start, before_slru"
     }
   ]
 }

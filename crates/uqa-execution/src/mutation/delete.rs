@@ -84,6 +84,9 @@ pub fn run_table_delete<S: Clone + Send + Sync + 'static>(
     let target_tables = context.change_targets(
         &stmt.table,
         stmt.include_descendants,
+        stmt.predicate
+            .as_ref()
+            .map(|expr| (stmt.target_qualifier.as_str(), expr)),
         [crate::catalog::publications::Change::Delete],
         &control,
     )?;

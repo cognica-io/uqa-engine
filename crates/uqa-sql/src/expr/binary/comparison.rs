@@ -150,17 +150,12 @@ fn eval_selected_comparison(
 }
 
 fn apply_order(op: BinaryOp, order: Option<Ordering>) -> Result<Option<bool>> {
-    match op.uncollated() {
-        BinaryOp::Equal => Ok(order.map(Ordering::is_eq)),
-        BinaryOp::NotEqual => Ok(order.map(|order| !order.is_eq())),
-        BinaryOp::Less => Ok(order.map(Ordering::is_lt)),
-        BinaryOp::LessEqual => Ok(order.map(Ordering::is_le)),
-        BinaryOp::Greater => Ok(order.map(Ordering::is_gt)),
-        BinaryOp::GreaterEqual => Ok(order.map(Ordering::is_ge)),
-        _ => Err(SQLError::Internal(format!(
+    let comparison = op.comparison().ok_or_else(|| {
+        SQLError::Internal(format!(
             "non-comparison operator {op:?} reached comparison evaluation"
-        ))),
-    }
+        ))
+    })?;
+    Ok(order.map(|order| comparison.accepts(order)))
 }
 
 /// Primitive scalar comparisons need no catalog or private enum call state. Resolve that state only when the evaluated carriers require the general comparison path; operand evaluation and its SQL ordering remain the caller's responsibility.
