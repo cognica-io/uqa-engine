@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.
 - Preserved the declared argument positions when built-in functions with fixed signatures receive named arguments in a different order.
 - Reduced stack use when planning scalar subqueries in `VALUES` rows and window definitions. This fixes a stack overflow on threads with small stacks.
 - Preserved the Emscripten toolchain when rebuilding libxml2 for WebAssembly.

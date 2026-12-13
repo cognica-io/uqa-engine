@@ -370,6 +370,12 @@ impl FileLockCoordinator {
             )
             .map_err(sql)?;
         if first {
+            // The last pin on a long identity can outlive the process that
+            // allocated it. Reclaim overflow pages from both the row and its
+            // unique index when another process reuses the slot.
+            connection
+                .pragma_update(None, "auto_vacuum", "FULL")
+                .map_err(sql)?;
             connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL UNIQUE CHECK(generation>0)); PRAGMA user_version=5;").map_err(sql)?;
         }
         Ok(connection)
