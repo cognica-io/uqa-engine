@@ -224,7 +224,7 @@ impl OriginLog {
 
 /// The bytes pinned by a memory snapshot or installed atomically by the provider.
 #[derive(Clone, Default)]
-pub struct OriginImage(Arc<str>);
+pub struct OriginImage(Arc<String>);
 
 impl OriginImage {
     pub fn decode(text: String, capacity: usize) -> StorageBackendResult<Self> {
@@ -278,9 +278,12 @@ mod image {
             captured: Arc<Budgeted<Self>>,
             control: &StorageReadControl,
         ) -> StorageBackendResult<ImageReader<'static>> {
+            // Autonomous WAL records can change between two cuts with the same table generation.
+            let owner = crate::memory_capture::MemoryImageOwner::from_arc(&captured.0);
             let image = Captured(captured);
             let size = (image.as_ref().len() as u64).to_le_bytes();
             ImageReader::new(Reader(Cursor::new(size).chain(Cursor::new(image))), control)
+                .map(|reader| reader.with_image_owner(Some(owner)))
         }
 
         pub fn image_input(
