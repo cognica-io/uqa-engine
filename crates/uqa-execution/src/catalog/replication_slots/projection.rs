@@ -38,9 +38,11 @@ impl Observed {
                 "physical"
             }),
             F::Database => logical.map_or(Value::Null, |_| Value::Int(CURRENT.oid.into())),
-            F::Temporary | F::Active => Value::Bool(self.temporary_owner.is_some()),
+            F::Temporary => Value::Bool(self.temporary_owner.is_some()),
+            F::Active => Value::Bool(self.sender.or(self.temporary_owner).is_some()),
             F::PID => self
-                .temporary_owner
+                .sender
+                .or(self.temporary_owner)
                 .map_or(Value::Null, |pid| Value::Int(pid.into())),
             F::CatalogXmin => logical.map_or(Value::Null, |data| {
                 Value::Int(data.catalog_xmin.get().into())
@@ -51,6 +53,7 @@ impl Observed {
             F::WALStatus => slot.restart.map_or(Value::Null, |_| name("reserved")),
             F::TwoPhase => Value::Bool(logical.is_some_and(|data| data.two_phase_at.is_some())),
             F::TwoPhaseAt => position(logical.and_then(|data| data.two_phase_at)),
+            F::InactiveSince if self.sender.is_some() => Value::Null,
             F::InactiveSince => timestamp(slot.inactive_since),
             F::Failover => Value::Bool(logical.is_some_and(|data| data.failover)),
             // A local slot has no standby sync, recovery conflict, or feedback horizon.

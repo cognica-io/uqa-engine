@@ -114,6 +114,13 @@ mod sequence_session;
 mod sequence_snapshot;
 mod sequences;
 mod session;
+mod wal_activity;
+pub use uqa_core::replication_slot::SlotName;
+pub use uqa_execution::catalog::activity::wal::{
+    WALReceiverProgress, WALReceiverSource, WALReceiverState, WALSenderProgress, WALSenderState,
+    WALSyncState,
+};
+pub use wal_activity::{WALReceiver, WALSender};
 mod sql_registry;
 mod state;
 mod statistics;

@@ -335,6 +335,12 @@ fn record_function_rows(
     }){
         return Ok(crate::SQLRowStream::new(std::iter::empty()));
     }
+    if matches!(
+        operation,
+        CatalogRecord::WALSenders | CatalogRecord::WALReceiver
+    ) {
+        return context.session.wal_activity_rows(operation, control);
+    }
     if operation.slot_administration()
         || matches!(
             operation,

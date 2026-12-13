@@ -158,7 +158,9 @@ projected_enum!(CatalogRecord {
     CopyPhysicalSlotTemporary,
     CopyLogicalSlot,
     CopyLogicalSlotTemporary,
-    CopyLogicalSlotPlugin
+    CopyLogicalSlotPlugin,
+    WALSenders,
+    WALReceiver
 });
 
 macro_rules! backend_operations {

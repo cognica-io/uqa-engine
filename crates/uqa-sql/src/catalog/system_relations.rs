@@ -322,6 +322,7 @@ impl SystemRelation {
             P(VirtualRelation::PgStatIOSysSequences | VirtualRelation::PgStatIOUserSequences) => {
                 &[P(VirtualRelation::PgStatIOAllSequences)]
             }
+            P(VirtualRelation::PgStatReplication) => &[P(VirtualRelation::PgAuthid)],
             P(VirtualRelation::PgReplicationSlots) => &[P(VirtualRelation::PgDatabase)],
             P(VirtualRelation::PgStatReplicationSlots) => &[P(VirtualRelation::PgReplicationSlots)],
             P(VirtualRelation::PgStatSubscription | VirtualRelation::PgStatSubscriptionStats) => {

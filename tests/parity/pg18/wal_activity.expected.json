@@ -1,0 +1,853 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_replication','pg_stat_wal_receiver') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "relhasindex",
+            "relhasrules",
+            "relrowsecurity",
+            "relpersistence"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": [
+            [
+              "12231",
+              "pg_stat_replication",
+              "12233",
+              "12232",
+              "v",
+              "f",
+              "f",
+              "t",
+              "f",
+              "p"
+            ],
+            [
+              "12240",
+              "pg_stat_wal_receiver",
+              "12242",
+              "12241",
+              "v",
+              "f",
+              "f",
+              "t",
+              "f",
+              "p"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname IN ('pg_stat_replication','pg_stat_wal_receiver') AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 35"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_stat_replication",
+              "1",
+              "pid",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "2",
+              "usesysid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "3",
+              "usename",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_stat_replication",
+              "4",
+              "application_name",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_replication",
+              "5",
+              "client_addr",
+              "869",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "6",
+              "client_hostname",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_replication",
+              "7",
+              "client_port",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "8",
+              "backend_start",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "9",
+              "backend_xmin",
+              "28",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "10",
+              "state",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_replication",
+              "11",
+              "sent_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "12",
+              "write_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "13",
+              "flush_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "14",
+              "replay_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "15",
+              "write_lag",
+              "1186",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "16",
+              "flush_lag",
+              "1186",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "17",
+              "replay_lag",
+              "1186",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "18",
+              "sync_priority",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication",
+              "19",
+              "sync_state",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_replication",
+              "20",
+              "reply_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "1",
+              "pid",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "2",
+              "status",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "3",
+              "receive_start_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "4",
+              "receive_start_tli",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "5",
+              "written_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "6",
+              "flushed_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "7",
+              "received_tli",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "8",
+              "last_msg_send_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "9",
+              "last_msg_receipt_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "10",
+              "latest_end_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "11",
+              "latest_end_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "12",
+              "slot_name",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "13",
+              "sender_host",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "14",
+              "sender_port",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "15",
+              "conninfo",
+              "25",
+              "f",
+              "100"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_replication",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "usesysid",
+            "usename",
+            "application_name",
+            "client_addr",
+            "client_hostname",
+            "client_port",
+            "backend_start",
+            "backend_xmin",
+            "state",
+            "sent_lsn",
+            "write_lsn",
+            "flush_lsn",
+            "replay_lsn",
+            "write_lag",
+            "flush_lag",
+            "replay_lag",
+            "sync_priority",
+            "sync_state",
+            "reply_time"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            25,
+            869,
+            25,
+            23,
+            1184,
+            28,
+            25,
+            3220,
+            3220,
+            3220,
+            3220,
+            1186,
+            1186,
+            1186,
+            23,
+            25,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_replication",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "usesysid",
+            "usename",
+            "application_name",
+            "client_addr",
+            "client_hostname",
+            "client_port",
+            "backend_start",
+            "backend_xmin",
+            "state",
+            "sent_lsn",
+            "write_lsn",
+            "flush_lsn",
+            "replay_lsn",
+            "write_lag",
+            "flush_lag",
+            "replay_lag",
+            "sync_priority",
+            "sync_state",
+            "reply_time"
+          ],
+          "type_oids": [
+            23,
+            26,
+            19,
+            25,
+            869,
+            25,
+            23,
+            1184,
+            28,
+            25,
+            3220,
+            3220,
+            3220,
+            3220,
+            1186,
+            1186,
+            1186,
+            23,
+            25,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_wal_receiver",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "status",
+            "receive_start_lsn",
+            "receive_start_tli",
+            "written_lsn",
+            "flushed_lsn",
+            "received_tli",
+            "last_msg_send_time",
+            "last_msg_receipt_time",
+            "latest_end_lsn",
+            "latest_end_time",
+            "slot_name",
+            "sender_host",
+            "sender_port",
+            "conninfo"
+          ],
+          "type_oids": [
+            23,
+            25,
+            3220,
+            23,
+            3220,
+            3220,
+            23,
+            1184,
+            1184,
+            3220,
+            1184,
+            25,
+            25,
+            23,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_wal_receiver",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "status",
+            "receive_start_lsn",
+            "receive_start_tli",
+            "written_lsn",
+            "flushed_lsn",
+            "received_tli",
+            "last_msg_send_time",
+            "last_msg_receipt_time",
+            "latest_end_lsn",
+            "latest_end_time",
+            "slot_name",
+            "sender_host",
+            "sender_port",
+            "conninfo"
+          ],
+          "type_oids": [
+            23,
+            25,
+            3220,
+            23,
+            3220,
+            3220,
+            23,
+            1184,
+            1184,
+            3220,
+            1184,
+            25,
+            25,
+            23,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT c.relname, has_table_privilege('public',c.oid,'SELECT') FROM pg_class c WHERE c.relname IN ('pg_stat_replication','pg_stat_wal_receiver') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_stat_replication",
+              "t"
+            ],
+            [
+              "pg_stat_wal_receiver",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_get_wal_receiver()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "status",
+            "receive_start_lsn",
+            "receive_start_tli",
+            "written_lsn",
+            "flushed_lsn",
+            "received_tli",
+            "last_msg_send_time",
+            "last_msg_receipt_time",
+            "latest_end_lsn",
+            "latest_end_time",
+            "slot_name",
+            "sender_host",
+            "sender_port",
+            "conninfo"
+          ],
+          "type_oids": [
+            23,
+            25,
+            3220,
+            23,
+            3220,
+            3220,
+            23,
+            1184,
+            1184,
+            3220,
+            1184,
+            25,
+            25,
+            23,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_get_wal_senders()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pid",
+            "state",
+            "sent_lsn",
+            "write_lsn",
+            "flush_lsn",
+            "replay_lsn",
+            "write_lag",
+            "flush_lag",
+            "replay_lag",
+            "sync_priority",
+            "sync_state",
+            "reply_time"
+          ],
+          "type_oids": [
+            23,
+            25,
+            3220,
+            3220,
+            3220,
+            3220,
+            1186,
+            1186,
+            1186,
+            23,
+            25,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pg_stat_get_wal_receiver() IS NULL AS no_receiver",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "no_receiver"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT p.oid,p.proname,p.proretset,p.proisstrict,p.provolatile,p.proparallel,p.pronargs,p.proargtypes,p.proallargtypes,p.proargmodes,p.proargnames,p.prorows,p.prosrc FROM pg_proc p WHERE proname IN ('pg_stat_get_wal_receiver','pg_stat_get_wal_senders') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proretset",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "pronargs",
+            "proargtypes",
+            "proallargtypes",
+            "proargmodes",
+            "proargnames",
+            "prorows",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            16,
+            16,
+            18,
+            18,
+            21,
+            30,
+            1028,
+            1002,
+            1009,
+            700,
+            25
+          ],
+          "rows": [
+            [
+              "3099",
+              "pg_stat_get_wal_senders",
+              "t",
+              "f",
+              "s",
+              "r",
+              "0",
+              "",
+              "{23,25,3220,3220,3220,3220,1186,1186,1186,23,25,1184}",
+              "{o,o,o,o,o,o,o,o,o,o,o,o}",
+              "{pid,state,sent_lsn,write_lsn,flush_lsn,replay_lsn,write_lag,flush_lag,replay_lag,sync_priority,sync_state,reply_time}",
+              "10",
+              "pg_stat_get_wal_senders"
+            ],
+            [
+              "3317",
+              "pg_stat_get_wal_receiver",
+              "f",
+              "f",
+              "s",
+              "r",
+              "0",
+              "",
+              "{23,25,3220,23,3220,3220,23,1184,1184,3220,1184,25,25,23,25}",
+              "{o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}",
+              "{pid,status,receive_start_lsn,receive_start_tli,written_lsn,flushed_lsn,received_tli,last_msg_send_time,last_msg_receipt_time,latest_end_lsn,latest_end_time,slot_name,sender_host,sender_port,conninfo}",
+              "0",
+              "pg_stat_get_wal_receiver"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_replication` and `pg_stat_wal_receiver` to report WAL sender and receiver activity registered by the host.
 - Added physical and logical replication slots, including temporary slots, copying, advancement and removal. `pg_replication_slots` reports slot state and `pg_stat_replication_slots` reports logical decoding activity.
 - Added per-table synchronization state in `pg_subscription_rel`, worker activity in `pg_stat_subscription` and error counters in `pg_stat_subscription_stats`. Full and incremental backups preserve synchronization state.
 - Added `CREATE SUBSCRIPTION`, `ALTER SUBSCRIPTION` and `DROP SUBSCRIPTION`, with ownership checks and subscription definitions in `pg_subscription`.

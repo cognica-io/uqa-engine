@@ -100,12 +100,9 @@ impl SessionContext {
             return None;
         }
         let connection = self.activity_connection.read().clone()?;
-        let authenticated = match connection {
-            BackendConnection::Client(_) | BackendConnection::PhysicalBackup(_) => {
-                Some(self.state.read().authorization.authenticated().identity())
-            }
-            BackendConnection::AutomaticAnalyze => None,
-        };
+        let authenticated = connection
+            .client()
+            .map(|_| self.state.read().authorization.authenticated().identity());
         // Keep the command snapshot ordered with progress updates until its publication finishes.
         let command = self.command_activity.lock();
         Some(read(BackendStatus {

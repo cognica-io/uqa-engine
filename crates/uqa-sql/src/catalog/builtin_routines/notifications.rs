@@ -277,6 +277,8 @@ catalog_routines! {
     CatalogRecord::BackendWAL.entry(),
     CatalogRecord::SubscriptionWorkers.entry(),
     CatalogRecord::SubscriptionStats.entry(),
+    CatalogRecord::WALSenders.entry(),
+    CatalogRecord::WALReceiver.entry(),
     CatalogRecord::ReplicationSlots.entry(),
     CatalogRecord::ReplicationSlotStats.entry(),
     CatalogRecord::CreatePhysicalSlot.entry(),

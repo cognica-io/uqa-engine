@@ -189,11 +189,11 @@ fn add_wal(total: &mut WALUsage, delta: WALUsage) {
 }
 
 impl DatabaseStatistics {
-    pub fn register_sender(&self, pid: i32, session: u64, kind: BackendType) {
+    pub fn register_worker_backend(&self, pid: i32, session: u64, kind: BackendType) {
         self.server.lock().connect(BackendID { pid, session }, kind);
     }
 
-    pub fn unregister_sender(&self, pid: i32, session: u64) {
+    pub fn unregister_worker_backend(&self, pid: i32, session: u64) {
         self.server.lock().disconnect(BackendID { pid, session });
     }
 }

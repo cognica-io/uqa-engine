@@ -60,6 +60,8 @@ pub enum CatalogRecord {
     CopyLogicalSlot,
     CopyLogicalSlotTemporary,
     CopyLogicalSlotPlugin,
+    WALSenders,
+    WALReceiver,
 }
 
 const PUBLICATION_OUTPUT: [i64; 4] = [
@@ -134,7 +136,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; Self::CopyLogicalSlotPlugin as usize + 1] = [
+    pub const ALL: [Self; Self::WALReceiver as usize + 1] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -170,6 +172,8 @@ impl CatalogRecord {
         Self::CopyLogicalSlot,
         Self::CopyLogicalSlotTemporary,
         Self::CopyLogicalSlotPlugin,
+        Self::WALSenders,
+        Self::WALReceiver,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -183,6 +187,8 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.routine,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.routine,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.routine,
+            Self::WALSenders => super::wal_activity::SENDERS.routine,
+            Self::WALReceiver => super::wal_activity::RECEIVER.routine,
             Self::ReplicationSlots => slots::SLOTS.routine,
             Self::ReplicationSlotStats => slots::COUNTERS.routine,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.routine,
@@ -238,6 +244,8 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.names,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.names,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.names,
+            Self::WALSenders => super::wal_activity::SENDERS.names,
+            Self::WALReceiver => super::wal_activity::RECEIVER.names,
             Self::ReplicationSlots => slots::SLOTS.names,
             Self::ReplicationSlotStats => slots::COUNTERS.names,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.names,
@@ -285,6 +293,8 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.oids,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.oids,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.oids,
+            Self::WALSenders => super::wal_activity::SENDERS.oids,
+            Self::WALReceiver => super::wal_activity::RECEIVER.oids,
             Self::ReplicationSlots => slots::SLOTS.oids,
             Self::ReplicationSlotStats => slots::COUNTERS.oids,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.oids,
@@ -325,6 +335,8 @@ impl CatalogRecord {
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.modes,
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.modes,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.modes,
+            Self::WALSenders => super::wal_activity::SENDERS.modes,
+            Self::WALReceiver => super::wal_activity::RECEIVER.modes,
             Self::ReplicationSlots => slots::SLOTS.modes,
             Self::ReplicationSlotStats => slots::COUNTERS.modes,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.modes,
@@ -371,6 +383,8 @@ impl CatalogRecord {
             Self::BackendWAL => (super::server_statistics::BACKEND_WAL.types)(),
             Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.types,
             Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.types,
+            Self::WALSenders => super::wal_activity::SENDERS.types,
+            Self::WALReceiver => super::wal_activity::RECEIVER.types,
             Self::ReplicationSlots => slots::SLOTS.types,
             Self::ReplicationSlotStats => slots::COUNTERS.types,
             Self::CreatePhysicalSlot => slots::CREATE_PHYSICAL.types,
@@ -437,7 +451,9 @@ impl CatalogRecord {
             kind: "f",
             strict: !matches!(
                 self,
-                Self::ReplicationSlots
+                Self::WALSenders
+                    | Self::WALReceiver
+                    | Self::ReplicationSlots
                     | Self::SubscriptionWorkers
                     | Self::Activity
                     | Self::Archiver
@@ -447,7 +463,9 @@ impl CatalogRecord {
             ),
             volatility: if matches!(
                 self,
-                Self::ReplicationSlotStats
+                Self::WALSenders
+                    | Self::WALReceiver
+                    | Self::ReplicationSlotStats
                     | Self::ReplicationSlots
                     | Self::SubscriptionStats
                     | Self::SubscriptionWorkers
@@ -468,7 +486,9 @@ impl CatalogRecord {
                 "u"
             } else if matches!(
                 self,
-                Self::ReplicationOriginStatus
+                Self::WALSenders
+                    | Self::WALReceiver
+                    | Self::ReplicationOriginStatus
                     | Self::Activity
                     | Self::Progress
                     | Self::BackendMemoryContexts
@@ -529,6 +549,7 @@ impl CatalogRecord {
                 | Self::BackendWAL
                 | Self::SubscriptionStats
                 | Self::ReplicationSlotStats
+                | Self::WALReceiver
         ) && !self.slot_administration()
     }
 
@@ -555,8 +576,9 @@ impl CatalogRecord {
             | Self::CopyPhysicalSlotTemporary
             | Self::CopyLogicalSlot
             | Self::CopyLogicalSlotTemporary
-            | Self::CopyLogicalSlotPlugin => 0.0,
-            Self::SubscriptionWorkers | Self::ReplicationSlots => 10.0,
+            | Self::CopyLogicalSlotPlugin
+            | Self::WALReceiver => 0.0,
+            Self::SubscriptionWorkers | Self::ReplicationSlots | Self::WALSenders => 10.0,
             Self::Config => super::server_configuration::BUILD_ROWS,
             Self::FileSettings
             | Self::HBAFileRules
@@ -582,6 +604,8 @@ impl CatalogRecord {
             | Self::BackendWAL
             | Self::SubscriptionWorkers
             | Self::SubscriptionStats
+            | Self::WALSenders
+            | Self::WALReceiver
             | Self::ReplicationSlots
             | Self::ReplicationSlotStats
             | Self::CreatePhysicalSlot

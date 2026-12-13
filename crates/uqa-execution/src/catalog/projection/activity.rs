@@ -34,7 +34,27 @@ fn text(value: &str) -> Value {
     Value::Str(value.to_owned())
 }
 
+pub mod wal;
+
 impl Status {
+    fn column(&self, column: ViewColumn, catalog: &CatalogReadView) -> Value {
+        match column {
+            ViewColumn::Output(field) | ViewColumn::Alias(field, _) => self.field(field),
+            ViewColumn::DatabaseName => self
+                .backend
+                .status
+                .connection
+                .database()
+                .map_or(Value::Null, |(_, name)| text(name)),
+            ViewColumn::UserName => self
+                .backend
+                .status
+                .authenticated
+                .and_then(|id| id.role_definition(&catalog.snapshot().definitions.roles))
+                .map_or(Value::Null, |role| text(&role.name)),
+        }
+    }
+
     fn client(&self) -> Option<&ClientConnection> {
         self.backend
             .status
@@ -197,21 +217,7 @@ pub(super) fn rows(
         .filter(|status| view == ActivityView::Activity || status.client().is_some())
         .map(|status| {
             super::helpers::rows::row(view.columns().iter().map(|&column| {
-                let value = match column {
-                    ViewColumn::Output(field) | ViewColumn::Alias(field, _) => status.field(field),
-                    ViewColumn::DatabaseName => status
-                        .backend
-                        .status
-                        .connection
-                        .database()
-                        .map_or(Value::Null, |(_, name)| text(name)),
-                    ViewColumn::UserName => status
-                        .backend
-                        .status
-                        .authenticated
-                        .and_then(|id| id.role_definition(&catalog.snapshot().definitions.roles))
-                        .map_or(Value::Null, |role| text(&role.name)),
-                };
+                let value = status.column(column, catalog);
                 (column.name(), value)
             }))
         })

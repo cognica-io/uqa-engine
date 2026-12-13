@@ -1066,6 +1066,26 @@ SELECT pg_drop_replication_slot('orders_feed');
 
 `pg_stat_replication_slots` reports logical decoding activity. A Rust host reports spills, streamed batches and completed transactions through `Engine::report_replication_slot_activity`. The first spill or streamed batch for a transaction contributes to the corresponding transaction count. `pg_stat_reset_replication_slot(name)` resets a single slot's counters. Passing `NULL` resets all slots. Dropping and recreating a slot starts a new set of counters.
 
+## WAL senders and receivers
+
+An embedding application can register a WAL sender with `Engine::start_wal_sender` or an incoming WAL stream with `Engine::start_wal_receiver`. Both require a role with the `REPLICATION` attribute or a superuser. The application supplies the connection details and reports progress through the returned handle. UQA opens no network connections. Dropping a handle retires the worker and releases its slot claim. Only one receiver can be active in a database.
+
+`pg_catalog.pg_stat_replication` reports the sender's current state, WAL positions, lag and synchronous replication priority. A physical backup appears as a sender in the `backup` state. A sender can claim a permanent replication slot when it starts. The slot reports the worker's PID in `active_pid`. While the slot is in use another session cannot drop or advance it. A logical sender reports decoding events through `WALSender::report_decoding`.
+
+`pg_catalog.pg_stat_wal_receiver` reports the incoming stream's starting position, timeline, received positions and public connection details. The connection description includes the sender's host and port. The receiver accepts no connection credentials.
+
+```sql
+SELECT pid, application_name, state, sent_lsn, replay_lsn
+FROM pg_catalog.pg_stat_replication ORDER BY pid;
+
+SELECT pid, status, written_lsn, flushed_lsn, sender_host
+FROM pg_catalog.pg_stat_wal_receiver;
+```
+
+A superuser or a member of `pg_read_all_stats` can see the replication details. Other roles see the worker PID and the sender identity and application. The sender's own role can also see its client address and connection time. The sender view joins live positions to the current activity snapshot by PID. Inside a transaction, call `pg_stat_clear_snapshot()` to see a newly registered sender if the session already read activity. Disconnect removes the sender from the replication reports immediately.
+
+Full and incremental backups preserve stored views, their grants and permanent slots. Restored databases start without live senders or receivers.
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:
