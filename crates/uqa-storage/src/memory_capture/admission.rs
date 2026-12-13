@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use parking_lot::RwLock;
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::Arc;
 use uqa_core::memory::Budgeted;
 
 #[cfg(test)]
@@ -56,8 +56,7 @@ pub(super) fn register<T: MemoryCaptureSource>(
         .transpose()?;
     let registration = Registration {
         registry: registry.0.clone(),
-        id: allocate(&registry.0.next_cell)?,
-        born: registry.0.next_capture.load(Ordering::Relaxed),
+        id: allocate(&registry.0.next_identity)?,
     };
     if let Some(control) = control {
         control.check()?;
