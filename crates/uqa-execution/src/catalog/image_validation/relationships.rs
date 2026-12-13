@@ -59,7 +59,7 @@ enum Scheduled {
     Types,
     Transforms,
     DatabaseEventTriggers,
-    Publications,
+    LogicalReplication,
     StatisticsObjects,
     TextSearchDefinitions,
     CollationDefinitions,
@@ -80,7 +80,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
     Predicate::Scheduled(Scheduled::DatabaseEventTriggers),
-    Predicate::Scheduled(Scheduled::Publications),
+    Predicate::Scheduled(Scheduled::LogicalReplication),
     Predicate::Scheduled(Scheduled::StatisticsObjects),
     Predicate::Scheduled(Scheduled::TextSearchDefinitions),
     Predicate::Scheduled(Scheduled::CollationDefinitions),
@@ -330,7 +330,10 @@ impl Scheduled {
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
             Self::DatabaseEventTriggers => !snapshot.definitions.event_triggers.is_empty(),
-            Self::Publications => !snapshot.definitions.publications.is_empty(),
+            Self::LogicalReplication => {
+                !snapshot.definitions.publications.is_empty()
+                    || !snapshot.definitions.subscriptions.is_empty()
+            }
             Self::StatisticsObjects => !snapshot.definitions.statistics_objects.is_empty(),
             Self::TextSearchDefinitions => !snapshot.definitions.text_search_definitions.is_empty(),
             Self::CollationDefinitions => !snapshot.definitions.collation_definitions.is_empty(),
@@ -414,7 +417,7 @@ impl Scheduled {
             Self::DatabaseEventTriggers => {
                 reader!(input => super::database_event_triggers::with_work(&catalog, input.memory, &original, input))
             }
-            Self::Publications => {
+            Self::LogicalReplication => {
                 reader!(input => super::publications::with_work(&catalog, input.memory, &original, input))
             }
             Self::TextSearchDefinitions => {
@@ -484,7 +487,9 @@ impl Scheduled {
             Self::DatabaseEventTriggers => {
                 super::database_event_triggers::validate(catalog, memory, cancellation)
             }
-            Self::Publications => super::publications::validate(catalog, memory, cancellation),
+            Self::LogicalReplication => {
+                super::publications::validate(catalog, memory, cancellation)
+            }
             Self::TextSearchDefinitions => super::text_search::validate(
                 catalog,
                 &catalog.snapshot().definitions.text_search_definitions,

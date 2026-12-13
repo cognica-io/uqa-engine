@@ -10,27 +10,6 @@ use super::{BoundTableACLEntry, SystemRelation, TablePrivileges};
 use crate::catalog::{roles::RoleIdentity, security::table::TableACLPrivilege};
 use std::sync::LazyLock;
 
-const SUBSCRIPTION_COLUMNS: &[&str] = &[
-    "oid",
-    "subdbid",
-    "subskiplsn",
-    "subname",
-    "subowner",
-    "subenabled",
-    "subbinary",
-    "substream",
-    "subtwophasestate",
-    "subdisableonerr",
-    "subpasswordrequired",
-    "subrunasowner",
-    "subfailover",
-    "subconninfo",
-    "subslotname",
-    "subsynccommit",
-    "subpublications",
-    "suborigin",
-];
-
 static PUBLIC_ATTRIBUTE_SELECT: LazyLock<[BoundTableACLEntry; 1]> = LazyLock::new(|| {
     [BoundTableACLEntry {
         role: None,
@@ -45,18 +24,11 @@ impl SystemRelation {
     pub(in crate::catalog) fn bootstrap_column_acls<'a>(
         self,
     ) -> impl Iterator<Item = (&'a str, &'a [BoundTableACLEntry])> {
-        let columns: &'a [&'a str] = if self == Self::PgSubscription {
-            SUBSCRIPTION_COLUMNS
-        } else {
-            &[]
-        };
-        columns
+        crate::catalog::subscriptions::SubscriptionAttribute::ALL
             .iter()
             .copied()
-            .filter(|column| *column != "subconninfo")
-            .map(|column| -> (&'a str, &'a [BoundTableACLEntry]) {
-                (column, PUBLIC_ATTRIBUTE_SELECT.as_slice())
-            })
+            .filter(move |attribute| self == Self::PgSubscription && attribute.public_select())
+            .map(|attribute| (attribute.name(), PUBLIC_ATTRIBUTE_SELECT.as_slice()))
     }
 
     pub fn column_names(self) -> Vec<String> {
@@ -73,7 +45,6 @@ impl SystemRelation {
         control.check()?;
         let names: &[&str] = match self {
             Self::Projected(relation) => return relation.column_names_with_control(control),
-            Self::PgSubscription => SUBSCRIPTION_COLUMNS,
             Self::InformationEnabledRoles => &["role_name"],
         };
         let mut output = uqa_core::memory::ProductionVec::new(*control);

@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE incoming_owner"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE ROLE replacement_owner"
+    },
+    {
+      "id": "q3",
+      "sql": "SET ROLE incoming_owner"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)"
+    },
+    {
+      "id": "q5",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q6",
+      "sql": "GRANT pg_create_subscription TO incoming_owner"
+    },
+    {
+      "id": "q7",
+      "sql": "SET ROLE incoming_owner"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)"
+    },
+    {
+      "id": "q9",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q10",
+      "sql": "GRANT CREATE ON DATABASE uqa TO incoming_owner, replacement_owner"
+    },
+    {
+      "id": "q11",
+      "sql": "SET ROLE incoming_owner"
+    },
+    {
+      "id": "q12",
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)"
+    },
+    {
+      "id": "q13",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT subname FROM pg_subscription WHERE subname='local_receiver'"
+    },
+    {
+      "id": "q15",
+      "sql": "DROP SUBSCRIPTION IF EXISTS local_receiver"
+    },
+    {
+      "id": "q16",
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)"
+    },
+    {
+      "id": "q17",
+      "sql": "ALTER SUBSCRIPTION local_receiver OWNER TO replacement_owner"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT subname,subowner=(SELECT oid FROM pg_roles WHERE rolname='replacement_owner') AS owned,subpasswordrequired FROM pg_catalog.pg_subscription"
+    },
+    {
+      "id": "q19",
+      "sql": "GRANT pg_create_subscription TO replacement_owner"
+    },
+    {
+      "id": "q20",
+      "sql": "ALTER SUBSCRIPTION local_receiver OWNER TO replacement_owner"
+    },
+    {
+      "id": "q21",
+      "sql": "SET ROLE replacement_owner"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT subname,subowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned FROM pg_catalog.pg_subscription"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT subconninfo FROM pg_subscription"
+    },
+    {
+      "id": "q24",
+      "sql": "ALTER SUBSCRIPTION local_receiver DISABLE"
+    },
+    {
+      "id": "q25",
+      "sql": "ALTER SUBSCRIPTION local_receiver SET (password_required=false)"
+    },
+    {
+      "id": "q26",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q27",
+      "sql": "DROP SUBSCRIPTION local_receiver"
+    },
+    {
+      "id": "q28",
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM incoming_owner, replacement_owner"
+    },
+    {
+      "id": "q29",
+      "sql": "DROP ROLE incoming_owner, replacement_owner"
+    }
+  ]
+}

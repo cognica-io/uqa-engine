@@ -580,6 +580,7 @@ declarations! { static LOCAL;
             ),
         ],
         "has_table_privilege"
+        | "has_any_column_privilege"
         | "has_database_privilege"
         | "has_schema_privilege"
         | "has_sequence_privilege"

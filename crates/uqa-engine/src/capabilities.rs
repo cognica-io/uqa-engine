@@ -292,6 +292,7 @@ impl Engine {
             event_triggers: durable.event_triggers.clone(),
             statistics_objects: durable.statistics_objects.clone(),
             publications: durable.publications.clone(),
+            subscriptions: durable.subscriptions.clone(),
             replication_origins: durable.replication_origins.clone(),
             large_objects: durable.large_objects.clone(),
             text_search_definitions: durable.text_search_definitions.clone(),

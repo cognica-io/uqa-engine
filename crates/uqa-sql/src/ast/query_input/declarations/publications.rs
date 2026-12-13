@@ -51,14 +51,3 @@ stored_struct!(PublishedSchema {
     oid: required,
     namespace: required,
 });
-
-impl<'a> Input<'a, '_> {
-    pub(crate) fn publication_definition(
-        &mut self,
-        token: JsonToken<'a>,
-        values: &Values<'_>,
-    ) -> Result<uqa_core::memory::Produced<StoredPublication>, InputError> {
-        self.stored::<StoredPublication>(token, values)
-            .map(Into::into)
-    }
-}

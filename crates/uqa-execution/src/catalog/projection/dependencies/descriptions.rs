@@ -24,14 +24,12 @@ use uqa_sql::SQLError;
 /// Recognized catalog classes without a member in this catalog snapshot.
 fn has_no_members(class: u32) -> bool {
     use uqa_sql::catalog::{
-        dependencies::{
-            OPCLASS_CLASS, OPERATOR_CLASS, OPFAMILY_CLASS, SUBSCRIPTION_CLASS, TABLESPACE_CLASS,
-        },
+        dependencies::{OPCLASS_CLASS, OPERATOR_CLASS, OPFAMILY_CLASS, TABLESPACE_CLASS},
         VirtualRelation,
     };
     matches!(
         class,
-        TABLESPACE_CLASS | OPCLASS_CLASS | OPERATOR_CLASS | OPFAMILY_CLASS | SUBSCRIPTION_CLASS
+        TABLESPACE_CLASS | OPCLASS_CLASS | OPERATOR_CLASS | OPFAMILY_CLASS
     ) || [
         VirtualRelation::PgAm,
         VirtualRelation::PgAmop,
@@ -48,17 +46,14 @@ pub(super) fn describe(
     object: ObjectAddress,
 ) -> Result<Option<String>, SQLError> {
     Ok(match object.class_id {
-        RELATION_CLASS => {
-            let Some(relation) = relation_description(context, objects, object.object_id)? else {
-                return Ok(None);
-            };
-            if object.sub_id == 0 {
-                Some(relation)
-            } else {
-                column_name(objects, object.object_id, object.sub_id)
-                    .map(|name| format!("column {name} of {relation}"))
-            }
-        }
+        uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => context
+            .catalog_read_view()
+            .snapshot()
+            .definitions
+            .subscriptions
+            .by_oid(object.object_id)
+            .map(|(name, _)| format!("subscription {name}")),
+        RELATION_CLASS => return relation_or_column(context, objects, object),
         PROCEDURE_CLASS => reg_output(context, &ColumnType::Regprocedure, object.object_id)?
             .map(|name| format!("function {name}")),
         TYPE_CLASS => {
@@ -288,6 +283,22 @@ fn member_description(
 }
 
 /// `getRelationDescription`: the relation's kind and name, qualified when the search path does not find it.
+fn relation_or_column(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    let Some(relation) = relation_description(context, objects, object.object_id)? else {
+        return Ok(None);
+    };
+    Ok(if object.sub_id == 0 {
+        Some(relation)
+    } else {
+        column_name(objects, object.object_id, object.sub_id)
+            .map(|name| format!("column {name} of {relation}"))
+    })
+}
+
 fn relation_description(
     context: &CatalogContext<'_>,
     objects: &CatalogObjects,

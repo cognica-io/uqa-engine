@@ -25,12 +25,12 @@ use uqa_sql::{
     },
     SQLError,
 };
-use uqa_storage::PersistentStorageSession;
 
-pub trait OriginRegistry: RelationDefinitionSession + SharedObjectLockSession {
+pub trait OriginRegistry:
+    super::NamedTupleStorage + RelationDefinitionSession + SharedObjectLockSession
+{
     fn origin_progress(&self) -> progress::Progress<'_>;
     fn origins(&self) -> ReplicationOrigins;
-    fn origin_storage(&self) -> Option<PersistentStorageSession>;
     fn publish_origins(&self, next: ReplicationOrigins);
 }
 
@@ -67,23 +67,55 @@ impl OriginChange {
         name: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Value, SQLError> {
+        if matches!(self, Self::Create) {
+            ReplicationOriginID::validate_creation(name)?;
+        }
+        self.modify(registry, name, false, control)
+    }
+
+    /// Subscription origins occupy the reserved namespace. The original
+    /// origin may have already been removed with `pg_replication_origin_drop`.
+    pub(super) fn subscription(
+        self,
+        registry: &impl OriginRegistry,
+        oid: std::num::NonZeroU32,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.modify(
+            registry,
+            &ReplicationOriginID::subscription_name(oid),
+            true,
+            control,
+        )
+        .map(drop)
+    }
+
+    fn modify(
+        self,
+        registry: &impl OriginRegistry,
+        name: &str,
+        missing_ok: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Value, SQLError> {
         control.check()?;
         let mode = match self {
-            Self::Create => {
-                ReplicationOriginID::validate_creation(name)?;
-                RelationLockMode::Exclusive
-            }
+            Self::Create => RelationLockMode::Exclusive,
             Self::Drop => RelationLockMode::RowExclusive,
+        };
+        let absent = || {
+            if missing_ok {
+                Ok(Value::Void)
+            } else {
+                Err(missing(name))
+            }
         };
         let _relation = lock_catalog(registry, mode)?;
         let previous = match self {
             Self::Create => None,
             Self::Drop => {
-                let id = registry
-                    .origins()
-                    .get(name)
-                    .copied()
-                    .ok_or_else(|| missing(name))?;
+                let Some(id) = registry.origins().get(name).copied() else {
+                    return absent();
+                };
                 let guard = registry.acquire_shared_catalog(
                     SharedCatalogLock::Object {
                         class_id: REPLICATION_ORIGIN_CLASS,
@@ -101,11 +133,16 @@ impl OriginChange {
         let (next, result) = match previous {
             Some(id) => {
                 if current.get(name) != Some(&id) {
-                    return Err(missing(name));
+                    return absent();
                 }
                 registry.origin_progress().retire(id)?;
                 (
-                    named_tuples::changed(current, registry.origin_storage(), Some(name), None)?,
+                    named_tuples::changed(
+                        current,
+                        registry.named_tuple_storage(),
+                        Some(name),
+                        None,
+                    )?,
                     Value::Void,
                 )
             }
@@ -125,7 +162,7 @@ impl OriginChange {
                 (
                     named_tuples::changed(
                         current,
-                        registry.origin_storage(),
+                        registry.named_tuple_storage(),
                         None,
                         Some((name, id)),
                     )?,

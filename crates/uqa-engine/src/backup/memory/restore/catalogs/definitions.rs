@@ -39,6 +39,7 @@ use uqa_sql::catalog::{
     security_labels::SecurityLabels,
     statistics::StatisticsObjects,
     stored_view::ViewDefinitions,
+    subscriptions::Subscriptions,
     text_search::definitions::TextSearchDefinitions,
     transforms::Transforms,
 };
@@ -67,6 +68,7 @@ pub(super) enum DefinitionInput {
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
     Publications(CatalogImageInput<Publications>),
+    Subscriptions(CatalogImageInput<Subscriptions>),
     ReplicationOrigins(CatalogImageInput<ReplicationOrigins>),
     TextSearchDefinitions(CatalogImageInput<TextSearchDefinitions>),
     CollationDefinitions(CatalogImageInput<CollationDefinitions>),
@@ -150,6 +152,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
             MemoryCatalogSlot::Publications => input!(Publications, Publications),
+            MemoryCatalogSlot::Subscriptions => input!(Subscriptions, Subscriptions),
             MemoryCatalogSlot::ReplicationOrigins => input!(ReplicationOrigins, ReplicationOrigins),
             MemoryCatalogSlot::TextSearchDefinitions => {
                 input!(TextSearchDefinitions, TextSearchDefinitions)
@@ -233,9 +236,8 @@ impl DefinitionInput {
             Self::StatisticsObjects(input) => {
                 publish!(input, statistics_objects, StatisticsObjects);
             }
-            Self::Publications(input) => {
-                publish!(input, publications, Publications);
-            }
+            Self::Publications(input) => publish!(input, publications, Publications),
+            Self::Subscriptions(input) => publish!(input, subscriptions, Subscriptions),
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {
                 publish!(input, collation_definitions, CollationDefinitions);

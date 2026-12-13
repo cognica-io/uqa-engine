@@ -22,6 +22,7 @@ use uqa_execution::{
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
         security_labels::SecurityLabelInput, statistics::persistence::StatisticsCatalogInput,
+        subscriptions::persistence::SubscriptionCatalogInput,
         text_search::persistence::TextSearchCatalogInput,
         transforms::persistence::TransformCatalogInput,
     },
@@ -78,6 +79,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     Publications {
         input: PublicationCatalogInput,
+        domains: DomainRestoreState,
+    },
+    Subscriptions {
+        input: SubscriptionCatalogInput,
         domains: DomainRestoreState,
     },
     ReplicationOrigins {
@@ -263,131 +268,6 @@ impl PersistentAuthorityInput {
         Ok(Self::Transforms { input, domains })
     }
 
-    fn read_transforms(
-        mut input: TransformCatalogInput,
-        domains: DomainRestoreState,
-        engine: &Engine,
-        limits: CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Self> {
-        let Some(transforms) = input.advance(1)? else {
-            return Ok(Self::Transforms { input, domains });
-        };
-        engine
-            .durable
-            .transforms
-            .write()
-            .replace_durable(transforms);
-        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
-        let input = EventTriggerCatalogInput::new(
-            Arc::clone(catalog),
-            limits,
-            engine.durable.event_triggers.read().budget(),
-            control,
-        )?;
-        Ok(Self::EventTriggers { input, domains })
-    }
-
-    fn read_event_triggers(
-        mut input: EventTriggerCatalogInput,
-        domains: DomainRestoreState,
-        engine: &Engine,
-        limits: CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Self> {
-        let Some(triggers) = input.advance(1)? else {
-            return Ok(Self::EventTriggers { input, domains });
-        };
-        engine
-            .durable
-            .event_triggers
-            .write()
-            .replace_durable(triggers);
-        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
-        let input = StatisticsCatalogInput::new(
-            Arc::clone(catalog),
-            limits,
-            engine.durable.statistics_objects.read().budget(),
-            control,
-        )?;
-        Ok(Self::StatisticsObjects { input, domains })
-    }
-
-    fn read_statistics_objects(
-        mut input: StatisticsCatalogInput,
-        domains: DomainRestoreState,
-        engine: &Engine,
-        limits: CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Self> {
-        let Some(statistics) = input.advance(1)? else {
-            return Ok(Self::StatisticsObjects { input, domains });
-        };
-        engine
-            .durable
-            .statistics_objects
-            .write()
-            .replace_durable(statistics);
-        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
-        let input = PublicationCatalogInput::new(
-            Arc::clone(catalog),
-            limits,
-            engine.durable.publications.read().budget(),
-            control,
-        )?;
-        Ok(Self::Publications { input, domains })
-    }
-
-    fn read_publications(
-        mut input: PublicationCatalogInput,
-        domains: DomainRestoreState,
-        engine: &Engine,
-        limits: CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Self> {
-        let Some(publications) = input.advance(1)? else {
-            return Ok(Self::Publications { input, domains });
-        };
-        engine
-            .durable
-            .publications
-            .write()
-            .replace_durable(publications);
-        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
-        let input = ReplicationOriginCatalogInput::new(
-            Arc::clone(catalog),
-            limits,
-            engine.durable.replication_origins.read().budget(),
-            control,
-        )?;
-        Ok(Self::ReplicationOrigins { input, domains })
-    }
-
-    fn read_replication_origins(
-        mut input: ReplicationOriginCatalogInput,
-        domains: DomainRestoreState,
-        engine: &Engine,
-        limits: CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Self> {
-        let Some(replication_origins) = input.advance(1)? else {
-            return Ok(Self::ReplicationOrigins { input, domains });
-        };
-        engine
-            .durable
-            .replication_origins
-            .write()
-            .replace_durable(replication_origins);
-        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
-        let input = TextSearchCatalogInput::new(
-            Arc::clone(catalog),
-            limits,
-            engine.durable.text_search_definitions.read().budget(),
-            control,
-        )?;
-        Ok(Self::TextSearchDefinitions { input, domains })
-    }
-
     fn read_text_search_definitions(
         mut input: TextSearchCatalogInput,
         domains: DomainRestoreState,
@@ -471,40 +351,45 @@ impl PersistentAuthorityInput {
         control.check()?;
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let durable = &engine.durable;
+        // One input window per advance. Only a complete registry can
+        // replace the durable generation and start the following catalog.
+        macro_rules! advance_definitions {
+            (install $field:ident, $rows:ident, roles) => {
+                *durable.$field.write() = $rows
+            };
+            (install $field:ident, $rows:ident) => {
+                durable.$field.write().replace_durable($rows)
+            };
+            ($input:ident,$domains:ident,$stage:ident,$field:ident => $next:ident,$next_field:ident,$reader:ident $(, $roles:ident)?) => {
+                match $input.advance(1)? {
+                    None => Self::$stage {
+                        input: $input,
+                        domains: $domains,
+                    },
+                    Some(rows) => {
+                        advance_definitions!(install $field, rows $(, $roles)?);
+                        Self::$next {
+                            input: $reader::new(
+                                Arc::clone(catalog),
+                                $(durable.$roles.read().clone(),)?
+                                limits,
+                                durable.$next_field.read().budget(),
+                                control,
+                            )?,
+                            domains: $domains,
+                        }
+                    }
+                }
+            };
+        }
         Ok(AuthorityProgress::Pending(match self {
             Self::Begin(domains) => Self::begin_system_authority(engine, domains, limits, control)?,
-            Self::System { mut input, domains } => match input.advance(1)? {
-                None => Self::System { input, domains },
-                Some(value) => {
-                    *durable.system_relation_security.write() = value;
-                    Self::Database {
-                        input: DatabaseCatalogInput::new(
-                            Arc::clone(catalog),
-                            durable.roles.read().clone(),
-                            limits,
-                            durable.database_security.read().budget(),
-                            control,
-                        )?,
-                        domains,
-                    }
-                }
-            },
-            Self::Database { mut input, domains } => match input.advance(1)? {
-                Some(value) => {
-                    *durable.database_security.write() = value;
-                    Self::DefaultACLs {
-                        input: DefaultACLInput::new(
-                            Arc::clone(catalog),
-                            durable.roles.read().clone(),
-                            limits,
-                            durable.default_acls.read().budget(),
-                            control,
-                        )?,
-                        domains,
-                    }
-                }
-                None => Self::Database { input, domains },
-            },
+            Self::System { mut input, domains } => {
+                advance_definitions!(input, domains, System, system_relation_security => Database, database_security, DatabaseCatalogInput, roles)
+            }
+            Self::Database { mut input, domains } => {
+                advance_definitions!(input, domains, Database, database_security => DefaultACLs, default_acls, DefaultACLInput, roles)
+            }
             Self::DefaultACLs { input, domains } => {
                 Self::read_default_acls(input, domains, engine, limits, control)?
             }
@@ -517,20 +402,23 @@ impl PersistentAuthorityInput {
             Self::SecurityLabels { input, domains } => {
                 Self::read_security_labels(input, domains, engine, limits, control)?
             }
-            Self::Transforms { input, domains } => {
-                Self::read_transforms(input, domains, engine, limits, control)?
+            Self::Transforms { mut input, domains } => {
+                advance_definitions!(input,domains,Transforms,transforms => EventTriggers,event_triggers,EventTriggerCatalogInput)
             }
-            Self::EventTriggers { input, domains } => {
-                Self::read_event_triggers(input, domains, engine, limits, control)?
+            Self::EventTriggers { mut input, domains } => {
+                advance_definitions!(input,domains,EventTriggers,event_triggers => StatisticsObjects,statistics_objects,StatisticsCatalogInput)
             }
-            Self::StatisticsObjects { input, domains } => {
-                Self::read_statistics_objects(input, domains, engine, limits, control)?
+            Self::StatisticsObjects { mut input, domains } => {
+                advance_definitions!(input,domains,StatisticsObjects,statistics_objects => Publications,publications,PublicationCatalogInput)
             }
-            Self::Publications { input, domains } => {
-                Self::read_publications(input, domains, engine, limits, control)?
+            Self::Publications { mut input, domains } => {
+                advance_definitions!(input,domains,Publications,publications => Subscriptions,subscriptions,SubscriptionCatalogInput)
             }
-            Self::ReplicationOrigins { input, domains } => {
-                Self::read_replication_origins(input, domains, engine, limits, control)?
+            Self::Subscriptions { mut input, domains } => {
+                advance_definitions!(input,domains,Subscriptions,subscriptions => ReplicationOrigins,replication_origins,ReplicationOriginCatalogInput)
+            }
+            Self::ReplicationOrigins { mut input, domains } => {
+                advance_definitions!(input,domains,ReplicationOrigins,replication_origins => TextSearchDefinitions,text_search_definitions,TextSearchCatalogInput)
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?

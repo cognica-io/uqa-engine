@@ -75,6 +75,7 @@ fn class_oids(
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace
+        | CatalogOidClass::Subscription
         | CatalogOidClass::ReplicationOrigin
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Rewrite

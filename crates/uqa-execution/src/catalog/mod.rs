@@ -26,6 +26,7 @@ mod image_input_tests;
 pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
+pub use named_tuples::NamedTupleStorage;
 pub mod object_annotation;
 pub mod publications;
 pub mod range_type;
@@ -35,6 +36,7 @@ pub mod security_labels;
 pub mod sequence;
 pub mod shell_type;
 pub mod statistics;
+pub mod subscriptions;
 pub mod table_capture;
 pub mod table_image;
 pub(crate) mod text_records;
@@ -210,6 +212,7 @@ pub struct CatalogDefinitionSnapshot {
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
+    pub subscriptions: RetainedValue<uqa_sql::catalog::subscriptions::Subscriptions>,
     pub replication_origins:
         RetainedValue<uqa_sql::catalog::replication_origins::ReplicationOrigins>,
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,

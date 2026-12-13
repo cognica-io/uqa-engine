@@ -266,6 +266,16 @@ pub use uqa_execution::catalog::activity::{
 };
 
 pub use uqa_execution::catalog::sequence::SequenceState;
+pub use uqa_execution::catalog::subscriptions::{PublisherOperation, SubscriptionPublisher};
+
+impl Engine {
+    /// Select the publisher for subscription commands in sessions sharing this engine.
+    /// Only local configuration changes are possible without a publisher.
+    /// The callback can read credentials and must be trusted by the host.
+    pub fn set_subscription_publisher(&self, publisher: Option<Arc<dyn SubscriptionPublisher>>) {
+        *self.extensions.subscription_publisher.write() = publisher;
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct TransactionDirtyState {

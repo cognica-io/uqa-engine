@@ -408,6 +408,9 @@ impl UnifiedPlan {
             Statement::Publication(value) => {
                 Self::Command(Box::new(CommandPlan::Publication(value)))
             }
+            Statement::Subscription(value) => {
+                Self::Command(Box::new(CommandPlan::Subscription(value)))
+            }
             Statement::EventTrigger(value) => {
                 Self::Command(Box::new(CommandPlan::EventTrigger(value)))
             }

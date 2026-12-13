@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE sub_reader"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE SUBSCRIPTION audit_log CONNECTION 'dbname=source' PUBLICATION audit_feed WITH(connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT has_table_privilege('sub_reader', 'pg_subscription','SELECT'),has_any_column_privilege('sub_reader', 'pg_subscription','SELECT'),has_column_privilege('sub_reader','pg_subscription','subconninfo','SELECT'),has_column_privilege('sub_reader','pg_subscription','suborigin','SELECT')"
+    },
+    {
+      "id": "q4",
+      "sql": "SET ROLE sub_reader"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_subscription"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT subname,subconninfo FROM pg_subscription"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT subname,subenabled,subskiplsn,subpublications,suborigin FROM pg_subscription"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER SUBSCRIPTION audit_log DISABLE"
+    },
+    {
+      "id": "q9",
+      "sql": "DROP SUBSCRIPTION audit_log"
+    },
+    {
+      "id": "q10",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q11",
+      "sql": "GRANT pg_read_all_stats TO sub_reader"
+    },
+    {
+      "id": "q12",
+      "sql": "SET ROLE sub_reader"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT subconninfo FROM pg_subscription"
+    },
+    {
+      "id": "q14",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q15",
+      "sql": "GRANT SELECT(subconninfo) ON pg_subscription TO sub_reader"
+    },
+    {
+      "id": "q16",
+      "sql": "SET ROLE sub_reader"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT subconninfo FROM pg_subscription"
+    },
+    {
+      "id": "q18",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q19",
+      "sql": "REVOKE SELECT(subconninfo) ON pg_subscription FROM sub_reader"
+    },
+    {
+      "id": "q20",
+      "sql": "DROP SUBSCRIPTION audit_log"
+    },
+    {
+      "id": "q21",
+      "sql": "DROP ROLE sub_reader"
+    }
+  ]
+}

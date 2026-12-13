@@ -1,0 +1,667 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION test_sub_roles_a CONNECTION 'dbname=archive' PUBLICATION p, q WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "subenabled",
+            "subslotname",
+            "subpublications",
+            "subtwophasestate",
+            "subfailover",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            19,
+            1009,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "test_sub_roles_a",
+              "f",
+              null,
+              "{p,q}",
+              "d",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION test_sub_roles_a CONNECTION 'dbname=archive' PUBLICATION p, q WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "subscription \"test_sub_roles_a\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (two_phase=true)",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (two_phase=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot set option \"two_phase\" for a subscription that does not have a slot name",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "subenabled",
+            "subslotname",
+            "subpublications",
+            "subtwophasestate",
+            "subfailover",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            19,
+            1009,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "test_sub_roles_a",
+              "f",
+              null,
+              "{p,q}",
+              "p",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name='my_slot', failover=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot set option \"failover\" for a subscription that does not have a slot name",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a ADD PUBLICATION r, s WITH (refresh=false)",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "subenabled",
+            "subslotname",
+            "subpublications",
+            "subtwophasestate",
+            "subfailover",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            19,
+            1009,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "test_sub_roles_a",
+              "f",
+              null,
+              "{p,q,r,s}",
+              "p",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a DROP PUBLICATION q,r WITH (refresh=false)",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "subenabled",
+            "subslotname",
+            "subpublications",
+            "subtwophasestate",
+            "subfailover",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            19,
+            1009,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "test_sub_roles_a",
+              "f",
+              null,
+              "{p,s}",
+              "p",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a ADD PUBLICATION j",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "ALTER SUBSCRIPTION with refresh is not allowed for disabled subscriptions",
+        "detail": null,
+        "hint": "Use ALTER SUBSCRIPTION ... ADD PUBLICATION ... WITH (refresh = false) instead."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a DROP PUBLICATION p",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "ALTER SUBSCRIPTION with refresh is not allowed for disabled subscriptions",
+        "detail": null,
+        "hint": "Use ALTER SUBSCRIPTION ... DROP PUBLICATION ... WITH (refresh = false) instead."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a REFRESH PUBLICATION WITH(badopt=true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "ALTER SUBSCRIPTION ... REFRESH is not allowed for disabled subscriptions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name='my_slot')",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "subenabled",
+            "subslotname",
+            "subpublications",
+            "subtwophasestate",
+            "subfailover",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            19,
+            1009,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "test_sub_roles_a",
+              "f",
+              "my_slot",
+              "{p,s}",
+              "p",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION test_sub_roles_a",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "DROP SUBSCRIPTION cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a ENABLE",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "subenabled",
+            "subslotname",
+            "subpublications",
+            "subtwophasestate",
+            "subfailover",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            19,
+            1009,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "test_sub_roles_a",
+              "t",
+              "my_slot",
+              "{p,s}",
+              "p",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot set slot_name = NONE for enabled subscription",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (two_phase=true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot set option \"two_phase\" for enabled subscription",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (failover=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "cannot set option \"failover\" for enabled subscription",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a DISABLE",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name=NONE)",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION test_sub_roles_a",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q30"
+    }
+  ]
+}

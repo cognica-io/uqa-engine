@@ -1,0 +1,890 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'dbname=upstream' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_advance('pg_'||oid::text,'3/FA'::pg_lsn) FROM pg_subscription WHERE subname='authz_offline'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_advance"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='1/33')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "skip WAL location (LSN 1/33) must be greater than origin LSN 3/FA",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FA')",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FB')",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT subskiplsn FROM pg_subscription WHERE subname='authz_offline'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subskiplsn"
+          ],
+          "type_oids": [
+            3220
+          ],
+          "rows": [
+            [
+              "3/FB"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION authz_offline SET(slot_name='same')",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION authz_offline SET(two_phase=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "ALTER SUBSCRIPTION ... SET (two_phase) cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION authz_offline SET (slot_name=none)",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION authz_offline",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "CREATE ROLE offline_editor",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "GRANT CREATE ON DATABASE uqa TO offline_editor",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "GRANT pg_create_subscription TO offline_editor",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SET ROLE offline_editor",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION '' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2F003",
+        "message": "password is required",
+        "detail": "Non-superusers must provide a password in the connection string.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2F003",
+        "message": "password is required",
+        "detail": "Non-superusers must provide a password in the connection string.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=x password=' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2F003",
+        "message": "password is required",
+        "detail": "Non-superusers must provide a password in the connection string.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'host=relay password=x' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q27"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'host=relay password=''abc 123''' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q30"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q31"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q32"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'postgresql://user:pw@localhost/incoming' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q33"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q34"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q35"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'postgres://user:@host/db' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2F003",
+        "message": "password is required",
+        "detail": "Non-superusers must provide a password in the connection string.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q36"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q37"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q38"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'postgres://user@host/db?password=pw' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q39"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q40"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q41"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=z string' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: missing \"=\" after \"string\" in connection info string\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q42"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q43"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q44"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'bad=name' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: invalid connection option \"bad\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q45"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q46"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q47"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=1 invalid=2' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: invalid connection option \"invalid\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q48"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q49"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q50"
+    },
+    {
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM offline_editor",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q51"
+    },
+    {
+      "sql": "DROP ROLE offline_editor",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q52"
+    }
+  ]
+}

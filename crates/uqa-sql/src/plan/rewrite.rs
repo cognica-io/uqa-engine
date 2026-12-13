@@ -365,6 +365,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::Collation(_)
         | CommandPlan::Statistics(_)
         | CommandPlan::Publication(_)
+        | CommandPlan::Subscription(_)
         | CommandPlan::EventTrigger(_)
         | CommandPlan::DropTransform(_)
         | CommandPlan::SecurityLabel(_)

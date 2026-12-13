@@ -50,6 +50,7 @@ mod security_labels;
 mod sequences;
 mod source_positions;
 mod statistics;
+mod subscriptions;
 mod text_search;
 mod transforms;
 mod tree;

@@ -12,7 +12,7 @@ use crate::row_locks::{
     RelationLockMode,
 };
 use serde_json::value::RawValue;
-use std::sync::Arc;
+use std::{num::NonZeroU32, sync::Arc};
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
     memory::{BudgetedMap, MemoryBudget, Produced, ProductionControl},
@@ -29,6 +29,40 @@ use uqa_storage::{
     CatalogFacade, PersistentStorageSession, StorageBackendError, StorageBackendResult,
 };
 
+mod records;
+pub(super) use records::stored_rows;
+
+pub(super) fn merge_private<R: NamedRow<Key = String>>(
+    catalog: Option<&dyn CatalogFacade>,
+    current: &DefinitionRegistry<String, R>,
+    committed: &DefinitionRegistry<String, R>,
+) -> StorageBackendResult<DefinitionRegistry<String, R>> {
+    super::text_records::merge_private(catalog, current, committed, R::CLASS.label(), |name| {
+        key::<R>(name)
+    })
+}
+
+pub(super) fn allocate(
+    catalog: &super::context::CatalogContext<'_>,
+    locks: &dyn SharedObjectLockSession,
+    class: CatalogOidClass,
+) -> Result<NonZeroU32, SQLError> {
+    let resolution = catalog.session.relation_name_resolution();
+    let oid =
+        super::identity::reserve_new_catalog_oid(locks, class.class_id(), class.label(), |oid| {
+            super::projection::catalog_oid_in_use(
+                &catalog.catalog_read_view(),
+                &resolution,
+                class,
+                oid,
+            )
+        })?;
+    u32::try_from(oid)
+        .ok()
+        .and_then(NonZeroU32::new)
+        .ok_or_else(|| SQLError::Internal(format!("invalid {} OID allocation", class.label())))
+}
+
 pub(super) fn duplicate(index: &str, detail: String) -> SQLError {
     SQLError::Diagnostic {
         sqlstate: "23505".into(),
@@ -41,6 +75,10 @@ pub(super) fn duplicate(index: &str, detail: String) -> SQLError {
 type Registry<R> = DefinitionRegistry<<R as NamedRow>::Key, R>;
 
 /// The storage and physical addresses are common to named tuple catalogs. Each owner supplies its name and row codec.
+pub trait NamedTupleStorage {
+    fn named_tuple_storage(&self) -> Option<PersistentStorageSession>;
+}
+
 pub trait NamedRow:
     StoredDefinition<<Self::Key as DefinitionKey>::View> + Send + Sync + 'static
 {

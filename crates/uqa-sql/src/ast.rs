@@ -59,6 +59,7 @@ mod sequence;
 mod sequence_declaration;
 mod statistics;
 pub(crate) mod stored_input;
+mod subscriptions;
 mod table_alteration;
 mod text_search;
 mod transforms;
@@ -116,6 +117,9 @@ pub use security_labels::{
 pub use sequence::*;
 pub use sequence_declaration::{SequenceDeclaration, SequenceOptionValue};
 pub use statistics::{AlterStatisticsAction, StatisticsKind, StatisticsSelection, StatisticsStmt};
+pub use subscriptions::{
+    SubscriptionAction, SubscriptionOptions, SubscriptionSlot, SubscriptionStmt, SubscriptionStream,
+};
 pub use table_alteration::*;
 pub use text_search::*;
 pub use transforms::*;
@@ -873,6 +877,7 @@ pub enum Statement {
     },
     Statistics(StatisticsStmt),
     Publication(PublicationStmt),
+    Subscription(SubscriptionStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

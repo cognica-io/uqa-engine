@@ -7,8 +7,11 @@
 //! Resolve publication options once and preserve member order from the parse tree.
 
 use super::{
-    compile_expr, extract_string, extract_strings, range_var_name, relations::option_element,
-    routines::compile_role_specification, tree::definition_option, NodeEnum, Result, SQLError,
+    compile_expr, extract_string, extract_strings, range_var_name,
+    relations::option_element,
+    routines::compile_role_specification,
+    tree::{definition_option, set_definition_option as set},
+    NodeEnum, Result, SQLError,
 };
 use crate::ast::{
     PublicationChange, PublicationMember, PublicationOptions, PublicationStmt, PublishedActions,
@@ -23,14 +26,6 @@ fn syntax(message: impl Into<String>) -> SQLError {
         sqlstate: "42601".into(),
         message: message.into(),
     }
-}
-
-fn set<T>(slot: &mut Option<T>, value: T) -> Result<()> {
-    if slot.is_some() {
-        return Err(syntax("conflicting or redundant options"));
-    }
-    *slot = Some(value);
-    Ok(())
 }
 
 use crate::ast::TriggerEvent;

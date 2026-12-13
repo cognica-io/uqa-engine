@@ -1,0 +1,533 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname = 'pg_subscription' ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "relhasindex",
+            "relhasrules",
+            "relrowsecurity",
+            "relpersistence"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": [
+            [
+              "6100",
+              "pg_subscription",
+              "6101",
+              "10112",
+              "r",
+              "t",
+              "t",
+              "f",
+              "f",
+              "p"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname = 'pg_subscription' AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 18"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_subscription",
+              "1",
+              "oid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "2",
+              "subdbid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "3",
+              "subskiplsn",
+              "3220",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "4",
+              "subname",
+              "19",
+              "t",
+              "950"
+            ],
+            [
+              "pg_subscription",
+              "5",
+              "subowner",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "6",
+              "subenabled",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "7",
+              "subbinary",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "8",
+              "substream",
+              "18",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "9",
+              "subtwophasestate",
+              "18",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "10",
+              "subdisableonerr",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "11",
+              "subpasswordrequired",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "12",
+              "subrunasowner",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "13",
+              "subfailover",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription",
+              "14",
+              "subconninfo",
+              "25",
+              "t",
+              "950"
+            ],
+            [
+              "pg_subscription",
+              "15",
+              "subslotname",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_subscription",
+              "16",
+              "subsynccommit",
+              "25",
+              "t",
+              "950"
+            ],
+            [
+              "pg_subscription",
+              "17",
+              "subpublications",
+              "1009",
+              "t",
+              "950"
+            ],
+            [
+              "pg_subscription",
+              "18",
+              "suborigin",
+              "25",
+              "f",
+              "950"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_subscription",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "subdbid",
+            "subskiplsn",
+            "subname",
+            "subowner",
+            "subenabled",
+            "subbinary",
+            "substream",
+            "subtwophasestate",
+            "subdisableonerr",
+            "subpasswordrequired",
+            "subrunasowner",
+            "subfailover",
+            "subconninfo",
+            "subslotname",
+            "subsynccommit",
+            "subpublications",
+            "suborigin"
+          ],
+          "type_oids": [
+            26,
+            26,
+            3220,
+            19,
+            26,
+            16,
+            16,
+            18,
+            18,
+            16,
+            16,
+            16,
+            16,
+            25,
+            19,
+            25,
+            1009,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT i.oid, i.relname,c.oid,c.conname,c.contype,k.indkey,k.indclass,k.indcollation,i.relisshared FROM pg_catalog.pg_class i JOIN pg_catalog.pg_index k ON i.oid=k.indexrelid LEFT JOIN pg_catalog.pg_constraint c ON c.conindid=i.oid WHERE k.indrelid = 'pg_catalog.pg_subscription'::regclass ORDER BY i.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "oid",
+            "conname",
+            "contype",
+            "indkey",
+            "indclass",
+            "indcollation",
+            "relisshared"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            19,
+            18,
+            22,
+            30,
+            30,
+            16
+          ],
+          "rows": [
+            [
+              "6114",
+              "pg_subscription_oid_index",
+              "10302",
+              "pg_subscription_oid_index",
+              "p",
+              "1",
+              "1981",
+              "0",
+              "t"
+            ],
+            [
+              "6115",
+              "pg_subscription_subname_index",
+              "10303",
+              "pg_subscription_subname_index",
+              "u",
+              "2 4",
+              "1981 10028",
+              "0 950",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT attname, attacl IS NOT NULL,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_subscription'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 18"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "?column?",
+            "attnotnull"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "oid",
+              "t",
+              "t"
+            ],
+            [
+              "subdbid",
+              "t",
+              "t"
+            ],
+            [
+              "subskiplsn",
+              "t",
+              "t"
+            ],
+            [
+              "subname",
+              "t",
+              "t"
+            ],
+            [
+              "subowner",
+              "t",
+              "t"
+            ],
+            [
+              "subenabled",
+              "t",
+              "t"
+            ],
+            [
+              "subbinary",
+              "t",
+              "t"
+            ],
+            [
+              "substream",
+              "t",
+              "t"
+            ],
+            [
+              "subtwophasestate",
+              "t",
+              "t"
+            ],
+            [
+              "subdisableonerr",
+              "t",
+              "t"
+            ],
+            [
+              "subpasswordrequired",
+              "t",
+              "t"
+            ],
+            [
+              "subrunasowner",
+              "t",
+              "t"
+            ],
+            [
+              "subfailover",
+              "t",
+              "t"
+            ],
+            [
+              "subconninfo",
+              "f",
+              "t"
+            ],
+            [
+              "subslotname",
+              "t",
+              "f"
+            ],
+            [
+              "subsynccommit",
+              "t",
+              "t"
+            ],
+            [
+              "subpublications",
+              "t",
+              "t"
+            ],
+            [
+              "suborigin",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT conrelid::regclass,oid,conname,contype,conkey FROM pg_constraint WHERE conrelid = 'pg_subscription'::regclass ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conrelid",
+            "oid",
+            "conname",
+            "contype",
+            "conkey"
+          ],
+          "type_oids": [
+            2205,
+            26,
+            19,
+            18,
+            1005
+          ],
+          "rows": [
+            [
+              "pg_subscription",
+              "10301",
+              "pg_subscription_oid_not_null",
+              "n",
+              "{1}"
+            ],
+            [
+              "pg_subscription",
+              "10302",
+              "pg_subscription_oid_index",
+              "p",
+              "{1}"
+            ],
+            [
+              "pg_subscription",
+              "10303",
+              "pg_subscription_subname_index",
+              "u",
+              "{2,4}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    }
+  ]
+}

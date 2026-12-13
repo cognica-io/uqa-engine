@@ -1,0 +1,523 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE incoming_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE ROLE replacement_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SET ROLE incoming_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to create subscription",
+        "detail": "Only roles with privileges of the \"pg_create_subscription\" role may create subscriptions.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "GRANT pg_create_subscription TO incoming_owner",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SET ROLE incoming_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for database uqa",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "GRANT CREATE ON DATABASE uqa TO incoming_owner, replacement_owner",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SET ROLE incoming_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2F003",
+        "message": "password is required",
+        "detail": "Non-superusers must provide a password in the connection string.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT subname FROM pg_subscription WHERE subname='local_receiver'",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION IF EXISTS local_receiver",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "subscription \"local_receiver\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "q15"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION local_receiver CONNECTION 'dbname=inbound' PUBLICATION feed WITH (connect=false, slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q16"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_receiver OWNER TO replacement_owner",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "SELECT subname,subowner=(SELECT oid FROM pg_roles WHERE rolname='replacement_owner') AS owned,subpasswordrequired FROM pg_catalog.pg_subscription",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "owned",
+            "subpasswordrequired"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "local_receiver",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "GRANT pg_create_subscription TO replacement_owner",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_receiver OWNER TO replacement_owner",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SET ROLE replacement_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT subname,subowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned FROM pg_catalog.pg_subscription",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "owned"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "local_receiver",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "SELECT subconninfo FROM pg_subscription",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_subscription",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_receiver DISABLE",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_receiver SET (password_required=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "password_required=false is superuser-only",
+        "detail": null,
+        "hint": "Subscriptions with the password_required option set to false may only be created or modified by the superuser."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION local_receiver",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM incoming_owner, replacement_owner",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "DROP ROLE incoming_owner, replacement_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    }
+  ]
+}

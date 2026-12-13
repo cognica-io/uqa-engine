@@ -44,6 +44,7 @@ pub enum CatalogScalar {
     RolePrivilege,
     TablePrivilege,
     ColumnPrivilege,
+    AnyColumnPrivilege,
     DatabasePrivilege,
     SchemaPrivilege,
     SequencePrivilege,

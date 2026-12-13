@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)"
+    },
+    {
+      "id": "q2",
+      "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')"
+    },
+    {
+      "id": "q3",
+      "sql": "ALTER SUBSCRIPTION opts_bound ADD PUBLICATION p WITH (refresh=bad)"
+    },
+    {
+      "id": "q4",
+      "sql": "ALTER SUBSCRIPTION opts_bound REFRESH PUBLICATION WITH(refresh=false)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE ROLE sub_plan_reader"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE SUBSCRIPTION opts_bound CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q7",
+      "sql": "SET ROLE sub_plan_reader"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER SUBSCRIPTION opts_bound ADD PUBLICATION p WITH (refresh=bad)"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER SUBSCRIPTION opts_bound REFRESH PUBLICATION WITH(refresh=false)"
+    },
+    {
+      "id": "q12",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER SUBSCRIPTION opts_bound ADD PUBLICATION p WITH (refresh=bad)"
+    },
+    {
+      "id": "q16",
+      "sql": "ALTER SUBSCRIPTION opts_bound REFRESH PUBLICATION WITH(refresh=false)"
+    },
+    {
+      "id": "q17",
+      "sql": "DROP SUBSCRIPTION opts_bound"
+    },
+    {
+      "id": "q18",
+      "sql": "DROP ROLE sub_plan_reader"
+    }
+  ]
+}

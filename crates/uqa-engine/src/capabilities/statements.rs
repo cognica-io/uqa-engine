@@ -44,6 +44,7 @@ impl Engine {
                 event_triggers: self,
                 statistics_objects: self,
                 publications: self,
+                subscriptions: self,
                 text_search: self,
                 collations: self,
                 inputs: self,

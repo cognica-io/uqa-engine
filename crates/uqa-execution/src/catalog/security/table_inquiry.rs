@@ -156,6 +156,12 @@ impl TablePrivilegeContext<'_> {
         }
     }
 
+    pub fn has_any_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
+        self.read()
+            .inquiry()
+            .has_any_column_privilege_value(arguments)
+    }
+
     pub fn has_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
         let read = self.read();
         read.inquiry().has_column_privilege_value(arguments)

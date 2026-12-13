@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Validate publication and member identities in the same restored snapshot.
+//! Validate publication, membership and subscription identities in the same restored snapshot.
 
 use crate::catalog::{
     publications::{membership::publishable, schema_oid},
@@ -20,6 +20,7 @@ use uqa_sql::{
     catalog::{
         dependencies::{
             PUBLICATION_CLASS, PUBLICATION_NAMESPACE_CLASS, PUBLICATION_RELATION_CLASS,
+            SUBSCRIPTION_CLASS,
         },
         publications::StoredPublication,
         relation_attributes::column_by_number,
@@ -53,7 +54,7 @@ pub(super) async fn with_work(
 ) -> Result<(), SQLError> {
     let snapshot = catalog.snapshot();
     let definitions = &snapshot.definitions;
-    if definitions.publications.is_empty() {
+    if definitions.publications.is_empty() && definitions.subscriptions.is_empty() {
         return Ok(());
     }
     let owners =
@@ -66,6 +67,11 @@ pub(super) async fn with_work(
         }
         Ok(())
     };
+    for (_, row) in definitions.subscriptions.durable_entries() {
+        owners.checkpoint(work).await?;
+        owners.role(row.owner)?;
+        claim(SUBSCRIPTION_CLASS, row.oid)?;
+    }
     let mut relations = BudgetedMap::new(memory);
     let mut namespaces = BudgetedMap::new(memory);
     for (name, row) in definitions.publications.durable_entries() {
@@ -136,17 +142,25 @@ pub(super) async fn with_work(
                 }
             }
             if let Some(expr) = &member.filter {
-                walk_schema_expr_with_control(expr, &control, &mut |node| {
-                    if let Expr::Column(name) | Expr::QualifiedColumn { column: name, .. } = node {
-                        if !table.columns.iter().any(|column| column.name == *name) {
-                            return Err(invalid("filter column"));
-                        }
-                    }
-                    Ok(())
-                })?;
+                validate_filter(expr, &table.columns, &control)?;
             }
         }
     }
     owners.retire(work).await?;
     Ok(())
+}
+
+fn validate_filter(
+    expr: &Expr,
+    columns: &[uqa_sql::ast::ColumnDef],
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    walk_schema_expr_with_control(expr, control, &mut |node| {
+        if let Expr::Column(name) | Expr::QualifiedColumn { column: name, .. } = node {
+            if !columns.iter().any(|column| column.name == *name) {
+                return Err(invalid("filter column"));
+            }
+        }
+        Ok(())
+    })
 }

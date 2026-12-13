@@ -88,11 +88,14 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgSubscription => ("pg_catalog", "pg_subscription", i64::from(super::dependencies::SUBSCRIPTION_CLASS), Table, 89, 1937),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, View, 90, 1969),
 }
 
 impl SystemRelation {
+    /// Subscription scans and column ACLs refer to one shared relation.
+    #[allow(non_upper_case_globals)]
+    pub const PgSubscription: Self = Self::Projected(VirtualRelation::PgSubscription);
+
     /// Publication scans, privileges and dependencies share one relation.
     #[allow(non_upper_case_globals)]
     pub const PgPublication: Self = Self::Projected(VirtualRelation::PgPublication);

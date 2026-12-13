@@ -251,6 +251,9 @@ impl Copying<'_> {
             Statement::Publication(value) => CommandPlan::Publication(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::Subscription(value) => CommandPlan::Subscription(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::Statistics(value) => {
                 CommandPlan::Statistics(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

@@ -980,6 +980,29 @@ DROP PUBLICATION recent_orders;
 DROP TABLE order_events;
 ```
 
+## Subscriptions
+
+Use `CREATE SUBSCRIPTION` to record a publisher connection and an ordered list of remote publication names. With `connect = false`, creation leaves the subscription disabled and skips the initial copy and remote slot creation. Set `slot_name = NONE` to manage the local definition without a remote slot. For a disabled subscription, specify `refresh = false` when editing publication membership.
+
+`pg_catalog.pg_subscription` exposes the subscription's database, owner, settings, skip position and publication list. By default PUBLIC can read every column except `subconninfo`. The connection string can contain credentials. Grant access to that column only to roles that should see them. Store and protect backups accordingly.
+
+A non-superuser needs the privileges of `pg_create_subscription`, `CREATE` on the database and a password in the connection string. Only superusers can turn off `password_required`. Changing the subscription owner or renaming the subscription preserves the local replication origin. `REASSIGN OWNED` transfers ownership. Use `DROP SUBSCRIPTION` to remove the definition and its origin.
+
+```sql execute
+CREATE SUBSCRIPTION warehouse_in
+    CONNECTION 'dbname=warehouse'
+    PUBLICATION orders
+    WITH (connect = false, slot_name = NONE);
+ALTER SUBSCRIPTION warehouse_in
+    ADD PUBLICATION inventory WITH (refresh = false);
+SELECT subname, subenabled, subpublications
+FROM pg_catalog.pg_subscription
+WHERE subname = 'warehouse_in';
+DROP SUBSCRIPTION warehouse_in;
+```
+
+Full and incremental backups include the local definition, its grants and the replication origin. The Rust host supplies publisher operations through `Engine::set_subscription_publisher`. Operations that contact a publisher require this adapter. Restoring a database does not install an adapter or open a connection.
+
 ## Replication origins
 
 A replication origin names the source of a change. Use `pg_replication_origin_create` to register a name and obtain its local identifier. `pg_replication_origin_oid` returns the identifier or `NULL` if the name is absent. The shared catalog `pg_catalog.pg_replication_origin` pairs each identifier (`roident`) with its name (`roname`).

@@ -26,8 +26,8 @@ use uqa_sql::{
     catalog::{
         dependencies::{
             DATABASE_CLASS, EVENT_TRIGGER_CLASS, LANGUAGE_CLASS, LARGE_OBJECT_CLASS,
-            NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS, ROLE_CLASS,
-            SUBSCRIPTION_CLASS, TABLESPACE_CLASS, TYPE_CLASS,
+            NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, ROLE_CLASS, TABLESPACE_CLASS,
+            TYPE_CLASS,
         },
         resolution::CatalogRelationKind,
         temporary_namespace::is_temporary_schema_name,
@@ -296,30 +296,38 @@ pub(super) fn object(
             "evtowner",
             name,
         ),
-        Target::Publication(name) => named(
-            context.catalog,
-            PUBLICATION_CLASS,
-            "publication",
-            "pg_catalog.pg_publication",
-            "pubname",
-            "pubowner",
-            name,
-        ),
-        Target::Subscription(name) => named(
-            context.catalog,
-            SUBSCRIPTION_CLASS,
-            "subscription",
-            "pg_catalog.pg_subscription",
-            "subname",
-            "subowner",
-            name,
-        ),
+        Target::Publication(name) => {
+            let catalog = context.catalog.catalog_read_view();
+            let row = catalog.snapshot().definitions.publications.get(name);
+            replication_object(name, row, |row| row.owner.oid)
+        }
+        Target::Subscription(name) => {
+            let catalog = context.catalog.catalog_read_view();
+            let row = catalog.snapshot().definitions.subscriptions.get(name);
+            replication_object(name, row, |row| row.owner.oid)
+        }
         Target::LargeObject(name) => large_object(context.catalog, name),
         _ => Err(error(
             "42809",
             "security labels are not supported for this type of object",
         )),
     }
+}
+
+fn replication_object<R: super::super::named_tuples::NamedRow>(
+    name: &str,
+    object: Option<&R>,
+    owner: impl FnOnce(&R) -> i64,
+) -> Result<AnnotatedObject, SQLError> {
+    let class = R::CLASS;
+    let row = object.ok_or_else(|| missing("42704", class.label(), name))?;
+    AnnotatedObject::new(
+        class.class_id(),
+        i64::from(row.oid().get()),
+        class.label(),
+        name,
+        owner(row),
+    )
 }
 
 fn missing(state: &str, kind: &str, name: &str) -> SQLError {

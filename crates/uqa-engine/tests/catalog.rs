@@ -68,6 +68,8 @@ mod role_settings;
 mod schema_rename;
 #[path = "catalog/shared_memory.rs"]
 mod shared_memory;
+#[path = "catalog/subscriptions.rs"]
+mod subscriptions;
 #[path = "catalog/text_search.rs"]
 mod text_search;
 #[path = "catalog/wait_events.rs"]

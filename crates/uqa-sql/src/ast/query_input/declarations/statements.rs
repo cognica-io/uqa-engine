@@ -393,6 +393,7 @@ stored_enum!(Statement {
     ReassignOwned (value),
     Statistics (value),
     Publication (value),
+    Subscription (value),
 });
 
 stored_struct!(TransactionCharacteristics {

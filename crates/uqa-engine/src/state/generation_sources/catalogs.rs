@@ -33,6 +33,7 @@ use uqa_sql::catalog::{
     replication_origins::{CapturedReplicationOrigins, ReplicationOrigins},
     shell_type::StoredShellType,
     statistics::{CapturedStatisticsObjects, StatisticsObjects},
+    subscriptions::{CapturedSubscriptions, Subscriptions},
     text_search::definitions::{CapturedTextSearchDefinitions, TextSearchDefinitions},
     transforms::{CapturedTransforms, Transforms},
 };
@@ -91,6 +92,7 @@ catalog_sources! {
     event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
     statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture;
     publications: Publications => CapturedPublications, Publications::capture;
+    subscriptions: Subscriptions => CapturedSubscriptions, Subscriptions::capture;
     replication_origins: ReplicationOrigins => CapturedReplicationOrigins, ReplicationOrigins::capture;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;

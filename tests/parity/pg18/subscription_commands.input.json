@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SUBSCRIPTION shop_local CONNECTION 'dbname=upstream' PUBLICATION inventory, orders WITH (connect=false, slot_name=NONE)"
+    },
+    {
+      "id": "q2",
+      "sql": "ALTER SUBSCRIPTION shop_local ENABLE"
+    },
+    {
+      "id": "q3",
+      "sql": "ALTER SUBSCRIPTION shop_local REFRESH PUBLICATION"
+    },
+    {
+      "id": "q4",
+      "sql": "ALTER SUBSCRIPTION shop_local SET (enabled=true)"
+    },
+    {
+      "id": "q5",
+      "sql": "ALTER SUBSCRIPTION shop_local SET (connect=false)"
+    },
+    {
+      "id": "q6",
+      "sql": "ALTER SUBSCRIPTION shop_local SET (copy_data=false)"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER SUBSCRIPTION shop_local SET (slot_name=NONE)"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER SUBSCRIPTION shop_local SKIP (lsn='1/88')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT subname,subskiplsn,subenabled,subbinary,substream,subtwophasestate,subdisableonerr,subpasswordrequired,subrunasowner,subfailover,subconninfo,subslotname,subsynccommit,subpublications,suborigin FROM pg_catalog.pg_subscription WHERE subname='shop_local'"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER SUBSCRIPTION shop_local SKIP (lsn=NONE)"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER SUBSCRIPTION shop_local SET (disable_on_error=true, binary=true, streaming='on', synchronous_commit='local', origin='none', failover=true, run_as_owner=true)"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT subname,subskiplsn,subenabled,subbinary,substream,subtwophasestate,subdisableonerr,subpasswordrequired,subrunasowner,subfailover,subconninfo,subslotname,subsynccommit,subpublications,suborigin FROM pg_catalog.pg_subscription WHERE subname='shop_local'"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER SUBSCRIPTION shop_local SET PUBLICATION inventory, inventory WITH (refresh=false)"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER SUBSCRIPTION shop_local ADD PUBLICATION inventory WITH (refresh=false)"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER SUBSCRIPTION shop_local DROP PUBLICATION missing WITH (refresh=false)"
+    },
+    {
+      "id": "q16",
+      "sql": "ALTER SUBSCRIPTION shop_local DROP PUBLICATION inventory, orders WITH (refresh=false)"
+    },
+    {
+      "id": "q17",
+      "sql": "ALTER SUBSCRIPTION shop_local SET PUBLICATION audit, feed WITH (refresh=false)"
+    },
+    {
+      "id": "q18",
+      "sql": "ALTER SUBSCRIPTION shop_local CONNECTION 'dbname=mirror'"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT subname,subskiplsn,subenabled,subbinary,substream,subtwophasestate,subdisableonerr,subpasswordrequired,subrunasowner,subfailover,subconninfo,subslotname,subsynccommit,subpublications,suborigin FROM pg_catalog.pg_subscription WHERE subname='shop_local'"
+    },
+    {
+      "id": "q20",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER SUBSCRIPTION shop_local RENAME TO shop_renamed"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT subname,subpublications FROM pg_subscription"
+    },
+    {
+      "id": "q23",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q24",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q25",
+      "sql": "DROP SUBSCRIPTION shop_local"
+    },
+    {
+      "id": "q26",
+      "sql": "SELECT count(*) FROM pg_replication_origin"
+    },
+    {
+      "id": "q27",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT subname,subskiplsn,subenabled,subbinary,substream,subtwophasestate,subdisableonerr,subpasswordrequired,subrunasowner,subfailover,subconninfo,subslotname,subsynccommit,subpublications,suborigin FROM pg_catalog.pg_subscription WHERE subname='shop_local'"
+    },
+    {
+      "id": "q29",
+      "sql": "DROP SUBSCRIPTION shop_local"
+    },
+    {
+      "id": "q30",
+      "sql": "DROP SUBSCRIPTION IF EXISTS shop_local"
+    },
+    {
+      "id": "q31",
+      "sql": "SELECT count(*) FROM pg_replication_origin"
+    }
+  ]
+}

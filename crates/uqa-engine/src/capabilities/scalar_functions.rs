@@ -34,10 +34,6 @@ impl OriginRegistry for Engine {
         self.durable.replication_origins.read().clone()
     }
 
-    fn origin_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
-        self.persistent_catalog_session()
-    }
-
     fn publish_origins(&self, next: ReplicationOrigins) {
         *self.durable.replication_origins.write() = next;
         self.note_catalog_registry_changed();

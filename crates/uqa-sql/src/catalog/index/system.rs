@@ -501,6 +501,29 @@ impl SystemKey {
             constraint: Some(SystemKeyConstraint::Unique(10259)),
             columns: &[SystemKeyColumn::new("roname")],
         },
+        Self {
+            relation: VirtualRelation::PgSubscription,
+            name: "pg_subscription_oid_index",
+            bootstrap_heap_offsets: (195, 3223),
+            index_oid: 6114,
+            constraint: Some(SystemKeyConstraint::Primary(10302)),
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10301,
+                "pg_subscription_oid_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgSubscription,
+            name: super::super::subscriptions::SUBSCRIPTION_NAME_INDEX,
+            bootstrap_heap_offsets: (196, 3224),
+            index_oid: 6115,
+            constraint: Some(SystemKeyConstraint::Unique(10303)),
+            columns: &[
+                SystemKeyColumn::new("subdbid"),
+                SystemKeyColumn::new("subname"),
+            ],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

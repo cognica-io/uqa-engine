@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE uri_reader"
+    },
+    {
+      "id": "q2",
+      "sql": "GRANT pg_create_subscription TO uri_reader"
+    },
+    {
+      "id": "q3",
+      "sql": "GRANT CREATE ON DATABASE uqa TO uri_reader"
+    },
+    {
+      "id": "q4",
+      "sql": "SET ROLE uri_reader"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE SUBSCRIPTION local_uri CONNECTION 'password=s' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q6",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://user:%FF@host/db'"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:a?c@db/foo?application_name=echo'"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user@db/foo?password=1%2Fz&ssl=true'"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user@db/foo?password=%00'"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://u:p@a,%ww,[::1]:5555/s'"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@[::1,::2]:9/db'"
+    },
+    {
+      "id": "q12",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@[::1]x/db'"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@[::1'"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@a, b/db'"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://user@db/db?password=%ZZ a'"
+    },
+    {
+      "id": "q16",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://u:p@db/databasename?password='"
+    },
+    {
+      "id": "q17",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://u@db?password=z@e'"
+    },
+    {
+      "id": "q18",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'password=s\u000bunknown=true'"
+    },
+    {
+      "id": "q19",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://u:p@db/db?user=a=b'"
+    },
+    {
+      "id": "q20",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://x:p@db/db?password=z&'"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'password=other password=''xyz'''"
+    },
+    {
+      "id": "q22",
+      "sql": "DROP SUBSCRIPTION local_uri"
+    },
+    {
+      "id": "q23",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q24",
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM uri_reader"
+    },
+    {
+      "id": "q25",
+      "sql": "DROP ROLE uri_reader"
+    }
+  ]
+}

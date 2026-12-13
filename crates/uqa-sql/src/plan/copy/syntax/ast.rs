@@ -42,6 +42,7 @@ mod sequence;
 mod sequence_declaration;
 mod statements;
 mod statistics;
+mod subscriptions;
 mod table_alteration;
 mod text_search;
 mod type_lifecycle;
