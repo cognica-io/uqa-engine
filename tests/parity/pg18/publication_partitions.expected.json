@@ -1,0 +1,265 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE pub_tree(id int primary key,x int) partition by range(id)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE TABLE pub_child partition of pub_tree for values from (0) to (50)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE PUBLICATION pt_plain FOR TABLE pub_tree",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE PUBLICATION pt_only FOR TABLE ONLY pub_tree",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE PUBLICATION pt_filtered FOR TABLE pub_tree WHERE (id>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot use publication WHERE clause for relation \"pub_tree\"",
+        "detail": "WHERE clause cannot be used for a partitioned table when publish_via_partition_root is false.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE PUBLICATION pt_cols FOR TABLE pub_tree(id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot use column list for relation \"public.pub_tree\" in publication \"pt_cols\"",
+        "detail": "Column lists cannot be specified for partitioned tables when publish_via_partition_root is false.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE PUBLICATION pt_root FOR TABLE pub_tree(id) WHERE (id>0) WITH (publish_via_partition_root=true)",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT pubname,c.relname FROM pg_publication p JOIN pg_publication_rel r ON p.oid=r.prpubid JOIN pg_class c ON c.oid=r.prrelid ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "relname"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "pt_only",
+              "pub_tree"
+            ],
+            [
+              "pt_plain",
+              "pub_tree"
+            ],
+            [
+              "pt_root",
+              "pub_tree"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT * FROM pg_publication_tables WHERE pubname LIKE 'pt_%' ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pubname",
+            "schemaname",
+            "tablename",
+            "attnames",
+            "rowfilter"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            1003,
+            25
+          ],
+          "rows": [
+            [
+              "pt_only",
+              "public",
+              "pub_child",
+              "{id,x}",
+              null
+            ],
+            [
+              "pt_plain",
+              "public",
+              "pub_child",
+              "{id,x}",
+              null
+            ],
+            [
+              "pt_root",
+              "public",
+              "pub_tree",
+              "{id}",
+              "(id > 0)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ALTER PUBLICATION pt_root SET (publish_via_partition_root=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot set parameter \"publish_via_partition_root\" to false for publication \"pt_root\"",
+        "detail": "The publication contains a WHERE clause for partitioned table \"pub_tree\", which is not allowed when \"publish_via_partition_root\" is false.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "DROP TABLE pub_tree CASCADE",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "DROP PUBLICATION pt_plain,pt_only,pt_root",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    }
+  ]
+}

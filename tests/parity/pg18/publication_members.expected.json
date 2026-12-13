@@ -1,0 +1,468 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA pub_other",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE TABLE pub_other.data(id int primary key, val text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE UNLOGGED TABLE pub_other.transient(id int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE VIEW pub_other.v AS SELECT id FROM pub_other.data",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_changes FOR TABLE pub_other.data(id)",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.data",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "relation \"data\" is already member of publication \"probe_changes\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE pub_other.data (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "column list must not be specified in ALTER PUBLICATION ... DROP",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes SET TABLE pub_other.data (id),pub_other.data(val)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "conflicting or redundant column lists for table \"data\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE pub_other.data WHERE(id>0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "cannot use a WHERE clause when removing a table from a publication",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA pub_other",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot add schema to publication \"probe_changes\"",
+        "detail": "Schemas cannot be added if any tables that specify a column list are already part of the publication.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes SET TABLES IN SCHEMA pub_other",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA pub_other",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "schema \"pub_other\" is already member of publication \"probe_changes\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE pub_other.data",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "relation \"data\" is not part of the publication",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLES IN SCHEMA public",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tables from schema \"public\" are not part of the publication",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.data (val)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot use column list for relation \"pub_other.data\" in publication \"probe_changes\"",
+        "detail": "Column lists cannot be specified in publications containing FOR TABLES IN SCHEMA elements.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes SET TABLE pub_other.data",
+      "command_tags": [
+        "ALTER PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.v",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot add relation \"v\" to publication",
+        "detail": "This operation is not supported for views.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pub_other.transient",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot add relation \"transient\" to publication",
+        "detail": "This operation is not supported for unlogged tables.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE pg_class",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot add relation \"pg_class\" to publication",
+        "detail": "This operation is not supported for system tables.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA pg_catalog",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot add schema \"pg_catalog\" to publication",
+        "detail": "This operation is not supported for system schemas.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLES IN SCHEMA nonexistent",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"nonexistent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes ADD TABLE missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_changes DROP TABLE missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "CREATE PUBLICATION probe_broad FOR ALL TABLES",
+      "command_tags": [
+        "CREATE PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_broad ADD TABLE pub_other.data",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "publication \"probe_broad\" is defined as FOR ALL TABLES",
+        "detail": "Tables cannot be added to or dropped from FOR ALL TABLES publications.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "ALTER PUBLICATION probe_broad SET TABLES IN SCHEMA public",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "publication \"probe_broad\" is defined as FOR ALL TABLES",
+        "detail": "Schemas cannot be added to or dropped from FOR ALL TABLES publications.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "ALTER PUBLICATION missing SET (publish = 'update')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "publication \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "DROP PUBLICATION IF EXISTS missing",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "publication \"missing\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "q28"
+    },
+    {
+      "sql": "DROP PUBLICATION probe_changes,probe_broad",
+      "command_tags": [
+        "DROP PUBLICATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "DROP SCHEMA pub_other CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 3 other objects",
+          "detail": "drop cascades to table pub_other.data\ndrop cascades to table pub_other.transient\ndrop cascades to view pub_other.v",
+          "hint": null
+        }
+      ],
+      "id": "q30"
+    }
+  ]
+}

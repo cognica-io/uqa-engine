@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA pub_lookup"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE pub_lookup.a(id int primary key, n int)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE TABLE pub_lookup.z()"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE UNLOGGED TABLE pub_lookup.u(n int)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE VIEW pub_lookup.v AS SELECT * FROM pub_lookup.a"
+    },
+    {
+      "id": "q6",
+      "sql": "CREATE PUBLICATION lookup FOR TABLE pub_lookup.a (id) WHERE (id>4), pub_lookup.z"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT c.relname, pg_catalog.pg_relation_is_publishable(c.oid) FROM pg_class c JOIN pg_namespace s ON c.relnamespace=s.oid WHERE s.nspname='pub_lookup' ORDER BY 1"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_relation_is_publishable(0),pg_relation_is_publishable('pg_class'),pg_relation_is_publishable(NULL)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT oid,proname,prorettype,proretset,provolatile,proargtypes::text,proallargtypes::text,proargnames::text,proargmodes::text,proisstrict,proparallel,provariadic FROM pg_proc WHERE oid IN (6119,6121) ORDER BY 1"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT p.pubname,c.relname,attrs::text,pg_get_expr(qual,relid) FROM pg_catalog.pg_get_publication_tables('lookup') t JOIN pg_publication p ON t.pubid=p.oid JOIN pg_class c ON c.oid=t.relid ORDER BY 1,2"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT count(*) FROM pg_get_publication_tables('lookup','lookup')"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT count(*) FROM pg_get_publication_tables(VARIADIC ARRAY['lookup','lookup'])"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT count(*) FROM pg_get_publication_tables(VARIADIC ARRAY[]::text[])"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT * FROM pg_get_publication_tables('missing')"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT * FROM pg_get_publication_tables(NULL)"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT * FROM pg_get_publication_tables(VARIADIC NULL::text[])"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT * FROM pg_get_publication_tables(7)"
+    },
+    {
+      "id": "q18",
+      "sql": "CREATE FUNCTION pub_lookup.pg_get_publication_tables(text) RETURNS SETOF integer LANGUAGE sql AS 'SELECT 73'"
+    },
+    {
+      "id": "q19",
+      "sql": "SET search_path=pub_lookup,pg_catalog"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT * FROM pg_get_publication_tables('lookup'::text)"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT count(*) FROM pg_catalog.pg_get_publication_tables('lookup'::text)"
+    },
+    {
+      "id": "q22",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "q23",
+      "sql": "DROP PUBLICATION lookup"
+    },
+    {
+      "id": "q24",
+      "sql": "DROP VIEW pub_lookup.v"
+    },
+    {
+      "id": "q25",
+      "sql": "DROP FUNCTION pub_lookup.pg_get_publication_tables(text)"
+    },
+    {
+      "id": "q26",
+      "sql": "DROP TABLE pub_lookup.a,pub_lookup.z,pub_lookup.u"
+    },
+    {
+      "id": "q27",
+      "sql": "DROP SCHEMA pub_lookup"
+    }
+  ]
+}
