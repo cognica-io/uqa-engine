@@ -113,6 +113,47 @@ fn table_and_index_views_share_the_session_statistics_snapshot(#[case] provider:
 }
 
 #[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn maintenance_totals_agree_with_each_catalog_function(#[case] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("times"));
+    db.sql(
+        "CREATE TABLE maintained(id int); INSERT INTO maintained VALUES(1)",
+        &[],
+    )
+    .unwrap();
+    for round in 0..=2 {
+        if round > 0 {
+            db.sql("VACUUM ANALYZE maintained", &[]).unwrap();
+            db.sql("SELECT pg_stat_force_next_flush()", &[]).unwrap();
+        }
+        let rows=db.sql("SELECT total_analyze_time,total_autoanalyze_time,total_vacuum_time,total_autovacuum_time,
+            pg_stat_get_total_analyze_time(relid) AS analyzed,pg_stat_get_total_autoanalyze_time(relid) AS autoanalyzed,
+            pg_stat_get_total_vacuum_time(relid) AS vacuumed,pg_stat_get_total_autovacuum_time(relid) AS autovacuumed
+            FROM pg_stat_user_tables WHERE relid='maintained'::regclass",&[]).unwrap().rows;
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        for (column, reported) in [
+            ("total_analyze_time", "analyzed"),
+            ("total_autoanalyze_time", "autoanalyzed"),
+            ("total_vacuum_time", "vacuumed"),
+            ("total_autovacuum_time", "autovacuumed"),
+        ] {
+            assert_eq!(row[column], row[reported], "{column}");
+            assert!(matches!(row[column],Value::Float(value) if value>=0.0 && value.fract()==0.0));
+        }
+        if round > 0 {
+            assert_ne!(row["analyzed"], Value::Float(0.0));
+            assert_ne!(row["vacuumed"], Value::Float(0.0));
+        }
+    }
+}
+
+#[rstest::rstest]
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
