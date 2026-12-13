@@ -18,14 +18,13 @@ use smallvec::SmallVec;
 use uqa_sql::ast::ColumnType;
 
 use super::{
-    aggregate_accumulator_templates, aggregate_targets, eval_scalar,
-    instantiate_aggregate_accumulators, AggregateAccumulator, AggregateAccumulatorTemplate,
-    AggregateStatePlan, PlanSubqueryArena, QueryBlockPlan, QueryExpressionContext, SQLError,
-    SQLParam, ScalarEvalContext, ScalarExpr, SpillBuffer, Value,
+    analysis::GroupingPlan, instantiate_aggregate_accumulators, AggregateAccumulator,
+    AggregateAccumulatorTemplate, AggregateStatePlan, PlanSubqueryArena, QueryExpressionContext,
+    SQLError, SQLParam, ScalarEvalContext, ScalarExpr, SpillBuffer, Value,
 };
 #[cfg(test)]
 use crate::hash_canonical_row;
-use crate::{try_pack_compact_text_pair, Batch, RowSchema};
+use crate::{Batch, RowSchema};
 
 const GROUP_ENTRY_OVERHEAD_BYTES: usize = 256;
 
@@ -47,14 +46,58 @@ struct GroupEntry {
 
 type GroupIndexBucket = SmallVec<[usize; 1]>;
 type GroupIndex = HashMap<u64, GroupIndexBucket, ahash::RandomState>;
-type CompactTextGroupIndex = HashMap<u64, usize, ahash::RandomState>;
+
+/// A packed key identifies a group exactly. A hash can identify several groups.
+enum GroupLookup {
+    Packed(u64),
+    Hash(u64),
+}
+
+#[derive(Default)]
+struct GroupIndexes {
+    packed: HashMap<u64, usize, ahash::RandomState>,
+    hashed: GroupIndex,
+}
+
+impl GroupIndexes {
+    fn insert(&mut self, lookup: GroupLookup, index: usize) {
+        match lookup {
+            GroupLookup::Packed(key) => {
+                self.packed.insert(key, index);
+            }
+            GroupLookup::Hash(hash) => self.hashed.entry(hash).or_default().push(index),
+        }
+    }
+
+    fn clear(&mut self) {
+        self.packed.clear();
+        self.hashed.clear();
+    }
+}
+
+enum GroupInput {
+    Columns {
+        columns: Vec<super::projected::ProjectedGroupColumn>,
+        text_pair: Option<super::projected::TextPair>,
+    },
+    Expressions(crate::scalar::PreparedExpressions<Vec<ScalarExpr>>),
+}
+
+impl GroupInput {
+    fn columns(&self) -> Option<&[super::projected::ProjectedGroupColumn]> {
+        match self {
+            Self::Columns { columns, .. } => Some(columns),
+            Self::Expressions(_) => None,
+        }
+    }
+}
 
 pub(super) struct AdaptiveAggregateSet {
     group_by: Vec<ScalarExpr>,
     subqueries: std::sync::Arc<[uqa_sql::plan::QueryPlan]>,
     key_scratch: Vec<Value>,
     group_types: Vec<crate::relational::SortKeyType>,
-    group_expressions: crate::scalar::PreparedExpressions<Vec<ScalarExpr>>,
+    group_input: GroupInput,
     aggregate_targets: crate::scalar::PreparedExpressions<Vec<ScalarExpr>>,
     accumulator_templates: Vec<AggregateAccumulatorTemplate>,
     output_plan: super::output::AggregateOutputPlan,
@@ -62,13 +105,11 @@ pub(super) struct AdaptiveAggregateSet {
     spill_budget: usize,
     accumulator_budget: usize,
     groups: Vec<GroupEntry>,
-    group_index: GroupIndex,
-    compact_text_group_index: Option<CompactTextGroupIndex>,
+    indexes: GroupIndexes,
     retained_bytes: usize,
     partials: Option<SpillBuffer>,
     partial_relation: uqa_sql::ast::InternalRelationId,
     variable_state: bool,
-    projected_group_columns: Option<Vec<super::projected::ProjectedGroupColumn>>,
     projected_aggregate_plans: super::projected_input::ProjectedAggregatePlans,
     overflow_strategy: OverflowStrategy,
     abandoned: bool,
@@ -89,26 +130,18 @@ impl AdaptiveAggregateSet {
 
     pub(super) fn new(
         context: &dyn QueryExpressionContext,
-        statement: QueryBlockPlan,
-        relaxed: bool,
+        plan: GroupingPlan,
         work_mem_bytes: usize,
         input_schema: &RowSchema,
         params: &[SQLParam],
         outer: Option<&super::AggregateOuterRow>,
     ) -> Result<Self, SQLError> {
-        let aggregate_targets = aggregate_targets(context, &statement)
-            .into_iter()
-            .map(|target| {
-                crate::bind_type_introspection_with_resolver(
-                    target.clone(),
-                    input_schema,
-                    params,
-                    context,
-                )
-            })
-            .collect::<Vec<_>>();
-        let accumulator_templates =
-            aggregate_accumulator_templates(context, &aggregate_targets, input_schema, params)?;
+        let GroupingPlan {
+            statement,
+            relaxed,
+            targets: aggregate_targets,
+            templates: accumulator_templates,
+        } = plan;
         let output_plan = super::output::AggregateOutputPlan::compile(
             context,
             &statement,
@@ -140,37 +173,34 @@ impl AdaptiveAggregateSet {
             input_schema,
             &group_types,
         );
-        let compact_text_group_index = projected_group_columns
-            .as_ref()
-            .is_some_and(|columns| {
-                columns.len() == 2
-                    && columns.iter().all(|column| {
-                        matches!(column, super::projected::ProjectedGroupColumn::Text(_))
-                    })
-            })
-            .then(|| HashMap::with_hasher(ahash::RandomState::new()));
         let projected_aggregate_plans = super::projected_input::ProjectedAggregatePlans::compile(
-            context,
+            &accumulator_templates,
             &aggregate_targets,
             input_schema,
         );
         let order_group_values = group_types_support_ordering(&group_types, context)?;
         Ok(Self {
             group_types,
-            group_expressions: crate::scalar::PreparedExpressions::scalars(
-                statement
-                    .group_by
-                    .iter()
-                    .map(|expression| {
-                        crate::bind_type_introspection_with_resolver(
-                            expression.clone(),
-                            input_schema,
-                            params,
-                            context,
-                        )
-                    })
-                    .collect(),
-            ),
+            group_input: match projected_group_columns {
+                Some(columns) => GroupInput::Columns {
+                    text_pair: super::projected::TextPair::compile(&columns),
+                    columns,
+                },
+                None => GroupInput::Expressions(crate::scalar::PreparedExpressions::scalars(
+                    statement
+                        .group_by
+                        .iter()
+                        .map(|expression| {
+                            crate::bind_type_introspection_with_resolver(
+                                expression.clone(),
+                                input_schema,
+                                params,
+                                context,
+                            )
+                        })
+                        .collect(),
+                )),
+            },
             group_by: statement.group_by,
             subqueries: statement.subqueries.into(),
             key_scratch: Vec::new(),
@@ -181,13 +211,11 @@ impl AdaptiveAggregateSet {
             spill_budget,
             accumulator_budget,
             groups: Vec::new(),
-            group_index: HashMap::with_hasher(ahash::RandomState::new()),
-            compact_text_group_index,
+            indexes: GroupIndexes::default(),
             retained_bytes: 0,
             partials: None,
             partial_relation: uqa_sql::ast::InternalRelationId::allocate(),
             variable_state,
-            projected_group_columns,
             projected_aggregate_plans,
             overflow_strategy: OverflowStrategy::SpillMergeablePartials,
             abandoned: false,
@@ -199,29 +227,16 @@ impl AdaptiveAggregateSet {
     /// input is retained by the executor. If the hash state reaches its own
     /// budget, the executor drops it and replays the bounded input through the
     /// canonical sort aggregate.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "preserves the same input scope through bounded hash-to-sort fallback"
-    )]
     pub(super) fn new_optimistic(
         context: &dyn QueryExpressionContext,
-        statement: QueryBlockPlan,
-        relaxed: bool,
+        plan: GroupingPlan,
         state_budget: usize,
         output_budget: usize,
         input_schema: &RowSchema,
         params: &[SQLParam],
         outer: Option<&super::AggregateOuterRow>,
     ) -> Result<Self, SQLError> {
-        let mut set = Self::new(
-            context,
-            statement,
-            relaxed,
-            state_budget,
-            input_schema,
-            params,
-            outer,
-        )?;
+        let mut set = Self::new(context, plan, state_budget, input_schema, params, outer)?;
         set.state_budget = state_budget.max(1);
         set.spill_budget = output_budget.max(1);
         set.accumulator_budget = (set.state_budget / set.aggregate_targets.len().max(1) / 2).max(1);
@@ -240,7 +255,7 @@ impl AdaptiveAggregateSet {
 
     pub(super) fn supports_storage_borrowed_rows(&self) -> bool {
         self.subqueries.is_empty()
-            && self.projected_group_columns.is_some()
+            && self.group_input.columns().is_some()
             && self.projected_aggregate_plans.all_direct()
     }
 
@@ -264,15 +279,15 @@ impl AdaptiveAggregateSet {
                 .with_subquery_runner(&subquery_arena)
                 .with_physical_outer_row(&batch.schema, row);
             let Some(index) =
-                self.group_for_row(&view, uqa_sql::expr::EngineHook::enum_labels(hook), |set| {
-                    set.evaluated_group_index(&context)
+                self.group_for_row(&view, uqa_sql::expr::EngineHook::enum_labels(hook), || {
+                    context
                 })?
             else {
                 break;
             };
             if self
-                .projected_group_columns
-                .as_ref()
+                .group_input
+                .columns()
                 .is_some_and(|columns| !columns.is_empty())
             {
                 self.observe_projected(index, &view, &context)?;
@@ -293,20 +308,11 @@ impl AdaptiveAggregateSet {
 
     fn evaluated_group_index(
         &mut self,
-        context: &ScalarEvalContext<'_>,
+        enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     ) -> Result<Option<usize>, SQLError> {
-        self.key_scratch.clear();
-        let group_context = (*context).with_function_states(self.group_expressions.calls());
-        for expression in self.group_expressions.iter() {
-            self.key_scratch
-                .push(eval_scalar(expression, &group_context)?);
-        }
-        let enums = context
-            .function_hook()
-            .and_then(uqa_sql::expr::EngineHook::enum_labels);
         let hash = self.group_hash(&self.key_scratch, enums)?;
         if let Some(index) = matching_group_index(
-            &self.group_index,
+            &self.indexes.hashed,
             &self.groups,
             hash,
             &self.key_scratch,
@@ -317,7 +323,7 @@ impl AdaptiveAggregateSet {
             return Ok(Some(index));
         }
         let key = std::mem::take(&mut self.key_scratch);
-        self.insert_group(key, hash)
+        self.insert_group(key, GroupLookup::Hash(hash))
     }
 
     fn finish_observation(&mut self, index: usize) -> Result<(), SQLError> {
@@ -339,11 +345,8 @@ impl AdaptiveAggregateSet {
         key: &[Value],
         enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     ) -> Result<u64, SQLError> {
-        if let Some(key) = self.compact_text_group_key(key) {
-            return Ok(key);
-        }
         crate::distinct::hash_collated_row_with_catalog(
-            self.group_index.hasher(),
+            self.indexes.hashed.hasher(),
             key.iter()
                 .zip(&self.group_types)
                 .map(|(value, ty)| (Some(value), ty.ty.as_ref(), ty.encoding_collation())),
@@ -352,19 +355,11 @@ impl AdaptiveAggregateSet {
         .map_err(super::sort_fallback::exec_to_sql_error)
     }
 
-    fn compact_text_group_key(&self, key: &[Value]) -> Option<u64> {
-        let columns = self.projected_group_columns.as_ref()?;
-        if columns.len() != key.len()
-            || !columns
-                .iter()
-                .all(|column| matches!(column, super::projected::ProjectedGroupColumn::Text(_)))
-        {
-            return None;
-        }
-        try_pack_compact_text_pair(key.iter().map(Some))
-    }
-
-    fn insert_group(&mut self, key: Vec<Value>, hash: u64) -> Result<Option<usize>, SQLError> {
+    fn insert_group(
+        &mut self,
+        key: Vec<Value>,
+        lookup: GroupLookup,
+    ) -> Result<Option<usize>, SQLError> {
         if self.abandoned {
             return Ok(None);
         }
@@ -390,7 +385,6 @@ impl AdaptiveAggregateSet {
                 }
             }
         }
-        let compact_text_key = self.compact_text_group_key(&key);
         let Some(retained_bytes) = self.retained_bytes.checked_add(group_bytes) else {
             return super::state::with_cleanup(
                 Err(SQLError::Internal("aggregate state size overflow".into())),
@@ -406,12 +400,7 @@ impl AdaptiveAggregateSet {
                 retained_bytes: group_bytes,
             },
         });
-        self.group_index.entry(hash).or_default().push(index);
-        if let (Some(key), Some(compact_index)) =
-            (compact_text_key, self.compact_text_group_index.as_mut())
-        {
-            compact_index.insert(key, index);
-        }
+        self.indexes.insert(lookup, index);
         Ok(Some(index))
     }
 
@@ -419,7 +408,7 @@ impl AdaptiveAggregateSet {
         match self.groups.len() {
             0 => {
                 let hash = self.group_hash(&[], None)?;
-                self.insert_group(Vec::new(), hash)
+                self.insert_group(Vec::new(), GroupLookup::Hash(hash))
             }
             1 => Ok(Some(0)),
             _ => Err(SQLError::Internal(
@@ -443,10 +432,7 @@ impl AdaptiveAggregateSet {
 
     fn abandon(&mut self) {
         self.groups.clear();
-        self.group_index.clear();
-        if let Some(index) = self.compact_text_group_index.as_mut() {
-            index.clear();
-        }
+        self.indexes.clear();
         self.partials = None;
         self.retained_bytes = 0;
         self.abandoned = true;
@@ -462,10 +448,7 @@ impl AdaptiveAggregateSet {
             .get_or_insert_with(|| SpillBuffer::new(self.spill_budget));
         let mut pending = Vec::with_capacity(crate::batch::DEFAULT_BATCH_SIZE);
         let mut groups = std::mem::take(&mut self.groups);
-        self.group_index.clear();
-        if let Some(index) = self.compact_text_group_index.as_mut() {
-            index.clear();
-        }
+        self.indexes.clear();
         for entry in groups.drain(..) {
             pending.push(super::partial_state::encode_partial_group(
                 entry.key,
@@ -533,76 +516,6 @@ fn matching_group_index(
         }
     }
     Ok(None)
-}
-
-pub(super) fn supports_adaptive_grouping(
-    context: &dyn QueryExpressionContext,
-    statement: &QueryBlockPlan,
-) -> bool {
-    if statement.group_by.is_empty() {
-        return true;
-    }
-    aggregate_targets(context, statement)
-        .into_iter()
-        .all(|target| match target {
-            ScalarExpr::Func {
-                name,
-                distinct,
-                order_by,
-                ..
-            } => {
-                !context.is_registered_aggregate(name)
-                    && !distinct
-                    && order_by.is_empty()
-                    && is_mergeable_builtin(name)
-            }
-            _ => false,
-        })
-}
-
-/// DISTINCT makes partial accumulator states non-mergeable, but a bounded
-/// hash state is still the cheapest plan when it fits. The executor retains a
-/// replay buffer and falls back to sort aggregation if this optimistic state
-/// reaches its budget.
-pub(super) fn supports_optimistic_grouping(
-    context: &dyn QueryExpressionContext,
-    statement: &QueryBlockPlan,
-) -> bool {
-    if statement.group_by.is_empty() {
-        return false;
-    }
-    let targets = aggregate_targets(context, statement);
-    targets
-        .iter()
-        .any(|target| matches!(target, ScalarExpr::Func { distinct: true, .. }))
-        && targets.into_iter().all(|target| match target {
-            ScalarExpr::Func { name, order_by, .. } => {
-                !context.is_registered_aggregate(name)
-                    && order_by.is_empty()
-                    && is_mergeable_builtin(name)
-            }
-            _ => false,
-        })
-}
-
-fn is_mergeable_builtin(name: &str) -> bool {
-    let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "count"
-            | "sum"
-            | "avg"
-            | "min"
-            | "max"
-            | "bool_and"
-            | "bool_or"
-            | "stddev"
-            | "stddev_samp"
-            | "stddev_pop"
-            | "variance"
-            | "var_samp"
-            | "var_pop"
-    )
 }
 
 fn aggregate_target_has_variable_state(
@@ -681,6 +594,10 @@ mod tests {
     use uqa_core::DecimalValue;
 
     fn aggregate(sql: &str, budget: usize) -> AdaptiveAggregateSet {
+        aggregate_with_schema(sql, budget, &RowSchema::default())
+    }
+
+    fn aggregate_with_schema(sql: &str, budget: usize, schema: &RowSchema) -> AdaptiveAggregateSet {
         use uqa_sql::plan::{RelationalPlan, UnifiedPlan};
         let UnifiedPlan::Query(query) =
             UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
@@ -690,16 +607,100 @@ mod tests {
         let RelationalPlan::QueryBlock(block) = query.root else {
             panic!("expected a query block")
         };
-        AdaptiveAggregateSet::new(
-            &crate::query::relational::values::test_support::Services,
-            *block,
-            false,
-            budget,
-            &RowSchema::default(),
-            &[],
-            None,
-        )
-        .unwrap()
+        let services = &crate::query::relational::values::test_support::Services;
+        let plan = GroupingPlan::compile(services, *block, false, schema, &[]).unwrap();
+        AdaptiveAggregateSet::new(services, plan, budget, schema, &[], None).unwrap()
+    }
+
+    #[test]
+    fn stored_and_expanded_text_have_one_group_in_either_order() {
+        let schema = RowSchema::with_types(
+            vec!["a".into(), "b".into()],
+            vec![Some(ColumnType::Text), Some(ColumnType::Text)],
+        );
+        let services = &crate::query::relational::values::test_support::Services;
+        for (a, b) in [("abc", "é"), ("", "x"), ("wide", "é")] {
+            let stored = [
+                crate::distinct::text_datum(a),
+                crate::distinct::text_datum(b),
+            ];
+            let expanded = [Value::Str(a.into()), Value::Str(b.into())];
+            for rows in [[&stored, &expanded], [&expanded, &stored]] {
+                let mut set =
+                    aggregate_with_schema("SELECT count(*) FROM t GROUP BY a, b", 1 << 20, &schema);
+                for [first, second] in rows {
+                    let fields = [first, second];
+                    let row = crate::ProjectedRow::from_fields(&schema, &fields);
+                    set.consume_projected_row(services, &row, &[]).unwrap();
+                }
+                assert_eq!(set.groups.len(), 1, "{a:?} {b:?} {rows:?}");
+                set.close().unwrap();
+            }
+        }
+        let mut set =
+            aggregate_with_schema("SELECT count(*) FROM t GROUP BY a, b", 1 << 20, &schema);
+        let Value::Datum(source) = crate::distinct::text_datum("bad") else {
+            unreachable!()
+        };
+        let invalid = Value::Datum(source.field(source.type_oid(), u32::MAX));
+        let fields = [&Value::Null, &invalid];
+        let row = crate::ProjectedRow::from_fields(&schema, &fields);
+        let error = set.consume_projected_row(services, &row, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("XX001"));
+        assert!(set.groups.is_empty());
+        set.close().unwrap();
+    }
+
+    #[test]
+    fn packed_and_hashed_groups_use_disjoint_indexes_until_spill() {
+        let schema = RowSchema::with_types(
+            vec!["a".into(), "b".into()],
+            vec![Some(ColumnType::Text), Some(ColumnType::Text)],
+        );
+        let mut set =
+            aggregate_with_schema("SELECT count(*) FROM t GROUP BY b, a", 1 << 20, &schema);
+        let services = &crate::query::relational::values::test_support::Services;
+        let inputs = [
+            [Value::Str("abc".into()), Value::Str("é".into())],
+            [Value::Null, Value::Str(String::new())],
+            [Value::Str(String::new()), Value::Null],
+            [Value::Str("abcd".into()), Value::Str("é".into())],
+            [Value::Str("abc".into()), Value::Str("🙂".into())],
+        ];
+        for _ in 0..2 {
+            for [a, b] in &inputs {
+                let fields = [a, b];
+                let row = crate::ProjectedRow::from_fields(&schema, &fields);
+                set.consume_projected_row(services, &row, &[]).unwrap();
+            }
+        }
+        let batch = Batch::from_physical_rows(
+            schema.clone(),
+            inputs
+                .iter()
+                .map(|values| crate::PhysicalRow::from_values(values.to_vec()))
+                .collect(),
+        );
+        set.consume(services, &batch, &[]).unwrap();
+        assert_eq!(set.groups.len(), inputs.len());
+        for (group, [a, b]) in set.groups.iter().zip(&inputs) {
+            assert_eq!(group.key, [b.clone(), a.clone()]);
+        }
+        assert_eq!(set.indexes.packed.len(), 3);
+        assert_eq!(
+            set.indexes
+                .hashed
+                .values()
+                .map(smallvec::SmallVec::len)
+                .sum::<usize>(),
+            2
+        );
+        set.flush_partial_groups().unwrap();
+        assert!(set.indexes.packed.is_empty());
+        assert!(set.indexes.hashed.is_empty());
+        set.consume(services, &batch, &[]).unwrap();
+        assert_eq!(set.groups.len(), inputs.len());
+        set.close().unwrap();
     }
 
     #[test]
@@ -713,11 +714,12 @@ mod tests {
         let key = vec![Value::Bool(true)];
         let pointer = key.as_ptr();
         let hash = set.group_hash(&key, None).unwrap();
-        assert_eq!(set.insert_group(key, hash).unwrap(), Some(0));
+        assert_eq!(
+            set.insert_group(key, GroupLookup::Hash(hash)).unwrap(),
+            Some(0)
+        );
         assert_eq!(set.groups[0].key.as_ptr(), pointer);
-        let select = |set: &mut AdaptiveAggregateSet| {
-            set.group_for_row(&row, None, |set| set.evaluated_group_index(&context))
-        };
+        let select = |set: &mut AdaptiveAggregateSet| set.group_for_row(&row, None, || context);
         assert_eq!(select(&mut set).unwrap(), Some(0));
         let slots = set.key_scratch.as_ptr();
         assert!(set.key_scratch.capacity() >= 1);

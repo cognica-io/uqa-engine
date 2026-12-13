@@ -10,6 +10,9 @@ use super::{
 };
 use uqa_sql::ast::TransactionStmt;
 
+#[cfg(test)]
+mod tests;
+
 impl Engine {
     pub fn run_transaction_statement(&self, tx: TransactionStmt) -> Result<(), SQLError> {
         let _statement = self.lock_statement_gate();

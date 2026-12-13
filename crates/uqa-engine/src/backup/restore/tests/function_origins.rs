@@ -499,3 +499,136 @@ fn check_stored_scalar_function(
     drop((restored, job));
     assert_eq!(control.memory().used(), 0);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn aggregate_overloads_follow_restored_views_and_their_input_rows(#[case] provider: Provider) {
+    let (before, after) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE readings(id integer PRIMARY KEY, n integer, valid boolean);
+                 INSERT INTO readings VALUES (1, 10, true), (2, 3, false), (3, 8, NULL);
+                 CREATE VIEW kept AS
+                     SELECT pg_catalog.sum(n) AS total, pg_catalog.every(valid) AS accepted
+                     FROM readings;
+                 CREATE VIEW prior AS SELECT count(n) AS n FROM readings",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE readings SET n = 15 WHERE id = 1;
+                 DELETE FROM readings WHERE id = 2;
+                 INSERT INTO readings VALUES (4, 1, true);
+                 DROP VIEW prior;
+                 CREATE VIEW latest AS SELECT every(valid) FILTER (WHERE n > 1) AS accepted FROM readings",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let result = db.sql("SELECT total, accepted FROM kept", &[]).unwrap();
+            let row = &result.rows[0];
+            let versions = db.sql(
+                "SELECT to_regclass('prior') IS NOT NULL AS old_view, to_regclass('latest') IS NOT NULL AS new_view",
+                &[],
+            ).unwrap();
+            let current = &versions.rows[0];
+            if current["new_view"] == Value::Bool(true) {
+                assert_eq!(
+                    db.sql("SELECT accepted FROM latest", &[]).unwrap().rows[0]["accepted"],
+                    Value::Bool(true)
+                );
+            }
+            [
+                row["total"].clone(),
+                row["accepted"].clone(),
+                current["old_view"].clone(),
+                current["new_view"].clone(),
+            ]
+        },
+    );
+    assert_eq!(
+        before,
+        [
+            Value::Int(21),
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Bool(false)
+        ]
+    );
+    assert_eq!(
+        after,
+        [
+            Value::Int(24),
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Bool(true)
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_aggregate_callbacks_keep_their_call_sites(#[case] provider: Provider) {
+    let install = |engine: &Engine| {
+        engine
+            .register_aggregate_function("sum", || super::external_functions::Total(47))
+            .unwrap();
+    };
+    let runtime = Engine::new();
+    install(&runtime);
+    let (initial, changed) = super::providers::compare_configured_restores(
+        provider,
+        |path| {
+            let source = provider.open(path);
+            install(&source);
+            source
+                .sql(
+                    "CREATE TABLE samples(id integer PRIMARY KEY, label text);
+                 INSERT INTO samples VALUES (1, 'alpha'), (2, 'beta');
+                 CREATE VIEW running AS SELECT id, sum(label) OVER ()::integer AS callback,
+                     pg_catalog.sum(id) OVER () AS builtin FROM samples;
+                 CREATE VIEW totals AS SELECT sum(label)::integer AS callback FROM samples",
+                    &[],
+                )
+                .unwrap();
+            source
+        },
+        |source| {
+            source.sql(
+                "DELETE FROM samples WHERE id = 2;
+                 UPDATE samples SET label = 'delta' WHERE id = 1;
+                 INSERT INTO samples VALUES (4, 'gamma');
+                 DROP VIEW totals;
+                 CREATE VIEW totals AS SELECT sum(label ORDER BY id)::integer AS callback FROM samples",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            let result = engine
+                .sql(
+                    "SELECT r.callback AS frame, r.builtin, t.callback AS grouped
+                 FROM running r CROSS JOIN totals t ORDER BY r.id",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(result.rows.len(), 2);
+            for row in &result.rows {
+                assert_eq!(row["frame"], Value::Int(47));
+                assert_eq!(row["grouped"], Value::Int(47));
+            }
+            result.rows[0]["builtin"].clone()
+        },
+        &RestoreOptions::new(32 << 20, 8 << 20).with_registered_functions(&runtime),
+    );
+    assert_eq!(initial, Value::Int(3));
+    assert_eq!(changed, Value::Int(5));
+}

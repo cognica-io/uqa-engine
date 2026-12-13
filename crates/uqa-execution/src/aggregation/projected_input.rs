@@ -10,10 +10,7 @@ use crate::{RowSchema, ScalarEvalContext, ScalarExpr};
 use uqa_sql::expr::RowLookup;
 use uqa_sql::SQLError;
 
-use super::{
-    is_json_array_aggregate, is_json_object_aggregate, is_ordered_set_aggregate,
-    AggregateAccumulator,
-};
+use super::{AggregateAccumulator, AggregateAccumulatorTemplate, AggregateOperation};
 
 mod integer;
 
@@ -22,7 +19,6 @@ use integer::{ProjectedIntegerExpression, ProjectedIntegerValue};
 pub(super) struct ProjectedAggregatePlans {
     plans: Vec<ProjectedAggregatePlan>,
     all_direct: bool,
-    input_schema: RowSchema,
 }
 
 enum ProjectedAggregatePlan {
@@ -41,22 +37,21 @@ enum ProjectedAggregateInput {
 
 impl ProjectedAggregatePlans {
     pub(super) fn compile(
-        context: &dyn uqa_sql::plan::AggregateClassifier,
+        templates: &[AggregateAccumulatorTemplate],
         aggregate_targets: &[ScalarExpr],
         input_schema: &RowSchema,
     ) -> Self {
         let plans = aggregate_targets
             .iter()
-            .map(|expression| compile_plan(context, expression, input_schema))
+            .zip(templates)
+            .map(|(expression, template)| {
+                compile_plan(template.operation(), expression, input_schema)
+            })
             .collect::<Vec<_>>();
         let all_direct = plans
             .iter()
             .all(|plan| matches!(plan, ProjectedAggregatePlan::Direct(_)));
-        Self {
-            plans,
-            all_direct,
-            input_schema: input_schema.clone(),
-        }
+        Self { plans, all_direct }
     }
 
     pub(super) fn all_direct(&self) -> bool {
@@ -67,6 +62,7 @@ impl ProjectedAggregatePlans {
         &self,
         accumulators: &mut [AggregateAccumulator],
         row: &Row,
+        input_schema: &RowSchema,
         params: &[uqa_sql::SQLParam],
         enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     ) -> Result<(), SQLError> {
@@ -79,31 +75,11 @@ impl ProjectedAggregatePlans {
             let ProjectedAggregatePlan::Direct(input) = plan else {
                 unreachable!("all_direct excludes general aggregate plans");
             };
-            match input {
-                ProjectedAggregateInput::CountOne => {
-                    accumulator.observe_projected_integer(1)?;
-                }
-                ProjectedAggregateInput::Slot(slot) => {
-                    if let Some(value) = row.positional_column(*slot) {
-                        accumulator.observe_projected(value, enums)?;
-                    }
-                }
-                ProjectedAggregateInput::IntegerExpression {
-                    expression,
-                    fallback,
-                } => match expression.evaluate(row)? {
-                    ProjectedIntegerValue::Integer(value) => {
-                        accumulator.observe_projected_integer(value)?;
-                    }
-                    ProjectedIntegerValue::Null => {}
-                    ProjectedIntegerValue::General => {
-                        let context = ScalarEvalContext::from_row_lookup(row, params)
-                            .with_row_schema(&self.input_schema);
-                        let value = crate::eval_scalar(fallback, &context)?;
-                        accumulator.observe_projected(&value, enums)?;
-                    }
-                },
-            }
+            input.observe(accumulator, row, enums, |fallback| {
+                let context =
+                    ScalarEvalContext::from_row_lookup(row, params).with_row_schema(input_schema);
+                crate::eval_scalar(fallback, &context)
+            })?;
         }
         Ok(())
     }
@@ -120,39 +96,16 @@ impl ProjectedAggregatePlans {
                 "projected aggregate plan lost target alignment".into(),
             ));
         }
+        let enums = context
+            .function_hook()
+            .and_then(uqa_sql::expr::EngineHook::enum_labels);
         for (index, plan) in self.plans.iter().enumerate() {
             match plan {
-                ProjectedAggregatePlan::Direct(ProjectedAggregateInput::CountOne) => {
-                    accumulators[index].observe_projected_integer(1)?;
+                ProjectedAggregatePlan::Direct(input) => {
+                    input.observe(&mut accumulators[index], row, enums, |fallback| {
+                        crate::eval_scalar(fallback, context)
+                    })?;
                 }
-                ProjectedAggregatePlan::Direct(ProjectedAggregateInput::Slot(slot)) => {
-                    if let Some(value) = row.positional_column(*slot) {
-                        accumulators[index].observe_projected(
-                            value,
-                            context
-                                .function_hook()
-                                .and_then(uqa_sql::expr::EngineHook::enum_labels),
-                        )?;
-                    }
-                }
-                ProjectedAggregatePlan::Direct(ProjectedAggregateInput::IntegerExpression {
-                    expression,
-                    fallback,
-                }) => match expression.evaluate(row)? {
-                    ProjectedIntegerValue::Integer(value) => {
-                        accumulators[index].observe_projected_integer(value)?;
-                    }
-                    ProjectedIntegerValue::Null => {}
-                    ProjectedIntegerValue::General => {
-                        let value = crate::eval_scalar(fallback, context)?;
-                        accumulators[index].observe_projected(
-                            &value,
-                            context
-                                .function_hook()
-                                .and_then(uqa_sql::expr::EngineHook::enum_labels),
-                        )?;
-                    }
-                },
                 ProjectedAggregatePlan::General => super::sort_fallback::observe_target(
                     &mut accumulators[index],
                     &aggregate_targets[index],
@@ -164,13 +117,43 @@ impl ProjectedAggregatePlans {
     }
 }
 
+impl ProjectedAggregateInput {
+    #[inline]
+    fn observe<Row: RowLookup>(
+        &self,
+        accumulator: &mut AggregateAccumulator,
+        row: &Row,
+        enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
+        evaluate: impl FnOnce(&ScalarExpr) -> Result<uqa_core::Value, SQLError>,
+    ) -> Result<(), SQLError> {
+        match self {
+            Self::CountOne => accumulator.observe_projected_integer(1),
+            Self::Slot(slot) => match row.positional_column(*slot) {
+                Some(value) => accumulator.observe_projected(value, enums),
+                None => Ok(()),
+            },
+            Self::IntegerExpression {
+                expression,
+                fallback,
+            } => match expression.evaluate(row)? {
+                ProjectedIntegerValue::Integer(value) => {
+                    accumulator.observe_projected_integer(value)
+                }
+                ProjectedIntegerValue::Null => Ok(()),
+                ProjectedIntegerValue::General => {
+                    accumulator.observe_projected(&evaluate(fallback)?, enums)
+                }
+            },
+        }
+    }
+}
+
 fn compile_plan(
-    context: &dyn uqa_sql::plan::AggregateClassifier,
+    operation: Option<AggregateOperation>,
     expression: &ScalarExpr,
     input_schema: &RowSchema,
 ) -> ProjectedAggregatePlan {
     let ScalarExpr::Func {
-        name,
         args,
         distinct,
         order_by,
@@ -180,21 +163,20 @@ fn compile_plan(
     else {
         return ProjectedAggregatePlan::General;
     };
-    if context.is_registered_aggregate(name) {
+    let Some(operation) = operation else {
         return ProjectedAggregatePlan::General;
-    }
-    let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
+    };
     if filter.is_some()
         || *distinct
         || !order_by.is_empty()
-        || is_ordered_set_aggregate(name)
-        || name.eq_ignore_ascii_case("string_agg")
-        || is_json_object_aggregate(name)
-        || is_json_array_aggregate(name)
+        || operation.is_ordered_set()
+        || operation == AggregateOperation::StringAggregate
+        || operation.is_json_object()
+        || operation.is_json_array()
     {
         return ProjectedAggregatePlan::General;
     }
-    if name.eq_ignore_ascii_case("count")
+    if operation == AggregateOperation::Count
         && (args.is_empty() || matches!(args.as_slice(), [ScalarExpr::Star]))
     {
         return ProjectedAggregatePlan::Direct(ProjectedAggregateInput::CountOne);

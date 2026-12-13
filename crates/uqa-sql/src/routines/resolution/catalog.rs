@@ -41,6 +41,16 @@ pub trait RoutineOverloadCatalog: RoutineTypeCatalog + Send + Sync {
         control.check()?;
         Ok(self.has_registered_scalar_function(name))
     }
+    /// Runtime functions have no SQL signature. A host with aggregate callbacks
+    /// also looks them up here before considering declared overloads.
+    fn has_untyped_callback_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        self.has_registered_scalar_function_with_control(name, control)
+    }
+
     fn lookup_sql_routine_candidates(
         &self,
         name: &str,
