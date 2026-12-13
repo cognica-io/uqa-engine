@@ -235,7 +235,19 @@ pub(crate) struct RelationUsage {
 pub(crate) struct MaintenanceUsage {
     pub count: i64,
     pub last: Option<i64>,
-    pub elapsed: std::time::Duration,
+    pub elapsed_ms: i64,
+}
+
+impl MaintenanceUsage {
+    fn record(&mut self, now: i64, elapsed: std::time::Duration) {
+        // PostgreSQL's TimestampDifferenceMilliseconds rounds each report at
+        // microsecond resolution and caps the interval before accumulation.
+        let micros_per_ms = std::time::Duration::from_millis(1).as_micros();
+        let rounded = elapsed.as_micros().div_ceil(micros_per_ms);
+        self.elapsed_ms += i64::from(i32::try_from(rounded).unwrap_or(i32::MAX));
+        self.count += 1;
+        self.last = Some(now);
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -325,9 +337,7 @@ impl SessionStatistics {
                 }
             }
         };
-        operation.count += 1;
-        operation.last = Some(now);
-        operation.elapsed += elapsed;
+        operation.record(now, elapsed);
     }
 }
 

@@ -122,7 +122,9 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalAnalyzeTime => return Ok(milliseconds(stats.relation(oid).analyze.elapsed)),
+        Op::TotalAnalyzeTime => {
+            return Ok(Value::Float(stats.relation(oid).analyze.elapsed_ms as f64))
+        }
         Op::AutoAnalyzeCount => stats.relation(oid).autoanalyze.count,
         Op::LastAutoAnalyzeTime => {
             return Ok(stats
@@ -132,7 +134,9 @@ fn relation_value(
                 .map_or(Value::Null, timestamp))
         }
         Op::TotalAutoAnalyzeTime => {
-            return Ok(milliseconds(stats.relation(oid).autoanalyze.elapsed))
+            return Ok(Value::Float(
+                stats.relation(oid).autoanalyze.elapsed_ms as f64,
+            ))
         }
         Op::VacuumCount => stats.relation(oid).vacuum.count,
         Op::LastVacuumTime => {
@@ -142,7 +146,9 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalVacuumTime => return Ok(milliseconds(stats.relation(oid).vacuum.elapsed)),
+        Op::TotalVacuumTime => {
+            return Ok(Value::Float(stats.relation(oid).vacuum.elapsed_ms as f64))
+        }
         Op::AutoVacuumCount => stats.relation(oid).autovacuum.count,
         Op::LastAutoVacuumTime => {
             return Ok(stats
@@ -151,7 +157,11 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalAutoVacuumTime => return Ok(milliseconds(stats.relation(oid).autovacuum.elapsed)),
+        Op::TotalAutoVacuumTime => {
+            return Ok(Value::Float(
+                stats.relation(oid).autovacuum.elapsed_ms as f64,
+            ))
+        }
         Op::LiveTuples => stats.relation(oid).live,
         Op::DeadTuples => stats.relation(oid).dead,
         Op::ModificationsSinceAnalyze => stats.relation(oid).modified,

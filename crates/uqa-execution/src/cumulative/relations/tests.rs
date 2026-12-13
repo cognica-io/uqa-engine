@@ -8,6 +8,26 @@ use super::*;
 use crate::cumulative::DatabaseStatistics;
 
 #[test]
+fn maintenance_rounds_and_caps_each_report_before_adding_it() {
+    use std::time::Duration;
+    let mut usage = MaintenanceUsage::default();
+    for (now, micros, total) in [
+        (1, 0, 0),
+        (2, 400, 1),
+        (3, 400, 2),
+        (4, 1000, 3),
+        (5, 1001, 5),
+    ] {
+        usage.record(now, Duration::from_micros(micros));
+        assert_eq!(usage.elapsed_ms, total);
+        assert_eq!(usage.count, now);
+        assert_eq!(usage.last, Some(now));
+    }
+    usage.record(6, Duration::MAX);
+    assert_eq!(usage.elapsed_ms, 5 + i64::from(i32::MAX));
+}
+
+#[test]
 fn aborted_changes_count_attempts_without_adding_live_rows() {
     let database = DatabaseStatistics::default();
     let session = SessionStatistics::default();

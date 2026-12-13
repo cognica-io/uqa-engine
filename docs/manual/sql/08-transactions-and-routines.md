@@ -184,7 +184,25 @@ RESET track_functions;
 
 ### Tracking table changes
 
-With `track_counts` enabled, the transaction counters include writes by the current session. Use the table OID to distinguish objects with the same name in different schemas.
+Use the following functions to inspect table writes and maintenance.
+
+| Function | Result |
+| --- | --- |
+| `pg_stat_get_xact_tuples_inserted(oid)` | `bigint` |
+| `pg_stat_get_xact_tuples_updated(oid)` | `bigint` |
+| `pg_stat_get_xact_tuples_hot_updated(oid)` | `bigint` |
+| `pg_stat_get_live_tuples(oid)` | `bigint` |
+| `pg_stat_get_analyze_count(oid)` | `bigint` |
+| `pg_stat_force_next_flush()` | `void` |
+| `pg_stat_reset_single_table_counters(oid)` | `void` |
+
+Cast a table name to `regclass` to resolve it to its OID. An unqualified name follows the search path. Use a schema-qualified name such as `'sales.inventory'::regclass` to select a specific table.
+
+With `track_counts` enabled, the transaction counters include writes by the current session. Published insert, update and delete counts include attempts that rolled back. Live and dead tuple estimates reflect the outcome. `pg_stat_force_next_flush()` requests a flush at the next opportunity after the transaction ends.
+
+When a session reports a committed `TRUNCATE`, the old population is cleared. Another write to that table committed by the same session before the flush can replace the pending reset. Rolling back `TRUNCATE` restores the earlier population. A full `ANALYZE` refreshes the estimates and resets the count of changes since analysis. `VACUUM` updates the estimates and resets the number of inserts since vacuum. Each manual or automatic maintenance run contributes its elapsed time rounded up to whole milliseconds.
+
+`pg_stat_reset_single_table_counters(oid)` clears the published counters for one relation. By default only superusers can call it. A role with an explicit `EXECUTE` grant can also call it. Full and incremental restores preserve stored queries that read counters. Each restored database starts collecting its own statistics.
 
 ```sql
 CREATE TABLE inventory (id integer PRIMARY KEY, units integer);
@@ -203,10 +221,6 @@ DROP TABLE inventory;
 ```
 
 The first query reports one insert, one update and one heap-only update. An update is heap-only when its new tuple remains on the same page and all indexed inputs are unchanged. These inputs include columns used in index expressions, predicates and included columns. An update that moves the row to another page increments `pg_stat_get_tuples_newpage_updated`.
-
-Published insert, update and delete counters include attempted writes even after rollback. Live and dead tuple estimates reflect the transaction outcome. A committed `TRUNCATE` clears the old population, while rolling it back restores the earlier population. A full `ANALYZE` refreshes the estimates and resets the count of changes since analysis. `VACUUM` updates the estimates and resets the number of inserts since vacuum.
-
-`pg_stat_reset_single_table_counters(oid)` clears the published statistics for one relation. Full and incremental restores preserve the stored queries that read counters. Each restored database starts collecting its own statistics.
 
 ### Reading table and index activity
 
