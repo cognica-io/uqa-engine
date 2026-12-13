@@ -26,14 +26,17 @@ pub type ScoredEntriesProducer<'a> =
 
 pub enum ProducedScoredEntries {
     Materialized(Vec<ScoredEntry>),
-    Captured(CapturedScoredEntries),
+    Captured(
+        Box<CapturedScoredEntries>,
+        crate::cumulative::access::RelationScan,
+    ),
 }
 
 impl ProducedScoredEntries {
     pub(crate) fn estimated_cardinality(&self) -> usize {
         match self {
             Self::Materialized(entries) => entries.len(),
-            Self::Captured(entries) => entries.estimated_cardinality(),
+            Self::Captured(entries, _) => entries.estimated_cardinality(),
         }
     }
 }
@@ -651,9 +654,11 @@ impl ScoredDocumentSource {
 
     pub(in crate::query) fn with_captured_entries(
         mut self,
-        entries: CapturedScoredEntries,
+        entries: Box<CapturedScoredEntries>,
+        statistics: crate::cumulative::access::RelationScan,
     ) -> Self {
-        self.input = ScoredInputCursor::Captured(Box::new(entries));
+        self.statistics = statistics;
+        self.input = ScoredInputCursor::Captured(entries);
         self.input_guarantees_presence = false;
         self.ordering.clear();
         self

@@ -108,7 +108,7 @@ impl LocalTableRowSource {
                 break;
             };
             self.after = Some(last);
-            self.statistics.visited(doc_ids.len());
+            let mut page = self.statistics.page();
 
             let shared_rows = store
                 .get_shared_fields(&doc_ids, &fields)
@@ -130,6 +130,7 @@ impl LocalTableRowSource {
                 }
                 let null = Value::Null;
                 for (doc_id, shared) in doc_ids.iter().copied().zip(shared_rows) {
+                    page.visit();
                     let keep = if let Some(shared) = shared.as_ref() {
                         shared.with_projected(|projected| {
                             self.predicate
@@ -159,6 +160,7 @@ impl LocalTableRowSource {
                 store
                     .for_each_fields_multi_ref(&doc_ids, &fields, &mut |doc_id, values| {
                         visited += 1;
+                        page.visit();
                         if let Some(predicate) = self.predicate.as_ref() {
                             match predicate.keep(values) {
                                 Ok(true) => {}
@@ -267,7 +269,7 @@ impl LocalTableRowSource {
                 break;
             };
             self.after = Some(last);
-            self.statistics.visited(doc_ids.len());
+            let mut page = self.statistics.page();
             let mut documents = store.get_stored_many(&doc_ids).map_err(|error| {
                 SQLError::Internal(format!(
                     "read rows with metadata from `{}`: {error}",
@@ -275,6 +277,7 @@ impl LocalTableRowSource {
                 ))
             })?;
             for doc_id in doc_ids {
+                page.visit();
                 let mut document = documents.remove(&doc_id).ok_or_else(|| {
                     SQLError::Internal(format!(
                         "table `{}` listed document {doc_id} but did not return it",

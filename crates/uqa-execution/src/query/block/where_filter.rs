@@ -335,7 +335,12 @@ pub fn execute_typed_retrieval<S: Clone + Send + Sync + 'static>(
     )?
     .map(|entries| match entries {
         crate::query::scored_input::ProducedScoredEntries::Materialized(entries) => Ok(entries),
-        crate::query::scored_input::ProducedScoredEntries::Captured(entries) => entries.collect(),
+        crate::query::scored_input::ProducedScoredEntries::Captured(entries, mut statistics) => {
+            statistics.begin();
+            let rows = entries.collect::<Result<Vec<_>, _>>()?;
+            statistics.index_only(rows.len());
+            Ok(rows)
+        }
     })
     .transpose()
 }

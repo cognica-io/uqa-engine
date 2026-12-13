@@ -43,7 +43,7 @@ impl PhysicalRetrievalDriver<'_> {
                 score: 0.0,
             })?;
         }
-        output.finish()
+        Ok(output.finish()?.with_access(ids.source.clone()))
     }
 
     pub(super) fn capture_filter(

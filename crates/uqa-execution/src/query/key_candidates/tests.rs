@@ -171,8 +171,16 @@ fn document_identities_keep_their_own_rules_beside_the_key() {
     assert_eq!(keyed(&identity(4), &[], &definitions, false), Some(vec![4]));
     // No row has a negative identity.
     assert_eq!(keyed(&identity(-4), &[], &definitions, false), Some(vec![]));
-    let conflicting = ScalarExpr::And(vec![identity(4), equal(column("id"), int(5))]);
-    assert_eq!(keyed(&conflicting, &[], &definitions, true), Some(vec![]));
+    for key in [4, 5] {
+        let primary = || equal(column("id"), int(key));
+        for parts in [vec![identity(4), primary()], vec![primary(), identity(4)]] {
+            let filter = ScalarExpr::And(parts);
+            let columns = IdentityColumns::new(&definitions, true, |name| name);
+            let (ids, source) = key_selection(&filter, &[], columns).unwrap();
+            assert_eq!(ids, if key == 4 { vec![4] } else { vec![] });
+            assert!(matches!(source, ScanSource::Direct));
+        }
+    }
     // A column named `_doc_id` keeps its own meaning.
     let own = columns("CREATE TABLE t (_doc_id integer, v text)");
     assert_eq!(keyed(&identity(4), &[], &own, true), None);
