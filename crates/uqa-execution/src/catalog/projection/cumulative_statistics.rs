@@ -103,6 +103,8 @@ fn relation_value(
             stats.reset_relation(oid);
             return Ok(Value::Void);
         }
+        Op::BlocksFetched => stats.relation(oid).blocks.fetched(),
+        Op::BlocksHit => stats.relation(oid).blocks.hits,
         Op::ScanCount => stats.relation(oid).access.scans,
         Op::LastScan => return Ok(stats.relation(oid).last_scan.map_or(Value::Null, timestamp)),
         Op::TuplesReturned => stats.relation(oid).access.returned,

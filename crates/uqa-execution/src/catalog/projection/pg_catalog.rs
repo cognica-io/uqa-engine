@@ -68,6 +68,7 @@ pub use roles::{
     build_pg_auth_members, build_pg_authid, build_pg_db_role_setting, build_pg_group,
     build_pg_roles, build_pg_shadow, build_pg_user,
 };
+pub(super) use sequences::visit_sequence_definitions;
 pub use sequences::{build_pg_sequence, build_pg_sequences};
 pub use types::build_pg_range_with_catalog;
 pub use types::{build_pg_enum, build_pg_type_without_defaults};

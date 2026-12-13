@@ -57,6 +57,9 @@ impl<T: VectorIndex + ?Sized + 'static> VectorIndex for ReadOnlySnapshot<T> {
     fn index_kind(&self) -> &'static str {
         self.0.index_kind()
     }
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        self.0.physical_configuration()
+    }
     fn diskann_query_metadata(
         &self,
         control: &StorageReadControl,

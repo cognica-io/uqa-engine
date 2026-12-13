@@ -42,6 +42,7 @@ pub struct SequenceIntrospectionContext<'a> {
 }
 
 struct IntrospectionSequence {
+    identity: uqa_core::catalog_identity::CatalogObjectIdentity,
     relation: RelationIdentity,
     state: SequenceState,
     security: SequenceSecurity,
@@ -123,6 +124,9 @@ impl SequenceIntrospectionContext<'_> {
         {
             return Ok(null_sequence_data());
         }
+        self.catalog
+            .session
+            .sequence_position_read(sequence.identity)?;
         Ok(Value::Record(
             vec![
                 ("last_value".into(), Value::Int(sequence.state.current)),
@@ -152,11 +156,17 @@ impl SequenceIntrospectionContext<'_> {
         };
         if self.sequence_is_from_other_temporary_session(&sequence)
             || !self.sequence_introspection_privilege(&sequence, SequenceAccess::ReadValue)
-            || !sequence.state.called
         {
             return Ok(Value::Null);
         }
-        Ok(Value::Int(sequence.state.current))
+        self.catalog
+            .session
+            .sequence_position_read(sequence.identity)?;
+        Ok(if sequence.state.called {
+            Value::Int(sequence.state.current)
+        } else {
+            Value::Null
+        })
     }
 
     fn strict_sequence_regclass_oid(
@@ -246,21 +256,17 @@ fn read_sequence(
     let Some(relation) = snapshot.relation_with_oid(oid) else {
         return Ok(None);
     };
-    let state = snapshot.catalog.state(&relation).copied().ok_or_else(|| {
+    let record = snapshot.catalog.get(&relation).ok_or_else(|| {
         SQLError::Internal(format!(
             "sequence `{}` disappeared",
             relation.qualified_name()
         ))
     })?;
-    let position = match snapshot.catalog.object_id(&relation) {
-        Some(object_id) => catalog
-            .sequence_position(state.position_key(*object_id))
-            .map_err(|error| {
-                crate::storage_errors::storage_error("read sequence position", &error)
-            })?,
-        None => None,
-    };
-    let state = state.at_position(position);
+    let identity = snapshot.catalog.catalog_identity(record.object_id);
+    let position = catalog
+        .sequence_position(record.state.position_key(record.object_id))
+        .map_err(|error| crate::storage_errors::storage_error("read sequence position", &error))?;
+    let state = record.state.at_position(position);
     let security = snapshot
         .catalog
         .security()
@@ -277,6 +283,7 @@ fn read_sequence(
         .map_err(SQLError::Internal)?;
     let persistence = snapshot.catalog.persistence(&relation).unwrap_or_default();
     Ok(Some(IntrospectionSequence {
+        identity,
         relation,
         state,
         security,

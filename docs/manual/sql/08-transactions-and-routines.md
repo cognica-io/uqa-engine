@@ -259,6 +259,27 @@ FROM pg_catalog.pg_stat_user_indexes WHERE relid = 'activity_sample'::regclass;
 DROP TABLE activity_sample;
 ```
 
+### Reading relation I/O statistics
+
+`pg_statio_user_tables` reports heap and index block activity for user tables. `pg_statio_user_indexes` breaks down the index totals. `pg_statio_user_sequences` reports reads of shared sequence positions. Replace `user` with `sys` for system objects or `all` for both groups.
+
+```sql
+CREATE SEQUENCE io_sample CACHE 2;
+SELECT nextval('io_sample');
+SELECT nextval('io_sample');
+SELECT pg_catalog.pg_stat_force_next_flush();
+SELECT relname, blks_hit, blks_read
+FROM pg_catalog.pg_statio_user_sequences
+WHERE relid = 'io_sample'::regclass;
+DROP SEQUENCE io_sample;
+```
+
+The first call reserves a block of values from the shared sequence position. The next call consumes a value from the session reservation. It requires no further access to the shared position. `currval` and `lastval` read session state.
+
+For a DiskANN index, `idx_blks_read` counts logical graph pages supplied by the provider and `idx_blks_hit` counts pages served from the index cache. `pg_stat_get_blocks_fetched(oid)` returns their sum and `pg_stat_get_blocks_hit(oid)` returns the hits. The counts describe page requests at the storage interface. A provider may satisfy a read from its own cache. Operations with no attributable page observations contribute no blocks. Table rows and index entries are counted separately in the activity views. Unavailable TOAST relations and empty index groups have NULL totals.
+
+Full and incremental restores retain sequence positions and index definitions. Restored databases start collecting their own statistics on first use.
+
 ### Inspecting session memory
 
 `pg_catalog.pg_backend_memory_contexts` shows memory owned by the current database session. Each row identifies a context, its position in the tree and its used, free and total bytes. The last element of `path` identifies the context within that snapshot. Drop the last element to find its parent in the same snapshot.

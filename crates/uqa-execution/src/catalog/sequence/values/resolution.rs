@@ -135,10 +135,18 @@ impl SequenceValueContext<'_> {
             }
             ValueAccess::Set => privileges.ensure_sequence_setval_privilege(&name, &relation)?,
         }
+        let observation = match access {
+            ValueAccess::Next | ValueAccess::Set => self
+                .catalog
+                .session
+                .relation_observation(snapshot.catalog.catalog_identity(object_id))?,
+            ValueAccess::Current => None,
+        };
         Ok(NextvalTarget {
             name,
             relation,
             object_id,
+            observation,
             state,
             temporary,
         })

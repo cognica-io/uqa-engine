@@ -7,8 +7,10 @@
 //! Scan work belongs to the executing session. The work survives savepoint and transaction rollback.
 //! The transaction boundary publishes deltas only to the object incarnation selected by the scan.
 
-use super::{DatabaseStatistics, ObjectEntry, Pending, SessionStatistics, StatisticsView};
-use parking_lot::Mutex;
+use super::{
+    DatabaseStatistics, ObjectEntry, Pending, RelationObservation, SessionStatistics,
+    StatisticsView,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 use uqa_core::catalog_identity::CatalogObjectIdentity;
@@ -95,7 +97,7 @@ impl ScanSource {
     }
 }
 
-fn relation_oid(owner: CatalogObjectIdentity) -> Result<u32, SQLError> {
+pub(super) fn relation_oid(owner: CatalogObjectIdentity) -> Result<u32, SQLError> {
     u32::try_from(owner.oid)
         .map_err(|_| SQLError::Internal("relation scan OID outside the catalog range".into()))
 }
@@ -147,9 +149,7 @@ impl BitmapInputs {
 }
 
 struct Observation {
-    pending: Arc<Mutex<Pending>>,
-    oid: u32,
-    identity: [u8; 16],
+    relation: RelationObservation,
     method: AccessMethod,
     bitmap: Option<Arc<BitmapInputs>>,
     searches: i64,
@@ -177,18 +177,15 @@ impl SessionStatistics {
             ScanSource::BitmapHeap(inputs) => (AccessMethod::BitmapHeap, Some(inputs), 0),
             ScanSource::Direct => return Ok(RelationScan::default()),
         };
-        let oid = relation_oid(owner)?;
-        let mut relations = database.relations.lock();
-        ObjectEntry::slot(&mut relations, oid, owner.object_id);
+        let relation = self.observe_relation(database, owner)?;
         if let Some(inputs) = &bitmap {
+            let mut relations = database.relations.lock();
             for &(index, identity) in inputs.0.keys() {
                 ObjectEntry::slot(&mut relations, index, identity);
             }
         }
         Ok(RelationScan(Some(Observation {
-            pending: Arc::clone(&self.pending),
-            oid,
-            identity: owner.object_id,
+            relation,
             method,
             bitmap,
             searches,
@@ -227,13 +224,13 @@ impl RelationScan {
     pub(crate) fn begin(&mut self) {
         if let Some(read) = &mut self.0 {
             if let Some(inputs) = read.bitmap.take() {
-                let mut pending = read.pending.lock();
+                let mut pending = read.relation.pending.lock();
                 for (&(index, identity), counts) in &inputs.0 {
                     pending.record_access(index, identity, *counts);
                 }
             } else if read.searches != 0 {
                 let scans = std::mem::take(&mut read.searches);
-                read.record(AccessCounts {
+                read.relation.record_access(AccessCounts {
                     scans,
                     ..AccessCounts::default()
                 });
@@ -255,7 +252,7 @@ impl RelationScan {
         let Some(read) = &self.0 else { return };
         let rows = i64::try_from(rows).expect("a row batch fits in a signed address");
         if rows != 0 {
-            read.record(AccessCounts {
+            read.relation.record_access(AccessCounts {
                 scans: 0,
                 returned: if read.method == AccessMethod::BitmapHeap {
                     0
@@ -272,8 +269,8 @@ impl RelationScan {
     }
 }
 
-impl Observation {
-    fn record(&self, changes: AccessCounts) {
+impl RelationObservation {
+    fn record_access(&self, changes: AccessCounts) {
         self.pending
             .lock()
             .record_access(self.oid, self.identity, changes);

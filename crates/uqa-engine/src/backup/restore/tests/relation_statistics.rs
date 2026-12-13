@@ -200,3 +200,122 @@ fn restored_index_views_follow_the_snapshot_and_count_new_scans(#[case] provider
     assert_ne!(initial.1[0], changed.1[1]);
     assert_eq!((initial.2, changed.2), (Value::Int(20), Value::Int(25)));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_io_views_keep_sequence_and_vector_bindings_but_start_new_counters(
+    #[case] provider: Provider,
+) {
+    let source = std::cell::OnceCell::new();
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            source
+                .set(std::sync::Arc::downgrade(&db.statistics))
+                .unwrap();
+            create_io_sources(db);
+        },
+        |db| {
+            db.sql(
+                "DROP SEQUENCE io.before_change;
+                 CREATE SEQUENCE io.after_change;
+                 SELECT setval('io.s', 12);
+                 INSERT INTO io.embeddings VALUES (3,ARRAY[-1.0,0.0]);
+                 SELECT pg_stat_force_next_flush()",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let original = source
+                .get()
+                .unwrap()
+                .ptr_eq(&std::sync::Arc::downgrade(&db.statistics));
+            let positions = || {
+                db.sql("SELECT * FROM io.positions ORDER BY relname", &[])
+                    .unwrap()
+                    .rows
+            };
+            let pages = || db.sql("SELECT * FROM io.pages", &[]).unwrap().rows;
+            let before = positions();
+            let index = pages();
+            assert_eq!(index.len(), 1);
+            assert_eq!(before.len(), 3);
+            if !original {
+                for entry in &before {
+                    assert_eq!(entry["requests"], Value::Int(0));
+                    assert_eq!(entry["hits"], Value::Int(0));
+                }
+                assert_eq!(index[0]["idx_blks_read"], Value::Int(0));
+                assert_eq!(index[0]["idx_blks_hit"], Value::Int(0));
+            }
+            db.sql(
+                "SELECT pg_stat_reset_single_table_counters(relid) FROM io.positions;
+                    SELECT pg_stat_reset_single_table_counters(indexrelid) FROM io.pages",
+                &[],
+            )
+            .unwrap();
+            let position = db.sql("SELECT last_value FROM io.s", &[]).unwrap();
+            let result = db
+                .sql(
+                    "SELECT id FROM io.embeddings WHERE knn_match(v, ARRAY[1.0,0.0],3) ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            db.sql("SELECT pg_stat_force_next_flush()", &[]).unwrap();
+            let observed = pages();
+            let entry = &observed[0];
+            assert_eq!(entry["idx_blks_read"], entry["total_read"]);
+            assert_eq!(entry["idx_blks_hit"], entry["total_hit"]);
+            assert!(entry["total_read"] != Value::Int(0) || entry["total_hit"] != Value::Int(0));
+            let rows = positions();
+            for row in &rows {
+                let expected = Value::Int(i64::from(row["relname"] == Value::Str("s".into())));
+                for field in ["hits", "requests", "blks_hit"] {
+                    assert_eq!(row[field], expected);
+                }
+                assert_eq!(row["blks_read"], Value::Int(0));
+            }
+            (
+                rows,
+                entry["indexrelid"].clone(),
+                position.rows[0]["last_value"].clone(),
+                result.rows,
+            )
+        },
+    );
+    assert_eq!(initial.0[0]["relname"], Value::Str("before_change".into()));
+    assert_eq!(changed.0[0]["relname"], Value::Str("after_change".into()));
+    assert_eq!(initial.0[2], changed.0[2]);
+    assert_eq!(initial.1, changed.1);
+    assert_eq!(initial.2, Value::Int(1));
+    assert_eq!(changed.2, Value::Int(12));
+    assert_eq!(initial.3.len(), 2);
+    assert_eq!(changed.3.len(), 3);
+}
+
+fn create_io_sources(db: &crate::Engine) {
+    db.sql(
+        "CREATE SCHEMA io;
+                 CREATE SEQUENCE io.s;
+                 CREATE SEQUENCE io.before_change;
+                 CREATE SEQUENCE io.unchanged;
+                 CREATE TABLE io.embeddings(id int, v vector(2));
+                 INSERT INTO io.embeddings VALUES (1,ARRAY[1.0,0.0]),(2,ARRAY[0.0,1.0]);
+                 CREATE INDEX embeddings_search ON io.embeddings USING diskann (v);
+                 CREATE VIEW io.positions AS SELECT relid, relname, blks_read, blks_hit,
+                       pg_stat_get_blocks_fetched(relid) AS requests,
+                       pg_stat_get_blocks_hit(relid) AS hits
+                    FROM pg_catalog.pg_statio_user_sequences WHERE schemaname='io';
+                 CREATE VIEW io.pages AS SELECT i.indexrelid, i.idx_blks_read, i.idx_blks_hit,
+                        t.idx_blks_read AS total_read, t.idx_blks_hit AS total_hit
+                    FROM pg_catalog.pg_statio_all_indexes i JOIN pg_catalog.pg_statio_user_tables t
+                    ON i.relid=t.relid WHERE i.schemaname='io' AND i.relname='embeddings';
+                 SELECT nextval('io.s'); SELECT pg_stat_force_next_flush()",
+        &[],
+    )
+    .unwrap();
+}

@@ -22,6 +22,7 @@ struct NextvalTarget {
     name: String,
     relation: RelationIdentity,
     object_id: [u8; 16],
+    observation: Option<crate::cumulative::RelationObservation>,
     state: SequenceState,
     temporary: bool,
 }
@@ -100,6 +101,9 @@ impl SequenceValueContext<'_> {
                 let Some(block) = self.reserve_nextval_block(&target, &storage, state)? else {
                     return Ok(None);
                 };
+                if let Some(activity) = &target.observation {
+                    activity.shared_position();
+                }
                 let physical = Self::install_nextval_reservation(&target, block, &mut caches)?;
                 if let Some(position) = position {
                     if !block.positioned {
@@ -276,6 +280,9 @@ impl SequenceValueContext<'_> {
                 None => false,
             };
             drop(position);
+            if let Some(activity) = &target.observation {
+                activity.shared_position();
+            }
             let mut physical = target.state;
             physical.current = value;
             physical.called = is_called;

@@ -139,6 +139,16 @@ impl SequenceCatalog {
     pub fn catalog_oids(&self) -> &RetainedMap<[u8; 16], u32> {
         &self.catalog_oids
     }
+    pub fn catalog_identity(
+        &self,
+        object_id: [u8; 16],
+    ) -> uqa_core::catalog_identity::CatalogObjectIdentity {
+        uqa_core::catalog_identity::CatalogObjectIdentity {
+            object_id,
+            oid: self.catalog_oid(&object_id),
+        }
+    }
+
     pub fn catalog_oid(&self, object_id: &[u8; 16]) -> i64 {
         super::catalog_oids::sequence_catalog_oid(&self.catalog_oids, object_id)
     }

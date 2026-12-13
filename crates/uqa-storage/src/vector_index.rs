@@ -255,6 +255,13 @@ pub trait VectorIndex: Send + Sync {
     fn physical_configuration(&self) -> Option<VectorIndexSpec> {
         None
     }
+    /// Whether the selected physical index owns a `DiskANN` generation.
+    fn is_diskann(&self) -> bool {
+        matches!(
+            self.physical_configuration(),
+            Some(VectorIndexSpec::DiskANN(_))
+        )
+    }
     /// Metadata from the actual selected physical/canonical view, without executing a logical vector query. Unsupported methods return None.
     fn diskann_query_metadata(
         &self,

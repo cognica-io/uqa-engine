@@ -20,6 +20,23 @@ pub trait CatalogSession: Sync {
         None
     }
 
+    fn relation_observation(
+        &self,
+        _owner: uqa_core::catalog_identity::CatalogObjectIdentity,
+    ) -> Result<Option<crate::cumulative::RelationObservation>, SQLError> {
+        Ok(None)
+    }
+
+    fn sequence_position_read(
+        &self,
+        owner: uqa_core::catalog_identity::CatalogObjectIdentity,
+    ) -> Result<(), SQLError> {
+        if let Some(activity) = self.relation_observation(owner)? {
+            activity.shared_position();
+        }
+        Ok(())
+    }
+
     fn active_tuples(&self, _oid: u32) -> crate::cumulative::relations::TupleCounts {
         crate::cumulative::relations::TupleCounts::default()
     }

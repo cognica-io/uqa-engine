@@ -161,6 +161,7 @@ pub struct CatalogTableSnapshot {
 /// Immutable state for one sequence selected through the statement's relation namespace.
 #[derive(Clone)]
 pub struct CatalogSequenceSnapshot {
+    pub identity: uqa_core::catalog_identity::CatalogObjectIdentity,
     pub relation: uqa_core::RelationIdentity,
     pub state: crate::catalog::sequence::SequenceState,
     pub security: crate::catalog::security::SequenceSecurity,

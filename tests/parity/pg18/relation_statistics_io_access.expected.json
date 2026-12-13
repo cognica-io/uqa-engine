@@ -1,0 +1,613 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE io_observation (id int PRIMARY KEY, k int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE SEQUENCE io_sequence",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence"
+    },
+    {
+      "sql": "CREATE TABLE io_unindexed(a int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "CREATE INDEX io_lookup ON io_observation (k)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child"
+    },
+    {
+      "sql": "INSERT INTO io_observation SELECT i, i * 3 FROM generate_series(1,1000) AS g(i)",
+      "command_tags": [
+        "INSERT 0 1000"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "ANALYZE io_observation",
+      "command_tags": [
+        "ANALYZE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "analyze"
+    },
+    {
+      "sql": "SELECT id FROM io_observation WHERE k=120",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "40"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush"
+    },
+    {
+      "sql": "SELECT relname,indexrelname,relid='io_observation'::regclass,indexrelid='io_lookup'::regclass,idx_blks_read>=0,idx_blks_hit>=0,idx_blks_read + idx_blks_hit=pg_stat_get_blocks_fetched(indexrelid),idx_blks_hit=pg_stat_get_blocks_hit(indexrelid) FROM pg_statio_user_indexes WHERE relname='io_observation' ORDER BY indexrelname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indexrelname",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            19,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "io_observation",
+              "io_lookup",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ],
+            [
+              "io_observation",
+              "io_observation_pkey",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "keys"
+    },
+    {
+      "sql": "SELECT relname,heap_blks_read+heap_blks_hit=pg_stat_get_blocks_fetched(relid),heap_blks_hit=pg_stat_get_blocks_hit(relid),idx_blks_read IS NULL,idx_blks_hit IS NULL,toast_blks_read,toast_blks_hit,tidx_blks_read,tidx_blks_hit FROM pg_statio_user_tables WHERE relname IN ('io_observation','io_unindexed') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "toast_blks_read",
+            "toast_blks_hit",
+            "tidx_blks_read",
+            "tidx_blks_hit"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16,
+            16,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "io_observation",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "io_unindexed",
+              "t",
+              "t",
+              "t",
+              "t",
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "heap"
+    },
+    {
+      "sql": "SELECT t.relname,t.idx_blks_read=sum(i.idx_blks_read), t.idx_blks_hit=sum(i.idx_blks_hit) FROM pg_statio_all_tables t JOIN pg_statio_all_indexes i USING (relid) WHERE t.relname='io_observation' GROUP BY t.relname,t.idx_blks_read,t.idx_blks_hit",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "io_observation",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sum"
+    },
+    {
+      "sql": "SELECT schemaname, relname,relid='io_sequence'::regclass,blks_hit=pg_stat_get_blocks_hit(relid) FROM pg_statio_all_sequences WHERE relname='io_sequence'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "relname",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "public",
+              "io_sequence",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "seq"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SELECT nextval('io_sequence')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nextval"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "next"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT pg_stat_force_next_flush()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_force_next_flush"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "flush_rollback"
+    },
+    {
+      "sql": "SELECT blks_hit,blks_read,pg_stat_get_blocks_fetched(relid) FROM pg_statio_user_sequences WHERE relname='io_sequence'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "blks_hit",
+            "blks_read",
+            "pg_stat_get_blocks_fetched"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "0",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "SELECT pg_stat_reset_single_table_counters('io_sequence'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_stat_reset_single_table_counters"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT blks_hit,blks_read FROM pg_statio_user_sequences WHERE relname='io_sequence'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "blks_hit",
+            "blks_read"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_reset"
+    },
+    {
+      "sql": "DROP INDEX io_lookup",
+      "command_tags": [
+        "DROP INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_index"
+    },
+    {
+      "sql": "SELECT indexrelname FROM pg_statio_user_indexes WHERE relname='io_observation'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "io_observation_pkey"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "surviving"
+    },
+    {
+      "sql": "DROP TABLE io_observation,io_unindexed",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "DROP SEQUENCE io_sequence",
+      "command_tags": [
+        "DROP SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_sequence"
+    },
+    {
+      "sql": "SELECT (SELECT count(*) FROM pg_statio_all_tables WHERE relname='io_observation'),(SELECT count(*) FROM pg_statio_user_indexes WHERE relname='io_observation'),(SELECT count(*) FROM pg_statio_all_sequences WHERE relname='io_sequence')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "gone"
+    }
+  ]
+}

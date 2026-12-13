@@ -44,6 +44,12 @@ impl SequenceRemovalPublication for Engine {
             let oid = record.catalog_oid.unwrap_or_else(|| {
                 uqa_execution::catalog::projection::legacy_sequence_relation_oid(object_id) as u32
             });
+            self.session.record_relation_change(
+                &self.statistics.cumulative,
+                oid,
+                object_id,
+                uqa_execution::cumulative::relations::HeapChange::Drop,
+            );
             self.note_prepared_catalog_change(
                 uqa_execution::statement::prepared::invalidation::PreparedCatalogChange::Relation(
                     oid,

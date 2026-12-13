@@ -225,7 +225,10 @@ impl VectorIndex for DiskANNMemoryIndex {
         self.index.dimensions()
     }
     fn index_kind(&self) -> &'static str {
-        "diskann"
+        crate::VectorIndexSpec::DiskANN(self.options.parameters).access_method()
+    }
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::DiskANN(self.options.parameters))
     }
     fn diskann_query_metadata(
         &self,

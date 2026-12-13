@@ -111,6 +111,13 @@ impl Engine {
     }
 }
 impl CatalogSession for Engine {
+    fn relation_observation(
+        &self,
+        owner: uqa_core::catalog_identity::CatalogObjectIdentity,
+    ) -> Result<Option<uqa_execution::cumulative::RelationObservation>, SQLError> {
+        self.session_execution_view().relation_observation(owner)
+    }
+
     fn active_tuples(&self, oid: u32) -> uqa_execution::cumulative::relations::TupleCounts {
         self.session.active_tuples(oid)
     }
@@ -194,6 +201,19 @@ impl CatalogSession for Engine {
     }
 }
 impl CatalogSession for SessionExecutionView<'_> {
+    fn relation_observation(
+        &self,
+        owner: uqa_core::catalog_identity::CatalogObjectIdentity,
+    ) -> Result<Option<uqa_execution::cumulative::RelationObservation>, SQLError> {
+        if !self.session.track_counts() {
+            return Ok(None);
+        }
+        self.session
+            .cumulative
+            .observe_relation(self.cumulative, owner)
+            .map(Some)
+    }
+
     fn active_tuples(&self, oid: u32) -> uqa_execution::cumulative::relations::TupleCounts {
         self.session.active_tuples(oid)
     }

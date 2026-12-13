@@ -18,7 +18,8 @@ use uqa_storage::{
 };
 
 use super::{field::prefix as field_prefix, SerializableRelationRead, SerializableWrites};
-use crate::storage_errors::storage_error;
+use crate::{cumulative::RelationObservation, storage_errors::storage_error};
+use uqa_storage::vector_index::VectorQueryResult;
 
 /// Retain the original participant with the already-selected index snapshot. Metadata inspection and unused operator contexts do not register a read.
 pub fn observe_snapshot(
@@ -27,13 +28,7 @@ pub fn observe_snapshot(
     field: &str,
     index: Arc<dyn VectorIndex>,
 ) -> StorageBackendResult<Arc<dyn VectorIndex>> {
-    let Some(read) = read else {
-        return Ok(index);
-    };
-    Ok(Arc::new(ObservedVectorIndex {
-        index,
-        observation: VectorObservation::bind(read, columns, field)?,
-    }))
+    Ok(VectorAccess::bind(read, columns, field, None)?.snapshot(index))
 }
 
 /// Execute against a retained live index guard without copying its corpus just to attach an observer.
@@ -57,27 +52,100 @@ pub fn search_knn_with_diagnostics(
     k: usize,
     diagnostics: Option<(&crate::query::diagnostics::CapturedDiagnostics, &str)>,
 ) -> StorageBackendResult<PostingList> {
-    if let Some(read) = read.filter(|_| k != 0) {
-        validate_vector_values(index.dimensions(), query)?;
-        VectorObservation::bind(read, columns, field)?.observe()?;
-    }
-    let Some((collector, relation)) = diagnostics else {
-        return index.search_knn(query, k);
-    };
-    let result = index.search_knn_with_statistics(query, k, Some(collector.control()))?;
-    collector.record(
-        relation,
+    VectorAccess::bind(read.filter(|_| k != 0), columns, field, None)?.search(
+        index,
         field,
-        uqa_core::vector_execution::VectorSearchOperation::KNN { k },
-        &result,
-    )?;
-    Ok(result.postings)
+        query,
+        k,
+        diagnostics,
+    )
 }
 
 #[derive(Clone)]
 struct ObservedVectorIndex {
     index: Arc<dyn VectorIndex>,
-    observation: VectorObservation,
+    observation: VectorAccess,
+}
+
+/// The selected field owns the serializable read and its physical index owns page demand.
+/// A retained snapshot keeps both bindings across execution and resumption.
+#[derive(Clone)]
+pub struct VectorAccess {
+    participant: Option<VectorObservation>,
+    activity: Option<RelationObservation>,
+}
+
+impl VectorAccess {
+    pub fn bind(
+        read: Option<&SerializableRelationRead>,
+        columns: &[ColumnDef],
+        field: &str,
+        activity: Option<RelationObservation>,
+    ) -> StorageBackendResult<Self> {
+        let participant = read
+            .map(|read| VectorObservation::bind(read, columns, field))
+            .transpose()?;
+        Ok(Self {
+            participant,
+            activity,
+        })
+    }
+
+    pub fn snapshot(self, index: Arc<dyn VectorIndex>) -> Arc<dyn VectorIndex> {
+        if self.participant.is_none() && self.activity.is_none() {
+            return index;
+        }
+        Arc::new(ObservedVectorIndex {
+            index,
+            observation: self,
+        })
+    }
+
+    pub fn search(
+        &self,
+        index: &dyn VectorIndex,
+        field: &str,
+        query: &[f32],
+        k: usize,
+        diagnostics: Option<(&crate::query::diagnostics::CapturedDiagnostics, &str)>,
+    ) -> StorageBackendResult<PostingList> {
+        let control = diagnostics.map(|(collector, _)| collector.control());
+        let result = self.knn(index, query, k, control)?;
+        if let Some((collector, relation)) = diagnostics {
+            collector.record(
+                relation,
+                field,
+                uqa_core::vector_execution::VectorSearchOperation::KNN { k },
+                &result,
+            )?;
+        }
+        Ok(result.postings)
+    }
+
+    fn knn(
+        &self,
+        index: &dyn VectorIndex,
+        query: &[f32],
+        k: usize,
+        control: Option<&StorageReadControl>,
+    ) -> StorageBackendResult<VectorQueryResult> {
+        if let Some(control) = control {
+            control.check()?;
+        }
+        if let Some(read) = self.participant.as_ref().filter(|_| k != 0) {
+            validate_vector_values(index.dimensions(), query)?;
+            read.observe()?;
+        }
+        let result = index.search_knn_with_statistics(query, k, control)?;
+        self.report(&result);
+        Ok(result)
+    }
+
+    fn report(&self, result: &VectorQueryResult) {
+        if let (Some(activity), Some(stats)) = (&self.activity, &result.diskann) {
+            activity.diskann(stats.work.pages);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -122,6 +190,9 @@ impl VectorObservation {
 }
 
 impl VectorIndex for ObservedVectorIndex {
+    fn physical_configuration(&self) -> Option<uqa_storage::VectorIndexSpec> {
+        self.index.physical_configuration()
+    }
     fn diskann_query_metadata(
         &self,
         control: &StorageReadControl,
@@ -141,21 +212,12 @@ impl VectorIndex for ObservedVectorIndex {
         self.index.count()
     }
     fn search_knn(&self, query: &[f32], k: usize) -> StorageBackendResult<PostingList> {
-        validate_vector_values(self.dimensions(), query)?;
-        if k != 0 {
-            self.observation.observe()?;
-        }
-        self.index.search_knn(query, k)
+        self.search_knn_with_statistics(query, k, None)
+            .map(|result| result.postings)
     }
     fn search_threshold(&self, query: &[f32], threshold: f32) -> StorageBackendResult<PostingList> {
-        validate_vector_values(self.dimensions(), query)?;
-        if !threshold.is_finite() {
-            return Err(StorageBackendError::Other(
-                "vector similarity threshold must be finite".into(),
-            ));
-        }
-        self.observation.observe()?;
-        self.index.search_threshold(query, threshold)
+        self.search_threshold_with_statistics(query, threshold, None)
+            .map(|result| result.postings)
     }
     fn search_knn_with_control(
         &self,
@@ -163,12 +225,8 @@ impl VectorIndex for ObservedVectorIndex {
         k: usize,
         control: &StorageReadControl,
     ) -> StorageBackendResult<PostingList> {
-        control.check()?;
-        validate_vector_values(self.dimensions(), query)?;
-        if k != 0 {
-            self.observation.observe()?;
-        }
-        self.index.search_knn_with_control(query, k, control)
+        self.search_knn_with_statistics(query, k, Some(control))
+            .map(|result| result.postings)
     }
     fn search_threshold_with_control(
         &self,
@@ -176,50 +234,40 @@ impl VectorIndex for ObservedVectorIndex {
         threshold: f32,
         control: &StorageReadControl,
     ) -> StorageBackendResult<PostingList> {
-        control.check()?;
-        validate_vector_values(self.dimensions(), query)?;
-        if !threshold.is_finite() {
-            return Err(StorageBackendError::Other(
-                "vector similarity threshold must be finite".into(),
-            ));
-        }
-        self.observation.observe()?;
-        self.index
-            .search_threshold_with_control(query, threshold, control)
+        self.search_threshold_with_statistics(query, threshold, Some(control))
+            .map(|result| result.postings)
     }
     fn search_knn_with_statistics(
         &self,
         query: &[f32],
         k: usize,
         control: Option<&StorageReadControl>,
-    ) -> StorageBackendResult<uqa_storage::vector_index::VectorQueryResult> {
-        if let Some(control) = control {
-            control.check()?;
-        }
-        validate_vector_values(self.dimensions(), query)?;
-        if k != 0 {
-            self.observation.observe()?;
-        }
-        self.index.search_knn_with_statistics(query, k, control)
+    ) -> StorageBackendResult<VectorQueryResult> {
+        self.observation.knn(self.index.as_ref(), query, k, control)
     }
     fn search_threshold_with_statistics(
         &self,
         query: &[f32],
         threshold: f32,
         control: Option<&StorageReadControl>,
-    ) -> StorageBackendResult<uqa_storage::vector_index::VectorQueryResult> {
+    ) -> StorageBackendResult<VectorQueryResult> {
         if let Some(control) = control {
             control.check()?;
         }
-        validate_vector_values(self.dimensions(), query)?;
-        if !threshold.is_finite() {
-            return Err(StorageBackendError::Other(
-                "vector similarity threshold must be finite".into(),
-            ));
+        if let Some(read) = &self.observation.participant {
+            validate_vector_values(self.dimensions(), query)?;
+            if !threshold.is_finite() {
+                return Err(StorageBackendError::Other(
+                    "vector similarity threshold must be finite".into(),
+                ));
+            }
+            read.observe()?;
         }
-        self.observation.observe()?;
-        self.index
-            .search_threshold_with_statistics(query, threshold, control)
+        let result = self
+            .index
+            .search_threshold_with_statistics(query, threshold, control)?;
+        self.observation.report(&result);
+        Ok(result)
     }
     fn snapshot(&self) -> StorageBackendResult<Arc<dyn VectorIndex>> {
         Ok(Arc::new(self.clone()))

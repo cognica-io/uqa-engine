@@ -116,6 +116,12 @@ impl SequenceCreationPublication for Engine {
         if !created {
             return Ok(false);
         }
+        self.session.record_relation_change(
+            &self.statistics.cumulative,
+            catalog_oid,
+            object_id,
+            uqa_execution::cumulative::relations::HeapChange::Create,
+        );
         self.note_catalog_registry_changed();
         self.note_prepared_catalog_change(
             uqa_execution::statement::prepared::invalidation::PreparedCatalogChange::Relation(

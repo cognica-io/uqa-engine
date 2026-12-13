@@ -6,6 +6,20 @@
 
 use crate::tests::providers::Provider;
 
+const IO_LIFETIME: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_io_lifetime.expected.json"
+);
+const IO_METADATA: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_io_metadata.expected.json"
+);
+const IO_ACCESS: &str =
+    include_str!("../../../../../../tests/parity/pg18/relation_statistics_io_access.expected.json");
+const IO_SEQUENCE: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_io_sequence.expected.json"
+);
+const IO_INTROSPECTION: &str = include_str!(
+    "../../../../../../tests/parity/pg18/relation_statistics_io_introspection.expected.json"
+);
 const MUTATION_SCAN: &str = include_str!(
     "../../../../../../tests/parity/pg18/relation_statistics_mutation_scan.expected.json"
 );
@@ -67,7 +81,12 @@ fn relation_statistics_match_postgresql(
         MUTATION_SCAN,
         INDEX_LIFETIME,
         VIEW_METADATA,
-        VIEW_ACCESS
+        VIEW_ACCESS,
+        IO_METADATA,
+        IO_ACCESS,
+        IO_SEQUENCE,
+        IO_INTROSPECTION,
+        IO_LIFETIME
     )]
     transcript: &str,
 ) {

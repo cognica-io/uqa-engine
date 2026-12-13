@@ -1,0 +1,112 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE SEQUENCE io_seq_probe CACHE 2"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_table_counters('io_seq_probe'::regclass)"
+    },
+    {
+      "id": "initial",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "first",
+      "sql": "SELECT nextval('io_seq_probe')"
+    },
+    {
+      "id": "firstflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "firstprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "next",
+      "sql": "SELECT nextval('io_seq_probe')"
+    },
+    {
+      "id": "nextflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "nextprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "third",
+      "sql": "SELECT nextval('io_seq_probe')"
+    },
+    {
+      "id": "thirdflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "thirdprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "curr",
+      "sql": "SELECT currval('io_seq_probe')"
+    },
+    {
+      "id": "currflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "currprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "set",
+      "sql": "SELECT setval('io_seq_probe',17)"
+    },
+    {
+      "id": "setflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "setprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "last",
+      "sql": "SELECT lastval()"
+    },
+    {
+      "id": "lastflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "lastprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "select",
+      "sql": "SELECT last_value FROM io_seq_probe"
+    },
+    {
+      "id": "selectflush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "selectprobe",
+      "sql": "SELECT blks_read, blks_hit FROM pg_statio_user_sequences WHERE relname='io_seq_probe'"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP SEQUENCE io_seq_probe"
+    }
+  ]
+}

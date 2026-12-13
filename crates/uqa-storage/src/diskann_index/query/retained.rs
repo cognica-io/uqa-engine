@@ -158,7 +158,12 @@ impl<S: DiskANNQueryRead + Send + Sync + 'static> VectorIndex for RetainedDiskAN
         self.retained.canonical.dimensions()
     }
     fn index_kind(&self) -> &'static str {
-        "diskann"
+        crate::VectorIndexSpec::DiskANN(self.manifest().input().parameters).access_method()
+    }
+    fn physical_configuration(&self) -> Option<crate::VectorIndexSpec> {
+        Some(crate::VectorIndexSpec::DiskANN(
+            self.manifest().input().parameters,
+        ))
     }
     fn diskann_query_metadata(
         &self,

@@ -11,6 +11,7 @@ fn target() -> NextvalTarget {
     let mut state = SequenceState::initial(1, 2, SequenceDataType::BigInt);
     state.definition_generation = [2; 16];
     NextvalTarget {
+        observation: None,
         name: "public.renamed".into(),
         relation: RelationIdentity::new("public", "renamed"),
         object_id: [3; 16],

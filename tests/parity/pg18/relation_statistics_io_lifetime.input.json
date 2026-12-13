@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE SEQUENCE seq_stats"
+    },
+    {
+      "id": "reset",
+      "sql": "SELECT pg_stat_reset_single_table_counters('seq_stats'::regclass)"
+    },
+    {
+      "id": "off",
+      "sql": "SET track_counts = off"
+    },
+    {
+      "id": "disabled",
+      "sql": "SELECT nextval('seq_stats')"
+    },
+    {
+      "id": "flush",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "on",
+      "sql": "SET track_counts=on"
+    },
+    {
+      "id": "stats",
+      "sql": "SELECT blks_hit FROM pg_statio_user_sequences WHERE relname='seq_stats'"
+    },
+    {
+      "id": "next",
+      "sql": "SELECT nextval('seq_stats')"
+    },
+    {
+      "id": "flush2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT blks_hit FROM pg_statio_user_sequences WHERE relname='seq_stats'"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER SEQUENCE seq_stats RENAME TO tracked_sequence"
+    },
+    {
+      "id": "renamed",
+      "sql": "SELECT blks_hit FROM pg_statio_user_sequences WHERE relname='tracked_sequence'"
+    },
+    {
+      "id": "save",
+      "sql": "CREATE TEMPORARY TABLE saved_sequence AS SELECT relid FROM pg_statio_user_sequences WHERE relname='tracked_sequence'"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP SEQUENCE tracked_sequence"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "visible",
+      "sql": "SELECT pg_stat_get_blocks_hit(relid) FROM saved_sequence"
+    },
+    {
+      "id": "remove",
+      "sql": "DROP SEQUENCE tracked_sequence"
+    },
+    {
+      "id": "gone",
+      "sql": "SELECT pg_stat_get_blocks_hit(relid) FROM saved_sequence"
+    },
+    {
+      "id": "clean",
+      "sql": "DROP TABLE saved_sequence"
+    }
+  ]
+}

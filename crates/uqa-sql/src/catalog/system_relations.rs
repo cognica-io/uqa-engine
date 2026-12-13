@@ -295,6 +295,26 @@ impl SystemRelation {
         use SystemRelation::Projected as P;
         use VirtualRelation::{PgAttribute, PgClass, PgIndex, PgNamespace, PgProc};
         match self {
+            P(VirtualRelation::PgStatIOAllTables) => &[
+                P(PgClass),
+                P(PgClass),
+                P(PgNamespace),
+                P(PgIndex),
+                P(PgIndex),
+            ],
+            P(VirtualRelation::PgStatIOSysTables | VirtualRelation::PgStatIOUserTables) => {
+                &[P(VirtualRelation::PgStatIOAllTables)]
+            }
+            P(VirtualRelation::PgStatIOAllIndexes) => {
+                &[P(PgClass), P(PgIndex), P(PgClass), P(PgNamespace)]
+            }
+            P(VirtualRelation::PgStatIOSysIndexes | VirtualRelation::PgStatIOUserIndexes) => {
+                &[P(VirtualRelation::PgStatIOAllIndexes)]
+            }
+            P(VirtualRelation::PgStatIOAllSequences) => &[P(PgClass), P(PgNamespace)],
+            P(VirtualRelation::PgStatIOSysSequences | VirtualRelation::PgStatIOUserSequences) => {
+                &[P(VirtualRelation::PgStatIOAllSequences)]
+            }
             P(VirtualRelation::PgStatAllTables) => &[P(PgClass), P(PgIndex), P(PgNamespace)],
             P(VirtualRelation::PgStatSysTables | VirtualRelation::PgStatUserTables) => {
                 &[P(VirtualRelation::PgStatAllTables)]

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added table, index and sequence I/O statistics. DiskANN reports logical page reads and cache hits for each selected index. Sequence reservations distinguish shared position access from session-local values.
 - Added table and index activity views with sequential, point and bitmap scan counts, transaction-local statistics and per-index reset. Range scans now use both bounds when selecting candidate rows.
 - Added transaction-local and published table write counters, including heap-only updates and updates that move to another page. With `track_counts` enabled, the engine also reports time spent in `ANALYZE` and `VACUUM`. Published write counts include rolled-back attempts. Live and dead tuple estimates reflect the transaction outcome.
 - Added `pg_stat_user_functions` and `pg_stat_xact_user_functions` to report call counts, total time and self time for each overload. Set `track_functions` to `pl` for PL/pgSQL or `all` to include SQL functions. Use `pg_stat_reset_single_function_counters(oid)` to reset one overload.

@@ -103,6 +103,17 @@ impl<'a> LocalIndex<'a> {
 }
 
 impl PreparedIndex {
+    fn scan_owner(
+        &self,
+        table_id: [u8; 16],
+    ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        let catalog = self.definition.catalog.as_ref()?;
+        (self.definition.state.valid()
+            && self.definition.predicate.is_none()
+            && catalog.table_object_id == table_id)
+            .then_some(catalog.identity)
+    }
+
     fn for_analysis(&self) -> crate::maintenance::analyze::indexes::AnalyzeIndex<'_> {
         crate::maintenance::analyze::indexes::AnalyzeIndex {
             table: &self.table,
@@ -298,22 +309,30 @@ impl PhysicalIndexDefinitions {
         self.local_indexes(table)
             .filter_map(|binding| {
                 let index = binding.index;
-                let definition = &index.definition;
-                let catalog = definition.catalog.as_ref()?;
-                if !definition.state.valid()
-                    || definition.predicate.is_some()
-                    || catalog.table_object_id != table_id
-                {
-                    return None;
-                }
+                let owner = index.scan_owner(table_id)?;
                 let (position, _) = binding.search_keys(columns).find(|(_, key)| key == field)?;
-                Some((
-                    (position, index.keys.len(), catalog.identity.oid),
-                    catalog.identity,
-                ))
+                Some(((position, index.keys.len(), owner.oid), owner))
             })
             .min_by_key(|(rank, _)| *rank)
             .map(|(_, identity)| identity)
+    }
+
+    /// The physical vector binding selects a single declared index per field.
+    pub fn diskann_owner(
+        &self,
+        table: &str,
+        table_id: [u8; 16],
+        field: &str,
+    ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
+        self.local_indexes(table).find_map(|binding| {
+            let index = binding.index;
+            if index.method != Some(uqa_sql::catalog::access_methods::DISKANN.oid)
+                || !matches!(&index.keys[..], [key] if key.column() == Some(field))
+            {
+                return None;
+            }
+            index.scan_owner(table_id)
+        })
     }
 
     /// Fields that btree indexes carry beside their keys and that are no search key. Their accelerators hold the stored values for index-only reads and answer no predicate.
