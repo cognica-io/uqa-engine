@@ -55,6 +55,20 @@ syntax_enum!(crate::catalog::subscriptions::SubscriptionTwoPhase {
     Enabled
 });
 
+syntax_enum!(crate::catalog::subscriptions::SubscriptionRelationState {
+    Initialize,
+    Copying,
+    FinishedCopy,
+    Synchronized,
+    Ready
+});
+
+syntax_struct!(crate::catalog::subscriptions::SubscriptionRelation {
+    relation,
+    state,
+    lsn
+});
+
 syntax_struct!(crate::catalog::subscriptions::StoredSubscription {
     oid,
     owner,
@@ -71,5 +85,6 @@ syntax_struct!(crate::catalog::subscriptions::StoredSubscription {
     slot_name,
     synchronous_commit,
     publications,
-    origin
+    origin,
+    relations
 });

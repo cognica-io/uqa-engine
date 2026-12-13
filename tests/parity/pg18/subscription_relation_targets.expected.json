@@ -1,0 +1,348 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA transfer",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE VIEW transfer.missing AS SELECT 7 AS id",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot use relation \"transfer.missing\" as logical replication target",
+        "detail": "This operation is not supported for views.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "subscription \"subscriber\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "q5"
+    },
+    {
+      "sql": "DROP VIEW transfer.missing",
+      "command_tags": [
+        "DROP VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE SEQUENCE transfer.missing",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "cannot use relation \"transfer.missing\" as logical replication target",
+        "detail": "This operation is not supported for sequences.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "subscription \"subscriber\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "q10"
+    },
+    {
+      "sql": "DROP SEQUENCE transfer.missing",
+      "command_tags": [
+        "DROP SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "CREATE UNLOGGED TABLE transfer.missing(id integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "subscriber",
+              "transfer.missing",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "DROP TABLE transfer.missing",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "DROP SCHEMA transfer",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    }
+  ]
+}

@@ -65,6 +65,7 @@ impl SubscriptionPublisher for Publisher {
         &self,
         subscription: &StoredSubscription,
         operation: PublisherOperation,
+        _tables: Option<&mut dyn uqa_engine::SubscriptionTables>,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;

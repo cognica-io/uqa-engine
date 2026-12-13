@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname = 'pg_subscription_rel' ORDER BY c.oid"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname = 'pg_subscription_rel' AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT * FROM pg_catalog.pg_subscription_rel"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT i.oid, i.relname,c.oid,c.conname,c.contype,k.indkey,k.indclass,k.indcollation,i.relisshared FROM pg_catalog.pg_class i JOIN pg_catalog.pg_index k ON i.oid=k.indexrelid LEFT JOIN pg_catalog.pg_constraint c ON c.conindid=i.oid WHERE k.indrelid = 'pg_catalog.pg_subscription_rel'::regclass ORDER BY i.oid"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT attname, attacl IS NOT NULL,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_subscription_rel'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT conrelid::regclass,oid,conname,contype,conkey FROM pg_constraint WHERE conrelid = 'pg_subscription_rel'::regclass ORDER BY oid"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT c.oid,c.relname,i.indkey, i.indisprimary,i.indisunique,i.indclass FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='pg_catalog.pg_subscription_rel'::regclass"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE SCHEMA local_test"
+    },
+    {
+      "id": "q9",
+      "sql": "CREATE TABLE local_test.pg_subscription_rel (srrelid integer)"
+    },
+    {
+      "id": "q10",
+      "sql": "SET search_path=local_test,pg_catalog"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT * FROM pg_subscription_rel"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT * FROM pg_catalog.pg_subscription_rel"
+    },
+    {
+      "id": "q13",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "q14",
+      "sql": "DROP TABLE local_test.pg_subscription_rel"
+    },
+    {
+      "id": "q15",
+      "sql": "DROP SCHEMA local_test"
+    }
+  ]
+}

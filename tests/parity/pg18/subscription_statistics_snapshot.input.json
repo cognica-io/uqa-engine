@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SUBSCRIPTION counts CONNECTION 'dbname=test' PUBLICATION spread WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_stat_reset_subscription_stats(oid) FROM pg_subscription WHERE subname='counts'"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_stat_clear_snapshot()"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q8",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_stat_reset()"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT stats_reset IS NOT NULL FROM pg_stat_subscription_stats"
+    },
+    {
+      "id": "q12",
+      "sql": "DROP SUBSCRIPTION counts"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT pg_stat_reset_subscription_stats(45000::oid)"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT stats_reset IS NOT NULL FROM pg_stat_get_subscription_stats(45000::oid)"
+    },
+    {
+      "id": "q15",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q16",
+      "sql": "CREATE SUBSCRIPTION counts CONNECTION 'dbname=test' PUBLICATION spread WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT pg_stat_reset_subscription_stats(oid) FROM pg_subscription WHERE subname='counts'"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q19",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    }
+  ]
+}

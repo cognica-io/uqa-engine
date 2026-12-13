@@ -524,6 +524,17 @@ impl SystemKey {
                 SystemKeyColumn::new("subname"),
             ],
         },
+        Self {
+            relation: VirtualRelation::PgSubscriptionRel,
+            name: "pg_subscription_rel_srrelid_srsubid_index",
+            bootstrap_heap_offsets: (198, 3230),
+            index_oid: 6117,
+            constraint: Some(SystemKeyConstraint::Primary(10306)),
+            columns: &[
+                SystemKeyColumn::required("srrelid", 10304, "pg_subscription_rel_srrelid_not_null"),
+                SystemKeyColumn::required("srsubid", 10305, "pg_subscription_rel_srsubid_not_null"),
+            ],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

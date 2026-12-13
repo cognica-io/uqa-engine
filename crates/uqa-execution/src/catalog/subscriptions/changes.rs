@@ -39,6 +39,11 @@ pub enum PublisherOperation {
     Drop,
 }
 
+/// Report each published relation with the schema and local name kept separate.
+pub trait SubscriptionTables: FnMut(&uqa_core::RelationIdentity) -> Result<(), SQLError> {}
+
+impl<F: FnMut(&uqa_core::RelationIdentity) -> Result<(), SQLError>> SubscriptionTables for F {}
+
 /// A transport supplies the remote half of a subscription command. The
 /// connection string is sensitive and must not appear in logs or diagnostics.
 pub trait SubscriptionPublisher: Send + Sync {
@@ -46,6 +51,7 @@ pub trait SubscriptionPublisher: Send + Sync {
         &self,
         subscription: &StoredSubscription,
         operation: PublisherOperation,
+        tables: Option<&mut dyn SubscriptionTables>,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError>;
 }
@@ -163,22 +169,6 @@ fn refresh(
 }
 
 impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
-    pub(super) fn publisher(
-        &self,
-        row: &StoredSubscription,
-        operation: PublisherOperation,
-        control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
-        let publisher = self.publisher.as_ref().ok_or_else(|| {
-            error(
-                "08006",
-                "could not connect to the publisher: no subscription publisher is configured",
-            )
-        })?;
-        control.check()?;
-        publisher.apply(row, operation, control)
-    }
-
     pub(super) fn require_password_privilege(&self, required: bool) -> Result<(), SQLError> {
         if !required && !self.authority.current_user_is_superuser() {
             return Err(SQLError::Diagnostic {
@@ -254,6 +244,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                     disable_two_phase,
                     failover: options.failover,
                 },
+                None,
                 control,
             )?;
         }
@@ -268,7 +259,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
         action: Action,
         in_block: bool,
         control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
+    ) -> Result<Option<uqa_core::memory::MemoryReservation>, SQLError> {
         self.require_password_privilege(row.password_required)?;
         match action {
             Action::Options(options) => self.set_options(row, &options, in_block, control)?,
@@ -284,11 +275,8 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             } => {
                 change_publications(name, row, action, publications, control)?;
                 if requested {
-                    self.publisher(
-                        row,
-                        refresh(row, Some(action), Ok(copy_data), in_block)?,
-                        control,
-                    )?;
+                    let operation = refresh(row, Some(action), Ok(copy_data), in_block)?;
+                    return self.synchronize_membership(row, operation, control);
                 }
             }
             Action::InvalidOptions {
@@ -301,7 +289,8 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                     Action::InvalidOptions { error, .. } => Err((*error).into()),
                     _ => unreachable!(),
                 };
-                self.publisher(row, refresh(row, None, copy_data, in_block)?, control)?;
+                let operation = refresh(row, None, copy_data, in_block)?;
+                return self.synchronize_membership(row, operation, control);
             }
             Action::Enabled(enabled) => {
                 if enabled && row.slot_name.is_none() {
@@ -339,6 +328,6 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 unreachable!("handled by the identity operation")
             }
         }
-        Ok(())
+        Ok(None)
     }
 }

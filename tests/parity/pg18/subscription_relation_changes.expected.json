@@ -1,0 +1,979 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA transfer",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE TABLE transfer.prices (id integer primary key, total integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "CREATE TABLE transfer.orders (id integer primary key, price integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "CREATE TABLE transfer.orders_archive (id integer primary key, price integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales WITH (create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "subscriber",
+              "transfer.orders",
+              "i",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION fast_lane CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales,archive WITH (copy_data=false,create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.orders",
+              "i",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ALTER TABLE transfer.orders RENAME TO old_orders",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.old_orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.old_orders",
+              "i",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "DROP TABLE transfer.old_orders",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "could not drop relation mapping for subscription \"subscriber\"",
+        "detail": "Table synchronization for relation \"old_orders\" is in progress and is in state \"i\".",
+        "hint": "Use ALTER SUBSCRIPTION ... ENABLE to enable subscription if not already enabled or use DROP SUBSCRIPTION ... to drop the subscription."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.orders",
+              "i",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "TRUNCATE transfer.orders",
+      "command_tags": [
+        "TRUNCATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.orders",
+              "i",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION subscriber SET PUBLICATION archive WITH(refresh=false)",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.orders",
+              "i",
+              null
+            ],
+            [
+              "subscriber",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION subscriber RENAME TO incoming",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ],
+            [
+              "incoming",
+              "transfer.orders",
+              "i",
+              null
+            ],
+            [
+              "incoming",
+              "transfer.prices",
+              "i",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION incoming",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "DROP TABLE transfer.prices",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": [
+            [
+              "fast_lane",
+              "transfer.orders",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.orders_archive",
+              "r",
+              null
+            ],
+            [
+              "fast_lane",
+              "transfer.prices",
+              "r",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION fast_lane",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"transfer.missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q30"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q31"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION nothing_yet WITH (create_slot=false, enabled=false, slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q32"
+    },
+    {
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subname",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            19,
+            2205,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q33"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q34"
+    },
+    {
+      "sql": "DROP TABLE transfer.orders_archive, transfer.orders, transfer.prices",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q35"
+    },
+    {
+      "sql": "DROP SCHEMA transfer",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q36"
+    }
+  ]
+}

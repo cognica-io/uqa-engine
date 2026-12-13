@@ -44,6 +44,7 @@ pub(super) enum Part<'a> {
     SequenceDeclaration(&'a SequenceDeclaration),
     DeferredError(&'a DeferredSQLError),
     Texts(&'a [String]),
+    SubscriptionRelations(&'a [crate::catalog::subscriptions::SubscriptionRelation]),
     ForeignReference(&'a ForeignKeyRef),
     ReferencedPartitions(&'a [ReferencedPartitionConstraint]),
 }
@@ -127,6 +128,14 @@ impl<'a> DefinitionImageReader<'a> {
                 if let Some((first, rest)) = values.split_first() {
                     self.table_push(Part::Bindings(rest))?;
                     self.push(Frame::Binding(first))?;
+                }
+            }
+            Part::SubscriptionRelations(values) => {
+                if let Some((first, rest)) = values.split_first() {
+                    self.fields.scalar(first.relation.get().to_le_bytes());
+                    self.fields.scalar([first.state.catalog_code()]);
+                    self.fields.scalar(first.lsn.to_le_bytes());
+                    self.table_push(Part::SubscriptionRelations(rest))?;
                 }
             }
             Part::Texts(values) => {

@@ -12,6 +12,7 @@ pub mod blocks;
 pub mod database;
 pub mod relations;
 pub(crate) mod server;
+pub mod subscriptions;
 use parking_lot::Mutex;
 use relations::{RelationDelta, RelationUsage};
 use std::collections::{HashMap, HashSet};
@@ -63,6 +64,7 @@ pub(crate) struct FunctionUsage {
 #[derive(Default)]
 pub struct DatabaseStatistics {
     server: Mutex<server::Server>,
+    subscriptions: Mutex<subscriptions::Registry>,
     checkpoints: uqa_storage::checkpoints::CheckpointStatistics,
     usage: Mutex<database::DatabaseUsage>,
     functions: Mutex<HashMap<i64, FunctionEntry>>,
@@ -111,6 +113,7 @@ struct Pending {
     functions: HashMap<i64, FunctionEntry>,
     relations: HashMap<u32, ObjectEntry<RelationDelta>>,
     changed: HashSet<FunctionID>,
+    changed_subscriptions: HashSet<u32>,
     charged: Duration,
     // Catalog relation scans and the first lookup of a backend routine
     // contribute activity even though the catalog has no stored heap here.
@@ -127,6 +130,7 @@ struct StatisticsReads {
     database: Option<database::DatabaseUsage>,
     functions: HashMap<i64, Option<FunctionUsage>>,
     relations: HashMap<u32, RelationUsage>,
+    subscriptions: HashMap<u32, subscriptions::Counts>,
     captured: Option<i64>,
 }
 
@@ -177,7 +181,7 @@ impl SessionStatistics {
         self.pending.lock().changed.insert(identity);
     }
 
-    /// Compare only identities affected by routine DDL against the final transaction image.
+    /// Compare only identities affected by routine or subscription DDL against the final transaction image.
     /// This handles savepoint undo, rolled-back CREATE and committed DROP with one rule.
     pub fn finish_transaction<
         R: std::ops::Deref<Target = uqa_sql::routines::registry::RoutineRegistry>,
@@ -186,12 +190,23 @@ impl SessionStatistics {
         database: &DatabaseStatistics,
         outcome: database::TransactionOutcome,
         routines: impl FnOnce() -> R,
+        subscriptions: impl FnOnce() -> uqa_sql::catalog::subscriptions::Subscriptions,
     ) {
-        let mut changed = {
+        let (mut changed, changed_subscriptions) = {
             let mut pending = self.pending.lock();
             pending.database.complete(outcome);
-            std::mem::take(&mut pending.changed)
+            (
+                std::mem::take(&mut pending.changed),
+                std::mem::take(&mut pending.changed_subscriptions),
+            )
         };
+        if !changed_subscriptions.is_empty() {
+            let current = subscriptions();
+            let mut registry = database.subscriptions.lock();
+            for oid in changed_subscriptions {
+                registry.reconcile(oid, current.by_oid(oid).map(|(_, row)| row));
+            }
+        }
         if !changed.is_empty() {
             for routine in routines().values().flatten() {
                 if let Some(id) = routine.def.object_id {
@@ -325,6 +340,9 @@ impl StatisticsView<'_> {
             let relations = self.database.relations.lock();
             let usage = self.database.usage.lock();
             reads.database = Some(*usage);
+            reads
+                .subscriptions
+                .clone_from(&self.database.subscriptions.lock().counters);
             reads
                 .server
                 .capture(&self.database.server.lock(), self.checkpoints);

@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA transfer"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE VIEW transfer.missing AS SELECT 7 AS id"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q5",
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber"
+    },
+    {
+      "id": "q6",
+      "sql": "DROP VIEW transfer.missing"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE SEQUENCE transfer.missing"
+    },
+    {
+      "id": "q8",
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q10",
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber"
+    },
+    {
+      "id": "q11",
+      "sql": "DROP SEQUENCE transfer.missing"
+    },
+    {
+      "id": "q12",
+      "sql": "CREATE UNLOGGED TABLE transfer.missing(id integer)"
+    },
+    {
+      "id": "q13",
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q15",
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber"
+    },
+    {
+      "id": "q16",
+      "sql": "DROP TABLE transfer.missing"
+    },
+    {
+      "id": "q17",
+      "sql": "DROP SCHEMA transfer"
+    }
+  ]
+}

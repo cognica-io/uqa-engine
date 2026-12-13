@@ -18,7 +18,9 @@ pub mod persistence {
 }
 
 mod changes;
-pub use changes::{PublisherOperation, SubscriptionPublisher};
+mod tables;
+mod worker;
+pub use changes::{PublisherOperation, SubscriptionPublisher, SubscriptionTables};
 
 use super::{
     context::CatalogContext,
@@ -45,6 +47,10 @@ use uqa_sql::{
 };
 
 pub trait SubscriptionTransactions {
+    fn remove_subscription_table(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+    ) -> Result<(), SQLError>;
     fn reassign_subscription(&self, oid: u32, owner: &RoleBinding) -> Result<(), SQLError>;
     fn execute_subscription(
         &self,
@@ -68,6 +74,8 @@ pub struct SubscriptionContext<'a, R> {
     pub roles: RoleLockContext<'a>,
     pub authority: &'a dyn RoutineExecutionAuthority,
     pub registry: &'a R,
+    pub locks: &'a dyn crate::row_locks::binding::RelationLockSession,
+    pub relations: &'a dyn crate::row_locks::binding::RelationLockCatalog,
     pub publisher: Option<std::sync::Arc<dyn SubscriptionPublisher>>,
     pub writer: &'a dyn SchemaStatementWriter,
     pub notices: &'a dyn CatalogNotices,
@@ -129,13 +137,22 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
         previous: Option<&str>,
         replacement: Option<(&str, StoredSubscription)>,
     ) -> Result<(), SQLError> {
+        let current = self.registry.subscriptions();
+        let oid = replacement.as_ref().map(|(_, row)| row.oid).or_else(|| {
+            previous
+                .and_then(|name| current.get(name))
+                .map(|row| row.oid)
+        });
         let next = named_tuples::changed(
-            self.registry.subscriptions(),
+            current,
             self.registry.named_tuple_storage(),
             previous,
             replacement,
         )?;
         self.registry.publish_subscriptions(next);
+        if let (Some(oid), Some(stats)) = (oid, self.catalog.session.statistics()) {
+            stats.subscription_changed(oid.get());
+        }
         Ok(())
     }
 
@@ -151,6 +168,35 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             missing,
             read,
         )
+    }
+
+    fn with_enabled<T>(
+        &self,
+        subscription: std::num::NonZeroU32,
+        operation: impl FnOnce(&str, &StoredSubscription) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let missing = || {
+            error(
+                "42704",
+                format!("subscription with OID {subscription} does not exist"),
+            )
+        };
+        let registry = self.registry.subscriptions();
+        let (name, _) = registry.by_oid(subscription.get()).ok_or_else(missing)?;
+        self.lock(name, |row| {
+            if row.oid != subscription {
+                return Err(missing());
+            }
+            self.require_owner(name, row)?;
+            if !row.enabled {
+                return Err(error(
+                    "55000",
+                    format!("subscription \"{name}\" is disabled"),
+                ));
+            }
+            operation(name, row)
+        })?
+        .ok_or_else(missing)
     }
 
     fn change_owner(
@@ -231,7 +277,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             self.require_owner(name, row)?;
             if let Some(slot) = &row.slot_name {
                 outside_block("DROP SUBSCRIPTION", in_block)?;
-                self.publisher(row, PublisherOperation::Drop, control)?;
+                self.publisher(row, PublisherOperation::Drop, None, control)?;
                 self.notices.notice(SQLNotice::notice(format!(
                     "dropped replication slot \"{slot}\" on publisher"
                 )));
@@ -288,7 +334,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                     self.roles.session,
                     StoredSubscription::CLASS,
                 )?;
-                let row = StoredSubscription::new(
+                let mut row = StoredSubscription::new(
                     oid,
                     owner.identity(),
                     &name,
@@ -300,16 +346,18 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 self.require_password_privilege(row.password_required)?;
                 self.check_connection(&row, &control)?;
                 StoredSubscription::validate_publications(&row.publications, &control)?;
-                if connect {
-                    self.publisher(
-                        &row,
+                let _targets = if connect {
+                    self.synchronize_membership(
+                        &mut row,
                         PublisherOperation::Create {
                             create_slot,
                             copy_data,
                         },
                         &control,
-                    )?;
-                }
+                    )?
+                } else {
+                    None
+                };
                 if let (true, Some(slot)) = (create_slot, &row.slot_name) {
                     self.notices.notice(SQLNotice::notice(format!(
                         "created replication slot \"{slot}\" on publisher"
@@ -349,7 +397,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                     self.reserve_name(&to)?;
                     return self.change(Some(&name), Some((&to, row)));
                 }
-                self.alter(&name, &mut row, action, in_block, &control)?;
+                let _targets = self.alter(&name, &mut row, action, in_block, &control)?;
                 self.change(Some(&name), Some((&name, row)))
             }
         }

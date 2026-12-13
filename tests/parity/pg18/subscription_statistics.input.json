@@ -1,0 +1,156 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_subscription_stats"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_subscription"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT * FROM pg_stat_get_subscription(NULL::oid)"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT * FROM pg_stat_get_subscription(0::oid)"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_stat_get_subscription_stats(NULL::oid)"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT * FROM pg_stat_get_subscription_stats(0::oid)"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT * FROM pg_stat_get_subscription_stats(42000::oid)"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_stat_reset_subscription_stats(0::oid)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_stat_reset_subscription_stats(42000::oid)"
+    },
+    {
+      "id": "q10",
+      "sql": "CREATE SUBSCRIPTION east CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q11",
+      "sql": "CREATE SUBSCRIPTION west CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT s.oid=a.subid,a.subname,worker_type,pid,leader_pid,relid,received_lsn,last_msg_send_time,last_msg_receipt_time,latest_end_lsn,latest_end_time FROM pg_catalog.pg_stat_subscription a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT * FROM pg_stat_get_subscription(NULL::oid)"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT pg_stat_reset_subscription_stats(oid) FROM pg_subscription WHERE subname='east'"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q17",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT pg_stat_reset_subscription_stats(NULL::oid)"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q20",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q22",
+      "sql": "CREATE ROLE stats_probe"
+    },
+    {
+      "id": "q23",
+      "sql": "SET ROLE stats_probe"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT s.oid=a.subid,a.subname,worker_type,pid,leader_pid,relid,received_lsn,last_msg_send_time,last_msg_receipt_time,latest_end_lsn,latest_end_time FROM pg_catalog.pg_stat_subscription a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q26",
+      "sql": "SELECT pg_stat_reset_subscription_stats(NULL::oid)"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT pg_stat_reset_subscription_stats(0::oid)"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT * FROM pg_stat_get_subscription_stats(0::oid)"
+    },
+    {
+      "id": "q29",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q30",
+      "sql": "ALTER SUBSCRIPTION west RENAME TO renamed"
+    },
+    {
+      "id": "q31",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q32",
+      "sql": "SELECT s.oid=a.subid,a.subname,worker_type,pid,leader_pid,relid,received_lsn,last_msg_send_time,last_msg_receipt_time,latest_end_lsn,latest_end_time FROM pg_catalog.pg_stat_subscription a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q33",
+      "sql": "DROP SUBSCRIPTION renamed"
+    },
+    {
+      "id": "q34",
+      "sql": "DROP SUBSCRIPTION east"
+    },
+    {
+      "id": "q35",
+      "sql": "DROP ROLE stats_probe"
+    },
+    {
+      "id": "q36",
+      "sql": "SELECT s.oid=a.subid,a.subname,apply_error_count,sync_error_count,confl_insert_exists,confl_update_origin_differs,confl_update_exists,confl_update_missing,confl_delete_origin_differs,confl_delete_missing,confl_multiple_unique_conflicts,stats_reset IS NOT NULL FROM pg_stat_subscription_stats a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    },
+    {
+      "id": "q37",
+      "sql": "SELECT s.oid=a.subid,a.subname,worker_type,pid,leader_pid,relid,received_lsn,last_msg_send_time,last_msg_receipt_time,latest_end_lsn,latest_end_time FROM pg_catalog.pg_stat_subscription a JOIN pg_subscription s ON a.subid=s.oid ORDER BY a.subname"
+    }
+  ]
+}

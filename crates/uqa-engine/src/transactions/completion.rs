@@ -103,11 +103,12 @@ impl Engine {
             *counter = counter.saturating_add(1);
             outcome
         };
-        self.session
-            .cumulative
-            .finish_transaction(&self.statistics.cumulative, outcome, || {
-                self.durable.sql_user_functions.read()
-            });
+        self.session.cumulative.finish_transaction(
+            &self.statistics.cumulative,
+            outcome,
+            || self.durable.sql_user_functions.read(),
+            || self.durable.subscriptions.read().clone(),
+        );
     }
 }
 

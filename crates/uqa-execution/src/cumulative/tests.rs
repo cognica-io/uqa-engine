@@ -114,7 +114,12 @@ fn retiring_an_identity_discards_reports_for_an_earlier_occupant_of_its_oid() {
         .unwrap();
     remover.routine_changed([3; 16]);
     let registry = uqa_sql::routines::registry::RoutineRegistry::new();
-    remover.finish_transaction(&db, database::TransactionOutcome::Commit, || &registry);
+    remover.finish_transaction(
+        &db,
+        database::TransactionOutcome::Commit,
+        || &registry,
+        Default::default,
+    );
     let after = remover.view(&db, StatisticsFetch::None);
     assert!(after.function(71).is_none());
     after

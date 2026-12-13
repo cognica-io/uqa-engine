@@ -1001,7 +1001,13 @@ WHERE subname = 'warehouse_in';
 DROP SUBSCRIPTION warehouse_in;
 ```
 
-Full and incremental backups include the local definition, its grants and the replication origin. The Rust host supplies publisher operations through `Engine::set_subscription_publisher`. Operations that contact a publisher require this adapter. Restoring a database does not install an adapter or open a connection.
+When a connected subscription is created or refreshed, the publisher adapter supplies the published table names. Each target must exist in the subscriber database. `pg_catalog.pg_subscription_rel` identifies each target by its local relation OID. Tables added with `copy_data = false` are ready immediately. For an initial copy, `Engine::advance_subscription_relation` records the start and end of the copy, the synchronization position and the point where the apply worker catches up. A refresh preserves progress for tables that remain subscribed.
+
+`pg_catalog.pg_stat_subscription` shows one row per active worker and a row with null worker fields for each inactive subscription. A Rust host registers the session with `Engine::start_subscription_worker` and updates positions and message times through the returned handle. Dropping the handle removes the worker. `pg_catalog.pg_stat_subscription_stats` reports apply and synchronization errors and conflict counts. With `disable_on_error = true`, a reported worker failure disables the subscription.
+
+`pg_stat_reset_subscription_stats(oid)` resets one subscription's counters. Pass `NULL` to reset all subscriptions. Only the function owner and superusers can reset them by default. The reset survives rollback. A transaction that has cached the old counts can call `pg_stat_clear_snapshot()` to refresh them.
+
+Full and incremental backups include the local definition, its grants, the replication origin and each table's synchronization state. A restored database starts with no active workers and fresh statistics. The Rust host supplies publisher operations through `Engine::set_subscription_publisher`. Operations that contact a publisher require this adapter. Restoring a database does not install an adapter or open a connection.
 
 ## Replication origins
 

@@ -219,6 +219,9 @@ virtual_relations! {
     PgPublicationRel => ("pg_catalog", "pg_publication_rel", Table, i64::from(dependencies::PUBLICATION_RELATION_CLASS), 186, 3201; 10111, 10110, 0x7),
     PgPublicationTables => ("pg_catalog", "pg_publication_tables", View, 12068, 190, 3210; 12070, 12069, 0x0),
     PgSubscription => ("pg_catalog", "pg_subscription", Table, i64::from(dependencies::SUBSCRIPTION_CLASS), 89, 1937; 6101, 10112, super::subscriptions::SubscriptionAttribute::REQUIRED),
+    PgStatSubscription => ("pg_catalog", "pg_stat_subscription", View, 12248, 199, 3232; 12250, 12249, 0x0),
+    PgStatSubscriptionStats => ("pg_catalog", "pg_stat_subscription_stats", View, 12347, 200, 3243; 12349, 12348, 0x0),
+    PgSubscriptionRel => ("pg_catalog", "pg_subscription_rel", Table, 6102, 197, 3226; 10114, 10113, 0x7),
     PgReplicationOrigin => ("pg_catalog", "pg_replication_origin", Table, i64::from(dependencies::REPLICATION_ORIGIN_CLASS), 191, 3215; 10086, 10085, 0x3),
     PgReplicationOriginStatus => ("pg_catalog", "pg_replication_origin_status", View, 12343, 194, 3219; 12345, 12344, 0x0),
 }
@@ -381,6 +384,7 @@ impl VirtualRelation {
             | Self::PgStatisticExt
             | Self::PgCollation
             | Self::PgPolicy => Some(&["oid"]),
+            Self::PgSubscriptionRel => Some(&["srrelid", "srsubid"]),
             Self::PgReplicationOrigin => Some(&["roident"]),
             Self::PgLargeObject => Some(&["loid", "pageno"]),
             Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
