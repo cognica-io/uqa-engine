@@ -10,7 +10,7 @@ pub(super) mod relations;
 
 use super::helpers::{oids::oid_argument, rows::timestamp};
 use crate::catalog::context::CatalogContext;
-use crate::cumulative::FunctionUsage;
+use crate::cumulative::{relations::MaintenanceUsage, FunctionUsage};
 use uqa_core::Value;
 use uqa_sql::catalog::builtin_routines::BackendFunction;
 use uqa_sql::semantics::runtime_scalars::no_scalar_arguments;
@@ -18,6 +18,12 @@ use uqa_sql::SQLError;
 
 fn milliseconds(duration: std::time::Duration) -> Value {
     Value::Float(duration.as_secs_f64() * 1000.0)
+}
+
+impl MaintenanceUsage {
+    fn total_time(self) -> Value {
+        Value::Float(self.elapsed_ms as f64)
+    }
 }
 
 impl FunctionUsage {
@@ -122,9 +128,7 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalAnalyzeTime => {
-            return Ok(Value::Float(stats.relation(oid).analyze.elapsed_ms as f64))
-        }
+        Op::TotalAnalyzeTime => return Ok(stats.relation(oid).analyze.total_time()),
         Op::AutoAnalyzeCount => stats.relation(oid).autoanalyze.count,
         Op::LastAutoAnalyzeTime => {
             return Ok(stats
@@ -133,11 +137,7 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalAutoAnalyzeTime => {
-            return Ok(Value::Float(
-                stats.relation(oid).autoanalyze.elapsed_ms as f64,
-            ))
-        }
+        Op::TotalAutoAnalyzeTime => return Ok(stats.relation(oid).autoanalyze.total_time()),
         Op::VacuumCount => stats.relation(oid).vacuum.count,
         Op::LastVacuumTime => {
             return Ok(stats
@@ -146,9 +146,7 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalVacuumTime => {
-            return Ok(Value::Float(stats.relation(oid).vacuum.elapsed_ms as f64))
-        }
+        Op::TotalVacuumTime => return Ok(stats.relation(oid).vacuum.total_time()),
         Op::AutoVacuumCount => stats.relation(oid).autovacuum.count,
         Op::LastAutoVacuumTime => {
             return Ok(stats
@@ -157,11 +155,7 @@ fn relation_value(
                 .last
                 .map_or(Value::Null, timestamp))
         }
-        Op::TotalAutoVacuumTime => {
-            return Ok(Value::Float(
-                stats.relation(oid).autovacuum.elapsed_ms as f64,
-            ))
-        }
+        Op::TotalAutoVacuumTime => return Ok(stats.relation(oid).autovacuum.total_time()),
         Op::LiveTuples => stats.relation(oid).live,
         Op::DeadTuples => stats.relation(oid).dead,
         Op::ModificationsSinceAnalyze => stats.relation(oid).modified,
