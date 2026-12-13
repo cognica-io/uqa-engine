@@ -6,7 +6,6 @@
 
 //! Project counters from the identities behind `pg_class`, `pg_index` and `pg_sequence`.
 
-use super::milliseconds;
 use crate::catalog::projection::{
     helpers::{
         oids::split_schema_name,
@@ -360,16 +359,10 @@ fn add_published(result: &mut ResultRow, usage: &RelationUsage, last_index: Opti
         ("autovacuum_count", Value::Int(usage.autovacuum.count)),
         ("analyze_count", Value::Int(usage.analyze.count)),
         ("autoanalyze_count", Value::Int(usage.autoanalyze.count)),
-        ("total_vacuum_time", milliseconds(usage.vacuum.elapsed)),
-        (
-            "total_autovacuum_time",
-            milliseconds(usage.autovacuum.elapsed),
-        ),
-        ("total_analyze_time", milliseconds(usage.analyze.elapsed)),
-        (
-            "total_autoanalyze_time",
-            milliseconds(usage.autoanalyze.elapsed),
-        ),
+        ("total_vacuum_time", usage.vacuum.total_time()),
+        ("total_autovacuum_time", usage.autovacuum.total_time()),
+        ("total_analyze_time", usage.analyze.total_time()),
+        ("total_autoanalyze_time", usage.autoanalyze.total_time()),
     ] {
         result.insert(key.into(), value);
     }
