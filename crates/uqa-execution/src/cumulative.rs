@@ -106,8 +106,8 @@ struct Pending {
     charged: Duration,
     force_report: bool,
     last_report: Option<Instant>,
-    // The most recent transaction stop applies to every scan in a report.
-    // A later idle flush or disconnect does not complete another transaction.
+    // The latest transaction stop applies to all scans awaiting publication.
+    // Starting a new scan opens the interval again until its transaction ends.
     last_stop: Option<i64>,
 }
 
@@ -201,6 +201,13 @@ impl SessionStatistics {
 
     fn report(&self, database: &DatabaseStatistics, now: Instant, disconnect: bool) {
         let mut pending = self.pending.lock();
+        // Read-only work can end without a physical transaction. Its first idle
+        // boundary or disconnect ends the scan interval, even if flushing waits.
+        if !pending.relations.is_empty() {
+            pending
+                .last_stop
+                .get_or_insert_with(uqa_core::clock_timestamp_micros);
+        }
         let forced = std::mem::take(&mut pending.force_report);
         if !forced
             && !disconnect
@@ -215,9 +222,8 @@ impl SessionStatistics {
             return;
         }
         let mut shared = database.functions.lock();
-        if !pending.relations.is_empty() {
+        if let Some(at) = pending.last_stop.take() {
             let mut relations = database.relations.lock();
-            let at = pending.last_stop.take();
             for (oid, delta) in pending.relations.drain() {
                 if let Some(current) = relations
                     .get_mut(&oid)
