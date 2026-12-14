@@ -175,7 +175,7 @@ impl FileLocks {
         Ok(())
     }
 
-    /// SQLite checks for a writer before opening a possible hot journal. Only one reader
+    /// `SQLite` checks for a writer before opening a possible hot journal. Only one reader
     /// can inspect an unowned journal. Otherwise concurrent readers can repeatedly block
     /// each other's upgrade to exclusive while authenticating the same journal.
     /// Keep the reader gate through the upgrade without taking a writer reservation.
@@ -189,7 +189,7 @@ impl FileLocks {
         Ok(JournalAccess::Inspect)
     }
 
-    /// Reading the database while still shared means SQLite found no rollback to perform.
+    /// Reading the database while still shared means `SQLite` found no rollback to perform.
     /// Reopen the gate for other readers even if this read transaction stays open.
     pub(super) fn begin_database_read(&mut self) -> io::Result<()> {
         if self.level == SQLITE_LOCK_SHARED {
