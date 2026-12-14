@@ -571,8 +571,8 @@ fn alter_sequence_preserves_if_exists() {
     };
     assert!(sequence.if_exists);
     assert_eq!(
-        sequence.data_type,
-        Some(crate::ast::SequenceDataType::SmallInt)
+        sequence.data_type.as_deref(),
+        Some(&crate::ColumnType::SmallInteger)
     );
     assert_eq!(sequence.increment, Some(-2));
     assert_eq!(sequence.min_value, crate::ast::SequenceBound::Value(-20));

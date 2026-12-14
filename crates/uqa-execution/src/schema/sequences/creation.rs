@@ -34,6 +34,7 @@ pub trait SequenceCreationPublication {
 
 #[derive(Clone, Copy)]
 pub struct SequenceCreationContext<'a> {
+    pub types: &'a dyn uqa_sql::type_resolution::FunctionTypeResolver,
     pub identities: crate::catalog::identity::CatalogIdentityReservationContext<'a>,
     pub creation: crate::schema::namespaces::relations::RelationCreationContext<'a>,
     pub namespace: &'a dyn SequenceCreationNamespace,
@@ -60,12 +61,31 @@ pub fn bind_sequence_owner(
 pub fn create_sequence(
     context: &SequenceCreationContext<'_>,
     name: &str,
-    mut state: SequenceState,
+    state: SequenceState,
     if_not_exists: bool,
     persistence: RelationPersistence,
     ownership: &SequenceOwnership,
 ) -> Result<bool, SQLError> {
     validate_sequence_definition(&state.definition(), Some(state.current))?;
+    create_sequence_with(
+        context,
+        name,
+        || Ok(state),
+        if_not_exists,
+        persistence,
+        ownership,
+    )
+}
+
+/// Bind SQL options only after the target name is known to be available. An existing target can suppress the entire declaration.
+pub(super) fn create_sequence_with(
+    context: &SequenceCreationContext<'_>,
+    name: &str,
+    initial: impl FnOnce() -> Result<SequenceState, SQLError>,
+    if_not_exists: bool,
+    persistence: RelationPersistence,
+    ownership: &SequenceOwnership,
+) -> Result<bool, SQLError> {
     let role_owner = context.creation.bind_owner()?;
     let temporary = context
         .creation
@@ -83,6 +103,7 @@ pub fn create_sequence(
     {
         return sequence_create_collision(&relation.name, if_not_exists);
     }
+    let mut state = initial()?;
     state.owner = bind_sequence_owner(context.owners, &name, ownership)?;
     context.creation.retain_owner(&role_owner)?;
     if temporary {

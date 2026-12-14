@@ -19,7 +19,6 @@ use crate::ast::{
 use crate::error::{Result, SQLError};
 use pg_query::protobuf::{Node, RangeVar};
 use pg_query::NodeEnum;
-use types::compile_pg_type_name;
 
 mod administrative;
 mod collations;

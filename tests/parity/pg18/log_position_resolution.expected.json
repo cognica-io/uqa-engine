@@ -338,6 +338,297 @@
       "id": "sibling"
     },
     {
+      "sql": "CREATE SEQUENCE hidden_sequence AS int4",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "sequence type must be smallint, integer, or bigint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sequence_hidden"
+    },
+    {
+      "sql": "CREATE SEQUENCE hidden_qualified AS position_test.int4",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "sequence type must be smallint, integer, or bigint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sequence_qualified_domain"
+    },
+    {
+      "sql": "CREATE SEQUENCE hidden_missing AS missing_sequence_type",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"missing_sequence_type\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sequence_unknown"
+    },
+    {
+      "sql": "CREATE SEQUENCE typed_sequence AS pg_catalog.int4 START 12",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence_builtin"
+    },
+    {
+      "sql": "CREATE SEQUENCE IF NOT EXISTS typed_sequence AS int4",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42P07",
+          "message": "relation \"typed_sequence\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "sequence_skip"
+    },
+    {
+      "sql": "ALTER SEQUENCE typed_sequence AS int4 RESTART 16",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "sequence type must be smallint, integer, or bigint",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sequence_hidden_alter"
+    },
+    {
+      "sql": "ALTER SEQUENCE typed_sequence AS missing_sequence_type",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"missing_sequence_type\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "sequence_missing_alter"
+    },
+    {
+      "sql": "ALTER SEQUENCE IF EXISTS absent_sequence AS int4",
+      "command_tags": [
+        "ALTER SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "relation \"absent_sequence\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "sequence_skip_alter"
+    },
+    {
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seqtypid",
+            "seqstart",
+            "seqmax"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "integer",
+              "12",
+              "2147483647"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sequence_failed_definition"
+    },
+    {
+      "sql": "SELECT nextval('typed_sequence')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nextval"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "12"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sequence_initial_value"
+    },
+    {
+      "sql": "ALTER SEQUENCE typed_sequence AS int2 RESTART 17",
+      "command_tags": [
+        "ALTER SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence_type_alias"
+    },
+    {
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seqtypid",
+            "seqstart",
+            "seqmax"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "smallint",
+              "12",
+              "32767"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sequence_alias_definition"
+    },
+    {
+      "sql": "ALTER SEQUENCE typed_sequence AS integer",
+      "command_tags": [
+        "ALTER SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence_keyword"
+    },
+    {
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "seqtypid",
+            "seqstart",
+            "seqmax"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "integer",
+              "12",
+              "2147483647"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sequence_keyword_definition"
+    },
+    {
+      "sql": "DROP SEQUENCE typed_sequence",
+      "command_tags": [
+        "DROP SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence_remove"
+    },
+    {
       "sql": "CREATE TABLE decls(p pg_lsn, q \"pg_lsn\", native pg_catalog.pg_lsn, numbers pg_lsn[], sibling int4, keyword integer)",
       "command_tags": [
         "CREATE TABLE"

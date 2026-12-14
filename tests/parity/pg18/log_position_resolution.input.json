@@ -65,6 +65,66 @@
       "sql": "CREATE DOMAIN position_test.int4 AS pg_catalog.text"
     },
     {
+      "id": "sequence_hidden",
+      "sql": "CREATE SEQUENCE hidden_sequence AS int4"
+    },
+    {
+      "id": "sequence_qualified_domain",
+      "sql": "CREATE SEQUENCE hidden_qualified AS position_test.int4"
+    },
+    {
+      "id": "sequence_unknown",
+      "sql": "CREATE SEQUENCE hidden_missing AS missing_sequence_type"
+    },
+    {
+      "id": "sequence_builtin",
+      "sql": "CREATE SEQUENCE typed_sequence AS pg_catalog.int4 START 12"
+    },
+    {
+      "id": "sequence_skip",
+      "sql": "CREATE SEQUENCE IF NOT EXISTS typed_sequence AS int4"
+    },
+    {
+      "id": "sequence_hidden_alter",
+      "sql": "ALTER SEQUENCE typed_sequence AS int4 RESTART 16"
+    },
+    {
+      "id": "sequence_missing_alter",
+      "sql": "ALTER SEQUENCE typed_sequence AS missing_sequence_type"
+    },
+    {
+      "id": "sequence_skip_alter",
+      "sql": "ALTER SEQUENCE IF EXISTS absent_sequence AS int4"
+    },
+    {
+      "id": "sequence_failed_definition",
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass"
+    },
+    {
+      "id": "sequence_initial_value",
+      "sql": "SELECT nextval('typed_sequence')"
+    },
+    {
+      "id": "sequence_type_alias",
+      "sql": "ALTER SEQUENCE typed_sequence AS int2 RESTART 17"
+    },
+    {
+      "id": "sequence_alias_definition",
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass"
+    },
+    {
+      "id": "sequence_keyword",
+      "sql": "ALTER SEQUENCE typed_sequence AS integer"
+    },
+    {
+      "id": "sequence_keyword_definition",
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass"
+    },
+    {
+      "id": "sequence_remove",
+      "sql": "DROP SEQUENCE typed_sequence"
+    },
+    {
       "id": "create_shadow",
       "sql": "CREATE TABLE decls(p pg_lsn, q \"pg_lsn\", native pg_catalog.pg_lsn, numbers pg_lsn[], sibling int4, keyword integer)"
     },

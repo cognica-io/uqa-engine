@@ -64,40 +64,50 @@ fn numeric_modifier_boundaries_retain_unconstrained_and_default_scale_types() {
     }
 }
 
-#[test]
-fn sequence_options_do_not_truncate_or_ignore_values() {
-    let Statement::CreateSequence(sequence) = first(
-        "CREATE SEQUENCE app.s AS integer INCREMENT BY 3 MINVALUE 2 MAXVALUE 10 START WITH 8 CACHE 4 CYCLE",
-    ) else {
+fn sequence_definition(
+    sql: &str,
+) -> Result<crate::schema::sequences::definition::SequenceDefinition> {
+    let Statement::CreateSequence(sequence) = compile(sql)?.remove(0) else {
         panic!("not CREATE SEQUENCE");
     };
+    Ok(crate::schema::sequences::declaration::bind_create_sequence(
+        &crate::test_support::NoRoutines,
+        &sequence.declaration,
+    )?
+    .definition)
+}
+
+#[test]
+fn sequence_options_do_not_truncate_or_ignore_values() {
+    let sequence = sequence_definition(
+        "CREATE SEQUENCE app.s AS integer INCREMENT BY 3 MINVALUE 2 MAXVALUE 10 START WITH 8 CACHE 4 CYCLE",
+    ).unwrap();
     assert_eq!(sequence.data_type, crate::ast::SequenceDataType::Integer);
     assert_eq!(sequence.increment, 3);
-    assert_eq!(sequence.min_value, Some(2));
-    assert_eq!(sequence.max_value, Some(10));
+    assert_eq!(sequence.min_value, 2);
+    assert_eq!(sequence.max_value, 10);
     assert_eq!(sequence.start, 8);
     assert!(sequence.cycle);
     assert_eq!(sequence.cache_size, 4);
 
-    let Statement::CreateSequence(descending) = first(
+    let descending = sequence_definition(
         "CREATE SEQUENCE descending AS smallint INCREMENT -2 NO MINVALUE NO MAXVALUE NO CYCLE",
-    ) else {
-        panic!("not descending CREATE SEQUENCE");
-    };
+    )
+    .unwrap();
     assert_eq!(descending.data_type, crate::ast::SequenceDataType::SmallInt);
-    assert_eq!(descending.min_value, Some(i64::from(i16::MIN)));
-    assert_eq!(descending.max_value, Some(-1));
+    assert_eq!(descending.min_value, i64::from(i16::MIN));
+    assert_eq!(descending.max_value, -1);
     assert_eq!(descending.start, -1);
     assert!(!descending.cycle);
 
     assert_eq!(
-        compile("CREATE SEQUENCE s START 1.5")
+        sequence_definition("CREATE SEQUENCE s START 1.5")
             .unwrap_err()
             .sqlstate(),
         Some("22P02")
     );
     assert_eq!(
-        compile("CREATE SEQUENCE s START 9223372036854775808")
+        sequence_definition("CREATE SEQUENCE s START 9223372036854775808")
             .unwrap_err()
             .sqlstate(),
         Some("22003")
@@ -108,9 +118,7 @@ fn sequence_options_do_not_truncate_or_ignore_values() {
             .sqlstate(),
         Some("42601")
     );
-    let Statement::CreateSequence(cached) = first("CREATE SEQUENCE s CACHE 10") else {
-        panic!("not cached CREATE SEQUENCE");
-    };
+    let cached = sequence_definition("CREATE SEQUENCE s CACHE 10").unwrap();
     assert_eq!(cached.cache_size, 10);
 }
 
