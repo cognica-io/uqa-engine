@@ -20,6 +20,7 @@ mod image;
 mod input;
 pub(crate) use image::DefinitionEntry;
 pub(crate) use image::DefinitionImage;
+mod records;
 mod serialization;
 
 /// Borrowed catalog access shared by native generations and legacy decoded maps during validation.

@@ -14,8 +14,8 @@ pub(crate) use changes::Change;
 pub(super) use members::schema_oid;
 pub(crate) mod membership;
 use super::{
-    context::CatalogContext, identity::reserve_new_catalog_oid, named_tuples,
-    notices::CatalogNotices, projection, security::roles::locking::RoleLockContext,
+    context::CatalogContext, named_tuples, notices::CatalogNotices,
+    security::roles::locking::RoleLockContext,
 };
 use crate::{
     row_locks::{binding::RelationLockSession, RelationLockMode},
@@ -46,15 +46,13 @@ use uqa_sql::{
     semantics::conflict::InferenceBindingScope,
     SQLError, SQLNotice,
 };
-use uqa_storage::PersistentStorageSession;
 
 pub trait PublicationTransactions {
     fn execute_publication(&self, statement: &PublicationStmt) -> Result<(), SQLError>;
 }
 
-pub trait PublicationRegistry {
+pub trait PublicationRegistry: super::NamedTupleStorage {
     fn publications(&self) -> Publications;
-    fn publication_storage(&self) -> Option<PersistentStorageSession>;
     fn publish_publications(&self, registry: Publications);
 }
 
@@ -66,7 +64,7 @@ impl dyn PublicationRegistry + '_ {
     ) -> Result<(), SQLError> {
         let next = named_tuples::changed(
             self.publications(),
-            self.publication_storage(),
+            self.named_tuple_storage(),
             previous,
             replacement,
         )?;
@@ -112,20 +110,7 @@ pub(super) fn missing(name: &str) -> SQLError {
 
 impl PublicationContext<'_> {
     fn allocate(&self, class: CatalogOidClass) -> Result<NonZeroU32, SQLError> {
-        let resolution = self.catalog.session.relation_name_resolution();
-        let oid =
-            reserve_new_catalog_oid(self.roles.session, class.class_id(), class.label(), |oid| {
-                projection::catalog_oid_in_use(
-                    &self.catalog.catalog_read_view(),
-                    &resolution,
-                    class,
-                    oid,
-                )
-            })?;
-        u32::try_from(oid)
-            .ok()
-            .and_then(NonZeroU32::new)
-            .ok_or_else(|| SQLError::Internal(format!("invalid {} OID allocation", class.label())))
+        named_tuples::allocate(&self.catalog, self.roles.session, class)
     }
 
     fn reserve_name(&self, name: &str) -> Result<(), SQLError> {

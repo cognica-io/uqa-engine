@@ -25,12 +25,12 @@ use uqa_sql::{
     },
     SQLError,
 };
-use uqa_storage::PersistentStorageSession;
 
-pub trait OriginRegistry: RelationDefinitionSession + SharedObjectLockSession {
+pub trait OriginRegistry:
+    super::NamedTupleStorage + RelationDefinitionSession + SharedObjectLockSession
+{
     fn origin_progress(&self) -> progress::Progress<'_>;
     fn origins(&self) -> ReplicationOrigins;
-    fn origin_storage(&self) -> Option<PersistentStorageSession>;
     fn publish_origins(&self, next: ReplicationOrigins);
 }
 
@@ -105,7 +105,12 @@ impl OriginChange {
                 }
                 registry.origin_progress().retire(id)?;
                 (
-                    named_tuples::changed(current, registry.origin_storage(), Some(name), None)?,
+                    named_tuples::changed(
+                        current,
+                        registry.named_tuple_storage(),
+                        Some(name),
+                        None,
+                    )?,
                     Value::Void,
                 )
             }
@@ -125,7 +130,7 @@ impl OriginChange {
                 (
                     named_tuples::changed(
                         current,
-                        registry.origin_storage(),
+                        registry.named_tuple_storage(),
                         None,
                         Some((name, id)),
                     )?,

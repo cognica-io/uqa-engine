@@ -156,3 +156,26 @@ impl CreateFunction {
         .map(Into::into)
     }
 }
+
+macro_rules! catalog_payload {
+    ($ty:ty) => {
+        impl $ty {
+            pub(crate) fn decode_record(
+                text: &str,
+                memory: &MemoryBudget,
+                original: &CancellationToken,
+                invoking: &CancellationToken,
+            ) -> Result<Produced<Self>, SQLError> {
+                Ok(read(
+                    text,
+                    &Values {
+                        memory,
+                        original,
+                        invoking,
+                    },
+                )?)
+            }
+        }
+    };
+}
+catalog_payload!(crate::catalog::publications::StoredPublication);

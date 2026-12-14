@@ -7,23 +7,12 @@
 //! Publication members refer to their catalogs by OID and columns by attribute number.
 
 use super::{
-    named_definitions::{sealed, CapturedDefinitions, DefinitionRegistry, StoredDefinition},
+    named_definitions::{CapturedDefinitions, DefinitionRegistry},
     roles::RoleIdentity,
 };
-use crate::{
-    ast::{
-        stored_input::{invalid, Input, Values},
-        Expr, PublicationOptions, PublishedActions,
-    },
-    plan::copy::capture_stored_with_control,
-    SQLError,
-};
+use crate::ast::{Expr, PublicationOptions, PublishedActions};
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
-use uqa_core::{
-    memory::{MemoryBudget, Produced, ProductionControl},
-    CancellationToken,
-};
 
 pub type Publications = DefinitionRegistry<String, StoredPublication>;
 pub type CapturedPublications = CapturedDefinitions<String, StoredPublication>;
@@ -89,8 +78,15 @@ impl StoredPublication {
         }
     }
 
-    pub fn valid_name(name: &str) -> bool {
-        super::name::valid_stored_identifier(name)
+    pub(crate) fn validate_record(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), crate::SQLError> {
+        control.check()?;
+        if !self.valid_definition() {
+            return Err(crate::ast::stored_input::invalid().into());
+        }
+        Ok(())
     }
 
     pub fn valid_definition(&self) -> bool {
@@ -110,69 +106,5 @@ impl StoredPublication {
                     && table.columns.first().is_none_or(|number| *number > 0)
                     && table.columns.windows(2).all(|pair| pair[0] < pair[1])
             })
-    }
-
-    pub fn to_catalog_record(&self) -> Result<String, SQLError> {
-        serde_json::to_string(self)
-            .map_err(|error| SQLError::Internal(format!("serialize publication: {error}")))
-    }
-
-    pub fn from_catalog_record(
-        name: &str,
-        text: &str,
-        memory: &MemoryBudget,
-        original: &CancellationToken,
-        invoking: &CancellationToken,
-    ) -> Result<Produced<Self>, SQLError> {
-        let values = Values {
-            memory,
-            original,
-            invoking,
-        };
-        let mut input = Input::new(text, values.control());
-        let token = input.next()?;
-        let row = input.publication_definition(token, &values)?;
-        input.end()?;
-        if !Self::valid_name(name) || !row.valid_definition() {
-            return Err(invalid().into());
-        }
-        Ok(row)
-    }
-}
-
-impl Publications {
-    pub fn by_oid(&self, oid: u32) -> Option<(&str, &StoredPublication)> {
-        self.iter()
-            .find(|(_, row)| row.oid.get() == oid)
-            .map(|(name, row)| (name.as_str(), row))
-    }
-
-    pub fn read_catalog_record(
-        &mut self,
-        name: &str,
-        text: &str,
-        memory: &MemoryBudget,
-        original: &CancellationToken,
-        invoking: &CancellationToken,
-    ) -> Result<NonZeroU32, SQLError> {
-        let row = StoredPublication::from_catalog_record(name, text, memory, original, invoking)?;
-        let oid = row.oid;
-        self.insert_named_record(
-            name,
-            row,
-            &ProductionControl::new(memory, original, invoking),
-        )?;
-        Ok(oid)
-    }
-}
-
-impl sealed::Definition for StoredPublication {}
-impl StoredDefinition for StoredPublication {
-    fn is_temporary(&self, _: &str) -> bool {
-        false
-    }
-
-    fn copy_definition(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>, SQLError> {
-        capture_stored_with_control(self, control)
     }
 }
