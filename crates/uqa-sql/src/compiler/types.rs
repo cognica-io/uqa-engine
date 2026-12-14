@@ -498,6 +498,65 @@ pub(super) fn compile_pg_type_reference(
     compile_pg_type_name(type_name, context)
 }
 
+/// Preserve the grammar's namespace, quoted identifiers, modifiers and array marker until a cast or result column can bind to the active catalog.
+pub(super) fn compile_type_reference_name(
+    type_name: &pg_query::protobuf::TypeName,
+    context: &str,
+) -> Result<String> {
+    let names = super::tree::extract_strings(&type_name.names)?;
+    if names.is_empty() {
+        return Err(SQLError::Internal(format!(
+            "type reference for `{context}` has no name components"
+        )));
+    }
+    // Parser-selected namespaces and identifier case are binding inputs, including keyword aliases already qualified by PostgreSQL's grammar.
+    let mut ty = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            if index > 0 && names.first().is_some_and(|name| name == "pg_catalog") {
+                format!("\"{}\"", name.replace('"', "\"\""))
+            } else {
+                crate::expr::quote_ident(name)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".");
+    if !type_name.typmods.is_empty() {
+        if names.first().is_some_and(|schema| schema == "pg_catalog")
+            && names.last().is_some_and(|name| {
+                crate::catalog::type_metadata::builtin_scalar_type_by_name(name).is_some()
+            })
+        {
+            compile_pg_type_reference(type_name, context)?;
+        }
+        let modifiers = type_name
+            .typmods
+            .iter()
+            .map(|node| match node.node.as_ref() {
+                Some(NodeEnum::AConst(constant)) => match constant.val.as_ref() {
+                    Some(pg_query::protobuf::a_const::Val::Ival(value)) => {
+                        Ok(value.ival.to_string())
+                    }
+                    other => Err(SQLError::TypeMismatch(format!(
+                        "type modifier must be an integer constant, got {other:?}"
+                    ))),
+                },
+                other => Err(SQLError::TypeMismatch(format!(
+                    "type modifier must be an integer constant, got {other:?}"
+                ))),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        ty.push('(');
+        ty.push_str(&modifiers.join(","));
+        ty.push(')');
+    }
+    if !type_name.array_bounds.is_empty() {
+        ty.push_str("[]");
+    }
+    Ok(ty)
+}
+
 fn compile_named_type(
     names: &[String],
     type_name: &pg_query::protobuf::TypeName,

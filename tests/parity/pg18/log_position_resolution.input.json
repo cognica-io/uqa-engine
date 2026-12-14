@@ -165,6 +165,30 @@
       "sql": "DROP DOMAIN position_test.pg_node_tree"
     },
     {
+      "id": "record_function_builtin",
+      "sql": "CREATE FUNCTION position_test.event_record() RETURNS record LANGUAGE SQL AS $$ SELECT '0/F'::pg_catalog.pg_lsn $$"
+    },
+    {
+      "id": "record_function_domain",
+      "sql": "CREATE FUNCTION position_test.domain_record() RETURNS record LANGUAGE SQL AS $$ SELECT 7::position_test.pg_lsn $$"
+    },
+    {
+      "id": "record_builtin",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM event_record() AS t(n pg_catalog.pg_lsn)"
+    },
+    {
+      "id": "record_domain",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM domain_record() AS t(n pg_lsn)"
+    },
+    {
+      "id": "record_domain_qualified",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM ROWS FROM (domain_record() AS (n position_test.pg_lsn)) AS t"
+    },
+    {
+      "id": "drop_record_functions",
+      "sql": "DROP FUNCTION position_test.event_record(),position_test.domain_record()"
+    },
+    {
       "id": "catalog_first",
       "sql": "SET search_path=pg_catalog,position_test"
     },

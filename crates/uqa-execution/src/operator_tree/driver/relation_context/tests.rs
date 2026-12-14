@@ -32,14 +32,11 @@ impl RetrievalIndexState for CapturedTable {
 
 fn table(declaration: Option<&str>, dimensions: Option<u32>) -> CapturedTable {
     let columns = declaration.map_or_else(Vec::new, |declaration| {
-        let uqa_sql::Statement::CreateTable(table) =
-            uqa_sql::compile(&format!("CREATE TABLE captured(embedding {declaration})"))
-                .unwrap()
-                .remove(0)
-        else {
-            panic!("fixture must declare a table")
-        };
-        table.columns
+        uqa_sql::test_support::builtin_table(&format!(
+            "CREATE TABLE captured(embedding {declaration})"
+        ))
+        .unwrap()
+        .columns
     });
     let mut vectors = BTreeMap::<String, Box<dyn VectorIndex>>::new();
     if let Some(dimensions) = dimensions {

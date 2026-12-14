@@ -158,7 +158,23 @@ fn shared_column_definition_lists_follow_transform_range_function() {
         panic!("expected function group");
     };
     assert_eq!(functions[0].column_aliases, ["a", "b"]);
-    assert_eq!(functions[0].column_types, ["int4", "setof text"]);
+    assert_eq!(
+        functions[0].column_types,
+        ["pg_catalog.\"int4\"", "setof text"]
+    );
+}
+
+fn assert_catalog_columns(declarations: &[String], expected: &[(&str, &str)]) {
+    assert_eq!(declarations.len(), expected.len());
+    for (declaration, &(name, ty)) in declarations.iter().zip(expected) {
+        let parsed = crate::parse_regtype_name(declaration).unwrap().unwrap();
+        assert_eq!(parsed.names, ["pg_catalog", name], "{declaration}");
+        assert_eq!(
+            ColumnType::from_sql_name(declaration).unwrap(),
+            ColumnType::from_sql_name(ty).unwrap(),
+            "{declaration}"
+        );
+    }
 }
 
 #[test]
@@ -171,9 +187,13 @@ fn table_function_column_definitions_preserve_type_modifiers() {
     let Some(FromClause::Function { column_types, .. }) = select.from else {
         panic!("expected function source");
     };
-    assert_eq!(
-        column_types,
-        ["varchar(8)", "numeric(10,2)", "varchar(3)[]"]
+    assert_catalog_columns(
+        &column_types,
+        &[
+            ("varchar", "varchar(8)"),
+            ("numeric", "numeric(10,2)"),
+            ("varchar", "varchar(3)[]"),
+        ],
     );
 }
 
@@ -187,9 +207,13 @@ fn table_function_temporal_column_definitions_preserve_type_modifiers() {
     let Some(FromClause::Function { column_types, .. }) = select.from else {
         panic!("expected function source");
     };
-    assert_eq!(
-        column_types,
-        ["timestamptz(3)", "time(3)", "interval hour to minute"]
+    assert_catalog_columns(
+        &column_types,
+        &[
+            ("timestamptz", "timestamptz(3)"),
+            ("time", "time(3)"),
+            ("interval", "interval hour to minute"),
+        ],
     );
 }
 
