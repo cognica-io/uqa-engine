@@ -78,6 +78,18 @@ fn sequence_options_and_namespace_errors_follow_creation_order(#[case] provider:
         )
         .unwrap();
     assert_eq!(
+        engine
+            .create_sequence("restricted.existing", 10, 0, false)
+            .unwrap_err(),
+        "INCREMENT must not be zero"
+    );
+    assert!(!engine
+        .create_sequence("restricted.existing", 10, 0, true)
+        .unwrap());
+    assert!(engine
+        .create_sequence("restricted.fresh", 10, 0, true)
+        .is_err());
+    assert_eq!(
         scalar(&engine, "SELECT nextval('restricted.existing') AS v"),
         Value::Int(41)
     );

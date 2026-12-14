@@ -66,11 +66,13 @@ pub fn create_sequence(
     persistence: RelationPersistence,
     ownership: &SequenceOwnership,
 ) -> Result<bool, SQLError> {
-    validate_sequence_definition(&state.definition(), Some(state.current))?;
     create_sequence_with(
         context,
         name,
-        || Ok(state),
+        || {
+            validate_sequence_definition(&state.definition(), Some(state.current))?;
+            Ok(state)
+        },
         if_not_exists,
         persistence,
         ownership,
