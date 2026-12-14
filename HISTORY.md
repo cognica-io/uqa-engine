@@ -27,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Routine declarations, `GRANT` and `REVOKE` preserve quoted type names. For example, `pg_typeof("any")` identifies the built-in function, and a type named `"integer"` remains distinct from the SQL type `integer`.
 - The engine reports column type errors in declaration order, including record columns in `FROM` and `ROWS FROM`. Unqualified names follow `search_path`. Explicit schema names and SQL keywords such as `integer` keep their meaning. Views retain the selected types and array dimensions of record results when the search path changes.
 - Fixed precision and scale handling in `numeric` declarations and casts. For example, `12.34::numeric('3','1')` returns `12.3`. Invalid modifiers report the corresponding syntax, integer input or range error.
 - `char(n)` and `varchar(n)` now enforce PostgreSQL’s length limit of 10,485,760 characters. Casts to `bpchar` accept quoted lengths. The engine rejects extra arguments in `pg_catalog.interval` declarations.
