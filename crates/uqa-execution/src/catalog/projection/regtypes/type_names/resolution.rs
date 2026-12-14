@@ -79,13 +79,22 @@ pub fn resolve_catalog_column_type_with_control(
     else {
         return Ok(None);
     };
-    resolve_parsed(context, type_name, &parsed, control)
+    resolve_parsed(context, type_name, &parsed, TypeLookup::Identity, control)
+}
+
+/// A stored routine identity retains the selected type even when the historical spelling carried modifiers.
+/// A SQL declaration also needs the selected type's modifier input rules.
+#[derive(Clone, Copy)]
+enum TypeLookup {
+    Identity,
+    Declaration,
 }
 
 fn resolve_parsed(
     context: &CatalogContext<'_>,
     type_name: &str,
     parsed: &ParsedRegtypeName,
+    lookup: TypeLookup,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     let (qualified, local) = match parsed.names.as_slice() {
@@ -119,7 +128,7 @@ fn resolve_parsed(
             }
         }
         if let Some(mut ty) = resolved {
-            if parsed.has_type_modifiers {
+            if parsed.has_type_modifiers && matches!(lookup, TypeLookup::Declaration) {
                 ty.validate_type_modifier(
                     format_args!(
                         "{}{}",
@@ -164,7 +173,9 @@ pub fn resolve_catalog_column_type_name_with_control(
     let parsed = uqa_sql::parse_regtype_name_with_control(type_name, control)?;
     if let Some(parsed) = parsed.as_deref() {
         // Resolve the original declaration once. Dropping its modifiers would turn a complete dimensioned type into an incomplete one.
-        if let Some(ty) = resolve_parsed(context, type_name, parsed, control)? {
+        if let Some(ty) =
+            resolve_parsed(context, type_name, parsed, TypeLookup::Declaration, control)?
+        {
             return Ok(ty);
         }
         validate_missing_type(context, parsed, control)?;

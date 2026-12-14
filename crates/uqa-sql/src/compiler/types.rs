@@ -29,7 +29,10 @@ pub(crate) use declarations::compile_retained_type_reference;
 pub(super) use declarations::{preserve_column_type, preserve_type_reference};
 pub use object_names::parse_regobject_name;
 pub use object_names::parse_regobject_name_with_control;
-pub use routine_names::parse_regprocedure_name_with_control;
+pub use routine_names::{
+    parse_regprocedure_name_with_control, parse_regprocedure_signature_with_control,
+    RegprocedureArgument,
+};
 
 /// Parser-normalized type identity used by `PostgreSQL`'s `regtype` and `regprocedure` input functions. Components retain the parser's distinction between aliases such as unquoted `integer` (normalized to `pg_catalog.int4`) and a quoted type named `"integer"`. Modifier values do not participate in OID lookup; their presence is retained for declaration validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +44,9 @@ pub struct ParsedRegtypeName {
 
 /// Parser-normalized routine name and optional exact input-type signature used by `PostgreSQL`'s `regproc` and `regprocedure` input functions.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParsedRegprocedureName {
+pub struct ParsedRegprocedureName<T = ParsedRegtypeName> {
     pub names: Vec<String>,
-    pub argument_types: Option<Vec<ParsedRegtypeName>>,
+    pub argument_types: Option<Vec<T>>,
 }
 
 const POSTGRES_FUNCTION_MAX_ARGUMENTS: usize = 100;
@@ -267,11 +270,20 @@ pub(super) fn compile_column_type(
     compile_pg_type_reference(type_name, context)
 }
 
+pub(super) fn compile_pg_type_name(
+    type_name: &pg_query::protobuf::TypeName,
+    column_name: &str,
+) -> Result<ColumnType> {
+    let element = compile_type_element(type_name, column_name)?;
+    Ok(with_array_bounds(type_name, element))
+}
+
+/// Keep the full declaration for modifier diagnostics. Each caller constructs the array in its own allocation context.
 #[expect(
     clippy::too_many_lines,
     reason = "ordered PostgreSQL lowering preserves syntax and error precedence"
 )]
-pub(super) fn compile_pg_type_name(
+fn compile_type_element(
     type_name: &pg_query::protobuf::TypeName,
     column_name: &str,
 ) -> Result<ColumnType> {
@@ -405,10 +417,7 @@ pub(super) fn compile_pg_type_name(
             other => Ok(other.clone()),
         }
     } else {
-        return Ok(with_array_bounds(
-            type_name,
-            ColumnType::Named(named_type_sql(&names, type_name)?),
-        ));
+        return Ok(ColumnType::Named(named_type_sql(&names, type_name)?));
     }?;
     if !type_name.array_bounds.is_empty()
         && crate::catalog::type_metadata::pg_type_array_oid(&base) == 0
@@ -421,7 +430,7 @@ pub(super) fn compile_pg_type_name(
             ),
         });
     }
-    Ok(with_array_bounds(type_name, base))
+    Ok(base)
 }
 
 fn with_array_bounds(type_name: &pg_query::protobuf::TypeName, base: ColumnType) -> ColumnType {
@@ -557,7 +566,7 @@ fn integer_modifiers(nodes: &[Node], ty: &ColumnType) -> Result<Vec<i64>> {
     first_error.map_or(Ok(modifiers), Err)
 }
 
-fn append_modifiers(name: &mut String, modifiers: &[Node]) -> Result<()> {
+pub(super) fn append_modifiers(name: &mut String, modifiers: &[Node]) -> Result<()> {
     if modifiers.is_empty() {
         return Ok(());
     }

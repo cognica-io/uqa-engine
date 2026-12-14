@@ -95,11 +95,11 @@ pub(crate) fn compile_retained_type_reference(name: &str) -> Result<ColumnType, 
 
 impl ColumnType {
     /// Decode a selected catalog scalar using the same `PostgreSQL` syntax as column declarations.
-    pub(crate) fn modified_builtin(
+    pub(crate) fn modified_builtin_element(
         name: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        compile_retained_type(name, super::compile_pg_type_name, control)
+        compile_retained_type(name, super::compile_type_element, control)
     }
 }
 

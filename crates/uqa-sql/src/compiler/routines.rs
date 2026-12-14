@@ -74,6 +74,8 @@ fn compile_function_type_name(
         .join(".");
     if t.pct_type {
         name.push_str("%type");
+    } else {
+        super::types::append_modifiers(&mut name, &t.typmods)?;
     }
     for _ in &t.array_bounds {
         name.push_str("[]");

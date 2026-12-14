@@ -100,6 +100,64 @@ fn statement_input_order_matches_postgresql(
     crate::pg18_oracle::verify(&engine, reference);
 }
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn type_modifiers_are_checked_before_routine_identity_lookup(#[case] provider: usize) {
+    let directory = TempDir::new().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("type-modifiers"));
+    db.sql(
+        "CREATE SCHEMA typed_lookup;
+         CREATE DOMAIN typed_lookup.d AS int;
+         CREATE FUNCTION typed_lookup.foo(v typed_lookup.d) RETURNS int LANGUAGE SQL AS $$ SELECT 1 $$",
+        &[],
+    ).unwrap();
+    for (sql, state, message) in invalid_type_modifiers() {
+        let error = db.sql(sql, &[]).expect_err(sql);
+        assert_eq!(error.sqlstate(), Some(state), "{sql}");
+        assert_eq!(error.to_string(), message, "{sql}");
+    }
+    db.sql("CREATE FUNCTION typed_lookup.dest(v varchar(2)) RETURNS varchar(1) LANGUAGE SQL AS $$ SELECT v $$", &[]).unwrap();
+    for (sql, expected) in [
+        ("SELECT to_regtype('varchar(4)')::text", "character varying"),
+        ("SELECT typed_lookup.dest('abc')::text", "abc"),
+        (
+            "SELECT 'typed_lookup.dest(varchar(3))'::regprocedure::text",
+            "typed_lookup.dest(character varying)",
+        ),
+    ] {
+        assert_eq!(text_at(&db, sql, 0), expected, "{sql}");
+    }
+}
+
+fn invalid_type_modifiers() -> [(&'static str, &'static str, &'static str); 21] {
+    [
+        ("SELECT 'typed_lookup.d(7)'::regtype::text", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("SELECT to_regtype('typed_lookup.d(7)')::text", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("SELECT 1::typed_lookup.d(7)", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("CREATE TABLE sample (v typed_lookup.d(7))", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("CREATE FUNCTION typed_lookup.foo(v typed_lookup.d(7)) RETURNS int LANGUAGE SQL AS $$ SELECT 1 $$", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("SELECT 'typed_lookup.foo(typed_lookup.d(7))'::regprocedure::text", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("SELECT pg_typeof(NULL::typed_lookup.d(7)[])::text", "42601", "type modifier is not allowed for type \"typed_lookup.d[]\""),
+        ("SELECT 'pg_catalog.int4(2)'::regtype::text", "42601", "type modifier is not allowed for type \"pg_catalog.int4\""),
+        ("SELECT 'pg_catalog.varchar(0)'::regtype::text", "22023", "length for type varchar must be at least 1"),
+        ("SELECT 'pg_catalog.numeric(0)'::regtype::text", "22023", "NUMERIC precision 0 must be between 1 and 1000"),
+        ("SELECT to_regtype('numeric(0)')", "22023", "NUMERIC precision 0 must be between 1 and 1000"),
+        ("SELECT 'length(varchar(0))'::regprocedure::text", "22023", "length for type varchar must be at least 1"),
+        ("CREATE FUNCTION typed_lookup.dest(v numeric(0)) RETURNS int LANGUAGE SQL AS $$ SELECT 1 $$", "22023", "NUMERIC precision 0 must be between 1 and 1000"),
+        ("SELECT 'typed_lookup.d(3)[]'::regtype::text", "42601", "type modifier is not allowed for type \"typed_lookup.d[]\""),
+        ("SELECT 'pg_catalog.int4(7)[]'::regtype::text", "42601", "type modifier is not allowed for type \"pg_catalog.int4[]\""),
+        ("SELECT 'typed_lookup.foo(typed_lookup.d(7)[])'::regprocedure::text", "42601", "type modifier is not allowed for type \"typed_lookup.d[]\""),
+        ("CREATE FUNCTION typed_lookup.bad_result() RETURNS typed_lookup.d(3) LANGUAGE SQL AS $$ SELECT 1 $$", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("CREATE FUNCTION typed_lookup.bad_numeric() RETURNS numeric(0) LANGUAGE SQL AS $$ SELECT 1 $$", "22023", "NUMERIC precision 0 must be between 1 and 1000"),
+        ("SELECT to_regprocedure('typed_lookup.foo(typed_lookup.d(7))')::text", "42601", "type modifier is not allowed for type \"typed_lookup.d\""),
+        ("SELECT to_regtype('pg_catalog.int4(1)')::text", "42601", "type modifier is not allowed for type \"pg_catalog.int4\""),
+        ("SELECT to_regtype('typed_lookup.d(2)[]')::text", "42601", "type modifier is not allowed for type \"typed_lookup.d[]\""),
+    ]
+}
+
 fn text_at(engine: &Engine, sql: &str, column: usize) -> String {
     match engine.sql(sql, &[]).unwrap().value_at(0, column) {
         Some(Value::Str(text)) => text.clone(),

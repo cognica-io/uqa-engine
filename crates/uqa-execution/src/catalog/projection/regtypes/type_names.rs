@@ -295,23 +295,5 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
     }
 }
 
-/// Named type input rejects undefined shells; object-lifecycle lookup can retain the same OID without requiring a value layout.
-pub(super) fn require_defined(
-    catalog: &super::RegtypeOutputCatalog,
-    oid: Option<i64>,
-    parsed: &uqa_sql::ParsedRegtypeName,
-) -> Result<Option<i64>, uqa_sql::SQLError> {
-    if oid
-        .and_then(|oid| catalog.types.get(&oid))
-        .is_some_and(|entry| !entry.is_defined)
-    {
-        return Err(uqa_sql::SQLError::Routine {
-            sqlstate: "42704".into(),
-            message: format!("type \"{}\" is only a shell", parsed.names.join(".")),
-        });
-    }
-    Ok(oid)
-}
-
 #[cfg(test)]
 mod tests;

@@ -110,8 +110,7 @@ impl ColumnType {
                 innermost_bound = Some(&selected[base.len()..]);
                 selected = base;
             } else {
-                break Self::parse_scalar(selected, dimensions != 0, control, &mut work, usage)
-                    .await?;
+                break Self::parse_scalar(selected, &normalized, control, &mut work, usage).await?;
             }
         };
         if let Some(bound) = innermost_bound
@@ -150,18 +149,22 @@ impl ColumnType {
         reason = "one scalar type grammar preserves every accepted spelling and diagnostic"
     )]
     async fn parse_scalar<W: Work<Error = SQLError>>(
-        normalized: &str,
-        array_bounds: bool,
+        element_name: &str,
+        declaration: &str,
         control: &ProductionControl<'_>,
         work: &mut W,
         usage: TypeUse,
     ) -> Result<(Produced<ColumnType>, bool), SQLError> {
-        let (base, modifier) = split_type_modifier_from(normalized, control, work).await?;
+        let (base, modifier) = split_type_modifier_from(element_name, control, work).await?;
         let (schema, local) = catalog_identifier(&base);
         let catalog_modifiers = !schema.is_empty() || base.starts_with('"');
         let validate_modifier = |ty: &Self| {
             if modifier.is_some() {
-                let bounds = if array_bounds { "[]" } else { "" };
+                let bounds = if element_name.len() != declaration.len() {
+                    "[]"
+                } else {
+                    ""
+                };
                 let separator = if schema.is_empty() { "" } else { "." };
                 ty.validate_type_modifier(
                     format_args!("{schema}{separator}{local}{bounds}"),
@@ -188,7 +191,7 @@ impl ColumnType {
         let element = crate::catalog::type_metadata::builtin_array_element_by_name(local);
         let scalar = crate::catalog::type_metadata::builtin_scalar_type_by_name(local);
         if usage == TypeUse::Expression && modifier.is_some() && scalar.is_some() {
-            let ty = Self::modified_builtin(normalized, control)?;
+            let ty = Self::modified_builtin_element(declaration, control)?;
             return Ok((ty.clone_with_control(control)?, false));
         }
         let catalog_type;
