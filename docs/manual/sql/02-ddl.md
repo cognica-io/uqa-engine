@@ -1014,11 +1014,31 @@ DROP TABLE order_events;
 
 ## Subscriptions
 
-Use `CREATE SUBSCRIPTION` to record a publisher connection and an ordered list of remote publication names. With `connect = false`, creation leaves the subscription disabled and skips the initial copy and remote slot creation. Set `slot_name = NONE` to manage the local definition without a remote slot. For a disabled subscription, specify `refresh = false` when editing publication membership.
+Use a subscription to record a publisher connection and the publications to receive.
+
+```text
+CREATE SUBSCRIPTION name CONNECTION 'conninfo' PUBLICATION publication [, ...] [ WITH ( option [, ...] ) ]
+ALTER SUBSCRIPTION name { CONNECTION 'conninfo' | SET ( option [, ...] ) | ENABLE | DISABLE }
+ALTER SUBSCRIPTION name { SET | ADD | DROP } PUBLICATION publication [, ...] [ WITH ( option [, ...] ) ]
+ALTER SUBSCRIPTION name REFRESH PUBLICATION [ WITH ( option [, ...] ) ]
+ALTER SUBSCRIPTION name SKIP ( lsn = { 'position' | NONE } )
+ALTER SUBSCRIPTION name { OWNER TO role | RENAME TO new_name }
+DROP SUBSCRIPTION [ IF EXISTS ] name [ CASCADE | RESTRICT ]
+```
+
+The subscription, publication and role names are identifiers. The connection string and log position are values. A publication list preserves its order. Each option takes the form `key = value`. An implicit slot keeps the original subscription identifier after a rename. An explicit slot name accepts lowercase ASCII letters, digits and underscores.
+
+These commands return a completion tag and no rows. Query `pg_catalog.pg_subscription` to read the subscription name (`name`), enabled state (`boolean`), skip position (`pg_lsn`) and list of publications (`text[]`).
+
+With `connect = false`, creation leaves the subscription disabled and skips the initial copy and remote slot creation. Set `slot_name = NONE` to manage the local definition without a remote slot. For a disabled subscription, specify `refresh = false` when editing publication membership.
 
 `pg_catalog.pg_subscription` exposes the subscription's database, owner, settings, skip position and publication list. By default PUBLIC can read every column except `subconninfo`. The connection string can contain credentials. Grant access to that column only to roles that should see them. Store and protect backups accordingly.
 
 A non-superuser needs the privileges of `pg_create_subscription`, `CREATE` on the database and a password in the connection string. Only superusers can turn off `password_required`. Changing the subscription owner or renaming the subscription preserves the local replication origin. `REASSIGN OWNED` transfers ownership. Use `DROP SUBSCRIPTION` to remove the definition and its origin.
+
+Dropping a subscription waits for the session using its origin to release it. After the origin is retired, rolling back the drop restores the definition and the origin name. The cleared replication position stays cleared.
+
+Creating or dropping a remote slot inside a transaction block fails with `25001`. Combining `slot_name = NONE` with an enabled subscription or slot creation fails with `42601`. Publisher operations require a host adapter and fail with `08006` if none is installed. Remote slot changes run after the local catalog writes and before the local commit. A host recovering from a lost connection or a failed commit must check both the slot and the local subscription before retrying.
 
 ```sql execute
 CREATE SUBSCRIPTION warehouse_in

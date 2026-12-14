@@ -69,6 +69,7 @@ syntax_struct!(crate::catalog::subscriptions::StoredSubscription {
     failover,
     connection,
     slot_name,
+    slot_name_from_subscription,
     synchronous_commit,
     publications,
     origin

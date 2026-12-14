@@ -44,6 +44,7 @@ impl DefinitionImageReader<'_> {
                 u8::from(row.password_required),
                 u8::from(row.run_as_owner),
                 u8::from(row.failover),
+                u8::from(row.slot_name_from_subscription),
             ]);
             self.fields.text(&row.connection);
             self.fields.optional_text(row.slot_name.as_deref());

@@ -70,6 +70,7 @@ stored_struct!(StoredSubscription {
     failover: required,
     connection: required,
     slot_name: optional,
+    slot_name_from_subscription: required,
     synchronous_commit: required,
     publications: required,
     origin: required,

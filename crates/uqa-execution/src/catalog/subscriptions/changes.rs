@@ -211,8 +211,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
         row: &mut StoredSubscription,
         options: &SubscriptionOptions,
         in_block: bool,
-        control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
+    ) -> Result<Option<PublisherOperation>, SQLError> {
         if row.enabled && matches!(options.slot, Some(SubscriptionSlot::None)) {
             return Err(prerequisite(
                 "cannot set slot_name = NONE for enabled subscription",
@@ -247,18 +246,13 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 }
             }
         }
-        if disable_two_phase || options.failover.is_some() {
-            self.publisher(
-                row,
-                PublisherOperation::AlterSlot {
-                    disable_two_phase,
-                    failover: options.failover,
-                },
-                control,
-            )?;
-        }
         row.apply(options);
-        Ok(())
+        Ok((disable_two_phase || options.failover.is_some()).then_some(
+            PublisherOperation::AlterSlot {
+                disable_two_phase,
+                failover: options.failover,
+            },
+        ))
     }
 
     pub(super) fn alter(
@@ -268,10 +262,10 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
         action: Action,
         in_block: bool,
         control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
+    ) -> Result<Option<PublisherOperation>, SQLError> {
         self.require_password_privilege(row.password_required)?;
         match action {
-            Action::Options(options) => self.set_options(row, &options, in_block, control)?,
+            Action::Options(options) => return self.set_options(row, &options, in_block),
             Action::Connection(connection) => {
                 row.connection = connection;
                 self.check_connection(row, control)?;
@@ -339,6 +333,6 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 unreachable!("handled by the identity operation")
             }
         }
-        Ok(())
+        Ok(None)
     }
 }

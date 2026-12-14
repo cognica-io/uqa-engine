@@ -347,7 +347,11 @@ fn check_remote_privileges(observer: &Engine, param: &[SQLParam]) {
     );
 }
 
-fn wait_for_event(observer: &Engine, params: &[SQLParam], event: &str) -> uqa_sql::ResultRow {
+pub(in crate::catalog) fn wait_for_event(
+    observer: &Engine,
+    params: &[SQLParam],
+    event: &str,
+) -> uqa_sql::ResultRow {
     let deadline = Instant::now() + crate::waits::COMPLETION;
     loop {
         let row = observer.sql(STATUS, params).unwrap().rows.remove(0);
@@ -356,7 +360,7 @@ fn wait_for_event(observer: &Engine, params: &[SQLParam], event: &str) -> uqa_sq
         }
         assert!(
             Instant::now() < deadline,
-            "remote backend did not enter {event}: {row:?}"
+            "backend did not enter {event}: {row:?}"
         );
         std::thread::sleep(Duration::from_millis(10));
     }

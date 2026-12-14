@@ -229,12 +229,8 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
     ) -> Result<(), SQLError> {
         let found = self.lock(name, |row| {
             self.require_owner(name, row)?;
-            if let Some(slot) = &row.slot_name {
+            if row.slot_name.is_some() {
                 outside_block("DROP SUBSCRIPTION", in_block)?;
-                self.publisher(row, PublisherOperation::Drop, control)?;
-                self.notices.notice(SQLNotice::notice(format!(
-                    "dropped replication slot \"{slot}\" on publisher"
-                )));
             }
             let address = uqa_sql::catalog::dependencies::ObjectAddress::whole(
                 StoredSubscription::CLASS.class_id(),
@@ -246,8 +242,15 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 std::iter::once(address),
             )?;
             super::comments::remove(self.registry, [address])?;
+            self.change(Some(name), None)?;
             OriginChange::Drop.subscription(self.registry, row.oid, control)?;
-            self.change(Some(name), None)
+            if let Some(slot) = &row.slot_name {
+                self.publisher(row, PublisherOperation::Drop, control)?;
+                self.notices.notice(SQLNotice::notice(format!(
+                    "dropped replication slot \"{slot}\" on publisher"
+                )));
+            }
+            Ok(())
         })?;
         if found.is_none() {
             if !if_exists {
@@ -275,13 +278,13 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 copy_data,
                 options,
             } => {
-                let owner = self.create_owner(&control)?;
                 if create_slot {
                     outside_block(
                         "CREATE SUBSCRIPTION ... WITH (create_slot = true)",
                         in_block,
                     )?;
                 }
+                let owner = self.create_owner(&control)?;
                 self.reserve_name(&name)?;
                 let oid = named_tuples::allocate(
                     &self.catalog,
@@ -300,24 +303,25 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 self.require_password_privilege(row.password_required)?;
                 self.check_connection(&row, &control)?;
                 StoredSubscription::validate_publications(&row.publications, &control)?;
+                self.change(None, Some((&name, row)))?;
+                OriginChange::Create.subscription(self.registry, oid, &control)?;
                 if connect {
+                    let subscriptions = self.registry.subscriptions();
+                    let row = subscriptions.get(&name).ok_or_else(|| missing(&name))?;
                     self.publisher(
-                        &row,
+                        row,
                         PublisherOperation::Create {
                             create_slot,
                             copy_data,
                         },
                         &control,
                     )?;
-                }
-                if let (true, Some(slot)) = (create_slot, &row.slot_name) {
-                    self.notices.notice(SQLNotice::notice(format!(
-                        "created replication slot \"{slot}\" on publisher"
-                    )));
-                }
-                self.change(None, Some((&name, row)))?;
-                OriginChange::Create.subscription(self.registry, oid, &control)?;
-                if !connect {
+                    if let (true, Some(slot)) = (create_slot, &row.slot_name) {
+                        self.notices.notice(SQLNotice::notice(format!(
+                            "created replication slot \"{slot}\" on publisher"
+                        )));
+                    }
+                } else {
                     self.notices.notice(SQLNotice::warning("subscription was created, but is not connected")
                         .with_hint("To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."));
                 }
@@ -349,8 +353,14 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                     self.reserve_name(&to)?;
                     return self.change(Some(&name), Some((&to, row)));
                 }
-                self.alter(&name, &mut row, action, in_block, &control)?;
-                self.change(Some(&name), Some((&name, row)))
+                let remote = self.alter(&name, &mut row, action, in_block, &control)?;
+                let previous = self.registry.subscriptions();
+                self.change(Some(&name), Some((&name, row)))?;
+                if let Some(operation) = remote {
+                    let original = previous.get(&name).ok_or_else(|| missing(&name))?;
+                    self.publisher(original, operation, &control)?;
+                }
+                Ok(())
             }
         }
     }

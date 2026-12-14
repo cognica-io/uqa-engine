@@ -30,6 +30,7 @@ pub trait OriginRegistry:
     super::NamedTupleStorage + RelationDefinitionSession + SharedObjectLockSession
 {
     fn origin_progress(&self) -> progress::Progress<'_>;
+    fn with_origin_drop_wait<T>(&self, wait: impl FnOnce() -> T) -> T;
     fn origins(&self) -> ReplicationOrigins;
     fn publish_origins(&self, next: ReplicationOrigins);
 }
@@ -37,6 +38,28 @@ pub trait OriginRegistry:
 pub enum OriginChange {
     Create,
     Drop,
+}
+
+#[derive(Clone, Copy)]
+enum OriginTarget {
+    Standalone,
+    Subscription,
+}
+
+fn lock_origin(
+    registry: &impl OriginRegistry,
+    id: ReplicationOriginID,
+    mode: RelationLockMode,
+) -> Result<crate::row_locks::ScopedRelationLock<'_>, SQLError> {
+    let guard = registry.acquire_shared_catalog(
+        SharedCatalogLock::Object {
+            class_id: REPLICATION_ORIGIN_CLASS,
+            oid: id.oid().get(),
+        },
+        mode,
+    )?;
+    registry.refresh_shared_catalog()?;
+    Ok(guard)
 }
 
 fn missing(name: &str) -> SQLError {
@@ -70,7 +93,7 @@ impl OriginChange {
         if matches!(self, Self::Create) {
             ReplicationOriginID::validate_creation(name)?;
         }
-        self.modify(registry, name, false, control)
+        self.modify(registry, name, OriginTarget::Standalone, control)
     }
 
     /// Subscription origins occupy the reserved namespace. The original
@@ -84,7 +107,7 @@ impl OriginChange {
         self.modify(
             registry,
             &ReplicationOriginID::subscription_name(oid),
-            true,
+            OriginTarget::Subscription,
             control,
         )
         .map(drop)
@@ -94,7 +117,7 @@ impl OriginChange {
         self,
         registry: &impl OriginRegistry,
         name: &str,
-        missing_ok: bool,
+        target: OriginTarget,
         control: &ProductionControl<'_>,
     ) -> Result<Value, SQLError> {
         control.check()?;
@@ -103,7 +126,7 @@ impl OriginChange {
             Self::Drop => RelationLockMode::RowExclusive,
         };
         let absent = || {
-            if missing_ok {
+            if matches!(target, OriginTarget::Subscription) {
                 Ok(Value::Void)
             } else {
                 Err(missing(name))
@@ -116,15 +139,7 @@ impl OriginChange {
                 let Some(id) = registry.origins().get(name).copied() else {
                     return absent();
                 };
-                let guard = registry.acquire_shared_catalog(
-                    SharedCatalogLock::Object {
-                        class_id: REPLICATION_ORIGIN_CLASS,
-                        oid: id.oid().get(),
-                    },
-                    RelationLockMode::AccessExclusive,
-                )?;
-                registry.refresh_shared_catalog()?;
-                guard.retain();
+                lock_origin(registry, id, RelationLockMode::AccessExclusive)?.retain();
                 Some(id)
             }
         };
@@ -135,7 +150,7 @@ impl OriginChange {
                 if current.get(name) != Some(&id) {
                     return absent();
                 }
-                registry.origin_progress().retire(id)?;
+                registry.origin_progress().retire(registry, id, target)?;
                 (
                     named_tuples::changed(
                         current,

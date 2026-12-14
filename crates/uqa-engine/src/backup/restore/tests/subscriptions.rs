@@ -29,7 +29,8 @@ fn restores_subscription_rows_origins_privileges_and_references(#[case] provider
             let db = provider.open(path);
             db.sql("CREATE ROLE reader;
                 CREATE SUBSCRIPTION unchanged CONNECTION 'dbname=reports' PUBLICATION metrics WITH(connect=false,slot_name=NONE);
-                CREATE SUBSCRIPTION previous CONNECTION 'dbname=app' PUBLICATION inventory WITH(connect=false,slot_name=NONE);
+                CREATE SUBSCRIPTION \"Mixed-Slot\" CONNECTION 'dbname=app' PUBLICATION inventory WITH(connect=false);
+                ALTER SUBSCRIPTION \"Mixed-Slot\" RENAME TO previous;
                 CREATE SUBSCRIPTION obsolete CONNECTION 'dbname=history' PUBLICATION prices WITH(connect=false,slot_name=NONE);
                 CREATE VIEW receiver_names AS SELECT subname,subskiplsn,subpublications FROM pg_catalog.pg_subscription",&[]).unwrap();
             if matches!(provider, Provider::Memory) {
@@ -51,7 +52,7 @@ fn restores_subscription_rows_origins_privileges_and_references(#[case] provider
                 ALTER SUBSCRIPTION changed OWNER TO reader;
                 GRANT SELECT(subconninfo) ON pg_catalog.pg_subscription TO reader;
                 DROP SUBSCRIPTION obsolete;
-                CREATE SUBSCRIPTION added CONNECTION 'dbname=mirror' PUBLICATION a,b WITH(connect=false,slot_name=NONE);
+                CREATE SUBSCRIPTION added CONNECTION 'dbname=mirror' PUBLICATION a,b WITH(connect=false,slot_name='mirror_slot');
                 COMMIT",&[]).unwrap();
         },
         observe,
