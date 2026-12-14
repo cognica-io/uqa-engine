@@ -44,13 +44,5 @@ pub fn value_type_name(v: &Value) -> &'static str {
 /// `function name(arg types) does not exist` - the error `PostgreSQL`
 /// raises when call resolution fails (SQLSTATE 42883).
 pub fn unknown_function_error(name: &str, args: &[(Option<String>, Value)]) -> SQLError {
-    let types = args
-        .iter()
-        .map(|(arg_name, value)| match arg_name {
-            Some(arg_name) => format!("{arg_name} => {}", value_type_name(value)),
-            None => value_type_name(value).to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    SQLError::undefined_function_call(&format!("{name}({types})"))
+    SQLError::undefined_function_call(&crate::routines::invocation::call_signature(name, args))
 }

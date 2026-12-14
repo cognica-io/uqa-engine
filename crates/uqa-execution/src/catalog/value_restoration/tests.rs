@@ -28,13 +28,10 @@ impl Fixture {
         let catalog = KeyValueCatalog::new(store.clone());
         catalog.save_schema("public").unwrap();
         let backend = KeyValueStorageBackend::new(store.clone());
-        let uqa_sql::Statement::CreateTable(table) =
-            uqa_sql::compile("CREATE TABLE legacy_items(k int2vector, untouched integer[])")
-                .unwrap()
-                .remove(0)
-        else {
-            panic!("expected a table declaration");
-        };
+        let table = uqa_sql::test_support::builtin_table(
+            "CREATE TABLE legacy_items(k int2vector, untouched integer[])",
+        )
+        .unwrap();
         catalog
             .save_table(&TableSchema {
                 relation: RelationIdentity::new("public", "legacy_items"),

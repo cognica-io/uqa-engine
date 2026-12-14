@@ -21,7 +21,7 @@ mod column_shapes {
         generated_column_kind, AssignmentColumnCatalog, ColumnCatalogError, ColumnShape,
     };
     use crate::ast::{ColumnDef, ColumnType, Expr, GeneratedColumnKind};
-    use crate::{SQLError, Statement};
+    use crate::SQLError;
 
     /// A catalog that only describes whole tables.
     struct Described(Vec<ColumnDef>);
@@ -47,13 +47,9 @@ mod column_shapes {
 
     #[test]
     fn a_column_shape_is_the_type_and_generated_kind_a_description_holds() {
-        let Statement::CreateTable(table) = crate::compile(
+        let table = crate::binding::fixture::builtin_table(
             "CREATE TABLE t (a integer, b text GENERATED ALWAYS AS (upper('x')) STORED, c bigint GENERATED ALWAYS AS (a + 1) VIRTUAL)",
-        )
-        .unwrap()
-        .remove(0) else {
-            panic!("expected a table definition");
-        };
+        ).unwrap();
         let catalog = Described(table.columns);
         let shape = |column| catalog.try_column_shape("public.t", column).unwrap();
         assert_eq!(

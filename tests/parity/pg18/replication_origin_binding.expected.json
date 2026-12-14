@@ -329,6 +329,54 @@
       ],
       "notices": [],
       "id": "empty"
+    },
+    {
+      "sql": "DROP FUNCTION local_sync.pg_replication_origin_create(text)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_text_overload"
+    },
+    {
+      "sql": "DROP FUNCTION local_sync.pg_replication_origin_create(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_integer_overload"
+    },
+    {
+      "sql": "DROP SCHEMA local_sync",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_schema"
     }
   ]
 }

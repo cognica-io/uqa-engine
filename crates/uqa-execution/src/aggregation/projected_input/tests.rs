@@ -6,8 +6,19 @@
 
 use super::*;
 use uqa_core::Value;
-use uqa_sql::ast::BinaryOp;
+use uqa_sql::ast::{BinaryOp, ColumnType};
 use uqa_sql::expr::RowLookup;
+
+fn compile_plans(targets: &[ScalarExpr], schema: &RowSchema) -> ProjectedAggregatePlans {
+    let templates = crate::aggregation::aggregate_accumulator_templates(
+        &crate::query::relational::values::test_support::Services,
+        targets,
+        schema,
+        &[],
+    )
+    .unwrap();
+    ProjectedAggregatePlans::compile(&templates, targets, schema)
+}
 
 struct TestRow {
     schema: Vec<String>,
@@ -44,8 +55,26 @@ fn aggregate(name: &str, argument: ScalarExpr) -> ScalarExpr {
 }
 
 #[test]
+fn ambiguous_operand_types_fail_before_positional_execution() {
+    let schema = RowSchema::new(vec!["a".into(), "b".into()]);
+    let expression = ScalarExpr::Binary {
+        op: BinaryOp::Multiply,
+        lhs: Box::new(ScalarExpr::Column("a".into())),
+        rhs: Box::new(ScalarExpr::Column("b".into())),
+    };
+    let error = crate::aggregation::aggregate_accumulator_templates(
+        &crate::query::relational::values::test_support::Services,
+        &[aggregate("sum", expression)],
+        &schema,
+        &[],
+    )
+    .err()
+    .expect("unknown * unknown has no unique operator");
+    assert_eq!(error.sqlstate(), Some("42725"));
+}
+
+#[test]
 fn integer_expression_and_count_use_positional_state_updates() {
-    let context = |_: &str| false;
     let expression = ScalarExpr::Binary {
         op: BinaryOp::Multiply,
         lhs: Box::new(ScalarExpr::Column("a".into())),
@@ -56,8 +85,11 @@ fn integer_expression_and_count_use_positional_state_updates() {
         aggregate("count", ScalarExpr::Star),
         aggregate("avg", ScalarExpr::Column("a".into())),
     ];
-    let schema = RowSchema::new(vec!["a".into(), "b".into()]);
-    let plans = ProjectedAggregatePlans::compile(&context, &targets, &schema);
+    let schema = RowSchema::with_types(
+        vec!["a".into(), "b".into()],
+        vec![Some(ColumnType::Integer), Some(ColumnType::Integer)],
+    );
+    let plans = compile_plans(&targets, &schema);
     let mut accumulators = vec![
         AggregateAccumulator::builtin("sum"),
         AggregateAccumulator::builtin("count"),
@@ -69,7 +101,7 @@ fn integer_expression_and_count_use_positional_state_updates() {
     };
     assert!(plans.all_direct());
     plans
-        .observe_direct(&mut accumulators, &row, &[], None)
+        .observe_direct(&mut accumulators, &row, &schema, &[], None)
         .unwrap();
 
     assert_eq!(accumulators[0].sum().integer_sum, 12);
@@ -81,15 +113,17 @@ fn integer_expression_and_count_use_positional_state_updates() {
 
 #[test]
 fn non_integer_input_falls_back_to_canonical_expression_evaluation() {
-    let context = |_: &str| false;
     let expression = ScalarExpr::Binary {
         op: BinaryOp::Multiply,
         lhs: Box::new(ScalarExpr::Column("a".into())),
         rhs: Box::new(ScalarExpr::Column("b".into())),
     };
     let targets = vec![aggregate("sum", expression)];
-    let schema = RowSchema::new(vec!["a".into(), "b".into()]);
-    let plans = ProjectedAggregatePlans::compile(&context, &targets, &schema);
+    let schema = RowSchema::with_types(
+        vec!["a".into(), "b".into()],
+        vec![Some(ColumnType::DoublePrecision), Some(ColumnType::Integer)],
+    );
+    let plans = compile_plans(&targets, &schema);
     let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
     let row = TestRow {
         schema: vec!["a".into(), "b".into()],
@@ -97,7 +131,7 @@ fn non_integer_input_falls_back_to_canonical_expression_evaluation() {
     };
     assert!(plans.all_direct());
     plans
-        .observe_direct(&mut accumulators, &row, &[], None)
+        .observe_direct(&mut accumulators, &row, &schema, &[], None)
         .unwrap();
 
     assert_eq!(accumulators[0].count(), 1);
@@ -116,8 +150,11 @@ fn bigint_operand_cast_preserves_postgresql_widening_and_null_aggregation() {
         rhs: Box::new(ScalarExpr::Column("quantity".into())),
     };
     let targets = vec![aggregate("sum", expression)];
-    let schema = RowSchema::new(vec!["price".into(), "quantity".into()]);
-    let plans = ProjectedAggregatePlans::compile(&|_: &str| false, &targets, &schema);
+    let schema = RowSchema::with_types(
+        vec!["price".into(), "quantity".into()],
+        vec![Some(ColumnType::Integer), Some(ColumnType::Integer)],
+    );
+    let plans = compile_plans(&targets, &schema);
     assert!(plans.all_direct());
     let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
     for values in [
@@ -132,6 +169,7 @@ fn bigint_operand_cast_preserves_postgresql_widening_and_null_aggregation() {
                     schema: schema.columns().to_vec(),
                     values,
                 },
+                &schema,
                 &[],
                 None,
             )
@@ -144,7 +182,6 @@ fn bigint_operand_cast_preserves_postgresql_widening_and_null_aggregation() {
 
 #[test]
 fn projected_integer_arithmetic_preserves_postgresql_operand_widths() {
-    use uqa_sql::ast::ColumnType;
     for (ty, maximum) in [
         (ColumnType::SmallInteger, i64::from(i16::MAX)),
         (ColumnType::Integer, i64::from(i32::MAX)),
@@ -173,16 +210,12 @@ fn projected_integer_arithmetic_preserves_postgresql_operand_widths() {
                 }),
             },
         ] {
-            let plans = ProjectedAggregatePlans::compile(
-                &|_: &str| false,
-                &[aggregate("sum", argument)],
-                &schema,
-            );
+            let plans = compile_plans(&[aggregate("sum", argument)], &schema);
             assert!(plans.all_direct());
             let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
             // Independent PostgreSQL 18.6 reports 22003 for both int2 and int4 multiplication before SUM observes a row.
             let error = plans
-                .observe_direct(&mut accumulators, &row, &[], None)
+                .observe_direct(&mut accumulators, &row, &schema, &[], None)
                 .unwrap_err();
             assert_eq!(error.sqlstate(), Some("22003"));
             assert_eq!(accumulators[0].count(), 0);

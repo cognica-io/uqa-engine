@@ -141,16 +141,17 @@ fn validate_record_column_definitions(
                 .resolve_type_name_with_control(declared, control)?
                 .map_or_else(
                     || {
-                        ColumnType::from_sql_name_with_control(declared, control).map_err(|error| {
-                            if matches!(error.sqlstate(), Some("53200" | "57014")) {
-                                error
-                            } else {
-                                SQLError::Routine {
-                                    sqlstate: "42704".into(),
-                                    message: format!("type \"{declared}\" does not exist"),
+                        ColumnType::from_expression_type_name_with_control(declared, control)
+                            .map_err(|error| {
+                                if matches!(error.primary(), SQLError::Unsupported(_)) {
+                                    SQLError::Routine {
+                                        sqlstate: "42704".into(),
+                                        message: format!("type \"{declared}\" does not exist"),
+                                    }
+                                } else {
+                                    error
                                 }
-                            }
-                        })
+                            })
                     },
                     Ok,
                 )?;

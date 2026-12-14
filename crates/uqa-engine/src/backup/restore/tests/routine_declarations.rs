@@ -15,6 +15,57 @@ mod preserved;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn quoted_type_privileges_follow_the_selected_overload_after_restore(#[case] provider: Provider) {
+    let (before, after) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                r#"CREATE ROLE report_reader;
+                   CREATE SCHEMA "select";
+                   SET search_path = "select", pg_catalog;
+                   CREATE TYPE "integer" AS ENUM ('one');
+                   CREATE FUNCTION pick("integer") RETURNS integer LANGUAGE SQL AS 'SELECT 1';
+                   CREATE FUNCTION pick(integer) RETURNS integer LANGUAGE SQL AS 'SELECT 2';
+                   REVOKE EXECUTE ON FUNCTION pick("integer") FROM PUBLIC;
+                   REVOKE EXECUTE ON FUNCTION pg_catalog.pg_typeof("any") FROM PUBLIC;"#,
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                r#"GRANT EXECUTE ON FUNCTION "select".pick("select"."integer") TO report_reader;
+                   REVOKE EXECUTE ON FUNCTION "select".pick(integer) FROM PUBLIC;
+                   GRANT EXECUTE ON FUNCTION pg_catalog.pg_typeof(pg_catalog."any") TO report_reader;"#,
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let result = db.sql(
+                r#"SELECT has_function_privilege('report_reader', '"select".pick("select"."integer")', 'EXECUTE') AS named,
+                          has_function_privilege('report_reader', '"select".pick(integer)', 'EXECUTE') AS builtin,
+                          has_function_privilege('report_reader', 'pg_catalog.pg_typeof(pg_catalog."any")', 'EXECUTE') AS observer;"#,
+                &[],
+            ).unwrap();
+            ["named", "builtin", "observer"].map(|key| result.rows[0][key].clone())
+        },
+    );
+    assert_eq!(
+        before,
+        [Value::Bool(false), Value::Bool(true), Value::Bool(false)]
+    );
+    assert_eq!(
+        after,
+        [Value::Bool(true), Value::Bool(false), Value::Bool(true)]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn routine_declaration_diagnostics_match_postgresql_with_eager_and_lazy_bodies(
     #[case] provider: Provider,
 ) {

@@ -177,7 +177,7 @@ impl Dispatch<'_> {
     ) -> Result<(), SQLError> {
         if matches!(expression, ScalarExpr::Func { order_syntax, name, binding, order_by, .. }
             if crate::binding::ordered_calls::uses_ordered_arguments(*order_syntax, name, binding.as_ref(), order_by.len())
-                || crate::binding::ordered_calls::is_ordered_set(name))
+                || crate::binding::ordered_calls::is_ordered_set(name, binding.as_ref()))
         {
             return self.scope.bind_ordered_function_for_storage(
                 self.engine,

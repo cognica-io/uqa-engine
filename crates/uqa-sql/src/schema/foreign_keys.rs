@@ -154,13 +154,14 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
         ));
     }
     if foreign_key.period {
-        super::constraints::validate_foreign_key_definition(
+        super::constraints::validate_foreign_key_with_catalog(
             table,
             columns,
             &referenced,
             &referenced_columns,
             &referenced_keys,
             foreign_key,
+            Some(context.values),
         )?;
     } else {
         let referenced_column_set = foreign_key
@@ -247,6 +248,7 @@ fn validate_key_columns(
             local_definition,
             referenced_definition,
             crate::type_resolution::ForeignKeyUse::Definition,
+            Some(context.values),
         )?;
         validate_column_collations(
             context.values,

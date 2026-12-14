@@ -25,6 +25,36 @@ SPEC.loader.exec_module(SYNC)
 
 
 class SyncUQAPGQueryTest(unittest.TestCase):
+    def test_identifier_quoting_tracks_the_grammar_during_import_and_check(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            keywords = root / "kwlist.h"
+            generated = root / "quoting/keywords.rs"
+            keywords.write_text(
+                'PG_KEYWORD("alpha", ALPHA, UNRESERVED_KEYWORD, AS_LABEL)\n'
+                'PG_KEYWORD("beta", BETA, COL_NAME_KEYWORD, BARE_LABEL) /* label */\n'
+                'PG_KEYWORD("gamma", GAMMA, RESERVED_KEYWORD, AS_LABEL)\n',
+                encoding="utf-8",
+            )
+            with mock.patch.multiple(SYNC, KEYWORD_LIST=keywords, QUOTED_KEYWORDS=generated):
+                SYNC.sync_quoted_keywords(check=False)
+                expected = generated.read_text(encoding="utf-8")
+                self.assertNotIn('"alpha"', expected)
+                self.assertIn('"beta"', expected)
+                self.assertIn('"gamma"', expected)
+                SYNC.sync_quoted_keywords(check=True)
+                keywords.write_text(
+                    'PG_KEYWORD("alpha", ALPHA, TYPE_FUNC_NAME_KEYWORD, BARE_LABEL)\n',
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(RuntimeError, "drifted"):
+                    SYNC.sync_quoted_keywords(check=True)
+                self.assertEqual(generated.read_text(encoding="utf-8"), expected)
+
+    def test_identifier_quoting_rejects_an_unrecognized_keyword_declaration(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "unexpected PostgreSQL keyword"):
+            SYNC.quoted_keyword_source('PG_KEYWORD("changed", CHANGED, UNKNOWN)')
+
     def test_wrong_wrapper_or_library_stops_before_replacing_the_import(self) -> None:
         source = pathlib.Path("wrapper")
         for wrapper, library in (

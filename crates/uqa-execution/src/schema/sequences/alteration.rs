@@ -33,6 +33,7 @@ pub trait SequenceDefinitionPublication {
     ) -> Result<(), SQLError>;
 }
 pub struct SequenceDefinitionContext<'a> {
+    pub types: &'a dyn uqa_sql::type_resolution::FunctionTypeResolver,
     pub catalog: &'a dyn SequenceDefinitionCatalog,
     pub owners: &'a dyn SequenceOwnerCatalog,
     pub publication: &'a dyn SequenceDefinitionPublication,
@@ -64,7 +65,7 @@ pub fn alter_sequence_definition(
         .catalog
         .state(relation)?
         .ok_or_else(|| SQLError::Internal(format!("sequence `{name}` disappeared")))?;
-    let mut state = crate::catalog::sequence::altered_sequence_state(state, alter)?;
+    let mut state = crate::catalog::sequence::altered_sequence_state(context.types, state, alter)?;
     if alter.ownership != uqa_sql::ast::SequenceOwnership::Unchanged {
         let owner = crate::schema::sequences::creation::bind_sequence_owner(
             context.owners,

@@ -21,13 +21,8 @@ struct Catalog<'a> {
 
 impl Catalog<'_> {
     fn new() -> Self {
-        let crate::Statement::CreateTable(table) =
-            crate::compile("CREATE TABLE items(a integer,b text)")
-                .unwrap()
-                .remove(0)
-        else {
-            panic!("table")
-        };
+        let table =
+            crate::binding::fixture::builtin_table("CREATE TABLE items(a integer,b text)").unwrap();
         Self {
             columns: table.columns,
             binding: crate::binding::fixture::empty_binding_context().into(),

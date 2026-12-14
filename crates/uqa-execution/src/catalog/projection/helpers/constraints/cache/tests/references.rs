@@ -17,12 +17,7 @@ fn reference() -> serde_json::Value {
 }
 
 fn catalog_fixture(case: &serde_json::Value) -> (CatalogReadView, RelationIdentity) {
-    let Statement::CreateTable(mut table) = uqa_sql::compile(case["sql"].as_str().unwrap())
-        .unwrap()
-        .remove(0)
-    else {
-        panic!("CREATE TABLE reference");
-    };
+    let mut table = uqa_sql::test_support::builtin_table(case["sql"].as_str().unwrap()).unwrap();
     // Catalog definitions contain analyzed whole-row variables. SQL owner tests verify this normalization against the same independent reference.
     for check in &mut table.checks {
         uqa_sql::catalog::stored_ast::visit_stored_expression(&mut check.expr, &mut |node| {

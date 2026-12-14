@@ -8,7 +8,9 @@
 
 use crate::ast::{ColumnType, CompositeAttributeDefinition};
 use crate::catalog::composite_type::StoredCompositeAttribute;
-use crate::type_resolution::{resolve_declared_column_type, FunctionTypeResolver};
+use crate::type_resolution::{
+    resolve_alter_column_type, resolve_new_column_type, FunctionTypeResolver,
+};
 use crate::SQLError;
 
 pub mod type_changes;
@@ -80,16 +82,8 @@ pub fn prepare_added_attribute(
             message: format!("tables can have at most {MAX_ATTRIBUTES} columns"),
         });
     }
-    let declared = match &attribute.ty {
-        ColumnType::Named(name) if addition.declaration.serial => {
-            crate::compiler::compile_retained_type_declaration(name)?
-        }
-        ColumnType::Named(name) => crate::compiler::compile_retained_type_reference(name)?,
-        other => other.clone(),
-    };
-    prepare_attribute(
-        types, composites, definition, attribute, &declared, number, true,
-    )
+    let ty = resolve_new_column_type(types, &attribute.ty)?;
+    prepare_attribute(types, composites, definition, attribute, ty, number, true)
 }
 
 fn prepare_attribute(
@@ -97,11 +91,10 @@ fn prepare_attribute(
     composites: &dyn crate::expr::composites::CompositeTypeCatalog,
     definition: &crate::catalog::composite_type::StoredComposite,
     attribute: &CompositeAttributeDefinition,
-    declared: &ColumnType,
+    ty: ColumnType,
     number: i16,
     check_setof: bool,
 ) -> Result<StoredCompositeAttribute, SQLError> {
-    let ty = resolve_declared_column_type(types, declared)?;
     types.require_type_usage(&ty)?;
     let collation_oid = crate::catalog::collations::declarations::select(
         types,
@@ -199,7 +192,7 @@ pub fn prepare_composite_attributes(
     }
     let mut prepared = Vec::with_capacity(attributes.len());
     for (position, attribute) in attributes.iter().enumerate() {
-        let ty = resolve_declared_column_type(types, &attribute.ty)?;
+        let ty = resolve_alter_column_type(types, &attribute.ty)?;
         types.require_type_usage(&ty)?;
         let collation_oid = crate::catalog::collations::declarations::select(
             types,

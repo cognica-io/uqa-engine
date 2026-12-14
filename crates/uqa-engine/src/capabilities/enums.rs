@@ -139,6 +139,14 @@ impl EnumLabelCatalog for Engine {
         self.catalog_read_view().range_value_descriptor(oid)
     }
 
+    fn value_regtype_output(
+        &self,
+        ty: &uqa_sql::ColumnType,
+        oid: i64,
+    ) -> Result<Option<String>, SQLError> {
+        uqa_sql::expr::EngineValueCatalog(self).value_regtype_output(ty, oid)
+    }
+
     fn value_type_by_oid_with_control(
         &self,
         oid: u32,

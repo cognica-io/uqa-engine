@@ -289,6 +289,52 @@ impl ColumnType {
         })
     }
 
+    /// `PostgreSQL` bounds declared character widths by `MaxAttrSize` in `access/htup_details.h`.
+    pub(crate) fn with_character_length(&self, length: i64) -> Result<Self, crate::SQLError> {
+        const MAX_ATTRIBUTE_SIZE: i64 = 10 * 1024 * 1024;
+        let name = match self {
+            Self::Varchar(_) => "varchar",
+            Self::Bpchar => "char",
+            _ => {
+                return Err(crate::SQLError::Internal(
+                    "character length on a non-character type".into(),
+                ))
+            }
+        };
+        let error = |message| crate::SQLError::Routine {
+            sqlstate: "22023".into(),
+            message,
+        };
+        if length < 1 {
+            return Err(error(format!("length for type {name} must be at least 1")));
+        }
+        if length > MAX_ATTRIBUTE_SIZE {
+            return Err(error(format!(
+                "length for type {name} cannot exceed {MAX_ATTRIBUTE_SIZE}"
+            )));
+        }
+        let length = u32::try_from(length).expect("bounded character length");
+        Ok(match self {
+            Self::Varchar(_) => Self::Varchar(Some(length)),
+            _ => Self::Character(length),
+        })
+    }
+
+    pub(crate) fn catalog_interval(modifiers: &[i64]) -> Result<Self, crate::SQLError> {
+        let invalid = || crate::SQLError::Routine {
+            sqlstate: "22023".into(),
+            message: "invalid INTERVAL type modifier".into(),
+        };
+        let (mask, precision) = match modifiers {
+            [] => return Ok(Self::Interval),
+            [mask] => (*mask, None),
+            [mask, precision] => (*mask, Some(*precision)),
+            _ => return Err(invalid()),
+        };
+        let fields = IntervalFields::from_modifier_mask(mask).ok_or_else(invalid)?;
+        Self::with_interval_modifiers(fields, precision)
+    }
+
     pub(crate) fn with_interval_modifiers(
         fields: IntervalFields,
         precision: Option<i64>,
@@ -298,7 +344,7 @@ impl ColumnType {
                 if precision < 0 {
                     return Err(crate::SQLError::Routine {
                         sqlstate: "22023".into(),
-                        message: "INTERVAL precision must not be negative".into(),
+                        message: format!("INTERVAL({precision}) precision must not be negative"),
                     });
                 }
                 Ok(u32::try_from(precision.min(6)).expect("bounded interval precision"))

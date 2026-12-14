@@ -81,6 +81,10 @@
       "sql": "SELECT pg_replication_origin_drop('committed')"
     },
     {
+      "id": "absent_before_rollback",
+      "sql": "SELECT pg_replication_origin_oid('committed')"
+    },
+    {
       "id": "q20",
       "sql": "ROLLBACK TO origin_action"
     },

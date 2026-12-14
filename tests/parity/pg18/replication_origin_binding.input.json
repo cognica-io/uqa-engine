@@ -63,6 +63,18 @@
     {
       "id": "empty",
       "sql": "SELECT * FROM pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "drop_text_overload",
+      "sql": "DROP FUNCTION local_sync.pg_replication_origin_create(text)"
+    },
+    {
+      "id": "drop_integer_overload",
+      "sql": "DROP FUNCTION local_sync.pg_replication_origin_create(integer)"
+    },
+    {
+      "id": "drop_schema",
+      "sql": "DROP SCHEMA local_sync"
     }
   ]
 }

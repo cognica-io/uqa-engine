@@ -8,8 +8,8 @@
 
 use super::{
     compile_expr, compile_foreign_key_action, compile_foreign_key_match, compile_type_name,
-    extract_strings, range_var_name, raw_type_name, validate_foreign_key_set_columns, ColumnDef,
-    CreateIndex, CreateTable, Expr, NodeEnum, Result, SQLError, TableKeyConstraint,
+    extract_strings, range_var_name, serial_column_type, validate_foreign_key_set_columns,
+    ColumnDef, CreateIndex, CreateTable, Expr, NodeEnum, Result, SQLError, TableKeyConstraint,
     TableKeyConstraintKind,
 };
 use crate::ast::{
@@ -225,29 +225,7 @@ pub(in crate::compiler) fn compile_create_table(
         }
     }
     for foreign_key in &foreign_keys {
-        if !foreign_key.period {
-            continue;
-        }
-        if foreign_key.local_columns.len() < 2 {
-            return Err(SQLError::TypeMismatch(
-                "FOREIGN KEY using PERIOD needs at least two columns".into(),
-            ));
-        }
         crate::schema::foreign_keys::validate_period_foreign_key_actions(foreign_key)?;
-        let period_column = foreign_key
-            .local_columns
-            .last()
-            .and_then(|name| columns.iter().find(|column| column.name == *name))
-            .ok_or_else(|| SQLError::Internal("PERIOD column disappeared".into()))?;
-        if !matches!(
-            period_column.ty,
-            ColumnType::Range(_) | ColumnType::Multirange(_)
-        ) {
-            return Err(SQLError::TypeMismatch(format!(
-                "column \"{}\" in PERIOD is not a range or multirange type",
-                period_column.name
-            )));
-        }
     }
     Ok(CreateTable {
         name,
@@ -326,12 +304,11 @@ pub(in crate::compiler) fn compile_column_def_with_type(
     ty: ColumnType,
 ) -> Result<(ColumnDef, Vec<TableCheck>, Vec<crate::ast::ForeignKey>)> {
     let name = col.colname.clone();
-    let raw_type = raw_type_name(col)?;
-    let mut auto_increment = matches!(
-        raw_type.as_deref(),
-        Some("smallserial" | "serial2" | "serial" | "serial4" | "bigserial" | "serial8")
-    )
-    .then_some(AutoIncrement::serial());
+    let mut auto_increment = col
+        .type_name
+        .as_ref()
+        .and_then(serial_column_type)
+        .map(|_| AutoIncrement::serial());
     let mut primary_key = false;
     let mut not_null = false;
     let mut not_null_explicit = false;

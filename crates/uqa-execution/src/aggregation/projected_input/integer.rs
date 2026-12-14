@@ -213,8 +213,10 @@ fn emit_integer_expression(
             *stack_depth += 1;
         }
         ScalarExpr::Cast { expr, ty, .. }
-            if (ty.eq_ignore_ascii_case("bigint") || ty.eq_ignore_ascii_case("int8"))
-                && compile_integer_operand(expr, input_schema).is_some() =>
+            if matches!(
+                uqa_sql::ColumnType::from_sql_name(ty),
+                Ok(uqa_sql::ColumnType::BigInteger)
+            ) && compile_integer_operand(expr, input_schema).is_some() =>
         {
             // BIGINT is the identity on the compiled i64/NULL operand carrier. Non-integer values retain canonical scalar fallback.
             emit_integer_expression(

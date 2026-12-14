@@ -67,13 +67,17 @@ fn compile_function_type_name(
     } else {
         None
     };
+    // Routine signatures retain SQL type syntax for catalog lookup. A decoded
+    // identifier can be a keyword or a type alias when read back without quotes.
     let mut name = components
         .iter()
-        .map(|component| render_relation_component(component))
+        .map(|component| crate::expr::quote_ident(component))
         .collect::<Vec<_>>()
         .join(".");
     if t.pct_type {
         name.push_str("%type");
+    } else {
+        super::types::append_modifiers(&mut name, &t.typmods)?;
     }
     for _ in &t.array_bounds {
         name.push_str("[]");

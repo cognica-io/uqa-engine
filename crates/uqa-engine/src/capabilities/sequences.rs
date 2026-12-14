@@ -19,6 +19,7 @@ use uqa_storage::StorageBackendResult;
 impl Engine {
     pub(crate) fn sequence_creation_context(&self) -> SequenceCreationContext<'_> {
         SequenceCreationContext {
+            types: self,
             identities: self.catalog_identity_reservation_context(),
             creation: self.relation_creation_context(),
             namespace: self,
@@ -219,6 +220,7 @@ impl Engine {
         &self,
     ) -> uqa_execution::schema::sequences::alteration::SequenceDefinitionContext<'_> {
         uqa_execution::schema::sequences::alteration::SequenceDefinitionContext {
+            types: self,
             catalog: self,
             owners: self,
             publication: self,

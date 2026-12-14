@@ -20,6 +20,9 @@ pub(crate) use array_transform::{
 pub(crate) mod between;
 pub(crate) mod boolean;
 mod call;
+pub(crate) use call::{
+    diagnostic_signature, unresolved_call_signature, unresolved_call_signature_with_control,
+};
 pub use call::{FunctionBindingParts, OwnedBindingCall};
 mod cast_compatibility;
 mod checksum;
@@ -661,7 +664,7 @@ mod tests;
 mod declaration;
 pub use declaration::{
     resolve_alter_column_type, resolve_declared_column_type,
-    resolve_declared_column_type_with_control,
+    resolve_declared_column_type_with_control, resolve_new_column_type,
 };
 
 mod coercion;

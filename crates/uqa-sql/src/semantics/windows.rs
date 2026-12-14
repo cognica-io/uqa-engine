@@ -41,17 +41,6 @@ impl BuiltinWindowFunction {
             _ => return None,
         })
     }
-
-    pub(crate) fn accepts(self, arity: usize) -> bool {
-        match self {
-            Self::RowNumber | Self::Rank | Self::DenseRank | Self::PercentRank | Self::CumeDist => {
-                arity == 0
-            }
-            Self::Ntile | Self::FirstValue | Self::LastValue => arity == 1,
-            Self::NthValue => arity == 2,
-            Self::Lag | Self::Lead => (1..=3).contains(&arity),
-        }
-    }
 }
 
 pub fn expr_has_window(expr: &ScalarExpr) -> bool {

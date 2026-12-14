@@ -52,7 +52,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             || match selected {
                 Ok(call) => match &call.overload {
                     Some(overload) => overload.is_exact_for_known_arguments(),
-                    None => call.runtime_callback,
+                    None => call.is_runtime_callback(),
                 },
                 Err(error) => !matches!(error.sqlstate(), Some("42883" | "42725")),
             }
