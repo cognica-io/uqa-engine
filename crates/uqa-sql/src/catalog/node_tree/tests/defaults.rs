@@ -7,7 +7,7 @@
 //! Independent default assignment nodes, relation context and hidden root coercions.
 
 use super::{deparse, expressions, parse, Field, Routines};
-use crate::{schema::ColumnTypeSchema, SQLError, Statement};
+use crate::{schema::ColumnTypeSchema, SQLError};
 
 struct Names;
 
@@ -30,12 +30,8 @@ impl deparse::ExpressionNames for Names {
 #[test]
 fn assignment_nodes_and_hidden_root_casts_match_postgresql() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!("defaults.json")).unwrap();
-    let Statement::CreateTable(table) = crate::compile(fixture["create"].as_str().unwrap())
-        .unwrap()
-        .remove(0)
-    else {
-        panic!("fixture table");
-    };
+    let table =
+        crate::binding::fixture::builtin_table(fixture["create"].as_str().unwrap()).unwrap();
     let schema = ColumnTypeSchema::new(&table.columns);
     let encoder = expressions::ExpressionContext {
         schema: &schema,

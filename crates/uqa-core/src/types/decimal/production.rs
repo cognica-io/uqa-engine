@@ -123,6 +123,13 @@ impl DecimalValue {
         value: i64,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, ValueRetentionError> {
+        Self::from_i128_with_control(i128::from(value), control)
+    }
+
+    pub fn from_i128_with_control(
+        value: i128,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>, ValueRetentionError> {
         // A primitive is a word coefficient, which retains only its boxed representation.
         let memory = control.reserve(size_of::<DecimalRepr>())?;
         control.finish(
@@ -141,6 +148,23 @@ impl DecimalValue {
         let text = control.format(format_args!("{value}"))?;
         let parsed = Self::parse_with_control(&text, control)?;
         Ok(parsed.filter(|parsed| value == 0.0 || !parsed.is_zero()))
+    }
+
+    /// Round once, then test the integral result against the complete unsigned range.
+    pub fn to_u64_rounded_with_control(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<u64>, ValueRetentionError> {
+        let Some(rounded) = self.round_to_scale_with_control(0, control)? else {
+            return Ok(None);
+        };
+        Ok(match rounded.repr() {
+            DecimalRepr::Finite {
+                coefficient,
+                scale: 0,
+            } => coefficient.word().and_then(|word| u64::try_from(word).ok()),
+            _ => None,
+        })
     }
 
     pub fn to_i64_trunc_with_control(

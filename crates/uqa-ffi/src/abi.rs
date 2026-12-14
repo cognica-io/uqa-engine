@@ -141,6 +141,7 @@ pub const UQA_TYPE_INET: u32 = 54;
 pub const UQA_TYPE_PG_NDISTINCT: u32 = 55;
 pub const UQA_TYPE_PG_DEPENDENCIES: u32 = 56;
 pub const UQA_TYPE_PG_MCV_LIST: u32 = 57;
+pub const UQA_TYPE_PG_LSN: u32 = 58;
 
 pub const UQA_CAP_NORI: u64 = 1 << 0;
 pub const UQA_CAP_KUROMOJI: u64 = 1 << 1;

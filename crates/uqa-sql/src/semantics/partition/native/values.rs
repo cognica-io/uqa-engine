@@ -124,6 +124,7 @@ fn scalar(
         | (ColumnType::Numeric { .. }, Value::Decimal(_))
         | (ColumnType::Bytea | ColumnType::Statistics(_), Value::Bytes(_))
         | (ColumnType::TupleIdentifier, Value::TupleIdentifier(_))
+        | (ColumnType::LogSequenceNumber, Value::LogSequenceNumber(_))
         | (ColumnType::Bit(_) | ColumnType::VarBit(_), Value::BitString(_))
         | (ColumnType::Json, Value::Json(_))
         | (ColumnType::JsonB, Value::JsonB(_))

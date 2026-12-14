@@ -123,6 +123,9 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
         representation = base;
     }
     let bytes = match (value, representation) {
+        (Value::LogSequenceNumber(value), ColumnType::LogSequenceNumber) => {
+            value.0.to_le_bytes().to_vec()
+        }
         (Value::Bool(value), ColumnType::Boolean) => vec![u8::from(*value)],
         (
             Value::Int(value),
@@ -302,8 +305,9 @@ pub(super) fn catalog_text(
         .map_err(|_| invalid("invalid catalog constant type"))?;
     let ty = if let Some(element) = crate::catalog::type_metadata::builtin_array_element(oid) {
         ColumnType::Array(Box::new(element.clone()))
-    } else if let Some(ty @ (ColumnType::Range(_) | ColumnType::Multirange(_))) =
-        crate::catalog::type_metadata::builtin_scalar_type(oid)
+    } else if let Some(
+        ty @ (ColumnType::Range(_) | ColumnType::Multirange(_) | ColumnType::LogSequenceNumber),
+    ) = crate::catalog::type_metadata::builtin_scalar_type(oid)
     {
         ty.clone()
     } else if let Some(ty) = catalog

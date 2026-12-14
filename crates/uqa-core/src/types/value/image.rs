@@ -23,6 +23,7 @@ pub use stream::ValueImageReader;
 
 const MAGIC: &[u8; 8] = b"UQAVAL01";
 const TUPLE_IDENTIFIER_TAG: u8 = 21;
+const LOG_SEQUENCE_NUMBER_TAG: u8 = 22;
 const MAX_DEPTH: usize = 128;
 const WINDOW: usize = 16 * 1024;
 

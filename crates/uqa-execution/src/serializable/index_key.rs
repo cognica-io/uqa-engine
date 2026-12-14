@@ -39,6 +39,7 @@ pub enum ScalarIndexDomain {
     JsonBinary,
     LegacyVector(LegacyVectorKind),
     TupleIdentifier,
+    LogSequenceNumber,
 }
 
 pub struct IndexKeyRange {
@@ -85,6 +86,7 @@ impl ScalarIndexDomain {
             ColumnType::Bpchar | ColumnType::Character(_) => Self::FixedChar,
             ColumnType::Bytea | ColumnType::Statistics(_) => Self::Bytes,
             ColumnType::TupleIdentifier => Self::TupleIdentifier,
+            ColumnType::LogSequenceNumber => Self::LogSequenceNumber,
             ColumnType::Json => Self::JsonText,
             ColumnType::JsonB => Self::JsonBinary,
             ColumnType::Int2Vector => Self::LegacyVector(LegacyVectorKind::SmallInteger),
@@ -107,6 +109,7 @@ impl ScalarIndexDomain {
             Self::JsonBinary => 9,
             Self::LegacyVector(_) => 12,
             Self::TupleIdentifier => 13,
+            Self::LogSequenceNumber => 14,
         }
     }
 
@@ -130,6 +133,11 @@ impl ScalarIndexDomain {
                 self.text_key(value.trim_end_matches(' ').as_bytes(), control)
             }
             (Self::Bytes, Value::Bytes(value)) => self.text_key(value, control),
+            (Self::LogSequenceNumber, Value::LogSequenceNumber(value)) => {
+                let mut key = self.start_key(control)?;
+                extend(&mut key, &value.0.to_be_bytes())?;
+                Ok(key)
+            }
             (Self::TupleIdentifier, Value::TupleIdentifier(value)) => {
                 let mut key = self.start_key(control)?;
                 extend(&mut key, &value.to_be_bytes())?;
@@ -363,6 +371,7 @@ impl ScalarIndexDomain {
             | (Self::FixedChar, Value::FixedChar(_))
             | (Self::Bytes, Value::Bytes(_))
             | (Self::TupleIdentifier, Value::TupleIdentifier(_))
+            | (Self::LogSequenceNumber, Value::LogSequenceNumber(_))
             | (Self::JsonText, Value::Json(_))
             | (Self::JsonBinary, Value::JsonB(_))
             | (Self::LegacyVector(_), Value::LegacyVector(_))
@@ -373,6 +382,9 @@ impl ScalarIndexDomain {
                     Self::Text => Value::Str(String::new()),
                     Self::FixedChar => Value::FixedChar(String::new()),
                     Self::Bytes => Value::Bytes(Vec::new()),
+                    Self::LogSequenceNumber => {
+                        Value::LogSequenceNumber(uqa_core::LogSequenceNumber(0))
+                    }
                     Self::TupleIdentifier => Value::TupleIdentifier(uqa_core::TupleIdentifier {
                         block: 0,
                         offset: 0,

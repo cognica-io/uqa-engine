@@ -6,6 +6,7 @@
 
 //! Node input application keeps the original selection order while nested ROW fields reuse the same scalar editor.
 
+use super::super::SelectedCall;
 use super::{
     AnalysisIdentity, InputConstants, OwnedScalarExpr, ProductionControl, SQLError, ScalarExpr,
 };
@@ -48,37 +49,52 @@ where
         expression =
             super::super::rows::expand_from(expression, expanded, control, work, edit).await?;
     }
-    if let Some(selected) = edit.constants().1.remove(&identity) {
-        if matches!(&*expression, ScalarExpr::Func { .. }) {
-            expression = expression
-                .replace_call_binding_from(Some(selected), control, work)
-                .await
-                .map_err(Into::into)?;
-            expression = crate::type_resolution::json_path::normalize_retained_owned_from(
-                expression, control, work,
-            )
-            .await
-            .map_err(Into::into)?;
-        } else if matches!(&*expression, ScalarExpr::Cast { .. }) {
-            let name = control.copy_text(&selected.name)?;
+    match edit.constants().1.remove(&identity) {
+        None => {}
+        Some(SelectedCall::Coercion(target)) => {
             let argument = expression
                 .select_child_from(0, control, work)
                 .await
                 .map_err(Into::into)?;
-            expression = OwnedScalarExpr::call_from(
-                name,
-                Some(selected),
-                std::iter::once(argument),
-                control,
-                control,
-                work,
-            )
-            .await
-            .map_err(Into::into)?;
-        } else {
-            retire_produced_from(selected, control, work)
+            let name = work.type_name(&target, control).await.map_err(Into::into)?;
+            target
+                .retire_from(control, work)
                 .await
                 .map_err(Into::into)?;
+            expression = OwnedScalarExpr::cast(argument, name, false, control)?;
+        }
+        Some(SelectedCall::Routine(selected)) => {
+            if matches!(&*expression, ScalarExpr::Func { .. }) {
+                expression = expression
+                    .replace_call_binding_from(Some(selected), control, work)
+                    .await
+                    .map_err(Into::into)?;
+                expression = crate::type_resolution::json_path::normalize_retained_owned_from(
+                    expression, control, work,
+                )
+                .await
+                .map_err(Into::into)?;
+            } else if matches!(&*expression, ScalarExpr::Cast { .. }) {
+                let name = control.copy_text(&selected.name)?;
+                let argument = expression
+                    .select_child_from(0, control, work)
+                    .await
+                    .map_err(Into::into)?;
+                expression = OwnedScalarExpr::call_from(
+                    name,
+                    Some(selected),
+                    std::iter::once(argument),
+                    control,
+                    control,
+                    work,
+                )
+                .await
+                .map_err(Into::into)?;
+            } else {
+                retire_produced_from(selected, control, work)
+                    .await
+                    .map_err(Into::into)?;
+            }
         }
     }
     edit.constants()

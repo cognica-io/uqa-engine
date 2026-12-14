@@ -246,6 +246,9 @@ fn read_operand<T>(
         ScalarExpr::Literal(Value::TupleIdentifier(_)) => {
             return bound(&ColumnType::TupleIdentifier).map(Some)
         }
+        ScalarExpr::Literal(Value::LogSequenceNumber(_)) => {
+            return bound(&ColumnType::LogSequenceNumber).map(Some)
+        }
         ScalarExpr::Literal(Value::Str(_) | Value::FixedChar(_)) => return Ok(None),
         _ => None,
     };

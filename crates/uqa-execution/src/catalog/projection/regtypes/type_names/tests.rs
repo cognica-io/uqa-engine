@@ -62,19 +62,7 @@ fn catalog_type_projection_matches_builtin_domain_array_and_missing_name_diagnos
     let services = CatalogServices::default();
     let cache = RegtypeOutputCache::default();
     let context = services.context(&catalog, &cache);
-    for name in [
-        "integer",
-        "pg_catalog.int4",
-        "varchar(7)[]",
-        "budget_domain",
-        "public.budget_domain",
-        "public._budget_domain",
-        "budget_domain[][]",
-        "budget_domain(3)",
-        "missing_schema.missing",
-        "missing_type",
-        "database.public.item",
-    ] {
+    let check = |name: &str| {
         let expected = crate::catalog::projection::resolve_catalog_column_type_name(&context, name);
         let budget = MemoryBudget::new(1 << 20);
         let cancellation = CancellationToken::new();
@@ -90,6 +78,50 @@ fn catalog_type_projection_matches_builtin_domain_array_and_missing_name_diagnos
         }
         drop(actual);
         assert_eq!(budget.used(), 0);
+        expected
+    };
+    let array = |element| ColumnType::Array(Box::new(element));
+    for (name, ty) in [
+        ("integer", ColumnType::Integer),
+        ("pg_catalog.int4", ColumnType::Integer),
+        ("varchar(7)[]", array(ColumnType::Varchar(Some(7)))),
+        ("vector(2)", ColumnType::Vector(2)),
+        ("pg_catalog.tensor(3)", ColumnType::Tensor(3)),
+        ("vector(4)[]", array(ColumnType::Vector(4))),
+    ] {
+        assert_eq!(check(name).unwrap(), ty, "{name}");
+    }
+    for (name, state) in [
+        ("budget_domain(3)", "42601"),
+        ("public.budget_domain(2)[]", "42601"),
+        ("missing_schema.missing", "3F000"),
+        ("missing_type", "42704"),
+        ("database.public.item", "0A000"),
+    ] {
+        let error = check(name).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{name}");
+    }
+    for (name, dimensions) in [
+        ("budget_domain", 0),
+        ("public.budget_domain", 0),
+        ("public._budget_domain", 1),
+        ("budget_domain[][]", 2),
+    ] {
+        let ty = check(name).unwrap();
+        let identity = ty
+            .user_type_identity()
+            .as_deref()
+            .and_then(UserTypeIdentity::parse)
+            .unwrap();
+        assert_eq!(
+            identity,
+            UserTypeIdentity {
+                kind: UserTypeKind::Domain,
+                oid: 20001,
+                dimensions
+            },
+            "{name}"
+        );
     }
 }
 

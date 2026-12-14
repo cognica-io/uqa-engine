@@ -16,7 +16,7 @@ pub(crate) mod resolved;
 mod temporal;
 
 use super::conversion::value_to_string_with_control;
-use super::{out_of_range, ArrayValue, Result, SQLError, TemporalValue, Value};
+use super::{out_of_range, ArrayValue, IntegerWidth, Result, SQLError, TemporalValue, Value};
 use crate::ast::RangeSubtype;
 use uqa_core::memory::{Produced, ProductionControl, ProductionString, ProductionVec};
 
@@ -190,24 +190,39 @@ pub fn cast_value_from_with_control(
         let oid = crate::catalog::type_metadata::pg_type_oid(&element) as u32;
         return Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?);
     }
-    let value = match &**base {
-        name if name == crate::catalog::operators::OperandType::Tid.catalog_name() => {
-            let source = canonical_cast_source_with_control(source_ty, v, control)?;
-            match v {
-                Value::TupleIdentifier(_)
-                    if crate::catalog::type_metadata::builtin_scalar_type_by_name(&source)
-                        == Some(&crate::ColumnType::TupleIdentifier) =>
-                {
-                    return Ok(control.copy_value(v)?)
-                }
-                Value::Str(text) | Value::FixedChar(text)
-                    if binary_oid::accepts_identifier_input(&source) =>
-                {
-                    super::tuple_identifier::input(text, control).map(Value::TupleIdentifier)
-                }
-                _ => Err(undefined_cast(postgres_type_display_name(&source), name)),
+    use crate::catalog::type_metadata::builtin_scalar_type_by_name;
+    use crate::ColumnType;
+    if let Some(target @ (ColumnType::TupleIdentifier | ColumnType::LogSequenceNumber)) =
+        builtin_scalar_type_by_name(&base)
+    {
+        let source = canonical_cast_source_with_control(source_ty, v, control)?;
+        if builtin_scalar_type_by_name(&source) == Some(target)
+            && matches!(
+                (v, target),
+                (Value::TupleIdentifier(_), ColumnType::TupleIdentifier)
+                    | (Value::LogSequenceNumber(_), ColumnType::LogSequenceNumber)
+            )
+        {
+            return Ok(control.copy_value(v)?);
+        }
+        if let Value::Str(text) | Value::FixedChar(text) = v {
+            if binary_oid::accepts_identifier_input(&source) {
+                let value = match target {
+                    ColumnType::TupleIdentifier => {
+                        Value::TupleIdentifier(super::tuple_identifier::input(text, control)?)
+                    }
+                    ColumnType::LogSequenceNumber => Value::LogSequenceNumber(
+                        uqa_core::LogSequenceNumber::parse(text)
+                            .ok_or_else(|| binary_oid::invalid_identifier_input(text, &base))?,
+                    ),
+                    _ => unreachable!(),
+                };
+                return Ok(control.finish(value, control.empty_reservation())?);
             }
         }
+        return Err(undefined_cast(postgres_type_display_name(&source), &base));
+    }
+    let value = match &**base {
         "void" | "pg_catalog.void" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             if matches!(
@@ -219,12 +234,12 @@ pub fn cast_value_from_with_control(
                 Err(undefined_cast(postgres_type_display_name(&source), "void"))
             }
         }
-        "smallint" | "int2" | "pg_catalog.int2" => cast_integer(v, "smallint", control),
+        "smallint" | "int2" | "pg_catalog.int2" => cast_integer(v, IntegerWidth::SmallInt, control),
         "integer" | "int" | "int4" | "serial" | "serial4" | "pg_catalog.int4" => {
             binary_oid::cast_integer_from(v, source_ty, control)
         }
         "bigint" | "int8" | "bigserial" | "serial8" | "pg_catalog.int8" => {
-            cast_integer(v, "bigint", control)
+            cast_integer(v, IntegerWidth::BigInt, control)
         }
         "real" | "float4" | "pg_catalog.float4" => {
             super::floating::to_float_with_control(v, super::FloatWidth::Real, control)
@@ -712,6 +727,9 @@ fn canonical_cast_source_with_control(
         Value::Bytes(_) => "bytea",
         Value::BitString(_) => "bit",
         Value::TupleIdentifier(_) => crate::catalog::operators::OperandType::Tid.catalog_name(),
+        Value::LogSequenceNumber(_) => {
+            crate::catalog::operators::OperandType::LogSequenceNumber.catalog_name()
+        }
         Value::Temporal(TemporalValue::Date { .. }) => "date",
         Value::Temporal(TemporalValue::Time { .. }) => "time without time zone",
         Value::Temporal(TemporalValue::TimeTz { .. }) => "time with time zone",
@@ -850,7 +868,7 @@ fn cast_uuid(value: &Value, control: &ProductionControl<'_>) -> Result<Produced<
 /// width.
 pub(super) fn cast_integer(
     v: &Value,
-    target: &str,
+    target: IntegerWidth,
     control: &ProductionControl<'_>,
 ) -> Result<Value> {
     control.check()?;
@@ -859,37 +877,33 @@ pub(super) fn cast_integer(
         Value::Bool(b) => i64::from(*b),
         Value::Float(f) => {
             if !f.is_finite() {
-                return Err(out_of_range(target));
+                return Err(target.out_of_range());
             }
             let rounded = f.round_ties_even();
             // `i64::MAX as f64` rounds up to 2^63.  Comparing with `>` would
             // therefore admit 2^63 and Rust's float-to-int cast would silently
             // saturate it to `i64::MAX`.
             if rounded < i64::MIN as f64 || rounded >= 9_223_372_036_854_775_808.0 {
-                return Err(out_of_range(target));
+                return Err(target.out_of_range());
             }
             rounded as i64
         }
         Value::Decimal(d) => d
             .round_to_scale_with_control(0, control)?
-            .ok_or_else(|| out_of_range(target))?
+            .ok_or_else(|| target.out_of_range())?
             .to_i64_trunc_with_control(control)?
-            .ok_or_else(|| out_of_range(target))?,
+            .ok_or_else(|| target.out_of_range())?,
         Value::Str(s) | Value::FixedChar(s) => return integer_from_text(s, target).map(Value::Int),
         Value::Bytes(bytes) => bytea_to_integer(bytes, target)?,
         other => {
             return Err(SQLError::TypeMismatch(format!(
-                "cannot cast {other:?} to {target}"
+                "cannot cast {other:?} to {}",
+                crate::ColumnType::from(target).regtype_name()
             )));
         }
     };
-    let in_range = match target {
-        "smallint" => i16::try_from(n).is_ok(),
-        "integer" => i32::try_from(n).is_ok(),
-        _ => true,
-    };
-    if !in_range {
-        return Err(out_of_range(target));
+    if !target.contains(n) {
+        return Err(target.out_of_range());
     }
     Ok(Value::Int(n))
 }
@@ -927,25 +941,26 @@ pub fn invalid_boolean_input(text: &str) -> SQLError {
 }
 
 /// Text read as `PostgreSQL`'s `int2in`, `int4in` and `int8in` read it, whose out-of-range error names the text and the type.
-pub(super) fn integer_from_text(text: &str, target: &str) -> Result<i64> {
+pub(crate) fn integer_from_text(text: &str, target: IntegerWidth) -> Result<i64> {
     use crate::expr::integer_input::{parse_int8, IntegerInputError};
     let out_of_range = || SQLError::Routine {
         sqlstate: "22003".into(),
-        message: format!("value \"{text}\" is out of range for type {target}"),
+        message: format!(
+            "value \"{text}\" is out of range for type {}",
+            crate::ColumnType::from(target).regtype_name()
+        ),
     };
     let value = parse_int8(text).map_err(|error| match error {
         IntegerInputError::OutOfRange => out_of_range(),
         IntegerInputError::InvalidSyntax => SQLError::Routine {
             sqlstate: "22P02".into(),
-            message: format!("invalid input syntax for type {target}: \"{text}\""),
+            message: format!(
+                "invalid input syntax for type {}: \"{text}\"",
+                crate::ColumnType::from(target).regtype_name()
+            ),
         },
     })?;
-    let in_range = match target {
-        "smallint" => i16::try_from(value).is_ok(),
-        "integer" => i32::try_from(value).is_ok(),
-        _ => true,
-    };
-    if in_range {
+    if target.contains(value) {
         Ok(value)
     } else {
         Err(out_of_range())

@@ -146,6 +146,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if let Some(fields) = source.take_anonymous_constructor() {
             source.row_constructor = Some(self.coerce_row_constructor(fields, target, work).await?);
         }
+        self.finish_cast(expr, source, target, site)
+    }
+
+    pub(super) fn finish_cast(
+        &mut self,
+        expr: &ScalarExpr,
+        mut source: ExpressionType,
+        target: &ColumnType,
+        site: Option<&ScalarExpr>,
+    ) -> Result<ExpressionType, SQLError> {
         let initial_collation = cast_initial_collation(expr, &source, target)?;
         self.parameters.coerce_unknown(&mut source, target)?;
         crate::type_resolution::validate_explicit_cast_with_control(

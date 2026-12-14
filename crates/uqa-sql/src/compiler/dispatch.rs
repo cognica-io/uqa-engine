@@ -107,6 +107,7 @@ pub fn parse_statements(sql: &str) -> Result<Vec<ParsedStatement<'_>>> {
     )
 }
 
+/// Compile SQL syntax before catalog binding. Unqualified type identifiers such as `text` can name a domain, so a column may contain [`crate::ColumnType::Named`] even for a familiar type name. Resolve column declarations with [`crate::type_resolution::resolve_declared_column_type`] in the target catalog before using them as stored columns.
 pub fn compile(sql: &str) -> Result<Vec<Statement>> {
     parse_statements(sql)?
         .iter()

@@ -30,7 +30,10 @@ fn create_table_with_tensor_column() {
     let Statement::CreateTable(ct) = stmt else {
         panic!("not CREATE TABLE");
     };
-    assert!(matches!(ct.columns[1].ty, ColumnType::Tensor(4)));
+    assert_eq!(
+        crate::binding::fixture::builtin_column_type(&ct.columns[1].ty),
+        ColumnType::Tensor(4)
+    );
 }
 
 #[test]
@@ -117,7 +120,12 @@ fn alter_column_type_preserves_the_using_expression() {
         panic!("not ALTER COLUMN TYPE");
     };
     assert_eq!(name, "value");
-    assert_eq!(*ty, ColumnType::Text);
+    assert!(matches!(ty, ColumnType::Named(_)));
+    assert_eq!(
+        crate::type_resolution::resolve_alter_column_type(&crate::binding::fixture::NoRoutines, ty)
+            .unwrap(),
+        ColumnType::Text
+    );
     assert!(matches!(using, Some(Expr::Cast { ty, .. }) if ty == "text"));
 }
 

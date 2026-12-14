@@ -63,6 +63,11 @@ pub fn quote_literal(value: &Value) -> Result<String, ArrowFlightPrepareError> {
                 "PostgreSQL tuple identifiers have no portable Flight SQL literal".into(),
             ));
         }
+        Value::LogSequenceNumber(_) => {
+            return Err(ArrowFlightPrepareError::UnsupportedLiteral(
+                "PostgreSQL log sequence numbers have no portable Flight SQL literal".into(),
+            ));
+        }
         Value::BitString(_) => {
             return Err(ArrowFlightPrepareError::UnsupportedLiteral(
                 "bit strings have no portable Flight SQL literal".into(),

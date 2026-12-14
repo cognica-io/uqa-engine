@@ -27,13 +27,9 @@ impl ReturningCatalog for DeclaredTarget {
 }
 
 fn catalog() -> DeclaredTarget {
-    let Statement::CreateTable(mut table) =
-        crate::compile("CREATE TABLE t (c text, p text, n integer)")
-            .unwrap()
-            .remove(0)
-    else {
-        panic!("table declaration")
-    };
+    let mut table =
+        crate::binding::fixture::builtin_table("CREATE TABLE t (c text, p text, n integer)")
+            .unwrap();
     table.columns[0].collation_oid = Some(950);
     table.columns[1].collation_oid = Some(951);
     DeclaredTarget(table.columns)

@@ -83,6 +83,25 @@ fn registered_scalar_function_runs_from_projection_and_filter() {
 }
 
 #[test]
+fn registered_scalar_precedes_a_type_call_only_in_its_own_namespace() {
+    let engine = Engine::new();
+    engine
+        .register_scalar_function("pg_lsn", |_args: &[Value]| Ok(Value::Int(42)))
+        .unwrap();
+    let result = engine
+        .sql(
+            "SELECT pg_lsn('not an LSN') AS callback, pg_catalog.pg_lsn('0/10') AS position",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(result.rows[0]["callback"], Value::Int(42));
+    assert_eq!(
+        result.rows[0]["position"],
+        Value::LogSequenceNumber(uqa_core::LogSequenceNumber(16))
+    );
+}
+
+#[test]
 fn registered_scalar_function_shadows_fixed_builtin_validation() {
     let eng = Engine::new();
     for (name, result) in [

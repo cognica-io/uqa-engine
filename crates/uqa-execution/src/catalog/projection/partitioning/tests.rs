@@ -15,10 +15,7 @@ fn partition_btree_class_identities_match_postgresql_catalog() {
     let mut mismatches = Vec::new();
     for case in reference["cases"].as_array().unwrap() {
         let sql = case["sql"].as_str().unwrap().split(';').next().unwrap();
-        let uqa_sql::Statement::CreateTable(table) = uqa_sql::compile(sql).unwrap().remove(0)
-        else {
-            panic!("CREATE TABLE")
-        };
+        let table = uqa_sql::test_support::builtin_table(sql).unwrap();
         let strategy = match case["strategy"].as_str().unwrap() {
             "range" => PartitionStrategy::Range,
             "list" => PartitionStrategy::List,

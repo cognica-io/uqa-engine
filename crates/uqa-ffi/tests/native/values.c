@@ -299,6 +299,33 @@ static void nulls_text_and_vectors(uqa_engine engine, uqa_result result) {
     }
 }
 
+static void log_sequence_numbers(uqa_engine engine, uqa_result result) {
+    const char expected[] = "FFFFFFFF/FFFFFFFF";
+    uqa_buffer buffer = NULL;
+    uqa_value copy = NULL;
+    uqa_bytes_view bytes = {NULL, 0};
+    uqa_string_view text = {NULL, 0};
+    CHECK(uqa_engine_execute(engine,
+        "SELECT pos, pos::text, pg_lsn_send(pos) FROM "
+        "(VALUES ('ffffffff/ffffffff'::pg_lsn)) AS changes(pos)", result));
+    kind(cell(result, 0), UQA_TYPE_PG_LSN);
+    CHECK(uqa_value_create_copy(cell(result, 0), &copy));
+    kind(copy, UQA_TYPE_PG_LSN);
+    CHECK(uqa_value_get_text(cell(result, 1), &text));
+    assert(text.size == sizeof(expected) - 1 && memcmp(text.data, expected, text.size) == 0);
+    CHECK(uqa_value_get_bytes(cell(result, 2), &bytes));
+    assert(bytes.size == sizeof(uint64_t));
+    for (size_t i = 0; i < bytes.size; ++i) {
+        assert(((const uint8_t *)bytes.data)[i] == UINT8_MAX);
+    }
+    CHECK(uqa_buffer_create(&buffer));
+    CHECK(uqa_value_format_sql(copy, buffer));
+    CHECK(uqa_buffer_get_bytes(buffer, &bytes));
+    assert(bytes.size == text.size && memcmp(bytes.data, text.data, bytes.size) == 0);
+    CHECK(uqa_buffer_destroy(&buffer));
+    CHECK(uqa_value_destroy(&copy));
+}
+
 static void statistics_values(uqa_engine engine, uqa_result result, int create) {
     const uqa_type_kind expected[] = {
         UQA_TYPE_PG_NDISTINCT, UQA_TYPE_PG_DEPENDENCIES, UQA_TYPE_PG_MCV_LIST
@@ -396,6 +423,7 @@ int main(void) {
     json_values(engine, result);
     nulls_text_and_vectors(engine, result);
     stored_values(engine, result, 1);
+    log_sequence_numbers(engine, result);
     statistics_values(engine, result, 1);
     CHECK(uqa_result_destroy(&result));
     CHECK(uqa_engine_close(&engine));

@@ -44,6 +44,8 @@ mod large_objects;
 mod legacy_type_names;
 #[path = "catalog/lock_status.rs"]
 mod lock_status;
+#[path = "catalog/log_sequence_numbers.rs"]
+mod log_sequence_numbers;
 #[path = "catalog/pg18_constraint_lifecycle.rs"]
 mod pg18_constraint_lifecycle;
 #[path = "catalog/predefined_roles.rs"]

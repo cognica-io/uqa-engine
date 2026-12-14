@@ -105,6 +105,11 @@ impl BinaryReader<'_> {
                 return Ok(control.finish(Value::Datum(datum), memory)?);
             }
             16 => Value::Void,
+            super::super::LOG_SEQUENCE_NUMBER_TAG => {
+                Value::LogSequenceNumber(uqa_core::LogSequenceNumber(u64::from_le_bytes(
+                    self.read_exact("log sequence number")?,
+                )))
+            }
             super::super::TUPLE_IDENTIFIER_TAG => Value::TupleIdentifier(
                 uqa_core::TupleIdentifier::from_le_bytes(self.read_exact("tuple identifier")?),
             ),

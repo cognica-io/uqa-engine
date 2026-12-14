@@ -62,14 +62,9 @@ fn with_runtime(bytes: usize, check: impl FnOnce(QueryRuntimeView<'_>)) {
 }
 
 fn columns(ty: &str) -> Vec<ColumnDef> {
-    let uqa_sql::Statement::CreateTable(table) =
-        uqa_sql::compile(&format!("CREATE TABLE event_rows (v {ty})"))
-            .unwrap()
-            .remove(0)
-    else {
-        panic!("table definition")
-    };
-    table.columns
+    uqa_sql::test_support::builtin_table(&format!("CREATE TABLE event_rows (v {ty})"))
+        .unwrap()
+        .columns
 }
 
 fn capture(

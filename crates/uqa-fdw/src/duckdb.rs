@@ -323,6 +323,11 @@ fn uqa_value_to_duck_value(value: &Value) -> Result<::duckdb::types::Value, FDWE
                 "PostgreSQL tuple identifiers have no typed DuckDB parameter carrier".into(),
             ));
         }
+        Value::LogSequenceNumber(_) => {
+            return Err(FDWError::UnsupportedValue(
+                "PostgreSQL log sequence numbers have no typed DuckDB parameter carrier".into(),
+            ));
+        }
         Value::BitString(_) => {
             return Err(FDWError::UnsupportedValue(
                 "bit strings have no typed DuckDB parameter carrier".into(),

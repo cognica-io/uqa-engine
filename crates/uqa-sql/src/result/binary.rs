@@ -124,6 +124,9 @@ impl Encoder<'_, '_> {
             (ColumnType::Bytea | ColumnType::Statistics(_), Value::Bytes(value)) => {
                 self.write(value)
             }
+            (ColumnType::LogSequenceNumber, Value::LogSequenceNumber(value)) => {
+                self.write(&value.0.to_be_bytes())
+            }
             (ColumnType::TupleIdentifier, Value::TupleIdentifier(value)) => {
                 self.write(&value.to_be_bytes())
             }

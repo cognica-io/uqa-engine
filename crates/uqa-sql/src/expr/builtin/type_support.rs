@@ -77,6 +77,39 @@ pub(super) fn evaluate(
             };
             Ok(control.copy_value(if take_left { left } else { right })?)
         }
+        (TypeSupportOperation::FromNumeric, [value]) => {
+            crate::expr::log_sequence_number::from_numeric(value, control)
+        }
+        (
+            TypeSupportOperation::AddOffset
+            | TypeSupportOperation::SubtractOffset
+            | TypeSupportOperation::Difference,
+            [left, right],
+        ) => {
+            let op = if operation == TypeSupportOperation::AddOffset {
+                crate::ast::BinaryOp::Add
+            } else {
+                crate::ast::BinaryOp::Subtract
+            };
+            crate::expr::eval_binary_values_with_control(op, left, right, control)
+        }
+        (TypeSupportOperation::Hash, [Value::LogSequenceNumber(position)]) => {
+            let hash = crate::expr::hashing::hash_int8_extended(position.0.cast_signed(), 0);
+            Ok(control.finish(
+                Value::Int(i64::from((hash as u32).cast_signed())),
+                control.empty_reservation(),
+            )?)
+        }
+        (
+            TypeSupportOperation::ExtendedHash,
+            [Value::LogSequenceNumber(position), Value::Int(seed)],
+        ) => {
+            let hash = crate::expr::hashing::hash_int8_extended(
+                position.0.cast_signed(),
+                seed.cast_unsigned(),
+            );
+            Ok(control.finish(Value::Int(hash.cast_signed()), control.empty_reservation())?)
+        }
         (TypeSupportOperation::Hash, [Value::TupleIdentifier(value)]) => {
             let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
             let hash = crate::expr::hashing::hash_bytes(&bytes);

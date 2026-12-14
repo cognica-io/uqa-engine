@@ -144,6 +144,10 @@ impl Reader<'_, '_> {
                     containers::Container::open(self, tag).await?,
                 ))
             }
+            super::LOG_SEQUENCE_NUMBER_TAG => {
+                let position = u64::from_le_bytes(self.fixed().await?);
+                self.scalar(Value::LogSequenceNumber(crate::LogSequenceNumber(position)))
+            }
             super::TUPLE_IDENTIFIER_TAG => {
                 let id = crate::TupleIdentifier::from_le_bytes(self.fixed().await?);
                 self.scalar(Value::TupleIdentifier(id))

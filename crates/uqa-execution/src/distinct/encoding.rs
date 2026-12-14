@@ -738,6 +738,10 @@ fn encode_leaf(
             output.push_byte(3)?;
             encode_bytes(value, output)
         }
+        Value::LogSequenceNumber(value) => {
+            output.push_byte(24)?;
+            output.extend_bytes(&value.0.to_be_bytes())
+        }
         Value::TupleIdentifier(value) => {
             output.push_byte(23)?;
             output.extend_bytes(&value.to_be_bytes())

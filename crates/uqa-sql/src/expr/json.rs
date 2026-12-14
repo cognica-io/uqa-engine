@@ -145,7 +145,10 @@ pub fn value_to_json_text_with_catalog(
         Value::Bytes(value) => {
             serde_json::Value::String(format!("0x{}", hex_encode(value))).to_string()
         }
-        Value::Temporal(_) | Value::BitString(_) | Value::TupleIdentifier(_) => {
+        Value::Temporal(_)
+        | Value::BitString(_)
+        | Value::TupleIdentifier(_)
+        | Value::LogSequenceNumber(_) => {
             serde_json::Value::String(super::value_to_string(value)?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),
@@ -465,7 +468,7 @@ pub(super) fn value_to_json(v: &Value) -> serde_json::Value {
         Value::Str(s) => serde_json::Value::String(s.clone()),
         Value::FixedChar(s) => serde_json::Value::String(s.trim_end_matches(' ').to_string()),
         Value::Bytes(b) => serde_json::Value::String(format!("0x{}", hex_encode(b))),
-        Value::BitString(_) | Value::TupleIdentifier(_) => {
+        Value::BitString(_) | Value::TupleIdentifier(_) | Value::LogSequenceNumber(_) => {
             serde_json::Value::String(super::value_to_string(v).expect("test bit-string output"))
         }
         Value::Temporal(t) => serde_json::Value::String(t.to_sql_string()),

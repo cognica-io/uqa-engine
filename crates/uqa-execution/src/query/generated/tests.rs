@@ -82,9 +82,7 @@ fn generated_lowering_preserves_typed_quota_and_both_cancellation_failures() {
 }
 
 fn declared_columns() -> Vec<ColumnDef> {
-    let uqa_sql::ast::Statement::CreateTable(table) = uqa_sql::compile(
-        "CREATE TABLE t (v smallint, label varchar(12), kind regtype GENERATED ALWAYS AS (pg_typeof(v)) VIRTUAL)",
-    ).unwrap().remove(0) else { panic!("table declaration"); };
+    let table = uqa_sql::test_support::builtin_table("CREATE TABLE t (v smallint, label varchar(12), kind regtype GENERATED ALWAYS AS (pg_typeof(v)) VIRTUAL)").unwrap();
     table.columns
 }
 
@@ -270,9 +268,7 @@ fn generated_preparation_retains_binder_allocations_and_rejects_partial_quota() 
 }
 
 fn text_generated_columns() -> Vec<ColumnDef> {
-    let uqa_sql::Statement::CreateTable(table) = uqa_sql::compile(
-        "CREATE TABLE t (first TEXT GENERATED ALWAYS AS (repeat('x', 32768)) VIRTUAL, second TEXT GENERATED ALWAYS AS (repeat('y', 32768)) VIRTUAL)",
-    ).unwrap().remove(0) else { panic!("table declaration"); };
+    let table = uqa_sql::test_support::builtin_table("CREATE TABLE t (first TEXT GENERATED ALWAYS AS (repeat('x', 32768)) VIRTUAL, second TEXT GENERATED ALWAYS AS (repeat('y', 32768)) VIRTUAL)").unwrap();
     table.columns
 }
 

@@ -14,10 +14,7 @@ use uqa_storage::{
 };
 
 fn definitions(sql: &str) -> Vec<ColumnDef> {
-    let uqa_sql::ast::Statement::CreateTable(table) = uqa_sql::compile(sql).unwrap().remove(0)
-    else {
-        panic!("table declaration");
-    };
+    let table = uqa_sql::test_support::builtin_table(sql).unwrap();
     table.columns
 }
 

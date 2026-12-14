@@ -7,8 +7,8 @@
 //! `SQLite` file-method callbacks and locking protocol.
 
 use super::{
-    c_int, c_void, ffi, ptr, CompressedSQLiteFile, FileHandle, DEFAULT_PAGE_SIZE,
-    SQLITE_LOCK_EXCLUSIVE, SQLITE_LOCK_NONE,
+    c_int, c_void, ffi, locking::JournalAccess, ptr, CompressedSQLiteFile, FileHandle,
+    DEFAULT_PAGE_SIZE, SQLITE_LOCK_EXCLUSIVE, SQLITE_LOCK_NONE,
 };
 
 unsafe fn file_from_sqlite<'a>(file: *mut ffi::sqlite3_file) -> Option<&'a mut FileHandle> {
@@ -137,6 +137,9 @@ unsafe extern "C" fn file_read(
     let (Ok(amount), Ok(offset)) = (usize::try_from(amount), usize::try_from(offset)) else {
         return ffi::SQLITE_IOERR_READ;
     };
+    if handle.locks.begin_database_read().is_err() {
+        return ffi::SQLITE_IOERR_UNLOCK;
+    }
     let dest = unsafe { std::slice::from_raw_parts_mut(out.cast::<u8>(), amount) };
     match handle.file.read_at(offset, dest) {
         Ok(copy_len) if copy_len == amount => ffi::SQLITE_OK,
@@ -264,10 +267,11 @@ unsafe extern "C" fn file_check_reserved_lock(
     let Some(handle) = (unsafe { file_from_sqlite(file) }) else {
         return ffi::SQLITE_IOERR_CHECKRESERVEDLOCK;
     };
-    match handle.locks.check_reserved() {
-        Ok(reserved) => {
+    match handle.locks.journal_access() {
+        Ok(JournalAccess::Busy) => ffi::SQLITE_BUSY,
+        Ok(access) => {
             unsafe {
-                *out = i32::from(reserved);
+                *out = i32::from(matches!(access, JournalAccess::Writer));
             }
             ffi::SQLITE_OK
         }

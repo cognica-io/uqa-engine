@@ -95,31 +95,17 @@ fn hash_value<H: Hasher>(value: &Value, state: &mut H) {
                 .expect("numeric join key")
                 .hash(state);
         }
-        Value::Str(value) => {
-            2_u8.hash(state);
-            value.hash(state);
-        }
+        Value::Str(value) => (2_u8, value).hash(state),
         Value::FixedChar(value) => {
             7_u8.hash(state);
             value.trim_end_matches(' ').hash(state);
         }
-        Value::TupleIdentifier(value) => {
-            18_u8.hash(state);
-            value.hash(state);
-        }
-        Value::Bytes(value) => {
-            3_u8.hash(state);
-            value.hash(state);
-        }
-        Value::BitString(value) => {
-            17_u8.hash(state);
-            value.hash(state);
-        }
+        Value::LogSequenceNumber(value) => (19_u8, value).hash(state),
+        Value::TupleIdentifier(value) => (18_u8, value).hash(state),
+        Value::Bytes(value) => (3_u8, value).hash(state),
+        Value::BitString(value) => (17_u8, value).hash(state),
         Value::Temporal(value) => hash_temporal(value, state),
-        Value::Json(value) => {
-            8_u8.hash(state);
-            value.hash(state);
-        }
+        Value::Json(value) => (8_u8, value).hash(state),
         Value::JsonB(value) => {
             9_u8.hash(state);
             if let Some(key) = uqa_core::jsonb_equality_key(value) {
@@ -175,10 +161,7 @@ fn hash_value<H: Hasher>(value: &Value, state: &mut H) {
             }
         }
         // Equal enum values share their type OID and immutable label key.
-        Value::Enum(value) => {
-            15_u8.hash(state);
-            value.hash(state);
-        }
+        Value::Enum(value) => (15_u8, value).hash(state),
     }
 }
 

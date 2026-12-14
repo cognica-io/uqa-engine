@@ -149,7 +149,7 @@ assert_eq!(result.rows.len(), 1);
 # }
 ```
 
-Parameters are encoded by the stable typed data-plane JSON contract. Scalars preserve null, Boolean, signed 64-bit integer, finite float, text, bytes, decimal, temporal, JSON, array, row, record, and map values; vectors, tensors, and every nested scalar container reject non-finite components before any request is sent. Identifiers and SQL fragments cannot be parameters.
+The HTTP client encodes parameters using the typed JSON contract. Scalars preserve null, Boolean, signed 64-bit integer, finite float, text, bytes, decimal, temporal, JSON, array, row, record and map values. A `pg_lsn` parameter uses the JSON representation of `Value::LogSequenceNumber`, which preserves the full unsigned range even inside a container. The client rejects non-finite components in vectors, tensors and nested values before sending a request. Identifiers and SQL fragments cannot be parameters.
 
 `sql` returns the ordinary `uqa_sql::SQLResult`. `sql_with_metadata` returns `SQLExecution`, which dereferences to the same result and also retains the successful `x-request-id` for diagnostics. HTTP responses do not currently carry declared column types or the embedded engine's repeated-label positional carrier, so remote `column_types` entries are unresolved and callers should use unique projection labels.
 

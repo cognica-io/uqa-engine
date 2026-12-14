@@ -22,6 +22,9 @@ pub fn value_type_name(v: &Value) -> &'static str {
         Value::Bytes(_) => "bytea",
         Value::BitString(_) => "bit",
         Value::TupleIdentifier(_) => crate::catalog::operators::OperandType::Tid.catalog_name(),
+        Value::LogSequenceNumber(_) => {
+            crate::catalog::operators::OperandType::LogSequenceNumber.catalog_name()
+        }
         Value::Temporal(TemporalValue::Interval { .. }) => "interval",
         Value::Temporal(_) => "timestamp",
         Value::Decimal(_) => "numeric",

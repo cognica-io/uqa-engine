@@ -8,9 +8,7 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken, Value};
 
 pub(in crate::catalog::foreign) fn definition() -> StoredForeignTable {
-    let uqa_sql::Statement::CreateTable(mut declaration) = uqa_sql::compile(
-        "CREATE TABLE fields(id integer, payload text DEFAULT 'original', CONSTRAINT valid CHECK(length(payload)>0))",
-    ).unwrap().remove(0) else { panic!("table") };
+    let mut declaration = uqa_sql::test_support::builtin_table("CREATE TABLE fields(id integer, payload text DEFAULT 'original', CONSTRAINT valid CHECK(length(payload)>0))").unwrap();
     for (index, column) in declaration.columns.iter_mut().enumerate() {
         column.object_id = Some([u8::try_from(index + 4).unwrap(); 16]);
         column.attribute_number = Some(i16::try_from(index + 2).unwrap());

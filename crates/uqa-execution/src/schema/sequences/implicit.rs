@@ -132,8 +132,7 @@ fn create_column_sequence(
         return Err(error.into());
     }
     let declared = declare_sequence(&declaration.sequence, &column.ty, identity)?;
-    let mut state = SequenceState::from_definition(declared.definition);
-    state.current = declared.current;
+    let state = SequenceState::from_declaration(declared);
     context
         .publication
         .create_implicit_sequence(name, state, persistence)?;

@@ -23,7 +23,7 @@ mod comments;
 mod identities;
 pub(crate) use identities::{
     bootstrap_candidates, fixed_procedure_dispatch, lookup_catalog_name, named_routine_oid,
-    named_routine_oid_with_control, operation_for_call,
+    named_routine_oid_with_control, operation_for_call, with_catalog_name,
 };
 pub use identities::{
     builtin_routine_identities, builtin_routine_identity, declaration_oid, BuiltinRoutineIdentity,
@@ -331,6 +331,7 @@ pub(crate) mod definitions;
 mod enums;
 mod introspection;
 mod large_objects;
+pub(crate) mod lsn;
 mod namespaces;
 mod notifications;
 pub(crate) use notifications::backend_routines;
@@ -481,6 +482,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     regular_expressions::ROUTINES,
     text::ROUTINES,
     type_io::ROUTINES,
+    lsn::ROUTINES,
     statistics_io::ROUTINES,
     &[CatalogRecord::PublicationTables.entry()],
     &ACCESS_METHOD_HANDLERS,

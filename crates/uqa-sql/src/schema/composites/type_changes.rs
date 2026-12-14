@@ -6,7 +6,7 @@
 
 //! Composite attribute type preparation and dependency checks, before any catalog write.
 
-use crate::ast::{ColumnType, CompositeAttributeDefinition};
+use crate::ast::CompositeAttributeDefinition;
 use crate::catalog::composite_type::{StoredComposite, StoredCompositeAttribute};
 use crate::catalog::dependencies::{
     DependencyGraph, ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, PROCEDURE_CLASS,
@@ -32,16 +32,13 @@ pub fn prepare_attribute_type(
                 &change.name,
             )
         })?;
-    let declared = match &change.ty {
-        ColumnType::Named(name) => crate::compiler::compile_retained_type_reference(name)?,
-        ty => ty.clone(),
-    };
+    let ty = crate::type_resolution::resolve_alter_column_type(types, &change.ty)?;
     super::prepare_attribute(
         types,
         composites,
         definition,
         change,
-        &declared,
+        ty,
         original.number,
         false,
     )

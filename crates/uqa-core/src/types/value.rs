@@ -83,6 +83,8 @@ pub enum Value {
     BitString(BitStringValue),
     /// A SQL tuple identifier with unsigned block and offset components.
     TupleIdentifier(crate::TupleIdentifier),
+    /// A log position with unsigned ordering and two hexadecimal words on output.
+    LogSequenceNumber(crate::LogSequenceNumber),
 }
 
 impl Value {
@@ -116,6 +118,7 @@ struct TaggedBytes<'a> {
     hex: &'a str,
 }
 
+const LOG_SEQUENCE_NUMBER_TAG: &str = "pg_lsn";
 const TUPLE_IDENTIFIER_TAG: &str = "tuple_identifier";
 
 #[derive(Serialize)]
@@ -175,6 +178,11 @@ impl Serialize for Value {
             Self::Void => TaggedUnit { kind: "void" }.serialize(serializer),
             Self::Bool(value) => serializer.serialize_bool(*value),
             Self::Int(value) => serializer.serialize_i64(*value),
+            Self::LogSequenceNumber(value) => TaggedText {
+                kind: LOG_SEQUENCE_NUMBER_TAG,
+                value: &value.to_string(),
+            }
+            .serialize(serializer),
             Self::TupleIdentifier(value) => TaggedTupleIdentifier {
                 kind: TUPLE_IDENTIFIER_TAG,
                 block: value.block,
@@ -522,6 +530,7 @@ impl Ord for Value {
             (Value::Bytes(a), Value::Bytes(b)) => a.cmp(b),
             (Value::BitString(a), Value::BitString(b)) => a.cmp(b),
             (Value::TupleIdentifier(a), Value::TupleIdentifier(b)) => a.cmp(b),
+            (Value::LogSequenceNumber(a), Value::LogSequenceNumber(b)) => a.cmp(b),
             (Value::Temporal(a), Value::Temporal(b)) => a.cmp(b),
             (Value::Array(a), Value::Array(b)) => compare_postgres_arrays(a, b),
             (Value::LegacyVector(a), Value::LegacyVector(b)) => a.cmp(b),
@@ -557,6 +566,7 @@ fn discriminant(v: &Value) -> u8 {
         Value::Datum(_) => 16,
         Value::BitString(_) => 17,
         Value::TupleIdentifier(_) => 18,
+        Value::LogSequenceNumber(_) => 19,
     }
 }
 

@@ -36,6 +36,8 @@ pub enum ValueSite {
     Membership { array_items: Vec<usize> },
     /// A cast, with the type name binding gave it.
     Cast(String),
+    /// A call that resolved to an explicit cast before routine coercion.
+    TypeCall(String),
     /// A ROW constructor bound to its original composite attribute positions.
     CompositeRow(crate::ast::CompositeRowBinding),
     /// An `unknown` literal that binding left unconverted.
@@ -50,11 +52,17 @@ pub enum ValueSite {
     Node,
 }
 
-/// The casts a node begins with.
-fn cast_depth(expression: &ScalarExpr) -> usize {
+/// Count only implicit wrappers. An explicit cast or a type constructor
+/// has a syntax site of its own, even when another cast encloses it.
+fn implicit_cast_depth(expression: &ScalarExpr) -> usize {
     let mut depth = 0;
     let mut node = expression;
-    while let ScalarExpr::Cast { expr, .. } = node {
+    while let ScalarExpr::Cast {
+        expr,
+        implicit: true,
+        ..
+    } = node
+    {
         depth += 1;
         node = expr;
     }
@@ -582,12 +590,31 @@ where
             );
         }
         // Binding wraps an operand in the casts its operator needs, outside the casts the syntax writes.
-        for _ in 0..cast_depth(bound).saturating_sub(cast_depth(lowered)) {
+        for _ in 0..implicit_cast_depth(bound).saturating_sub(implicit_cast_depth(lowered)) {
             let ScalarExpr::Cast { expr, ty, .. } = bound else {
                 return Err(shape_error("relabel"));
             };
             self.text(ty, ValueSite::Relabel).await?;
             bound = expr;
+        }
+        if let (
+            ScalarExpr::Func { args, .. },
+            ScalarExpr::Cast {
+                expr,
+                ty,
+                implicit: false,
+            },
+        ) = (lowered, bound)
+        {
+            let [argument] = args.as_slice() else {
+                return Err(shape_error("type constructor"));
+            };
+            self.text(ty, ValueSite::TypeCall).await?;
+            return crate::catalog::work::nested!(
+                W::MAY_SUSPEND,
+                self.control,
+                self.scalar(argument, expr, subqueries)
+            );
         }
         match lowered {
             ScalarExpr::Literal(Value::Str(_) | Value::Null) => {

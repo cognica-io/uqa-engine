@@ -118,6 +118,7 @@ fn scalar_parameter(value: &Value) -> Result<SQLParameter, HttpEngineError> {
         },
         Value::Temporal(value) => temporal_parameter(value),
         Value::FixedChar(_)
+        | Value::LogSequenceNumber(_)
         | Value::Json(_)
         | Value::JsonB(_)
         | Value::Array(_)
@@ -149,6 +150,7 @@ fn finite_value(value: &Value) -> bool {
         | Value::Int(_)
         | Value::Str(_)
         | Value::FixedChar(_)
+        | Value::LogSequenceNumber(_)
         | Value::Bytes(_)
         | Value::Temporal(_)
         | Value::Decimal(_)
@@ -213,6 +215,27 @@ mod tests {
                 json!({"type": "vector", "value": [0.25, 0.75]}),
             ]
         );
+    }
+
+    #[test]
+    fn log_positions_round_trip_through_scalar_and_nested_parameters() {
+        let position = Value::LogSequenceNumber(uqa_core::LogSequenceNumber(u64::MAX));
+        for parameter in [
+            SQLParam::scalar(position.clone()),
+            SQLParam::typed_scalar(position.clone(), uqa_sql::ColumnType::LogSequenceNumber),
+            SQLParam::scalar(Value::List(vec![position.clone(), Value::Null])),
+        ] {
+            let encoded =
+                serde_json::to_value(SQLParameter::try_from(&parameter).unwrap()).unwrap();
+            assert_eq!(encoded["type"], "json");
+            let decoded: Value = serde_json::from_value(encoded["value"].clone()).unwrap();
+            assert_eq!(Some(&decoded), parameter.scalar_value());
+        }
+        let invalid = SQLParam::scalar(Value::List(vec![position, Value::Float(f64::INFINITY)]));
+        assert!(matches!(
+            SQLParameter::try_from(&invalid),
+            Err(HttpEngineError::InvalidParameter)
+        ));
     }
 
     #[test]

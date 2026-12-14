@@ -83,13 +83,6 @@ pub async fn routine_variadic_array_from_input(
         return Ok(identity.dimensions != 0);
     }
     let builtin_array = |ty: &ColumnType| matches!(ty, ColumnType::Array(_) | ColumnType::AnyArray);
-    if type_name.starts_with("pg_catalog.") || type_name.starts_with("\"pg_catalog\".") {
-        if let Some(ty) = super::resolution::optional(
-            ColumnType::from_sql_name_from_input(type_name, control, input).await,
-        )? {
-            return Ok(builtin_array(&ty));
-        }
-    }
     Ok(
         match select(catalog, namespace, type_name, control, input).await? {
             Selection::User(identity) => identity.dimensions != 0,
@@ -160,9 +153,7 @@ async fn select(
             .flat_map(|names| names.iter().map(String::as_str)),
     ) {
         checkpoint(control, input).await?;
-        if schema == "pg_catalog"
-            && uqa_sql::catalog::type_metadata::builtin_catalog_type_name_exists(local)
-        {
+        if super::is_builtin_type(schema, local) {
             return Ok(Selection::Builtin);
         }
         for shell in catalog.shells() {

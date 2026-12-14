@@ -13,7 +13,7 @@ use crate::SQLError;
 use uqa_core::{TemporalValue, Value};
 
 use super::key::key_type;
-use crate::expr::hashing::{hash_bytes_extended, hash_bytes_uint32_extended};
+use crate::expr::hashing::{hash_bytes_extended, hash_bytes_uint32_extended, hash_int8_extended};
 use crate::type_resolution::FunctionTypeResolver;
 
 const HASH_PARTITION_SEED: u64 = 0x7a5b_2236_7996_dcfd;
@@ -92,6 +92,7 @@ pub(super) fn validate_partition_key_type(ty: &ColumnType) -> Result<(), SQLErro
         ColumnType::SmallInteger
         | ColumnType::Integer
         | ColumnType::BigInteger
+        | ColumnType::LogSequenceNumber
         | ColumnType::Text
         | ColumnType::Name
         | ColumnType::Uuid
@@ -130,12 +131,18 @@ fn hash_value(
                 HASH_PARTITION_SEED,
             ))
         }
-        ColumnType::BigInteger => {
-            let value = integer_value(value, ty)?;
-            let low = value as u32;
-            let high = (value >> 32) as u32;
-            let folded = low ^ if value >= 0 { high } else { !high };
-            Ok(hash_bytes_uint32_extended(folded, HASH_PARTITION_SEED))
+        ColumnType::BigInteger => Ok(hash_int8_extended(
+            integer_value(value, ty)?,
+            HASH_PARTITION_SEED,
+        )),
+        ColumnType::LogSequenceNumber => {
+            let Value::LogSequenceNumber(position) = value else {
+                return Err(hash_value_type_mismatch(value, ty));
+            };
+            Ok(hash_int8_extended(
+                position.0.cast_signed(),
+                HASH_PARTITION_SEED,
+            ))
         }
         ColumnType::Text | ColumnType::Name | ColumnType::Varchar(_) => Ok(hash_bytes_extended(
             string_value(value, ty)?.as_bytes(),

@@ -330,9 +330,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 None,
             )
         };
-        if let Some(selected) = &overload {
-            self.scope.record_routine_dependency(&selected.binding)?;
-        }
         Ok(SelectedFunctionArguments {
             fixed_parameters,
             observation,
@@ -359,7 +356,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.routines,
             &self.scope.control(),
         )? {
-            self.scope.record_routine_dependency(&selected.binding)?;
             Ok(SelectedFunctionArguments {
                 fixed_parameters: None,
                 observation: None,
@@ -451,6 +447,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<FunctionResult, SQLError> {
         use crate::ast::FunctionDispatch;
 
+        // Record the routine only after a competing type conversion has
+        // been ruled out. All call forms consume their chosen signature here.
+        if let Some(selected) = &selection.overload {
+            self.scope.record_routine_dependency(&selected.binding)?;
+        }
         if selection.is_runtime_callback() {
             return Ok(FunctionResult::Selected(None));
         }

@@ -199,6 +199,24 @@ fn mismatch(what: &str) -> SQLError {
     ))
 }
 
+fn take_type_call_input(node: &mut Expr) -> Result<Expr, SQLError> {
+    let Expr::Func {
+        args,
+        distinct: false,
+        order_by,
+        filter: None,
+        binding: None,
+        ..
+    } = node
+    else {
+        return Err(mismatch("type constructor"));
+    };
+    if !order_by.is_empty() || args.len() != 1 {
+        return Err(mismatch("type constructor"));
+    }
+    args.pop().ok_or_else(|| mismatch("type constructor"))
+}
+
 impl Selected<'_> {
     async fn apply_value_site<W: crate::catalog::work::Work + crate::plan::ScalarInputWork>(
         &mut self,
@@ -271,16 +289,24 @@ impl Selected<'_> {
                 changed = true;
                 continue;
             }
-            // A relabel wraps the node, whose own site the visitor reads when it descends into the wrapped node.
-            if let Some(ValueSite::Relabel(ty)) = self.values.peek() {
+            // The visitor descends into the child after applying the cast. A
+            // relabel wraps the current node. A type call supplies its sole argument.
+            if let Some(site @ (ValueSite::Relabel(ty) | ValueSite::TypeCall(ty))) =
+                self.values.peek()
+            {
+                let implicit = matches!(site, ValueSite::Relabel(_));
                 let spelling = crate::catalog::work::Work::text(work, ty, control).await?;
                 let ty = self.take(spelling, control);
-                self.values.next();
-                let inner = std::mem::replace(node, Expr::Literal(Value::Null));
                 self.memory =
                     control.combine(self.memory.take(), control.reserve(size_of::<Expr>())?);
+                let inner = if implicit {
+                    std::mem::replace(node, Expr::Literal(Value::Null))
+                } else {
+                    take_type_call_input(node)?
+                };
+                self.values.next();
                 *node = Expr::Cast {
-                    implicit: true,
+                    implicit,
                     expr: Box::new(inner),
                     ty,
                 };

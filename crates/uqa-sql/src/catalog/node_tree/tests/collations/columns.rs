@@ -67,10 +67,7 @@ fn subscripted_attribute_nodes_and_sql_match_postgresql_after_column_drop() {
 
 fn assert_declared_column_nodes(fixture: &str) {
     let reference: Reference = serde_json::from_str(fixture).unwrap();
-    let Statement::CreateTable(mut table) = crate::compile(&reference.create).unwrap().remove(0)
-    else {
-        panic!("table declaration");
-    };
+    let mut table = crate::binding::fixture::builtin_table(&reference.create).unwrap();
     table
         .columns
         .retain(|column| column.name != reference.dropped);
@@ -132,11 +129,7 @@ fn assert_declared_column_nodes(fixture: &str) {
 #[test]
 fn declared_references_borrow_the_original_catalog_generation() {
     use expressions::ExpressionSchema;
-    let Statement::CreateTable(mut table) =
-        crate::compile("CREATE TABLE t (v text)").unwrap().remove(0)
-    else {
-        panic!("table declaration");
-    };
+    let mut table = crate::binding::fixture::builtin_table("CREATE TABLE t (v text)").unwrap();
     table.columns[0].attribute_number = Some(7);
     table.columns[0].collation_oid = Some(951);
     let schema = ColumnTypeSchema::new(&table.columns);
@@ -173,13 +166,9 @@ fn composed_row_schema_collations_match_postgresql_nodes_and_sql() {
     );
     let (schema, _) =
         RowSchema::with_relation_qualifier(&projected, "mapped").canonical_projection();
-    let Statement::CreateTable(mut table) =
-        crate::compile("CREATE TABLE mapped (p text, c text, n integer)")
-            .unwrap()
-            .remove(0)
-    else {
-        panic!("table declaration");
-    };
+    let mut table =
+        crate::binding::fixture::builtin_table("CREATE TABLE mapped (p text, c text, n integer)")
+            .unwrap();
     for (position, column) in table.columns.iter_mut().enumerate() {
         column.attribute_number = Some(i16::try_from(position + 1).unwrap());
     }

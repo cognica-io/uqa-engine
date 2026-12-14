@@ -11,8 +11,8 @@ use crate::{
     ast::{ColumnType, FunctionDispatch, StatisticsKind, TypeSupportOperation},
     catalog::{
         builtin_routines::{
-            BuiltinRoutineCatalogEntry, BYTEA_SEND, CID_EQUAL, CID_INPUT, CID_OUTPUT, CID_SEND,
-            INT4_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL, TID_HASH,
+            lsn, BuiltinRoutineCatalogEntry, BYTEA_SEND, CID_EQUAL, CID_INPUT, CID_OUTPUT,
+            CID_SEND, INT4_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL, TID_HASH,
             TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL,
             TID_OUTPUT, TID_SEND, TID_SMALLER,
         },
@@ -41,7 +41,9 @@ macro_rules! declaration {
                 static SIGNATURES: LazyLock<[Signature; 1]> = LazyLock::new(|| {
                     let operation = TypeSupportOperation::$operation;
                     let oid = match operation {
-                        TypeSupportOperation::Input => ROUTINE.return_type,
+                        TypeSupportOperation::Input
+                        | TypeSupportOperation::FromNumeric
+                        | TypeSupportOperation::AddOffset => ROUTINE.return_type,
                         _ => ROUTINE.argument_types[0],
                     };
                     let dispatch = FunctionDispatch::TypeSupport {
@@ -73,6 +75,25 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(CID_OUTPUT, Output),
     declaration!(CID_SEND, Send),
     declaration!(CID_EQUAL, Equal),
+    declaration!(lsn::INPUT, Input),
+    declaration!(lsn::OUTPUT, Output),
+    declaration!(lsn::LESS, Less),
+    declaration!(lsn::LESS_EQUAL, LessEqual),
+    declaration!(lsn::EQUAL, Equal),
+    declaration!(lsn::GREATER_EQUAL, GreaterEqual),
+    declaration!(lsn::GREATER, Greater),
+    declaration!(lsn::NOT_EQUAL, NotEqual),
+    declaration!(lsn::DIFFERENCE, Difference),
+    declaration!(lsn::SEND, Send),
+    declaration!(lsn::COMPARE, Compare),
+    declaration!(lsn::HASH, Hash),
+    declaration!(lsn::HASH_EXTENDED, ExtendedHash),
+    declaration!(lsn::LARGER, Larger),
+    declaration!(lsn::SMALLER, Smaller),
+    declaration!(lsn::ADD, AddOffset),
+    declaration!(lsn::ADD_TO_NUMERIC, AddOffset),
+    declaration!(lsn::SUBTRACT, SubtractOffset),
+    declaration!(lsn::FROM_NUMERIC, FromNumeric),
     declaration!(TID_INPUT, Input),
     declaration!(TID_OUTPUT, Output),
     declaration!(TID_SEND, Send),

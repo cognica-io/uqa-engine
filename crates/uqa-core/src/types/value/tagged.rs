@@ -124,6 +124,9 @@ async fn convert<W: Work>(
         return Ok(Value::Temporal(value));
     }
     match tag.as_str() {
+        super::LOG_SEQUENCE_NUMBER_TAG => {
+            return Ok(Value::LogSequenceNumber(decoded_log_sequence_number(&map)?));
+        }
         super::TUPLE_IDENTIFIER_TAG => {
             return Ok(Value::TupleIdentifier(decoded_tuple_identifier(&map)?));
         }
@@ -203,6 +206,20 @@ async fn convert<W: Work>(
         _ => {}
     }
     Ok(Value::Map(map))
+}
+
+fn decoded_log_sequence_number(
+    map: &BTreeMap<String, Value>,
+) -> Result<crate::LogSequenceNumber, ValueRetentionError> {
+    if let (2, Some(Value::Str(text))) = (map.len(), map.get("value")) {
+        if let Some(position) = crate::LogSequenceNumber::parse(text) {
+            return Ok(position);
+        }
+    }
+    Err(ValueRetentionError::Malformed {
+        kind: super::LOG_SEQUENCE_NUMBER_TAG,
+        reason: "expected a hexadecimal log position".into(),
+    })
 }
 
 fn decoded_tuple_identifier(

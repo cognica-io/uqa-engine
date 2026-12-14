@@ -116,6 +116,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Xid => OperandType::Xid as i64,
         ColumnType::CommandId => OperandType::Cid as i64,
         ColumnType::TupleIdentifier => OperandType::Tid as i64,
+        ColumnType::LogSequenceNumber => OperandType::LogSequenceNumber as i64,
         ColumnType::Boolean => 16,
         ColumnType::Void => 2278,
         ColumnType::Text => 25,
@@ -399,7 +400,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Regrole
         | ColumnType::Regtype
         | ColumnType::Enum(_) => 4,
-        ColumnType::BigInteger => 8,
+        ColumnType::BigInteger | ColumnType::LogSequenceNumber => 8,
         ColumnType::Boolean | ColumnType::InternalChar => 1,
         ColumnType::Name => i64::try_from(crate::catalog::name::STORAGE_BYTES)
             .expect("name storage width fits pg_type.typlen"),
@@ -430,6 +431,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
         ColumnType::SmallInteger
             | ColumnType::Integer
             | ColumnType::BigInteger
+            | ColumnType::LogSequenceNumber
             | ColumnType::Oid
             | ColumnType::Xid
             | ColumnType::CommandId
@@ -469,6 +471,7 @@ pub fn pg_type_align(ty: &ColumnType) -> &'static str {
         ColumnType::Boolean | ColumnType::InternalChar | ColumnType::Name | ColumnType::Uuid => "c",
         ColumnType::SmallInteger | ColumnType::TupleIdentifier => "s",
         ColumnType::BigInteger
+        | ColumnType::LogSequenceNumber
         | ColumnType::DoublePrecision
         | ColumnType::ACLItem
         | ColumnType::AnyArray
@@ -556,6 +559,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Xid => 1011,
         ColumnType::CommandId => 1012,
         ColumnType::TupleIdentifier => 1010,
+        ColumnType::LogSequenceNumber => 3221,
         ColumnType::Boolean => super::operators::OperandType::BoolArray as i64,
         ColumnType::Void => 0,
         ColumnType::Text => super::operators::OperandType::TextArray as i64,
@@ -838,6 +842,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
         ColumnType::TupleIdentifier => super::builtin_routines::TID_IO,
+        ColumnType::LogSequenceNumber => super::builtin_routines::lsn::IO,
         ColumnType::CommandId => super::builtin_routines::CID_IO,
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
@@ -911,6 +916,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Xid => "xid",
         ColumnType::CommandId => OperandType::Cid.catalog_name(),
         ColumnType::TupleIdentifier => OperandType::Tid.catalog_name(),
+        ColumnType::LogSequenceNumber => OperandType::LogSequenceNumber.catalog_name(),
         ColumnType::Boolean => "boolean",
         ColumnType::Void => "void",
         ColumnType::Text => "text",

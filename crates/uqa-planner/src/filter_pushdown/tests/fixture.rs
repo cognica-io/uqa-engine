@@ -27,13 +27,10 @@ pub(super) struct Fixture {
 }
 impl Fixture {
     pub(super) fn new() -> Self {
-        let uqa_sql::ast::Statement::CreateTable(definition) =
-            uqa_sql::compile("CREATE TABLE filter_alias_source(id INTEGER, label TEXT)")
-                .unwrap()
-                .remove(0)
-        else {
-            panic!("expected table definition")
-        };
+        let definition = uqa_sql::test_support::builtin_table(
+            "CREATE TABLE filter_alias_source(id INTEGER, label TEXT)",
+        )
+        .unwrap();
         Self {
             resolution: RelationNameResolution {
                 search_path: vec!["public".into()],

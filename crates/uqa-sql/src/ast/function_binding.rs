@@ -322,6 +322,10 @@ pub enum TypeSupportOperation {
     Larger,
     Hash,
     ExtendedHash,
+    FromNumeric,
+    AddOffset,
+    SubtractOffset,
+    Difference,
 }
 
 impl TypeSupportOperation {
@@ -345,7 +349,13 @@ impl TypeSupportOperation {
     ) -> Result<&'static super::ColumnType, crate::SQLError> {
         use crate::catalog::{operators::OperandType, type_metadata::builtin_scalar_type};
         let result_oid = match self {
-            Self::Input | Self::Smaller | Self::Larger => type_oid,
+            Self::Input
+            | Self::Smaller
+            | Self::Larger
+            | Self::FromNumeric
+            | Self::AddOffset
+            | Self::SubtractOffset => type_oid,
+            Self::Difference => OperandType::Numeric as u32,
             Self::Output => super::ExpressionPseudoType::CString as u32,
             Self::Send => OperandType::Bytea as u32,
             Self::Equal
