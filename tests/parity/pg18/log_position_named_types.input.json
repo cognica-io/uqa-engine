@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "initial",
+      "sql": "CREATE SCHEMA position_casts"
+    },
+    {
+      "id": "typed",
+      "sql": "CREATE DOMAIN position_casts.frontier AS pg_lsn"
+    },
+    {
+      "id": "cast",
+      "sql": "SELECT position_casts.frontier('0/FF')"
+    },
+    {
+      "id": "collision",
+      "sql": "CREATE FUNCTION position_casts.frontier(numeric) RETURNS int LANGUAGE SQL IMMUTABLE AS $$ SELECT 9 $$"
+    },
+    {
+      "id": "collide",
+      "sql": "SELECT position_casts.frontier('A/B'), position_casts.frontier(7.5)"
+    },
+    {
+      "id": "compare",
+      "sql": "SELECT pg_typeof(position_casts.frontier('1/2')), pg_typeof(position_casts.frontier(5.5))"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=position_casts,pg_catalog"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT frontier('2/0'),frontier(1.0)"
+    },
+    {
+      "id": "renamed",
+      "sql": "CREATE DOMAIN \"Branch.Point\" AS pg_lsn"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT \"Branch.Point\"('F/A'), position_casts.\"Branch.Point\"('1/C')"
+    },
+    {
+      "id": "quoted_end",
+      "sql": "DROP DOMAIN \"Branch.Point\""
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP FUNCTION position_casts.frontier(numeric)"
+    },
+    {
+      "id": "finish",
+      "sql": "DROP DOMAIN position_casts.frontier"
+    },
+    {
+      "id": "name",
+      "sql": "DROP SCHEMA position_casts"
+    }
+  ]
+}

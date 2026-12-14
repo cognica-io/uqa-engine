@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT oid,proname,prosrc,proisstrict,proleakproof,provolatile,proargtypes::text,prorettype,prokind,proparallel FROM pg_proc WHERE oid IN (4187,4188,4189,4190,5022,5023,5024,6103,3229,3230,3231,3232,3233,3234,3235,3236,3237,3238,3239,3251,3252,3413) ORDER BY oid"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_lsn_in('2a/3'), pg_lsn_out('2a/3'),pg_lsn_larger('0/1','0/F'),pg_lsn_smaller('0/10','F/F')"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_lsn('0/10')"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_lsn(2)"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT '0/ff'::pg_lsn::text"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT '0/1'::pg_lsn-'0/0'"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT '0/0'::pg_lsn + '1'"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT '0/1'::pg_lsn - 0.5"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT '1/2'::pg_lsn + 9223372036854775808::numeric"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_lsn('-Infinity'::numeric)"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT '-Infinity'::numeric+'0/0'::pg_lsn"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT '0/0'::pg_lsn-'Infinity'::numeric"
+    }
+  ]
+}

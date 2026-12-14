@@ -1,0 +1,364 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT pg_lsn(1000.49),pg_lsn(1000.5),pg_lsn(-0.49),pg_lsn(18446744073709551615::numeric)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_lsn",
+            "pg_lsn",
+            "pg_lsn",
+            "pg_lsn"
+          ],
+          "type_oids": [
+            3220,
+            3220,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "0/3E8",
+              "0/3E9",
+              "0/0",
+              "FFFFFFFF/FFFFFFFF"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT pg_lsn(-0.5)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "pg_lsn out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT pg_lsn(18446744073709551615.5)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "pg_lsn out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT pg_lsn('NaN'::numeric)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot convert NaN to pg_lsn",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT pg_lsn('-Infinity'::numeric)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot convert infinity to pg_lsn",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT '0/A'::pg_lsn - 'NaN'::numeric",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot subtract NaN from pg_lsn",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT '0/10'::pg_lsn-.5, '0/10'::pg_lsn+.5, '0/10'::pg_lsn+(-.5),'0/0'::pg_lsn-.4",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            3220,
+            3220,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "0/10",
+              "0/11",
+              "0/10",
+              "0/0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT '0/10'::pg_lsn+0.49,'0/10'::pg_lsn-0.49,pg_lsn('1e10'::numeric)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "pg_lsn"
+          ],
+          "type_oids": [
+            3220,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "0/10",
+              "0/10",
+              "2/540BE400"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT pg_lsn_cmp('100/0'::pg_lsn,'1/0'),pg_lsn_eq('0/F','0/f'),pg_lsn_larger('0/FF','1/1'),pg_lsn_smaller('0/0','0/1')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_lsn_cmp",
+            "pg_lsn_eq",
+            "pg_lsn_larger",
+            "pg_lsn_smaller"
+          ],
+          "type_oids": [
+            23,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1",
+              "t",
+              "1/1",
+              "0/0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pg_lsn_hash('FFFFFFFF/FFFFFFFF'),pg_lsn_hash('80000000/0'),pg_lsn_hash_extended('80000000/2',42)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_lsn_hash",
+            "pg_lsn_hash",
+            "pg_lsn_hash_extended"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "385747274",
+              "-96758253",
+              "8289699843875338377"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT '1/2'::pg_lsn + '1/1'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: pg_lsn + pg_lsn",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT '1/2'::pg_lsn::numeric",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42846",
+        "message": "cannot cast type pg_lsn to numeric",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT '1/2'::pg_lsn-'0/F'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "4294967283"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT 5::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42846",
+        "message": "cannot cast type integer to pg_lsn",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT '0/1'::text::pg_lsn::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "text"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "0/1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT ARRAY['0/1','A/B']::pg_lsn[]::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{0/1,A/B}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    }
+  ]
+}

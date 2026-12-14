@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT t.oid,typname,typnamespace,typlen,typbyval,typtype,typcategory,typinput::text,typoutput::text,typreceive::text,typsend::text,typalign,typstorage,typelem,typarray FROM pg_type t WHERE typname IN ('pg_lsn','_pg_lsn') ORDER BY 1"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT c.castsource::regtype::text, c.casttarget::regtype::text, c.castcontext,c.castmethod FROM pg_cast c WHERE 3220 IN (c.castsource,c.casttarget) ORDER BY 1,2"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_typeof('0/1'::pg_lsn)::text,'0/1'::pg_lsn,'fff/ff'::pg_lsn,'0/0'::pg_lsn,'FFFFFFFF/ffffffff'::pg_lsn"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT '0/FFFFFFFF'::pg_lsn+1,'1/0'::pg_lsn-1,'FFFFFFFF/FFFFFFFF'::pg_lsn-'0/0'::pg_lsn,'0/0'::pg_lsn-'FFFFFFFF/FFFFFFFF'::pg_lsn"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT '0/0'::pg_lsn-1"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT 'FFFFFFFF/FFFFFFFF'::pg_lsn+1"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT '0/10'::pg_lsn + 1.5, -1.5+'0/10'::pg_lsn, '0/10'::pg_lsn-0.6"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT '0/0'::pg_lsn + 'NaN'::numeric"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT '0/0'::pg_lsn + 'Infinity'::numeric"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_lsn_send('1/123')::text,pg_lsn_cmp('0/F','0/10'),pg_lsn_mi('1/2','1/1')"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT lsn,lsn::text FROM (VALUES('0/F'::pg_lsn), ('1/1'),('0/10'),('FFFFFFFF/FFFFFFFF'), ('80000000/0')) s(lsn) ORDER BY 1"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT min(lsn),max(lsn) FROM (VALUES('0/F'::pg_lsn),('0/10')) s(lsn)"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT ''::pg_lsn"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT '0'::pg_lsn"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT ' /0'::pg_lsn"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT '1/0 '::pg_lsn"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT '1/'::pg_lsn"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT '/0'::pg_lsn"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT '0/000000000'::pg_lsn"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT '000000000/0'::pg_lsn"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT '+0/0'::pg_lsn"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT '0x1/0'::pg_lsn"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT '1/1/0'::pg_lsn"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT '1/ffg'::pg_lsn"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT '1/aB'::pg_lsn"
+    }
+  ]
+}
