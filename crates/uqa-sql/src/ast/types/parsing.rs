@@ -118,10 +118,18 @@ impl ColumnType {
             .filter(|_| crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0)
         {
             let (schema, local) = catalog_identifier(selected);
+            let separator = if schema.is_empty() { "" } else { "." };
             return Err(SQLError::Routine {
                 sqlstate: "42704".into(),
                 message: lexical::text(
-                    &["type \"", schema, local, bound, "\" does not exist"],
+                    &[
+                        "type \"",
+                        schema,
+                        separator,
+                        local,
+                        bound,
+                        "\" does not exist",
+                    ],
                     control,
                     &mut work,
                 )
@@ -154,7 +162,11 @@ impl ColumnType {
         let validate_modifier = |ty: &Self| {
             if modifier.is_some() {
                 let bounds = if array_bounds { "[]" } else { "" };
-                ty.validate_type_modifier(format_args!("{schema}{local}{bounds}"), control)?;
+                let separator = if schema.is_empty() { "" } else { "." };
+                ty.validate_type_modifier(
+                    format_args!("{schema}{separator}{local}{bounds}"),
+                    control,
+                )?;
             }
             Ok::<_, SQLError>(())
         };
@@ -174,12 +186,14 @@ impl ColumnType {
             return Ok((ty.clone_with_control(control)?, false));
         }
         let element = crate::catalog::type_metadata::builtin_array_element_by_name(local);
+        let scalar = crate::catalog::type_metadata::builtin_scalar_type_by_name(local);
+        if usage == TypeUse::Expression && modifier.is_some() && scalar.is_some() {
+            let ty = Self::modified_builtin(normalized, control)?;
+            return Ok((ty.clone_with_control(control)?, false));
+        }
         let catalog_type;
         let base = if catalog_modifiers || element.is_some() {
-            let name = local;
-            let Some(ty) = element
-                .or_else(|| crate::catalog::type_metadata::builtin_scalar_type_by_name(name))
-            else {
+            let Some(ty) = element.or(scalar) else {
                 return Err(SQLError::Unsupported(
                     message("SQL type `", &base, "` is not supported", control, work).await?,
                 ));
@@ -209,17 +223,13 @@ impl ColumnType {
             "name" => Ok(Self::Name),
             "uuid" => Ok(Self::Uuid),
             "inet" => Ok(Self::Inet),
-            "varchar" | "character varying" => Ok(Self::Varchar(
-                numbers::character_length(modifier, control, work).await?,
-            )),
-            "character" | "char" => Ok(Self::Character(
-                numbers::character_length(modifier, control, work)
-                    .await?
-                    .unwrap_or(1),
-            )),
-            "bpchar" => Ok(numbers::character_length(modifier, control, work)
-                .await?
-                .map_or(Self::Bpchar, Self::Character)),
+            "varchar" | "character varying" => {
+                numbers::character_type(Self::Varchar(None), modifier, control, work).await
+            }
+            "character" | "char" if modifier.is_none() => Ok(Self::Character(1)),
+            "character" | "char" | "bpchar" => {
+                numbers::character_type(Self::Bpchar, modifier, control, work).await
+            }
             "real" | "float4" => Ok(Self::Real),
             "double" | "double precision" | "float8" => Ok(Self::DoublePrecision),
             "numeric" | "decimal" => {
@@ -334,15 +344,17 @@ impl ColumnType {
 }
 
 fn catalog_identifier(base: &str) -> (&'static str, &str) {
-    let (schema, local) = base
-        .strip_prefix("pg_catalog.")
-        .or_else(|| base.strip_prefix("\"pg_catalog\"."))
-        .map_or(("", base), |name| ("pg_catalog.", name));
-    let local = local
-        .strip_prefix('"')
-        .and_then(|name| name.strip_suffix('"'))
-        .unwrap_or(local);
-    (schema, local)
+    fn identifier(name: &str) -> &str {
+        name.strip_prefix('"')
+            .and_then(|name| name.strip_suffix('"'))
+            .unwrap_or(name)
+    }
+    if let Some((schema, local)) = base.split_once('.') {
+        if identifier(schema) == crate::catalog::PG_CATALOG_SCHEMA {
+            return (crate::catalog::PG_CATALOG_SCHEMA, identifier(local));
+        }
+    }
+    ("", identifier(base))
 }
 
 async fn normalized_type_name<'a, W: Work<Error = SQLError>>(
@@ -365,15 +377,17 @@ async fn normalized_type_name<'a, W: Work<Error = SQLError>>(
     }
     let mut normalized = ProductionString::new(*control);
     normalized.reserve(name.len())?;
-    let mut quoted = false;
+    let mut quote = None;
     for (index, character) in name.chars().enumerate() {
         if index % 1024 == 0 {
             lexical::checkpoint(control, work).await?;
         }
-        if character == '"' {
-            quoted = !quoted;
+        if quote == Some(character) {
+            quote = None;
+        } else if quote.is_none() && matches!(character, '"' | '\'') {
+            quote = Some(character);
         }
-        normalized.push(if quoted {
+        normalized.push(if quote.is_some() {
             character
         } else {
             character.to_ascii_lowercase()

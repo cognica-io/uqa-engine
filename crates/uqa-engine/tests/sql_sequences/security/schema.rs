@@ -21,11 +21,39 @@ fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
          SET search_path = declarations, pg_catalog;
          CREATE TABLE existing(a integer);
          INSERT INTO existing VALUES (1);
+         CREATE FUNCTION matrix_rows() RETURNS record LANGUAGE SQL AS $$ SELECT ARRAY[[1,2],[3,4]] $$;
          CREATE TYPE carrier AS (a integer)",
         &[],
     )
     .unwrap();
     for (sql, state) in [
+        (
+            "SELECT * FROM matrix_rows() AS t(a pg_catalog.pg_node_tree[], b numeric(0))",
+            "42704",
+        ),
+        (
+            "SELECT * FROM ROWS FROM (matrix_rows() AS (a pg_node_tree[], b numeric(0))) AS t",
+            "42704",
+        ),
+        (
+            "SELECT * FROM matrix_rows() AS t(a integer[], b numeric(0))",
+            "22023",
+        ),
+        (
+            "SELECT * FROM ROWS FROM (matrix_rows() AS (a integer[], b numeric(0))) AS t",
+            "22023",
+        ),
+        (
+            "CREATE TYPE sample AS (x pg_catalog.interval('32767', '3', '4'))",
+            "22023",
+        ),
+        (
+            "CREATE TYPE sample AS (x pg_catalog.varchar('10485761'))",
+            "22023",
+        ),
+        ("CREATE TYPE sample AS (x bpchar('10485761'))", "22023"),
+        ("SELECT NULL::bpchar('bad')", "22P02"),
+        ("SELECT NULL::bpchar(1,2)", "22023"),
         ("CREATE TABLE t(a pg_node_tree[], b numeric(0))", "42704"),
         ("CREATE TABLE t(a numeric(0), b pg_node_tree[])", "22023"),
         ("CREATE TABLE t(a absent_type, b varchar(0))", "42704"),
@@ -51,7 +79,8 @@ fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
         assert_eq!(sqlstate(&db, sql), state, "{sql}");
     }
     db.sql(
-        "CREATE TABLE prices(a numeric('3', '1')); INSERT INTO prices VALUES (12.34)",
+        "CREATE TYPE limits AS (span pg_catalog.interval('32767','3'), v pg_catalog.varchar('10485760'), c bpchar('10485760'));
+         CREATE TABLE prices(a numeric('3', '1')); INSERT INTO prices VALUES (12.34)",
         &[],
     )
     .unwrap();
@@ -63,6 +92,11 @@ fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
         scalar(&db, "SELECT 12.34::numeric('3','1')::text AS v"),
         Value::Str("12.3".into())
     );
+    for target in ["bpchar('3')", "pg_catalog.bpchar('3')", "bpchar('0x3')"] {
+        let sql = format!("SELECT octet_length('x'::{target})::text AS v");
+        assert_eq!(scalar(&db, &sql), Value::Str("3".into()), "{sql}");
+    }
+    check_dimensioned_type_resolution(&db);
     for name in [
         "smallserial",
         "serial2",
@@ -112,6 +146,21 @@ fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
         sqlstate(&db, "INSERT INTO existing(a) VALUES (-1)"),
         "23514"
     );
+}
+
+fn check_dimensioned_type_resolution(db: &Engine) {
+    db.sql(
+        "CREATE TABLE shapes (a vector(2), b tensor(3), c vector(4)[]);
+         SELECT NULL::vector(3), NULL::tensor(4);
+         CREATE DOMAIN declarations.vector AS text;
+         CREATE DOMAIN declarations.tensor AS int;
+         CREATE TABLE selected_shapes (a vector, b tensor, c pg_catalog.vector(3), d pg_catalog.tensor(2))",
+        &[],
+    ).unwrap();
+    for declaration in ["vector(3)", "tensor(2)", "declarations.vector(1)[]"] {
+        let sql = format!("CREATE TABLE invalid_shape(a {declaration})");
+        assert_eq!(sqlstate(db, &sql), "42601", "{sql}");
+    }
 }
 
 fn create_schema_security_roles(engine: &Engine) {

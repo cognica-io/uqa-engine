@@ -26,8 +26,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Column declarations now report type errors in declaration order. Unqualified names follow `search_path`. Explicit schema names and SQL keywords such as `integer` keep their meaning. Views retain the selected types and array dimensions of record results when the search path changes.
+- The engine reports column type errors in declaration order, including record columns in `FROM` and `ROWS FROM`. Unqualified names follow `search_path`. Explicit schema names and SQL keywords such as `integer` keep their meaning. Views retain the selected types and array dimensions of record results when the search path changes.
 - Fixed precision and scale handling in `numeric` declarations and casts. For example, `12.34::numeric('3','1')` returns `12.3`. Invalid modifiers report the corresponding syntax, integer input or range error.
+- `char(n)` and `varchar(n)` now enforce PostgreSQL’s length limit of 10,485,760 characters. Casts to `bpchar` accept quoted lengths. The engine rejects extra arguments in `pg_catalog.interval` declarations.
 - Only new columns expand `serial` into an integer and an owned sequence. `ALTER COLUMN ... TYPE serial` looks up a type named `serial`. If it selects a domain, the column inherits its constraints. Sequences require a built-in integer type. `CREATE SEQUENCE` validates options before checking the destination schema. With `IF NOT EXISTS`, it checks the schema and name first.
 - Fixed a stall when concurrent readers recovered a compressed SQLite database after a writer exited. One reader now checks the abandoned rollback journal while other readers wait. This also lets an idle `LISTEN` session recover a committed notification when its sender exits before waking it.
 - Fixed a race in `pg_stat_activity.backend_xmin` when a serializable, read-only, deferrable transaction replaced an unsafe snapshot. A new snapshot that sees committed rows no longer counts their writer as running.

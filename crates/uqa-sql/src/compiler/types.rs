@@ -12,7 +12,7 @@ use std::sync::{LazyLock, RwLock};
 use pg_query::protobuf::Node;
 use pg_query::NodeEnum;
 
-use crate::ast::{ColumnType, IntervalFields};
+use crate::ast::ColumnType;
 use crate::error::{Result, SQLError};
 use crate::expr::IntegerWidth;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
@@ -267,21 +267,14 @@ pub(super) fn compile_column_type(
     compile_pg_type_reference(type_name, context)
 }
 
-pub(super) fn compile_pg_type_name(
-    type_name: &pg_query::protobuf::TypeName,
-    column_name: &str,
-) -> Result<ColumnType> {
-    Ok(compile_modified_type(type_name, column_name)?.0)
-}
-
 #[expect(
     clippy::too_many_lines,
     reason = "ordered PostgreSQL lowering preserves syntax and error precedence"
 )]
-fn compile_modified_type(
+pub(super) fn compile_pg_type_name(
     type_name: &pg_query::protobuf::TypeName,
     column_name: &str,
-) -> Result<(ColumnType, Vec<i64>)> {
+) -> Result<ColumnType> {
     let names = type_name
         .names
         .iter()
@@ -292,8 +285,8 @@ fn compile_modified_type(
             "type name for `{column_name}` has no name components"
         ))
     })?;
-    let builtin = qualifier.is_empty() || matches!(qualifier, [schema] if schema == "pg_catalog");
-    let modifiers;
+    let builtin = qualifier.is_empty()
+        || matches!(qualifier, [schema] if schema == crate::catalog::PG_CATALOG_SCHEMA);
     let base = if let Some(ty) =
         crate::catalog::type_metadata::builtin_scalar_type_by_name(local).filter(|_| builtin)
     {
@@ -303,7 +296,7 @@ fn compile_modified_type(
                 &uqa_core::memory::ProductionControl::uncontrolled(),
             )?;
         }
-        modifiers = integer_modifiers(&type_name.typmods, ty)?;
+        let modifiers = integer_modifiers(&type_name.typmods, ty)?;
         match ty {
             ColumnType::Bit(_) | ColumnType::VarBit(_) => {
                 use crate::expr::bit_string::BitStringKind;
@@ -313,10 +306,7 @@ fn compile_modified_type(
                     BitStringKind::Varying
                 };
                 if modifiers.len() > 1 {
-                    return Err(SQLError::Routine {
-                        sqlstate: "22023".into(),
-                        message: "invalid type modifier".into(),
-                    });
+                    return Err(invalid_type_modifier());
                 }
                 let length = modifiers
                     .first()
@@ -329,36 +319,11 @@ fn compile_modified_type(
                     ColumnType::VarBit(length)
                 })
             }
-            ColumnType::Varchar(_) => {
-                if modifiers.len() > 1 {
-                    return Err(SQLError::TypeMismatch(format!(
-                        "CHARACTER VARYING accepts at most one length modifier, got {}",
-                        modifiers.len()
-                    )));
-                }
-                let length = modifiers
-                    .first()
-                    .map(|&n| expect_positive_character_length(n, "varchar"))
-                    .transpose()?;
-                Ok(ColumnType::Varchar(length))
-            }
-            ColumnType::Bpchar => {
-                if modifiers.len() > 1 {
-                    return Err(SQLError::TypeMismatch(format!(
-                        "CHARACTER accepts at most one length modifier, got {}",
-                        modifiers.len()
-                    )));
-                }
-                let length = modifiers
-                    .first()
-                    .map(|&n| expect_positive_character_length(n, "bpchar"))
-                    .transpose()?;
-                // The parser supplies length one for CHAR/CHARACTER; the catalog name without a modifier is unconstrained.
-                Ok(match length {
-                    Some(length) => ColumnType::Character(length),
-                    None => ColumnType::Bpchar,
-                })
-            }
+            ColumnType::Varchar(_) | ColumnType::Bpchar => match modifiers.as_slice() {
+                [] => Ok(ty.clone()),
+                [length] => ty.with_character_length(*length),
+                _ => Err(invalid_type_modifier()),
+            },
             ColumnType::Numeric { .. } => {
                 if modifiers.len() > 2 {
                     return Err(SQLError::Routine {
@@ -400,13 +365,7 @@ fn compile_modified_type(
                 let scale = scale.or(precision.map(|_| 0));
                 Ok(ColumnType::Numeric { precision, scale })
             }
-            ColumnType::Interval => {
-                let fields = modifiers.first().copied().unwrap_or(32767);
-                let fields = IntervalFields::from_modifier_mask(fields)
-                    .ok_or_else(|| SQLError::TypeMismatch("invalid interval fields".into()))?;
-                let precision = modifiers.get(1).copied();
-                ColumnType::with_interval_modifiers(fields, precision)
-            }
+            ColumnType::Interval => ColumnType::catalog_interval(&modifiers),
             ColumnType::Vector(_) | ColumnType::Tensor(_) => {
                 let label = local.to_ascii_uppercase();
                 let &[raw_dim] = modifiers.as_slice() else {
@@ -446,9 +405,9 @@ fn compile_modified_type(
             other => Ok(other.clone()),
         }
     } else {
-        return Ok((
-            with_array_bounds(type_name, compile_named_type(&names, type_name)?),
-            Vec::new(),
+        return Ok(with_array_bounds(
+            type_name,
+            ColumnType::Named(named_type_sql(&names, type_name)?),
         ));
     }?;
     if !type_name.array_bounds.is_empty()
@@ -462,7 +421,7 @@ fn compile_modified_type(
             ),
         });
     }
-    Ok((with_array_bounds(type_name, base), modifiers))
+    Ok(with_array_bounds(type_name, base))
 }
 
 fn with_array_bounds(type_name: &pg_query::protobuf::TypeName, base: ColumnType) -> ColumnType {
@@ -481,7 +440,7 @@ pub(super) fn compile_pg_type_reference(
         let name = extract_string(node)?;
         return Ok(with_array_bounds(
             type_name,
-            compile_named_type(&[name], type_name)?,
+            ColumnType::Named(named_type_sql(&[name], type_name)?),
         ));
     }
     compile_pg_type_name(type_name, context)
@@ -501,6 +460,14 @@ pub(super) fn compile_type_reference_name(
         TypeReference::Cast => ("cast", usize::from(!type_name.array_bounds.is_empty())),
         TypeReference::RecordColumn(column) => (column, type_name.array_bounds.len()),
     };
+    if matches!(reference, TypeReference::Cast) && !type_name.typmods.is_empty() {
+        // A cast can lower a fixed target now. Unqualified identifiers retain their syntax for catalog selection.
+        let target = compile_pg_type_reference(type_name, context)?;
+        return Ok(match target.array_element_type() {
+            Some(element) => format!("{}[]", element.catalog_name()),
+            None => target.catalog_name(),
+        });
+    }
     let names = super::tree::extract_strings(&type_name.names)?;
     if names.is_empty() {
         return Err(SQLError::Internal(format!(
@@ -512,7 +479,11 @@ pub(super) fn compile_type_reference_name(
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            if index > 0 && names.first().is_some_and(|name| name == "pg_catalog") {
+            if index > 0
+                && names
+                    .first()
+                    .is_some_and(|name| name == crate::catalog::PG_CATALOG_SCHEMA)
+            {
                 format!("\"{}\"", name.replace('"', "\"\""))
             } else {
                 crate::expr::quote_ident(name)
@@ -520,53 +491,28 @@ pub(super) fn compile_type_reference_name(
         })
         .collect::<Vec<_>>()
         .join(".");
-    if !type_name.typmods.is_empty() {
-        if matches!(names.as_slice(), [schema, _] if schema == "pg_catalog") {
-            let (_, modifiers) = compile_modified_type(type_name, context)?;
-            if modifiers.is_empty() {
-                append_modifiers(&mut ty, &type_name.typmods)?;
-            } else {
-                ty.push('(');
-                ty.push_str(
-                    &modifiers
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(","),
-                );
-                ty.push(')');
-            }
-        } else {
-            append_modifiers(&mut ty, &type_name.typmods)?;
-        }
-    }
+    append_modifiers(&mut ty, &type_name.typmods)?;
     for _ in 0..dimensions {
         ty.push_str("[]");
     }
     Ok(ty)
 }
 
-fn compile_named_type(
-    names: &[String],
-    type_name: &pg_query::protobuf::TypeName,
-) -> Result<ColumnType> {
+fn named_type_sql(names: &[String], type_name: &pg_query::protobuf::TypeName) -> Result<String> {
     let mut name = names
         .iter()
         .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
         .collect::<Vec<_>>()
         .join(".");
     append_modifiers(&mut name, &type_name.typmods)?;
-    Ok(ColumnType::Named(name))
+    Ok(name)
 }
 
-fn expect_positive_character_length(length: i64, type_name: &str) -> Result<u32> {
-    u32::try_from(length)
-        .ok()
-        .filter(|length| *length > 0)
-        .ok_or_else(|| SQLError::Routine {
-            sqlstate: "22023".into(),
-            message: format!("length for type {type_name} must be at least 1"),
-        })
+fn invalid_type_modifier() -> SQLError {
+    SQLError::Routine {
+        sqlstate: "22023".into(),
+        message: "invalid type modifier".into(),
+    }
 }
 
 /// A malformed expression takes precedence over any error from the type's integer input.

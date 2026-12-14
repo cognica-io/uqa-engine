@@ -6,12 +6,15 @@
 
 //! Retain column declarations and type references until their turn in statement analysis.
 
-use super::{compile_column_type, compile_pg_type_reference, extract_string, parse_regtype_name};
+use super::{
+    compile_column_type, compile_pg_type_reference, extract_string, parse_regtype_name_with_control,
+};
 use crate::{ColumnType, SQLError};
 use pg_query::{
     protobuf::{LimitOption, Node, ResTarget, SelectStmt, SetOperation, TypeName},
     NodeEnum,
 };
+use uqa_core::memory::ProductionControl;
 
 type TypeCompiler = fn(&TypeName, &str) -> Result<ColumnType, SQLError>;
 
@@ -38,13 +41,12 @@ fn preserve_type(
     if let Ok(compiled) = compile(ty, column) {
         return Ok(compiled);
     }
-    let mut declaration = ty
+    let names = ty
         .names
         .iter()
-        .map(|node| extract_string(node).map(|name| format!("\"{}\"", name.replace('"', "\"\""))))
-        .collect::<Result<Vec<_>, _>>()?
-        .join(".");
-    super::append_modifiers(&mut declaration, &ty.typmods)?;
+        .map(extract_string)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut declaration = super::named_type_sql(&names, ty)?;
     declaration.push_str(&"[]".repeat(ty.array_bounds.len()));
     Ok(ColumnType::Named(declaration))
 }
@@ -76,20 +78,44 @@ pub(super) fn modifier_sql(modifier: &Node) -> Result<String, SQLError> {
 
 /// Replay a new column declaration, including its SERIAL expansion.
 pub(crate) fn compile_retained_type_declaration(name: &str) -> Result<ColumnType, SQLError> {
-    compile_retained_type(name, compile_column_type)
+    compile_retained_type(
+        name,
+        compile_column_type,
+        &ProductionControl::uncontrolled(),
+    )
 }
 
 pub(crate) fn compile_retained_type_reference(name: &str) -> Result<ColumnType, SQLError> {
-    compile_retained_type(name, compile_pg_type_reference)
+    compile_retained_type(
+        name,
+        compile_pg_type_reference,
+        &ProductionControl::uncontrolled(),
+    )
 }
 
-fn compile_retained_type(name: &str, compile: TypeCompiler) -> Result<ColumnType, SQLError> {
-    if parse_regtype_name(name)?.is_none() {
+impl ColumnType {
+    /// Decode a selected catalog scalar using the same `PostgreSQL` syntax as column declarations.
+    pub(crate) fn modified_builtin(
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        compile_retained_type(name, super::compile_pg_type_name, control)
+    }
+}
+
+fn compile_retained_type(
+    name: &str,
+    compile: TypeCompiler,
+    control: &ProductionControl<'_>,
+) -> Result<ColumnType, SQLError> {
+    if parse_regtype_name_with_control(name, control)?.is_none() {
         return Err(SQLError::TypeMismatch(format!(
             "invalid type declaration `{name}`"
         )));
     }
-    let parsed = crate::parser::parse(&format!("SELECT NULL::{name}"))?;
+    let source = control.format(format_args!("SELECT NULL::{name}"))?;
+    let parsed = crate::parser::parse(&source)?;
+    control.check()?;
     let ty = parsed
         .protobuf
         .stmts

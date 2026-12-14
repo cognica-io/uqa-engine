@@ -7,6 +7,7 @@
 use super::*;
 use crate::{
     ast::{AlterTableAction, FunctionBinding, Statement},
+    parse_regtype_name,
     type_resolution::{resolve_alter_column_type, FunctionTypeResolver},
 };
 use std::sync::Mutex;
