@@ -329,6 +329,17 @@ mod fallback {
     }
 
     impl FileLockCoordinator {
+        pub(in crate::row_locks) fn select_origin(
+            &self,
+            _: u64,
+            _: Option<u16>,
+        ) -> Result<(), String> {
+            Err("no shared backend registry".into())
+        }
+        pub(in crate::row_locks) fn origin_owner(&self, _: u16) -> Result<Option<i32>, String> {
+            Err("no shared backend registry".into())
+        }
+
         pub(in crate::row_locks) fn register_backend(
             &self,
             session: u64,

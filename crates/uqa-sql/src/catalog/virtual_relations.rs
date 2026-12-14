@@ -219,6 +219,7 @@ virtual_relations! {
     PgPublicationRel => ("pg_catalog", "pg_publication_rel", Table, i64::from(dependencies::PUBLICATION_RELATION_CLASS), 186, 3201; 10111, 10110, 0x7),
     PgPublicationTables => ("pg_catalog", "pg_publication_tables", View, 12068, 190, 3210; 12070, 12069, 0x0),
     PgReplicationOrigin => ("pg_catalog", "pg_replication_origin", Table, i64::from(dependencies::REPLICATION_ORIGIN_CLASS), 191, 3215; 10086, 10085, 0x3),
+    PgReplicationOriginStatus => ("pg_catalog", "pg_replication_origin_status", View, 12343, 194, 3219; 12345, 12344, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -534,6 +535,9 @@ impl VirtualRelation {
         }
         match self {
             Self::PgAIOs => Some(&super::record_function::fields::ACTIVE_IO),
+            Self::PgReplicationOriginStatus => {
+                Some(&super::record_function::fields::REPLICATION_ORIGIN_STATUS)
+            }
             _ => None,
         }
     }

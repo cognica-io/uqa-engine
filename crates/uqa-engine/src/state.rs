@@ -79,6 +79,7 @@ pub(super) struct StorageContext {
     pub(super) tables: Arc<TableRegistry>,
     pub(super) memory_capture: Option<uqa_storage::memory_capture::MemoryCaptureRegistry>,
     pub(super) memory_identity: Option<Arc<Mutex<Option<uqa_storage::mvcc::DatabaseId>>>>,
+    pub(super) memory_origin_log: Option<Arc<RwLock<uqa_storage::replication_origin::OriginImage>>>,
     pub(super) memory_multi_xacts: Option<Arc<uqa_storage::mvcc::MemoryMultiXactStore>>,
     pub(super) catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     pub(super) backend: Option<Arc<dyn uqa_storage::PersistentStorageBackend>>,
@@ -92,6 +93,20 @@ pub(crate) use uqa_execution::catalog::security::{
 };
 
 impl StorageContext {
+    pub(super) fn origin_store(
+        &self,
+    ) -> uqa_execution::catalog::replication_origins::progress::Store<'_> {
+        use uqa_execution::catalog::replication_origins::progress::Store;
+        match self.backend.as_deref() {
+            Some(backend) => Store::Persistent(backend),
+            None => Store::Memory(
+                self.memory_origin_log
+                    .as_deref()
+                    .expect("memory origin state"),
+            ),
+        }
+    }
+
     pub(super) fn memory() -> Self {
         let registry = uqa_storage::memory_capture::MemoryCaptureRegistry::new();
         Self {
@@ -101,6 +116,7 @@ impl StorageContext {
             ),
             memory_capture: Some(registry),
             memory_identity: Some(Arc::new(Mutex::new(None))),
+            memory_origin_log: Some(Arc::default()),
             memory_multi_xacts: Some(Arc::new(uqa_storage::mvcc::MemoryMultiXactStore::new(
                 &uqa_core::memory::MemoryBudget::new(usize::MAX),
             ))),
@@ -120,6 +136,7 @@ impl StorageContext {
             tables: Arc::new(table_membership::TableRegistry::persistent()),
             memory_capture: None,
             memory_identity: None,
+            memory_origin_log: None,
             memory_multi_xacts: None,
             catalog: Some(catalog),
             backend: Some(backend),
@@ -133,6 +150,7 @@ impl StorageContext {
             tables: Arc::clone(&source.tables),
             memory_capture: source.memory_capture.clone(),
             memory_identity: source.memory_identity.clone(),
+            memory_origin_log: source.memory_origin_log.clone(),
             memory_multi_xacts: source.memory_multi_xacts.clone(),
             catalog: source.catalog.clone(),
             backend: source.backend.clone(),

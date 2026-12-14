@@ -54,6 +54,12 @@ pub(super) fn image(
         MemoryCatalogSlot::Views => sql_catalog!(views, memory),
         MemoryCatalogSlot::StatisticsObjects => sql_catalog!(statistics_objects, memory),
         MemoryCatalogSlot::Publications => sql_catalog!(publications, memory),
+        MemoryCatalogSlot::ReplicationOriginProgress => {
+            uqa_storage::replication_origin::OriginImage::image_reader(
+                source.origin_progress.clone(),
+                control,
+            )?
+        }
         MemoryCatalogSlot::ReplicationOrigins => sql_catalog!(replication_origins, memory),
         MemoryCatalogSlot::Routines => sql_catalog!(sql_user_functions, memory),
         MemoryCatalogSlot::Roles => sql_catalog!(roles),

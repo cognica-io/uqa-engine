@@ -186,12 +186,11 @@ pub fn stream(
 
 pub(super) fn rows(
     projection: super::CatalogProjection<'_, '_>,
-    relation: super::VirtualRelation,
+    view: ActivityView,
 ) -> Result<Vec<ResultRow>, SQLError> {
     let super::CatalogProjection {
         context, catalog, ..
     } = projection;
-    let view = relation.activity_view().expect("activity relation");
     let statuses = statuses(context, catalog, None)?;
     Ok(statuses
         .into_iter()

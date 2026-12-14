@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE aborted_apply(n int UNIQUE)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_replication_origin_create('aborted_apply')>0"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_replication_origin_session_setup('aborted_apply')"
+    },
+    {
+      "id": "q4",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_replication_origin_xact_setup('3/30', '2026-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q6",
+      "sql": "INSERT INTO aborted_apply VALUES (1)"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT 1/0"
+    },
+    {
+      "id": "q8",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT remote_lsn, local_lsn>'0/0', (SELECT count(*) FROM aborted_apply) FROM pg_replication_origin_status WHERE external_id='aborted_apply'"
+    },
+    {
+      "id": "q10",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q11",
+      "sql": "SAVEPOINT outside"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT pg_replication_origin_xact_setup('4/40',now())"
+    },
+    {
+      "id": "q13",
+      "sql": "INSERT INTO aborted_apply VALUES (2)"
+    },
+    {
+      "id": "q14",
+      "sql": "SAVEPOINT inside"
+    },
+    {
+      "id": "q15",
+      "sql": "INSERT INTO aborted_apply VALUES (3)"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT 1/0"
+    },
+    {
+      "id": "q17",
+      "sql": "ROLLBACK TO SAVEPOINT inside"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT remote_lsn, local_lsn>'0/0', (SELECT count(*) FROM aborted_apply) FROM pg_replication_origin_status WHERE external_id='aborted_apply'"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT pg_replication_origin_xact_setup('5/50',now())"
+    },
+    {
+      "id": "q20",
+      "sql": "ROLLBACK TO SAVEPOINT outside"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT remote_lsn, local_lsn>'0/0', (SELECT count(*) FROM aborted_apply) FROM pg_replication_origin_status WHERE external_id='aborted_apply'"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_replication_origin_xact_setup('6/60',now())"
+    },
+    {
+      "id": "q23",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT remote_lsn, local_lsn>'0/0', (SELECT count(*) FROM aborted_apply) FROM pg_replication_origin_status WHERE external_id='aborted_apply'"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT pg_replication_origin_session_reset()"
+    },
+    {
+      "id": "q26",
+      "sql": "SELECT pg_replication_origin_drop('aborted_apply')"
+    },
+    {
+      "id": "q27",
+      "sql": "DROP TABLE aborted_apply"
+    }
+  ]
+}

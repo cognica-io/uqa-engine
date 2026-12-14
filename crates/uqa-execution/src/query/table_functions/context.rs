@@ -29,6 +29,10 @@ pub trait TableFunctionSession {
         view: uqa_sql::catalog::server_configuration::ConfigurationView,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
+    fn origin_status_rows(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn active_io_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

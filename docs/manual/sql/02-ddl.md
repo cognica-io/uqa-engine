@@ -1035,6 +1035,43 @@ WHERE roident = pg_replication_origin_oid('orders_source');
 SELECT pg_replication_origin_drop('orders_source');
 ```
 
+### Tracking applied changes
+
+| Function | Result and effect |
+| --- | --- |
+| `pg_replication_origin_session_setup(text)` | Returns `void` after claiming the named origin for this session. |
+| `pg_replication_origin_session_is_setup()` | Returns `boolean` indicating whether this session has a claim. |
+| `pg_replication_origin_session_reset()` | Returns `void` after releasing the claim and clearing the session's source position. |
+| `pg_replication_origin_xact_setup(pg_lsn, timestamptz)` | Returns `void` after recording the source commit position and timestamp. |
+| `pg_replication_origin_xact_reset()` | Returns `void` after clearing that assignment. |
+| `pg_replication_origin_session_progress(boolean)` | Returns the remote `pg_lsn` for this session's origin. |
+| `pg_replication_origin_progress(text, boolean)` | Returns the remote `pg_lsn` for the named origin. |
+| `pg_replication_origin_advance(text, pg_lsn)` | Returns `void` after setting an unclaimed origin's remote position. |
+| `pg_show_replication_origin_status()` | Returns the same rows as `pg_replication_origin_status`, one per tracked origin. |
+
+The boolean argument requests a flush before reading progress. The storage provider publishes each origin record synchronously. Both progress functions return `NULL` until the origin has a nonzero remote position. The view shows `0/0` for an unset position. Its `remote_lsn` identifies the position at the source. Its `local_lsn` is the ending byte position of the transaction record in the local replication origin log.
+
+Set the source position and timestamp before applying each transaction. They remain set until replaced or reset. Finish the transaction before resetting the session. A transaction with an assigned transaction ID records progress even on rollback. A read that acquires no transaction ID leaves progress unchanged. Explicit advancement can move the remote position backwards and survives rollback.
+
+Each session can claim one origin. While it holds the claim, other sessions cannot claim, advance or drop that origin. Resetting the session or disconnecting releases the claim and retains the progress. The server setting `max_active_replication_origins` limits the number of tracked origins. Dropping an origin releases its slot. Full and incremental backups preserve positions. A restored database starts without active session claims.
+
+```sql execute
+SELECT pg_replication_origin_create('orders_feed');
+CREATE TABLE received_orders (id integer PRIMARY KEY);
+SELECT pg_replication_origin_session_setup('orders_feed');
+BEGIN;
+SELECT pg_replication_origin_xact_setup('2/17A0', '2026-01-05 09:00:00+00');
+INSERT INTO received_orders VALUES (42);
+COMMIT;
+SELECT pg_replication_origin_session_progress(true);
+SELECT external_id, remote_lsn, local_lsn FROM pg_replication_origin_status
+WHERE external_id = 'orders_feed';
+SELECT pg_replication_origin_xact_reset();
+SELECT pg_replication_origin_session_reset();
+SELECT pg_replication_origin_drop('orders_feed');
+DROP TABLE received_orders;
+```
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

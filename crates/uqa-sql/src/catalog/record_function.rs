@@ -46,6 +46,7 @@ pub enum CatalogRecord {
     BackendIO,
     BackendWAL,
     PublicationTables,
+    ReplicationOriginStatus,
 }
 
 const PUBLICATION_OUTPUT: [i64; 4] = [
@@ -111,19 +112,22 @@ impl CatalogRecord {
             | Self::SharedMemoryAllocationsNUMA
             | Self::BackendMemoryContexts
             | Self::ActiveIO => Some(STATISTICS),
-            Self::Config | Self::FileSettings | Self::HBAFileRules | Self::IdentFileMappings => {
-                Some(&[OWNER_EXECUTE])
-            }
+            Self::ReplicationOriginStatus
+            | Self::Config
+            | Self::FileSettings
+            | Self::HBAFileRules
+            | Self::IdentFileMappings => Some(&[OWNER_EXECUTE]),
             _ => None,
         }
     }
 
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
         Self::MCVListItems,
         Self::PublicationTables,
+        Self::ReplicationOriginStatus,
         Self::Activity,
         Self::SharedMemoryAllocations,
         Self::SharedMemoryAllocationsNUMA,
@@ -161,6 +165,7 @@ impl CatalogRecord {
             },
             Self::Progress => backend_progress::ROUTINE,
             Self::ActiveIO => fields::ACTIVE_IO.routine,
+            Self::ReplicationOriginStatus => fields::REPLICATION_ORIGIN_STATUS.routine,
             Self::Config => ConfigurationView::Build.fields().routine,
             Self::FileSettings => ConfigurationView::FileSettings.fields().routine,
             Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().routine,
@@ -198,6 +203,7 @@ impl CatalogRecord {
             Self::PublicationTables => &["pubname", "pubid", "relid", "attrs", "qual"],
             Self::Progress => backend_progress::NAMES,
             Self::ActiveIO => fields::ACTIVE_IO.names,
+            Self::ReplicationOriginStatus => fields::REPLICATION_ORIGIN_STATUS.names,
             Self::Config => ConfigurationView::Build.fields().names,
             Self::FileSettings => ConfigurationView::FileSettings.fields().names,
             Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().names,
@@ -232,6 +238,7 @@ impl CatalogRecord {
             Self::PublicationTables => PUBLICATION_OIDS,
             Self::Progress => backend_progress::OIDS,
             Self::ActiveIO => fields::ACTIVE_IO.oids,
+            Self::ReplicationOriginStatus => fields::REPLICATION_ORIGIN_STATUS.oids,
             Self::Config => ConfigurationView::Build.fields().oids,
             Self::FileSettings => ConfigurationView::FileSettings.fields().oids,
             Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().oids,
@@ -259,6 +266,7 @@ impl CatalogRecord {
             Self::PublicationTables => &["v", "o", "o", "o", "o"],
             Self::Progress => backend_progress::MODES,
             Self::ActiveIO => fields::ACTIVE_IO.modes,
+            Self::ReplicationOriginStatus => fields::REPLICATION_ORIGIN_STATUS.modes,
             Self::Config => ConfigurationView::Build.fields().modes,
             Self::FileSettings => ConfigurationView::FileSettings.fields().modes,
             Self::HBAFileRules => ConfigurationView::HBAFileRules.fields().modes,
@@ -292,6 +300,7 @@ impl CatalogRecord {
             Self::PublicationTables => &*PUBLICATION_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
             Self::ActiveIO => fields::ACTIVE_IO.types,
+            Self::ReplicationOriginStatus => fields::REPLICATION_ORIGIN_STATUS.types,
             Self::Config => (ConfigurationView::Build.fields().types)(),
             Self::FileSettings => (ConfigurationView::FileSettings.fields().types)(),
             Self::HBAFileRules => (ConfigurationView::HBAFileRules.fields().types)(),
@@ -321,7 +330,11 @@ impl CatalogRecord {
             kind: "f",
             strict: !matches!(
                 self,
-                Self::Activity | Self::Archiver | Self::WAL | Self::SLRU
+                Self::Activity
+                    | Self::Archiver
+                    | Self::WAL
+                    | Self::SLRU
+                    | Self::ReplicationOriginStatus
             ),
             volatility: if matches!(
                 self,
@@ -340,7 +353,8 @@ impl CatalogRecord {
             },
             parallel: if matches!(
                 self,
-                Self::Activity
+                Self::ReplicationOriginStatus
+                    | Self::Activity
                     | Self::Progress
                     | Self::BackendMemoryContexts
                     | Self::ActiveIO
@@ -388,7 +402,11 @@ impl CatalogRecord {
 
     pub const fn rows(self) -> f64 {
         match self {
-            Self::Activity | Self::Progress | Self::BackendMemoryContexts | Self::ActiveIO => 100.0,
+            Self::Activity
+            | Self::Progress
+            | Self::BackendMemoryContexts
+            | Self::ActiveIO
+            | Self::ReplicationOriginStatus => 100.0,
             Self::SLRU => 100.0,
             Self::RecoveryPrefetch => 1.0,
             Self::Archiver => 0.0,
@@ -423,6 +441,7 @@ impl CatalogRecord {
             | Self::Progress
             | Self::BackendMemoryContexts
             | Self::ActiveIO
+            | Self::ReplicationOriginStatus
             | Self::Locks
             | Self::MCVListItems
             | Self::PublicationTables

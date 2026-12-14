@@ -356,6 +356,7 @@ fn record_function_rows(
             .session
             .configuration_rows(ConfigurationView::IdentFileMappings, control),
         (CatalogRecord::BackendMemoryContexts, []) => context.session.backend_memory_rows(control),
+        (CatalogRecord::ReplicationOriginStatus, []) => context.session.origin_status_rows(control),
         (CatalogRecord::ActiveIO, []) => context.session.active_io_rows(control),
         (CatalogRecord::SharedMemoryAllocations, []) => context.session.shared_memory_rows(
             uqa_sql::catalog::shared_memory::SharedMemoryView::Allocations,

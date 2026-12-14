@@ -60,6 +60,14 @@ pub fn execute_acl(oid: u32, overrides: &BuiltinRoutineSecurities) -> Option<&[R
             BackendFunction::CreateReplicationOrigin
                 | BackendFunction::DropReplicationOrigin
                 | BackendFunction::ReplicationOriginOID
+                | BackendFunction::SetupReplicationOriginSession
+                | BackendFunction::ResetReplicationOriginSession
+                | BackendFunction::ReplicationOriginSessionIsSetup
+                | BackendFunction::ReplicationOriginSessionProgress
+                | BackendFunction::SetupReplicationOriginTransaction
+                | BackendFunction::ResetReplicationOriginTransaction
+                | BackendFunction::AdvanceReplicationOrigin
+                | BackendFunction::ReplicationOriginProgress
                 | BackendFunction::ResetFunctionCounters
                 | BackendFunction::ResetTableCounters
                 | BackendFunction::ResetDatabaseCounters

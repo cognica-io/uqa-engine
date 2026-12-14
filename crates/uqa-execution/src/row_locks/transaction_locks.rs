@@ -49,6 +49,7 @@ pub enum TransactionLockId {
 }
 
 pub(super) struct BackendLocks {
+    pub(super) origin: Option<super::origins::Attachment>,
     pub(super) pid: i32,
     pub(super) activity: Option<Weak<dyn crate::catalog::activity::BackendActivitySource>>,
     pub(super) number: u32,
@@ -117,6 +118,7 @@ impl BackendLocks {
         Self {
             pid,
             activity: None,
+            origin: None,
             number,
             local: 0,
             active: Weak::new(),

@@ -247,3 +247,57 @@ fn source_catalogs_use_the_same_regclass_identity_and_creation_collision_checks(
         Value::Int(1260)
     );
 }
+
+#[rstest::rstest]
+fn replication_origin_advance_waits_before_lookup_and_releases_the_relation_afterward(
+    #[values(0, 1, 2)] provider: usize,
+) {
+    let (_directory, holder, worker) = sessions(provider);
+    let catalog = "pg_catalog.pg_replication_origin";
+    sql(&holder, "SELECT pg_replication_origin_create('feed')");
+    sql(
+        &holder,
+        "BEGIN; LOCK pg_catalog.pg_replication_origin IN SHARE MODE",
+    );
+    sql(
+        &worker,
+        "SELECT pg_replication_origin_session_setup('feed')",
+    );
+    sql(&worker, "SELECT pg_replication_origin_session_reset()");
+    let (worker, result) = after_wait(
+        &holder,
+        worker,
+        "SELECT pg_replication_origin_advance('missing', 'B/3')",
+        catalog,
+        "COMMIT",
+    );
+    assert_eq!(result.unwrap_err().sqlstate(), Some("42704"));
+
+    sql(
+        &holder,
+        "BEGIN; LOCK pg_catalog.pg_replication_origin IN SHARE MODE",
+    );
+    sql(&worker, "BEGIN");
+    let (worker, result) = after_wait(
+        &holder,
+        worker,
+        "SELECT pg_replication_origin_advance('feed', 'B/2')",
+        catalog,
+        "COMMIT",
+    );
+    result.unwrap();
+    sql(
+        &holder,
+        "BEGIN; LOCK pg_catalog.pg_replication_origin IN SHARE MODE NOWAIT; COMMIT",
+    );
+    sql(&worker, "ROLLBACK");
+    assert_eq!(
+        sql(
+            &holder,
+            "SELECT 1 WHERE pg_replication_origin_progress('feed', false)='B/2'"
+        )
+        .rows
+        .len(),
+        1
+    );
+}

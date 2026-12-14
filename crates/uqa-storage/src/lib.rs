@@ -47,6 +47,7 @@ pub mod notifications;
 pub mod numa;
 pub mod read_control;
 mod read_only_snapshot;
+pub mod replication_origin;
 mod retained_memory;
 pub use read_only_snapshot::ReadOnlySnapshot;
 pub mod spatial_index;

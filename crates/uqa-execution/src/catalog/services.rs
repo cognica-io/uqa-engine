@@ -15,6 +15,14 @@ use uqa_sql::{
 };
 
 pub trait CatalogSession: Sync {
+    fn replication_origin_log(
+        &self,
+    ) -> Result<uqa_storage::replication_origin::OriginLog, SQLError> {
+        Err(SQLError::Internal(
+            "replication origin status requires a live session".into(),
+        ))
+    }
+
     /// Cumulative counters and the transaction snapshot for a live database backend.
     fn statistics(&self) -> Option<crate::cumulative::StatisticsView<'_>> {
         None

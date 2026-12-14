@@ -140,7 +140,8 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     WAL,
     BackendIO,
     BackendWAL,
-    PublicationTables
+    PublicationTables,
+    ReplicationOriginStatus
 });
 
 macro_rules! backend_operations {

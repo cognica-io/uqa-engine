@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT name,setting,context,category,min_val,max_val,boot_val,reset_val,short_desc FROM pg_catalog.pg_settings WHERE name='max_active_replication_origins'"
+    },
+    {
+      "id": "q2",
+      "sql": "SET max_active_replication_origins=20"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_replication_origin_session_is_setup()"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_replication_origin_session_progress(true)"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_replication_origin_session_reset()"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_replication_origin_xact_setup('F/0','2026-01-01 00:00:00+00')"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_replication_origin_xact_reset()"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_replication_origin_session_setup('not-there')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_replication_origin_progress('not-there',false)"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_replication_origin_advance('not-there','A/0')"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT pg_replication_origin_create('orders')"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT * FROM pg_replication_origin_status"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT pg_replication_origin_progress('orders',false)"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT pg_replication_origin_session_setup('orders')"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT pg_replication_origin_session_is_setup()"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT pg_replication_origin_session_setup('orders')"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT pg_replication_origin_session_setup('not-there')"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT * FROM pg_catalog.pg_replication_origin_status WHERE external_id='orders'"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT * FROM pg_catalog.pg_show_replication_origin_status() WHERE external_id='orders'"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT pg_replication_origin_session_progress(false),pg_replication_origin_session_progress(true)"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT pg_replication_origin_session_reset()"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_replication_origin_session_is_setup()"
+    },
+    {
+      "id": "q23",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "q24",
+      "sql": "SELECT pg_replication_origin_advance('orders','2/ABC')"
+    },
+    {
+      "id": "q25",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q26",
+      "sql": "SELECT local_id,external_id,remote_lsn,local_lsn,pg_replication_origin_progress('orders',true) FROM pg_replication_origin_status"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT pg_replication_origin_advance('orders','1/44')"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT pg_replication_origin_progress('orders',false)"
+    },
+    {
+      "id": "q29",
+      "sql": "SELECT pg_replication_origin_advance('orders','0/0')"
+    },
+    {
+      "id": "q30",
+      "sql": "SELECT pg_replication_origin_progress('orders',false),remote_lsn FROM pg_replication_origin_status"
+    },
+    {
+      "id": "q31",
+      "sql": "SELECT pg_replication_origin_drop('orders')"
+    },
+    {
+      "id": "q32",
+      "sql": "SELECT * FROM pg_replication_origin_status"
+    }
+  ]
+}

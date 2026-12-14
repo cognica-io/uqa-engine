@@ -1,0 +1,1282 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE progress_transactions(n int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('progress_report')>0",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_setup('progress_report')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "0/0",
+              "f",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('1/11','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "INSERT INTO progress_transactions VALUES(-1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1/11",
+              "t",
+              "1/11",
+              "1/11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1/11",
+              "t",
+              "1/11",
+              "1/11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('1/11','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "INSERT INTO progress_transactions VALUES(0)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1/11",
+              "t",
+              "1/11",
+              "1/11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "INSERT INTO progress_transactions VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1/11",
+              "t",
+              "1/11",
+              "1/11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('2/22','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "INSERT INTO progress_transactions VALUES(2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_reset()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_reset"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "1/11",
+              "t",
+              "1/11",
+              "1/11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('3/3','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('4/44',now())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    },
+    {
+      "sql": "INSERT INTO progress_transactions VALUES(3)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q29"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q30"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "4/44",
+              "t",
+              "4/44",
+              "4/44"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q31"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q32"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('5/55','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q33"
+    },
+    {
+      "sql": "SAVEPOINT a",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q34"
+    },
+    {
+      "sql": "UPDATE progress_transactions SET n = 42",
+      "command_tags": [
+        "UPDATE 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q35"
+    },
+    {
+      "sql": "ROLLBACK TO a",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q36"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q37"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "5/55",
+              "t",
+              "5/55",
+              "5/55"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q38"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q39"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('7/F','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q40"
+    },
+    {
+      "sql": "INSERT INTO progress_transactions VALUES (4)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q41"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q42"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "7/F",
+              "t",
+              "7/F",
+              "7/F"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q43"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q44"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_xact_setup('0/FF','2000-01-01 00:00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_xact_setup"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q45"
+    },
+    {
+      "sql": "DELETE FROM progress_transactions",
+      "command_tags": [
+        "DELETE 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q46"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q47"
+    },
+    {
+      "sql": "SELECT s.remote_lsn, s.local_lsn>'0/0' AS advanced, pg_replication_origin_session_progress(false), pg_replication_origin_session_progress(true) FROM pg_catalog.pg_replication_origin_status s WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_session_progress",
+            "pg_replication_origin_session_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "7/F",
+              "t",
+              "7/F",
+              "7/F"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q48"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_session_reset()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_session_reset"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q49"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_advance('progress_report','1/AB')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_advance"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q50"
+    },
+    {
+      "sql": "SELECT remote_lsn, local_lsn > '0/0' AS advanced, pg_replication_origin_progress('progress_report',true) FROM pg_catalog.pg_replication_origin_status WHERE external_id='progress_report'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remote_lsn",
+            "advanced",
+            "pg_replication_origin_progress"
+          ],
+          "type_oids": [
+            3220,
+            16,
+            3220
+          ],
+          "rows": [
+            [
+              "1/AB",
+              "t",
+              "1/AB"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q51"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q52"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('progress_report')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q53"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q54"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('progress_report') IS NOT NULL,pg_replication_origin_progress('progress_report',false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "pg_replication_origin_progress"
+          ],
+          "type_oids": [
+            16,
+            3220
+          ],
+          "rows": [
+            [
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q55"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin_status",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_id",
+            "external_id",
+            "remote_lsn",
+            "local_lsn"
+          ],
+          "type_oids": [
+            26,
+            25,
+            3220,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q56"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('progress_report')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q57"
+    },
+    {
+      "sql": "DROP TABLE progress_transactions",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q58"
+    }
+  ]
+}

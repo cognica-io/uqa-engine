@@ -93,6 +93,7 @@ pub(super) enum LockRelationIdentity {
     DocumentIdentityReservations(Arc<str>),
     TupleLocationReservations(uqa_storage::document_store::identifiers::DocumentIdNamespace),
     BackendWriter,
+    OriginPublication,
     KeyReservation([u8; 32]),
     ScoringParameters(Arc<str>),
     SharedObject {
@@ -137,6 +138,7 @@ impl LockRelationIdentity {
                 bytes.extend_from_slice(&owner.generation);
                 bytes
             }
+            Self::OriginPublication => b"\xffreplication-origin-publication".to_vec(),
             Self::BackendWriter => b"\xffbackend-writer".to_vec(),
             Self::ScoringParameters(name) => {
                 let mut bytes = b"\xffscoring-parameters".to_vec();
