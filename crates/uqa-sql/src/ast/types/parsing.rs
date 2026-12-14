@@ -101,24 +101,33 @@ impl ColumnType {
         let normalized = normalized_type_name(name, control, &mut work).await?;
         let mut selected: &str = &normalized;
         let mut dimensions = 0;
-        let mut invalid_array = None;
+        let mut innermost_bound = None;
         let (mut parsed, catalog_array) = loop {
             lexical::checkpoint(control, &mut work).await?;
             if let Some(element) = selected.strip_suffix("[]") {
                 dimensions += 1;
-                invalid_array = Some(selected);
-                selected = lexical::trim_end(element, control, &mut work).await?;
+                let base = lexical::trim_end(element, control, &mut work).await?;
+                innermost_bound = Some(&selected[base.len()..]);
+                selected = base;
             } else {
                 break Self::parse_scalar(selected, dimensions != 0, control, &mut work, usage)
                     .await?;
             }
         };
-        if let Some(name) =
-            invalid_array.filter(|_| crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0)
+        if let Some(bound) = innermost_bound
+            .filter(|_| crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0)
         {
+            let (schema, local) = catalog_identifier(selected);
             return Err(SQLError::Routine {
                 sqlstate: "42704".into(),
-                message: message("type \"", name, "\" does not exist", control, &mut work).await?,
+                message: lexical::text(
+                    &["type \"", schema, local, bound, "\" does not exist"],
+                    control,
+                    &mut work,
+                )
+                .await?
+                .into_parts()
+                .0,
             });
         }
         for _ in 0..dimensions + usize::from(catalog_array) {
@@ -140,22 +149,10 @@ impl ColumnType {
         usage: TypeUse,
     ) -> Result<(Produced<ColumnType>, bool), SQLError> {
         let (base, modifier) = split_type_modifier_from(normalized, control, work).await?;
-        let catalog_name = base
-            .strip_prefix("pg_catalog.")
-            .or_else(|| base.strip_prefix("\"pg_catalog\"."));
-        let catalog_modifiers = catalog_name.is_some() || base.starts_with('"');
-        let local = catalog_name.unwrap_or(&base);
-        let local = local
-            .strip_prefix('"')
-            .and_then(|name| name.strip_suffix('"'))
-            .unwrap_or(local);
+        let (schema, local) = catalog_identifier(&base);
+        let catalog_modifiers = !schema.is_empty() || base.starts_with('"');
         let validate_modifier = |ty: &Self| {
             if modifier.is_some() {
-                let schema = if catalog_name.is_some() {
-                    "pg_catalog."
-                } else {
-                    ""
-                };
                 let bounds = if array_bounds { "[]" } else { "" };
                 ty.validate_type_modifier(format_args!("{schema}{local}{bounds}"), control)?;
             }
@@ -334,6 +331,18 @@ impl ColumnType {
             element.is_some(),
         ))
     }
+}
+
+fn catalog_identifier(base: &str) -> (&'static str, &str) {
+    let (schema, local) = base
+        .strip_prefix("pg_catalog.")
+        .or_else(|| base.strip_prefix("\"pg_catalog\"."))
+        .map_or(("", base), |name| ("pg_catalog.", name));
+    let local = local
+        .strip_prefix('"')
+        .and_then(|name| name.strip_suffix('"'))
+        .unwrap_or(local);
+    (schema, local)
 }
 
 async fn normalized_type_name<'a, W: Work<Error = SQLError>>(

@@ -6,7 +6,7 @@
 
 //! Retain ALTER type declarations until the locked target admits their analysis.
 
-use super::{compile_pg_type_name, extract_string, parse_regtype_name};
+use super::{compile_column_type, extract_string, parse_regtype_name};
 use crate::{ColumnType, SQLError};
 use pg_query::{
     protobuf::{LimitOption, Node, ResTarget, SelectStmt, SetOperation, TypeName},
@@ -19,7 +19,7 @@ pub(in crate::compiler) fn preserve_alter_type_declaration(
     column: &str,
 ) -> Result<ColumnType, SQLError> {
     if ty.typmods.is_empty() {
-        if let Ok(compiled) = compile_pg_type_name(ty, column) {
+        if let Ok(compiled) = compile_column_type(ty, column) {
             return Ok(compiled);
         }
     }
@@ -66,7 +66,7 @@ fn modifier_sql(modifier: &Node) -> Result<String, SQLError> {
 
 /// Run the ordinary declaration compiler at the admitted ALTER boundary. The type-name parser first excludes SQL outside the declaration, while the cast wrapper retains the original modifier expression nodes for the shared compiler.
 pub(crate) fn compile_retained_type_declaration(name: &str) -> Result<ColumnType, SQLError> {
-    compile_retained_type(name, compile_pg_type_name)
+    compile_retained_type(name, compile_column_type)
 }
 
 pub(crate) fn compile_retained_type_reference(name: &str) -> Result<ColumnType, SQLError> {

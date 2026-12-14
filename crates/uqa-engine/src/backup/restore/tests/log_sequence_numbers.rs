@@ -14,11 +14,16 @@ use crate::{tests::providers::Provider, Engine};
 #[case::redb(Provider::Redb)]
 fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) {
     let observe = |db: &Engine| {
+        let error = db
+            .sql("INSERT INTO shadow.named_positions(n) VALUES (-1)", &[])
+            .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("23514"), "{error}");
         [
             "SELECT pos, delta, history FROM changes ORDER BY pos",
             "SELECT pos, pos-delta AS span FROM changes WHERE pos >= '80000000/0' ORDER BY pos",
             "SELECT pos FROM changes WHERE pos='FFFFFFFF/FFFFFFFF'",
             "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='changes'::regclass",
+            "SELECT n, pos FROM shadow.named_positions ORDER BY n",
         ]
         .map(|sql| db.sql(sql, &[]).unwrap().rows)
     };
@@ -29,7 +34,13 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
             db.sql(
                 "CREATE TABLE changes(pos pg_lsn PRIMARY KEY, delta pg_lsn DEFAULT pg_lsn('0/2'), history pg_lsn[]);
                  INSERT INTO changes(pos,history) VALUES ('0/1','{0/1,NULL}'),('0/F',NULL),
-                     ('80000000/0','{}'), ('FFFFFFFF/FFFFFFFF','{80000000/0,0/0}')",
+                     ('80000000/0','{}'), ('FFFFFFFF/FFFFFFFF','{80000000/0,0/0}');
+                 CREATE SCHEMA shadow;
+                 CREATE DOMAIN shadow.pg_lsn AS integer CHECK (VALUE > 0);
+                 SET search_path = shadow, pg_catalog;
+                 CREATE TABLE shadow.named_positions(n pg_lsn, pos pg_catalog.pg_lsn);
+                 RESET search_path;
+                 INSERT INTO shadow.named_positions VALUES (1,'0/FF'),(2,'1/0'),(3,'FFFFFFFF/FFFFFFFF')",
                 &[],
             )
             .unwrap();
@@ -47,7 +58,10 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
                 "DELETE FROM changes WHERE pos='0/1';
              UPDATE changes SET delta=pos-1,history=ARRAY[pos] WHERE pos='80000000/0';
              ALTER TABLE changes ALTER delta SET DEFAULT pg_catalog.pg_lsn('0/3'::text);
-             INSERT INTO changes(pos) VALUES('1/0')",
+             INSERT INTO changes(pos) VALUES('1/0');
+             DELETE FROM shadow.named_positions WHERE n=2;
+             UPDATE shadow.named_positions SET pos=pos+1 WHERE n=1;
+             INSERT INTO shadow.named_positions VALUES (4,'80000000/0')",
                 &[],
             )
             .unwrap();
@@ -58,4 +72,6 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
     assert_eq!(initial[2], changed[2]);
     assert_eq!(changed[2].len(), 1);
     assert_ne!(initial[3], changed[3]);
+    assert_ne!(initial[4], changed[4]);
+    assert_eq!(initial[4][2], changed[4][1]);
 }

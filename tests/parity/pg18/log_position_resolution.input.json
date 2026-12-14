@@ -57,6 +57,134 @@
       "sql": "DROP DOMAIN position_test.pg_lsn"
     },
     {
+      "id": "positive",
+      "sql": "CREATE DOMAIN position_test.pg_lsn AS integer CHECK (VALUE > 0)"
+    },
+    {
+      "id": "sibling",
+      "sql": "CREATE DOMAIN position_test.int4 AS pg_catalog.text"
+    },
+    {
+      "id": "create_shadow",
+      "sql": "CREATE TABLE decls(p pg_lsn, q \"pg_lsn\", native pg_catalog.pg_lsn, numbers pg_lsn[], sibling int4, keyword integer)"
+    },
+    {
+      "id": "add_shadow",
+      "sql": "ALTER TABLE decls ADD COLUMN added pg_lsn"
+    },
+    {
+      "id": "declared_types",
+      "sql": "SELECT a.attname,n.nspname,t.typname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid WHERE a.attrelid='decls'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "store",
+      "sql": "INSERT INTO decls VALUES ('7','8','0/F','{9,10}','different',42,'11')"
+    },
+    {
+      "id": "check_domain",
+      "sql": "INSERT INTO decls(p) VALUES ('-1')"
+    },
+    {
+      "id": "check_added",
+      "sql": "INSERT INTO decls(added) VALUES ('-2')"
+    },
+    {
+      "id": "serial_domain",
+      "sql": "CREATE DOMAIN position_test.serial AS text"
+    },
+    {
+      "id": "quoted_domain",
+      "sql": "CREATE DOMAIN position_test.\"Serial\" AS text"
+    },
+    {
+      "id": "serial_names",
+      "sql": "CREATE TABLE shadow_identity(i serial, qualified position_test.serial, quoted \"Serial\")"
+    },
+    {
+      "id": "serial_types",
+      "sql": "SELECT a.attname,n.nspname,t.typname,a.attnotnull,a.atthasdef FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid WHERE a.attrelid='shadow_identity'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "serial_values",
+      "sql": "INSERT INTO shadow_identity(qualified,quoted) VALUES ('a','b') RETURNING *"
+    },
+    {
+      "id": "drop_serial_table",
+      "sql": "DROP TABLE shadow_identity"
+    },
+    {
+      "id": "drop_serial_domains",
+      "sql": "DROP DOMAIN position_test.serial, position_test.\"Serial\""
+    },
+    {
+      "id": "qualified_alias_integer",
+      "sql": "CREATE TABLE as_integer(p pg_catalog.integer)"
+    },
+    {
+      "id": "qualified_alias_real",
+      "sql": "CREATE TABLE as_real(p pg_catalog.real)"
+    },
+    {
+      "id": "qualified_alias_double",
+      "sql": "CREATE TABLE as_double(p pg_catalog.double)"
+    },
+    {
+      "id": "qualified_alias_datetime",
+      "sql": "CREATE TABLE as_datetime(p pg_catalog.datetime)"
+    },
+    {
+      "id": "missing_void_array",
+      "sql": "ALTER TABLE decls ADD COLUMN missing void[]"
+    },
+    {
+      "id": "qualified_array",
+      "sql": "ALTER TABLE decls ADD COLUMN missing \"pg_catalog\".\"pg_node_tree\" [] []"
+    },
+    {
+      "id": "element_domain",
+      "sql": "CREATE DOMAIN position_test.pg_node_tree AS integer CHECK (VALUE > 0)"
+    },
+    {
+      "id": "domain_array",
+      "sql": "ALTER TABLE decls ADD COLUMN tree pg_node_tree[]"
+    },
+    {
+      "id": "set_domain_array",
+      "sql": "UPDATE decls SET tree = '{3,5}' RETURNING tree::text, pg_typeof(tree)::text"
+    },
+    {
+      "id": "check_domain_array",
+      "sql": "UPDATE decls SET tree = '{-1,5}'"
+    },
+    {
+      "id": "drop_tree_column",
+      "sql": "ALTER TABLE decls DROP COLUMN tree"
+    },
+    {
+      "id": "drop_tree_domain",
+      "sql": "DROP DOMAIN position_test.pg_node_tree"
+    },
+    {
+      "id": "catalog_first",
+      "sql": "SET search_path=pg_catalog,position_test"
+    },
+    {
+      "id": "change_type",
+      "sql": "ALTER TABLE decls ALTER COLUMN added TYPE pg_lsn USING native"
+    },
+    {
+      "id": "change_type_check",
+      "sql": "SELECT p::integer,q::integer,native,numbers::text,sibling::text,keyword,added FROM decls"
+    },
+    {
+      "id": "drop_shadow",
+      "sql": "DROP TABLE decls"
+    },
+    {
+      "id": "drop_positive",
+      "sql": "DROP DOMAIN position_test.pg_lsn, position_test.int4"
+    },
+    {
       "id": "reset",
       "sql": "RESET search_path"
     },

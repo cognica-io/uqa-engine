@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Fixed type lookup for unqualified names in column declarations. A domain earlier than `pg_catalog` in `search_path` now supplies the column type and its constraints. Explicitly qualified built-in types and SQL keywords such as `integer` retain their declared meaning.
 - Fixed a stall when concurrent readers recovered a compressed SQLite database after a writer exited. One reader now checks the abandoned rollback journal while other readers wait. This also lets an idle `LISTEN` session recover a committed notification when its sender exits before waking it.
 - Fixed a race in `pg_stat_activity.backend_xmin` when a serializable, read-only, deferrable transaction replaced an unsafe snapshot. A new snapshot that sees committed rows no longer counts their writer as running.
 - Fixed calls to host-registered aggregates that share a name with a built-in function. Grouped, ordered, filtered and windowed calls now pass the original arguments to the callback. Explicit `pg_catalog` qualification still selects the built-in function.

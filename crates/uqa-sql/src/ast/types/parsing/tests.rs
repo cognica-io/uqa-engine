@@ -115,6 +115,10 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
             "type \"pg_node_tree []\" does not exist",
         ),
         (
+            "\"pg_catalog\".\"pg_node_tree\" [] []",
+            "type \"pg_catalog.pg_node_tree []\" does not exist",
+        ),
+        (
             "pg_catalog.\"TEXT\"",
             "SQL type `pg_catalog.\"TEXT\"` is not supported",
         ),

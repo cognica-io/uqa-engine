@@ -54,6 +54,9 @@ pub mod routines;
 pub mod schema;
 pub mod semantics;
 mod sql_batch_error;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_support;
 pub mod tsvector;
 pub mod type_resolution;
 pub mod xml;

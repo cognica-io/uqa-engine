@@ -114,7 +114,11 @@ fn bit_string_keyword_and_catalog_declarations_preserve_type_identity_and_modifi
         let crate::ast::Statement::CreateTable(table) = statements.pop().unwrap() else {
             panic!("table declaration");
         };
-        assert_eq!(table.columns[0].ty, ty, "{name}");
+        assert_eq!(
+            crate::binding::fixture::builtin_column_type(&table.columns[0].ty),
+            ty,
+            "{name}"
+        );
         assert_eq!(ColumnType::from_sql_name(name).unwrap(), ty, "{name}");
         assert_eq!(
             ColumnType::from_sql_name(&ty.sql_name()).unwrap(),

@@ -118,8 +118,6 @@ pub fn resolve_alter_column_type(
             let ty = crate::compiler::compile_retained_type_declaration(name)?;
             resolve_declared_column_type(resolver, &ty)
         }
-        ColumnType::Array(element) => resolve_alter_column_type(resolver, element)
-            .map(|element| ColumnType::Array(Box::new(element))),
         other => resolve_declared_column_type(resolver, other),
     }
 }

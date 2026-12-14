@@ -51,7 +51,11 @@ fn bpchar_catalog_declarations_keep_the_absent_length_modifier() {
         else {
             panic!("expected composite declaration")
         };
-        assert_eq!(composite.attributes[0].ty, expected, "{name}");
+        assert_eq!(
+            crate::binding::fixture::builtin_column_type(&composite.attributes[0].ty),
+            expected,
+            "{name}"
+        );
         let Some(Statement::CreateTable(table)) =
             crate::compiler::compile(&format!("CREATE TABLE t (a {name})"))
                 .unwrap()
@@ -59,7 +63,11 @@ fn bpchar_catalog_declarations_keep_the_absent_length_modifier() {
         else {
             panic!("expected table declaration")
         };
-        assert_eq!(table.columns[0].ty, expected, "{name}");
+        assert_eq!(
+            crate::binding::fixture::builtin_column_type(&table.columns[0].ty),
+            expected,
+            "{name}"
+        );
     }
 }
 
@@ -136,14 +144,16 @@ fn alter_retains_noninteger_modifier_syntax_without_analyzing_it() {
 
 #[test]
 fn alter_replays_fallible_declarations_without_modifiers_at_type_resolution() {
-    for declaration in ["void[]", "vector"] {
+    for declaration in ["void[]", "pg_catalog.pg_node_tree[][]", "vector"] {
         let expected =
-            crate::compiler::compile(&format!("CREATE TABLE t (a {declaration})")).unwrap_err();
+            crate::binding::fixture::builtin_table(&format!("CREATE TABLE t (a {declaration})"))
+                .unwrap_err();
         let action = action(&format!(
             "ALTER TABLE IF EXISTS absent ADD COLUMN a {declaration}"
         ));
         let error =
-            resolve_alter_column_type(&Types::default(), declared_type(&action)).unwrap_err();
+            resolve_alter_column_type(&crate::binding::fixture::NoRoutines, declared_type(&action))
+                .unwrap_err();
         assert_eq!(error.sqlstate(), expected.sqlstate(), "{declaration}");
         assert_eq!(error.to_string(), expected.to_string(), "{declaration}");
     }

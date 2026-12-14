@@ -306,6 +306,620 @@
       "id": "dropdom"
     },
     {
+      "sql": "CREATE DOMAIN position_test.pg_lsn AS integer CHECK (VALUE > 0)",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "positive"
+    },
+    {
+      "sql": "CREATE DOMAIN position_test.int4 AS pg_catalog.text",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sibling"
+    },
+    {
+      "sql": "CREATE TABLE decls(p pg_lsn, q \"pg_lsn\", native pg_catalog.pg_lsn, numbers pg_lsn[], sibling int4, keyword integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_shadow"
+    },
+    {
+      "sql": "ALTER TABLE decls ADD COLUMN added pg_lsn",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "add_shadow"
+    },
+    {
+      "sql": "SELECT a.attname,n.nspname,t.typname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid WHERE a.attrelid='decls'::regclass AND a.attnum>0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "nspname",
+            "typname"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "p",
+              "position_test",
+              "pg_lsn"
+            ],
+            [
+              "q",
+              "position_test",
+              "pg_lsn"
+            ],
+            [
+              "native",
+              "pg_catalog",
+              "pg_lsn"
+            ],
+            [
+              "numbers",
+              "position_test",
+              "_pg_lsn"
+            ],
+            [
+              "sibling",
+              "position_test",
+              "int4"
+            ],
+            [
+              "keyword",
+              "pg_catalog",
+              "int4"
+            ],
+            [
+              "added",
+              "position_test",
+              "pg_lsn"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "declared_types"
+    },
+    {
+      "sql": "INSERT INTO decls VALUES ('7','8','0/F','{9,10}','different',42,'11')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "store"
+    },
+    {
+      "sql": "INSERT INTO decls(p) VALUES ('-1')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "value for domain pg_lsn violates check constraint \"pg_lsn_check\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "check_domain"
+    },
+    {
+      "sql": "INSERT INTO decls(added) VALUES ('-2')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "value for domain pg_lsn violates check constraint \"pg_lsn_check\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "check_added"
+    },
+    {
+      "sql": "CREATE DOMAIN position_test.serial AS text",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "serial_domain"
+    },
+    {
+      "sql": "CREATE DOMAIN position_test.\"Serial\" AS text",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quoted_domain"
+    },
+    {
+      "sql": "CREATE TABLE shadow_identity(i serial, qualified position_test.serial, quoted \"Serial\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "serial_names"
+    },
+    {
+      "sql": "SELECT a.attname,n.nspname,t.typname,a.attnotnull,a.atthasdef FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid WHERE a.attrelid='shadow_identity'::regclass AND a.attnum>0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "nspname",
+            "typname",
+            "attnotnull",
+            "atthasdef"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "i",
+              "pg_catalog",
+              "int4",
+              "t",
+              "t"
+            ],
+            [
+              "qualified",
+              "position_test",
+              "serial",
+              "f",
+              "f"
+            ],
+            [
+              "quoted",
+              "position_test",
+              "Serial",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "serial_types"
+    },
+    {
+      "sql": "INSERT INTO shadow_identity(qualified,quoted) VALUES ('a','b') RETURNING *",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "qualified",
+            "quoted"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "a",
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "serial_values"
+    },
+    {
+      "sql": "DROP TABLE shadow_identity",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_serial_table"
+    },
+    {
+      "sql": "DROP DOMAIN position_test.serial, position_test.\"Serial\"",
+      "command_tags": [
+        "DROP DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_serial_domains"
+    },
+    {
+      "sql": "CREATE TABLE as_integer(p pg_catalog.integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"pg_catalog.integer\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_alias_integer"
+    },
+    {
+      "sql": "CREATE TABLE as_real(p pg_catalog.real)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"pg_catalog.real\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_alias_real"
+    },
+    {
+      "sql": "CREATE TABLE as_double(p pg_catalog.double)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"pg_catalog.double\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_alias_double"
+    },
+    {
+      "sql": "CREATE TABLE as_datetime(p pg_catalog.datetime)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"pg_catalog.datetime\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_alias_datetime"
+    },
+    {
+      "sql": "ALTER TABLE decls ADD COLUMN missing void[]",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"void[]\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_void_array"
+    },
+    {
+      "sql": "ALTER TABLE decls ADD COLUMN missing \"pg_catalog\".\"pg_node_tree\" [] []",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "type \"pg_catalog.pg_node_tree[]\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_array"
+    },
+    {
+      "sql": "CREATE DOMAIN position_test.pg_node_tree AS integer CHECK (VALUE > 0)",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "element_domain"
+    },
+    {
+      "sql": "ALTER TABLE decls ADD COLUMN tree pg_node_tree[]",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "domain_array"
+    },
+    {
+      "sql": "UPDATE decls SET tree = '{3,5}' RETURNING tree::text, pg_typeof(tree)::text",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tree",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{3,5}",
+              "pg_node_tree[]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "set_domain_array"
+    },
+    {
+      "sql": "UPDATE decls SET tree = '{-1,5}'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "value for domain pg_node_tree violates check constraint \"pg_node_tree_check\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "check_domain_array"
+    },
+    {
+      "sql": "ALTER TABLE decls DROP COLUMN tree",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_tree_column"
+    },
+    {
+      "sql": "DROP DOMAIN position_test.pg_node_tree",
+      "command_tags": [
+        "DROP DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_tree_domain"
+    },
+    {
+      "sql": "SET search_path=pg_catalog,position_test",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "catalog_first"
+    },
+    {
+      "sql": "ALTER TABLE decls ALTER COLUMN added TYPE pg_lsn USING native",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change_type"
+    },
+    {
+      "sql": "SELECT p::integer,q::integer,native,numbers::text,sibling::text,keyword,added FROM decls",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "p",
+            "q",
+            "native",
+            "numbers",
+            "sibling",
+            "keyword",
+            "added"
+          ],
+          "type_oids": [
+            23,
+            23,
+            3220,
+            25,
+            25,
+            23,
+            3220
+          ],
+          "rows": [
+            [
+              "7",
+              "8",
+              "0/F",
+              "{9,10}",
+              "different",
+              "42",
+              "0/F"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "change_type_check"
+    },
+    {
+      "sql": "DROP TABLE decls",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_shadow"
+    },
+    {
+      "sql": "DROP DOMAIN position_test.pg_lsn, position_test.int4",
+      "command_tags": [
+        "DROP DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_positive"
+    },
+    {
       "sql": "RESET search_path",
       "command_tags": [
         "RESET"

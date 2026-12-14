@@ -7,6 +7,7 @@
 //! Schema definition, declared type, routine type, and key-constraint compilation.
 
 use super::*;
+use crate::binding::fixture::builtin_column_type;
 
 #[test]
 fn numeric_modifiers_preserve_postgresql_parameter_diagnostics() {
@@ -521,8 +522,12 @@ fn create_table_with_vector_column() {
     assert_eq!(ct.columns.len(), 3);
     assert!(matches!(ct.columns[0].ty, ColumnType::Integer));
     assert!(ct.columns[0].primary_key);
-    assert!(matches!(ct.columns[1].ty, ColumnType::Text));
-    assert!(matches!(ct.columns[2].ty, ColumnType::Vector(4)));
+    assert!(matches!(ct.columns[1].ty, ColumnType::Named(_)));
+    assert_eq!(builtin_column_type(&ct.columns[1].ty), ColumnType::Text);
+    assert_eq!(
+        builtin_column_type(&ct.columns[2].ty),
+        ColumnType::Vector(4)
+    );
 }
 
 #[test]
@@ -566,7 +571,7 @@ fn create_table_preserves_postgresql_scalar_type_identity() {
         table
             .columns
             .iter()
-            .map(|column| column.ty.clone())
+            .map(|column| builtin_column_type(&column.ty))
             .collect::<Vec<_>>(),
         vec![
             ColumnType::SmallInteger,
@@ -652,7 +657,7 @@ fn create_table_preserves_array_element_types_and_dimensions() {
         panic!("not CREATE TABLE");
     };
     assert_eq!(
-        table.columns[0].ty,
+        builtin_column_type(&table.columns[0].ty),
         ColumnType::Array(Box::new(ColumnType::Text))
     );
     assert_eq!(

@@ -61,13 +61,10 @@ impl PartitionExpressions for Expressions {
 
 #[test]
 fn check_rows_borrow_fields_and_use_the_physical_relation_oid() {
-    let Statement::CreateTable(table) =
-        uqa_sql::compile("CREATE TABLE scoped(n integer,t text,CHECK(scoped.* IS NOT NULL))")
-            .unwrap()
-            .remove(0)
-    else {
-        panic!("CREATE TABLE");
-    };
+    let table = uqa_sql::test_support::builtin_table(
+        "CREATE TABLE scoped(n integer,t text,CHECK(scoped.* IS NOT NULL))",
+    )
+    .unwrap();
     let scope = CheckRowScope::new(&Catalog, "public.scoped", &table.columns).unwrap();
     let row = ResultRow::from([
         ("n".into(), Value::Int(1)),

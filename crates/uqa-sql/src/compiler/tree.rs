@@ -18,7 +18,7 @@ use crate::ast::{
 use crate::error::{Result, SQLError};
 
 use super::types::{
-    compile_foreign_key_action, compile_foreign_key_match, compile_type_name, raw_type_name,
+    compile_foreign_key_action, compile_foreign_key_match, compile_type_name, serial_column_type,
     validate_foreign_key_set_columns,
 };
 use super::{
