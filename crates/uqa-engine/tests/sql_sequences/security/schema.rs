@@ -25,6 +25,65 @@ fn create_schema_security_roles(engine: &Engine) {
     }
 }
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn sequence_options_and_namespace_errors_follow_creation_order(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    engine
+        .sql(
+            "CREATE ROLE sequence_guest;
+             CREATE SCHEMA restricted;
+             CREATE SEQUENCE restricted.existing START 41;
+             SET ROLE sequence_guest",
+            &[],
+        )
+        .unwrap();
+    for (target, namespace_error) in [
+        ("restricted.fresh", "42501"),
+        ("restricted.existing", "42501"),
+        ("absent_schema.fresh", "3F000"),
+    ] {
+        for (options, ordinary_error) in [
+            ("INCREMENT 0", "22023"),
+            ("AS absent_type", "42704"),
+            ("AS text", "22023"),
+            ("", namespace_error),
+        ] {
+            let ordinary = format!("CREATE SEQUENCE {target} {options}");
+            let conditional = format!("CREATE SEQUENCE IF NOT EXISTS {target} {options}");
+            assert_eq!(sqlstate(&engine, &ordinary), ordinary_error, "{ordinary}");
+            assert_eq!(
+                sqlstate(&engine, &conditional),
+                namespace_error,
+                "{conditional}"
+            );
+        }
+    }
+    engine.sql("RESET ROLE", &[]).unwrap();
+    assert_eq!(
+        sqlstate(
+            &engine,
+            "CREATE SEQUENCE restricted.existing AS absent_type"
+        ),
+        "42704"
+    );
+    engine
+        .sql(
+            "CREATE SEQUENCE IF NOT EXISTS restricted.existing AS absent_type",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        scalar(&engine, "SELECT nextval('restricted.existing') AS v"),
+        Value::Int(41)
+    );
+    engine.sql("CREATE SEQUENCE restricted.fresh", &[]).unwrap();
+}
+
 #[test]
 fn sequence_schema_privileges_cover_create_and_access() {
     let engine = Engine::new();

@@ -77,7 +77,7 @@ pub fn create_sequence(
     )
 }
 
-/// Bind SQL options only after the target name is known to be available. An existing target can suppress the entire declaration.
+/// Ordinary creation binds the options first. Only `IF NOT EXISTS` checks the creation namespace and name before reading the declaration.
 pub(super) fn create_sequence_with(
     context: &SequenceCreationContext<'_>,
     name: &str,
@@ -86,37 +86,48 @@ pub(super) fn create_sequence_with(
     persistence: RelationPersistence,
     ownership: &SequenceOwnership,
 ) -> Result<bool, SQLError> {
-    let role_owner = context.creation.bind_owner()?;
-    let temporary = context
-        .creation
-        .targets_temporary_namespace(name, persistence)?;
-    let (name, persistence) = context.creation.relation_target(name, persistence)?;
+    let resolve = || -> Result<_, SQLError> {
+        let (name, persistence) = context.creation.relation_target(name, persistence)?;
+        context.namespace.refresh_sequences().map_err(|error| {
+            crate::storage_errors::storage_error(
+                &format!("load sequence catalog for `{name}`"),
+                &error,
+            )
+        })?;
+        Ok((name, persistence))
+    };
+    let occupied = |name: &str| {
+        context
+            .namespace
+            .relation_exists(name)
+            .map_err(|error| SQLError::Internal(format!("resolve relation `{name}`: {error}")))
+    };
+    let (mut state, name, persistence) = if if_not_exists {
+        let (name, persistence) = resolve()?;
+        if occupied(&name)? {
+            return Ok(false);
+        }
+        (initial()?, name, persistence)
+    } else {
+        let state = initial()?;
+        let (name, persistence) = resolve()?;
+        if occupied(&name)? {
+            return sequence_create_collision(&name, if_not_exists);
+        }
+        (state, name, persistence)
+    };
     let relation = RelationIdentity::from_legacy_name(&name)
         .map_err(|error| SQLError::Internal(format!("resolve sequence `{name}`: {error}")))?;
-    context.namespace.refresh_sequences().map_err(|error| {
-        crate::storage_errors::storage_error(&format!("load sequence catalog for `{name}`"), &error)
-    })?;
-    if context
-        .namespace
-        .relation_exists(&name)
-        .map_err(|error| SQLError::Internal(format!("resolve relation `{name}`: {error}")))?
-    {
-        return sequence_create_collision(&relation.name, if_not_exists);
-    }
-    let mut state = initial()?;
+    let role_owner = context.creation.bind_owner()?;
     state.owner = bind_sequence_owner(context.owners, &name, ownership)?;
     context.creation.retain_owner(&role_owner)?;
-    if temporary {
+    if persistence == RelationPersistence::Temporary {
         context.creation.ensure_temporary_privilege()?;
     } else {
         context.creation.ensure_create(&name)?;
     }
-    if context
-        .namespace
-        .relation_exists(&name)
-        .map_err(|error| SQLError::Internal(format!("resolve relation `{name}`: {error}")))?
-    {
-        return sequence_create_collision(&relation.name, if_not_exists);
+    if occupied(&name)? {
+        return sequence_create_collision(&name, if_not_exists);
     }
     context.creation.reserve_name(&name)?;
     let catalog_oid = context
@@ -135,7 +146,7 @@ pub(super) fn create_sequence_with(
         role_owner.identity(),
         catalog_oid,
     )? {
-        return sequence_create_collision(&relation.name, if_not_exists);
+        return sequence_create_collision(&name, if_not_exists);
     }
     Ok(true)
 }
