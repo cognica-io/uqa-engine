@@ -342,7 +342,7 @@ pub fn upgrade_query_plan_type_names(
     plan.rewrite_scalar_expressions(&mut |expression| upgrade_scalar(&upgrade, expression));
     plan.visit_sources_mut(&mut |source| {
         visit_function_types(source, |binding| upgrade.binding(binding), &mut |ty| {
-            upgrade.rename(ty)
+            upgrade.rename(ty);
         });
     });
     upgrade.finish()
