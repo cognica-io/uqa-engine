@@ -14,6 +14,50 @@ use uqa_sql::{catalog::type_metadata::pg_type_oid, ColumnType};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restores_keep_the_selected_domain_and_generated_sequence(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE SCHEMA types;
+                 CREATE DOMAIN types.serial AS integer CHECK (VALUE > 0);
+                 CREATE TABLE items (a integer, b serial);
+                 INSERT INTO items(a) VALUES (1), (2)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SET search_path = public, types, pg_catalog;
+                 ALTER TABLE items ALTER COLUMN a TYPE serial;
+                 DELETE FROM items WHERE a = 1;
+                 INSERT INTO items(a) VALUES (3);
+                 RESET search_path",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT pg_typeof(a)::text AS ty, a, b FROM items ORDER BY a",
+                &[],
+            )
+            .unwrap()
+            .rows
+        },
+    );
+    assert_eq!(before[0]["ty"], Value::Str("integer".into()));
+    assert_eq!(after[0]["ty"], Value::Str("types.serial".into()));
+    assert_eq!(before[1]["b"], after[0]["b"]);
+    assert_eq!(after[1]["b"], Value::Int(3));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn full_and_incremental_images_preserve_sequence_catalog(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

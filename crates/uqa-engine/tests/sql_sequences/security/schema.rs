@@ -6,6 +6,88 @@
 
 use super::*;
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
+    #[case] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("columns"));
+    db.sql(
+        "CREATE SCHEMA declarations;
+         SET search_path = declarations, pg_catalog;
+         CREATE TABLE existing(a integer);
+         INSERT INTO existing VALUES (1);
+         CREATE TYPE carrier AS (a integer)",
+        &[],
+    )
+    .unwrap();
+    for (sql, state) in [
+        ("CREATE TABLE t(a pg_node_tree[], b numeric(0))", "42704"),
+        ("CREATE TABLE t(a numeric(0), b pg_node_tree[])", "22023"),
+        ("CREATE TABLE t(a absent_type, b varchar(0))", "42704"),
+        ("CREATE TABLE t(a absent_type, b numeric(2,-1001))", "42704"),
+        ("CREATE TABLE t(a absent_type, b numeric(1+1))", "42704"),
+        ("CREATE TABLE t(a absent_type, b serial(2))", "42704"),
+        ("CREATE TYPE pair AS (a absent_type, b numeric(0))", "42704"),
+        ("ALTER TYPE carrier ALTER ATTRIBUTE a TYPE serial", "42704"),
+    ] {
+        assert_eq!(sqlstate(&db, sql), state, "{sql}");
+    }
+    for name in [
+        "smallserial",
+        "serial2",
+        "serial",
+        "serial4",
+        "bigserial",
+        "serial8",
+        "serial[]",
+        "serial(2)",
+    ] {
+        let sql = format!("ALTER TABLE existing ALTER COLUMN a TYPE {name}");
+        assert_eq!(sqlstate(&db, &sql), "42704", "{sql}");
+    }
+    for sql in [
+        "CREATE TABLE t(a serial(2))",
+        "ALTER TABLE existing ADD COLUMN b serial(2)",
+    ] {
+        let error = db.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"));
+        assert_eq!(
+            error.to_string(),
+            r#"type modifier is not allowed for type "integer""#
+        );
+    }
+    db.sql(
+        "CREATE DOMAIN declarations.pg_node_tree AS integer;
+         CREATE DOMAIN declarations.serial AS integer CHECK (VALUE > 0);
+         ALTER TABLE existing ALTER COLUMN a TYPE serial;
+         ALTER TABLE existing ADD COLUMN b serial",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        sqlstate(&db, "CREATE TABLE t(a pg_node_tree[], b numeric(0))"),
+        "22023"
+    );
+    assert_eq!(
+        scalar(&db, "SELECT pg_typeof(a)::text AS v FROM existing"),
+        Value::Str("serial".into())
+    );
+    assert_eq!(
+        scalar(&db, "SELECT pg_typeof(b)::text AS v FROM existing"),
+        Value::Str("integer".into())
+    );
+    assert_eq!(scalar(&db, "SELECT b AS v FROM existing"), Value::Int(1));
+    assert_eq!(
+        sqlstate(&db, "INSERT INTO existing(a) VALUES (-1)"),
+        "23514"
+    );
+}
+
 fn create_schema_security_roles(engine: &Engine) {
     for sql in [
         "CREATE ROLE schema_acl_owner",

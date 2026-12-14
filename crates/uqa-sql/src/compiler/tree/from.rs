@@ -433,11 +433,7 @@ pub(in crate::compiler) fn compile_alias(
     Ok((name, cols))
 }
 
-/// Column definition list entries as `(name, lowercased type name)`.
-/// The type name is the last component of the `TypeName` path
-/// (`pg_catalog.int4` -> `int4`, `agtype` -> `agtype`); empty when the
-/// definition omitted a type. A column declared SETOF keeps that marker, which
-/// the function's result class rejects when the list is checked.
+/// Keep the column's type reference, including the namespace, modifiers and each array bound. SETOF stays visible to the result class check.
 pub(in crate::compiler) fn compile_column_definitions(
     nodes: &[Node],
 ) -> Result<Vec<(String, String)>> {

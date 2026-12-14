@@ -26,18 +26,24 @@ fn numeric_modifiers_preserve_postgresql_parameter_diagnostics() {
         ("0,1001", "NUMERIC precision 0 must be between 1 and 1000"),
         ("1,2,3", "invalid NUMERIC type modifier"),
     ] {
+        let check = |sql: &str, error: SQLError| {
+            assert_eq!(error.sqlstate(), Some("22023"), "{sql}");
+            assert_eq!(error.to_string(), message, "{sql}");
+            assert_eq!(error.detail(), None);
+            assert_eq!(error.hint(), None);
+        };
+        let table = format!("CREATE TABLE numeric_input (a numeric({modifiers}))");
+        check(
+            &table,
+            crate::test_support::builtin_table(&table).unwrap_err(),
+        );
         for sql in [
-            format!("CREATE TABLE numeric_input (a numeric({modifiers}))"),
             format!("SELECT 0::numeric({modifiers})"),
             format!("SELECT NULL::numeric({modifiers})"),
             format!("SELECT 0::numeric({modifiers}) WHERE false"),
             format!("SELECT CASE WHEN false THEN 0::numeric({modifiers}) ELSE 1 END"),
         ] {
-            let error = compile(&sql).unwrap_err();
-            assert_eq!(error.sqlstate(), Some("22023"), "{sql}");
-            assert_eq!(error.to_string(), message, "{sql}");
-            assert_eq!(error.detail(), None);
-            assert_eq!(error.hint(), None);
+            check(&sql, compile(&sql).unwrap_err());
         }
     }
 }
@@ -51,11 +57,10 @@ fn numeric_modifier_boundaries_retain_unconstrained_and_default_scale_types() {
         ("numeric(1,-1000)", Some(1), Some(-1000)),
         ("numeric(1,1000)", Some(1), Some(1000)),
     ] {
-        let Statement::CreateTable(table) =
-            first(&format!("CREATE TABLE numeric_input (a {declaration})"))
-        else {
-            panic!("expected CREATE TABLE");
-        };
+        let table = crate::test_support::builtin_table(&format!(
+            "CREATE TABLE numeric_input (a {declaration})"
+        ))
+        .unwrap();
         assert_eq!(
             table.columns[0].ty,
             ColumnType::Numeric { precision, scale },

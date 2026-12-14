@@ -178,6 +178,24 @@ fn assert_catalog_columns(declarations: &[String], expected: &[(&str, &str)]) {
 }
 
 #[test]
+fn record_column_lists_retain_each_declared_array_bound() {
+    for source in [
+        "f() AS t(a integer[][], b app.labels[3][2])",
+        "ROWS FROM (f() AS (a integer[][], b app.labels[3][2])) AS t",
+    ] {
+        let Statement::Select(select) = first(&format!("SELECT * FROM {source}")) else {
+            panic!("expected SELECT");
+        };
+        let types = match select.from.unwrap() {
+            FromClause::Function { column_types, .. } => column_types,
+            FromClause::FunctionGroup { mut functions, .. } => functions.remove(0).column_types,
+            _ => panic!("expected a function source"),
+        };
+        assert_eq!(types, [r#"pg_catalog."int4"[][]"#, "app.labels[][]"]);
+    }
+}
+
+#[test]
 fn table_function_column_definitions_preserve_type_modifiers() {
     let Statement::Select(select) =
         first("SELECT * FROM f() AS (label varchar(8), amount numeric(10,2), labels varchar(3)[])")

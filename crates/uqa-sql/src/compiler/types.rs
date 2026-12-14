@@ -25,7 +25,7 @@ mod object_names;
 mod routine_names;
 pub(crate) use declarations::compile_retained_type_declaration;
 pub(crate) use declarations::compile_retained_type_reference;
-pub(super) use declarations::preserve_alter_type_declaration;
+pub(super) use declarations::{preserve_column_type, preserve_type_reference};
 pub use object_names::parse_regobject_name;
 pub use object_names::parse_regobject_name_with_control;
 pub use routine_names::parse_regprocedure_name_with_control;
@@ -247,7 +247,7 @@ pub(super) fn compile_type_name(col: &pg_query::protobuf::ColumnDef) -> Result<C
             col.colname
         )));
     };
-    compile_column_type(type_name, &col.colname)
+    preserve_column_type(type_name, &col.colname)
 }
 
 pub(super) fn compile_column_type(
@@ -257,7 +257,7 @@ pub(super) fn compile_column_type(
     if let Some(base) = serial_column_type(type_name) {
         if !type_name.typmods.is_empty() {
             base.validate_type_modifier(
-                super::routines::written_type_name(type_name)?,
+                base.regtype_name(),
                 &uqa_core::memory::ProductionControl::uncontrolled(),
             )?;
         }
@@ -498,7 +498,7 @@ pub(super) fn compile_pg_type_reference(
     compile_pg_type_name(type_name, context)
 }
 
-/// Preserve the grammar's namespace, quoted identifiers, modifiers and array marker until a cast or result column can bind to the active catalog.
+/// Preserve the grammar's namespace, quoted identifiers, modifiers and array bounds until a cast or result column can bind to the active catalog.
 pub(super) fn compile_type_reference_name(
     type_name: &pg_query::protobuf::TypeName,
     context: &str,
@@ -551,7 +551,7 @@ pub(super) fn compile_type_reference_name(
         ty.push_str(&modifiers.join(","));
         ty.push(')');
     }
-    if !type_name.array_bounds.is_empty() {
+    for _ in &type_name.array_bounds {
         ty.push_str("[]");
     }
     Ok(ty)

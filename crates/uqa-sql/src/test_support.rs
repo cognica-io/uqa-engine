@@ -19,7 +19,7 @@ pub fn builtin_table(sql: &str) -> Result<crate::ast::CreateTable, SQLError> {
 
 pub(crate) fn bind_columns(columns: &mut [crate::ast::ColumnDef]) -> Result<(), SQLError> {
     for column in columns {
-        column.ty = crate::type_resolution::resolve_declared_column_type(&NoRoutines, &column.ty)?;
+        column.ty = crate::type_resolution::resolve_new_column_type(&NoRoutines, &column.ty)?;
     }
     Ok(())
 }

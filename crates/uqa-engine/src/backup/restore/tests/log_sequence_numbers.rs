@@ -26,6 +26,8 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
             "SELECT n, pos FROM shadow.named_positions ORDER BY n",
             "SELECT pg_typeof(n)::text, n::text FROM shadow.record_result",
             "SELECT pg_typeof(n)::text, n::text FROM shadow.grouped_result",
+            "SELECT a::text AS matrix FROM shadow.matrix_result",
+            "SELECT a::text AS matrix FROM shadow.grouped_matrix_result",
         ]
         .map(|sql| db.sql(sql, &[]).unwrap().rows)
     };
@@ -44,6 +46,9 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
                  CREATE FUNCTION shadow.domain_record() RETURNS record LANGUAGE SQL AS $$ SELECT 7::shadow.pg_lsn $$;
                  CREATE VIEW shadow.record_result AS SELECT n FROM shadow.domain_record() AS t(n pg_lsn);
                  CREATE VIEW shadow.grouped_result AS SELECT n FROM ROWS FROM (shadow.domain_record() AS (n pg_lsn)) AS t;
+                 CREATE FUNCTION shadow.matrix_record() RETURNS record LANGUAGE SQL AS $$ SELECT ARRAY[[1,2],[3,4]] $$;
+                 CREATE VIEW shadow.matrix_result AS SELECT a FROM shadow.matrix_record() AS t(a integer[][]);
+                 CREATE VIEW shadow.grouped_matrix_result AS SELECT a FROM ROWS FROM (shadow.matrix_record() AS (a integer[][])) AS t;
                  RESET search_path;
                  INSERT INTO shadow.named_positions VALUES (1,'0/FF'),(2,'1/0'),(3,'FFFFFFFF/FFFFFFFF')",
                 &[],
@@ -80,6 +85,11 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
     assert_ne!(initial[4], changed[4]);
     assert_eq!(initial[4][2], changed[4][1]);
     assert_eq!(initial[5], initial[6]);
+    assert_eq!(initial[7], initial[8]);
+    assert_eq!(
+        initial[7][0]["matrix"],
+        uqa_core::Value::Str("{{1,2},{3,4}}".into())
+    );
     assert_eq!(initial[5..], changed[5..]);
     assert_eq!(
         initial[5][0]["pg_typeof"],

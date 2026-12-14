@@ -4,24 +4,39 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Retain ALTER type declarations until the locked target admits their analysis.
+//! Retain column declarations and type references until their turn in statement analysis.
 
-use super::{compile_column_type, extract_string, parse_regtype_name};
+use super::{compile_column_type, compile_pg_type_reference, extract_string, parse_regtype_name};
 use crate::{ColumnType, SQLError};
 use pg_query::{
     protobuf::{LimitOption, Node, ResTarget, SelectStmt, SetOperation, TypeName},
     NodeEnum,
 };
 
-/// A modifier is a parser expression, not necessarily an integer. Preserve its syntax without evaluating or validating it before ALTER checks its target and column.
-pub(in crate::compiler) fn preserve_alter_type_declaration(
+type TypeCompiler = fn(&TypeName, &str) -> Result<ColumnType, SQLError>;
+
+pub(in crate::compiler) fn preserve_column_type(
     ty: &TypeName,
     column: &str,
 ) -> Result<ColumnType, SQLError> {
-    if ty.typmods.is_empty() {
-        if let Ok(compiled) = compile_column_type(ty, column) {
-            return Ok(compiled);
-        }
+    preserve_type(ty, column, compile_column_type)
+}
+
+pub(in crate::compiler) fn preserve_type_reference(
+    ty: &TypeName,
+    column: &str,
+) -> Result<ColumnType, SQLError> {
+    preserve_type(ty, column, compile_pg_type_reference)
+}
+
+/// Keep a resolved type, including its modifiers, when it can be lowered directly. Otherwise retain the parser syntax so declaration analysis reports the error in column order, after earlier catalog lookups and clause checks.
+fn preserve_type(
+    ty: &TypeName,
+    column: &str,
+    compile: TypeCompiler,
+) -> Result<ColumnType, SQLError> {
+    if let Ok(compiled) = compile(ty, column) {
+        return Ok(compiled);
     }
     let mut declaration = ty
         .names
@@ -64,19 +79,16 @@ fn modifier_sql(modifier: &Node) -> Result<String, SQLError> {
         })
 }
 
-/// Run the ordinary declaration compiler at the admitted ALTER boundary. The type-name parser first excludes SQL outside the declaration, while the cast wrapper retains the original modifier expression nodes for the shared compiler.
+/// Replay a new column declaration, including its SERIAL expansion.
 pub(crate) fn compile_retained_type_declaration(name: &str) -> Result<ColumnType, SQLError> {
     compile_retained_type(name, compile_column_type)
 }
 
 pub(crate) fn compile_retained_type_reference(name: &str) -> Result<ColumnType, SQLError> {
-    compile_retained_type(name, super::compile_pg_type_reference)
+    compile_retained_type(name, compile_pg_type_reference)
 }
 
-fn compile_retained_type(
-    name: &str,
-    compile: fn(&TypeName, &str) -> Result<ColumnType, SQLError>,
-) -> Result<ColumnType, SQLError> {
+fn compile_retained_type(name: &str, compile: TypeCompiler) -> Result<ColumnType, SQLError> {
     if parse_regtype_name(name)?.is_none() {
         return Err(SQLError::TypeMismatch(format!(
             "invalid type declaration `{name}`"
