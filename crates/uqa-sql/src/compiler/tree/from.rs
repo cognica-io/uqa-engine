@@ -6,6 +6,7 @@
 
 //! FROM sources, joins, aliases, and table-function columns.
 
+use super::super::types::{compile_type_reference_name, TypeReference};
 use super::{
     compile_expr, compile_select, extract_strings, range_var_name, render_relation_component, Expr,
     FromClause, JoinKind, Node, NodeEnum, Result, SQLError,
@@ -444,8 +445,10 @@ pub(in crate::compiler) fn compile_column_definitions(
                 let type_node = col.type_name.as_ref().ok_or_else(|| {
                     SQLError::Internal(format!("function column `{}` has no type", col.colname))
                 })?;
-                let type_name =
-                    super::super::types::compile_type_reference_name(type_node, &col.colname)?;
+                let type_name = compile_type_reference_name(
+                    type_node,
+                    TypeReference::RecordColumn(&col.colname),
+                )?;
                 Ok((
                     col.colname.clone(),
                     declared_column_type(type_node, type_name),

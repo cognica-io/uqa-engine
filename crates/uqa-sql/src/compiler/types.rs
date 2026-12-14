@@ -487,11 +487,20 @@ pub(super) fn compile_pg_type_reference(
     compile_pg_type_name(type_name, context)
 }
 
-/// Preserve the grammar's namespace, quoted identifiers, modifiers and array bounds until a cast or result column can bind to the active catalog.
+pub(super) enum TypeReference<'a> {
+    Cast,
+    RecordColumn(&'a str),
+}
+
+/// A record column retains its declared dimensions. A cast selects a single array type for all dimensions and gets its shape from the value.
 pub(super) fn compile_type_reference_name(
     type_name: &pg_query::protobuf::TypeName,
-    context: &str,
+    reference: TypeReference<'_>,
 ) -> Result<String> {
+    let (context, dimensions) = match reference {
+        TypeReference::Cast => ("cast", usize::from(!type_name.array_bounds.is_empty())),
+        TypeReference::RecordColumn(column) => (column, type_name.array_bounds.len()),
+    };
     let names = super::tree::extract_strings(&type_name.names)?;
     if names.is_empty() {
         return Err(SQLError::Internal(format!(
@@ -531,7 +540,7 @@ pub(super) fn compile_type_reference_name(
             append_modifiers(&mut ty, &type_name.typmods)?;
         }
     }
-    for _ in &type_name.array_bounds {
+    for _ in 0..dimensions {
         ty.push_str("[]");
     }
     Ok(ty)

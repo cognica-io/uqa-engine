@@ -196,6 +196,31 @@ fn record_column_lists_retain_each_declared_array_bound() {
 }
 
 #[test]
+fn array_cast_targets_identify_the_element_independently_of_dimensions() {
+    let Statement::Select(select) =
+        first("SELECT a::integer[], a::integer[][], b::app.labels[3][2] FROM t")
+    else {
+        panic!("expected SELECT");
+    };
+    let targets = select
+        .projections
+        .iter()
+        .map(|projection| match &projection.expr {
+            Expr::Cast { ty, .. } => ty.as_str(),
+            _ => panic!("expected cast"),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        targets,
+        [
+            r#"pg_catalog."int4"[]"#,
+            r#"pg_catalog."int4"[]"#,
+            "app.labels[]"
+        ]
+    );
+}
+
+#[test]
 fn table_function_column_definitions_preserve_type_modifiers() {
     let Statement::Select(select) =
         first("SELECT * FROM f() AS (label varchar(8), amount numeric(10,2), labels varchar(3)[])")

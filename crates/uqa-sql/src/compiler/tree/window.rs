@@ -6,6 +6,7 @@
 
 //! Window-frame and type-cast lowering.
 
+use super::super::types::{compile_type_reference_name, TypeReference};
 use super::{
     compile_expr, compile_named_window_spec, Expr, FromClause, Node, NodeEnum, Result, SQLError,
     SelectStmt, WindowReferenceKind, WindowSpec,
@@ -603,7 +604,7 @@ pub(in crate::compiler) fn compile_type_cast(tc: &pg_query::protobuf::TypeCast) 
         .type_name
         .as_ref()
         .ok_or_else(|| SQLError::Internal("TypeCast without a target type".into()))?;
-    let ty = super::super::types::compile_type_reference_name(type_name, "cast")?;
+    let ty = compile_type_reference_name(type_name, TypeReference::Cast)?;
     // Input conversion belongs to ordered semantic analysis, after the owning
     // declaration's target, authority and preceding expressions are checked.
     Ok(Expr::Cast {
