@@ -218,10 +218,7 @@ impl FDWHandler for DuckDBHandler {
         let conn = self.open_connection()?;
         let mut stmt = conn.prepare(&sql)?;
         let output_columns = output_columns(table, columns);
-        let bind_values = params
-            .iter()
-            .map(uqa_value_to_duck_value)
-            .collect::<Result<Vec<_>, _>>()?;
+        let bind_values = duckdb_parameters(&params)?;
         let mapped = stmt.query_map(::duckdb::params_from_iter(bind_values.iter()), |row| {
             let mut out = Vec::with_capacity(output_columns.len());
             for (idx, name) in output_columns.iter().enumerate() {
@@ -301,7 +298,11 @@ fn quote_identifier(value: &str) -> String {
         .join(".")
 }
 
-fn uqa_value_to_duck_value(value: &Value) -> Result<::duckdb::types::Value, FDWError> {
+fn duckdb_parameters(values: &[Value]) -> Result<Vec<::duckdb::types::Value>, FDWError> {
+    values.iter().map(duckdb_parameter).collect()
+}
+
+fn duckdb_parameter(value: &Value) -> Result<::duckdb::types::Value, FDWError> {
     use ::duckdb::types::{TimeUnit, Value as DuckValue};
     Ok(match value {
         Value::Null => DuckValue::Null,
@@ -380,20 +381,9 @@ fn uqa_value_to_duck_value(value: &Value) -> Result<::duckdb::types::Value, FDWE
                     "DuckDB cannot preserve PostgreSQL array lower bounds".into(),
                 ));
             }
-            DuckValue::List(
-                array
-                    .elements()
-                    .iter()
-                    .map(uqa_value_to_duck_value)
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
+            DuckValue::List(duckdb_parameters(array.elements())?)
         }
-        Value::List(items) => DuckValue::List(
-            items
-                .iter()
-                .map(uqa_value_to_duck_value)
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
+        Value::List(items) => DuckValue::List(duckdb_parameters(items)?),
         Value::LegacyVector(_) => {
             return Err(FDWError::UnsupportedValue(
                 "DuckDB cannot preserve PostgreSQL legacy vector types and lower bounds".into(),
@@ -595,7 +585,7 @@ mod tests {
             "-infinity",
         ] {
             let expected = Value::Temporal(TemporalValue::parse_timestamp(source).unwrap());
-            let parameter = uqa_value_to_duck_value(&expected).unwrap();
+            let parameter = duckdb_parameter(&expected).unwrap();
             let returned: DuckValue = connection
                 .query_row(
                     "SELECT CAST(? AS TIMESTAMP)",
@@ -611,7 +601,7 @@ mod tests {
             panic!("timestamp carrier");
         };
         assert_eq!(value.to_sql_string(), "294276-12-31 23:59:59");
-        assert!(uqa_value_to_duck_value(&Value::Temporal(value)).is_err());
+        assert!(duckdb_parameter(&Value::Temporal(value)).is_err());
     }
     use crate::{ColumnDef, ColumnType};
     use std::collections::BTreeMap;
@@ -740,7 +730,7 @@ mod tests {
         ] {
             let vector = uqa_core::LegacyVectorValue::try_new(kind, vec![Value::Int(1)]).unwrap();
             assert!(matches!(
-                uqa_value_to_duck_value(&Value::LegacyVector(vector)),
+                duckdb_parameter(&Value::LegacyVector(vector)),
                 Err(FDWError::UnsupportedValue(_))
             ));
         }
@@ -765,20 +755,56 @@ mod tests {
     }
 
     #[test]
+    fn parameter_sequences_keep_order_and_nulls_and_reject_shifted_arrays() {
+        use ::duckdb::types::Value as DuckValue;
+        use uqa_core::ArrayValue;
+
+        let items = vec![Value::Int(2), Value::Null, Value::Int(1)];
+        let converted = duckdb_parameters(&items).unwrap();
+        assert_eq!(
+            converted,
+            [DuckValue::BigInt(2), DuckValue::Null, DuckValue::BigInt(1)]
+        );
+        let list = Value::List(items.clone());
+        let array = Value::Array(ArrayValue::try_new(items.clone()).unwrap());
+        let expected = DuckValue::List(converted);
+        assert_eq!(
+            duckdb_parameters(&[array, list]).unwrap(),
+            [expected.clone(), expected]
+        );
+        let shifted = Value::Array(ArrayValue::with_lower_bounds(items, vec![0]).unwrap());
+        assert!(matches!(
+            duckdb_parameters(&[Value::List(vec![shifted])]),
+            Err(FDWError::UnsupportedValue(_))
+        ));
+    }
+
+    fn assert_unsupported_parameter(scalar: Value, expected: &str) {
+        let array = Value::Array(uqa_core::ArrayValue::try_new(vec![scalar.clone()]).unwrap());
+        for value in [scalar, array] {
+            for parameter in [value.clone(), Value::List(vec![Value::Null, value])] {
+                assert!(matches!(
+                    duckdb_parameters(&[Value::Int(1), parameter]),
+                    Err(FDWError::UnsupportedValue(message)) if message == expected
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn log_position_parameters_preserve_the_typed_transport_boundary() {
+        assert_unsupported_parameter(
+            Value::LogSequenceNumber(uqa_core::LogSequenceNumber(u64::MAX)),
+            "PostgreSQL log sequence numbers have no typed DuckDB parameter carrier",
+        );
+    }
+
+    #[test]
     fn bit_parameters_preserve_the_typed_transport_boundary() {
         for (bytes, length) in [(vec![], 0), (vec![0x80], 1), (vec![0x80], 8)] {
             let bit =
                 Value::BitString(uqa_core::BitStringValue::try_from_packed(bytes, length).unwrap());
-            let array = Value::Array(uqa_core::ArrayValue::try_new(vec![bit.clone()]).unwrap());
-            for value in [bit, array] {
-                for value in [value.clone(), Value::List(vec![Value::Null, value])] {
-                    assert!(matches!(
-                        uqa_value_to_duck_value(&value),
-                        Err(FDWError::UnsupportedValue(message))
-                            if message == "bit strings have no typed DuckDB parameter carrier"
-                    ));
-                }
-            }
+            assert_unsupported_parameter(bit, "bit strings have no typed DuckDB parameter carrier");
         }
     }
 
