@@ -123,10 +123,18 @@ impl Fields<'_> {
         &mut self,
         previous: Option<&String>,
     ) -> Result<Budgeted<String>, SQLError> {
-        let name = self.binary.text().await?;
+        let name = self.ordered_text(previous).await?;
         if name.is_empty() {
             return Err(invalid("name order"));
         }
+        Ok(name)
+    }
+
+    pub(super) async fn ordered_text(
+        &mut self,
+        previous: Option<&String>,
+    ) -> Result<Budgeted<String>, SQLError> {
+        let name = self.binary.text().await?;
         if let Some(previous) = previous {
             if self.compare_text(previous, &name).await? != Ordering::Less {
                 return Err(invalid("name order"));

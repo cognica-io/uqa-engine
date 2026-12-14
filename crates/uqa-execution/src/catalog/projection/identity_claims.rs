@@ -79,6 +79,12 @@ pub fn catalog_oid_in_use(
             .statistics_objects
             .values()
             .any(|row| i64::from(row.oid.get()) == oid)),
+        CatalogOidClass::ReplicationOrigin => Ok(catalog
+            .snapshot()
+            .definitions
+            .replication_origins
+            .values()
+            .any(|id| i64::from(id.oid().get()) == oid)),
         CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace => {
@@ -193,6 +199,7 @@ pub fn largest_catalog_oid(
     oids.extend(row_oids(super::pg_catalog::build_pg_auth_members(catalog)?));
     oids.extend(super::events::rewrite_catalog_oids(catalog));
     oids.extend(publication_oids(catalog).map(|(_, oid)| oid));
+    // The origin catalog assigns local numbers independently of the database OID counter.
     oids.extend(
         snapshot
             .definitions
@@ -388,6 +395,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace
+        | CatalogOidClass::ReplicationOrigin
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Trigger => Err(SQLError::Internal(format!(
             "supplied {} catalog identities are not accepted",

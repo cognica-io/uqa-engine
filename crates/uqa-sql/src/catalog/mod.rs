@@ -1136,6 +1136,10 @@ impl VirtualRelation {
                 "qual" => Inline(ColumnType::Text),
                 "with_check" => Inline(ColumnType::Text),
             ],
+            Self::PgReplicationOrigin => columns![
+                "roident" => Inline(ColumnType::Oid),
+                "roname" => Inline(ColumnType::Text),
+            ],
             Self::PgPublication => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "pubname" => Inline(ColumnType::Name),
@@ -1456,6 +1460,7 @@ pub mod security;
 pub mod security_labels;
 
 pub mod publications;
+pub mod replication_origins;
 pub mod statistics;
 pub mod stored_view;
 

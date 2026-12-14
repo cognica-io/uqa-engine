@@ -40,6 +40,20 @@ fn oid_initialization_excludes_bootstrap_namespaces_but_observes_user_claims() {
     );
 }
 
+#[test]
+fn local_origin_ids_do_not_advance_the_database_oid_counter() {
+    use uqa_sql::catalog::{
+        oids::FIRST_NORMAL_OBJECT_ID, replication_origins::ReplicationOriginID,
+    };
+    let mut snapshot = empty_catalog().snapshot().clone();
+    let id = ReplicationOriginID::from_oid(FIRST_NORMAL_OBJECT_ID).unwrap();
+    uqa_core::memory::RetainedValue::make_mut(&mut snapshot.definitions.replication_origins)
+        .insert("remote".into(), id)
+        .unwrap();
+    let catalog = CatalogReadView::new(snapshot);
+    assert_eq!(largest_catalog_oid(&catalog, &resolution()).unwrap(), None);
+}
+
 fn resolution() -> RelationNameResolution {
     RelationNameResolution {
         search_path: vec!["public".into()],

@@ -1,0 +1,382 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA local_sync",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION local_sync.pg_replication_origin_create(text) RETURNS oid LANGUAGE sql IMMUTABLE AS 'SELECT 104::oid'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION local_sync.pg_replication_origin_create(integer) RETURNS oid LANGUAGE sql IMMUTABLE AS 'SELECT $1::oid'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "SET search_path = local_sync,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('local'::text), pg_replication_origin_create(77)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create",
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "104",
+              "77"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('local') IS NULL AS unregistered",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unregistered"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_replication_origin_create('local')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('local')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unqualified"
+    },
+    {
+      "sql": "PREPARE lookup_origin(text) AS SELECT pg_catalog.pg_replication_origin_oid($1)",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "prepared"
+    },
+    {
+      "sql": "EXECUTE lookup_origin('local')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "exists"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('local')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "EXECUTE lookup_origin('local')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "DEALLOCATE lookup_origin",
+      "command_tags": [
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "DROP FUNCTION local_sync.pg_replication_origin_create(text)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_text_overload"
+    },
+    {
+      "sql": "DROP FUNCTION local_sync.pg_replication_origin_create(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_integer_overload"
+    },
+    {
+      "sql": "DROP SCHEMA local_sync",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_schema"
+    }
+  ]
+}

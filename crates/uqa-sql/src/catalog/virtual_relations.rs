@@ -218,6 +218,7 @@ virtual_relations! {
     PgPublicationNamespace => ("pg_catalog", "pg_publication_namespace", Table, i64::from(dependencies::PUBLICATION_NAMESPACE_CLASS), 183, 3195; 10109, 10108, 0x7),
     PgPublicationRel => ("pg_catalog", "pg_publication_rel", Table, i64::from(dependencies::PUBLICATION_RELATION_CLASS), 186, 3201; 10111, 10110, 0x7),
     PgPublicationTables => ("pg_catalog", "pg_publication_tables", View, 12068, 190, 3210; 12070, 12069, 0x0),
+    PgReplicationOrigin => ("pg_catalog", "pg_replication_origin", Table, i64::from(dependencies::REPLICATION_ORIGIN_CLASS), 191, 3215; 10086, 10085, 0x3),
 }
 
 #[derive(Clone, Copy)]
@@ -283,6 +284,7 @@ impl VirtualRelation {
         matches!(
             self,
             Self::PgDatabaseRoleSetting
+                | Self::PgReplicationOrigin
                 | Self::PgShDescription
                 | Self::PgTablespace
                 | Self::PgShSecLabel
@@ -375,6 +377,7 @@ impl VirtualRelation {
             | Self::PgStatisticExt
             | Self::PgCollation
             | Self::PgPolicy => Some(&["oid"]),
+            Self::PgReplicationOrigin => Some(&["roident"]),
             Self::PgLargeObject => Some(&["loid", "pageno"]),
             Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
             Self::PgTsConfigMap => Some(&["mapcfg", "maptokentype", "mapseqno"]),

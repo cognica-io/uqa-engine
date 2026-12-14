@@ -556,7 +556,7 @@ fn plpgsql_statement_may_mutate_engine(
         }
         PLpgSQLStmt::CloseCursor { .. } => Ok(classification.include_transaction_scopes),
         PLpgSQLStmt::Commit { .. } | PLpgSQLStmt::Rollback { .. } => Ok(classification
-            .include_session_mutations
+            .include_permitted_mutations
             || classification.include_transaction_scopes),
         PLpgSQLStmt::GetDiagnostics { .. } => Ok(false),
     }

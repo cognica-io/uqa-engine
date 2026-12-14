@@ -70,14 +70,7 @@ fn error(code: &str, message: impl Into<String>) -> SQLError {
     }
 }
 
-fn duplicate(index: &str, detail: String) -> SQLError {
-    SQLError::Diagnostic {
-        sqlstate: "23505".into(),
-        message: format!("duplicate key value violates unique constraint \"{index}\""),
-        detail: Some(detail),
-        hint: None,
-    }
-}
+use super::named_tuples::duplicate;
 
 impl TextSearchContext<'_> {
     pub fn execute(&self, stmt: &TextSearchStmt) -> Result<(), SQLError> {

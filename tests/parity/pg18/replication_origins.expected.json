@@ -1,0 +1,732 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,n.nspname,c.relname,c.relkind,c.relisshared,c.relhasindex,c.reltype,t.typarray FROM pg_catalog.pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid JOIN pg_type t ON t.oid=c.reltype WHERE c.relname='pg_replication_origin' AND n.nspname='pg_catalog'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "nspname",
+            "relname",
+            "relkind",
+            "relisshared",
+            "relhasindex",
+            "reltype",
+            "typarray"
+          ],
+          "type_oids": [
+            26,
+            19,
+            19,
+            18,
+            16,
+            16,
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "6000",
+              "pg_catalog",
+              "pg_replication_origin",
+              "r",
+              "t",
+              "t",
+              "10086",
+              "10085"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shared"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_replication_origin'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "roident",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "2",
+              "roname",
+              "25",
+              "t",
+              "950"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT c.relname,i.indexrelid,i.indisprimary,i.indisunique,i.indkey::text,i.indcollation::text,i.indclass::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='pg_catalog.pg_replication_origin'::regclass ORDER BY i.indexrelid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indexrelid",
+            "indisprimary",
+            "indisunique",
+            "indkey",
+            "indcollation",
+            "indclass"
+          ],
+          "type_oids": [
+            19,
+            26,
+            16,
+            16,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "pg_replication_origin_roiident_index",
+              "6001",
+              "t",
+              "t",
+              "1",
+              "0",
+              "1981"
+            ],
+            [
+              "pg_replication_origin_roname_index",
+              "6002",
+              "f",
+              "t",
+              "2",
+              "950",
+              "3126"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "indexes"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,proretset FROM pg_proc WHERE proname IN ('pg_replication_origin_create','pg_replication_origin_oid','pg_replication_origin_drop') ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proargtypes",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "proretset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            25,
+            18,
+            18,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "6003",
+              "pg_replication_origin_create",
+              "26",
+              "25",
+              "v",
+              "u",
+              "t",
+              "f"
+            ],
+            [
+              "6004",
+              "pg_replication_origin_drop",
+              "2278",
+              "25",
+              "v",
+              "u",
+              "t",
+              "f"
+            ],
+            [
+              "6005",
+              "pg_replication_origin_oid",
+              "26",
+              "25",
+              "s",
+              "s",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "functions"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "CREATE ROLE origin_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_role"
+    },
+    {
+      "sql": "SELECT has_table_privilege('origin_reader','pg_replication_origin','select'),has_table_privilege('origin_reader','pg_replication_origin','update')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_table_privilege",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "access"
+    },
+    {
+      "sql": "SELECT proname,has_function_privilege('origin_reader',oid,'EXECUTE') FROM pg_proc WHERE oid BETWEEN 6003 AND 6005 ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "proname",
+            "has_function_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_replication_origin_create",
+              "f"
+            ],
+            [
+              "pg_replication_origin_drop",
+              "f"
+            ],
+            [
+              "pg_replication_origin_oid",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "privs"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_replication_origin_create('tenant.sync')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('other')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create2"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "tenant.sync"
+            ],
+            [
+              "2",
+              "other"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SET ROLE origin_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SELECT roident, roname FROM pg_catalog.pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "tenant.sync"
+            ],
+            [
+              "2",
+              "other"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "readable"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('other')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_replication_origin_oid",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_replication_origin_oid(text) TO origin_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant"
+    },
+    {
+      "sql": "SET ROLE origin_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "again"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_oid('other')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "existing"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('other')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_replication_origin_drop",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied2"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "return_owner"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_replication_origin_oid(text) FROM origin_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('tenant.sync')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first_drop"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_create('replacement')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reuse"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "roident",
+            "roname"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "replacement"
+            ],
+            [
+              "2",
+              "other"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "last"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('replacement')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "done"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_drop('other')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_drop"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "clean"
+    },
+    {
+      "sql": "DROP ROLE origin_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean_role"
+    }
+  ]
+}

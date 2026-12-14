@@ -219,3 +219,44 @@ fn sequence_effect_classification_preserves_catalog_admission_diagnostics() {
         );
     }
 }
+
+#[test]
+fn backend_effects_follow_the_selected_operation_and_preserve_read_only_commands() {
+    use crate::ast::FunctionDispatch;
+    use crate::catalog::builtin_routines::BackendFunction;
+    let context = QueryEffectContext {
+        catalog: &Catalog,
+        graph_effects: |_| panic!("backend operations never execute graph queries"),
+    };
+    for (operation, changes_catalog) in [
+        (BackendFunction::CreateReplicationOrigin, true),
+        (BackendFunction::DropReplicationOrigin, true),
+        (BackendFunction::ReplicationOriginOID, false),
+    ] {
+        let bound = FunctionBinding::dispatched(FunctionDispatch::Backend(operation));
+        let classify = |name, binding| {
+            [
+                MutabilityClassification::STATEMENT_TRANSACTION,
+                MutabilityClassification::ENGINE_MUTATIONS,
+                MutabilityClassification::DATABASE_WRITES,
+            ]
+            .map(|classification| {
+                super::super::function_may_mutate_engine(
+                    &context,
+                    name,
+                    binding,
+                    &[],
+                    &mut BTreeSet::new(),
+                    &mut BTreeSet::new(),
+                    classification,
+                )
+                .unwrap()
+            })
+        };
+        let expected = [changes_catalog, changes_catalog, false];
+        assert_eq!(classify("graph_create", Some(&bound)), expected);
+        assert_eq!(classify(operation.entry().name, None), expected);
+        let name = format!("pg_catalog.{}", operation.entry().name);
+        assert_eq!(classify(&name, None), expected);
+    }
+}

@@ -332,7 +332,7 @@ fn project_pg_metadata_rows(
     }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
-    if let Some(rows) = pg_catalog::publications::rows(context, catalog, request, relation)? {
+    if let Some(rows) = pg_catalog::replication_rows(context, catalog, request, relation)? {
         return Ok(rows);
     }
     if let Some(rows) = cumulative_statistics::server::rows(context, relation)? {

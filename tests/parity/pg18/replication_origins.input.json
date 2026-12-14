@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "shared",
+      "sql": "SELECT c.oid,n.nspname,c.relname,c.relkind,c.relisshared,c.relhasindex,c.reltype,t.typarray FROM pg_catalog.pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid JOIN pg_type t ON t.oid=c.reltype WHERE c.relname='pg_replication_origin' AND n.nspname='pg_catalog'"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_replication_origin'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT c.relname,i.indexrelid,i.indisprimary,i.indisunique,i.indkey::text,i.indcollation::text,i.indclass::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='pg_catalog.pg_replication_origin'::regclass ORDER BY i.indexrelid"
+    },
+    {
+      "id": "functions",
+      "sql": "SELECT oid,proname,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,proretset FROM pg_proc WHERE proname IN ('pg_replication_origin_create','pg_replication_origin_oid','pg_replication_origin_drop') ORDER BY oid"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT * FROM pg_catalog.pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "create_role",
+      "sql": "CREATE ROLE origin_reader"
+    },
+    {
+      "id": "access",
+      "sql": "SELECT has_table_privilege('origin_reader','pg_replication_origin','select'),has_table_privilege('origin_reader','pg_replication_origin','update')"
+    },
+    {
+      "id": "privs",
+      "sql": "SELECT proname,has_function_privilege('origin_reader',oid,'EXECUTE') FROM pg_proc WHERE oid BETWEEN 6003 AND 6005 ORDER BY oid"
+    },
+    {
+      "id": "create",
+      "sql": "SELECT pg_catalog.pg_replication_origin_create('tenant.sync')"
+    },
+    {
+      "id": "create2",
+      "sql": "SELECT pg_replication_origin_create('other')"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "role",
+      "sql": "SET ROLE origin_reader"
+    },
+    {
+      "id": "readable",
+      "sql": "SELECT roident, roname FROM pg_catalog.pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT pg_replication_origin_oid('other')"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_replication_origin_oid(text) TO origin_reader"
+    },
+    {
+      "id": "again",
+      "sql": "SET ROLE origin_reader"
+    },
+    {
+      "id": "existing",
+      "sql": "SELECT pg_replication_origin_oid('other')"
+    },
+    {
+      "id": "denied2",
+      "sql": "SELECT pg_replication_origin_drop('other')"
+    },
+    {
+      "id": "return_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_replication_origin_oid(text) FROM origin_reader"
+    },
+    {
+      "id": "first_drop",
+      "sql": "SELECT pg_replication_origin_drop('tenant.sync')"
+    },
+    {
+      "id": "reuse",
+      "sql": "SELECT pg_replication_origin_create('replacement')"
+    },
+    {
+      "id": "last",
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "done",
+      "sql": "SELECT pg_replication_origin_drop('replacement')"
+    },
+    {
+      "id": "clean",
+      "sql": "SELECT pg_replication_origin_drop('other')"
+    },
+    {
+      "id": "clean_role",
+      "sql": "DROP ROLE origin_reader"
+    }
+  ]
+}

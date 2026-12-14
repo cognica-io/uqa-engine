@@ -58,6 +58,8 @@ mod regcollation;
 mod relation_creation_namespaces;
 #[path = "catalog/relation_statistics.rs"]
 mod relation_statistics;
+#[path = "catalog/replication_origins.rs"]
+mod replication_origins;
 #[path = "catalog/role_settings.rs"]
 mod role_settings;
 #[path = "catalog/schema_rename.rs"]

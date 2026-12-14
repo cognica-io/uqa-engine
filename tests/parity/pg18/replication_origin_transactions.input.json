@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_replication_origin_create('new')"
+    },
+    {
+      "id": "q3",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_replication_origin_create('new'),pg_replication_origin_oid('new')"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_replication_origin_drop('new'),pg_replication_origin_oid('new')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_replication_origin_create('case-test'), pg_replication_origin_create('CASE-test')"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_replication_origin_oid('case-test'), pg_replication_origin_oid('CASE-test')"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT pg_replication_origin_drop('case-test')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_replication_origin_drop('CASE-test')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT * FROM pg_replication_origin ORDER BY roident"
+    },
+    {
+      "id": "q11",
+      "sql": "CREATE TABLE origin_plain (id integer)"
+    },
+    {
+      "id": "q12",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT pg_catalog.pg_replication_origin_create('committed')"
+    },
+    {
+      "id": "q14",
+      "sql": "SHOW transaction_read_only"
+    },
+    {
+      "id": "q15",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT pg_replication_origin_oid('committed')"
+    },
+    {
+      "id": "q17",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "q18",
+      "sql": "SAVEPOINT origin_action"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT pg_replication_origin_drop('committed')"
+    },
+    {
+      "id": "absent_before_rollback",
+      "sql": "SELECT pg_replication_origin_oid('committed')"
+    },
+    {
+      "id": "q20",
+      "sql": "ROLLBACK TO origin_action"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT pg_replication_origin_oid('committed')"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_replication_origin_create('discarded')"
+    },
+    {
+      "id": "q23",
+      "sql": "INSERT INTO origin_plain VALUES (1)"
+    },
+    {
+      "id": "q24",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT pg_replication_origin_oid('discarded'),pg_replication_origin_oid('committed')"
+    },
+    {
+      "id": "q26",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT pg_catalog.pg_replication_origin_drop('committed')"
+    },
+    {
+      "id": "q28",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "q29",
+      "sql": "SELECT pg_replication_origin_oid('committed')"
+    },
+    {
+      "id": "q30",
+      "sql": "DROP TABLE origin_plain"
+    }
+  ]
+}

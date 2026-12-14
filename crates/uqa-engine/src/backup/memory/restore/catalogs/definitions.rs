@@ -26,6 +26,7 @@ use uqa_sql::catalog::{
     graph_oids::GraphOidRegistry,
     image::CatalogImageInput,
     publications::Publications,
+    replication_origins::ReplicationOrigins,
     roles::settings::RoleSettings,
     roles::{RoleDefinitions, RoleMemberships},
     security::large_objects::LargeObjects,
@@ -66,6 +67,7 @@ pub(super) enum DefinitionInput {
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
     Publications(CatalogImageInput<Publications>),
+    ReplicationOrigins(CatalogImageInput<ReplicationOrigins>),
     TextSearchDefinitions(CatalogImageInput<TextSearchDefinitions>),
     CollationDefinitions(CatalogImageInput<CollationDefinitions>),
     LargeObjects(CatalogImageInput<LargeObjects>),
@@ -148,6 +150,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
             MemoryCatalogSlot::Publications => input!(Publications, Publications),
+            MemoryCatalogSlot::ReplicationOrigins => input!(ReplicationOrigins, ReplicationOrigins),
             MemoryCatalogSlot::TextSearchDefinitions => {
                 input!(TextSearchDefinitions, TextSearchDefinitions)
             }
@@ -236,6 +239,9 @@ impl DefinitionInput {
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {
                 publish!(input, collation_definitions, CollationDefinitions);
+            }
+            Self::ReplicationOrigins(input) => {
+                publish!(input, replication_origins, ReplicationOrigins);
             }
             Self::TextSearchDefinitions(input) => {
                 publish!(input, text_search_definitions, TextSearchDefinitions);

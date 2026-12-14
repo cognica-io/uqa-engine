@@ -41,6 +41,31 @@ fn routine_schema_targets_preserve_kind_written_order_and_acl_options() {
 }
 
 #[test]
+fn routine_privileges_preserve_type_identifiers_through_declaration_parsing() {
+    let statement = grant(
+        r#"REVOKE EXECUTE ON FUNCTION pg_catalog.pg_typeof("any"),
+           app.f("select"."integer"[], "integer", integer, numeric(8, 2)) FROM PUBLIC"#,
+    );
+    let arguments = |index: usize| {
+        statement.items[index]
+            .arg_types
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|name| crate::parse_regtype_name(name).unwrap().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(arguments(0)[0].names, ["any"]);
+    let args = arguments(1);
+    assert_eq!(args[0].names, ["select", "integer"]);
+    assert_eq!(args[0].array_dimensions, 1);
+    assert_eq!(args[1].names, ["integer"]);
+    assert_eq!(args[2].names, ["pg_catalog", "int4"]);
+    assert_eq!(args[3].names, ["pg_catalog", "numeric"]);
+    assert!(args[3].has_type_modifiers);
+}
+
+#[test]
 fn routine_grants_read_legacy_explicit_targets_without_new_fields() {
     let statement = grant("GRANT EXECUTE ON FUNCTION app.f(integer) TO PUBLIC");
     let mut legacy = serde_json::to_value(&statement).unwrap();

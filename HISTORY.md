@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added transactional replication origin registration, lookup and removal, with shared identifiers in `pg_replication_origin` and full and incremental backup support.
 - Added the `pg_lsn` type for log positions, with unsigned ordering, exact byte differences, numeric offsets and binary output. Columns, indexes and arrays retain these values across full and incremental backups.
 - Added publication DDL, the four publication catalogs, membership and eligibility functions, and replica identity checks for published changes. Full and incremental backups retain publication owners, options, column lists and row filters.
 - Added server and backend I/O and WAL statistics, SQLite checkpoint counts, archive, background writer, recovery prefetch and SLRU reports, and independent resets for shared and backend counters.
@@ -26,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Routine declarations, `GRANT` and `REVOKE` preserve quoted type names. For example, `pg_typeof("any")` identifies the built-in function, and a type named `"integer"` remains distinct from the SQL type `integer`.
 - The engine reports column type errors in declaration order, including record columns in `FROM` and `ROWS FROM`. Unqualified names follow `search_path`. Explicit schema names and SQL keywords such as `integer` keep their meaning. Views retain the selected types and array dimensions of record results when the search path changes.
 - Fixed precision and scale handling in `numeric` declarations and casts. For example, `12.34::numeric('3','1')` returns `12.3`. Invalid modifiers report the corresponding syntax, integer input or range error.
 - `char(n)` and `varchar(n)` now enforce PostgreSQL’s length limit of 10,485,760 characters. Casts to `bpchar` accept quoted lengths. The engine rejects extra arguments in `pg_catalog.interval` declarations.

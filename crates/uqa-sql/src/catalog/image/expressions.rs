@@ -29,6 +29,7 @@ mod nodes;
 mod parts;
 pub(super) mod plans;
 mod publications;
+mod replication_origins;
 mod scalars;
 mod statistics;
 pub(super) use scalars::MAGIC as SCALAR_MAGIC;
@@ -50,6 +51,7 @@ enum Frame<'a> {
     NextDomain,
     NextStatisticsObject,
     NextPublication,
+    NextReplicationOrigin,
     PublicationTables(&'a [crate::catalog::publications::PublishedTable]),
     PublicationSchemas(&'a [crate::catalog::publications::PublishedSchema]),
     NextView,
@@ -117,6 +119,13 @@ pub struct DefinitionImageReader<'a> {
             'a,
             String,
             crate::catalog::domain::StoredDomain,
+        >,
+    >,
+    replication_origins: Option<
+        crate::catalog::named_definitions::CapturedDefinitionIter<
+            'a,
+            String,
+            crate::catalog::replication_origins::ReplicationOriginID,
         >,
     >,
     publications: Option<
@@ -199,6 +208,7 @@ impl<'a> DefinitionImageReader<'a> {
             domains: None,
             views: None,
             publications: None,
+            replication_origins: None,
             statistics: None,
             frames: BudgetedVec::new(memory),
             fields,

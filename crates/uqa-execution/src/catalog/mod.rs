@@ -29,6 +29,7 @@ mod named_tuples;
 pub mod object_annotation;
 pub mod publications;
 pub mod range_type;
+pub mod replication_origins;
 pub mod security;
 pub mod security_labels;
 pub mod sequence;
@@ -209,6 +210,8 @@ pub struct CatalogDefinitionSnapshot {
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
+    pub replication_origins:
+        RetainedValue<uqa_sql::catalog::replication_origins::ReplicationOrigins>,
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,

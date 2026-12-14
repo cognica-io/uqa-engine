@@ -75,6 +75,7 @@ fn class_oids(
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace
+        | CatalogOidClass::ReplicationOrigin
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Rewrite
         | CatalogOidClass::Procedure => Box::new(std::iter::empty()),
