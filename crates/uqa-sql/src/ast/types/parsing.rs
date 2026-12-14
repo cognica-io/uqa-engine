@@ -110,7 +110,14 @@ impl ColumnType {
                 innermost_bound = Some(&selected[base.len()..]);
                 selected = base;
             } else {
-                break Self::parse_scalar(selected, &normalized, control, &mut work, usage).await?;
+                break Self::parse_scalar(
+                    selected,
+                    (dimensions != 0).then_some(normalized.as_ref()),
+                    control,
+                    &mut work,
+                    usage,
+                )
+                .await?;
             }
         };
         if let Some(bound) = innermost_bound
@@ -150,7 +157,7 @@ impl ColumnType {
     )]
     async fn parse_scalar<W: Work<Error = SQLError>>(
         element_name: &str,
-        declaration: &str,
+        array_declaration: Option<&str>,
         control: &ProductionControl<'_>,
         work: &mut W,
         usage: TypeUse,
@@ -160,7 +167,7 @@ impl ColumnType {
         let catalog_modifiers = !schema.is_empty() || base.starts_with('"');
         let validate_modifier = |ty: &Self| {
             if modifier.is_some() {
-                let bounds = if element_name.len() != declaration.len() {
+                let bounds = if array_declaration.is_some() {
                     "[]"
                 } else {
                     ""
@@ -191,7 +198,8 @@ impl ColumnType {
         let element = crate::catalog::type_metadata::builtin_array_element_by_name(local);
         let scalar = crate::catalog::type_metadata::builtin_scalar_type_by_name(local);
         if usage == TypeUse::Expression && modifier.is_some() && scalar.is_some() {
-            let ty = Self::modified_builtin_element(declaration, control)?;
+            let ty =
+                Self::modified_builtin_element(array_declaration.unwrap_or(element_name), control)?;
             return Ok((ty.clone_with_control(control)?, false));
         }
         let catalog_type;
