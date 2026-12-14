@@ -638,3 +638,9 @@ impl Engine {
         })
     }
 }
+
+impl uqa_execution::catalog::NamedTupleStorage for Engine {
+    fn named_tuple_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
+        self.persistent_catalog_session()
+    }
+}

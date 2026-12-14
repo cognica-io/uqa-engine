@@ -26,6 +26,7 @@ mod image_input_tests;
 pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
+pub use named_tuples::NamedTupleStorage;
 pub mod object_annotation;
 pub mod publications;
 pub mod range_type;

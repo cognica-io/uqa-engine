@@ -256,10 +256,6 @@ impl uqa_execution::catalog::publications::PublicationRegistry for Engine {
         self.durable.publications.read().clone()
     }
 
-    fn publication_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
-        self.persistent_catalog_session()
-    }
-
     fn publish_publications(&self, registry: uqa_sql::catalog::publications::Publications) {
         *self.durable.publications.write() = registry;
         self.note_catalog_registry_changed();

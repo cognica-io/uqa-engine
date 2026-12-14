@@ -6,10 +6,7 @@
 
 //! Each origin has a shared catalog tuple keyed by its complete text name.
 
-use super::super::{
-    named_tuples::{self, NamedRow},
-    text_records,
-};
+use super::super::named_tuples::{self, NamedRow};
 use std::num::NonZeroU32;
 use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
@@ -55,13 +52,7 @@ pub fn merge_private(
     current: &ReplicationOrigins,
     committed: &ReplicationOrigins,
 ) -> StorageBackendResult<ReplicationOrigins> {
-    text_records::merge_private(
-        catalog,
-        current,
-        committed,
-        ReplicationOriginID::CLASS.label(),
-        |name| named_tuples::key::<ReplicationOriginID>(name),
-    )
+    named_tuples::merge_private::<ReplicationOriginID>(catalog, current, committed)
 }
 
 pub fn restore(
