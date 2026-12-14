@@ -14,6 +14,7 @@ use pg_query::NodeEnum;
 
 use crate::ast::{ColumnType, IntervalFields};
 use crate::error::{Result, SQLError};
+use crate::expr::IntegerWidth;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 use super::tree::extract_string;
@@ -266,14 +267,21 @@ pub(super) fn compile_column_type(
     compile_pg_type_reference(type_name, context)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "ordered PostgreSQL lowering preserves syntax and error precedence"
-)]
 pub(super) fn compile_pg_type_name(
     type_name: &pg_query::protobuf::TypeName,
     column_name: &str,
 ) -> Result<ColumnType> {
+    Ok(compile_modified_type(type_name, column_name)?.0)
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "ordered PostgreSQL lowering preserves syntax and error precedence"
+)]
+fn compile_modified_type(
+    type_name: &pg_query::protobuf::TypeName,
+    column_name: &str,
+) -> Result<(ColumnType, Vec<i64>)> {
     let names = type_name
         .names
         .iter()
@@ -285,183 +293,164 @@ pub(super) fn compile_pg_type_name(
         ))
     })?;
     let builtin = qualifier.is_empty() || matches!(qualifier, [schema] if schema == "pg_catalog");
-    let Some(ty) =
+    let modifiers;
+    let base = if let Some(ty) =
         crate::catalog::type_metadata::builtin_scalar_type_by_name(local).filter(|_| builtin)
-    else {
-        return Ok(with_array_bounds(
-            type_name,
-            compile_named_type(&names, type_name)?,
-        ));
-    };
-    let base = match ty {
-        ColumnType::Bit(_) | ColumnType::VarBit(_) => {
-            use crate::expr::bit_string::BitStringKind;
-            let kind = if matches!(ty, ColumnType::Bit(_)) {
-                BitStringKind::Fixed
-            } else {
-                BitStringKind::Varying
-            };
-            if type_name.typmods.len() > 1 {
-                return Err(SQLError::Routine {
-                    sqlstate: "22023".into(),
-                    message: "invalid type modifier".into(),
-                });
-            }
-            let length = type_name
-                .typmods
-                .first()
-                .map(|node| kind.validate_length(expect_integer_const(node)?))
-                .transpose()?;
-            // The BIT keyword supplies length one in the parser; quoted/catalog bit retains the absent modifier.
-            Ok(if matches!(kind, BitStringKind::Fixed) {
-                ColumnType::Bit(length)
-            } else {
-                ColumnType::VarBit(length)
-            })
+    {
+        if !type_name.typmods.is_empty() {
+            ty.validate_type_modifier(
+                super::routines::written_type_name(type_name)?,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?;
         }
-        ColumnType::Varchar(_) => {
-            if type_name.typmods.len() > 1 {
-                return Err(SQLError::TypeMismatch(format!(
-                    "CHARACTER VARYING accepts at most one length modifier, got {}",
-                    type_name.typmods.len()
-                )));
-            }
-            let length = type_name
-                .typmods
-                .first()
-                .map(|node| expect_positive_character_length(node, "varchar"))
-                .transpose()?;
-            Ok(ColumnType::Varchar(length))
-        }
-        ColumnType::Bpchar => {
-            if type_name.typmods.len() > 1 {
-                return Err(SQLError::TypeMismatch(format!(
-                    "CHARACTER accepts at most one length modifier, got {}",
-                    type_name.typmods.len()
-                )));
-            }
-            let length = type_name
-                .typmods
-                .first()
-                .map(|node| expect_positive_character_length(node, "bpchar"))
-                .transpose()?;
-            // The parser supplies length one for CHAR/CHARACTER; the catalog name without a modifier is unconstrained.
-            Ok(match length {
-                Some(length) => ColumnType::Character(length),
-                None => ColumnType::Bpchar,
-            })
-        }
-        ColumnType::Numeric { .. } => {
-            if type_name.typmods.len() > 2 {
-                return Err(SQLError::Routine {
-                    sqlstate: "22023".into(),
-                    message: "invalid NUMERIC type modifier".into(),
-                });
-            }
-            let mut typmods_iter = type_name.typmods.iter();
-            let precision = typmods_iter
-                .next()
-                .map(|n| {
-                    let value = expect_integer_const(n)?;
-                    if !(1..=1000).contains(&value) {
-                        return Err(SQLError::Routine {
-                            sqlstate: "22023".into(),
-                            message: format!(
-                                "NUMERIC precision {value} must be between 1 and 1000"
-                            ),
-                        });
-                    }
-                    Ok(value as u32)
+        modifiers = integer_modifiers(&type_name.typmods, ty)?;
+        match ty {
+            ColumnType::Bit(_) | ColumnType::VarBit(_) => {
+                use crate::expr::bit_string::BitStringKind;
+                let kind = if matches!(ty, ColumnType::Bit(_)) {
+                    BitStringKind::Fixed
+                } else {
+                    BitStringKind::Varying
+                };
+                if modifiers.len() > 1 {
+                    return Err(SQLError::Routine {
+                        sqlstate: "22023".into(),
+                        message: "invalid type modifier".into(),
+                    });
+                }
+                let length = modifiers
+                    .first()
+                    .map(|&n| kind.validate_length(n))
+                    .transpose()?;
+                // The BIT keyword supplies length one in the parser; quoted/catalog bit retains the absent modifier.
+                Ok(if matches!(kind, BitStringKind::Fixed) {
+                    ColumnType::Bit(length)
+                } else {
+                    ColumnType::VarBit(length)
                 })
-                .transpose()?;
-            let scale = typmods_iter
-                .next()
-                .map(|n| {
-                    let value = expect_integer_const(n)?;
-                    if !(-1000..=1000).contains(&value) {
-                        return Err(SQLError::Routine {
-                            sqlstate: "22023".into(),
-                            message: format!(
-                                "NUMERIC scale {value} must be between -1000 and 1000"
-                            ),
-                        });
-                    }
-                    Ok(value as i32)
-                })
-                .transpose()?;
-            // PostgreSQL semantics: NUMERIC(precision) without an
-            // explicit scale defaults to scale=0, rounding to integers.
-            let scale = scale.or(precision.map(|_| 0));
-            Ok(ColumnType::Numeric { precision, scale })
-        }
-        ColumnType::Interval => {
-            let fields = type_name
-                .typmods
-                .first()
-                .map(expect_integer_const)
-                .transpose()?
-                .unwrap_or(32767);
-            let fields = IntervalFields::from_modifier_mask(fields)
-                .ok_or_else(|| SQLError::TypeMismatch("invalid interval fields".into()))?;
-            let precision = type_name
-                .typmods
-                .get(1)
-                .map(expect_integer_const)
-                .transpose()?;
-            ColumnType::with_interval_modifiers(fields, precision)
-        }
-        ColumnType::Vector(_) | ColumnType::Tensor(_) => {
-            let label = local.to_ascii_uppercase();
-            let [arg] = type_name.typmods.as_slice() else {
-                return Err(SQLError::Unsupported(format!(
-                    "{label} requires exactly one dimension"
-                )));
-            };
-            let raw_dim = expect_integer_const(arg)?;
-            let dim = u32::try_from(raw_dim).map_err(|_| {
-                SQLError::TypeMismatch(format!(
-                    "{label} dimension must be between 1 and {}, got {raw_dim}",
-                    u32::MAX
-                ))
-            })?;
-            if dim == 0 {
-                return Err(SQLError::TypeMismatch(format!(
-                    "{label} dimension must be greater than zero"
-                )));
             }
-            Ok(if matches!(ty, ColumnType::Vector(_)) {
-                ColumnType::Vector(dim)
-            } else {
-                ColumnType::Tensor(dim)
-            })
+            ColumnType::Varchar(_) => {
+                if modifiers.len() > 1 {
+                    return Err(SQLError::TypeMismatch(format!(
+                        "CHARACTER VARYING accepts at most one length modifier, got {}",
+                        modifiers.len()
+                    )));
+                }
+                let length = modifiers
+                    .first()
+                    .map(|&n| expect_positive_character_length(n, "varchar"))
+                    .transpose()?;
+                Ok(ColumnType::Varchar(length))
+            }
+            ColumnType::Bpchar => {
+                if modifiers.len() > 1 {
+                    return Err(SQLError::TypeMismatch(format!(
+                        "CHARACTER accepts at most one length modifier, got {}",
+                        modifiers.len()
+                    )));
+                }
+                let length = modifiers
+                    .first()
+                    .map(|&n| expect_positive_character_length(n, "bpchar"))
+                    .transpose()?;
+                // The parser supplies length one for CHAR/CHARACTER; the catalog name without a modifier is unconstrained.
+                Ok(match length {
+                    Some(length) => ColumnType::Character(length),
+                    None => ColumnType::Bpchar,
+                })
+            }
+            ColumnType::Numeric { .. } => {
+                if modifiers.len() > 2 {
+                    return Err(SQLError::Routine {
+                        sqlstate: "22023".into(),
+                        message: "invalid NUMERIC type modifier".into(),
+                    });
+                }
+                let mut typmods_iter = modifiers.iter().copied();
+                let precision = typmods_iter
+                    .next()
+                    .map(|value| {
+                        if !(1..=1000).contains(&value) {
+                            return Err(SQLError::Routine {
+                                sqlstate: "22023".into(),
+                                message: format!(
+                                    "NUMERIC precision {value} must be between 1 and 1000"
+                                ),
+                            });
+                        }
+                        Ok(value as u32)
+                    })
+                    .transpose()?;
+                let scale = typmods_iter
+                    .next()
+                    .map(|value| {
+                        if !(-1000..=1000).contains(&value) {
+                            return Err(SQLError::Routine {
+                                sqlstate: "22023".into(),
+                                message: format!(
+                                    "NUMERIC scale {value} must be between -1000 and 1000"
+                                ),
+                            });
+                        }
+                        Ok(value as i32)
+                    })
+                    .transpose()?;
+                // PostgreSQL semantics: NUMERIC(precision) without an
+                // explicit scale defaults to scale=0, rounding to integers.
+                let scale = scale.or(precision.map(|_| 0));
+                Ok(ColumnType::Numeric { precision, scale })
+            }
+            ColumnType::Interval => {
+                let fields = modifiers.first().copied().unwrap_or(32767);
+                let fields = IntervalFields::from_modifier_mask(fields)
+                    .ok_or_else(|| SQLError::TypeMismatch("invalid interval fields".into()))?;
+                let precision = modifiers.get(1).copied();
+                ColumnType::with_interval_modifiers(fields, precision)
+            }
+            ColumnType::Vector(_) | ColumnType::Tensor(_) => {
+                let label = local.to_ascii_uppercase();
+                let &[raw_dim] = modifiers.as_slice() else {
+                    return Err(SQLError::Unsupported(format!(
+                        "{label} requires exactly one dimension"
+                    )));
+                };
+                let dim = u32::try_from(raw_dim).map_err(|_| {
+                    SQLError::TypeMismatch(format!(
+                        "{label} dimension must be between 1 and {}, got {raw_dim}",
+                        u32::MAX
+                    ))
+                })?;
+                if dim == 0 {
+                    return Err(SQLError::TypeMismatch(format!(
+                        "{label} dimension must be greater than zero"
+                    )));
+                }
+                Ok(if matches!(ty, ColumnType::Vector(_)) {
+                    ColumnType::Vector(dim)
+                } else {
+                    ColumnType::Tensor(dim)
+                })
+            }
+            ColumnType::Time
+            | ColumnType::TimeTz
+            | ColumnType::Timestamp
+            | ColumnType::TimestampTz => {
+                if modifiers.len() > 1 {
+                    return Err(SQLError::TypeMismatch(
+                        "invalid temporal type modifier".into(),
+                    ));
+                }
+                ty.clone()
+                    .with_temporal_precision(modifiers.first().copied())
+            }
+            other => Ok(other.clone()),
         }
-        other => Ok(other.clone()),
-    }?;
-    if !type_name.typmods.is_empty() {
-        base.validate_type_modifier(
-            super::routines::written_type_name(type_name)?,
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-        )?;
-    }
-    let base = if matches!(
-        base,
-        ColumnType::Time | ColumnType::TimeTz | ColumnType::Timestamp | ColumnType::TimestampTz
-    ) {
-        if type_name.typmods.len() > 1 {
-            return Err(SQLError::TypeMismatch(
-                "invalid temporal type modifier".into(),
-            ));
-        }
-        base.with_temporal_precision(
-            type_name
-                .typmods
-                .first()
-                .map(expect_integer_const)
-                .transpose()?,
-        )?
     } else {
-        base
-    };
+        return Ok((
+            with_array_bounds(type_name, compile_named_type(&names, type_name)?),
+            Vec::new(),
+        ));
+    }?;
     if !type_name.array_bounds.is_empty()
         && crate::catalog::type_metadata::pg_type_array_oid(&base) == 0
     {
@@ -473,7 +462,7 @@ pub(super) fn compile_pg_type_name(
             ),
         });
     }
-    Ok(with_array_bounds(type_name, base))
+    Ok((with_array_bounds(type_name, base), modifiers))
 }
 
 fn with_array_bounds(type_name: &pg_query::protobuf::TypeName, base: ColumnType) -> ColumnType {
@@ -523,33 +512,24 @@ pub(super) fn compile_type_reference_name(
         .collect::<Vec<_>>()
         .join(".");
     if !type_name.typmods.is_empty() {
-        if names.first().is_some_and(|schema| schema == "pg_catalog")
-            && names.last().is_some_and(|name| {
-                crate::catalog::type_metadata::builtin_scalar_type_by_name(name).is_some()
-            })
-        {
-            compile_pg_type_reference(type_name, context)?;
+        if matches!(names.as_slice(), [schema, _] if schema == "pg_catalog") {
+            let (_, modifiers) = compile_modified_type(type_name, context)?;
+            if modifiers.is_empty() {
+                append_modifiers(&mut ty, &type_name.typmods)?;
+            } else {
+                ty.push('(');
+                ty.push_str(
+                    &modifiers
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
+                ty.push(')');
+            }
+        } else {
+            append_modifiers(&mut ty, &type_name.typmods)?;
         }
-        let modifiers = type_name
-            .typmods
-            .iter()
-            .map(|node| match node.node.as_ref() {
-                Some(NodeEnum::AConst(constant)) => match constant.val.as_ref() {
-                    Some(pg_query::protobuf::a_const::Val::Ival(value)) => {
-                        Ok(value.ival.to_string())
-                    }
-                    other => Err(SQLError::TypeMismatch(format!(
-                        "type modifier must be an integer constant, got {other:?}"
-                    ))),
-                },
-                other => Err(SQLError::TypeMismatch(format!(
-                    "type modifier must be an integer constant, got {other:?}"
-                ))),
-            })
-            .collect::<Result<Vec<_>>>()?;
-        ty.push('(');
-        ty.push_str(&modifiers.join(","));
-        ty.push(')');
     }
     for _ in &type_name.array_bounds {
         ty.push_str("[]");
@@ -566,27 +546,11 @@ fn compile_named_type(
         .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
         .collect::<Vec<_>>()
         .join(".");
-    if !type_name.typmods.is_empty() {
-        let modifiers = type_name
-            .typmods
-            .iter()
-            .map(expect_integer_const)
-            .collect::<Result<Vec<_>>>()?;
-        name.push('(');
-        name.push_str(
-            &modifiers
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(","),
-        );
-        name.push(')');
-    }
+    append_modifiers(&mut name, &type_name.typmods)?;
     Ok(ColumnType::Named(name))
 }
 
-fn expect_positive_character_length(node: &Node, type_name: &str) -> Result<u32> {
-    let length = expect_integer_const(node)?;
+fn expect_positive_character_length(length: i64, type_name: &str) -> Result<u32> {
     u32::try_from(length)
         .ok()
         .filter(|length| *length > 0)
@@ -596,29 +560,61 @@ fn expect_positive_character_length(node: &Node, type_name: &str) -> Result<u32>
         })
 }
 
-fn expect_integer_const(node: &Node) -> Result<i64> {
-    let Some(inner) = node.node.as_ref() else {
-        return Err(SQLError::Internal("missing const node".into()));
+/// A malformed expression takes precedence over any error from the type's integer input.
+fn integer_modifiers(nodes: &[Node], ty: &ColumnType) -> Result<Vec<i64>> {
+    use pg_query::protobuf::a_const::Val;
+    let width = match ty {
+        ColumnType::Vector(_) | ColumnType::Tensor(_) => IntegerWidth::BigInt,
+        _ => IntegerWidth::Integer,
     };
-    match inner {
-        NodeEnum::AConst(c) => match &c.val {
-            Some(pg_query::protobuf::a_const::Val::Ival(i)) => Ok(i64::from(i.ival)),
-            Some(pg_query::protobuf::a_const::Val::Fval(f)) => {
-                f.fval.parse::<i64>().map_err(|_| {
-                    SQLError::TypeMismatch(format!(
-                        "type modifier must be an integer, got `{}`",
-                        f.fval
-                    ))
-                })
+    let mut modifiers = Vec::with_capacity(nodes.len());
+    let mut first_error = None;
+    let invalid = || SQLError::Routine {
+        sqlstate: "42601".into(),
+        message: "type modifiers must be simple constants or identifiers".into(),
+    };
+    for node in nodes {
+        let text = match node.node.as_ref() {
+            Some(NodeEnum::AConst(constant)) => match constant.val.as_ref() {
+                Some(Val::Ival(value)) => {
+                    modifiers.push(i64::from(value.ival));
+                    continue;
+                }
+                Some(Val::Fval(value)) => &value.fval,
+                Some(Val::Sval(value)) => &value.sval,
+                _ => return Err(invalid()),
+            },
+            Some(NodeEnum::ColumnRef(column)) => match column.fields.as_slice() {
+                [Node {
+                    node: Some(NodeEnum::String(value)),
+                }] => &value.sval,
+                _ => return Err(invalid()),
+            },
+            _ => return Err(invalid()),
+        };
+        match crate::expr::integer_from_text(text, width) {
+            Ok(value) => modifiers.push(value),
+            Err(error) => {
+                first_error.get_or_insert(error);
             }
-            other => Err(SQLError::Internal(format!(
-                "expected integer constant, got {other:?}"
-            ))),
-        },
-        _ => Err(SQLError::Internal(format!(
-            "expected A_Const, got {inner:?}"
-        ))),
+        }
     }
+    first_error.map_or(Ok(modifiers), Err)
+}
+
+fn append_modifiers(name: &mut String, modifiers: &[Node]) -> Result<()> {
+    if modifiers.is_empty() {
+        return Ok(());
+    }
+    name.push('(');
+    for (i, modifier) in modifiers.iter().enumerate() {
+        if i != 0 {
+            name.push(',');
+        }
+        name.push_str(&declarations::modifier_sql(modifier)?);
+    }
+    name.push(')');
+    Ok(())
 }
 
 #[cfg(test)]

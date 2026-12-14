@@ -44,22 +44,17 @@ fn preserve_type(
         .map(|node| extract_string(node).map(|name| format!("\"{}\"", name.replace('"', "\"\""))))
         .collect::<Result<Vec<_>, _>>()?
         .join(".");
-    if !ty.typmods.is_empty() {
-        declaration.push('(');
-        declaration.push_str(
-            &ty.typmods
-                .iter()
-                .map(modifier_sql)
-                .collect::<Result<Vec<_>, _>>()?
-                .join(", "),
-        );
-        declaration.push(')');
-    }
+    super::append_modifiers(&mut declaration, &ty.typmods)?;
     declaration.push_str(&"[]".repeat(ty.array_bounds.len()));
     Ok(ColumnType::Named(declaration))
 }
 
-fn modifier_sql(modifier: &Node) -> Result<String, SQLError> {
+pub(super) fn modifier_sql(modifier: &Node) -> Result<String, SQLError> {
+    if let Some(NodeEnum::AConst(value)) = &modifier.node {
+        if let Some(pg_query::protobuf::a_const::Val::Ival(number)) = &value.val {
+            return Ok(number.ival.to_string());
+        }
+    }
     let statement = NodeEnum::SelectStmt(Box::new(SelectStmt {
         target_list: vec![Node {
             node: Some(NodeEnum::ResTarget(Box::new(ResTarget {

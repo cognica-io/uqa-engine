@@ -32,11 +32,37 @@ fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
         ("CREATE TABLE t(a absent_type, b numeric(2,-1001))", "42704"),
         ("CREATE TABLE t(a absent_type, b numeric(1+1))", "42704"),
         ("CREATE TABLE t(a absent_type, b serial(2))", "42704"),
+        ("CREATE TABLE t(a absent_type(1+2))", "42704"),
+        ("CREATE TABLE t(a numeric(0,1+2))", "42601"),
+        ("CREATE TABLE t(a numeric('bad',1+2))", "42601"),
+        ("CREATE TABLE t(a numeric(bad_precision))", "22P02"),
+        ("CREATE TABLE t(a numeric(0,'a'))", "22P02"),
+        ("CREATE TABLE t(a numeric(2.4))", "22P02"),
+        ("CREATE TABLE t(a numeric(2147483648))", "22003"),
+        ("CREATE TABLE t(a numeric(null))", "42601"),
+        ("ALTER TABLE existing ADD COLUMN b numeric($1)", "42601"),
+        (
+            "ALTER TABLE existing ALTER COLUMN a TYPE numeric('bad')",
+            "22P02",
+        ),
         ("CREATE TYPE pair AS (a absent_type, b numeric(0))", "42704"),
         ("ALTER TYPE carrier ALTER ATTRIBUTE a TYPE serial", "42704"),
     ] {
         assert_eq!(sqlstate(&db, sql), state, "{sql}");
     }
+    db.sql(
+        "CREATE TABLE prices(a numeric('3', '1')); INSERT INTO prices VALUES (12.34)",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        scalar(&db, "SELECT a::text AS v FROM prices"),
+        Value::Str("12.3".into())
+    );
+    assert_eq!(
+        scalar(&db, "SELECT 12.34::numeric('3','1')::text AS v"),
+        Value::Str("12.3".into())
+    );
     for name in [
         "smallserial",
         "serial2",

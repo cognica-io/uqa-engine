@@ -12,6 +12,7 @@ use uqa_core::{
 };
 
 use crate::error::{Result, SQLError};
+use crate::expr::IntegerWidth;
 
 use super::{cast_integer, cast_oid};
 
@@ -93,7 +94,7 @@ fn append(
     let source_element = source_element_type(source_ty);
     for value in values {
         let value = match target {
-            ElementType::SmallInteger => cast_integer(value, "smallint", control)?,
+            ElementType::SmallInteger => cast_integer(value, IntegerWidth::SmallInt, control)?,
             ElementType::Oid => {
                 let source = if matches!(value, Value::Str(_) | Value::FixedChar(_)) {
                     Some("unknown")

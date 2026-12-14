@@ -53,14 +53,18 @@ fn numeric_modifier_boundaries_retain_unconstrained_and_default_scale_types() {
     for (declaration, precision, scale) in [
         ("numeric", None, None),
         ("numeric(1)", Some(1), Some(0)),
+        ("numeric('3')", Some(3), Some(0)),
+        (r#"numeric("3")"#, Some(3), Some(0)),
+        ("numeric('12','-2')", Some(12), Some(-2)),
         ("numeric(1000)", Some(1000), Some(0)),
         ("numeric(1,-1000)", Some(1), Some(-1000)),
         ("numeric(1,1000)", Some(1), Some(1000)),
     ] {
-        let table = crate::test_support::builtin_table(&format!(
-            "CREATE TABLE numeric_input (a {declaration})"
-        ))
-        .unwrap();
+        let Statement::CreateTable(table) =
+            first(&format!("CREATE TABLE numeric_input (a {declaration})"))
+        else {
+            panic!("expected CREATE TABLE");
+        };
         assert_eq!(
             table.columns[0].ty,
             ColumnType::Numeric { precision, scale },
