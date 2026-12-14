@@ -541,3 +541,36 @@ fn in_place_owner_assertions_leave_shared_payloads_charged_during_caught_unwind(
     drop(root);
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn quoted_call_signatures_report_parser_components_and_release_temporary_names() {
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let names = [Some("key".to_owned())];
+    let types = [Some(ColumnType::Integer)];
+    for (name, expected) in [
+        (r#"pg_catalog."SUM""#, "pg_catalog.SUM(key => integer)"),
+        (
+            r#""pg_catalog"."A.""é""#,
+            r#"pg_catalog.A."é(key => integer)"#,
+        ),
+    ] {
+        let output =
+            unresolved_call_signature_with_control(name, &names, &types, &control).unwrap();
+        assert_eq!(output.as_str(), expected);
+        assert_eq!(budget.used(), output.reserved_bytes());
+        drop(output);
+        assert_eq!(budget.used(), 0);
+        assert_eq!(unresolved_call_signature(name, &names, &types), expected);
+        let error = crate::expr::unknown_function_error(name, &[(names[0].clone(), Value::Int(3))]);
+        let SQLError::Diagnostic {
+            sqlstate, message, ..
+        } = error
+        else {
+            panic!("expected an unresolved call diagnostic");
+        };
+        assert_eq!(sqlstate, "42883");
+        assert_eq!(message, format!("function {expected} does not exist"));
+    }
+}

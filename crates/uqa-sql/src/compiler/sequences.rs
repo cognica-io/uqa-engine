@@ -6,23 +6,18 @@
 
 //! CREATE/ALTER SEQUENCE lowering and option validation.
 
-use super::{
-    compile_pg_type_name, extract_string, range_var_name, relation_persistence, NodeEnum, Result,
-    SQLError,
-};
+use super::{extract_string, range_var_name, relation_persistence, NodeEnum, Result, SQLError};
 use crate::ast::{
     ColumnType, DeferredSQLError, IdentitySequenceDeclaration, IdentitySequenceName,
     RelationPersistence, SequenceDeclaration, SequenceOptionValue,
 };
-use crate::schema::sequences::declaration::{
-    declare_sequence, sequence_option_integer, sequence_ownership,
-};
+use crate::schema::sequences::declaration::{sequence_option_integer, sequence_ownership};
 use pg_query::protobuf::{DefElem, Node};
 
 pub(super) fn compile_create_sequence(
     stmt: &pg_query::protobuf::CreateSeqStmt,
 ) -> Result<crate::ast::CreateSequence> {
-    use crate::ast::{CreateSequence, SequenceRestart};
+    use crate::ast::CreateSequence;
     let relation = stmt
         .sequence
         .as_ref()
@@ -34,44 +29,24 @@ pub(super) fn compile_create_sequence(
         ));
     }
     let name = range_var_name(relation)?;
-    let declaration = collect_sequence_options(
+    let mut declaration = collect_sequence_options(
         option_elements(&stmt.options, "CREATE SEQUENCE")?,
         "CREATE SEQUENCE",
         false,
     )?;
-    let declared = declare_sequence(
-        &declaration,
-        declaration
-            .data_type
-            .as_ref()
-            .unwrap_or(&ColumnType::BigInteger),
-        false,
-    )?;
     let ownership = declaration
         .owned_by
+        .take()
         .as_deref()
         .map(sequence_ownership)
         .transpose()?
         .unwrap_or_default();
-    let definition = declared.definition;
     Ok(CreateSequence {
         name,
         if_not_exists: stmt.if_not_exists,
-        start: definition.start,
-        increment: definition.increment,
         persistence,
-        data_type: definition.data_type,
-        min_value: Some(definition.min_value),
-        max_value: Some(definition.max_value),
-        cycle: definition.cycle,
-        cache_size: definition.cache_size,
+        declaration: Box::new(declaration),
         ownership,
-        restart: declaration
-            .restart
-            .as_ref()
-            .map_or(SequenceRestart::Unchanged, |_| {
-                SequenceRestart::With(declared.current)
-            }),
     })
 }
 
@@ -150,7 +125,7 @@ pub(super) fn compile_alter_sequence(
             }
             "increment" => alter.increment = Some(compile_sequence_integer_option(elem)?),
             "start" => alter.start = Some(compile_sequence_integer_option(elem)?),
-            "as" => alter.data_type = Some(compile_sequence_data_type(elem, "ALTER SEQUENCE")?),
+            "as" => alter.data_type = Some(Box::new(sequence_type_name(elem, "ALTER SEQUENCE")?)),
             "minvalue" => {
                 alter.min_value = elem.arg.as_ref().map_or(Ok(SequenceBound::Default), |_| {
                     compile_sequence_integer_option(elem).map(SequenceBound::Value)
@@ -293,22 +268,7 @@ fn sequence_type_name(elem: &DefElem, statement: &str) -> Result<ColumnType> {
             "{statement} contains a malformed AS type"
         )));
     };
-    compile_pg_type_name(type_name, "sequence")
-}
-
-fn compile_sequence_data_type(
-    elem: &DefElem,
-    statement: &str,
-) -> Result<crate::ast::SequenceDataType> {
-    match sequence_type_name(elem, statement)? {
-        ColumnType::SmallInteger => Ok(crate::ast::SequenceDataType::SmallInt),
-        ColumnType::Integer => Ok(crate::ast::SequenceDataType::Integer),
-        ColumnType::BigInteger => Ok(crate::ast::SequenceDataType::BigInt),
-        _ => Err(SQLError::Routine {
-            sqlstate: "22023".into(),
-            message: "sequence type must be smallint, integer, or bigint".into(),
-        }),
-    }
+    super::types::compile_pg_type_reference(type_name, "sequence")
 }
 
 fn compile_sequence_boolean_option(elem: &DefElem, statement: &str) -> Result<bool> {

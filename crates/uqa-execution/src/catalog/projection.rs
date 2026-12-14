@@ -715,52 +715,13 @@ pub fn resolve_catalog_column_type_name(
     context: &CatalogContext<'_>,
     type_name: &str,
 ) -> Result<uqa_sql::ast::ColumnType, SQLError> {
-    if let Some(identity) = uqa_sql::ast::UserTypeIdentity::parse(type_name) {
-        return resolve_catalog_column_type(context, type_name).ok_or_else(|| SQLError::Routine {
-            sqlstate: "42704".into(),
-            message: format!("type with OID {} does not exist", identity.oid),
-        });
-    }
-    let parsed = uqa_sql::parse_regtype_name(type_name)?;
-    if let Some(parsed) = parsed.as_ref() {
-        if parsed.has_type_modifiers {
-            let name = parsed
-                .names
-                .iter()
-                .map(|name| format!("\"{}\"", name.replace('"', "\"\"")))
-                .collect::<Vec<_>>()
-                .join(".");
-            if resolve_catalog_column_type(context, &name)
-                .is_some_and(|ty| matches!(ty, uqa_sql::ColumnType::Domain { .. }))
-            {
-                return Err(SQLError::Routine {
-                    sqlstate: "42601".into(),
-                    message: format!(
-                        "type modifier is not allowed for type \"{}\"",
-                        parsed.names.join(".")
-                    ),
-                });
-            }
-        }
-    }
-    if let Some(ty) = resolve_catalog_column_type(context, type_name) {
-        return Ok(ty);
-    }
-    resolve_regtype_oid(context, type_name)?;
-    Err(SQLError::Routine {
-        sqlstate: "42704".into(),
-        message: format!(
-            "type \"{}\" does not exist",
-            parsed.as_ref().map_or_else(
-                || type_name.to_string(),
-                |name| format!(
-                    "{}{}",
-                    name.names.join("."),
-                    if name.array_dimensions > 0 { "[]" } else { "" }
-                )
-            )
-        ),
-    })
+    Ok(resolve_catalog_column_type_name_with_control(
+        context,
+        type_name,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .into_uncontrolled()
+    .expect("ordinary type lookup has no memory reservation"))
 }
 
 use relation_catalog::{build_pg_class, build_pg_inherits};

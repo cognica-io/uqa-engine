@@ -482,17 +482,9 @@ fn function_resolution_error_borrowed<'a>(
     args: &[ScalarExpr],
     argument_types: impl Iterator<Item = Option<&'a ColumnType>>,
 ) -> SQLError {
-    let signature = args
-        .iter()
-        .zip(argument_types)
-        .map(|(argument, argument_type)| {
-            let argument_type =
-                argument_type.map_or_else(|| "unknown".into(), ColumnType::regtype_name);
-            named_argument_name(argument).map_or(argument_type.clone(), |argument_name| {
-                format!("{argument_name} => {argument_type}")
-            })
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    SQLError::function_call_resolution(sqlstate, &format!("{name}({signature})"), description)
+    let signature = super::call::typed_signature(
+        name,
+        args.iter().map(named_argument_name).zip(argument_types),
+    );
+    SQLError::function_call_resolution(sqlstate, &signature, description)
 }

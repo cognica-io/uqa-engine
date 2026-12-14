@@ -34,6 +34,11 @@ pub use resolution::{
     resolve_catalog_column_type_name_with_control, resolve_catalog_column_type_with_control,
 };
 
+fn is_builtin_type(schema: &str, local: &str) -> bool {
+    schema == uqa_sql::catalog::PG_CATALOG_SCHEMA
+        && uqa_sql::catalog::type_metadata::builtin_catalog_type_name_exists(local)
+}
+
 pub(super) static CATALOG_NAMED_TYPES: LazyLock<Vec<ColumnType>> = LazyLock::new(|| {
     let mut domains = schema::information_schema_domains();
     domains.extend(schema::ag_catalog_domains());
@@ -154,7 +159,9 @@ pub fn catalog_type_display_name(
 ) -> String {
     let qualified = |schema: &str, name: &str| {
         let local = uqa_sql::expr::quote_ident(name);
-        if schema == "pg_catalog" || resolution.search_path().iter().any(|entry| entry == schema) {
+        if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA
+            || resolution.search_path().iter().any(|entry| entry == schema)
+        {
             local
         } else {
             format!("{}.{local}", uqa_sql::expr::quote_ident(schema))
@@ -286,24 +293,6 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
     fn has_enum_types(&self) -> bool {
         self.catalog.enums().next().is_some()
     }
-}
-
-/// Named type input rejects undefined shells; object-lifecycle lookup can retain the same OID without requiring a value layout.
-pub(super) fn require_defined(
-    catalog: &super::RegtypeOutputCatalog,
-    oid: Option<i64>,
-    parsed: &uqa_sql::ParsedRegtypeName,
-) -> Result<Option<i64>, uqa_sql::SQLError> {
-    if oid
-        .and_then(|oid| catalog.types.get(&oid))
-        .is_some_and(|entry| !entry.is_defined)
-    {
-        return Err(uqa_sql::SQLError::Routine {
-            sqlstate: "42704".into(),
-            message: format!("type \"{}\" is only a shell", parsed.names.join(".")),
-        });
-    }
-    Ok(oid)
 }
 
 #[cfg(test)]

@@ -10,30 +10,15 @@ use super::{NodeEnum, Result, SQLError};
 use crate::ast::{ColumnClause, ColumnClauseKind, ColumnDeclaration};
 use pg_query::protobuf::ConstrType;
 
-/// The pseudo-types `transformColumnDefinition` treats as SERIAL: one unqualified name, without `%TYPE`.
-const SERIAL_TYPES: [&str; 6] = [
-    "smallserial",
-    "serial2",
-    "serial",
-    "serial4",
-    "bigserial",
-    "serial8",
-];
-
 /// The SERIAL type and the clauses, in written order, of a column definition.
 pub(in crate::compiler) fn compile_column_declaration(
     column: &pg_query::protobuf::ColumnDef,
 ) -> Result<ColumnDeclaration> {
-    let serial = column.type_name.as_ref().is_some_and(|type_name| {
-        !type_name.pct_type
-            && matches!(
-                type_name.names.as_slice(),
-                [name] if matches!(
-                    name.node.as_ref(),
-                    Some(NodeEnum::String(name)) if SERIAL_TYPES.contains(&name.sval.as_str())
-                )
-            )
-    });
+    let serial = column
+        .type_name
+        .as_ref()
+        .and_then(super::serial_column_type)
+        .is_some();
     let serial_array = serial
         && column
             .type_name

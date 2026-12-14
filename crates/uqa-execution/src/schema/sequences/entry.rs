@@ -6,13 +6,13 @@
 
 //! Enter sequence statements with fresh catalog inputs and emit notices after their transactions.
 use super::{
-    creation::{create_sequence, SequenceCreationContext},
+    creation::{create_sequence_with, SequenceCreationContext},
     dispatch::{alter_sequence, SequenceAlterContext},
 };
 use crate::catalog::sequence::SequenceState;
 use uqa_sql::{
     ast::{AlterSequence, CreateSequence},
-    schema::sequences::definition::SequenceDefinition,
+    schema::sequences::declaration::bind_create_sequence,
     SQLError, SQLResult,
 };
 
@@ -29,10 +29,13 @@ pub fn run_create_sequence(
     statement: &CreateSequence,
 ) -> Result<SQLResult, SQLError> {
     if !transactions.with_sequence_creation(Box::new(|context| {
-        create_sequence(
+        create_sequence_with(
             context,
             &statement.name,
-            created_sequence_state(statement),
+            || {
+                bind_create_sequence(context.types, &statement.declaration)
+                    .map(SequenceState::from_declaration)
+            },
             statement.if_not_exists,
             statement.persistence,
             &statement.ownership,
@@ -48,15 +51,6 @@ pub fn run_create_sequence(
         );
     }
     Ok(SQLResult::empty())
-}
-
-/// The state of the sequence `statement` creates, whose first `nextval` returns its start, or the value its `RESTART` gives.
-fn created_sequence_state(statement: &CreateSequence) -> SequenceState {
-    let mut state = SequenceState::from_definition(SequenceDefinition::from_create(statement));
-    if let uqa_sql::ast::SequenceRestart::With(value) = statement.restart {
-        state.current = value;
-    }
-    state
 }
 
 pub type SequenceAlterWrite<'a> =

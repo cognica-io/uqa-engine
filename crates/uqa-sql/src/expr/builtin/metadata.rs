@@ -6,6 +6,7 @@
 
 //! Static SQL properties of one immutable builtin call. The executing session supplies privileges on each invocation.
 
+use crate::expr::IntegerWidth;
 use crate::{ast::FunctionBinding, error::Result, ColumnType};
 use std::sync::OnceLock;
 use uqa_core::{
@@ -78,8 +79,12 @@ impl NumericWidth {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Value>> {
         let value = match self {
-            Self::SmallInteger => crate::expr::casting::cast_integer(value, "smallint", control)?,
-            Self::Integer => crate::expr::casting::cast_integer(value, "integer", control)?,
+            Self::SmallInteger => {
+                crate::expr::casting::cast_integer(value, IntegerWidth::SmallInt, control)?
+            }
+            Self::Integer => {
+                crate::expr::casting::cast_integer(value, IntegerWidth::Integer, control)?
+            }
             Self::Real => Value::Float(crate::expr::floating::to_float_with_control(
                 value,
                 crate::expr::FloatWidth::Real,

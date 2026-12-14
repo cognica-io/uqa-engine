@@ -38,7 +38,7 @@ pub fn call_signature(name: &str, args: &[(Option<String>, Value)]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    format!("{name}({types})")
+    crate::type_resolution::diagnostic_signature(name, &types)
 }
 
 pub fn routine_resolution_error(

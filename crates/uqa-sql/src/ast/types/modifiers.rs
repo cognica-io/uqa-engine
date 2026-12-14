@@ -27,15 +27,23 @@ impl super::ColumnType {
         {
             return Ok(());
         }
-        Err(crate::SQLError::Routine {
-            sqlstate: "42601".into(),
-            message: control
-                .format(format_args!(
-                    "type modifier is not allowed for type \"{name}\""
-                ))?
-                .into_parts()
-                .0,
-        })
+        Err(Self::unsupported_type_modifier(name, control))
+    }
+
+    /// Report a modifier on a catalog type that has no modifier input routine.
+    pub fn unsupported_type_modifier(
+        name: impl std::fmt::Display,
+        control: &ProductionControl<'_>,
+    ) -> crate::SQLError {
+        match control.format(format_args!(
+            "type modifier is not allowed for type \"{name}\""
+        )) {
+            Ok(message) => crate::SQLError::Routine {
+                sqlstate: "42601".into(),
+                message: message.into_parts().0,
+            },
+            Err(error) => error.into(),
+        }
     }
 }
 

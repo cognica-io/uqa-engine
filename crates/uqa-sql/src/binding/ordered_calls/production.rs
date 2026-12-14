@@ -8,7 +8,7 @@
 
 use super::Kind;
 use crate::catalog::{
-    aggregates::by_routine, builtin_routines::bootstrap_routines_named,
+    aggregates::by_routine, builtin_routines::bootstrap_candidates,
     type_metadata::routine_pseudo_type_name,
 };
 use crate::type_resolution::{
@@ -26,8 +26,15 @@ pub(in crate::binding) fn resolve_with_control(
     resolver: &dyn FunctionTypeResolver,
     control: &ProductionControl<'_>,
 ) -> Result<Option<(Produced<ResolvedFunctionOverload>, Kind)>, SQLError> {
-    let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
-    let overloads = bootstrap_routines_named(&lower);
+    let overloads = bootstrap_candidates(name, binding, control)?;
+    // A dedicated window function and its hypothetical overloads share the
+    // catalog selector. Only aggregate calls consult the callback registry.
+    if binding.is_none()
+        && !overloads.iter().any(|entry| entry.kind == "w")
+        && resolver.has_untyped_function_with_control(name, control)?
+    {
+        return Ok(None);
+    }
     if !overloads
         .iter()
         .any(|entry| matches!(entry.kind, "a" | "w"))

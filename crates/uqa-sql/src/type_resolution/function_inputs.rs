@@ -104,13 +104,12 @@ pub(super) fn call_type_with_control(
             if include_window_specification {
                 window_inputs(spec, resolver, infer, control)?;
             }
-            functions::builtin_function_type_with_control(
+            functions::window_call_type(
                 functions::FunctionTypeCall {
                     name,
                     binding: None,
                     args,
                 },
-                &[],
                 params,
                 resolver,
                 infer,

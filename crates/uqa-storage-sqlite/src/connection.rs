@@ -383,11 +383,9 @@ impl ManagedConnection {
     }
 
     fn enable_compressed_journal(conn: &Connection) -> Result<()> {
-        // The compressed VFS implements the byte-addressed database file.
-        // Rollback journals stay raw because they are short-lived commit
-        // machinery; compressing them only adds autocommit write amplification.
-        // WAL requires shared-memory VFS methods, so compressed databases use
-        // SQLite's rollback journal and keep temp storage in memory.
+        // The compressed VFS uses rollback journals because WAL needs shared memory.
+        // Plain databases use raw journals. Encrypted databases also authenticate and
+        // encrypt their journals, including the pages used to recover interrupted writes.
         conn.pragma_update(None, "journal_mode", "DELETE")?;
         Ok(())
     }

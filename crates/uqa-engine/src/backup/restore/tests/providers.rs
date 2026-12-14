@@ -74,6 +74,22 @@ pub(super) fn compare_source_restores<T: std::fmt::Debug + PartialEq>(
     change: impl FnOnce(&Engine),
     observe: impl Fn(&Engine) -> T,
 ) -> (T, T) {
+    compare_configured_restores(
+        provider,
+        open_source,
+        change,
+        observe,
+        &RestoreOptions::new(32 << 20, 8 << 20).into(),
+    )
+}
+
+pub(super) fn compare_configured_restores<T: std::fmt::Debug + PartialEq>(
+    provider: Provider,
+    open_source: impl FnOnce(&Path) -> Engine,
+    change: impl FnOnce(&Engine),
+    observe: impl Fn(&Engine) -> T,
+    configuration: &RestoreConfiguration,
+) -> (T, T) {
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
     let source = open_source(&directory.path().join("source"));
@@ -99,7 +115,7 @@ pub(super) fn compare_source_restores<T: std::fmt::Debug + PartialEq>(
                 &repository,
                 root.backup(),
                 destination(provider, &path),
-                RestoreOptions::new(32 << 20, 8 << 20),
+                configuration.clone(),
                 &control,
             )
             .unwrap();

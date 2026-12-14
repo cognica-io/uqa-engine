@@ -26,6 +26,26 @@ pub fn validate_foreign_key_definition(
     parent_keys: &[TableKeyConstraint],
     foreign_key: &ForeignKey,
 ) -> Result<(), SQLError> {
+    validate_foreign_key_with_catalog(
+        local_table,
+        local_columns,
+        parent_table,
+        parent_columns,
+        parent_keys,
+        foreign_key,
+        None,
+    )
+}
+
+pub(super) fn validate_foreign_key_with_catalog(
+    local_table: &str,
+    local_columns: &[ColumnDef],
+    parent_table: &str,
+    parent_columns: &[ColumnDef],
+    parent_keys: &[TableKeyConstraint],
+    foreign_key: &ForeignKey,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+) -> Result<(), SQLError> {
     if foreign_key.local_columns.is_empty()
         || foreign_key.local_columns.len() != foreign_key.ref_columns.len()
     {
@@ -77,11 +97,12 @@ pub fn validate_foreign_key_definition(
             ColumnType::Range(_) | ColumnType::Multirange(_)
         ) || local_period.ty != parent_period.ty
         {
-            return Err(crate::semantics::foreign_keys::incompatible_column_types(
+            return crate::semantics::foreign_keys::incompatible_column_types(
                 foreign_key,
                 local_period,
                 parent_period,
-            ));
+                catalog,
+            );
         }
     }
 

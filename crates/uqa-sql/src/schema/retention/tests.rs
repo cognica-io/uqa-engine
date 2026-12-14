@@ -13,9 +13,7 @@ use crate::ast::{
 mod validation;
 
 fn columns(sql: &str) -> Vec<ColumnDef> {
-    let Statement::CreateTable(table) = crate::compile(sql).unwrap().remove(0) else {
-        panic!("expected a table declaration");
-    };
+    let table = crate::binding::fixture::builtin_table(sql).unwrap();
     table.columns
 }
 

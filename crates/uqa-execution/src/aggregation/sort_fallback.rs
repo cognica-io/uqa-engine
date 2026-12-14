@@ -7,10 +7,9 @@
 //! Bounded sort aggregation for non-mergeable aggregate states.
 
 use super::{
-    aggregate_accumulator_templates, aggregate_targets, eval_scalar,
-    instantiate_aggregate_accumulators, observe_aggregate, AggregateAccumulator, PlanSubqueryArena,
-    QueryBlockPlan, QueryExpressionContext, SQLError, SQLParam, ScalarEvalContext, ScalarExpr,
-    SpillBuffer, Value,
+    analysis::GroupingPlan, eval_scalar, instantiate_aggregate_accumulators, observe_aggregate,
+    AggregateAccumulator, PlanSubqueryArena, QueryExpressionContext, SQLError, SQLParam,
+    ScalarEvalContext, ScalarExpr, SpillBuffer, Value,
 };
 use crate::RowSchemaExecution;
 use crate::{ExternalSort, PhysicalOperator, RowSchema, SortKey, SpillScan};
@@ -25,16 +24,22 @@ use crate::{ExternalSort, PhysicalOperator, RowSchema, SortKey, SpillScan};
 )]
 pub(super) fn aggregate_sorted_input(
     context: &dyn QueryExpressionContext,
-    statement: &QueryBlockPlan,
+    plan: GroupingPlan,
     input: SpillBuffer,
     input_schema: &RowSchema,
     output_schema: &RowSchema,
     params: &[SQLParam],
 
     phase_budget: usize,
-    relaxed: bool,
     outer: Option<&super::AggregateOuterRow>,
 ) -> Result<SpillBuffer, SQLError> {
+    let GroupingPlan {
+        statement,
+        relaxed,
+        targets,
+        templates,
+    } = plan;
+    let statement = &statement;
     let evaluator = context.expression_evaluator(params)?;
     let scan: Box<dyn PhysicalOperator + '_> =
         Box::new(SpillScan::new(input_schema.clone(), input));
@@ -54,18 +59,7 @@ pub(super) fn aggregate_sorted_input(
     let hook = context;
     let enums = uqa_sql::expr::EngineHook::enum_labels(context);
     let subquery_arena = PlanSubqueryArena::new(&statement.subqueries, Some(hook));
-    let aggregate_targets = aggregate_targets(context, statement)
-        .into_iter()
-        .map(|target| {
-            crate::bind_type_introspection_with_resolver(
-                target.clone(),
-                input_schema,
-                params,
-                context,
-            )
-        })
-        .collect::<Vec<_>>();
-    let aggregate_targets = crate::scalar::PreparedExpressions::scalars(aggregate_targets);
+    let aggregate_targets = crate::scalar::PreparedExpressions::scalars(targets);
     let group_expressions = crate::scalar::PreparedExpressions::scalars(
         statement
             .group_by
@@ -89,8 +83,6 @@ pub(super) fn aggregate_sorted_input(
         params,
         outer,
     )?;
-    let templates =
-        aggregate_accumulator_templates(context, &aggregate_targets, input_schema, params)?;
     let accumulator_budget = (phase_budget / aggregate_targets.len().max(1)).max(1);
     let group_types =
         super::analysis::group_key_types(&statement.group_by, input_schema, params, context)?;

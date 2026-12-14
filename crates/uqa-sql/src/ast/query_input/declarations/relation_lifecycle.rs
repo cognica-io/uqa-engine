@@ -11,9 +11,9 @@ use crate::ast::relation_lifecycle::{
     CreateSequence, DatabasePrivilege, DatabaseRevokeBehavior, DropColumnAction,
     DropConstraintAction, GrantDatabaseStmt, GrantSchemaStmt, GrantSequenceStmt,
     GrantSequenceTarget, GrantTableStmt, GrantTableTarget, OnCommitAction, RelationPersistence,
-    SchemaPrivilege, SchemaRevokeBehavior, SequenceBound, SequenceDataType, SequenceLifecycle,
-    SequenceOwnership, SequencePrivilege, SequenceRestart, SequenceRevokeBehavior, TablePrivilege,
-    TablePrivilegeSpec, TableRevokeBehavior,
+    SchemaPrivilege, SchemaRevokeBehavior, SequenceBound, SequenceLifecycle, SequenceOwnership,
+    SequencePrivilege, SequenceRestart, SequenceRevokeBehavior, TablePrivilege, TablePrivilegeSpec,
+    TableRevokeBehavior,
 };
 
 stored_enum!(AlterForeignTableAction {
@@ -68,16 +68,9 @@ stored_struct!(AlterViewStmt {
 stored_struct!(CreateSequence {
     name: required,
     if_not_exists: required,
-    start: required,
-    increment: required,
     persistence: defaulted,
-    data_type: defaulted,
-    min_value: defaulted,
-    max_value: defaulted,
-    cycle: defaulted,
-    cache_size: default(1),
+    declaration: required,
     ownership: defaulted,
-    restart: defaulted,
 });
 
 stored_enum!(DatabasePrivilege {
@@ -191,12 +184,6 @@ stored_enum!(SequenceBound {
     Unchanged,
     Default,
     Value (value),
-});
-
-stored_enum!(SequenceDataType {
-    SmallInt,
-    Integer,
-    BigInt,
 });
 
 stored_enum!(SequenceLifecycle {

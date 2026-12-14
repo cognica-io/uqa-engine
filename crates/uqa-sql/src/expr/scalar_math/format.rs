@@ -7,6 +7,7 @@
 //! `format(formatstr, VARIADIC "any")` with `PostgreSQL` 18 conversion specifiers: `%[position$][-][width]type`, where the width may be `*` or `*position$` and the type is `s`, `I` or `L`.
 
 use crate::expr::text_size::TextBuffer;
+use crate::expr::IntegerWidth;
 use uqa_core::memory::{Produced, ProductionControl};
 
 use super::{Result, SQLError, Value};
@@ -156,7 +157,7 @@ fn width_value(
         return Ok(0);
     }
     let text = arguments.text(index, value, control)?;
-    let width = crate::expr::casting::integer_from_text(&text, "integer")?;
+    let width = crate::expr::casting::integer_from_text(&text, IntegerWidth::Integer)?;
     i32::try_from(width).map_err(|_| out_of_range())
 }
 
