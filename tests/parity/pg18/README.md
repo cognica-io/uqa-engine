@@ -40,6 +40,10 @@ From this directory, define `capture_reference` as above and set the connection 
 
 Compare the command tags, column names and type OIDs, rows, diagnostics and notices. The server build description appears in both `postgresql_version` and the initial `version` result and can differ between PostgreSQL 18.4 builds.
 
+Run every input that creates or drops replication origins, including all `replication_origin*.input.json` files, only on a dedicated, disposable PostgreSQL 18.4 cluster. A new database on a shared cluster is unsafe. Origin names and progress are shared across databases. The collector continues after expected errors, so a failed creation followed by a drop can remove a pre-existing origin and its progress.
+
+Initialize the cluster with bootstrap superuser `uqa`, `wal_level=logical` and an empty database named `uqa`. Keep other clients disconnected. Before each capture, verify that `SELECT * FROM pg_catalog.pg_replication_origin` returns no rows. If it returns any rows, stop and start with a fresh disposable cluster. Use a separate session for each input and the `capture_reference` helper above with the connection set to that cluster.
+
 The security label references use fresh PostgreSQL 18.4 databases. Capture the catalog transcript in a session with no label provider. For the registered-provider transcript, build PostgreSQL's `src/test/modules/dummy_seclabel` and load `dummy_seclabel` in the capture session using `session_preload_libraries`. The fixture exercises table, column and role labels through ownership changes, renames, rollback and deletion.
 
 ```sh

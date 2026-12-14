@@ -1014,7 +1014,19 @@ DROP TABLE order_events;
 
 ## Replication origins
 
-A replication origin names the source of a change. Use `pg_replication_origin_create` to register a name and obtain its local identifier. `pg_replication_origin_oid` returns the identifier or `NULL` if the name is absent. The shared catalog `pg_catalog.pg_replication_origin` pairs each identifier (`roident`) with its name (`roname`).
+A replication origin names the source of a change. The shared catalog `pg_catalog.pg_replication_origin` pairs each local identifier (`roident`) with its name (`roname`).
+
+| Function | Argument | Result |
+| --- | --- | --- |
+| `pg_replication_origin_create(text)` | New origin name | `oid` of the registered origin |
+| `pg_replication_origin_oid(text)` | Origin name to look up | Its `oid`, or `NULL` if absent |
+| `pg_replication_origin_drop(text)` | Existing origin name | `void` |
+
+Pass the name as a text value. SQL identifier folding and the identifier length limit do not apply. All three functions return `NULL` for a null argument without changing the catalog.
+
+Creation and removal participate in the surrounding transaction. Rolling back a drop restores the original identifier. After a drop, another origin can reuse that identifier. Use the name to refer to the same source across databases. A full or incremental restore preserves the names and identifiers at the backup snapshot.
+
+Each function requires `EXECUTE` privilege. Origin names can contain up to 512 bytes. The lowercase prefix `pg_` is reserved, as are `any` and `none` in any letter case. Creating a duplicate name or dropping an unknown name raises an error.
 
 ```sql execute
 SELECT pg_replication_origin_create('orders_source');
@@ -1022,8 +1034,6 @@ SELECT roname FROM pg_catalog.pg_replication_origin
 WHERE roident = pg_replication_origin_oid('orders_source');
 SELECT pg_replication_origin_drop('orders_source');
 ```
-
-Creation and removal participate in the surrounding transaction. After a drop, the identifier can be assigned to a different origin. Keep the name when referring to the same source across databases. Names can contain up to 512 bytes. The lowercase prefix `pg_` is reserved, as are `any` and `none` in any letter case. A full or incremental restore preserves the names and identifiers at the backup snapshot.
 
 ## Relational B-tree indexes
 

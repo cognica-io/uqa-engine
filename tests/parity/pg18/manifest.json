@@ -221,6 +221,7 @@
       "types.type-object-lifecycle",
       "catalog.object-dependencies",
       "catalog.creation-ordered-oids",
+      "catalog.logical-replication",
       "ddl.relation-creation-namespaces",
       "ddl.rule-and-trigger-definitions",
       "ddl.relation-attribute-slots"
@@ -1364,6 +1365,14 @@
       "supported_version": "Unreleased: one database-wide OID counter from 16384 that never goes back, wraps as GetNewObjectId does and skips OIDs a catalog holds, allocating in PostgreSQL's order for relations, views, sequences, foreign tables, routines, enums and their labels, domains and their constraints, key indexes and constraints, column defaults and generation expressions, triggers and rules; Apache AGE graphs and labels in AGE 1.8's order; and a session's temporary namespace and its TOAST namespace before its first temporary relation, forgotten by rollback; the offsets match PostgreSQL 18.4 and AGE 1.8.0 across reopen",
       "status": "partial",
       "open_issue": "TOAST relations and their indexes take no OIDs, and temporary namespaces end with their session and stay invisible to other sessions; these remain requirements of this item after PR #259 merged."
+    },
+    {
+      "id": "catalog.logical-replication",
+      "postgresql_reference": "PostgreSQL 18.4 publication, pg_lsn and replication origin transcripts in tests/parity/pg18, including replication_origins.expected.json and replication_origin_transactions.expected.json",
+      "uqa_test": "cargo test -p uqa-engine --test integration -- catalog::publications:: catalog::log_sequence_numbers:: catalog::replication_origins::",
+      "supported_version": "The four publication relations expose publication definitions and membership. pg_lsn stores log positions. pg_replication_origin exposes the shared catalog of origin names and identifiers. Creation, lookup and removal respect routine privileges, transaction boundaries, savepoints and identifier reuse. Full and incremental restores preserve the identifiers.",
+      "status": "partial",
+      "open_issue": "#1528 tracks pg_replication_origin_status, session ownership, local and remote WAL positions, subscriptions, replication slots and sender and receiver activity."
     },
     {
       "id": "ddl.relation-creation-namespaces",
