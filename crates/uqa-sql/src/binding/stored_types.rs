@@ -9,7 +9,7 @@
 use crate::ast::{ColumnType, Expr, Statement, UserTypeIdentity};
 use crate::catalog::stored_ast::StoredASTVisitor;
 use crate::ir::ScalarExpr;
-use crate::plan::QueryPlan;
+use crate::plan::{QueryPlan, SourcePlan};
 use crate::SQLError;
 use std::collections::BTreeSet;
 
@@ -40,61 +40,111 @@ fn identity(name: &str, resolve: &mut TypeNameResolver<'_>) -> Result<Option<Str
         .filter(|selected| selected != name))
 }
 
+/// Resolve each written type once and preserve the first diagnostic from an infallible plan visitor.
+fn bind_names(
+    resolve: &mut TypeNameResolver<'_>,
+    visit: impl FnOnce(&mut dyn FnMut(&mut String)) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    let mut failure = None;
+    visit(&mut |ty| {
+        if failure.is_none() {
+            match identity(ty, resolve) {
+                Ok(Some(identity)) => *ty = identity,
+                Ok(None) => {}
+                Err(error) => failure = Some(error),
+            }
+        }
+    })?;
+    failure.map_or(Ok(()), Err)
+}
+
 /// Retain selected catalog identities in the casts and typed constants of a stored scalar expression.
 pub fn bind_scalar_type_identities(
     expression: &mut ScalarExpr,
     resolve: &mut TypeNameResolver<'_>,
 ) -> Result<(), SQLError> {
-    let mut failure = None;
-    crate::plan::rewrite_scalar_expression(expression, &mut |node| {
-        if failure.is_some() {
-            return;
-        }
-        if let Some(ty) = node.written_type_name_mut() {
-            match identity(ty, resolve) {
-                Ok(Some(identity)) => *ty = identity,
-                Ok(None) => {}
-                Err(error) => failure = Some(error),
+    bind_names(resolve, |rename| {
+        crate::plan::rewrite_scalar_expression(expression, &mut |node| {
+            if let Some(ty) = node.written_type_name_mut() {
+                rename(ty);
             }
-        }
-    });
-    failure.map_or(Ok(()), Err)
+        });
+        Ok(())
+    })
 }
 
-/// Retain selected catalog identities in the casts and typed constants of a stored plan.
+/// Retain type identities in scalar expressions and table function output declarations.
 pub fn bind_query_plan_type_identities(
     plan: &mut QueryPlan,
     resolve: &mut TypeNameResolver<'_>,
 ) -> Result<(), SQLError> {
-    bind_plan_type_identities(|rewrite| plan.rewrite_scalar_expressions(rewrite), resolve)
+    bind_plan_type_identities(
+        plan,
+        QueryPlan::rewrite_scalar_expressions,
+        QueryPlan::visit_sources_mut,
+        resolve,
+    )
 }
 
-/// Retain selected catalog identities in the casts and typed constants of a compiled statement.
+/// Retain type identities in expressions and table functions of a compiled statement.
 pub fn bind_unified_plan_type_identities(
     plan: &mut crate::plan::UnifiedPlan,
     resolve: &mut TypeNameResolver<'_>,
 ) -> Result<(), SQLError> {
-    bind_plan_type_identities(|rewrite| plan.rewrite_scalar_expressions(rewrite), resolve)
+    use crate::plan::UnifiedPlan;
+    bind_plan_type_identities(
+        plan,
+        UnifiedPlan::rewrite_scalar_expressions,
+        UnifiedPlan::visit_sources_mut,
+        resolve,
+    )
 }
 
-fn bind_plan_type_identities(
-    visit: impl FnOnce(&mut dyn FnMut(&mut ScalarExpr)),
+fn bind_plan_type_identities<P>(
+    plan: &mut P,
+    expressions: impl FnOnce(&mut P, &mut dyn FnMut(&mut ScalarExpr)),
+    sources: impl FnOnce(&mut P, &mut dyn FnMut(&mut SourcePlan)),
     resolve: &mut TypeNameResolver<'_>,
 ) -> Result<(), SQLError> {
-    let mut failure = None;
-    visit(&mut |expression| {
-        if failure.is_some() {
-            return;
+    bind_names(resolve, |rename| {
+        expressions(plan, &mut |expression| {
+            if let Some(ty) = expression.written_type_name_mut() {
+                rename(ty);
+            }
+        });
+        sources(plan, &mut |source| {
+            visit_function_types(source, |_| {}, rename);
+        });
+        Ok(())
+    })
+}
+
+fn visit_function_types(
+    source: &mut SourcePlan,
+    mut routine: impl FnMut(&mut crate::ast::FunctionBinding),
+    rename: &mut dyn FnMut(&mut String),
+) {
+    let mut visit = |binding: Option<&mut crate::ast::FunctionBinding>, columns: &mut [String]| {
+        if let Some(binding) = binding {
+            routine(binding);
         }
-        if let Some(ty) = expression.written_type_name_mut() {
-            match identity(ty, resolve) {
-                Ok(Some(identity)) => *ty = identity,
-                Ok(None) => {}
-                Err(error) => failure = Some(error),
+        for ty in columns {
+            rename(ty);
+        }
+    };
+    match source {
+        SourcePlan::Function {
+            binding,
+            column_types,
+            ..
+        } => visit(binding.as_mut(), column_types),
+        SourcePlan::FunctionGroup { functions, .. } => {
+            for function in functions {
+                visit(function.binding.as_mut(), &mut function.column_types);
             }
         }
-    });
-    failure.map_or(Ok(()), Err)
+        _ => {}
+    }
 }
 
 fn visit_type_names(
@@ -110,32 +160,22 @@ fn visit_type_names(
         >,
     ) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
-    let mut failure = None;
     let mut relation: fn(&mut String) -> Result<(), SQLError> = |_| Ok(());
     let mut routine: fn(
         &mut String,
         Option<&mut Option<crate::ast::FunctionBinding>>,
     ) -> Result<(), SQLError> = |_, _| Ok(());
-    let mut rename = |name: &mut String| {
-        if failure.is_some() {
-            return;
-        }
-        match identity(name, resolve) {
-            Ok(Some(identity)) => *name = identity,
-            Ok(None) => {}
-            Err(error) => failure = Some(error),
-        }
-    };
-    visit(&mut StoredASTVisitor {
-        source: None,
-        merge: None,
-        expression: None,
-        projection: None,
-        ty: Some(&mut rename),
-        relation: &mut relation,
-        routine: &mut routine,
-    })?;
-    failure.map_or(Ok(()), Err)
+    bind_names(resolve, |rename| {
+        visit(&mut StoredASTVisitor {
+            source: None,
+            merge: None,
+            expression: None,
+            projection: None,
+            ty: Some(rename),
+            relation: &mut relation,
+            routine: &mut routine,
+        })
+    })
 }
 
 /// Retain selected catalog identities in the casts and typed constants of stored syntax.
@@ -293,27 +333,17 @@ fn upgrade_syntax(
     })
 }
 
-/// [`upgrade_stored_statement_type_names`] for a stored query plan: the casts, typed constants and bindings of its scalars and the bindings of its table functions. Column definition lists keep the names they were written with, as definition does.
+/// [`upgrade_stored_statement_type_names`] for scalar expressions, table function bindings and output declarations in a stored query plan.
 pub fn upgrade_query_plan_type_names(
     plan: &mut QueryPlan,
     resolve: &mut TypeIdentityResolver<'_>,
 ) -> Result<bool, SQLError> {
     let upgrade = TypeNameUpgrade::new(resolve);
     plan.rewrite_scalar_expressions(&mut |expression| upgrade_scalar(&upgrade, expression));
-    plan.visit_sources_mut(&mut |source| match source {
-        crate::plan::SourcePlan::Function {
-            binding: Some(binding),
-            ..
-        } => upgrade.binding(binding),
-        crate::plan::SourcePlan::FunctionGroup { functions, .. } => {
-            for binding in functions
-                .iter_mut()
-                .filter_map(|function| function.binding.as_mut())
-            {
-                upgrade.binding(binding);
-            }
-        }
-        _ => {}
+    plan.visit_sources_mut(&mut |source| {
+        visit_function_types(source, |binding| upgrade.binding(binding), &mut |ty| {
+            upgrade.rename(ty)
+        });
     });
     upgrade.finish()
 }

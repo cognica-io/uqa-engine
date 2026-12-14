@@ -24,6 +24,8 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
             "SELECT pos FROM changes WHERE pos='FFFFFFFF/FFFFFFFF'",
             "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='changes'::regclass",
             "SELECT n, pos FROM shadow.named_positions ORDER BY n",
+            "SELECT pg_typeof(n)::text, n::text FROM shadow.record_result",
+            "SELECT pg_typeof(n)::text, n::text FROM shadow.grouped_result",
         ]
         .map(|sql| db.sql(sql, &[]).unwrap().rows)
     };
@@ -39,6 +41,9 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
                  CREATE DOMAIN shadow.pg_lsn AS integer CHECK (VALUE > 0);
                  SET search_path = shadow, pg_catalog;
                  CREATE TABLE shadow.named_positions(n pg_lsn, pos pg_catalog.pg_lsn);
+                 CREATE FUNCTION shadow.domain_record() RETURNS record LANGUAGE SQL AS $$ SELECT 7::shadow.pg_lsn $$;
+                 CREATE VIEW shadow.record_result AS SELECT n FROM shadow.domain_record() AS t(n pg_lsn);
+                 CREATE VIEW shadow.grouped_result AS SELECT n FROM ROWS FROM (shadow.domain_record() AS (n pg_lsn)) AS t;
                  RESET search_path;
                  INSERT INTO shadow.named_positions VALUES (1,'0/FF'),(2,'1/0'),(3,'FFFFFFFF/FFFFFFFF')",
                 &[],
@@ -74,4 +79,10 @@ fn restores_preserve_positions_defaults_and_indexes(#[case] provider: Provider) 
     assert_ne!(initial[3], changed[3]);
     assert_ne!(initial[4], changed[4]);
     assert_eq!(initial[4][2], changed[4][1]);
+    assert_eq!(initial[5], initial[6]);
+    assert_eq!(initial[5..], changed[5..]);
+    assert_eq!(
+        initial[5][0]["pg_typeof"],
+        uqa_core::Value::Str("shadow.pg_lsn".into())
+    );
 }
