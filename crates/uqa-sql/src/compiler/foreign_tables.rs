@@ -11,7 +11,7 @@ use crate::ast::{ColumnType, CreateForeignTable, DeferredCreateForeignTable};
 use crate::schema::table_creation::column_declarations::{
     check_foreign_column_declaration, check_serial_array, foreign_table_constraint_error,
 };
-use crate::type_resolution::{resolve_declared_column_type, FunctionTypeResolver};
+use crate::type_resolution::{resolve_new_column_type, FunctionTypeResolver};
 
 /// Resolve each column's type and clauses, and each table constraint, in written order. Execution calls this only after checking the creation namespace and an `IF NOT EXISTS` target.
 pub fn resolve_deferred_create_foreign_table(
@@ -88,7 +88,7 @@ fn analyze_elements(
                 let declaration = super::tree::compile_column_declaration(column)?;
                 check_serial_array(&declaration)?;
                 let ty = super::types::compile_type_name(column)?;
-                let ty = resolve_declared_column_type(types, &ty)?;
+                let ty = resolve_new_column_type(types, &ty)?;
                 check_foreign_column_declaration(&declaration, &column.colname, table)?;
                 column_types.push(ty);
             }

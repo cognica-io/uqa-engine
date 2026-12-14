@@ -8,9 +8,11 @@
 
 use super::definition::SequenceDefinition;
 use crate::ast::{
-    ColumnType, SequenceDataType, SequenceDeclaration, SequenceOptionValue, SequenceOwnership,
+    AlterSequence, ColumnType, SequenceBound, SequenceDataType, SequenceDeclaration,
+    SequenceOptionValue, SequenceOwnership, SequenceRestart,
 };
 use crate::expr::integer_input::{parse_int8, IntegerInputError};
+use crate::type_resolution::{resolve_declared_column_type, FunctionTypeResolver};
 use crate::SQLError;
 
 /// A new sequence's definition, with the value its first `nextval` returns.
@@ -19,6 +21,56 @@ pub struct DeclaredSequence {
     pub definition: SequenceDefinition,
     /// The value the first `nextval` returns: the start, or the value `RESTART` gives.
     pub current: i64,
+}
+
+/// Resolve the written type in the statement's catalog snapshot. A domain keeps its own identity even if its base is an integer.
+fn resolve_sequence_type(
+    types: &dyn FunctionTypeResolver,
+    written: Option<&ColumnType>,
+) -> Result<Option<ColumnType>, SQLError> {
+    written
+        .map(|ty| resolve_declared_column_type(types, ty))
+        .transpose()
+}
+
+/// Read a standalone sequence declaration after the namespace and name checks.
+pub fn bind_create_sequence(
+    types: &dyn FunctionTypeResolver,
+    declaration: &SequenceDeclaration,
+) -> Result<DeclaredSequence, SQLError> {
+    let ty = resolve_sequence_type(types, declaration.data_type.as_ref())?;
+    read_sequence_options(declaration, ty.as_ref(), SequenceBase::New, false)
+}
+
+/// Apply the typed ALTER actions with the same bounds, defaults and validation order as an identity sequence.
+pub fn bind_alter_sequence(
+    types: &dyn FunctionTypeResolver,
+    alter: &AlterSequence,
+    definition: &SequenceDefinition,
+    current: i64,
+) -> Result<DeclaredSequence, SQLError> {
+    use SequenceOptionValue::{Absent, Integer};
+    let bound = |value| match value {
+        SequenceBound::Unchanged => None,
+        SequenceBound::Default => Some(Absent),
+        SequenceBound::Value(value) => Some(Integer(value)),
+    };
+    let declaration = SequenceDeclaration {
+        data_type: resolve_sequence_type(types, alter.data_type.as_deref())?,
+        increment: alter.increment.map(Integer),
+        cycle: alter.cycle,
+        max_value: bound(alter.max_value),
+        min_value: bound(alter.min_value),
+        start: alter.start.map(Integer),
+        restart: match alter.restart {
+            SequenceRestart::Unchanged => None,
+            SequenceRestart::FromStart => Some(Absent),
+            SequenceRestart::With(value) => Some(Integer(value)),
+        },
+        cache: alter.cache_size.map(Integer),
+        owned_by: None,
+    };
+    alter_declared_sequence(&declaration, definition, current, false)
 }
 
 /// Read the options of a new sequence of `data_type`, its written `AS` type or the type of the identity column it serves, in `PostgreSQL`'s order: the type, the increment, cycling, the maximum, the minimum, their ranges, the start, the restart and the cache, each checked as it is read. An omitted option takes the default its type and the direction of its increment give it.
@@ -139,7 +191,7 @@ fn read_type(
         }
         (Some(written), None) => (sequence_data_type(written, identity)?, false, false),
         (None, Some(definition)) => (definition.data_type, false, false),
-        (None, None) => (SequenceDataType::BigInt, false, false),
+        (None, None) => (SequenceDataType::default(), false, false),
     })
 }
 

@@ -11,6 +11,7 @@ use crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry;
 #[derive(Clone, Copy)]
 pub(in crate::catalog) struct Procedure {
     entry: BuiltinRoutineCatalogEntry,
+    pub(super) operation: Option<super::AggregateOperation>,
     pub(in crate::catalog) variadic_type: i64,
     pub(in crate::catalog) all_argument_types: Option<&'static [i64]>,
     pub(in crate::catalog) argument_modes: Option<&'static [&'static str]>,

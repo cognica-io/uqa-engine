@@ -80,10 +80,8 @@ pub fn transform_create_table(
                 let column = columns.next().ok_or_else(lost)?;
                 super::column_declarations::check_serial_array(declaration)?;
                 if !c.untyped_columns.contains(&column.name) {
-                    column.ty = crate::type_resolution::resolve_declared_column_type(
-                        context.types,
-                        &column.ty,
-                    )?;
+                    column.ty =
+                        crate::type_resolution::resolve_new_column_type(context.types, &column.ty)?;
                     column.collation_oid = Some(crate::catalog::collations::declarations::select(
                         context.types,
                         &column.ty,

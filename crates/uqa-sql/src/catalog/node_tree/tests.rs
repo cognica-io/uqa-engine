@@ -574,13 +574,10 @@ fn function_node_retains_declared_argument_identity_and_input_collation() {
 
 #[test]
 fn table_checks_bind_original_attribute_ordinals_and_unknown_text_literals() {
-    let crate::Statement::CreateTable(table) = crate::compile(
+    let table = crate::binding::fixture::builtin_table(
         "CREATE TABLE t(\"Mixed Case\" int CHECK(\"Mixed Case\">0), txt text CHECK(txt<>''))",
     )
-    .unwrap()
-    .remove(0) else {
-        panic!("table declaration")
-    };
+    .unwrap();
     let schema = crate::RowSchema::with_types(
         table
             .columns

@@ -106,10 +106,7 @@ pub enum FromClause {
         /// Append `PostgreSQL`'s one-based `bigint` ordinality column after the function's ordinary output columns.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordinality: bool,
-        /// Declared column types when the alias used a column
-        /// definition list (`AS (col agtype, n int)`); empty when the
-        /// alias only renamed columns. Type names are lowercased
-        /// `PostgreSQL` internal names (`agtype`, `int4`, `text`, ...).
+        /// Types in a column definition list, empty for an alias that only renames columns. Declarations preserve qualification, identifier case and modifiers until catalog binding.
         #[serde(default)]
         column_types: Vec<String>,
     },

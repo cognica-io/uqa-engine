@@ -92,7 +92,9 @@ pub(super) fn eval_session_temporal(name: &str, args: &[Value]) -> Option<Result
 
 fn undefined_uuid_extraction(name: &str, args: &[Value]) -> SQLError {
     let signature = args.iter().map(typeof_value).collect::<Vec<_>>().join(", ");
-    SQLError::undefined_function_call(&format!("{name}({signature})"))
+    SQLError::undefined_function_call(&crate::type_resolution::diagnostic_signature(
+        name, &signature,
+    ))
 }
 
 fn parse_roman_numeral(input: &str) -> Option<i64> {

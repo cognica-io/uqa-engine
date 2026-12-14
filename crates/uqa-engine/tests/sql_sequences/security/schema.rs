@@ -6,6 +6,163 @@
 
 use super::*;
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn column_types_follow_declaration_order_and_expand_serial_only_for_new_columns(
+    #[case] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("columns"));
+    db.sql(
+        "CREATE SCHEMA declarations;
+         SET search_path = declarations, pg_catalog;
+         CREATE TABLE existing(a integer);
+         INSERT INTO existing VALUES (1);
+         CREATE FUNCTION matrix_rows() RETURNS record LANGUAGE SQL AS $$ SELECT ARRAY[[1,2],[3,4]] $$;
+         CREATE TYPE carrier AS (a integer)",
+        &[],
+    )
+    .unwrap();
+    for (sql, state) in [
+        (
+            "SELECT * FROM matrix_rows() AS t(a pg_catalog.pg_node_tree[], b numeric(0))",
+            "42704",
+        ),
+        (
+            "SELECT * FROM ROWS FROM (matrix_rows() AS (a pg_node_tree[], b numeric(0))) AS t",
+            "42704",
+        ),
+        (
+            "SELECT * FROM matrix_rows() AS t(a integer[], b numeric(0))",
+            "22023",
+        ),
+        (
+            "SELECT * FROM ROWS FROM (matrix_rows() AS (a integer[], b numeric(0))) AS t",
+            "22023",
+        ),
+        (
+            "CREATE TYPE sample AS (x pg_catalog.interval('32767', '3', '4'))",
+            "22023",
+        ),
+        (
+            "CREATE TYPE sample AS (x pg_catalog.varchar('10485761'))",
+            "22023",
+        ),
+        ("CREATE TYPE sample AS (x bpchar('10485761'))", "22023"),
+        ("SELECT NULL::bpchar('bad')", "22P02"),
+        ("SELECT NULL::bpchar(1,2)", "22023"),
+        ("CREATE TABLE t(a pg_node_tree[], b numeric(0))", "42704"),
+        ("CREATE TABLE t(a numeric(0), b pg_node_tree[])", "22023"),
+        ("CREATE TABLE t(a absent_type, b varchar(0))", "42704"),
+        ("CREATE TABLE t(a absent_type, b numeric(2,-1001))", "42704"),
+        ("CREATE TABLE t(a absent_type, b numeric(1+1))", "42704"),
+        ("CREATE TABLE t(a absent_type, b serial(2))", "42704"),
+        ("CREATE TABLE t(a absent_type(1+2))", "42704"),
+        ("CREATE TABLE t(a numeric(0,1+2))", "42601"),
+        ("CREATE TABLE t(a numeric('bad',1+2))", "42601"),
+        ("CREATE TABLE t(a numeric(bad_precision))", "22P02"),
+        ("CREATE TABLE t(a numeric(0,'a'))", "22P02"),
+        ("CREATE TABLE t(a numeric(2.4))", "22P02"),
+        ("CREATE TABLE t(a numeric(2147483648))", "22003"),
+        ("CREATE TABLE t(a numeric(null))", "42601"),
+        ("ALTER TABLE existing ADD COLUMN b numeric($1)", "42601"),
+        (
+            "ALTER TABLE existing ALTER COLUMN a TYPE numeric('bad')",
+            "22P02",
+        ),
+        ("CREATE TYPE pair AS (a absent_type, b numeric(0))", "42704"),
+        ("ALTER TYPE carrier ALTER ATTRIBUTE a TYPE serial", "42704"),
+    ] {
+        assert_eq!(sqlstate(&db, sql), state, "{sql}");
+    }
+    db.sql(
+        "CREATE TYPE limits AS (span pg_catalog.interval('32767','3'), v pg_catalog.varchar('10485760'), c bpchar('10485760'));
+         CREATE TABLE prices(a numeric('3', '1')); INSERT INTO prices VALUES (12.34)",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        scalar(&db, "SELECT a::text AS v FROM prices"),
+        Value::Str("12.3".into())
+    );
+    assert_eq!(
+        scalar(&db, "SELECT 12.34::numeric('3','1')::text AS v"),
+        Value::Str("12.3".into())
+    );
+    for target in ["bpchar('3')", "pg_catalog.bpchar('3')", "bpchar('0x3')"] {
+        let sql = format!("SELECT octet_length('x'::{target})::text AS v");
+        assert_eq!(scalar(&db, &sql), Value::Str("3".into()), "{sql}");
+    }
+    check_dimensioned_type_resolution(&db);
+    for name in [
+        "smallserial",
+        "serial2",
+        "serial",
+        "serial4",
+        "bigserial",
+        "serial8",
+        "serial[]",
+        "serial(2)",
+    ] {
+        let sql = format!("ALTER TABLE existing ALTER COLUMN a TYPE {name}");
+        assert_eq!(sqlstate(&db, &sql), "42704", "{sql}");
+    }
+    for sql in [
+        "CREATE TABLE t(a serial(2))",
+        "ALTER TABLE existing ADD COLUMN b serial(2)",
+    ] {
+        let error = db.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"));
+        assert_eq!(
+            error.to_string(),
+            r#"type modifier is not allowed for type "integer""#
+        );
+    }
+    db.sql(
+        "CREATE DOMAIN declarations.pg_node_tree AS integer;
+         CREATE DOMAIN declarations.serial AS integer CHECK (VALUE > 0);
+         ALTER TABLE existing ALTER COLUMN a TYPE serial;
+         ALTER TABLE existing ADD COLUMN b serial",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        sqlstate(&db, "CREATE TABLE t(a pg_node_tree[], b numeric(0))"),
+        "22023"
+    );
+    assert_eq!(
+        scalar(&db, "SELECT pg_typeof(a)::text AS v FROM existing"),
+        Value::Str("serial".into())
+    );
+    assert_eq!(
+        scalar(&db, "SELECT pg_typeof(b)::text AS v FROM existing"),
+        Value::Str("integer".into())
+    );
+    assert_eq!(scalar(&db, "SELECT b AS v FROM existing"), Value::Int(1));
+    assert_eq!(
+        sqlstate(&db, "INSERT INTO existing(a) VALUES (-1)"),
+        "23514"
+    );
+}
+
+fn check_dimensioned_type_resolution(db: &Engine) {
+    db.sql(
+        "CREATE TABLE shapes (a vector(2), b tensor(3), c vector(4)[]);
+         SELECT NULL::vector(3), NULL::tensor(4);
+         CREATE DOMAIN declarations.vector AS text;
+         CREATE DOMAIN declarations.tensor AS int;
+         CREATE TABLE selected_shapes (a vector, b tensor, c pg_catalog.vector(3), d pg_catalog.tensor(2))",
+        &[],
+    ).unwrap();
+    for declaration in ["vector(3)", "tensor(2)", "declarations.vector(1)[]"] {
+        let sql = format!("CREATE TABLE invalid_shape(a {declaration})");
+        assert_eq!(sqlstate(db, &sql), "42601", "{sql}");
+    }
+}
+
 fn create_schema_security_roles(engine: &Engine) {
     for sql in [
         "CREATE ROLE schema_acl_owner",
@@ -23,6 +180,77 @@ fn create_schema_security_roles(engine: &Engine) {
             .sql(sql, &[])
             .unwrap_or_else(|error| panic!("{sql}: {error}"));
     }
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn sequence_options_and_namespace_errors_follow_creation_order(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    engine
+        .sql(
+            "CREATE ROLE sequence_guest;
+             CREATE SCHEMA restricted;
+             CREATE SEQUENCE restricted.existing START 41;
+             SET ROLE sequence_guest",
+            &[],
+        )
+        .unwrap();
+    for (target, namespace_error) in [
+        ("restricted.fresh", "42501"),
+        ("restricted.existing", "42501"),
+        ("absent_schema.fresh", "3F000"),
+    ] {
+        for (options, ordinary_error) in [
+            ("INCREMENT 0", "22023"),
+            ("AS absent_type", "42704"),
+            ("AS text", "22023"),
+            ("", namespace_error),
+        ] {
+            let ordinary = format!("CREATE SEQUENCE {target} {options}");
+            let conditional = format!("CREATE SEQUENCE IF NOT EXISTS {target} {options}");
+            assert_eq!(sqlstate(&engine, &ordinary), ordinary_error, "{ordinary}");
+            assert_eq!(
+                sqlstate(&engine, &conditional),
+                namespace_error,
+                "{conditional}"
+            );
+        }
+    }
+    engine.sql("RESET ROLE", &[]).unwrap();
+    assert_eq!(
+        sqlstate(
+            &engine,
+            "CREATE SEQUENCE restricted.existing AS absent_type"
+        ),
+        "42704"
+    );
+    engine
+        .sql(
+            "CREATE SEQUENCE IF NOT EXISTS restricted.existing AS absent_type",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        engine
+            .create_sequence("restricted.existing", 10, 0, false)
+            .unwrap_err(),
+        "INCREMENT must not be zero"
+    );
+    assert!(!engine
+        .create_sequence("restricted.existing", 10, 0, true)
+        .unwrap());
+    assert!(engine
+        .create_sequence("restricted.fresh", 10, 0, true)
+        .is_err());
+    assert_eq!(
+        scalar(&engine, "SELECT nextval('restricted.existing') AS v"),
+        Value::Int(41)
+    );
+    engine.sql("CREATE SEQUENCE restricted.fresh", &[]).unwrap();
 }
 
 #[test]

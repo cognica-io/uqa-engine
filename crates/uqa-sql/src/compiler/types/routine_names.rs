@@ -17,6 +17,32 @@ pub fn parse_regprocedure_name_with_control(
     input: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ParsedRegprocedureName>>, SQLError> {
+    parse(input, control, |_, name| name)
+}
+
+/// A routine argument keeps the original type declaration until the catalog selects its modifier input.
+#[derive(Debug)]
+pub struct RegprocedureArgument<'a> {
+    pub name: ParsedRegtypeName,
+    pub source: &'a str,
+}
+
+/// Borrow argument spellings for signature lookup without copying the input or rescanning delimiters.
+pub fn parse_regprocedure_signature_with_control<'a>(
+    input: &'a str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ParsedRegprocedureName<RegprocedureArgument<'a>>>>, SQLError> {
+    parse(input, control, |source, name| RegprocedureArgument {
+        name,
+        source,
+    })
+}
+
+fn parse<'a, T>(
+    input: &'a str,
+    control: &ProductionControl<'_>,
+    project: fn(&'a str, ParsedRegtypeName) -> T,
+) -> Result<Option<Produced<ParsedRegprocedureName<T>>>, SQLError> {
     control.check()?;
     let mut in_quote = false;
     let mut left_parenthesis = None;
@@ -67,7 +93,12 @@ pub fn parse_regprocedure_name_with_control(
             control,
         ));
     }
-    let arguments = argument_types(input, &input[left_parenthesis + 1..end - 1], control)?;
+    let arguments = argument_types(
+        input,
+        &input[left_parenthesis + 1..end - 1],
+        control,
+        project,
+    )?;
     let (names, names_memory) = names.into_parts();
     let (arguments, arguments_memory) = arguments.into_parts();
     Ok(Some(control.finish(
@@ -79,11 +110,12 @@ pub fn parse_regprocedure_name_with_control(
     )?))
 }
 
-fn argument_types(
+fn argument_types<'a, T>(
     input: &str,
-    arguments: &str,
+    arguments: &'a str,
     control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<ParsedRegtypeName>>, SQLError> {
+    project: fn(&'a str, ParsedRegtypeName) -> T,
+) -> Result<Produced<Vec<T>>, SQLError> {
     let bytes = arguments.as_bytes();
     let mut types = ProductionVec::new(*control);
     let mut offset = 0;
@@ -107,17 +139,19 @@ fn argument_types(
             break;
         }
         let start = offset;
-        let mut quoted = false;
+        let mut quote = None;
         let mut nesting = 0_i32;
         while let Some(byte) = bytes.get(offset).copied() {
             if offset % 4096 == 0 {
                 control.check()?;
             }
-            if byte == b'"' {
-                quoted = !quoted;
-            } else if byte == b',' && !quoted && nesting == 0 {
+            if quote == Some(byte) {
+                quote = None;
+            } else if quote.is_none() && matches!(byte, b'"' | b'\'') {
+                quote = Some(byte);
+            } else if byte == b',' && quote.is_none() && nesting == 0 {
                 break;
-            } else if !quoted {
+            } else if quote.is_none() {
                 match byte {
                     b'(' | b'[' => nesting += 1,
                     b')' | b']' => nesting -= 1,
@@ -126,7 +160,7 @@ fn argument_types(
             }
             offset += 1;
         }
-        if quoted || nesting != 0 {
+        if quote.is_some() || nesting != 0 {
             return Err(error(
                 "22P02",
                 format_args!("improper type name in routine identity \"{input}\""),
@@ -137,8 +171,8 @@ fn argument_types(
         while type_end > start && scanner_isspace(bytes[type_end - 1]) {
             type_end -= 1;
         }
-        let Some(ty) = parse_regtype_name_with_control(&arguments[start..type_end], control)?
-        else {
+        let declaration = &arguments[start..type_end];
+        let Some(ty) = parse_regtype_name_with_control(declaration, control)? else {
             return Err(
                 match control.format(format_args!(
                     "invalid type name in routine identity \"{input}\""
@@ -155,7 +189,8 @@ fn argument_types(
                 control,
             ));
         }
-        types.push_produced(ty)?;
+        let (name, memory) = ty.into_parts();
+        types.push_produced(control.finish(project(declaration, name), memory)?)?;
         had_comma = bytes.get(offset) == Some(&b',');
         if had_comma {
             offset += 1;

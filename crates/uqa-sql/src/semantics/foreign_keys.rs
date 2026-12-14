@@ -111,29 +111,42 @@ pub(crate) fn comparison_type(
     local: &ColumnDef,
     parent: &ColumnDef,
     usage: ForeignKeyUse,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
 ) -> Result<ColumnType, SQLError> {
-    let comparison = crate::type_resolution::matching_foreign_key_operand_type(
+    let Some(comparison) = crate::type_resolution::matching_foreign_key_operand_type(
         &local.ty,
         &parent.ty,
         usage,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
-    .ok_or_else(|| incompatible_column_types(key, local, parent))?;
+    else {
+        return incompatible_column_types(key, local, parent, catalog);
+    };
     Ok(comparison
         .into_uncontrolled()
         .expect("uncontrolled foreign-key type"))
 }
 
-pub(crate) fn incompatible_column_types(
+pub(crate) fn incompatible_column_types<T>(
     key: &ForeignKey,
     local: &ColumnDef,
     parent: &ColumnDef,
-) -> SQLError {
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+) -> Result<T, SQLError> {
+    let type_name = |ty: &ColumnType| -> Result<String, SQLError> {
+        if let Some(catalog) = catalog {
+            let oid = crate::catalog::type_metadata::pg_type_oid(ty);
+            if let Some(name) = catalog.value_regtype_output(&ColumnType::Regtype, oid)? {
+                return Ok(name);
+            }
+        }
+        Ok(ty.display_name())
+    };
     let detail = format!(
         "Key columns \"{}\" of the referencing table and \"{}\" of the referenced table are of incompatible types: {} and {}.",
-        local.name, parent.name, local.ty.display_name(), parent.ty.display_name(),
+        local.name, parent.name, type_name(&local.ty)?, type_name(&parent.ty)?,
     );
-    incompatible_columns(key, "42804", detail)
+    Err(incompatible_columns(key, "42804", detail))
 }
 
 pub(crate) fn incompatible_columns(key: &ForeignKey, sqlstate: &str, detail: String) -> SQLError {
@@ -185,7 +198,7 @@ pub fn foreign_key_comparison_types(
             .ok_or_else(|| {
                 SQLError::UnknownColumn(format!("{}.{referenced_column}", fk.ref_table))
             })?;
-        let comparison_type = comparison_type(fk, local, parent, ForeignKeyUse::Stored)?;
+        let comparison_type = comparison_type(fk, local, parent, ForeignKeyUse::Stored, None)?;
         equality_collations.select(position, Some(&comparison_type), parent.collation_oid);
         exact_reference_lookup &= comparison_type == parent.ty;
         exact_local_lookup &= comparison_type == local.ty;

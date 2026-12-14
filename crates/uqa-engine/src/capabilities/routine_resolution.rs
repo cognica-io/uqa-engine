@@ -56,6 +56,15 @@ impl RoutineOverloadCatalog for Engine {
             .has_scalar_function_with_control(name, control)
     }
 
+    fn has_untyped_callback_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        self.query_runtime_view()
+            .has_untyped_expression_callback_with_control(name, control)
+    }
+
     fn has_registered_scalar_function(&self, name: &str) -> bool {
         Engine::has_registered_scalar_function(self, name)
     }
@@ -457,8 +466,8 @@ impl FunctionTypeResolver for Engine {
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
-        self.query_runtime_view()
-            .has_scalar_function_with_control(name, control)
+        self.routine_overload_context()
+            .has_untyped_function_with_control(name, control)
     }
 
     fn has_untyped_function(&self, name: &str) -> bool {

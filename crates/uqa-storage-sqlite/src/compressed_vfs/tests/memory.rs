@@ -314,6 +314,17 @@ fn an_interrupted_transaction_after_early_publication_rolls_back_from_its_journa
     let copy = copies.path().join("interrupted.sqlite3");
     std::fs::copy(&path, &copy).unwrap();
     std::fs::copy(journal(&path), journal(&copy)).unwrap();
+    let interrupted = copies.path().join("abandoned.sqlite3");
+    std::fs::copy(&copy, &interrupted).unwrap();
+    std::fs::copy(journal(&copy), journal(&interrupted)).unwrap();
+    // A killed writer leaves the journal lock files as well as the journal itself. Without
+    // them a read-only probe cannot open the journal and SQLite goes straight to exclusive.
+    for (source, target) in locking::lock_paths(&journal(&path))
+        .into_iter()
+        .zip(locking::lock_paths(&journal(&interrupted)))
+    {
+        std::fs::copy(source, target).unwrap();
+    }
     transaction.rollback().unwrap();
     assert_eq!(row_count(&connection), 1);
     assert_eq!(integrity(&connection), "ok");
@@ -322,4 +333,51 @@ fn an_interrupted_transaction_after_early_publication_rolls_back_from_its_journa
     assert_eq!(row_count(&recovered), 1);
     assert_eq!(integrity(&recovered), "ok");
     assert!(!journal(&copy).exists());
+    assert_recovery_with_another_reader(&interrupted, key);
+}
+
+fn assert_recovery_with_another_reader(copy: &Path, key: &str) {
+    use std::{cell::Cell, rc::Rc};
+    use uqa_storage::file_io::{test_support::during_next_transfer, FileOperation};
+
+    let recovered = open_rows(copy, key);
+    let second = Rc::new(open_rows(copy, key));
+    second.busy_timeout(Duration::ZERO).unwrap();
+    let journal = journal(copy).canonicalize().unwrap();
+    let contender = Rc::clone(&second);
+    let attempted = Rc::new(Cell::new(None));
+    let outcome = Rc::clone(&attempted);
+    let inspected = Rc::new(Cell::new(false));
+    let entered = Rc::clone(&inspected);
+    let other_journal = journal.clone();
+
+    // Start a second SQLite read while the first reader authenticates the abandoned journal.
+    // Neither reader can upgrade to exclusive if both keep a shared lock while doing that work.
+    let rows = during_next_transfer(
+        &journal,
+        FileOperation::Read,
+        move |_, _| {
+            let result = during_next_transfer(
+                &other_journal,
+                FileOperation::Read,
+                move |_, _| entered.set(true),
+                || contender.query_row("SELECT count(*) FROM rows", [], |row| row.get::<_, i64>(0)),
+            );
+            outcome.set(Some(result));
+        },
+        || row_count(&recovered),
+    );
+    let error = attempted.take().expect("read the journal").unwrap_err();
+    assert_eq!(
+        error.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseBusy)
+    );
+    assert!(
+        !inspected.get(),
+        "a competing reader entered journal recovery"
+    );
+    assert_eq!(rows, 1);
+    assert_eq!(row_count(&second), rows);
+    assert_eq!(integrity(&recovered), "ok");
+    assert!(!journal.exists());
 }

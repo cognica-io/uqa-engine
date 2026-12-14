@@ -19,6 +19,69 @@ mod ranges;
 mod retained;
 
 #[test]
+fn selected_aggregate_overload_drives_projection_and_partial_finalization() {
+    use super::partial_state::{decode_partial_group, encode_partial_group};
+    use uqa_core::memory::ProductionControl;
+    use uqa_sql::{ast::FunctionBinding, catalog::builtin_routines::declaration_oid, ColumnType};
+
+    let input = crate::RowSchema::with_types(vec!["n".into()], vec![Some(ColumnType::Integer)]);
+    let mut binding = FunctionBinding::builtin_by_name("pg_catalog.count", None);
+    binding.argument_types = vec!["integer".into()];
+    binding.builtin_oid = Some(
+        declaration_oid(
+            "pg_catalog.sum",
+            &binding.argument_types,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .expect("sum(integer)"),
+    );
+    let targets = [ScalarExpr::Func {
+        name: "max".into(),
+        binding: Some(binding),
+        args: vec![ScalarExpr::Column("n".into())],
+        distinct: false,
+        order_by: Vec::new(),
+        order_syntax: uqa_sql::ast::FunctionCallSyntax::default(),
+        filter: None,
+    }];
+    let templates = aggregate_accumulator_templates(
+        &crate::query::relational::values::test_support::Services,
+        &targets,
+        &input,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(templates[0].operation(), Some(AggregateOperation::Sum));
+    let mut states = instantiate_aggregate_accumulators(&templates, 1024).unwrap();
+    let projection =
+        super::projected_input::ProjectedAggregatePlans::compile(&templates, &targets, &input);
+    assert!(projection.all_direct());
+    let slots = [crate::ProjectedValueSlot::Field(0)];
+    for value in [Value::Int(7), Value::Null, Value::Int(4)] {
+        projection
+            .observe_direct(
+                &mut states,
+                &crate::ProjectedRow::new(&input, &slots, &[&value], &[]),
+                &input,
+                &[],
+                None,
+            )
+            .unwrap();
+    }
+    let row = encode_partial_group(Vec::new(), states);
+    let (_, mut restored) = decode_partial_group(row, &templates, 1024, 0).unwrap();
+    assert_eq!(
+        current_aggregate_value("max", &restored[0], &[], None).unwrap(),
+        Value::Int(11)
+    );
+    assert_eq!(
+        super::finalize::finish_aggregate("max", &mut restored[0], &[], None).unwrap(),
+        Value::Int(11)
+    );
+}
+
+#[test]
 fn numeric_extrema_preserve_total_order_and_nan_regardless_of_input_order() {
     for (small, large) in [
         (Value::Float(0.0), Value::Float(f64::NAN)),
@@ -71,7 +134,7 @@ fn ordered_aggregates_and_extrema_keep_comparison_limits_during_replay() {
         let invoking = CancellationToken::new();
         let control = ProductionControl::new(&budget, &original, &invoking);
         let template = AggregateAccumulatorTemplate::builtin_with_control(
-            "min",
+            Some(super::AggregateOperation::Minimum),
             Some(&ColumnType::Text),
             collation,
             &control,

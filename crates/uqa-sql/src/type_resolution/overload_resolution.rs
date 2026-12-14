@@ -214,22 +214,8 @@ pub fn function_resolution_error(
     argument_types: &[Option<ColumnType>],
     suffix: &str,
 ) -> SQLError {
-    let arguments = argument_names
-        .iter()
-        .zip(argument_types)
-        .map(|(argument_name, argument_type)| {
-            let argument_type = argument_type
-                .as_ref()
-                .map_or_else(|| "unknown".into(), ColumnType::regtype_name);
-            argument_name
-                .as_ref()
-                .map_or(argument_type.clone(), |name| {
-                    format!("{name} => {argument_type}")
-                })
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    SQLError::function_call_resolution(sqlstate, &format!("{name}({arguments})"), suffix)
+    let signature = super::unresolved_call_signature(name, argument_names, argument_types);
+    SQLError::function_call_resolution(sqlstate, &signature, suffix)
 }
 
 #[cfg(test)]

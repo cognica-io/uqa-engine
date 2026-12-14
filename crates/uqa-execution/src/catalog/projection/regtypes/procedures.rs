@@ -7,9 +7,8 @@
 //! Exact routine lookup and signature-aware catalog output names.
 
 use super::{
-    format_regtype, namespace_name, object_name, parse_dash_or_oid, parsed_regtype_oid,
-    qualified_name, regtype_output_catalog, OutputVisibility, RegtypeCatalogEntry,
-    RegtypeOutputCatalog,
+    format_regtype, namespace_name, qualified_name, regtype_output_catalog, OutputVisibility,
+    RegtypeCatalogEntry, RegtypeOutputCatalog,
 };
 use crate::catalog::{context::CatalogContext, security::schema::SchemaACLPrivilege};
 use uqa_sql::SQLError;
@@ -37,43 +36,13 @@ pub fn resolve_regprocedure_input_oid(
     context: &CatalogContext<'_>,
     name: &str,
 ) -> Result<i64, SQLError> {
-    if let Some(oid) = parse_dash_or_oid(name)? {
-        return Ok(oid);
-    }
-    let parsed = uqa_sql::parse_regprocedure_name(name)?
-        .ok_or_else(|| input_error("42602", format!("invalid name syntax: \"{name}\"")))?;
-    let arguments = parsed
-        .argument_types
-        .as_ref()
-        .ok_or_else(|| input_error("22P02", "expected a left parenthesis".into()))?;
-    let names = match parsed.names.as_slice() {
-        [database, ..]
-            if parsed.names.len() == 3 && database == uqa_sql::catalog::DATABASE_NAME =>
-        {
-            &parsed.names[1..]
-        }
-        names => names,
-    };
-    let (schema, local) = object_name(names)?;
-    let catalog = regtype_output_catalog(context)?;
-    let argument_oids = arguments
-        .iter()
-        .map(|argument| {
-            super::type_names::require_defined(
-                &catalog,
-                parsed_regtype_oid(context, &catalog, argument)?,
-                argument,
-            )?
-            .ok_or_else(|| {
-                input_error(
-                    "42704",
-                    format!("type \"{}\" does not exist", argument.names.join(".")),
-                )
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    lookup_signature(context, &catalog, schema, local, &argument_oids)?
-        .ok_or_else(|| input_error("42883", format!("function \"{name}\" does not exist")))
+    Ok(super::resolve_oid_alias_input_with_control(
+        context,
+        &uqa_sql::ColumnType::Regprocedure,
+        name,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .expect("exact routine input resolves an OID or returns an error"))
 }
 
 /// Resolve an exact input signature when the caller already has the catalog type OIDs, including shell types.
@@ -122,13 +91,6 @@ fn lookup_signature(
             .find_map(|schema| find_in_schema(schema))
     };
     Ok(oid)
-}
-
-fn input_error(sqlstate: &str, message: String) -> SQLError {
-    SQLError::Routine {
-        sqlstate: sqlstate.into(),
-        message,
-    }
 }
 
 pub(super) fn format_regproc(
