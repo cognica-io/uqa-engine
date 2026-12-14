@@ -1,0 +1,376 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "start"
+    },
+    {
+      "sql": "CREATE SCHEMA repl_log",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE repl_log.segments (start_pos pg_lsn, label text) PARTITION BY HASH (start_pos)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "CREATE TABLE repl_log.even PARTITION OF repl_log.segments FOR VALUES WITH (modulus 2, remainder 0)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "lo"
+    },
+    {
+      "sql": "CREATE TABLE repl_log.odd PARTITION OF repl_log.segments FOR VALUES WITH (modulus 2, remainder 1)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "hi"
+    },
+    {
+      "sql": "INSERT INTO repl_log.segments VALUES ('0/0','a'),('0/1','b'),('1/2','c'),('80000000/0','d'),('FFFFFFFF/FFFFFFFF','e'),('1/2','f'),(NULL,'g')",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "SELECT label,start_pos FROM repl_log.even ORDER BY label",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label",
+            "start_pos"
+          ],
+          "type_oids": [
+            25,
+            3220
+          ],
+          "rows": [
+            [
+              "a",
+              "0/0"
+            ],
+            [
+              "b",
+              "0/1"
+            ],
+            [
+              "g",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "first"
+    },
+    {
+      "sql": "SELECT label,start_pos FROM repl_log.odd ORDER BY label",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label",
+            "start_pos"
+          ],
+          "type_oids": [
+            25,
+            3220
+          ],
+          "rows": [
+            [
+              "c",
+              "1/2"
+            ],
+            [
+              "d",
+              "80000000/0"
+            ],
+            [
+              "e",
+              "FFFFFFFF/FFFFFFFF"
+            ],
+            [
+              "f",
+              "1/2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "second"
+    },
+    {
+      "sql": "SELECT array_agg(start_pos ORDER BY start_pos) AS positions FROM repl_log.segments",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "positions"
+          ],
+          "type_oids": [
+            3221
+          ],
+          "rows": [
+            [
+              "{0/0,0/1,1/2,1/2,80000000/0,FFFFFFFF/FFFFFFFF,NULL}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "arr"
+    },
+    {
+      "sql": "SELECT start_pos, count(*) AS n FROM repl_log.segments GROUP BY start_pos ORDER BY 1",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "start_pos",
+            "n"
+          ],
+          "type_oids": [
+            3220,
+            20
+          ],
+          "rows": [
+            [
+              "0/0",
+              "1"
+            ],
+            [
+              "0/1",
+              "1"
+            ],
+            [
+              "1/2",
+              "2"
+            ],
+            [
+              "80000000/0",
+              "1"
+            ],
+            [
+              "FFFFFFFF/FFFFFFFF",
+              "1"
+            ],
+            [
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "group"
+    },
+    {
+      "sql": "SELECT label, to_json(start_pos), to_jsonb(start_pos) FROM repl_log.segments ORDER BY 1",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label",
+            "to_json",
+            "to_jsonb"
+          ],
+          "type_oids": [
+            25,
+            114,
+            3802
+          ],
+          "rows": [
+            [
+              "a",
+              "\"0/0\"",
+              "\"0/0\""
+            ],
+            [
+              "b",
+              "\"0/1\"",
+              "\"0/1\""
+            ],
+            [
+              "c",
+              "\"1/2\"",
+              "\"1/2\""
+            ],
+            [
+              "d",
+              "\"80000000/0\"",
+              "\"80000000/0\""
+            ],
+            [
+              "e",
+              "\"FFFFFFFF/FFFFFFFF\"",
+              "\"FFFFFFFF/FFFFFFFF\""
+            ],
+            [
+              "f",
+              "\"1/2\"",
+              "\"1/2\""
+            ],
+            [
+              "g",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json"
+    },
+    {
+      "sql": "SELECT label FROM repl_log.segments WHERE start_pos=ANY(ARRAY['FFFFFFFF/FFFFFFFF','1/2']::pg_lsn[]) ORDER BY label",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "c"
+            ],
+            [
+              "e"
+            ],
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "filter"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "abort"
+    }
+  ]
+}

@@ -1,0 +1,569 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT t.oid,typname,typnamespace,typlen,typbyval,typtype,typcategory,typinput::text,typoutput::text,typreceive::text,typsend::text,typalign,typstorage,typelem,typarray FROM pg_type t WHERE typname IN ('pg_lsn','_pg_lsn') ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "typname",
+            "typnamespace",
+            "typlen",
+            "typbyval",
+            "typtype",
+            "typcategory",
+            "typinput",
+            "typoutput",
+            "typreceive",
+            "typsend",
+            "typalign",
+            "typstorage",
+            "typelem",
+            "typarray"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            21,
+            16,
+            18,
+            18,
+            25,
+            25,
+            25,
+            25,
+            18,
+            18,
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "3220",
+              "pg_lsn",
+              "11",
+              "8",
+              "t",
+              "b",
+              "U",
+              "pg_lsn_in",
+              "pg_lsn_out",
+              "pg_lsn_recv",
+              "pg_lsn_send",
+              "d",
+              "p",
+              "0",
+              "3221"
+            ],
+            [
+              "3221",
+              "_pg_lsn",
+              "11",
+              "-1",
+              "f",
+              "b",
+              "A",
+              "array_in",
+              "array_out",
+              "array_recv",
+              "array_send",
+              "d",
+              "x",
+              "3220",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT c.castsource::regtype::text, c.casttarget::regtype::text, c.castcontext,c.castmethod FROM pg_cast c WHERE 3220 IN (c.castsource,c.casttarget) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "castsource",
+            "casttarget",
+            "castcontext",
+            "castmethod"
+          ],
+          "type_oids": [
+            25,
+            25,
+            18,
+            18
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT pg_typeof('0/1'::pg_lsn)::text,'0/1'::pg_lsn,'fff/ff'::pg_lsn,'0/0'::pg_lsn,'FFFFFFFF/ffffffff'::pg_lsn",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "pg_lsn",
+            "pg_lsn",
+            "pg_lsn",
+            "pg_lsn"
+          ],
+          "type_oids": [
+            25,
+            3220,
+            3220,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "pg_lsn",
+              "0/1",
+              "FFF/FF",
+              "0/0",
+              "FFFFFFFF/FFFFFFFF"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT '0/FFFFFFFF'::pg_lsn+1,'1/0'::pg_lsn-1,'FFFFFFFF/FFFFFFFF'::pg_lsn-'0/0'::pg_lsn,'0/0'::pg_lsn-'FFFFFFFF/FFFFFFFF'::pg_lsn",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            3220,
+            3220,
+            1700,
+            1700
+          ],
+          "rows": [
+            [
+              "1/0",
+              "0/FFFFFFFF",
+              "18446744073709551615",
+              "-18446744073709551615"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT '0/0'::pg_lsn-1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "pg_lsn out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT 'FFFFFFFF/FFFFFFFF'::pg_lsn+1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "pg_lsn out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT '0/10'::pg_lsn + 1.5, -1.5+'0/10'::pg_lsn, '0/10'::pg_lsn-0.6",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            3220,
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "0/12",
+              "0/F",
+              "0/F"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT '0/0'::pg_lsn + 'NaN'::numeric",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot add NaN to pg_lsn",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT '0/0'::pg_lsn + 'Infinity'::numeric",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot convert infinity to pg_lsn",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT pg_lsn_send('1/123')::text,pg_lsn_cmp('0/F','0/10'),pg_lsn_mi('1/2','1/1')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_lsn_send",
+            "pg_lsn_cmp",
+            "pg_lsn_mi"
+          ],
+          "type_oids": [
+            25,
+            23,
+            1700
+          ],
+          "rows": [
+            [
+              "\\x0000000100000123",
+              "-1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT lsn,lsn::text FROM (VALUES('0/F'::pg_lsn), ('1/1'),('0/10'),('FFFFFFFF/FFFFFFFF'), ('80000000/0')) s(lsn) ORDER BY 1",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lsn",
+            "lsn"
+          ],
+          "type_oids": [
+            3220,
+            25
+          ],
+          "rows": [
+            [
+              "0/F",
+              "0/F"
+            ],
+            [
+              "0/10",
+              "0/10"
+            ],
+            [
+              "1/1",
+              "1/1"
+            ],
+            [
+              "80000000/0",
+              "80000000/0"
+            ],
+            [
+              "FFFFFFFF/FFFFFFFF",
+              "FFFFFFFF/FFFFFFFF"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT min(lsn),max(lsn) FROM (VALUES('0/F'::pg_lsn),('0/10')) s(lsn)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "min",
+            "max"
+          ],
+          "type_oids": [
+            3220,
+            3220
+          ],
+          "rows": [
+            [
+              "0/F",
+              "0/10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT ''::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT '0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT ' /0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \" /0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT '1/0 '::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"1/0 \"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "SELECT '1/'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"1/\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "SELECT '/0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"/0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "SELECT '0/000000000'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"0/000000000\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "SELECT '000000000/0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"000000000/0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT '+0/0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"+0/0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT '0x1/0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"0x1/0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "SELECT '1/1/0'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"1/1/0\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "SELECT '1/ffg'::pg_lsn",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"1/ffg\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "SELECT '1/aB'::pg_lsn",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_lsn"
+          ],
+          "type_oids": [
+            3220
+          ],
+          "rows": [
+            [
+              "1/AB"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA repl_log"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE repl_log.segments (start_pos pg_lsn, label text) PARTITION BY HASH (start_pos)"
+    },
+    {
+      "id": "lo",
+      "sql": "CREATE TABLE repl_log.even PARTITION OF repl_log.segments FOR VALUES WITH (modulus 2, remainder 0)"
+    },
+    {
+      "id": "hi",
+      "sql": "CREATE TABLE repl_log.odd PARTITION OF repl_log.segments FOR VALUES WITH (modulus 2, remainder 1)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO repl_log.segments VALUES ('0/0','a'),('0/1','b'),('1/2','c'),('80000000/0','d'),('FFFFFFFF/FFFFFFFF','e'),('1/2','f'),(NULL,'g')"
+    },
+    {
+      "id": "first",
+      "sql": "SELECT label,start_pos FROM repl_log.even ORDER BY label"
+    },
+    {
+      "id": "second",
+      "sql": "SELECT label,start_pos FROM repl_log.odd ORDER BY label"
+    },
+    {
+      "id": "arr",
+      "sql": "SELECT array_agg(start_pos ORDER BY start_pos) AS positions FROM repl_log.segments"
+    },
+    {
+      "id": "group",
+      "sql": "SELECT start_pos, count(*) AS n FROM repl_log.segments GROUP BY start_pos ORDER BY 1"
+    },
+    {
+      "id": "json",
+      "sql": "SELECT label, to_json(start_pos), to_jsonb(start_pos) FROM repl_log.segments ORDER BY 1"
+    },
+    {
+      "id": "filter",
+      "sql": "SELECT label FROM repl_log.segments WHERE start_pos=ANY(ARRAY['FFFFFFFF/FFFFFFFF','1/2']::pg_lsn[]) ORDER BY label"
+    },
+    {
+      "id": "abort",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

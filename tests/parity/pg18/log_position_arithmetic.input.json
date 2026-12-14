@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT pg_lsn(1000.49),pg_lsn(1000.5),pg_lsn(-0.49),pg_lsn(18446744073709551615::numeric)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_lsn(-0.5)"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_lsn(18446744073709551615.5)"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT pg_lsn('NaN'::numeric)"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT pg_lsn('-Infinity'::numeric)"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT '0/A'::pg_lsn - 'NaN'::numeric"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT '0/10'::pg_lsn-.5, '0/10'::pg_lsn+.5, '0/10'::pg_lsn+(-.5),'0/0'::pg_lsn-.4"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT '0/10'::pg_lsn+0.49,'0/10'::pg_lsn-0.49,pg_lsn('1e10'::numeric)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_lsn_cmp('100/0'::pg_lsn,'1/0'),pg_lsn_eq('0/F','0/f'),pg_lsn_larger('0/FF','1/1'),pg_lsn_smaller('0/0','0/1')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_lsn_hash('FFFFFFFF/FFFFFFFF'),pg_lsn_hash('80000000/0'),pg_lsn_hash_extended('80000000/2',42)"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT '1/2'::pg_lsn + '1/1'::pg_lsn"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT '1/2'::pg_lsn::numeric"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT '1/2'::pg_lsn-'0/F'"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT 5::pg_lsn"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT '0/1'::text::pg_lsn::text"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT ARRAY['0/1','A/B']::pg_lsn[]::text"
+    }
+  ]
+}
