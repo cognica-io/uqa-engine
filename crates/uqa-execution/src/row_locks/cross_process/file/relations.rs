@@ -195,29 +195,6 @@ impl FileLockCoordinator {
         self.grant_relation(state, session, relation, mode)
     }
 
-    /// A prepared transaction succeeds an admitted owner. Keep the same slot and
-    /// mode continuously held while the journal is published. A waiter behind
-    /// the original grant must not become a predecessor of its successor.
-    pub(in crate::row_locks) fn inherit_slot_claim(
-        &self,
-        original: u64,
-        successor: u64,
-        relation: u64,
-        mode: RelationLockMode,
-    ) -> Result<(), String> {
-        let mut state = self.state.lock();
-        let claim = relation_mode_claim(relation, mode, false);
-        if !state
-            .holders
-            .get(&claim.offset)
-            .is_some_and(|owners| owners.contains(&original))
-        {
-            return Err("the preparing transaction has no matching relation grant".into());
-        }
-        self.grant_relation(&mut state, successor, relation, mode)?
-            .map_err(|_| "an admitted relation grant could not be retained".to_owned())
-    }
-
     fn grant_relation(
         &self,
         state: &mut CoordinatorState,

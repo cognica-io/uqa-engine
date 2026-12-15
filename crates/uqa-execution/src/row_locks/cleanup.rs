@@ -10,21 +10,27 @@ use super::{remove_inactive_versions, RowLockAcquisition, RowLockManager};
 
 impl RowLockManager {
     pub fn release_session(&self, session_id: u64) {
-        self.release_locks(session_id, |_| false);
+        self.release_locks(session_id, |_| false, true);
+    }
+
+    pub(super) fn release_detached(&self, session_id: u64) {
+        self.release_locks(session_id, |_| false, false);
     }
 
     /// Release the top transaction without interrupting a command which still owns a session-level grant.
     pub fn release_transaction(&self, session_id: u64) {
-        self.release_locks(session_id, |mark| mark.is_none());
+        self.release_locks(session_id, |mark| mark.is_none(), true);
     }
 
     pub fn release_mark_above(&self, session_id: u64, mark: u32) {
-        self.release_locks(session_id, |held| {
-            held.is_none_or(|current| current <= mark)
-        });
+        self.release_locks(
+            session_id,
+            |held| held.is_none_or(|current| current <= mark),
+            true,
+        );
     }
 
-    fn release_locks(&self, session_id: u64, retain: impl Fn(Option<u32>) -> bool) {
+    fn release_locks(&self, session_id: u64, retain: impl Fn(Option<u32>) -> bool, native: bool) {
         let mut released_rows = Vec::new();
         let mut retained_identities = Vec::new();
         let mut released_relations = Vec::new();
@@ -67,11 +73,13 @@ impl RowLockManager {
         state.waiting_relations.remove_session(session_id);
         remove_inactive_versions(&mut state);
         drop(state);
-        self.release_row_claims(session_id, &released_rows);
-        drop(retained_identities);
-        for (table, grant) in released_relations {
-            self.release_relation_claims(session_id, table, grant.mode);
+        if native {
+            self.release_row_claims(session_id, &released_rows);
+            for (table, grant) in released_relations {
+                self.release_relation_claims(session_id, table, grant.mode);
+            }
         }
+        drop(retained_identities);
         self.wake.notify_all();
     }
 

@@ -174,9 +174,7 @@ impl FileLockCoordinator {
             let mut statement = state.relation_identities.connection().prepare_cached(
                 "SELECT xid, owner_slot, owner_generation, session FROM lock_backend_xids JOIN lock_backends USING (backend_number)
                  UNION ALL
-                 SELECT child, owner_slot, owner_generation, session FROM lock_subtransactions JOIN lock_backends USING (backend_number)
-                 UNION ALL
-                 SELECT xid,owner_slot,owner_generation,session FROM lock_prepared_xids",
+                 SELECT child, owner_slot, owner_generation, session FROM lock_subtransactions JOIN lock_backends USING (backend_number)",
             ).map_err(error)?;
             let mut rows = statement.query([]).map_err(error)?;
             while let Some(row) = rows.next().map_err(error)? {

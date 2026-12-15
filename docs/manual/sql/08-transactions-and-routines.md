@@ -47,7 +47,7 @@ COMMIT PREPARED 'delivery-1';
 SELECT * FROM deliveries;
 ```
 
-Pending transactions survive closing and reopening a persistent database. Full and incremental backups retain pending transactions, including their locks. Open or restore the database with capacity for all pending transactions. A coordinator must finish each transaction to release its locks.
+Pending transactions survive closing and reopening a persistent database. With native SQLite and SQLite Key/Value storage, a session in another process can inspect and finish the transaction even after the preparing process exits. Full and incremental backups retain pending transactions, including their locks. Open or restore the database with capacity for all pending transactions. A coordinator must finish each transaction to release its locks.
 
 ## Explicit table locks
 

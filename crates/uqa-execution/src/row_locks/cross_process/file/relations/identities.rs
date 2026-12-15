@@ -14,6 +14,8 @@ use std::collections::HashMap;
 use uqa_sql::SQLError;
 
 const ATTACHMENT_BYTE: u64 = 15;
+// Attached processes must agree on detached grant admission and liveness.
+const REGISTRY_VERSION: u32 = 6;
 
 struct Pin {
     slot: u64,
@@ -358,7 +360,7 @@ impl FileLockCoordinator {
         let version: u32 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(sql)?;
-        if (!first && version != 5) || (first && version != 0) {
+        if (!first && version != REGISTRY_VERSION) || (first && version != 0) {
             return Err("invalid relation registry version".into());
         }
         // Every new mapping commits before releasing admission. Reuse its rollback journal across
@@ -376,7 +378,20 @@ impl FileLockCoordinator {
             connection
                 .pragma_update(None, "auto_vacuum", "FULL")
                 .map_err(sql)?;
-            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL UNIQUE CHECK(generation>0)); PRAGMA user_version=5;").map_err(sql)?;
+            connection
+                .execute_batch(&format!(
+                    "CREATE TABLE generation(value INTEGER NOT NULL);
+                 INSERT INTO generation VALUES(0);
+                 CREATE TABLE identities(
+                    slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<{RELATION_SPAN}),
+                    identity BLOB NOT NULL UNIQUE,
+                    generation INTEGER NOT NULL UNIQUE CHECK(generation>0)
+                 )"
+                ))
+                .map_err(sql)?;
+            connection
+                .pragma_update(None, "user_version", REGISTRY_VERSION)
+                .map_err(sql)?;
         }
         Ok(connection)
     }

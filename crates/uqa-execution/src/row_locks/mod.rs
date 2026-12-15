@@ -19,7 +19,7 @@ mod deadlock;
 mod fastpath;
 mod prepared;
 pub(crate) use fastpath::relation_database;
-pub use prepared::Participant as PreparedParticipant;
+pub use prepared::{Participant as PreparedParticipant, Reader as PreparedReader};
 mod activity_publication;
 mod grants;
 mod identity;

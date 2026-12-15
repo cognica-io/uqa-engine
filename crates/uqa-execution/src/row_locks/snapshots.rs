@@ -297,22 +297,22 @@ impl HeapRemovalHorizon {
 
 impl RowLockManager {
     fn oldest_running_xid(&self, state: &LockTable) -> Result<u32, SQLError> {
-        match self.coordinator()? {
-            Some(coordinator) => coordinator
+        let oldest = if let Some(coordinator) = self.coordinator()? {
+            coordinator
                 .transaction_snapshot_xmin()
-                .map_err(SQLError::Internal),
-            None => Ok(self.with_prepared_xids(|pending| {
-                state
-                    .backends
-                    .values()
-                    .filter_map(super::transaction_locks::BackendLocks::top_level_xid)
-                    .chain(pending)
-                    .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid)
-            })),
-        }
+                .map_err(SQLError::Internal)?
+        } else {
+            state
+                .backends
+                .values()
+                .filter_map(super::transaction_locks::BackendLocks::top_level_xid)
+                .fold(self.next_transaction_xid.load(Ordering::Relaxed), older_xid)
+        };
+        Ok(self.with_prepared_xids(|pending| pending.fold(oldest, older_xid)))
     }
 
     pub(crate) fn replication_catalog_xmin(&self) -> Result<std::num::NonZeroU32, SQLError> {
+        let _snapshot = self.prepared_admission()?;
         std::num::NonZeroU32::new(self.oldest_running_xid(&self.state.lock())?)
             .ok_or_else(|| SQLError::Internal("missing transaction horizon".into()))
     }
@@ -321,6 +321,7 @@ impl RowLockManager {
         &self,
         protect: bool,
     ) -> Result<TransactionSnapshot, SQLError> {
+        let _snapshot = self.prepared_admission()?;
         let xmin = self.oldest_running_xid(&self.state.lock())?;
         Ok(TransactionSnapshot {
             xmin,
@@ -332,6 +333,9 @@ impl RowLockManager {
         &self,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> uqa_storage::StorageBackendResult<HeapRemovalHorizon> {
+        let _snapshot = self.prepared_admission().map_err(|error| {
+            crate::storage_errors::catalog_read_error("sample prepared transactions", error)
+        })?;
         let running = self
             .oldest_running_xid(&self.state.lock())
             .map_err(|error| {
@@ -348,6 +352,7 @@ impl RowLockManager {
         fixed: Option<&VirtualTransaction>,
         selected: Option<TransactionSnapshot>,
     ) -> Result<ActiveTransactionSnapshot, SQLError> {
+        let _snapshot = self.prepared_admission()?;
         let mut state = self.state.lock();
         let backend = state
             .backends

@@ -456,6 +456,7 @@ impl RowLockManager {
         let cross_wait = CrossWaitGuard::new(coordinator, session_id);
         let mut wait_started = None;
         loop {
+            let admission = self.prepared_admission()?;
             let mut state = self.state.lock();
             let checked = wait_started
                 .map_or_else(|| cancel.check(), |started| cancel.check_lock_wait(started));
@@ -483,6 +484,7 @@ impl RowLockManager {
                             Ok(Err(RelationClaimWait::Conflict(_))) => wanted,
                             Ok(Err(RelationClaimWait::AdmissionBusy)) => {
                                 take_relation_grant(&mut state, session_id, table, id);
+                                drop(admission);
                                 self.wake.wait_for(&mut state, WAIT_SLICE);
                                 continue;
                             }
@@ -514,6 +516,7 @@ impl RowLockManager {
                     }
                 }
             };
+            drop(admission);
             if !wait {
                 state.waiting_relations.remove(table, session_id);
                 drop(state);

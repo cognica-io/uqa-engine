@@ -35,6 +35,33 @@ impl RowLockManager {
         self.acquire_row(request, None, None)
     }
 
+    /// Validate the wait under the same ownership snapshot as the grant.
+    /// A failed directory read retires the waiter just like cancellation.
+    fn row_admission(
+        &self,
+        request: &LockRequest<'_>,
+        wait_started: Option<std::time::Instant>,
+    ) -> Result<(super::prepared::Admission<'_>, MutexGuard<'_, LockTable>), SQLError> {
+        let admission = match self.prepared_admission() {
+            Ok(lease) => lease,
+            Err(error) => {
+                self.finish_row_wait(self.state.lock(), request.session_id);
+                return Err(error);
+            }
+        };
+        let state = self.state.lock();
+        let checked = wait_started.map_or_else(
+            || request.cancel.check(),
+            |started| request.cancel.check_lock_wait(started),
+        );
+        if let Err(error) = checked {
+            self.finish_row_wait(state, request.session_id);
+            return Err(error.into());
+        }
+
+        Ok((admission, state))
+    }
+
     /// Resolve the tuple's queue only after a blocking conflict.
     pub(super) fn acquire_row(
         &self,
@@ -60,15 +87,7 @@ impl RowLockManager {
         let mut foreign_waited = false;
         let mut wait_started = None;
         loop {
-            let mut state = self.state.lock();
-            let checked = wait_started.map_or_else(
-                || request.cancel.check(),
-                |started| request.cancel.check_lock_wait(started),
-            );
-            if let Err(error) = checked {
-                self.finish_row_wait(state, request.session_id);
-                return Err(error.into());
-            }
+            let (admission, mut state) = self.row_admission(request, wait_started)?;
             let attempt = try_grant(
                 &mut state,
                 request,
@@ -107,6 +126,7 @@ impl RowLockManager {
                     locally_contended_row_claim(&state, request.session_id, request.key, &claims)
                 }),
             };
+            drop(admission);
             match request.wait {
                 uqa_sql::ast::LockWait::SkipLocked => {
                     self.finish_row_wait(state, request.session_id);
@@ -252,7 +272,8 @@ impl<'a> CrossWaitGuard<'a> {
         let xid = match (self.coordinator, claim.and_then(|c| c.row)) {
             (Some(coordinator), Some(row)) => coordinator
                 .blocking_row_xid(request.session_id, row, request.strength)
-                .map_err(SQLError::Internal)?,
+                .map_err(SQLError::Internal)?
+                .or_else(|| state.conflicting_row_xid(request)),
             (None, _) => state.conflicting_row_xid(request),
             _ => None,
         };

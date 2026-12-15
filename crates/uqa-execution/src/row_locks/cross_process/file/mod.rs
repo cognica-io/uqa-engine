@@ -104,6 +104,7 @@ pub(in crate::row_locks) use backends::BackendOwner;
 mod claims;
 pub(super) mod journal;
 mod platform;
+pub(in crate::row_locks) mod prepared;
 mod relations;
 mod row_claims;
 mod row_identities;

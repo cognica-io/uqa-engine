@@ -8,15 +8,12 @@
 //! Local relation numbers and session identifiers never enter the durable image.
 
 use super::super::{
-    cross_process::RelationClaimWait,
     fastpath::RelationPath,
     grants::{LockGrant, MarkedStrength},
     identity_registry::Retained,
     relation::MarkedRelationMode,
-    row_byte_claims,
-    transaction_locks::native_claim,
-    CrossAttachment, LockRelationIdentity, LockTarget, RelationLockMode, RowLockKey,
-    RowLockManager, TransactionLockId, VirtualTransactionId, WAIT_SLICE,
+    LockRelationIdentity, LockTarget, RelationLockMode, RowLockKey, RowLockManager,
+    TransactionLockId, VirtualTransactionId,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::{atomic::Ordering, Arc};
@@ -117,97 +114,27 @@ impl Participant {
         ))
     }
 
-    /// Install grants while the original transaction still owns its locks, or
-    /// before startup admits clients. Never put a grant in the release table
-    /// until the same owner holds its native claim and identity lease.
-    pub(super) fn register(
-        self: Arc<Self>,
-        locks: &RowLockManager,
-        original: Option<u64>,
-    ) -> Result<Staged<'_>, SQLError> {
+    /// Each process projects the durable owner into its local lock table.
+    /// Its grants are independent of the lifetime of any native process.
+    pub(super) fn register(self: Arc<Self>, locks: &RowLockManager) -> Registered {
         let session = locks.allocate_session();
-        let coordinator = locks.coordinator()?;
-        if let Some(native) = coordinator {
-            native
-                .claim_transaction(
-                    session,
-                    TransactionLockId::Assigned(self.header.transaction.get()),
-                )
-                .map_err(SQLError::Internal)?;
-        }
-        let mut staged = Staged {
-            locks,
-            owner: Some(Registered {
-                session,
-                identities: Vec::with_capacity(self.relations.len() + self.rows.len()),
-                participant: self,
-            }),
+        let mut registered = Registered {
+            session,
+            identities: Vec::with_capacity(self.relations.len() + self.rows.len()),
+            participant: self,
         };
-        staged
-            .owner
-            .as_mut()
-            .expect("pending participant")
-            .install(locks, original)?;
-        Ok(staged)
-    }
-
-    fn xid_claim(&self) -> super::super::ByteClaim {
-        native_claim(TransactionLockId::Assigned(self.header.transaction.get()))
-    }
-}
-
-/// Own provisional grants until the journal and the entire recovered set have
-/// been accepted. A partial installation unwinds through normal lock cleanup.
-pub(super) struct Staged<'a> {
-    locks: &'a RowLockManager,
-    owner: Option<Registered>,
-}
-
-impl Staged<'_> {
-    pub(super) fn complete(mut self) -> Registered {
-        self.owner.take().expect("pending participant")
-    }
-}
-
-impl Drop for Staged<'_> {
-    fn drop(&mut self) {
-        if let Some(held) = self.owner.take() {
-            held.release(self.locks);
-        }
-    }
-}
-
-fn conflict() -> SQLError {
-    SQLError::Routine {
-        sqlstate: "55P03".into(),
-        message: "could not obtain prepared transaction locks".into(),
+        registered.install(locks);
+        registered
     }
 }
 
 impl Registered {
     pub(super) fn release(self, locks: &RowLockManager) {
-        locks.release_session(self.session);
-        if let Some(CrossAttachment::Active(native)) = locks.cross.as_ref() {
-            #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            native.retire_prepared_xids(self.session);
-            native.release(self.session, &[self.participant.xid_claim()]);
-        }
+        locks.release_detached(self.session);
     }
 
-    fn install(&mut self, locks: &RowLockManager, original: Option<u64>) -> Result<(), SQLError> {
+    fn install(&mut self, locks: &RowLockManager) {
         let session = self.session;
-        let coordinator = locks.coordinator()?;
-        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-        if let Some(native) = coordinator {
-            native
-                .register_prepared_xids(
-                    session,
-                    self.participant.header.transaction.get(),
-                    self.participant.xids(),
-                )
-                .map_err(SQLError::Internal)?;
-        }
-        let cancel = uqa_core::CancellationToken::new();
         let mut intern = |identity: &LockRelationIdentity| {
             let retained = locks.identities.temporary(identity.clone());
             let table = retained.table;
@@ -217,29 +144,10 @@ impl Registered {
         let next = || locks.next_acquisition.fetch_add(1, Ordering::Relaxed);
         for (identity, mode) in &self.participant.relations {
             let table = intern(identity);
-            let relation = identity.stable_bytes();
-            let strong_partition = if let Some(native) = coordinator {
-                let mut pin = native.pin_relation(&relation, &cancel)?;
-                if let Some(owner) = original {
-                    native
-                        .inherit_slot_claim(owner, session, pin.slot(), *mode)
-                        .map_err(SQLError::Internal)?;
-                } else {
-                    loop {
-                        match native
-                            .try_slot_claim(session, pin.slot(), *mode)
-                            .map_err(SQLError::Internal)?
-                        {
-                            Ok(()) => break,
-                            Err(RelationClaimWait::AdmissionBusy) => std::thread::sleep(WAIT_SLICE),
-                            Err(RelationClaimWait::Conflict(_)) => return Err(conflict()),
-                        }
-                    }
-                }
-                pin.retain();
-                None
+            let strong_partition = if locks.cross.is_none() {
+                mode.strong_partition(RelationPath::of(&identity.stable_bytes()))
             } else {
-                mode.strong_partition(RelationPath::of(&relation))
+                None
             };
             locks.state.lock().record_relation_grant(
                 table,
@@ -259,16 +167,6 @@ impl Registered {
                 table: intern(identity),
                 doc_id: *doc_id,
             };
-            if let Some(native) = coordinator {
-                let relation = identity.stable_bytes();
-                let mut pin = native.pin_row(&relation, *doc_id, &cancel)?;
-                let claims = row_byte_claims(pin.identity(), *strength);
-                native
-                    .try_claim_row_member(session, &claims, (*strength, xid))
-                    .map_err(SQLError::Internal)?
-                    .map_err(|_| conflict())?;
-                pin.retain();
-            }
             locks
                 .state
                 .lock()
@@ -286,6 +184,5 @@ impl Registered {
                     },
                 ));
         }
-        Ok(())
     }
 }

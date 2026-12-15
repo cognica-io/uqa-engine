@@ -184,6 +184,7 @@ pub(super) fn wait_claim(transaction: TransactionLockId) -> super::ByteClaim {
 impl RowLockManager {
     /// Whether this tuple member has a live transaction, including a released savepoint whose ancestor still owns an XID lock.
     pub fn transaction_in_progress(&self, xid: std::num::NonZeroU32) -> Result<bool, SQLError> {
+        let _snapshot = self.prepared_admission()?;
         if self.prepared_holds_xid(xid.get())
             || self
                 .state

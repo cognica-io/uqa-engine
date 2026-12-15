@@ -240,23 +240,45 @@ impl PreparedImage {
     }
 
     pub(super) fn recovery(engine: &Engine) -> Result<Vec<Arc<PreparedParticipant>>, SQLError> {
+        Self::directory(
+            engine.storage.catalog.as_deref(),
+            engine.storage.memory_prepared.as_deref(),
+        )
+    }
+
+    fn directory(
+        catalog: Option<&dyn uqa_storage::CatalogFacade>,
+        memory: Option<&parking_lot::RwLock<two_phase::MemoryJournal>>,
+    ) -> Result<Vec<Arc<PreparedParticipant>>, SQLError> {
         let mut pending = Vec::new();
         let mut visit = |gid: &str, encoded: &str| {
             pending.push(Self::read(gid, encoded)?.participant);
             Ok(())
         };
-        if let Some(catalog) = engine.storage.catalog.as_deref() {
+        if let Some(catalog) = catalog {
             two_phase::visit(catalog, &mut visit).map_err(|error| storage(&error))?;
         } else {
-            engine
-                .storage
-                .memory_prepared
-                .as_ref()
+            memory
                 .expect("memory journal")
                 .read()
                 .visit(visit)
                 .map_err(|error| storage(&error))?;
         }
         Ok(pending)
+    }
+
+    pub(super) fn committed_reader(
+        engine: &Engine,
+    ) -> Result<uqa_execution::row_locks::PreparedReader, SQLError> {
+        let session = engine
+            .storage
+            .backend
+            .as_ref()
+            .ok_or_else(|| storage(&inconsistent()))?
+            .open_session()
+            .map_err(|error| storage(&error))?;
+        Ok(Box::new(move || {
+            Self::directory(Some(session.catalog.as_ref()), None)
+        }))
     }
 }

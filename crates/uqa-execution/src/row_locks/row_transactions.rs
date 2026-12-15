@@ -125,7 +125,10 @@ impl LockTable {
                 first_conflicting_xid(request.strength, members).map(|xid| (xid, grant.session_id))
             })
             .min()?;
-        self.backends.get(&owner)?.active_ancestor(xid)
+        // A detached owner has no backend. Its grant names the top-level XID.
+        self.backends
+            .get(&owner)
+            .map_or(Some(xid), |backend| backend.active_ancestor(xid))
     }
 
     pub(super) fn clear_row_wait(&mut self, session: u64) {

@@ -8,9 +8,12 @@
 //! Publish only after storage has accepted the complete record. A failed finish
 //! leaves the original entry and all of its locks in place.
 
+mod admission;
+pub(super) use admission::Admission;
 mod locks;
 use super::RowLockManager;
 pub use locks::Participant;
+pub type Reader = Box<dyn Fn() -> Result<Vec<Arc<Participant>>, SQLError> + Send + Sync>;
 use locks::Registered;
 use parking_lot::RwLock;
 use std::{
@@ -33,7 +36,7 @@ pub(super) const BLOCKER_PID: i32 = 0;
 pub(super) struct Directory {
     capacity: OnceLock<usize>,
     recovered: OnceLock<()>,
-    changes: parking_lot::Mutex<()>,
+    access: admission::Access,
     entries: RwLock<BTreeMap<String, Registered>>,
 }
 
@@ -44,10 +47,10 @@ impl RowLockManager {
 
     /// All clients of one database use the server setting chosen at startup.
     pub fn start_prepared_transactions(&self, requested: Option<usize>) -> Result<usize, SQLError> {
-        let actual = *self
-            .prepared
-            .capacity
-            .get_or_init(|| requested.unwrap_or(DEFAULT_MAX_PREPARED_TRANSACTIONS as usize));
+        let actual = self.prepared.access.start(
+            self,
+            requested.unwrap_or(DEFAULT_MAX_PREPARED_TRANSACTIONS as usize),
+        )?;
         if requested.is_some_and(|limit| limit != actual) {
             return Err(SQLError::Routine {
                 sqlstate: "55000".into(),
@@ -64,16 +67,13 @@ impl RowLockManager {
     pub fn recover_prepared_transactions(
         &self,
         read: impl FnOnce() -> Result<Vec<Arc<Participant>>, SQLError>,
+        open: impl FnOnce() -> Result<Reader, SQLError>,
     ) -> Result<(), SQLError> {
-        if self.prepared.recovered.get().is_some() {
-            return Ok(());
-        }
-        let _change = self.prepared.changes.lock();
-        if self.prepared.recovered.get().is_some() {
-            return Ok(());
-        }
-        let capacity = self.start_prepared_transactions(None)?;
-        let pending = read()?;
+        self.prepared.access.recover(self, read, open)
+    }
+
+    fn restore_directory(&self, pending: Vec<Arc<Participant>>) -> Result<(), SQLError> {
+        let capacity = self.prepared_capacity().expect("initialized database");
         if pending.len() > capacity {
             return Err(SQLError::Routine {
                 sqlstate: "55000".into(),
@@ -119,18 +119,14 @@ impl RowLockManager {
                 },
             );
         }
-        let staged = pending
+        let previous = std::mem::take(&mut *self.prepared.entries.write());
+        for owner in previous.into_values() {
+            owner.release(self);
+        }
+        *self.prepared.entries.write() = pending
             .into_iter()
-            .map(|entry| entry.register(self, None))
-            .collect::<Result<Vec<_>, _>>()?;
-        *self.prepared.entries.write() = staged
-            .into_iter()
-            .map(|owner| {
-                let held = owner.complete();
-                (held.participant.header.global_id.clone(), held)
-            })
+            .map(|entry| (entry.header.global_id.clone(), entry.register(self)))
             .collect();
-        let _ = self.prepared.recovered.set(());
         Ok(())
     }
 
@@ -138,6 +134,7 @@ impl RowLockManager {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<impl Iterator<Item = Arc<PreparedTransaction>> + Send + use<>, SQLError> {
+        let _snapshot = self.prepared_admission()?;
         let entries = self.prepared.entries.read();
         let memory = control.reserve(
             entries
@@ -154,13 +151,27 @@ impl RowLockManager {
         }))
     }
 
-    pub(crate) fn detached_locks(&self) -> Vec<Arc<Participant>> {
-        self.prepared
+    pub(crate) fn detached_locks(&self) -> Result<Vec<Arc<Participant>>, SQLError> {
+        let _snapshot = self.prepared_admission()?;
+        Ok(self
+            .prepared
             .entries
             .read()
             .values()
             .map(|held| Arc::clone(&held.participant))
-            .collect()
+            .collect())
+    }
+
+    pub(super) fn has_prepared_owners(&self) -> bool {
+        !self.prepared.entries.read().is_empty()
+    }
+
+    pub(super) fn prepared_blocks(&self, wait: &super::ObservedLock) -> bool {
+        self.prepared.entries.read().values().any(|held| {
+            held.participant
+                .visible_locks()
+                .any(|(target, mode)| target == wait.target && mode.conflicts_with(wait.mode))
+        })
     }
 
     pub(super) fn prepared_blocker(&self, session: u64) -> Option<i32> {
@@ -213,7 +224,8 @@ impl RowLockManager {
                 )),
             });
         }
-        let _change = self.prepared.changes.lock();
+        let _change = self.prepared.access.transition(self)?;
+        let admission = self.prepared_admission()?;
         let entries = self.prepared.entries.read();
         if entries.contains_key(gid) {
             return Err(SQLError::Routine {
@@ -234,9 +246,12 @@ impl RowLockManager {
         let key = gid.clone();
         drop(entries);
         let participant = Arc::new(Participant::capture(self, session, header)?);
-        let staged = Arc::clone(&participant).register(self, Some(session))?;
+        // Invalidate before publication. A process which dies after the
+        // journal commit cannot leave another process using an old snapshot.
+        admission.invalidate(false)?;
         publish(&participant)?;
-        self.prepared.entries.write().insert(key, staged.complete());
+        let owner = participant.register(self);
+        self.prepared.entries.write().insert(key, owner);
         Ok(())
     }
 
@@ -248,7 +263,8 @@ impl RowLockManager {
         database: u32,
         publish: impl FnOnce(&Participant) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        let _change = self.prepared.changes.lock();
+        let _change = self.prepared.access.transition(self)?;
+        let admission = self.prepared_admission()?;
         let entries = self.prepared.entries.read();
         let held = entries.get(gid).ok_or_else(|| SQLError::Routine {
             sqlstate: "42704".into(),
@@ -276,14 +292,18 @@ impl RowLockManager {
                 ),
             });
         }
-        publish(&participant)?;
-        let held = self
-            .prepared
-            .entries
-            .write()
-            .remove(gid)
-            .expect("serialized participant");
-        held.release(self);
+        // A second-phase commit itself takes ordinary SQL locks. Readers
+        // consult the committed journal during it and never wait for its SQL.
+        admission.invalidate(true)?;
+        drop(admission);
+        let result = publish(&participant);
+        let snapshot = self.prepared.access.enter(self)?;
+        snapshot.invalidate(false)?;
+        result?;
+        let held = self.prepared.entries.write().remove(gid);
+        if let Some(held) = held {
+            held.release(self);
+        }
         Ok(())
     }
 }

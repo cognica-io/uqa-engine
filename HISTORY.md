@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Added `PREPARE TRANSACTION`, `COMMIT PREPARED` and `ROLLBACK PREPARED`. `pg_prepared_xacts` lists pending transactions and `pg_locks` shows their locks with a null process ID.
+- Added `PREPARE TRANSACTION`, `COMMIT PREPARED` and `ROLLBACK PREPARED`. `pg_prepared_xacts` lists pending transactions and `pg_locks` shows their locks with a null process ID. Full and incremental backups retain pending transactions and their locks.
 - Added `pg_stat_replication` and `pg_stat_wal_receiver` to report WAL sender and receiver activity registered by the host.
 - Added physical and logical replication slots, including temporary slots, copying, advancement and removal. `pg_replication_slots` reports slot state and `pg_stat_replication_slots` reports logical decoding activity.
 - Added per-table synchronization state in `pg_subscription_rel`, worker activity in `pg_stat_subscription` and error counters in `pg_stat_subscription_stats`. Full and incremental backups preserve synchronization state.

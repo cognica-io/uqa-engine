@@ -283,7 +283,7 @@ fn stable_hash(parts: &[&[u8]]) -> u64 {
 pub(super) use file::{BackendOwner, FileLockCoordinator, RelationIdentityLease};
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-pub(super) use file::journal::JournalReadLease;
+pub(super) use file::{journal::JournalReadLease, prepared};
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 // Native record locks and process-liveness probes have no stable safe wrapper in std. The unsafe surface is confined to operating-system calls over file handles, process handles, and their plain C data structures.

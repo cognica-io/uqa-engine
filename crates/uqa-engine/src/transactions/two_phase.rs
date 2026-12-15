@@ -29,8 +29,10 @@ pub(super) enum Outcome {
 
 impl Engine {
     pub(crate) fn recover_prepared_transactions(&self) -> Result<(), SQLError> {
-        self.row_locks
-            .recover_prepared_transactions(|| PreparedImage::recovery(self))
+        self.row_locks.recover_prepared_transactions(
+            || PreparedImage::recovery(self),
+            || PreparedImage::committed_reader(self),
+        )
     }
 
     fn preparing_owner(&self) -> Result<u32, SQLError> {

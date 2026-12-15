@@ -27,11 +27,10 @@ pub(super) fn attach(
             owner_slot INTEGER NOT NULL, owner_generation INTEGER NOT NULL,
             UNIQUE(native_pid, session)
         );
-        CREATE TABLE IF NOT EXISTS lock_prepared_xids (
-            xid INTEGER PRIMARY KEY, root INTEGER NOT NULL, native_pid INTEGER NOT NULL, session INTEGER NOT NULL,
-            owner_slot INTEGER NOT NULL, owner_generation INTEGER NOT NULL
+        CREATE TABLE IF NOT EXISTS lock_prepared_directory (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1), capacity INTEGER NOT NULL,
+            revision INTEGER NOT NULL, resolving INTEGER NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS lock_prepared_session ON lock_prepared_xids(native_pid,session);
         CREATE TABLE IF NOT EXISTS lock_subtransactions (
             child INTEGER PRIMARY KEY, parent INTEGER NOT NULL, root INTEGER NOT NULL,
             backend_number INTEGER NOT NULL
@@ -78,13 +77,6 @@ pub(super) fn attach(
             .map_err(registry_error)?;
     }
     // Both the native process ID and a liveness slot can be reused after a crash.
-    transaction
-        .execute(
-            "DELETE FROM lock_prepared_xids WHERE (native_pid=?1 OR owner_slot=?2)
-            AND (owner_slot<>?2 OR owner_generation<>?3)",
-            params![std::process::id(), slot, generation],
-        )
-        .map_err(registry_error)?;
     transaction
         .execute(
             "DELETE FROM lock_backends WHERE (native_pid=?1 OR owner_slot=?2)
@@ -265,8 +257,7 @@ impl FileLockCoordinator {
         state: &CoordinatorState,
     ) -> Result<Vec<BackendTransaction>, String> {
         let mut statement = state.relation_identities.connection().prepare_cached(
-            "SELECT x.xid,b.owner_slot,b.owner_generation,b.session FROM lock_backend_xids x JOIN lock_backends b USING (backend_number)
-             UNION ALL SELECT xid,owner_slot,owner_generation,session FROM lock_prepared_xids WHERE xid=root"
+            "SELECT x.xid,b.owner_slot,b.owner_generation,b.session FROM lock_backend_xids x JOIN lock_backends b USING (backend_number)"
         ).map_err(registry_error)?;
         let candidates = statement
             .query_map([], |row| {
@@ -326,57 +317,9 @@ impl FileLockCoordinator {
         state
             .relation_identities
             .connection()
-            .prepare_cached(
-                "SELECT parent FROM lock_subtransactions WHERE child=?1
-                 UNION ALL SELECT root FROM lock_prepared_xids WHERE xid=?1 AND xid<>root LIMIT 1",
-            )
+            .prepare_cached("SELECT parent FROM lock_subtransactions WHERE child=?1")
             .and_then(|mut query| query.query_row([child], |row| row.get(0)).optional())
             .map_err(registry_error)
-    }
-
-    /// Keep the transaction owner independent of the preparing backend. A
-    /// detached owner has no PID or backend number. The native XID claim
-    /// authenticates the root, including after an interrupted detach.
-    pub(in crate::row_locks) fn register_prepared_xids(
-        &self,
-        session: u64,
-        root: u32,
-        xids: impl Iterator<Item = u32>,
-    ) -> Result<(), String> {
-        let state = self.state.lock();
-        let (slot, generation) = state.rows.attachment();
-        let transaction = Transaction::new_unchecked(
-            state.relation_identities.connection(),
-            TransactionBehavior::Immediate,
-        )
-        .map_err(registry_error)?;
-        {
-            let mut insert=transaction.prepare_cached(
-                "INSERT OR REPLACE INTO lock_prepared_xids (xid,root,native_pid,session,owner_slot,owner_generation)
-                 VALUES (?1,?2,?3,?4,?5,?6)").map_err(registry_error)?;
-            for xid in xids {
-                insert
-                    .execute(params![
-                        xid,
-                        root,
-                        std::process::id(),
-                        session.cast_signed(),
-                        slot,
-                        generation
-                    ])
-                    .map_err(registry_error)?;
-            }
-        }
-        transaction.commit().map_err(registry_error)
-    }
-
-    pub(in crate::row_locks) fn retire_prepared_xids(&self, session: u64) {
-        // Reattachment also retires registrations left by a crashed owner.
-        let state = self.state.lock();
-        let _ = state.relation_identities.connection().execute(
-            "DELETE FROM lock_prepared_xids WHERE native_pid=?1 AND session=?2",
-            params![std::process::id(), session.cast_signed()],
-        );
     }
 
     pub(in crate::row_locks) fn register_backend(
@@ -484,14 +427,8 @@ impl FileLockCoordinator {
                 .connection()
                 .query_row(
                     "SELECT pid,native_pid,session,owner_slot,owner_generation
-                     FROM lock_backends WHERE native_pid=?1 AND session=?2
-                     UNION ALL SELECT ?3,native_pid,session,owner_slot,owner_generation
-                     FROM lock_prepared_xids WHERE native_pid=?1 AND session=?2 AND xid=root",
-                    params![
-                        owner,
-                        session.cast_signed(),
-                        crate::row_locks::prepared::BLOCKER_PID
-                    ],
+                     FROM lock_backends WHERE native_pid=?1 AND session=?2",
+                    params![owner, session.cast_signed()],
                     Backend::from_row,
                 )
                 .optional()

@@ -43,7 +43,7 @@ fn virtual_transactions(locks: &[ObservedLock]) -> HashMap<i32, VirtualTransacti
 pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatusValues>, SQLError> {
     let locks = context.locks.observed_locks()?;
     let virtual_by_pid = virtual_transactions(&locks);
-    let detached = context.locks.detached_locks();
+    let detached = context.locks.detached_locks()?;
     let active = locks.into_iter().map(|lock| {
         (
             Some(lock.pid),
