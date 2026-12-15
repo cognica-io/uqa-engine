@@ -17,30 +17,28 @@ use uqa_sql::{catalog::subscriptions::StoredSubscription, SQLError};
 struct Publisher(Vec<(String, RelationIdentity)>);
 
 impl SubscriptionPublisher for Publisher {
-    fn apply(
+    fn tables(
         &self,
         row: &StoredSubscription,
-        operation: PublisherOperation,
-        tables: Option<&mut dyn SubscriptionTables>,
+        visit: &mut dyn SubscriptionTables,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        if let Some(visit) = tables {
-            assert!(matches!(
-                operation,
-                PublisherOperation::Create { .. } | PublisherOperation::Refresh { .. }
-            ));
-            for (publication, table) in &self.0 {
-                control.check()?;
-                if row.publications.contains(publication) {
-                    visit(table)?;
-                }
+        for (publication, table) in &self.0 {
+            control.check()?;
+            if row.publications.contains(publication) {
+                visit(table)?;
             }
-        } else {
-            assert!(matches!(
-                operation,
-                PublisherOperation::Drop | PublisherOperation::AlterSlot { .. }
-            ));
         }
+        Ok(())
+    }
+
+    fn apply(
+        &self,
+        _row: &StoredSubscription,
+        _operation: PublisherOperation,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        control.check()?;
         Ok(())
     }
 }

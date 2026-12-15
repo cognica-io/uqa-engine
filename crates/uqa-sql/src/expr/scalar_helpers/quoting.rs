@@ -6,6 +6,8 @@
 
 //! SQL quoting scans borrowed input and admits escaped output through the shared string owner.
 
+mod keywords;
+
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionString},
     ValueRetentionError,
@@ -63,7 +65,7 @@ fn identifier_quotes(
             || (index > 0 && character.is_ascii_digit());
         quotes += usize::from(character == '"');
     }
-    Ok((!safe || super::is_quoted_keyword(ident)).then_some(quotes))
+    Ok((!safe || keywords::QUOTED_KEYWORDS.binary_search(&ident).is_ok()).then_some(quotes))
 }
 
 fn render_identifier(

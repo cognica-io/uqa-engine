@@ -13,12 +13,19 @@ use super::{
     SQLITE_LOCK_PENDING, SQLITE_LOCK_RESERVED, SQLITE_LOCK_SHARED,
 };
 
+pub(super) enum JournalAccess {
+    Writer,
+    Inspect,
+    Busy,
+}
+
 pub(super) struct FileLocks {
     shared: File,
     reserved: File,
     pending: File,
     level: c_int,
     owns_reservation: bool,
+    owns_pending: bool,
 }
 
 impl FileLocks {
@@ -43,6 +50,7 @@ impl FileLocks {
             pending: open(&paths[2])?,
             level: SQLITE_LOCK_NONE,
             owns_reservation: false,
+            owns_pending: false,
         })
     }
 
@@ -65,6 +73,7 @@ impl FileLocks {
                 }
                 self.owns_reservation = true;
                 self.level = SQLITE_LOCK_RESERVED;
+                self.release_pending()?;
                 Ok(true)
             }
             SQLITE_LOCK_PENDING | SQLITE_LOCK_EXCLUSIVE => self.acquire_exclusive(requested),
@@ -92,12 +101,19 @@ impl FileLocks {
         }
     }
 
+    fn close_reader_gate(&mut self) -> io::Result<bool> {
+        if !self.owns_pending {
+            self.owns_pending = try_lock(FileExt::try_lock_exclusive(&self.pending))?;
+        }
+        Ok(self.owns_pending)
+    }
+
     fn acquire_exclusive(&mut self, requested: c_int) -> io::Result<bool> {
         if self.level < SQLITE_LOCK_SHARED {
             return Err(invalid_transition());
         }
         if self.level < SQLITE_LOCK_PENDING {
-            if !try_lock(FileExt::try_lock_exclusive(&self.pending))? {
+            if !self.close_reader_gate()? {
                 return Ok(false);
             }
             self.level = SQLITE_LOCK_PENDING;
@@ -151,18 +167,43 @@ impl FileLocks {
         Ok(())
     }
 
-    fn release_pending(&self) -> io::Result<()> {
-        if self.level >= SQLITE_LOCK_PENDING {
+    fn release_pending(&mut self) -> io::Result<()> {
+        if self.owns_pending {
             FileExt::unlock(&self.pending)?;
+            self.owns_pending = false;
         }
         Ok(())
     }
 
-    pub(super) fn check_reserved(&self) -> io::Result<bool> {
+    /// `SQLite` checks for a writer before opening a possible hot journal. Only one reader
+    /// can inspect an unowned journal. Otherwise concurrent readers can repeatedly block
+    /// each other's upgrade to exclusive while authenticating the same journal.
+    /// Keep the reader gate through the upgrade without taking a writer reservation.
+    pub(super) fn journal_access(&mut self) -> io::Result<JournalAccess> {
+        if self.check_reserved()? {
+            return Ok(JournalAccess::Writer);
+        }
+        if self.level == SQLITE_LOCK_SHARED && !self.close_reader_gate()? {
+            return Ok(JournalAccess::Busy);
+        }
+        Ok(JournalAccess::Inspect)
+    }
+
+    /// Reading the database while still shared means `SQLite` found no rollback to perform.
+    /// Reopen the gate for other readers even if this read transaction stays open.
+    pub(super) fn begin_database_read(&mut self) -> io::Result<()> {
+        if self.level == SQLITE_LOCK_SHARED {
+            self.release_pending()?;
+        }
+        Ok(())
+    }
+
+    fn check_reserved(&self) -> io::Result<bool> {
         if self.owns_reservation {
             return Ok(true);
         }
-        if try_lock(FileExt::try_lock_exclusive(&self.reserved))? {
+        // A probe must never look like a writer to another reader.
+        if try_lock(FileExt::try_lock_shared(&self.reserved))? {
             FileExt::unlock(&self.reserved)?;
             Ok(false)
         } else {

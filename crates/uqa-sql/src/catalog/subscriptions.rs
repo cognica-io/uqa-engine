@@ -65,6 +65,8 @@ pub struct StoredSubscription {
     pub failover: bool,
     pub connection: String,
     pub slot_name: Option<String>,
+    /// The implicit slot keeps the original subscription identifier across renames.
+    pub(crate) slot_name_from_subscription: bool,
     pub synchronous_commit: String,
     pub publications: Vec<String>,
     pub origin: String,
@@ -123,6 +125,7 @@ impl StoredSubscription {
             failover: false,
             connection,
             slot_name: Some(name.to_owned()),
+            slot_name_from_subscription: true,
             synchronous_commit: SUBSCRIPTION_COMMIT_DEFAULT.to_owned(),
             publications,
             origin: ReplicationOriginID::ANY.to_owned(),
@@ -134,6 +137,7 @@ impl StoredSubscription {
 
     pub fn apply(&mut self, options: &SubscriptionOptions) {
         if let Some(slot) = &options.slot {
+            self.slot_name_from_subscription = false;
             self.slot_name = match slot {
                 SubscriptionSlot::None => None,
                 SubscriptionSlot::Named(name) => Some(name.clone()),
@@ -161,11 +165,12 @@ impl StoredSubscription {
     }
 
     pub fn valid_definition(&self) -> bool {
-        (!self.enabled || self.slot_name.is_some())
-            && self
-                .slot_name
-                .as_deref()
-                .is_none_or(valid_stored_identifier)
+        let valid_slot = match self.slot_name.as_deref() {
+            None => !self.enabled && !self.slot_name_from_subscription,
+            Some(name) if self.slot_name_from_subscription => valid_stored_identifier(name),
+            Some(name) => super::replication_slots::validate_name(name).is_ok(),
+        };
+        valid_slot
             && !self.connection.contains('\0')
             && ReplicationOriginID::valid_filter(&self.origin)
             && parse_setting(&SYNCHRONOUS_COMMIT, &self.synchronous_commit).is_ok()
@@ -203,5 +208,47 @@ impl StoredSubscription {
 
     pub fn origin_name(&self) -> String {
         ReplicationOriginID::subscription_name(self.oid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+    #[test]
+    fn subscription_slot_validation_distinguishes_a_copied_identifier_from_a_named_slot() {
+        let mut row = StoredSubscription::new(
+            NonZeroU32::MIN,
+            RoleIdentity::BOOTSTRAP,
+            "Mixed-Slot",
+            "dbname=source".into(),
+            vec!["inventory".into()],
+            false,
+            &SubscriptionOptions::default(),
+        );
+        let budget = MemoryBudget::new(1 << 20);
+        let token = CancellationToken::new();
+        let restore = |record: &StoredSubscription| {
+            StoredSubscription::from_catalog_record(
+                "renamed",
+                &record.to_catalog_record().unwrap(),
+                &budget,
+                &token,
+                &token,
+            )
+        };
+        assert!(restore(&row).is_ok());
+        for (slot, valid) in [
+            (SubscriptionSlot::Named("Mixed-Slot".into()), false),
+            (SubscriptionSlot::Named("mirror_slot".into()), true),
+            (SubscriptionSlot::None, true),
+        ] {
+            row.apply(&SubscriptionOptions {
+                slot: Some(slot),
+                ..SubscriptionOptions::default()
+            });
+            assert_eq!(restore(&row).is_ok(), valid);
+        }
     }
 }

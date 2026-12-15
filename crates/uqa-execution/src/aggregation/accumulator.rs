@@ -16,8 +16,11 @@ use super::{
 use std::{cmp::Ordering, num::NonZeroUsize, sync::LazyLock};
 use uqa_sql::expr::enums::EnumLabelCatalog;
 
+use super::AggregateOperation;
+
 /// One group's active transition and its optional ordered or DISTINCT inputs.
 pub struct AggregateAccumulator {
+    pub(super) operation: Option<AggregateOperation>,
     pub(super) transition: Transition,
     pub(super) extrema: ExtremaComparison,
     component_budget: Option<NonZeroUsize>,
@@ -119,43 +122,46 @@ pub enum AggregateStatePlan {
 }
 
 impl AggregateStatePlan {
-    pub(super) fn builtin_with_input_type(
-        name: &str,
-        input_type: Option<&uqa_sql::ast::ColumnType>,
+    pub(super) fn for_operation(
+        operation: Option<AggregateOperation>,
+        mut input: Option<&uqa_sql::ColumnType>,
     ) -> Self {
-        use uqa_sql::ast::ColumnType;
-        let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-        if let Some(ColumnType::Domain { base, .. }) = input_type {
-            return Self::builtin_with_input_type(name, Some(base));
+        use uqa_sql::ColumnType;
+        use AggregateOperation as Op;
+        while let Some(ColumnType::Domain { base, .. }) = input {
+            input = Some(base);
         }
-        if name.eq_ignore_ascii_case("sum") && matches!(input_type, Some(ColumnType::Real)) {
-            Self::SumReal
-        } else if name.eq_ignore_ascii_case("array_agg")
-            && matches!(input_type, Some(ColumnType::Array(_)))
-        {
-            Self::BufferedArrays
-        } else {
-            Self::builtin(name)
-        }
-    }
-
-    pub(super) fn builtin(name: &str) -> Self {
-        let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-        match name.to_ascii_lowercase().as_str() {
-            "count" => Self::Count,
-            "sum" | "avg" => Self::Sum,
-            "min" => Self::Min,
-            "max" => Self::Max,
-            "bool_and" => Self::BoolAnd,
-            "bool_or" => Self::BoolOr,
-            "stddev" | "stddev_samp" | "stddev_pop" | "variance" | "var_samp" | "var_pop" => {
-                Self::Statistics
+        match operation {
+            None => Self::Generic,
+            Some(Op::Count) => Self::Count,
+            Some(Op::Sum) if matches!(input, Some(ColumnType::Real)) => Self::SumReal,
+            Some(Op::Sum | Op::Average) => Self::Sum,
+            Some(Op::Minimum) => Self::Min,
+            Some(Op::Maximum) => Self::Max,
+            Some(Op::BoolAnd | Op::Every) => Self::BoolAnd,
+            Some(Op::BoolOr) => Self::BoolOr,
+            Some(
+                Op::StandardDeviation
+                | Op::SampleStandardDeviation
+                | Op::PopulationStandardDeviation
+                | Op::Variance
+                | Op::SampleVariance
+                | Op::PopulationVariance,
+            ) => Self::Statistics,
+            Some(Op::ArrayAggregate) if matches!(input, Some(ColumnType::Array(_))) => {
+                Self::BufferedArrays
             }
-            "array_agg" | "json_agg" | "jsonb_agg" => Self::BufferedWithNulls,
-            "string_agg" => Self::StringAgg,
-            "json_object_agg" | "jsonb_object_agg" | "percentile_cont" | "percentile_disc"
-            | "mode" => Self::Buffered,
-            _ => Self::Generic,
+            Some(Op::ArrayAggregate | Op::JSONAggregate | Op::JSONBAggregate) => {
+                Self::BufferedWithNulls
+            }
+            Some(Op::StringAggregate) => Self::StringAgg,
+            Some(
+                Op::JSONObjectAggregate
+                | Op::JSONBObjectAggregate
+                | Op::ContinuousPercentile
+                | Op::DiscretePercentile
+                | Op::Mode,
+            ) => Self::Buffered,
         }
     }
 
@@ -222,6 +228,7 @@ impl Default for AggregateAccumulator {
 impl AggregateAccumulator {
     fn with_transition(transition: Transition, component_budget: Option<NonZeroUsize>) -> Self {
         Self {
+            operation: None,
             transition,
             component_budget,
             extrema: ExtremaComparison::default(),
@@ -234,18 +241,19 @@ impl AggregateAccumulator {
     }
 
     pub fn builtin(name: &str) -> Self {
-        Self::from_plan(AggregateStatePlan::builtin(name))
+        Self::builtin_with_input_type(name, None)
     }
 
     pub fn builtin_with_input_type(
         name: &str,
         input_type: Option<&uqa_sql::ast::ColumnType>,
     ) -> Self {
-        let mut accumulator = Self::from_plan(AggregateStatePlan::builtin_with_input_type(
-            name, input_type,
-        ));
+        let operation = AggregateOperation::resolve(name, None);
+        let mut accumulator =
+            Self::from_plan(AggregateStatePlan::for_operation(operation, input_type));
+        accumulator.operation = operation;
         accumulator.extrema = ExtremaComparison::bound(
-            name,
+            operation,
             input_type,
             uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32,
             &uqa_core::memory::ProductionControl::uncontrolled(),
@@ -255,7 +263,9 @@ impl AggregateAccumulator {
 
     #[cfg(test)]
     pub(super) fn builtin_with_budget(name: &str, budget_bytes: usize) -> Self {
-        Self::from_plan_with_budget(AggregateStatePlan::builtin(name), budget_bytes)
+        super::AggregateAccumulatorTemplate::builtin(name, None)
+            .instantiate(budget_bytes)
+            .unwrap()
     }
 
     pub(super) fn from_plan_with_budget(plan: AggregateStatePlan, budget_bytes: usize) -> Self {
@@ -296,7 +306,11 @@ impl AggregateAccumulator {
                 registered.state.replay(registered.factory.as_ref())?,
                 budget_bytes,
             )),
-            state => Ok(Self::from_plan_with_budget(state.plan(), budget_bytes)),
+            state => {
+                let mut replay = Self::from_plan_with_budget(state.plan(), budget_bytes);
+                replay.operation = self.operation;
+                Ok(replay)
+            }
         }
     }
 
@@ -443,6 +457,7 @@ impl AggregateAccumulator {
         Ok(())
     }
 
+    #[inline]
     pub(super) fn observe_projected(
         &mut self,
         value: &Value,
@@ -454,6 +469,7 @@ impl AggregateAccumulator {
         }
     }
 
+    #[inline]
     pub(super) fn observe_projected_integer(&mut self, value: i64) -> Result<(), SQLError> {
         match &mut self.transition {
             Transition::Count(count) => increment(count),

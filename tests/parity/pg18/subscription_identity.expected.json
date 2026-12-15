@@ -624,6 +624,22 @@
       "id": "q28"
     },
     {
+      "sql": "CREATE TEMP TABLE saved_subscription_origin AS SELECT 'pg_'||oid::text AS name FROM pg_subscription WHERE subname='test_sub_roles_a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_origin"
+    },
+    {
       "sql": "DROP SUBSCRIPTION test_sub_roles_a",
       "command_tags": [
         "DROP SUBSCRIPTION"
@@ -640,7 +656,7 @@
       "id": "q29"
     },
     {
-      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'",
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN saved_subscription_origin s ON s.name=o.roname",
       "command_tags": [
         "SELECT 1"
       ],
@@ -662,6 +678,22 @@
       ],
       "notices": [],
       "id": "q30"
+    },
+    {
+      "sql": "DROP TABLE saved_subscription_origin",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "forget_origin"
     }
   ]
 }

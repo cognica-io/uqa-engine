@@ -9,6 +9,22 @@
       "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)"
     },
     {
+      "id": "enabled_conflict",
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=true)"
+    },
+    {
+      "id": "slot_conflict",
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=false,create_slot=true)"
+    },
+    {
+      "id": "missing_disable",
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE)"
+    },
+    {
+      "id": "missing_create",
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=false)"
+    },
+    {
       "id": "q2",
       "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')"
     },

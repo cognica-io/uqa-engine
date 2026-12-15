@@ -76,13 +76,10 @@ fn indexed_conflict(
 
 #[test]
 fn primary_key_mapping_requires_a_mapped_integer_column_and_a_key_that_names_an_identity() {
-    let uqa_sql::Statement::CreateTable(table) =
-        uqa_sql::compile("CREATE TABLE t (id INTEGER PRIMARY KEY, other INTEGER, word TEXT)")
-            .unwrap()
-            .remove(0)
-    else {
-        unreachable!()
-    };
+    let table = uqa_sql::test_support::builtin_table(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, other INTEGER, word TEXT)",
+    )
+    .unwrap();
     let limit = uqa_sql::semantics::key_identity::KEY_IDENTITY_LIMIT;
     assert_eq!(
         primary_key_doc_id(true, &table.columns, "id", &Value::Int(0)),
@@ -121,13 +118,8 @@ fn primary_key_mapping_requires_a_mapped_integer_column_and_a_key_that_names_an_
             None
         );
     }
-    let uqa_sql::Statement::CreateTable(text_table) =
-        uqa_sql::compile("CREATE TABLE words (word TEXT PRIMARY KEY)")
-            .unwrap()
-            .remove(0)
-    else {
-        unreachable!()
-    };
+    let text_table =
+        uqa_sql::test_support::builtin_table("CREATE TABLE words (word TEXT PRIMARY KEY)").unwrap();
     assert_eq!(
         primary_key_doc_id(true, &text_table.columns, "word", &Value::Int(19)),
         None

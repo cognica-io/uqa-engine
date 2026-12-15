@@ -39,6 +39,58 @@
       "id": "q1"
     },
     {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "slot_name = NONE and enabled = true are mutually exclusive options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "enabled_conflict"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=false,create_slot=true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "slot_name = NONE and create_slot = true are mutually exclusive options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "slot_conflict"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subscription with slot_name = NONE must also set enabled = false",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_disable"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subscription with slot_name = NONE must also set create_slot = false",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_create"
+    },
+    {
       "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')",
       "command_tags": [],
       "error": {

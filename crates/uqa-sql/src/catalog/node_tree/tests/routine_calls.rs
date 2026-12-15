@@ -12,7 +12,7 @@ use crate::{
     catalog::type_metadata,
     schema::ColumnTypeSchema,
     type_resolution::{RoutineCallDescriptor, RoutineParameterDescriptor},
-    ColumnType, FunctionTypeResolver, SQLError, Statement,
+    ColumnType, FunctionTypeResolver, SQLError,
 };
 use expressions::{ExpressionRoutines, RoutineDeclaration, RoutineIdentity};
 
@@ -192,12 +192,8 @@ fn supplied_routine_nodes_match_postgresql() {
         ("create_shapes", "shapes", true),
         ("create_defaults", "defaults", false),
     ] {
-        let Statement::CreateTable(table) = crate::compile(fixture[create].as_str().unwrap())
-            .unwrap()
-            .remove(0)
-        else {
-            panic!("fixture table")
-        };
+        let table =
+            crate::binding::fixture::builtin_table(fixture[create].as_str().unwrap()).unwrap();
         let schema = ColumnTypeSchema::new(&table.columns);
         let context = expressions::ExpressionContext {
             schema: &schema,

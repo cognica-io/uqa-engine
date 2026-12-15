@@ -7,6 +7,7 @@
 //! Schema definition, declared type, routine type, and key-constraint compilation.
 
 use super::*;
+use crate::binding::fixture::builtin_column_type;
 
 #[test]
 fn numeric_modifiers_preserve_postgresql_parameter_diagnostics() {
@@ -25,18 +26,24 @@ fn numeric_modifiers_preserve_postgresql_parameter_diagnostics() {
         ("0,1001", "NUMERIC precision 0 must be between 1 and 1000"),
         ("1,2,3", "invalid NUMERIC type modifier"),
     ] {
+        let check = |sql: &str, error: SQLError| {
+            assert_eq!(error.sqlstate(), Some("22023"), "{sql}");
+            assert_eq!(error.to_string(), message, "{sql}");
+            assert_eq!(error.detail(), None);
+            assert_eq!(error.hint(), None);
+        };
+        let table = format!("CREATE TABLE numeric_input (a numeric({modifiers}))");
+        check(
+            &table,
+            crate::test_support::builtin_table(&table).unwrap_err(),
+        );
         for sql in [
-            format!("CREATE TABLE numeric_input (a numeric({modifiers}))"),
             format!("SELECT 0::numeric({modifiers})"),
             format!("SELECT NULL::numeric({modifiers})"),
             format!("SELECT 0::numeric({modifiers}) WHERE false"),
             format!("SELECT CASE WHEN false THEN 0::numeric({modifiers}) ELSE 1 END"),
         ] {
-            let error = compile(&sql).unwrap_err();
-            assert_eq!(error.sqlstate(), Some("22023"), "{sql}");
-            assert_eq!(error.to_string(), message, "{sql}");
-            assert_eq!(error.detail(), None);
-            assert_eq!(error.hint(), None);
+            check(&sql, compile(&sql).unwrap_err());
         }
     }
 }
@@ -46,6 +53,9 @@ fn numeric_modifier_boundaries_retain_unconstrained_and_default_scale_types() {
     for (declaration, precision, scale) in [
         ("numeric", None, None),
         ("numeric(1)", Some(1), Some(0)),
+        ("numeric('3')", Some(3), Some(0)),
+        (r#"numeric("3")"#, Some(3), Some(0)),
+        ("numeric('12','-2')", Some(12), Some(-2)),
         ("numeric(1000)", Some(1000), Some(0)),
         ("numeric(1,-1000)", Some(1), Some(-1000)),
         ("numeric(1,1000)", Some(1), Some(1000)),
@@ -63,40 +73,50 @@ fn numeric_modifier_boundaries_retain_unconstrained_and_default_scale_types() {
     }
 }
 
-#[test]
-fn sequence_options_do_not_truncate_or_ignore_values() {
-    let Statement::CreateSequence(sequence) = first(
-        "CREATE SEQUENCE app.s AS integer INCREMENT BY 3 MINVALUE 2 MAXVALUE 10 START WITH 8 CACHE 4 CYCLE",
-    ) else {
+fn sequence_definition(
+    sql: &str,
+) -> Result<crate::schema::sequences::definition::SequenceDefinition> {
+    let Statement::CreateSequence(sequence) = compile(sql)?.remove(0) else {
         panic!("not CREATE SEQUENCE");
     };
+    Ok(crate::schema::sequences::declaration::bind_create_sequence(
+        &crate::test_support::NoRoutines,
+        &sequence.declaration,
+    )?
+    .definition)
+}
+
+#[test]
+fn sequence_options_do_not_truncate_or_ignore_values() {
+    let sequence = sequence_definition(
+        "CREATE SEQUENCE app.s AS integer INCREMENT BY 3 MINVALUE 2 MAXVALUE 10 START WITH 8 CACHE 4 CYCLE",
+    ).unwrap();
     assert_eq!(sequence.data_type, crate::ast::SequenceDataType::Integer);
     assert_eq!(sequence.increment, 3);
-    assert_eq!(sequence.min_value, Some(2));
-    assert_eq!(sequence.max_value, Some(10));
+    assert_eq!(sequence.min_value, 2);
+    assert_eq!(sequence.max_value, 10);
     assert_eq!(sequence.start, 8);
     assert!(sequence.cycle);
     assert_eq!(sequence.cache_size, 4);
 
-    let Statement::CreateSequence(descending) = first(
+    let descending = sequence_definition(
         "CREATE SEQUENCE descending AS smallint INCREMENT -2 NO MINVALUE NO MAXVALUE NO CYCLE",
-    ) else {
-        panic!("not descending CREATE SEQUENCE");
-    };
+    )
+    .unwrap();
     assert_eq!(descending.data_type, crate::ast::SequenceDataType::SmallInt);
-    assert_eq!(descending.min_value, Some(i64::from(i16::MIN)));
-    assert_eq!(descending.max_value, Some(-1));
+    assert_eq!(descending.min_value, i64::from(i16::MIN));
+    assert_eq!(descending.max_value, -1);
     assert_eq!(descending.start, -1);
     assert!(!descending.cycle);
 
     assert_eq!(
-        compile("CREATE SEQUENCE s START 1.5")
+        sequence_definition("CREATE SEQUENCE s START 1.5")
             .unwrap_err()
             .sqlstate(),
         Some("22P02")
     );
     assert_eq!(
-        compile("CREATE SEQUENCE s START 9223372036854775808")
+        sequence_definition("CREATE SEQUENCE s START 9223372036854775808")
             .unwrap_err()
             .sqlstate(),
         Some("22003")
@@ -107,9 +127,7 @@ fn sequence_options_do_not_truncate_or_ignore_values() {
             .sqlstate(),
         Some("42601")
     );
-    let Statement::CreateSequence(cached) = first("CREATE SEQUENCE s CACHE 10") else {
-        panic!("not cached CREATE SEQUENCE");
-    };
+    let cached = sequence_definition("CREATE SEQUENCE s CACHE 10").unwrap();
     assert_eq!(cached.cache_size, 10);
 }
 
@@ -521,8 +539,12 @@ fn create_table_with_vector_column() {
     assert_eq!(ct.columns.len(), 3);
     assert!(matches!(ct.columns[0].ty, ColumnType::Integer));
     assert!(ct.columns[0].primary_key);
-    assert!(matches!(ct.columns[1].ty, ColumnType::Text));
-    assert!(matches!(ct.columns[2].ty, ColumnType::Vector(4)));
+    assert!(matches!(ct.columns[1].ty, ColumnType::Named(_)));
+    assert_eq!(builtin_column_type(&ct.columns[1].ty), ColumnType::Text);
+    assert_eq!(
+        builtin_column_type(&ct.columns[2].ty),
+        ColumnType::Vector(4)
+    );
 }
 
 #[test]
@@ -566,7 +588,7 @@ fn create_table_preserves_postgresql_scalar_type_identity() {
         table
             .columns
             .iter()
-            .map(|column| column.ty.clone())
+            .map(|column| builtin_column_type(&column.ty))
             .collect::<Vec<_>>(),
         vec![
             ColumnType::SmallInteger,
@@ -652,7 +674,7 @@ fn create_table_preserves_array_element_types_and_dimensions() {
         panic!("not CREATE TABLE");
     };
     assert_eq!(
-        table.columns[0].ty,
+        builtin_column_type(&table.columns[0].ty),
         ColumnType::Array(Box::new(ColumnType::Text))
     );
     assert_eq!(

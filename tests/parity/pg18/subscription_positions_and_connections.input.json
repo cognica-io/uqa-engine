@@ -21,6 +21,10 @@
       "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FA')"
     },
     {
+      "id": "read_equal",
+      "sql": "SELECT subskiplsn FROM pg_subscription WHERE subname='authz_offline'"
+    },
+    {
       "id": "q5",
       "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FB')"
     },
@@ -47,6 +51,22 @@
     {
       "id": "q11",
       "sql": "ALTER SUBSCRIPTION authz_offline SET (slot_name=none)"
+    },
+    {
+      "id": "begin_retire",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "retire",
+      "sql": "DROP SUBSCRIPTION authz_offline"
+    },
+    {
+      "id": "rollback_retire",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_retire",
+      "sql": "SELECT pg_replication_origin_progress('pg_'||oid::text,false) IS NULL AS cleared FROM pg_subscription WHERE subname='authz_offline'"
     },
     {
       "id": "q12",

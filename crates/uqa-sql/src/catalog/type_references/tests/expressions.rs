@@ -11,6 +11,50 @@ use crate::{
 };
 
 #[test]
+fn stored_record_outputs_keep_the_selected_type_through_plan_binding_and_upgrade() {
+    use crate::binding::stored_types::{
+        bind_unified_plan_type_identities, upgrade_query_plan_type_names,
+    };
+    let types = Types::with_enum();
+    let memory = MemoryBudget::new(1 << 20);
+    let cancel = CancellationToken::new();
+    let index = TypeReferences::new(types.input(), std::iter::empty(), &memory, &cancel).unwrap();
+    for sql in [
+        r#"SELECT v FROM f() AS t(v app."Mixed")"#,
+        r#"SELECT v FROM ROWS FROM (f() AS (v app."Mixed")) AS t"#,
+    ] {
+        let compile = || UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0));
+        let mut bound = compile();
+        let mut names = Vec::new();
+        bind_unified_plan_type_identities(&mut bound, &mut |name| {
+            names.push(name.to_owned());
+            Ok(Some(mood()))
+        })
+        .unwrap();
+        assert_eq!(names, [r#"app."Mixed""#]);
+        index.plan((&bound).into()).unwrap();
+        bind_unified_plan_type_identities(&mut bound, &mut |_| panic!("already bound")).unwrap();
+
+        let mut legacy = compile();
+        let UnifiedPlan::Query(query) = &mut legacy else {
+            panic!("query")
+        };
+        assert!(upgrade_query_plan_type_names(query, &mut |name, _| {
+            assert_eq!(name, names[0]);
+            Ok(Some(mood().catalog_name()))
+        })
+        .unwrap());
+        assert!(
+            !upgrade_query_plan_type_names(query, &mut |_, _| panic!("already upgraded")).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&legacy).unwrap(),
+            serde_json::to_value(&bound).unwrap()
+        );
+    }
+}
+
+#[test]
 fn native_expression_types_validate_nested_syntax_and_table_function_outputs() {
     let types = Types::with_enum();
     let memory = MemoryBudget::new(1 << 20);

@@ -572,6 +572,147 @@ impl SQLAggregateState for JoinObserved {
 }
 
 #[test]
+fn window_kernels_keep_their_signatures_when_aggregate_callbacks_share_their_names() {
+    let eng = Engine::new();
+    eng.sql("CREATE TABLE samples (label text, n integer); INSERT INTO samples VALUES ('a', 1), ('b', 2)", &[]).unwrap();
+    for name in ["rank", "lag"] {
+        eng.register_aggregate_function(name, JoinObserved::default)
+            .unwrap();
+        let sql = format!("SELECT {name}(label ORDER BY n) AS joined FROM samples");
+        let result = eng
+            .sql(&sql, &[])
+            .unwrap_or_else(|error| panic!("{sql}: {error}"));
+        assert_eq!(result.rows[0]["joined"], Value::Str("a,b".into()));
+    }
+    let window = eng.sql(
+        "SELECT lag(n) OVER (ORDER BY n) AS previous, rank() OVER (ORDER BY n) AS ordinal FROM samples ORDER BY n", &[],
+    ).unwrap();
+    assert_eq!(
+        window.column_types,
+        [Some(ColumnType::Integer), Some(ColumnType::BigInteger)]
+    );
+    assert_eq!(window.rows.len(), 2);
+    assert_eq!(window.rows[0]["previous"], Value::Null);
+    assert_eq!(window.rows[1]["previous"], Value::Int(1));
+    assert_eq!(window.rows[0]["ordinal"], Value::Int(1));
+    assert_eq!(window.rows[1]["ordinal"], Value::Int(2));
+    for (call, state) in [
+        ("rank(label) OVER ()", "42809"),
+        ("rank(n) WITHIN GROUP (ORDER BY n) OVER ()", "0A000"),
+        ("lag() OVER ()", "42883"),
+        ("lag(n) FILTER (WHERE n = 1) OVER ()", "0A000"),
+    ] {
+        let sql = format!("SELECT {call} FROM samples");
+        assert_eq!(
+            eng.sql(&sql, &[]).unwrap_err().sqlstate(),
+            Some(state),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn scalar_registrations_do_not_claim_aggregate_calls() {
+    let eng = Engine::new();
+    eng.sql(
+        "CREATE TABLE samples (label text, n integer);
+         INSERT INTO samples VALUES ('a', 1), ('b', 2), ('a', 3);
+         CREATE VIEW saved AS SELECT sum(n) OVER () AS total FROM samples",
+        &[],
+    )
+    .unwrap();
+    for name in ["sum", "every", "mode"] {
+        eng.register_scalar_function(name, |_: &[Value]| Ok(Value::Int(41)))
+            .unwrap();
+    }
+    for (query, expected, ty) in [
+        (
+            "SELECT sum(n) AS total FROM samples",
+            Value::Int(6),
+            ColumnType::BigInteger,
+        ),
+        (
+            "SELECT sum(n) FILTER (WHERE n > 1) AS total FROM samples",
+            Value::Int(5),
+            ColumnType::BigInteger,
+        ),
+        (
+            "SELECT total FROM saved",
+            Value::Int(6),
+            ColumnType::BigInteger,
+        ),
+        (
+            "SELECT every(n > 1) OVER () AS total FROM samples",
+            Value::Bool(false),
+            ColumnType::Boolean,
+        ),
+        (
+            "SELECT mode() WITHIN GROUP (ORDER BY label) AS total FROM samples",
+            Value::Str("a".into()),
+            ColumnType::Text,
+        ),
+    ] {
+        let result = eng
+            .sql(query, &[])
+            .unwrap_or_else(|error| panic!("{query}: {error}"));
+        assert_eq!(result.column_types, [Some(ty)], "{query}");
+        assert!(!result.rows.is_empty(), "{query}");
+        for row in result.rows {
+            assert_eq!(row["total"], expected, "{query}");
+        }
+    }
+    for suffix in ["", " OVER ()"] {
+        let sql = format!("SELECT sum(label){suffix} FROM samples");
+        assert_eq!(
+            eng.sql(&sql, &[]).unwrap_err().sqlstate(),
+            Some("42883"),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn registered_aggregates_keep_their_arguments_when_shadowing_catalog_names() {
+    let eng = Engine::new();
+    eng.sql("CREATE TABLE samples (label text, n integer)", &[])
+        .unwrap();
+    eng.sql("INSERT INTO samples VALUES ('a', 1), ('b', 2)", &[])
+        .unwrap();
+    for name in ["sum", "mode", "every"] {
+        eng.register_aggregate_function(name, JoinObserved::default)
+            .unwrap();
+        for (call, expected) in [
+            ("(label ORDER BY n DESC)", "b,a"),
+            ("(label) FILTER (WHERE n = 1)", "a"),
+            ("(label) OVER (ORDER BY n ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)", "a,b"),
+            ("(label) FILTER (WHERE n = 1) OVER ()", "a"),
+        ] {
+            let sql = format!("SELECT {name}{call} AS value FROM samples");
+            let result = eng.sql(&sql, &[]).unwrap_or_else(|error| panic!("{sql}: {error}"));
+            assert!(!result.rows.is_empty(), "{sql}");
+            for row in result.rows {
+                assert_eq!(row["value"], Value::Str(expected.into()), "{sql}");
+            }
+        }
+    }
+    let qualified = eng
+        .sql(
+            "SELECT pg_catalog.sum(n) OVER () AS total FROM samples",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(qualified.rows[0]["total"], Value::Int(3));
+    for (argument, state) in [("label", "42883"), ("NULL", "42725")] {
+        let sql = format!("SELECT pg_catalog.sum({argument}) OVER () FROM samples");
+        assert_eq!(
+            eng.sql(&sql, &[]).unwrap_err().sqlstate(),
+            Some(state),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
 fn registered_aggregate_function_receives_ordered_inputs() {
     let eng = Engine::new();
     eng.register_aggregate_function("rust_join_observed", JoinObserved::default)

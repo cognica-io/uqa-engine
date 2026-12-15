@@ -40,6 +40,63 @@ fn hot_journal_recovery_takes_exclusive_without_a_writer_reservation() {
 }
 
 #[test]
+fn only_one_reader_can_inspect_an_unowned_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("abandoned.sqlite3");
+    let mut first = FileLocks::open(&path, false).unwrap();
+    let mut second = FileLocks::open(&path, false).unwrap();
+    let mut arriving = FileLocks::open(&path, false).unwrap();
+    assert!(first.lock(SQLITE_LOCK_SHARED).unwrap());
+    assert!(second.lock(SQLITE_LOCK_SHARED).unwrap());
+    assert!(matches!(
+        first.journal_access().unwrap(),
+        JournalAccess::Inspect
+    ));
+    assert!(matches!(
+        second.journal_access().unwrap(),
+        JournalAccess::Busy
+    ));
+    assert!(!arriving.lock(SQLITE_LOCK_SHARED).unwrap());
+    second.unlock(SQLITE_LOCK_NONE).unwrap();
+    assert!(first.lock(SQLITE_LOCK_EXCLUSIVE).unwrap());
+    // Reading pages to roll back the transaction must keep the exclusive gate closed.
+    first.begin_database_read().unwrap();
+    assert!(!arriving.lock(SQLITE_LOCK_SHARED).unwrap());
+    first.unlock(SQLITE_LOCK_SHARED).unwrap();
+    assert!(arriving.lock(SQLITE_LOCK_SHARED).unwrap());
+}
+
+#[test]
+fn journal_inspection_releases_readers_on_cold_journals_errors_and_writer_admission() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cold.sqlite3");
+    let mut first = FileLocks::open(&path, false).unwrap();
+    let mut second = FileLocks::open(&path, false).unwrap();
+    assert!(first.lock(SQLITE_LOCK_SHARED).unwrap());
+    assert!(matches!(
+        first.journal_access().unwrap(),
+        JournalAccess::Inspect
+    ));
+    first.begin_database_read().unwrap();
+    assert!(second.lock(SQLITE_LOCK_SHARED).unwrap());
+    assert!(matches!(
+        second.journal_access().unwrap(),
+        JournalAccess::Inspect
+    ));
+    second.unlock(SQLITE_LOCK_NONE).unwrap();
+    assert!(matches!(
+        first.journal_access().unwrap(),
+        JournalAccess::Inspect
+    ));
+    assert!(first.lock(SQLITE_LOCK_RESERVED).unwrap());
+    assert!(second.lock(SQLITE_LOCK_SHARED).unwrap());
+    assert!(matches!(
+        second.journal_access().unwrap(),
+        JournalAccess::Writer
+    ));
+}
+
+#[test]
 fn rollback_releases_a_pending_writer_and_its_reservation() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("rollback-pending.sqlite3");
@@ -83,6 +140,11 @@ fn lock_protocol_survives_process_boundaries() {
     run_probe(&path, "exclusive");
     writer.unlock(SQLITE_LOCK_SHARED).unwrap();
     run_probe(&path, "shared");
+    assert!(matches!(
+        writer.journal_access().unwrap(),
+        JournalAccess::Inspect
+    ));
+    run_probe(&path, "recovering");
     writer.unlock(SQLITE_LOCK_NONE).unwrap();
     run_probe(&path, "released");
 }
@@ -117,8 +179,13 @@ fn probe_locks(path: &Path) {
     let expected = std::env::var("UQA_VFS_LOCK_PROBE_STATE").unwrap();
     let read_only = std::env::var("UQA_VFS_LOCK_PROBE_READ_ONLY").unwrap() == "true";
     let mut locks = FileLocks::open(path, read_only).unwrap();
-    let reserved = matches!(expected.as_str(), "reserved" | "pending" | "exclusive");
-    let readable = matches!(expected.as_str(), "reserved" | "shared" | "released");
+    let (reserved, readable) = match expected.as_str() {
+        "reserved" => (true, true),
+        "pending" | "exclusive" => (true, false),
+        "recovering" => (false, false),
+        "shared" | "released" => (false, true),
+        other => panic!("unknown lock state {other}"),
+    };
     assert_eq!(locks.check_reserved().unwrap(), reserved);
     assert_eq!(locks.lock(SQLITE_LOCK_SHARED).unwrap(), readable);
     if readable {

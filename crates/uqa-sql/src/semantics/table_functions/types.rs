@@ -107,14 +107,7 @@ pub(crate) fn table_function_columns(
     let mut output = if !request.declared_types.is_empty() {
         let mut output = ProductionVec::new(*control);
         for name in request.declared_types {
-            push_type(
-                &mut output,
-                probe(
-                    ColumnType::from_sql_name_with_control(name, control),
-                    control,
-                )?,
-                control,
-            )?;
+            push_type(&mut output, resolve_type(routines, name, control)?, control)?;
         }
         output
     } else if let Some(function) = request.user_function {

@@ -186,26 +186,12 @@ impl TryFrom<AlterForeignTableStmtSerde> for AlterForeignTableStmt {
 pub struct CreateSequence {
     pub name: String,
     pub if_not_exists: bool,
-    pub start: i64,
-    pub increment: i64,
     #[serde(default)]
     pub persistence: RelationPersistence,
-    #[serde(default)]
-    pub data_type: SequenceDataType,
-    /// Concrete bounds are written by current compilers. `None` is retained for backward-compatible plans and means the `PostgreSQL` default for the declared type and increment direction.
-    #[serde(default)]
-    pub min_value: Option<i64>,
-    #[serde(default)]
-    pub max_value: Option<i64>,
-    #[serde(default)]
-    pub cycle: bool,
-    #[serde(default = "default_sequence_cache_size")]
-    pub cache_size: i64,
+    /// Bind the written type before deriving bounds and the initial value in the creation transaction.
+    pub declaration: Box<super::SequenceDeclaration>,
     #[serde(default)]
     pub ownership: SequenceOwnership,
-    /// `RESTART [WITH value]`: the value the first `nextval` returns, instead of the start.
-    #[serde(default)]
-    pub restart: SequenceRestart,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,10 +200,6 @@ pub enum SequenceDataType {
     Integer,
     #[default]
     BigInt,
-}
-
-const fn default_sequence_cache_size() -> i64 {
-    1
 }
 
 impl SequenceDataType {
@@ -339,7 +321,7 @@ pub struct AlterSequence {
     pub increment: Option<i64>,
     pub start: Option<i64>,
     #[serde(default)]
-    pub data_type: Option<SequenceDataType>,
+    pub data_type: Option<Box<super::ColumnType>>,
     #[serde(default)]
     pub min_value: SequenceBound,
     #[serde(default)]

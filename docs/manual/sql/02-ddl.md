@@ -438,6 +438,8 @@ CREATE TABLE IF NOT EXISTS orders (
 
 Implemented table properties include columns, defaults, generated serial values, virtual and stored generated columns, nullability, key constraints, checks, foreign keys, ordinary inheritance, declarative partitioning, and vector or tensor dimensions. After resolving the target namespace and its privileges, `CREATE TABLE IF NOT EXISTS` checks the shared relation name before analyzing the proposed columns, types, constraints, inheritance, typed-table source, storage parameters, access method, or tablespace; an existing table, view, materialized view, sequence, index, or foreign table therefore produces a notice without definition errors or generated-sequence side effects. `TEMP` and `TEMPORARY` tables live in the session's `pg_temp` namespace, are omitted from durable storage, and support `ON COMMIT PRESERVE ROWS`, `ON COMMIT DELETE ROWS`, and `ON COMMIT DROP`; the drop action removes dependent temporary views and foreign-key links with PostgreSQL's internal cascade semantics. The session's first temporary table, view, sequence, CTAS or `SELECT INTO` target creates the namespace `pg_temp_N` and then its TOAST namespace `pg_toast_temp_N`, each with the database counter's next OID, before the relation takes its own OIDs, as `InitTempTableNamespace` does; this happens before the statement checks its columns, so a statement that fails afterwards still uses the two OIDs. `pg_namespace` then lists both, owned by the bootstrap superuser with a NULL ACL, `pg_my_temp_schema()` returns the temporary namespace's OID, and `pg_is_other_temp_schema` reports neither as another session's; before the creation `pg_my_temp_schema()` returns 0. A rollback or savepoint rollback past the creation removes both namespaces, and the next temporary object creates them again with new OIDs, while `DISCARD TEMP` and `DISCARD ALL` keep them. Other sessions do not yet see a session's temporary namespaces, and the namespaces end with their session instead of remaining in `pg_namespace`; both remain compatibility bugs. A new relation's namespace and persistence follow `RangeVarGetCreationNamespace` and `RangeVarAdjustRelationPersistence`: a table, view, sequence, CTAS or `SELECT INTO` target qualified with `pg_temp`, or created without a schema while `pg_temp` is the first usable entry of `search_path`, goes to the session's temporary namespace and is temporary, creating the namespace first; `TEMP` with another schema reports `42P16` `cannot create temporary relation in non-temporary schema`, and `UNLOGGED` in the temporary namespace reports `42P16` `only temporary relations may be created in temporary schemas`, both before `IF NOT EXISTS` finds an existing relation, except that CTAS and `SELECT INTO` look for the existing relation first, as `CreateTableAsRelExists` does. A view whose query uses a temporary relation becomes temporary with the notice `view "name" will be a temporary view`. No relation may be created in `pg_catalog` or in the session's TOAST namespace: the statement reports `42501` `permission denied to create "schema.name"` with the detail `System catalog modifications are currently disallowed.` after the relation has taken its OID. Materialized views and foreign tables also become temporary when their creation namespace is `pg_temp`. `DISCARD TEMP` removes the session's temporary tables, regular and materialized views, foreign definitions and loaded memory FDW rows, and sequences outside a transaction. `UNLOGGED` tables retain their catalog identity and rows across a clean reopen, although PostgreSQL crash-recovery truncation semantics remain unimplemented. Typed, storage-parameterized, access-method-selected, or tablespace-bound tables are not implemented when the target name is free.
 
+Column type checks follow declaration order. For example, if the first column names a missing type, the engine reports that error before checking the next column's numeric precision. `serial` and its variants create an integer column and an owned sequence in `CREATE TABLE` and `ALTER TABLE ... ADD COLUMN`. In `ALTER TABLE ... ALTER COLUMN ... TYPE serial`, `serial` is a type name resolved through `search_path`. The statement fails with `42704` if no such type is visible.
+
 `CREATE TABLE` and `ALTER TABLE ... ADD COLUMN` check each column definition as `transformColumnDefinition` does, once the relation is found and in written order: an array of a SERIAL type reports `0A000` `array of serial is not implemented` before the column's type is looked up; then `DEFERRABLE`, `NOT DEFERRABLE`, `INITIALLY DEFERRED` and `INITIALLY IMMEDIATE` must follow a `PRIMARY KEY`, `UNIQUE` or `REFERENCES` clause and `ENFORCED` or `NOT ENFORCED` a `CHECK` or `REFERENCES` clause, each at most once (`42601` `misplaced DEFERRABLE clause`, `multiple DEFERRABLE/NOT DEFERRABLE clauses not allowed`, `constraint declared INITIALLY DEFERRED must be DEFERRABLE`); then the clauses are read in order, and a repeated `DEFAULT`, identity or generation expression, a `DEFAULT` with an identity or generation expression, `NULL` against `NOT NULL`, `PRIMARY KEY`, a SERIAL type or an identity, `NOT NULL NO INHERIT` with a `PRIMARY KEY`, a SERIAL type or an identity, and two `NOT NULL` clauses with different names or `NO INHERIT` report `42601` with PostgreSQL's message naming the column and table, as `multiple default values specified for column "a" of table "t"`. A `NOT NULL ... NO INHERIT` on a partitioned table reports `0A000`. A later column's error waits for an earlier column's type to resolve, so `CREATE TABLE t (a nosuchtype, b int DEFAULT 1 DEFAULT 2)` reports the missing type. `DEFERRABLE` `PRIMARY KEY` and `UNIQUE` constraints are reported as unsupported after the statement's other checks pass. A column default is analyzed as PostgreSQL's `cookDefault` analyzes it, in `CREATE TABLE`, `ALTER TABLE ... ADD COLUMN`, `ALTER COLUMN ... SET DEFAULT` and `CREATE DOMAIN`. A string literal is read by the column type's input function when the default is defined, so `b int DEFAULT 'x'` reports `22P02` `invalid input syntax for type integer: "x"` and `b int DEFAULT '12'` stores the constant `12`, which `pg_get_expr` prints as `12`, as it prints `true` for `b bool DEFAULT 'yes'`, `'2026-01-02'::date` for a date and `'{1,2}'::integer[]` for an array; the input function runs without the column's type modifier, so `varchar(2) DEFAULT 'abc'` is accepted and fails when a row takes the default. A cast of a literal, `'7'::bigint`, is read by the cast's type and keeps its modifier. A literal of an OID alias type, `regclass`, `regtype`, `regproc`, `regprocedure` or `regnamespace`, such as `'seq'::regclass` or `'seq'` for a `regclass` column, `'int4'::regtype` or `'f(int)'::regprocedure`, and a literal of an array of one of them are read by the type's input function when the default, generation expression or `CHECK` constraint is defined, as parse analysis reads them: the stored constant is the object's OID, so a name no object has reports the input function's error at `CREATE TABLE`, `ADD COLUMN`, `SET DEFAULT`, `ADD CONSTRAINT` and `CREATE DOMAIN`, `42P01` `relation "seq" does not exist`, `42704` `type "t" does not exist`, `42883` `function "f" does not exist`, `42725` `more than one function named "abs"` or `3F000` `schema "s" does not exist`; `pg_get_expr` and `pg_get_constraintdef` print the constant as the type's output function prints the object, `'s2'::regclass` after `ALTER SEQUENCE s1 RENAME TO s2`, `'integer'::regtype` for `'int4'`, `'character varying'::regtype` without the written modifier, `'f(integer)'::regprocedure`, and schema-qualified when the object's schema is not on the search path; and `DROP TYPE`, `DROP FUNCTION` and `DROP SCHEMA` report `2BP01` for the defaults and constraints that depend on the object. A `regrole` constant reports `0A000` `constant of the type regrole cannot be used here`, while a `regrole[]` constant and a `regrole` computed from text are stored. Any other expression must have an assignment cast to the column's type, or the default reports `42804` `column "b" is of type integer but default expression is of type text` with the hint `You will need to rewrite or cast the expression.`; `1.5` is assignable to an integer column and rounds when a row takes it. A default that is a NULL constant, `DEFAULT NULL`, `NULL::int` or `(NULL)`, stores no default, and `SET DEFAULT NULL` removes one. Set-returning functions report `0A000` in defaults and generation expressions. A generation expression that cannot be assigned to its column reports the same `42804` message, a subquery `0A000`, an aggregate `42803`, a window function `42P20`, and a reference to another generated column `42P17` with the detail `A generated column cannot reference another generated column.`; a generation expression that is a string literal is read by the column type's input function and stored as its constant.
 
 `CREATE TABLE` draws the OIDs of what it creates from the database's counter where PostgreSQL draws them. Once the columns are described and the relation's name is checked, the relation takes its OID, its array type the next and its row type the next, as `heap_create_with_catalog` allocates them, and the defaults, generation expressions and CHECK constraints the table inherits take theirs with the relation, the CHECKs in parent order and in name order within a parent. Then each of the table's own defaults and generation expressions takes a `pg_attrdef` OID in column order, a partition's cloned keys take an index OID and a constraint OID each and its cloned foreign keys a constraint OID, each CHECK takes its OID in written order while a CHECK merged with an inherited constraint keeps the inherited OID, each NOT NULL constraint takes its OID, each `PRIMARY KEY` or `UNIQUE` constraint takes an index OID and then a constraint OID, and each foreign key takes its constraint OID once its referenced key is found. A statement that fails after a step has used the OIDs allocated so far, as the counter advances outside the transaction: `CREATE TABLE t (a int DEFAULT 'x')` uses three OIDs, a table whose second CHECK names an unknown column uses four, and a statement that fails before the relation is created, on an unknown type or a key over a missing column, uses none. The triggers a foreign key creates and a TOAST table's relation and index take no OIDs.
@@ -963,7 +965,7 @@ DROP TABLE district_sales;
 
 ## Publications
 
-```sql
+```text
 CREATE PUBLICATION name [ FOR { ALL TABLES | member [, ...] } ]
     [ WITH ( parameter [ = value ] [, ...] ) ]
 ALTER PUBLICATION name { ADD | SET | DROP } member [, ...]
@@ -1002,6 +1004,9 @@ CREATE PUBLICATION recent_orders FOR TABLE order_events (id, amount) WHERE (id >
 SELECT tablename, attnames, rowfilter
 FROM pg_catalog.pg_publication_tables
 WHERE pubname = 'recent_orders';
+SELECT relid, pg_catalog.pg_relation_is_publishable(relid) AS publishable,
+       pg_catalog.pg_get_expr(qual, relid) AS row_filter
+FROM pg_catalog.pg_get_publication_tables('recent_orders');
 ALTER PUBLICATION recent_orders SET (publish = 'insert');
 DROP PUBLICATION recent_orders;
 DROP TABLE order_events;
@@ -1009,11 +1014,31 @@ DROP TABLE order_events;
 
 ## Subscriptions
 
-Use `CREATE SUBSCRIPTION` to record a publisher connection and an ordered list of remote publication names. With `connect = false`, creation leaves the subscription disabled and skips the initial copy and remote slot creation. Set `slot_name = NONE` to manage the local definition without a remote slot. For a disabled subscription, specify `refresh = false` when editing publication membership.
+Use a subscription to record a publisher connection and the publications to receive.
+
+```text
+CREATE SUBSCRIPTION name CONNECTION 'conninfo' PUBLICATION publication [, ...] [ WITH ( option [, ...] ) ]
+ALTER SUBSCRIPTION name { CONNECTION 'conninfo' | SET ( option [, ...] ) | ENABLE | DISABLE }
+ALTER SUBSCRIPTION name { SET | ADD | DROP } PUBLICATION publication [, ...] [ WITH ( option [, ...] ) ]
+ALTER SUBSCRIPTION name REFRESH PUBLICATION [ WITH ( option [, ...] ) ]
+ALTER SUBSCRIPTION name SKIP ( lsn = { 'position' | NONE } )
+ALTER SUBSCRIPTION name { OWNER TO role | RENAME TO new_name }
+DROP SUBSCRIPTION [ IF EXISTS ] name [ CASCADE | RESTRICT ]
+```
+
+The subscription, publication and role names are identifiers. The connection string and log position are values. A publication list preserves its order. Each option takes the form `key = value`. An implicit slot keeps the original subscription identifier after a rename. An explicit slot name accepts lowercase ASCII letters, digits and underscores.
+
+These commands return a completion tag and no rows. Query `pg_catalog.pg_subscription` to read the subscription name (`name`), enabled state (`boolean`), skip position (`pg_lsn`) and list of publications (`text[]`).
+
+With `connect = false`, creation leaves the subscription disabled and skips the initial copy and remote slot creation. Set `slot_name = NONE` to manage the local definition without a remote slot. For a disabled subscription, specify `refresh = false` when editing publication membership.
 
 `pg_catalog.pg_subscription` exposes the subscription's database, owner, settings, skip position and publication list. By default PUBLIC can read every column except `subconninfo`. The connection string can contain credentials. Grant access to that column only to roles that should see them. Store and protect backups accordingly.
 
 A non-superuser needs the privileges of `pg_create_subscription`, `CREATE` on the database and a password in the connection string. Only superusers can turn off `password_required`. Changing the subscription owner or renaming the subscription preserves the local replication origin. `REASSIGN OWNED` transfers ownership. Use `DROP SUBSCRIPTION` to remove the definition and its origin.
+
+Dropping a subscription waits for the session using its origin to release it. After the origin is retired, rolling back the drop restores the definition and the origin name. The cleared replication position stays cleared.
+
+Creating or dropping a remote slot inside a transaction block fails with `25001`. Combining `slot_name = NONE` with an enabled subscription or slot creation fails with `42601`. Publisher operations require a host adapter and fail with `08006` if none is installed. Remote slot changes run after the local catalog writes and before the local commit. A host recovering from a lost connection or a failed commit must check both the slot and the local subscription before retrying.
 
 ```sql execute
 CREATE SUBSCRIPTION warehouse_in
@@ -1028,7 +1053,7 @@ WHERE subname = 'warehouse_in';
 DROP SUBSCRIPTION warehouse_in;
 ```
 
-When a connected subscription is created or refreshed, the publisher adapter supplies the published table names. Each target must exist in the subscriber database. `pg_catalog.pg_subscription_rel` identifies each target by its local relation OID. Tables added with `copy_data = false` are ready immediately. For an initial copy, `Engine::advance_subscription_relation` records the start and end of the copy, the synchronization position and the point where the apply worker catches up. A refresh preserves progress for tables that remain subscribed.
+When a connected subscription is created or refreshed, the engine calls `SubscriptionPublisher::tables` to read published table names. The adapter must leave the remote slots unchanged during this call. Each target must exist in the subscriber database. The engine resolves the targets and stages the local changes before calling `SubscriptionPublisher::apply` to create, alter or drop a remote slot. `pg_catalog.pg_subscription_rel` identifies each target by its local relation OID. Tables added with `copy_data = false` are ready immediately. For an initial copy, `Engine::advance_subscription_relation` records the start and end of the copy, the synchronization position and the point where the apply worker catches up. A refresh preserves progress for tables that remain subscribed.
 
 `pg_catalog.pg_stat_subscription` shows one row per active worker and a row with null worker fields for each inactive subscription. A Rust host registers the session with `Engine::start_subscription_worker` and updates positions and message times through the returned handle. Dropping the handle removes the worker. `pg_catalog.pg_stat_subscription_stats` reports apply and synchronization errors and conflict counts. With `disable_on_error = true`, a reported worker failure disables the subscription.
 
@@ -1038,7 +1063,19 @@ Full and incremental backups include the local definition, its grants, the repli
 
 ## Replication origins
 
-A replication origin names the source of a change. Use `pg_replication_origin_create` to register a name and obtain its local identifier. `pg_replication_origin_oid` returns the identifier or `NULL` if the name is absent. The shared catalog `pg_catalog.pg_replication_origin` pairs each identifier (`roident`) with its name (`roname`).
+A replication origin names the source of a change. The shared catalog `pg_catalog.pg_replication_origin` pairs each local identifier (`roident`) with its name (`roname`).
+
+| Function | Argument | Result |
+| --- | --- | --- |
+| `pg_replication_origin_create(text)` | New origin name | `oid` of the registered origin |
+| `pg_replication_origin_oid(text)` | Origin name to look up | Its `oid`, or `NULL` if absent |
+| `pg_replication_origin_drop(text)` | Existing origin name | `void` |
+
+Pass the name as a text value. SQL identifier folding and the identifier length limit do not apply. All three functions return `NULL` for a null argument without changing the catalog.
+
+Creation and removal participate in the surrounding transaction. Rolling back a drop restores the original identifier. After a drop, another origin can reuse that identifier. Use the name to refer to the same source across databases. A full or incremental restore preserves the names and identifiers at the backup snapshot.
+
+Each function requires `EXECUTE` privilege. Origin names can contain up to 512 bytes. The lowercase prefix `pg_` is reserved, as are `any` and `none` in any letter case. Creating a duplicate name or dropping an unknown name raises an error.
 
 ```sql execute
 SELECT pg_replication_origin_create('orders_source');
@@ -1047,11 +1084,25 @@ WHERE roident = pg_replication_origin_oid('orders_source');
 SELECT pg_replication_origin_drop('orders_source');
 ```
 
-Creation and removal participate in the surrounding transaction. After a drop, the identifier can be assigned to a different origin. Keep the name when referring to the same source across databases. Names can contain up to 512 bytes. The lowercase prefix `pg_` is reserved, as are `any` and `none` in any letter case. A full or incremental restore preserves the names and identifiers at the backup snapshot.
-
 ### Tracking applied changes
 
-A session can apply changes for one source at a time. Call `pg_replication_origin_session_setup` to claim an origin. A second session cannot claim, advance or drop that origin until the first session calls `pg_replication_origin_session_reset` or disconnects. The server setting `max_active_replication_origins` limits the number of origins with recorded progress. Releasing a session leaves its progress in place.
+| Function | Result and effect |
+| --- | --- |
+| `pg_replication_origin_session_setup(text)` | Returns `void` after claiming the named origin for this session. |
+| `pg_replication_origin_session_is_setup()` | Returns `boolean` indicating whether this session has a claim. |
+| `pg_replication_origin_session_reset()` | Returns `void` after releasing the claim and clearing the session's source position. |
+| `pg_replication_origin_xact_setup(pg_lsn, timestamptz)` | Returns `void` after recording the source commit position and timestamp. |
+| `pg_replication_origin_xact_reset()` | Returns `void` after clearing that assignment. |
+| `pg_replication_origin_session_progress(boolean)` | Returns the remote `pg_lsn` for this session's origin. |
+| `pg_replication_origin_progress(text, boolean)` | Returns the remote `pg_lsn` for the named origin. |
+| `pg_replication_origin_advance(text, pg_lsn)` | Returns `void` after setting an unclaimed origin's remote position. |
+| `pg_show_replication_origin_status()` | Returns the same rows as `pg_replication_origin_status`, one per tracked origin. |
+
+The boolean argument requests a flush before reading progress. The storage provider publishes each origin record synchronously. Both progress functions return `NULL` until the origin has a nonzero remote position. The view shows `0/0` for an unset position. Its `remote_lsn` identifies the position at the source. Its `local_lsn` is the ending byte position of the transaction record in the local replication origin log.
+
+Set the source position and timestamp before applying each transaction. They remain set until replaced or reset. Finish the transaction before resetting the session. A transaction with an assigned transaction ID records progress even on rollback. A read that acquires no transaction ID leaves progress unchanged. Explicit advancement can move the remote position backwards and survives rollback.
+
+Each session can claim one origin. While it holds the claim, other sessions cannot claim, advance or drop that origin. Resetting the session or disconnecting releases the claim and retains the progress. The server setting `max_active_replication_origins` limits the number of tracked origins. Dropping an origin releases its slot. Full and incremental backups preserve positions. A restored database starts without active session claims.
 
 ```sql execute
 SELECT pg_replication_origin_create('orders_feed');
@@ -1069,10 +1120,6 @@ SELECT pg_replication_origin_session_reset();
 SELECT pg_replication_origin_drop('orders_feed');
 DROP TABLE received_orders;
 ```
-
-`pg_replication_origin_xact_setup` records the source LSN and timestamp for the session. Set them before each source transaction. They remain set until replaced or reset. Commit the write before calling `pg_replication_origin_session_reset()`. Resetting the session in the same implicit transaction clears its source position before commit. Finishing a transaction with an assigned transaction ID records its progress, including when a write is rolled back. A read that obtains no transaction ID leaves progress unchanged. The view and `pg_show_replication_origin_status()` show the same positions. The remote LSN identifies the source position. The local LSN is the ending byte position of the transaction record in the local replication origin log.
-
-Use `pg_replication_origin_progress(name, flush)` to read progress by name. The lookup functions return `NULL` when no nonzero remote position is recorded. `pg_replication_origin_advance` sets the remote position of an unclaimed origin explicitly and can move it backwards. This operation survives a rollback. Dropping the origin releases its progress slot. Full and incremental backups preserve positions. A restored database has no active session claims.
 
 ## Relational B-tree indexes
 
@@ -1364,6 +1411,8 @@ ALTER TABLE ticket_ids SET LOGGED;
 ALTER SEQUENCE ticket_ids RENAME TO archived_ticket_ids;
 ALTER SEQUENCE archived_ticket_ids SET SCHEMA archive;
 ```
+
+`CREATE SEQUENCE` and `ALTER SEQUENCE` resolve the type after `AS` in the current catalog. For example, if a schema before `pg_catalog` in `search_path` defines a domain named `int4`, `AS int4` selects that domain and reports `22023`. Use `AS integer` or `AS pg_catalog.int4` to select the built-in integer type. A missing type reports `42704`. Ordinary `CREATE SEQUENCE` validates the type and options before checking the destination schema. With `IF NOT EXISTS`, it checks the schema and the `CREATE` privilege first, then skips the declaration if the name is in use. A missing target of `ALTER SEQUENCE IF EXISTS` also skips type lookup.
 
 `CREATE SEQUENCE` and `ALTER SEQUENCE` support `AS smallint`, `AS integer`, and `AS bigint`; positive or negative nonzero increments; `START [ WITH ]`; `RESTART [ WITH ]`; `MINVALUE`, `MAXVALUE`, `NO MINVALUE`, and `NO MAXVALUE`; positive `CACHE` sizes; `CYCLE` or `NO CYCLE`; and `OWNED BY table.column` or `OWNED BY NONE` for ordinary, temporary, and unlogged sequences. `ALTER SEQUENCE name SET LOGGED|UNLOGGED` changes a nontemporary sequence's persistence, and the historical `ALTER TABLE name SET LOGGED|UNLOGGED` spelling has the same behavior for a sequence target. `ALTER SEQUENCE name RENAME TO new_name` and `ALTER SEQUENCE name SET SCHEMA schema_name`, plus their historical `ALTER TABLE` spellings for sequence targets, change the catalog name without changing the sequence object identity or definition. Type and direction determine PostgreSQL's default start and bounds, explicit bounds are validated against the declared type, a noncycling sequence reports `2200H` without advancing past a bound, and a cycling sequence wraps directly to the opposite bound. A cache reservation stops at the configured bound instead of wrapping within the same block; the next reservation wraps when cycling is enabled. Temporary sequences live in `pg_temp`, participate in `DISCARD TEMP`, do not survive a reopen, allow rename, reject logged-state changes with `42P16`, and reject schema moves with `0A000`; unlogged sequence state and persistence survive a clean reopen, while crash-recovery reset semantics remain open. The two-argument `setval` marks the installed value as called, while the three-argument form accepts `false` to make the next `nextval` return the installed value exactly.
 

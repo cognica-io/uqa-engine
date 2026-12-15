@@ -55,6 +55,19 @@ impl RowLockManager {
 }
 
 impl OriginGuard<'_> {
+    /// Release the publication lock so the owner can reset its session.
+    /// Local detach wakes waiters. The regular wait interval also covers
+    /// owners that exit or detach in another process.
+    pub(crate) fn wait_for_release(self, cancel: &CancellationToken) -> Result<(), SQLError> {
+        let manager = self.manager;
+        drop(self);
+        manager
+            .wake
+            .wait_for(&mut manager.state.lock(), super::WAIT_SLICE);
+        cancel.check()?;
+        Ok(())
+    }
+
     pub fn attached(&self) -> Option<Attachment> {
         self.manager.origin_attachment(self.session)
     }
@@ -89,6 +102,9 @@ impl OriginGuard<'_> {
             SQLError::Internal("replication origin backend is no longer registered".into())
         })?;
         backend.origin = value;
+        if previous.is_some() && value.is_none() {
+            self.manager.wake.notify_all();
+        }
         Ok(())
     }
 }

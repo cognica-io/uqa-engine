@@ -55,7 +55,7 @@ pub(super) fn cast_integer_from(
             ))));
         }
     }
-    super::cast_integer(value, "integer", control)
+    super::cast_integer(value, IntegerWidth::Integer, control)
 }
 
 impl IntegerWidth {
@@ -259,26 +259,18 @@ fn finish_bytes(
     Ok(control.finish(Value::Bytes(bytes), memory)?)
 }
 
-pub(super) fn bytea_to_integer(bytes: &[u8], target: &str) -> Result<i64> {
-    let width = match target {
-        "smallint" => 2,
-        "integer" => 4,
-        _ => 8,
-    };
-    if bytes.len() > width {
-        return Err(out_of_range(target));
+pub(super) fn bytea_to_integer(bytes: &[u8], target: IntegerWidth) -> Result<i64> {
+    fn extend<const N: usize>(bytes: &[u8], target: IntegerWidth) -> Result<[u8; N]> {
+        let start = N
+            .checked_sub(bytes.len())
+            .ok_or_else(|| target.out_of_range())?;
+        let mut result = [0; N];
+        result[start..].copy_from_slice(bytes);
+        Ok(result)
     }
-    let mut extended = [0_u8; 8];
-    let offset = width - bytes.len();
-    extended[8 - width + offset..].copy_from_slice(bytes);
-    Ok(match width {
-        2 => i64::from(i16::from_be_bytes([extended[6], extended[7]])),
-        4 => i64::from(i32::from_be_bytes([
-            extended[4],
-            extended[5],
-            extended[6],
-            extended[7],
-        ])),
-        _ => i64::from_be_bytes(extended),
+    Ok(match target {
+        IntegerWidth::SmallInt => i64::from(i16::from_be_bytes(extend(bytes, target)?)),
+        IntegerWidth::Integer => i64::from(i32::from_be_bytes(extend(bytes, target)?)),
+        IntegerWidth::BigInt => i64::from_be_bytes(extend(bytes, target)?),
     })
 }

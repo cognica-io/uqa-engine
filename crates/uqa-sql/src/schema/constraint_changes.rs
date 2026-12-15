@@ -302,13 +302,14 @@ pub fn validate_altered_constraint_column_types(
         if !foreign_key.period {
             continue;
         }
-        crate::schema::constraints::validate_foreign_key_definition(
+        crate::schema::constraints::validate_foreign_key_with_catalog(
             table,
             candidate_columns,
             &parent_name,
             parent_columns,
             &parent_keys,
             foreign_key,
+            Some(context.foreign_keys.values),
         )?;
     }
 
@@ -336,13 +337,14 @@ pub fn validate_altered_constraint_column_types(
         if !foreign_key.period {
             continue;
         }
-        crate::schema::constraints::validate_foreign_key_definition(
+        crate::schema::constraints::validate_foreign_key_with_catalog(
             &child_table,
             &child_columns,
             table,
             candidate_columns,
             key_constraints,
             &foreign_key,
+            Some(context.foreign_keys.values),
         )?;
     }
     Ok(())

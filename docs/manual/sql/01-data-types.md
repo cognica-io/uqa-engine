@@ -63,16 +63,18 @@ Serial declarations allocate generated integer values through an owned sequence.
 
 ## Log sequence numbers
 
-A `pg_lsn` value identifies a byte position in a write-ahead log. Input consists of two hexadecimal words separated by a slash. Each word accepts one to eight digits. Output uses uppercase digits and omits leading zeroes. Positions sort in unsigned order, including the range above the largest signed 64-bit integer.
+Use `'high/low'::pg_lsn` to specify a byte position in a write-ahead log. Each word contains one to eight hexadecimal digits. Add or subtract a `numeric` offset to move by a number of bytes, or subtract one position from another to measure their distance.
 
-Subtracting two positions returns their signed byte distance as an exact `numeric`. Adding or subtracting a numeric offset rounds the resulting position to the nearest byte. A result outside the unsigned range raises `22023`.
+A position sorts as an unsigned 64-bit integer. Output uses uppercase digits and omits leading zeroes. Applying an offset returns a `pg_lsn` rounded to the nearest byte. Subtracting two positions returns their exact signed difference as a `numeric`. Rust represents a position as `Value::LogSequenceNumber(LogSequenceNumber(u64))`. C reports `UQA_TYPE_PG_LSN`. Use `uqa_value_format_sql` to read its text or `pg_lsn_send` to produce eight bytes in network order.
+
+These operations do not write to the log, advance replication progress or change transaction state. Invalid text raises `22P02`. A result outside the unsigned range raises `22023`.
+
+The following query advances by one byte across a word boundary and returns `1/0` and `1`.
 
 ```sql execute
 SELECT '0/FFFFFFFF'::pg_lsn + 1 AS next_position,
        '1/0'::pg_lsn - '0/FFFFFFFF'::pg_lsn AS bytes;
 ```
-
-The result is `1/0` and `1`. Rust represents the position as `Value::LogSequenceNumber(LogSequenceNumber(u64))`. C reports `UQA_TYPE_PG_LSN`. Use `uqa_value_format_sql` to read its text or `pg_lsn_send` to produce eight bytes in network order.
 
 ## Bit strings
 

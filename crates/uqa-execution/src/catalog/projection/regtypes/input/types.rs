@@ -24,12 +24,13 @@ pub(super) fn resolve(
     let Some(parsed) = uqa_sql::parse_regtype_name_with_control(input, control)? else {
         return Ok(None);
     };
-    parsed_oid(context, &parsed, control)
+    parsed_oid(context, &parsed, input, control)
 }
 
 pub(super) fn parsed_oid(
     context: &CatalogContext<'_>,
     parsed: &ParsedRegtypeName,
+    input: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<i64>, SQLError> {
     let (qualified, local) = object_name(&parsed.names, control)?;
@@ -81,6 +82,30 @@ pub(super) fn parsed_oid(
                 control,
             ));
         }
+        if parsed.has_type_modifiers {
+            // The selected type owns modifier input. An alias retains only its OID once the declaration is valid.
+            use uqa_sql::catalog::type_metadata::{builtin_array_element, builtin_scalar_type};
+            let id = u32::try_from(oid)
+                .map_err(|_| SQLError::Internal("invalid catalog type OID".into()))?;
+            if builtin_scalar_type(id)
+                .or_else(|| builtin_array_element(id))
+                .is_none()
+            {
+                return Err(uqa_sql::ColumnType::unsupported_type_modifier(
+                    format_args!(
+                        "{}{}",
+                        QualifiedNames(&parsed.names),
+                        if parsed.array_dimensions == 0 {
+                            ""
+                        } else {
+                            "[]"
+                        }
+                    ),
+                    control,
+                ));
+            }
+            uqa_sql::ColumnType::from_expression_type_name_with_control(input, control)?;
+        }
         return Ok(Some(selected));
     }
     Ok(None)
@@ -92,7 +117,7 @@ fn identity(
     name: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<(i64, i64, bool)>, SQLError> {
-    if schema == "pg_catalog" {
+    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
         if let Some((oid, array)) =
             crate::catalog::projection::pg_catalog::builtin_type_identity_by_name(name, control)?
         {
