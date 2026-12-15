@@ -142,7 +142,7 @@ fn an_entry_and_a_header_survive_their_encoding() {
     };
     assert_eq!(Header::decode(&header.encode()).unwrap(), header);
     let mut unknown = header.encode();
-    unknown[4..8].copy_from_slice(&(HEADER_VERSION + 1).to_be_bytes());
+    unknown[HEADER_VERSION_BYTES].copy_from_slice(&(HEADER_VERSION + 1).to_be_bytes());
     assert!(Header::decode(&unknown).is_err());
 }
 

@@ -15,7 +15,7 @@ use uqa_sql::SQLError;
 
 const ATTACHMENT_BYTE: u64 = 15;
 // Attached processes must agree on detached grant admission and liveness.
-const REGISTRY_VERSION: u32 = 6;
+pub(in crate::row_locks::cross_process::file) const REGISTRY_VERSION: u32 = 6;
 
 struct Pin {
     slot: u64,

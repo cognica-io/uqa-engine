@@ -13,7 +13,6 @@ use std::sync::{atomic::Ordering, mpsc};
 use std::time::Duration;
 
 const PREFIX: &str = "UQA_PARALLEL_KEYS ";
-const PEER: &str = "row_locks::batch::tests::process::parallel_key_peer";
 
 fn digest(process: u64, key: u64) -> [u8; 32] {
     let mut value = [0; 32];
@@ -42,14 +41,7 @@ struct Peer {
 
 impl Peer {
     fn new(path: &std::path::Path, process: u64, count: u64) -> Self {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--ignored",
-                "--exact",
-                PEER,
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let mut child = lock_peer_command!(parallel_key_peer)
             .env("UQA_PARALLEL_KEYS_PATH", path)
             .env("UQA_PARALLEL_KEYS_PROCESS", process.to_string())
             .env("UQA_PARALLEL_KEYS_COUNT", count.to_string())

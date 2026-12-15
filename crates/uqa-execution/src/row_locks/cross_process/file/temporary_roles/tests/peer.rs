@@ -18,14 +18,7 @@ pub(super) struct Peer {
 
 impl Peer {
     pub(super) fn start(path: &std::path::Path) -> Self {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--ignored",
-                "--exact",
-                "row_locks::cross_process::file::temporary_roles::tests::peer::temporary_role_peer",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let mut child = lock_peer_command!(temporary_role_peer)
             .env("UQA_TEMPORARY_ROLE_TEST_PATH", path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

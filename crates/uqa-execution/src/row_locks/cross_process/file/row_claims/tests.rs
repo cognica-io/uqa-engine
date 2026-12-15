@@ -13,6 +13,8 @@ use super::*;
 
 mod peer;
 
+pub(in crate::row_locks::cross_process::file) use peer::rejects_peer;
+
 const RELATION: &[u8] = b"public.row_claim_test";
 const PARENT_SESSION: u64 = 101;
 const PEER_SESSION: u64 = 202;
