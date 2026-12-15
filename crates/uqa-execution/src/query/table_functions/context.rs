@@ -29,6 +29,14 @@ pub trait TableFunctionSession {
         view: uqa_sql::catalog::server_configuration::ConfigurationView,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
+    fn replication_slot_rows(
+        &self,
+        operation: uqa_sql::catalog::record_function::CatalogRecord,
+        invocation: Option<&uqa_sql::ast::RoutineInvocationBinding>,
+        arguments: &[(Option<String>, Value)],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
+
     fn origin_status_rows(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,

@@ -1,0 +1,512 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT slot_name,lsn IS NOT NULL FROM pg_create_physical_replication_slot('phys',true,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "phys",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT slot_name,lsn IS NOT NULL FROM pg_copy_physical_replication_slot('phys','phys_b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "phys_b",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT slot_name, lsn IS NOT NULL FROM pg_create_logical_replication_slot('a','pgoutput',false,true,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "a",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_copy_logical_replication_slot('a','b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_copy_logical_replication_slot('a','c',true,'test_decoding')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "c"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "has_db",
+            "attached",
+            "temporary",
+            "active",
+            "mine",
+            "has_xmin",
+            "has_catalog_xmin",
+            "reserved",
+            "confirmed",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "has_twophase",
+            "idle",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            25,
+            20,
+            16,
+            16,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "a",
+              "pgoutput",
+              "logical",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "t",
+              "t",
+              "t",
+              "f",
+              null,
+              "t",
+              "f"
+            ],
+            [
+              "b",
+              "pgoutput",
+              "logical",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "c",
+              "test_decoding",
+              "logical",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "phys",
+              null,
+              "physical",
+              "f",
+              "f",
+              "t",
+              "t",
+              "t",
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "phys_b",
+              null,
+              "physical",
+              "f",
+              "f",
+              "t",
+              "t",
+              "t",
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('a')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "has_db",
+            "attached",
+            "temporary",
+            "active",
+            "mine",
+            "has_xmin",
+            "has_catalog_xmin",
+            "reserved",
+            "confirmed",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "has_twophase",
+            "idle",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            25,
+            20,
+            16,
+            16,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "c",
+              "test_decoding",
+              "logical",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "phys",
+              null,
+              "physical",
+              "f",
+              "f",
+              "t",
+              "t",
+              "t",
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "phys_b",
+              null,
+              "physical",
+              "f",
+              "f",
+              "t",
+              "t",
+              "t",
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    }
+  ]
+}

@@ -26,30 +26,49 @@ fn routine_type(oid: i64) -> ColumnType {
 }
 
 macro_rules! declaration {
-    ($variant:ident, $operation:expr) => {
-        declaration!(@entry $operation.entry(), FunctionDispatch::$variant($operation))
-    };
-    (@entry $entry:expr $(, $dispatch:expr)?) => {{
+    (@signature $entry:expr, $defaults:expr $(, $dispatch:expr)?) => {{
         const ENTRY: BuiltinRoutineCatalogEntry = $entry;
         const INPUTS: &[i64] = ENTRY.argument_types;
+        static TYPES: LazyLock<[ColumnType; INPUTS.len()]> =
+            LazyLock::new(|| std::array::from_fn(|i| routine_type(INPUTS[i])));
+        Signature::defaulted(
+            &*TYPES,
+            &ENTRY.argument_names[..ENTRY.argument_names.len().min(INPUTS.len())],
+            $defaults,
+            routine_type(ENTRY.return_type),
+        )
+        $(.with_dispatch($dispatch))?
+        .with_catalog_oid(ENTRY.identity().nonzero_oid())
+    }};
+    (@entry $entry:expr $(, $dispatch:expr)?) => {
         Declaration {
-            names: &[ENTRY.name],
+            names: &[$entry.name],
             overloads: || {
-                static TYPES: LazyLock<[ColumnType; INPUTS.len()]> =
-                    LazyLock::new(|| std::array::from_fn(|i| routine_type(INPUTS[i])));
                 static SIGNATURES: LazyLock<[Signature; 1]> = LazyLock::new(|| {
-                    [Signature::named(
-                        &*TYPES,
-                        &ENTRY.argument_names[..ENTRY.argument_names.len().min(INPUTS.len())],
-                        routine_type(ENTRY.return_type),
-                    )
-                    $(.with_dispatch($dispatch))?
-                    .with_catalog_oid(ENTRY.identity().nonzero_oid())]
+                    [declaration!(@signature $entry, &[] $(, $dispatch)?)]
                 });
                 overloads!(&*SIGNATURES, 1)
             },
         }
-    }};
+    };
+    (Backend, $operation:expr) => {
+        declaration!(@entry $operation.entry(), FunctionDispatch::Backend($operation))
+    };
+    (CatalogRecord, $first:expr $(, $other:expr)*) => {
+        Declaration {
+            names: &[$first.entry().name],
+            overloads: || {
+                const COUNT:usize = [$first $(, $other)*].len();
+                static SIGNATURES: LazyLock<[Signature; COUNT]> = LazyLock::new(|| {
+                    [declaration!(@record $first) $(,declaration!(@record $other))*]
+                });
+                overloads!(&*SIGNATURES, COUNT)
+            },
+        }
+    };
+    (@record $operation:expr) => {
+        declaration!(@signature $operation.entry(), $operation.default_arguments(), FunctionDispatch::CatalogRecord($operation))
+    };
 }
 use crate::catalog::builtin_routines::definitions;
 
@@ -68,6 +87,22 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(CatalogRecord, CatalogRecord::BackendWAL),
     declaration!(CatalogRecord, CatalogRecord::SubscriptionWorkers),
     declaration!(CatalogRecord, CatalogRecord::SubscriptionStats),
+    declaration!(CatalogRecord, CatalogRecord::ReplicationSlots),
+    declaration!(CatalogRecord, CatalogRecord::ReplicationSlotStats),
+    declaration!(CatalogRecord, CatalogRecord::CreatePhysicalSlot),
+    declaration!(CatalogRecord, CatalogRecord::CreateLogicalSlot),
+    declaration!(CatalogRecord, CatalogRecord::AdvanceSlot),
+    declaration!(
+        CatalogRecord,
+        CatalogRecord::CopyPhysicalSlot,
+        CatalogRecord::CopyPhysicalSlotTemporary
+    ),
+    declaration!(
+        CatalogRecord,
+        CatalogRecord::CopyLogicalSlot,
+        CatalogRecord::CopyLogicalSlotTemporary,
+        CatalogRecord::CopyLogicalSlotPlugin
+    ),
     declaration!(CatalogRecord, CatalogRecord::Locks),
     declaration!(CatalogRecord, CatalogRecord::WaitEvents),
     declaration!(CatalogRecord, CatalogRecord::MultiXactMembers),

@@ -6,7 +6,7 @@
 
 //! Storage width of the `PostgreSQL` SQL type `name` and generated identifiers.
 
-pub(crate) const STORAGE_BYTES: usize = 64;
+pub(crate) use uqa_core::catalog_identity::NAME_STORAGE_BYTES as STORAGE_BYTES;
 pub(crate) const MAX_BYTES: usize = STORAGE_BYTES - 1;
 
 /// `PostgreSQL` reserves this prefix for system roles and schemas after identifier parsing.

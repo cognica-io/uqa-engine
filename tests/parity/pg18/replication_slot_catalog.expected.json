@@ -1,0 +1,598 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_replication_slots','pg_stat_replication_slots') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "relhasindex",
+            "relhasrules",
+            "relrowsecurity",
+            "relpersistence"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": [
+            [
+              "12261",
+              "pg_replication_slots",
+              "12263",
+              "12262",
+              "v",
+              "f",
+              "f",
+              "t",
+              "f",
+              "p"
+            ],
+            [
+              "12266",
+              "pg_stat_replication_slots",
+              "12268",
+              "12267",
+              "v",
+              "f",
+              "f",
+              "t",
+              "f",
+              "p"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname IN ('pg_replication_slots','pg_stat_replication_slots') AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 31"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_replication_slots",
+              "1",
+              "slot_name",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_replication_slots",
+              "2",
+              "plugin",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_replication_slots",
+              "3",
+              "slot_type",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_replication_slots",
+              "4",
+              "datoid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "5",
+              "database",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_replication_slots",
+              "6",
+              "temporary",
+              "16",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "7",
+              "active",
+              "16",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "8",
+              "active_pid",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "9",
+              "xmin",
+              "28",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "10",
+              "catalog_xmin",
+              "28",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "11",
+              "restart_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "12",
+              "confirmed_flush_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "13",
+              "wal_status",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_replication_slots",
+              "14",
+              "safe_wal_size",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "15",
+              "two_phase",
+              "16",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "16",
+              "two_phase_at",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "17",
+              "inactive_since",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "18",
+              "conflicting",
+              "16",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "19",
+              "invalidation_reason",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_replication_slots",
+              "20",
+              "failover",
+              "16",
+              "f",
+              "0"
+            ],
+            [
+              "pg_replication_slots",
+              "21",
+              "synced",
+              "16",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "1",
+              "slot_name",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "2",
+              "spill_txns",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "3",
+              "spill_count",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "4",
+              "spill_bytes",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "5",
+              "stream_txns",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "6",
+              "stream_count",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "7",
+              "stream_bytes",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "8",
+              "total_txns",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "9",
+              "total_bytes",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "10",
+              "stats_reset",
+              "1184",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_replication_slots",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "datoid",
+            "database",
+            "temporary",
+            "active",
+            "active_pid",
+            "xmin",
+            "catalog_xmin",
+            "restart_lsn",
+            "confirmed_flush_lsn",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "two_phase_at",
+            "inactive_since",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            26,
+            19,
+            16,
+            16,
+            23,
+            28,
+            28,
+            3220,
+            3220,
+            25,
+            20,
+            16,
+            3220,
+            1184,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT * FROM pg_replication_slots",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "datoid",
+            "database",
+            "temporary",
+            "active",
+            "active_pid",
+            "xmin",
+            "catalog_xmin",
+            "restart_lsn",
+            "confirmed_flush_lsn",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "two_phase_at",
+            "inactive_since",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            26,
+            19,
+            16,
+            16,
+            23,
+            28,
+            28,
+            3220,
+            3220,
+            25,
+            20,
+            16,
+            3220,
+            1184,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_replication_slots",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "spill_txns",
+            "spill_count",
+            "spill_bytes",
+            "stream_txns",
+            "stream_count",
+            "stream_bytes",
+            "total_txns",
+            "total_bytes",
+            "stats_reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_replication_slots",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "spill_txns",
+            "spill_count",
+            "spill_bytes",
+            "stream_txns",
+            "stream_count",
+            "stream_bytes",
+            "total_txns",
+            "total_bytes",
+            "stats_reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT c.relname, has_table_privilege('public',c.oid,'SELECT') FROM pg_class c WHERE c.relname IN ('pg_replication_slots','pg_stat_replication_slots') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_replication_slots",
+              "t"
+            ],
+            [
+              "pg_stat_replication_slots",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    }
+  ]
+}

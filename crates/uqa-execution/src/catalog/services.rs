@@ -15,11 +15,17 @@ use uqa_sql::{
 };
 
 pub trait CatalogSession: Sync {
-    fn replication_origin_log(
+    fn replication_store(
         &self,
-    ) -> Result<uqa_storage::replication_origin::OriginLog, SQLError> {
+    ) -> Result<
+        (
+            super::replication_origins::progress::Store<'_>,
+            &uqa_core::CancellationToken,
+        ),
+        SQLError,
+    > {
         Err(SQLError::Internal(
-            "replication origin status requires a live session".into(),
+            "replication requires a live session".into(),
         ))
     }
 

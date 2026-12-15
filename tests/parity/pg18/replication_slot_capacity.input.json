@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SHOW max_replication_slots"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_0',false,true)"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_1',false,true)"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_2',false,true)"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_3',false,true)"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_4',false,true)"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_5',false,true)"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_6',false,true)"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_7',false,true)"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_8',false,true)"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_9',false,true)"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cap_10',false,true)"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT count(*) FROM pg_replication_slots"
+    }
+  ]
+}

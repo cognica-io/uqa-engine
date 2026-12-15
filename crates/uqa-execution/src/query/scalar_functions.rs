@@ -194,6 +194,12 @@ fn backend_value(
         stats.backend_routine(function.entry().oid);
     }
     match function {
+        BackendFunction::DropReplicationSlot
+        | BackendFunction::SyncReplicationSlots
+        | BackendFunction::ResetReplicationSlot => {
+            control.check()?;
+            crate::catalog::replication_slots::scalar(&context.catalog, function, arguments)
+        }
         BackendFunction::CreateReplicationOrigin
         | BackendFunction::DropReplicationOrigin
         | BackendFunction::ReplicationOriginOID => {
@@ -496,6 +502,17 @@ pub fn call_bound_builtin_with_control(
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(report)) = binding.dispatch {
         if !report.returns_set() {
             return Some(evaluate_catalog_arguments(arguments, control, |values| {
+                if report.slot_administration()
+                    || report
+                        == uqa_sql::catalog::record_function::CatalogRecord::ReplicationSlotStats
+                {
+                    return crate::catalog::replication_slots::record(
+                        &context.catalog,
+                        report,
+                        binding.invocation.as_deref(),
+                        values,
+                    );
+                }
                 projection::cumulative_statistics::server::record(
                     context.catalog.session.statistics(),
                     report,

@@ -8,6 +8,7 @@
 
 use super::{row_claims::Owner, CoordinatorState, FileLockCoordinator};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use uqa_storage::replication_log::slots::Slot;
 
 fn registry_error(error: rusqlite::Error) -> String {
     format!("access backend lock identities: {error}")
@@ -32,6 +33,11 @@ pub(super) fn attach(
         );
         CREATE INDEX IF NOT EXISTS lock_subtransactions_root ON lock_subtransactions(root);
         CREATE INDEX IF NOT EXISTS lock_subtransactions_backend ON lock_subtransactions(backend_number);
+        CREATE TABLE IF NOT EXISTS lock_backend_slots (
+            backend_number INTEGER PRIMARY KEY, slots BLOB NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS retire_backend_slots AFTER DELETE ON lock_backends
+        BEGIN DELETE FROM lock_backend_slots WHERE backend_number=OLD.backend_number; END;
         CREATE TABLE IF NOT EXISTS lock_backend_origins (
             backend_number INTEGER PRIMARY KEY, origin INTEGER NOT NULL
         );
@@ -116,7 +122,71 @@ impl Backend {
     }
 }
 
+impl CoordinatorState {
+    fn registered_number(&self, session: u64) -> Result<u32, String> {
+        let connection = self.relation_identities.connection();
+        let (slot, generation) = self.rows.attachment();
+        let number: u32 = connection.query_row(
+            "SELECT backend_number FROM lock_backends WHERE native_pid=?1 AND session=?2 AND owner_slot=?3 AND owner_generation=?4",
+            params![std::process::id(), session.cast_signed(), slot, generation],
+            |row| row.get(0),
+        ).map_err(registry_error)?;
+        Ok(number)
+    }
+}
+
 impl FileLockCoordinator {
+    pub(in crate::row_locks) fn set_temporary_slots(
+        &self,
+        session: u64,
+        slots: &[Slot],
+    ) -> Result<(), String> {
+        let state = self.state.lock();
+        let connection = state.relation_identities.connection();
+        let number = state.registered_number(session)?;
+        if slots.is_empty() {
+            connection.execute(
+                "DELETE FROM lock_backend_slots WHERE backend_number=?1",
+                [number],
+            )
+        } else {
+            let data = serde_json::to_vec(slots).map_err(|e| e.to_string())?;
+            connection.execute(
+                "INSERT INTO lock_backend_slots(backend_number,slots) VALUES(?1,?2)
+                 ON CONFLICT(backend_number) DO UPDATE SET slots=excluded.slots",
+                params![number, data],
+            )
+        }
+        .map_err(registry_error)?;
+        Ok(())
+    }
+
+    pub(in crate::row_locks) fn temporary_slots(&self) -> Result<Vec<(i32, Slot)>, String> {
+        let mut state = self.state.lock();
+        let owners =
+            {
+                let mut query=state.relation_identities.connection().prepare_cached(
+                "SELECT b.pid,b.native_pid,b.owner_slot,b.owner_generation,b.session,s.slots
+                 FROM lock_backend_slots s JOIN lock_backends b USING (backend_number)"
+            ).map_err(registry_error)?;
+                let rows = query
+                    .query_map([], |row| {
+                        Ok((Backend::from_row(row)?, row.get::<_, Vec<u8>>(5)?))
+                    })
+                    .map_err(registry_error)?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(registry_error)?
+            };
+        let mut slots = Vec::new();
+        for (candidate, data) in owners {
+            if let Some(owner) = self.live_backend(&mut state, Some(candidate))? {
+                let active: Vec<Slot> = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+                slots.extend(active.into_iter().map(|slot| (owner.pid, slot)));
+            }
+        }
+        Ok(slots)
+    }
+
     pub(in crate::row_locks) fn select_origin(
         &self,
         session: u64,
@@ -124,12 +194,7 @@ impl FileLockCoordinator {
     ) -> Result<(), String> {
         let state = self.state.lock();
         let connection = state.relation_identities.connection();
-        let (slot, generation) = state.rows.attachment();
-        let number: u32 = connection.query_row(
-            "SELECT backend_number FROM lock_backends WHERE native_pid=?1 AND session=?2 AND owner_slot=?3 AND owner_generation=?4",
-            params![std::process::id(), session.cast_signed(), slot, generation],
-            |row| row.get(0),
-        ).map_err(registry_error)?;
+        let number = state.registered_number(session)?;
         if let Some(id) = origin {
             connection.execute(
                 "INSERT INTO lock_backend_origins(backend_number,origin) VALUES(?1,?2)",

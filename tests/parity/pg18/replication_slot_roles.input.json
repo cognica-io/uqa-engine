@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE watch_slots"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE ROLE manage_slots WITH REPLICATION"
+    },
+    {
+      "id": "q3",
+      "sql": "SET ROLE watch_slots"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('reader')"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('reader','pgoutput')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT pg_drop_replication_slot('absent')"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT pg_stat_reset_replication_slot(NULL)"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT slot_name FROM pg_copy_physical_replication_slot('absent','reader')"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('absent','0/1')"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_sync_replication_slots()"
+    },
+    {
+      "id": "q11",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q12",
+      "sql": "SET ROLE manage_slots"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('standby',true)"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('other','pgoutput')"
+    },
+    {
+      "id": "q15",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT pg_stat_reset_replication_slot('other')"
+    },
+    {
+      "id": "q18",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q19",
+      "sql": "SET ROLE watch_slots"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_drop_replication_slot('other')"
+    },
+    {
+      "id": "q23",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q24",
+      "sql": "SET ROLE manage_slots"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT pg_drop_replication_slot('other')"
+    },
+    {
+      "id": "q26",
+      "sql": "SELECT pg_drop_replication_slot('standby')"
+    },
+    {
+      "id": "q27",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q28",
+      "sql": "DROP ROLE manage_slots,watch_slots"
+    },
+    {
+      "id": "q29",
+      "sql": "SELECT pg_sync_replication_slots()"
+    }
+  ]
+}

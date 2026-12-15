@@ -309,6 +309,11 @@ impl RowLockManager {
         }
     }
 
+    pub(crate) fn replication_catalog_xmin(&self) -> Result<std::num::NonZeroU32, SQLError> {
+        std::num::NonZeroU32::new(self.oldest_running_xid(&self.state.lock())?)
+            .ok_or_else(|| SQLError::Internal("missing transaction horizon".into()))
+    }
+
     pub(crate) fn sample_transaction_snapshot(
         &self,
         protect: bool,

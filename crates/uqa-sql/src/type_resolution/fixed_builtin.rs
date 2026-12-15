@@ -315,6 +315,8 @@ pub(super) fn bind_call(
     if !reorder_arguments(args, &matched.argument_positions, signature) {
         return name;
     }
+    // Scalar calls now store their inputs in declared order.
+    selected.binding.invocation = None;
     coerce_arguments(args, signature.argument_types, schema, params, resolver);
     FunctionBinding::rebind(binding, selected.binding);
     name

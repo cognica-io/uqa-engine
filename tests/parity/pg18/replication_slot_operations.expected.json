@@ -1,0 +1,662 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('bad_name','pgoutput',true,false,true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot enable failover for a temporary replication slot",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('BadName','pgoutput')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42602",
+        "message": "replication slot name \"BadName\" contains invalid character",
+        "detail": null,
+        "hint": "Replication slot names may only contain lower case letters, numbers, and the underscore character."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42602",
+        "message": "replication slot name \"\" is too short",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('with.dot')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42602",
+        "message": "replication slot name \"with.dot\" contains invalid character",
+        "detail": null,
+        "hint": "Replication slot names may only contain lower case letters, numbers, and the underscore character."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('cascade',true,false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "cascade"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT slot_name,lsn IS NOT NULL AS has_lsn FROM pg_copy_physical_replication_slot('cascade','copy_base',true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "has_lsn"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "copy_base",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_copy_logical_replication_slot('cascade','logical_copy')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot copy logical replication slot \"cascade\" as a physical replication slot",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('source','pgoutput')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "source"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT slot_name,lsn IS NOT NULL AS has_lsn FROM pg_copy_logical_replication_slot('source','second')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "has_lsn"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "second",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_copy_physical_replication_slot('source','physical_copy')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot copy physical replication slot \"source\" as a logical replication slot",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "has_db",
+            "attached",
+            "temporary",
+            "active",
+            "mine",
+            "has_xmin",
+            "has_catalog_xmin",
+            "reserved",
+            "confirmed",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "has_twophase",
+            "idle",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            25,
+            20,
+            16,
+            16,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "cascade",
+              null,
+              "physical",
+              "f",
+              "f",
+              "f",
+              "f",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              null,
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "second",
+              "pgoutput",
+              "logical",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ],
+            [
+              "source",
+              "pgoutput",
+              "logical",
+              "t",
+              "t",
+              "f",
+              "f",
+              null,
+              "f",
+              "t",
+              "t",
+              "t",
+              "reserved",
+              null,
+              "f",
+              "f",
+              "t",
+              "f",
+              null,
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "spill_txns",
+            "spill_count",
+            "spill_bytes",
+            "stream_txns",
+            "stream_count",
+            "stream_bytes",
+            "total_txns",
+            "total_bytes",
+            "reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": [
+            [
+              "second",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "f"
+            ],
+            [
+              "source",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT slot_name,end_lsn>=restart_lsn AS advanced FROM pg_replication_slot_advance('cascade','FFFFFFFF/FFFFFFFF') a JOIN pg_replication_slots b USING(slot_name) WHERE slot_name='cascade'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "advanced"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "cascade",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('source','0/0')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid target WAL LSN",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('unknown','0/1234')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication slot \"unknown\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_replication_slot_advance('source','FFFFFFFF/FFFFFFFF')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "source"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('source')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('second')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('cascade')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('copy_base')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "replication slot \"copy_base\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT slot_name,plugin,slot_type,datoid IS NOT NULL AS has_db,database IS NOT NULL AS attached,temporary,active,active_pid=pg_backend_pid() AS mine,xmin IS NOT NULL AS has_xmin,catalog_xmin IS NOT NULL AS has_catalog_xmin,restart_lsn IS NOT NULL AS reserved,confirmed_flush_lsn IS NOT NULL AS confirmed,wal_status,safe_wal_size,two_phase,two_phase_at IS NOT NULL AS has_twophase,inactive_since IS NOT NULL AS idle,conflicting,invalidation_reason,failover,synced FROM pg_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "plugin",
+            "slot_type",
+            "has_db",
+            "attached",
+            "temporary",
+            "active",
+            "mine",
+            "has_xmin",
+            "has_catalog_xmin",
+            "reserved",
+            "confirmed",
+            "wal_status",
+            "safe_wal_size",
+            "two_phase",
+            "has_twophase",
+            "idle",
+            "conflicting",
+            "invalidation_reason",
+            "failover",
+            "synced"
+          ],
+          "type_oids": [
+            19,
+            19,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            25,
+            20,
+            16,
+            16,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT slot_name,spill_txns,spill_count,spill_bytes,stream_txns,stream_count,stream_bytes,total_txns,total_bytes,stats_reset IS NOT NULL AS reset FROM pg_stat_replication_slots ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "spill_txns",
+            "spill_count",
+            "spill_bytes",
+            "stream_txns",
+            "stream_count",
+            "stream_bytes",
+            "total_txns",
+            "total_bytes",
+            "reset"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    }
+  ]
+}

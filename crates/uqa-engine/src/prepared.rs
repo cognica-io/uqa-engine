@@ -113,49 +113,49 @@ impl Engine {
         &self,
         statement: &PreparedStatement,
     ) -> Result<PreparedStatementDescription, SQLError> {
-        let _statement = self.lock_statement_gate();
-        let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self, None);
-        self.run_prepared_operation(
-            || {
-                let registry = self.session.prepared.read();
-                let entry = registry
-                    .get(&statement.name)
-                    .filter(|entry| statement.matches(self, entry))
-                    .ok_or_else(|| statement.invalid())?;
-                Ok((
-                    PreparedOperation::Describe {
-                        returns_rows: entry.result_schema.is_some(),
-                        outermost: !nested,
-                        requires_analysis: uqa_sql::prepared::utility::requires_analysis(
-                            &entry.source_plan,
-                        ),
-                    },
-                    entry.clone(),
-                ))
-            },
-            |entry| {
-                if let Some(definition) =
-                    uqa_planner::statement_planning::prepared::selection::describe_entry_with_control(
-                        &self.prepared_definition_context(),
-                        &entry,
-                        &<Self as uqa_execution::routines::context::RoutineStatements>::planning_resources(self)?.control(),
-                    )?
-                {
-                    let mut registry = self.session.prepared.write();
-                    let current = registry
-                        .get_mut(&statement.name)
-                        .filter(|current| statement.matches(self, current))
+        crate::queries::SQLExecutionScope::run(self, None, |nested| {
+            self.run_prepared_operation(
+                || {
+                    let registry = self.session.prepared.read();
+                    let entry = registry
+                        .get(&statement.name)
+                        .filter(|entry| statement.matches(self, entry))
                         .ok_or_else(|| statement.invalid())?;
-                    if current.logical_plan.ptr_eq(&entry.logical_plan) {
-                        current.record_analysis(definition);
+                    Ok((
+                        PreparedOperation::Describe {
+                            returns_rows: entry.result_schema.is_some(),
+                            outermost: !nested,
+                            requires_analysis: uqa_sql::prepared::utility::requires_analysis(
+                                &entry.source_plan,
+                            ),
+                        },
+                        entry.clone(),
+                    ))
+                },
+                |entry| {
+                    if let Some(definition) =
+                        uqa_planner::statement_planning::prepared::selection::describe_entry_with_control(
+                            &self.prepared_definition_context(),
+                            &entry,
+                            &<Self as uqa_execution::routines::context::RoutineStatements>::planning_resources(self)?.control(),
+                        )?
+                    {
+                        let mut registry = self.session.prepared.write();
+                        let current = registry
+                            .get_mut(&statement.name)
+                            .filter(|current| statement.matches(self, current))
+                            .ok_or_else(|| statement.invalid())?;
+                        if current.logical_plan.ptr_eq(&entry.logical_plan) {
+                            current.record_analysis(definition);
+                        }
                     }
-                }
-                Ok(PreparedStatementDescription {
-                    parameter_types: entry.parameter_types.to_vec(),
-                    result_schema: entry.result_schema,
-                })
-            },
-        )
+                    Ok(PreparedStatementDescription {
+                        parameter_types: entry.parameter_types.to_vec(),
+                        result_schema: entry.result_schema,
+                    })
+                },
+            )
+        })
     }
 
     pub fn execute_prepared_statement(
@@ -163,35 +163,41 @@ impl Engine {
         statement: &PreparedStatement,
         params: &[SQLParam],
     ) -> Result<SQLResult, SQLError> {
-        self.run_prepared_operation(
-            || {
-                let registry = self.session.prepared.read();
-                let entry = registry
-                    .get(&statement.name)
-                    .filter(|entry| statement.matches(self, entry))
-                    .ok_or_else(|| statement.invalid())?;
-                uqa_sql::prepared::validate_host_parameter_count(
-                    &statement.name,
-                    params.len(),
-                    entry.parameter_types.len(),
-                )?;
-                Ok((
-                    PreparedOperation::Bind {
-                        statement: Arc::clone(&statement.source),
-                        parameter_count: params.len(),
-                    },
-                    entry.source_sql.clone(),
-                ))
-            },
-            |sql| {
-                self.execute_compiled_prepared(
-                    &statement.name,
-                    Arc::clone(&statement.source),
-                    sql.as_ref().map(|sql| sql.as_str()),
-                    params,
-                )
-            },
-        )
+        crate::queries::SQLExecutionScope::command(self, || {
+            self.run_prepared_operation(
+                || {
+                    let registry = self.session.prepared.read();
+                    let entry = registry
+                        .get(&statement.name)
+                        .filter(|entry| statement.matches(self, entry))
+                        .ok_or_else(|| statement.invalid())?;
+                    uqa_sql::prepared::validate_host_parameter_count(
+                        &statement.name,
+                        params.len(),
+                        entry.parameter_types.len(),
+                    )?;
+                    Ok((
+                        PreparedOperation::Bind {
+                            statement: Arc::clone(&statement.source),
+                            parameter_count: params.len(),
+                        },
+                        entry.source_sql.clone(),
+                    ))
+                },
+                |sql| {
+                    let text = sql.as_ref().map(|sql| sql.as_str());
+                    let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self, text);
+                    uqa_execution::statement::batch::execute_prepared_statement(
+                        &self.batch_execution_context(),
+                        Arc::clone(&statement.source),
+                        &statement.name,
+                        text,
+                        params,
+                        nested,
+                    )
+                },
+            )
+        })
     }
 
     /// An invalidated handle is harmless to release and cannot remove a replacement definition.

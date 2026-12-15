@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added physical and logical replication slots, including temporary slots, copying, advancement and removal. `pg_replication_slots` reports slot state and `pg_stat_replication_slots` reports logical decoding activity.
 - Added per-table synchronization progress in `pg_subscription_rel`, live worker activity in `pg_stat_subscription` and error and conflict counts in `pg_stat_subscription_stats`. Full and incremental backups preserve table progress. Restores start with no active workers and fresh counters.
 - Added `CREATE SUBSCRIPTION`, `ALTER SUBSCRIPTION` and `DROP SUBSCRIPTION`, with ownership checks and subscription definitions in `pg_subscription`.
 - Added `Engine::set_subscription_publisher` for host-managed publisher operations. A subscription can be configured offline with `connect = false`.
@@ -33,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.
+- Preserved the declared argument positions when built-in functions with fixed signatures receive named arguments in a different order.
 - Routine declarations, `GRANT` and `REVOKE` preserve quoted type names. For example, `pg_typeof("any")` identifies the built-in function, and a type named `"integer"` remains distinct from the SQL type `integer`.
 - The engine reports column type errors in declaration order, including record columns in `FROM` and `ROWS FROM`. Unqualified names follow `search_path`. Explicit schema names and SQL keywords such as `integer` keep their meaning. Views retain the selected types and array dimensions of record results when the search path changes.
 - Fixed precision and scale handling in `numeric` declarations and casts. For example, `12.34::numeric('3','1')` returns `12.3`. Invalid modifiers report the corresponding syntax, integer input or range error.

@@ -24,6 +24,7 @@ mod identity;
 mod identity_registry;
 mod observation;
 pub mod origins;
+mod temporary_slots;
 pub use activity_publication::BackendActivityPublisher;
 mod physical_changes;
 mod registry;

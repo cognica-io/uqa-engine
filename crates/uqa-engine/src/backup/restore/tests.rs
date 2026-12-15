@@ -431,6 +431,7 @@ mod publications;
 mod reindex;
 mod relation_statistics;
 mod replication_origins;
+mod replication_slots;
 mod role_ownership;
 mod role_settings;
 mod routine_bindings;

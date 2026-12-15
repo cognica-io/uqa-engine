@@ -1125,6 +1125,25 @@ SELECT pg_replication_origin_drop('orders_feed');
 DROP TABLE received_orders;
 ```
 
+## Replication slots
+
+A slot records a consumer's position in the local replication log. The session needs the `REPLICATION` attribute or superuser privileges to create, copy, advance or drop a slot. Physical and logical slots share the limit shown by `SHOW max_replication_slots`.
+
+```sql
+SELECT * FROM pg_create_logical_replication_slot('orders_feed', 'pgoutput');
+SELECT slot_name, plugin, restart_lsn, confirmed_flush_lsn
+FROM pg_catalog.pg_replication_slots WHERE slot_name = 'orders_feed';
+SELECT * FROM pg_copy_logical_replication_slot('orders_feed', 'orders_copy');
+SELECT pg_drop_replication_slot('orders_copy');
+SELECT pg_drop_replication_slot('orders_feed');
+```
+
+`pg_create_physical_replication_slot(name, immediately_reserve, temporary)` leaves the start position unset unless immediate reservation is requested. `pg_create_logical_replication_slot(name, plugin, temporary, twophase, failover)` records the database, output plugin and initial position. The optional Boolean arguments default to false. A temporary slot cannot enable failover. Copying a reserved slot preserves its position and inherits its lifetime unless the call specifies a different lifetime. A logical copy starts with two-phase processing and failover disabled.
+
+`pg_replication_slot_advance(name, target)` returns the position reached, up to the end of the local log. The new position cannot precede the current one. Slot operations survive explicit transaction rollback. A temporary slot belongs to its creating session and expires on a statement error or session exit. Permanent slots and their positions are included in full and incremental backups.
+
+`pg_stat_replication_slots` reports logical decoding activity. A Rust host reports spills, streamed batches and completed transactions through `Engine::report_replication_slot_activity`. The first spill or streamed batch for a transaction contributes to the corresponding transaction count. `pg_stat_reset_replication_slot(name)` resets a single slot's counters. Passing `NULL` resets all slots. Dropping and recreating a slot starts a new set of counters.
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

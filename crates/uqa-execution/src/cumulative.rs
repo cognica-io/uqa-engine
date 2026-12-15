@@ -11,6 +11,7 @@ pub mod access;
 pub mod blocks;
 pub mod database;
 pub mod relations;
+pub mod replication_slots;
 pub(crate) mod server;
 pub mod subscriptions;
 use parking_lot::Mutex;
@@ -65,6 +66,7 @@ pub(crate) struct FunctionUsage {
 pub struct DatabaseStatistics {
     server: Mutex<server::Server>,
     subscriptions: Mutex<subscriptions::Registry>,
+    slots: Mutex<HashMap<uqa_core::LogSequenceNumber, replication_slots::Counts>>,
     checkpoints: uqa_storage::checkpoints::CheckpointStatistics,
     usage: Mutex<database::DatabaseUsage>,
     functions: Mutex<HashMap<i64, FunctionEntry>>,
@@ -134,6 +136,7 @@ struct StatisticsReads {
     functions: HashMap<i64, Option<FunctionUsage>>,
     relations: HashMap<u32, RelationUsage>,
     subscriptions: HashMap<u32, subscriptions::Counts>,
+    slots: HashMap<uqa_core::LogSequenceNumber, replication_slots::Counts>,
     captured: Option<i64>,
 }
 
@@ -354,6 +357,7 @@ impl StatisticsView<'_> {
             let relations = self.database.relations.lock();
             let usage = self.database.usage.lock();
             reads.database = Some(*usage);
+            reads.slots.clone_from(&self.database.slots.lock());
             reads
                 .subscriptions
                 .clone_from(&self.database.subscriptions.lock().counters);

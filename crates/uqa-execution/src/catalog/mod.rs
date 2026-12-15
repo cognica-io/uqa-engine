@@ -31,6 +31,7 @@ pub mod object_annotation;
 pub mod publications;
 pub mod range_type;
 pub mod replication_origins;
+pub mod replication_slots;
 pub mod security;
 pub mod security_labels;
 pub mod sequence;

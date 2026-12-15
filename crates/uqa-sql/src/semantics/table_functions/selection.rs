@@ -64,12 +64,25 @@ pub(super) fn builtin_table_function_overloads_with_control(
 ) -> Result<Produced<Vec<BuiltinFunctionOverload>>, SQLError> {
     control.check()?;
     let mut output = ProductionVec::new(*control);
-    if let Some(record) = crate::catalog::record_function::CatalogRecord::lookup(name) {
-        if let Some(declaration) =
-            BuiltinFunctionOverload::from_catalog_entry(&record.entry(), arguments.len(), control)?
-        {
-            output.push_produced(declaration)?;
+    use crate::catalog::{builtin_routines::with_catalog_name, record_function::CatalogRecord};
+    if with_catalog_name(name, control, |local| {
+        let mut found = false;
+        for record in CatalogRecord::ALL {
+            if record.identity().name == local {
+                found = true;
+                if let Some(declaration) = BuiltinFunctionOverload::from_catalog_entry(
+                    &record.entry(),
+                    arguments.len(),
+                    control,
+                )? {
+                    output.push_produced(declaration)?;
+                }
+            }
         }
+        Ok(found.then_some(()))
+    })?
+    .is_some()
+    {
         return Ok(output.finish()?);
     }
     if matches!(

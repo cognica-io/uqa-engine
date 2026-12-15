@@ -600,7 +600,7 @@ fn restored_aggregate_callbacks_keep_their_call_sites(#[case] provider: Provider
                     &[],
                 )
                 .unwrap();
-            source
+            (source, ())
         },
         |source| {
             source.sql(
@@ -612,7 +612,7 @@ fn restored_aggregate_callbacks_keep_their_call_sites(#[case] provider: Provider
                 &[],
             ).unwrap();
         },
-        |engine| {
+        |engine, _| {
             let result = engine
                 .sql(
                     "SELECT r.callback AS frame, r.builtin, t.callback AS grouped

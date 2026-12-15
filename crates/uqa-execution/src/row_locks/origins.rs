@@ -10,7 +10,7 @@
 use super::{RowLockManager, ScopedRelationLock};
 use uqa_core::{CancellationToken, LogSequenceNumber};
 use uqa_sql::{catalog::replication_origins::ReplicationOriginID, SQLError};
-use uqa_storage::replication_origin::Stamp;
+use uqa_storage::replication_log::Stamp;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Attachment {
@@ -31,8 +31,8 @@ impl Attachment {
 }
 
 pub struct OriginGuard<'a> {
-    manager: &'a RowLockManager,
-    session: u64,
+    pub(super) manager: &'a RowLockManager,
+    pub(super) session: u64,
     _guard: ScopedRelationLock<'a>,
 }
 

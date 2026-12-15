@@ -50,6 +50,7 @@ pub enum TransactionLockId {
 
 pub(super) struct BackendLocks {
     pub(super) origin: Option<super::origins::Attachment>,
+    pub(super) slots: Vec<uqa_storage::replication_log::slots::Slot>,
     pub(super) pid: i32,
     pub(super) activity: Option<Weak<dyn crate::catalog::activity::BackendActivitySource>>,
     pub(super) number: u32,
@@ -119,6 +120,7 @@ impl BackendLocks {
             pid,
             activity: None,
             origin: None,
+            slots: Vec::new(),
             number,
             local: 0,
             active: Weak::new(),

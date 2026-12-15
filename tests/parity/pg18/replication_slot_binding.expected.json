@@ -1,0 +1,407 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_create_physical_replication_slot(immediately_reserve=>false,slot_name=>'named')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "lsn"
+          ],
+          "type_oids": [
+            19,
+            3220
+          ],
+          "rows": [
+            [
+              "named",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT slot_name,lsn IS NULL FROM pg_create_logical_replication_slot(plugin=>'pgoutput',slot_name=>'named2',failover=>true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "?column?"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "named2",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT slot_name,failover,two_phase,temporary FROM pg_replication_slots ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "failover",
+            "two_phase",
+            "temporary"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "named",
+              "f",
+              "f",
+              "f"
+            ],
+            [
+              "named2",
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT pg_create_physical_replication_slot('no_wal')::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_create_physical_replication_slot"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(no_wal,)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT * FROM pg_create_logical_replication_slot(NULL,'pgoutput')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "lsn"
+          ],
+          "type_oids": [
+            19,
+            3220
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('named')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('named2')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('no_wal')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('name','foo_missing')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "58P01",
+        "message": "could not access file \"foo_missing\": No such file or directory",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_logical_replication_slot('UP','foo_missing')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42602",
+        "message": "replication slot name \"UP\" contains invalid character",
+        "detail": null,
+        "hint": "Replication slot names may only contain lower case letters, numbers, and the underscore character."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT slot_name FROM pg_create_physical_replication_slot('min',true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "min"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT slot_name,slot_type FROM pg_get_replication_slots() ORDER BY slot_name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "slot_name",
+            "slot_type"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "min",
+              "physical"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot('min')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "SELECT pg_drop_replication_slot(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_drop_replication_slot"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "SELECT pg_create_physical_replication_slot(NULL) IS NULL AS strict_null",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "strict_null"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "SELECT pg_create_logical_replication_slot('unavailable','missing_plugin',true) IS NULL AS made",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "58P01",
+        "message": "could not access file \"missing_plugin\": No such file or directory",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    }
+  ]
+}

@@ -322,7 +322,26 @@ const BIT_LENGTH_SQL_BODY_SUFFIX: &str = concat!(
     ":stmt_location -1 :stmt_len -1}"
 );
 
-const FALSE_NODE: &str = "({CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 0 0 0 0 0 0 0 0 ]})";
+macro_rules! false_constant {
+    () => {"{CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 0 0 0 0 0 0 0 0 ]}"};
+}
+const FALSE_NODE: &str = concat!("(", false_constant!(), ")");
+pub(super) const FALSE_PAIR: (usize, Option<&str>) = (
+    2,
+    Some(concat!("(", false_constant!(), " ", false_constant!(), ")")),
+);
+pub(super) const FALSE_TRIPLE: (usize, Option<&str>) = (
+    3,
+    Some(concat!(
+        "(",
+        false_constant!(),
+        " ",
+        false_constant!(),
+        " ",
+        false_constant!(),
+        ")"
+    )),
+);
 
 mod arrays;
 mod clock_and_case;

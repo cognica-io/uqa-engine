@@ -122,10 +122,16 @@ impl CatalogSession for Engine {
         self.session.active_tuples(oid)
     }
 
-    fn replication_origin_log(
+    fn replication_store(
         &self,
-    ) -> Result<uqa_storage::replication_origin::OriginLog, SQLError> {
-        self.storage.origin_store().read(&self.runtime.cancellation)
+    ) -> Result<
+        (
+            uqa_execution::catalog::replication_origins::progress::Store<'_>,
+            &uqa_core::CancellationToken,
+        ),
+        SQLError,
+    > {
+        Ok((self.storage.origin_store(), &self.runtime.cancellation))
     }
 
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
@@ -233,10 +239,16 @@ impl CatalogSession for SessionExecutionView<'_> {
         self.session.active_tuples(oid)
     }
 
-    fn replication_origin_log(
+    fn replication_store(
         &self,
-    ) -> Result<uqa_storage::replication_origin::OriginLog, SQLError> {
-        self.origin_store.read(self.cancellation)
+    ) -> Result<
+        (
+            uqa_execution::catalog::replication_origins::progress::Store<'_>,
+            &uqa_core::CancellationToken,
+        ),
+        SQLError,
+    > {
+        Ok((self.origin_store, self.cancellation))
     }
 
     fn statistics(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {

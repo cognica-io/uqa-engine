@@ -210,12 +210,13 @@ impl Engine {
 
     fn abort_transaction_after_failure(&self) -> Vec<String> {
         let _statement = self.lock_statement_gate();
+        let mut cleanup_errors = Vec::new();
         let mut stack = self.session.transactions.lock();
         let Some(frame) = stack.last() else {
-            return Vec::new();
+            return cleanup_errors;
         };
         if frame.status != TransactionStatus::Active {
-            return Vec::new();
+            return cleanup_errors;
         }
 
         let rollback_state = statement_abort_snapshot(frame);
@@ -226,7 +227,6 @@ impl Engine {
             .read()
             .values()
             .clone();
-        let mut cleanup_errors = Vec::new();
         let backend_aborted = match self
             .rollback_failed_statement_backend(&stack, storage_savepoint)
         {

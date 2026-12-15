@@ -130,7 +130,7 @@ type CommentKey = uqa_storage::memory_capture::MemoryCaptureKey<
 pub(crate) struct SnapshotCut {
     pub(crate) tables: super::SnapshotTableCut,
     pub(crate) origin_progress:
-        std::sync::Arc<uqa_core::memory::Budgeted<uqa_storage::replication_origin::OriginImage>>,
+        std::sync::Arc<uqa_core::memory::Budgeted<uqa_storage::replication_log::ReplicationImage>>,
     pub(crate) multi_xacts: uqa_storage::mvcc::CapturedMultiXacts,
     pub(crate) catalog_oids: uqa_execution::catalog::identity::CapturedCatalogOidPosition,
     pub(crate) namespace_tuple_end:

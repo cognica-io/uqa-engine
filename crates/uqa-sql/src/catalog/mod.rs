@@ -1142,6 +1142,20 @@ impl VirtualRelation {
                     visit(attr.name(), attr.column_type());
                 }
             }
+            Self::PgReplicationSlots => {
+                use replication_slots::reports::{SlotField, DATABASE_NAME_COLUMN};
+                for &field in SlotField::OUTPUT {
+                    visit(field.name(), Inline(field.column_type()));
+                    if field == SlotField::Database {
+                        visit(DATABASE_NAME_COLUMN, Inline(ColumnType::Name));
+                    }
+                }
+            }
+            Self::PgStatReplicationSlots => {
+                for &field in replication_slots::reports::CounterField::OUTPUT {
+                    visit(field.name(), Inline(field.column_type()));
+                }
+            }
             Self::PgStatSubscription | Self::PgStatSubscriptionStats => {
                 use subscriptions::reports::{CounterField, WorkerField};
                 visit(

@@ -56,6 +56,7 @@ mod parameters;
 mod prepared;
 pub(crate) mod providers;
 mod queries;
+mod replication_slots;
 pub(crate) mod subscription_relations;
 mod system_catalog_locks;
 mod system_catalog_security;
