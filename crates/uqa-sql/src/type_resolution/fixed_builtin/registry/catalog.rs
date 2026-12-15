@@ -87,6 +87,8 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(CatalogRecord, CatalogRecord::BackendWAL),
     declaration!(CatalogRecord, CatalogRecord::SubscriptionWorkers),
     declaration!(CatalogRecord, CatalogRecord::SubscriptionStats),
+    declaration!(CatalogRecord, CatalogRecord::WALSenders),
+    declaration!(CatalogRecord, CatalogRecord::WALReceiver),
     declaration!(CatalogRecord, CatalogRecord::ReplicationSlots),
     declaration!(CatalogRecord, CatalogRecord::ReplicationSlotStats),
     declaration!(CatalogRecord, CatalogRecord::CreatePhysicalSlot),

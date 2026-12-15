@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_stat_replication` and `pg_stat_wal_receiver` for WAL workers registered through the Rust API. A failed progress update preserves the last report and the worker's claim. When a sender releases a slot, `pg_replication_slots.inactive_since` records the release time without advancing the slot.
+- Full and incremental backups preserve permanent replication slots and their log positions. Restored databases start without temporary slots, active senders or receivers.
 - Added physical and logical replication slots, including temporary slots, copying, advancement and removal. `pg_replication_slots` reports slot state and `pg_stat_replication_slots` reports logical decoding activity.
 - Added per-table synchronization progress in `pg_subscription_rel`, live worker activity in `pg_stat_subscription` and error and conflict counts in `pg_stat_subscription_stats`. Full and incremental backups preserve table progress. Restores start with no active workers and fresh counters.
 - Added `CREATE SUBSCRIPTION`, `ALTER SUBSCRIPTION` and `DROP SUBSCRIPTION`, with ownership checks and subscription definitions in `pg_subscription`.
@@ -34,6 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
+- Fixed the case-insensitive ordering of parameter names in `SHOW ALL` and `pg_settings`.
 - Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.
 - Preserved the declared argument positions when built-in functions with fixed signatures receive named arguments in a different order.
 - Routine declarations, `GRANT` and `REVOKE` preserve quoted type names. For example, `pg_typeof("any")` identifies the built-in function, and a type named `"integer"` remains distinct from the SQL type `integer`.

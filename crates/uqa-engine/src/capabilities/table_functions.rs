@@ -44,6 +44,18 @@ impl TableFunctionSession for Engine {
         uqa_execution::catalog::projection::configuration::stream(self, view, control)
     }
 
+    fn wal_activity_rows(
+        &self,
+        operation: uqa_sql::catalog::record_function::CatalogRecord,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::activity::wal::stream(
+            &self.catalog_execution(),
+            operation,
+            control,
+        )
+    }
+
     fn replication_slot_rows(
         &self,
         operation: uqa_sql::catalog::record_function::CatalogRecord,

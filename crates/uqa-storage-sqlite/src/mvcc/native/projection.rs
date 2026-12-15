@@ -213,7 +213,7 @@ fn verify_changes(
             let values = family.layout().decode_values(&row, control)?;
             preserves_definitions &= matches!(
                 values.first(),
-                Some(ValueRef::Text(b"data" | b"statistics" | b"maintenance"))
+                Some(ValueRef::Text(kind)) if *kind == crate::catalog::TABLE_DATA_SCOPE.as_bytes() || matches!(*kind, b"statistics" | b"maintenance")
             );
             let record = NativeRecord::encode(
                 family,

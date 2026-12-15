@@ -39,8 +39,7 @@ const STORED: &str =
 const NAMES_OF_OWNER: &str = "SELECT count(*) FROM _uqa_mvcc_native_owners WHERE (object_id, generation) = (SELECT object_id, generation FROM _uqa_mvcc_native_owners WHERE name = ?1)";
 
 /// The table's data generation, which the `_documents` triggers advance in the transaction of every row change.
-const GENERATION: &str =
-    "SELECT generation FROM _cache_revisions WHERE kind = 'data' AND name = ?1";
+const GENERATION: &str = "SELECT generation FROM _cache_revisions WHERE kind = ?2 AND name = ?1";
 
 /// One physical read of a table's latest committed rows, with the session's private records of them.
 pub(crate) struct LatestDocuments<'a> {
@@ -137,13 +136,10 @@ impl NativeSnapshot {
                 .view
                 .private_keys(&prefix, None, 1, control)?
                 .is_empty();
-        self.read_latest_committed(control, &mut |connection| {
-            if !stores_alone(connection, table, owner, control)? {
-                return Ok(None);
-            }
+        self.read_table_projection(table, owner, control, &mut |connection| {
             let generation = connection
                 .prepare_cached(GENERATION)?
-                .query_row([table], |row| row.get(0))
+                .query_row([table, crate::catalog::TABLE_DATA_SCOPE], |row| row.get(0))
                 .optional()?
                 .unwrap_or(0);
             let latest = LatestDocuments {

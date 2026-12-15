@@ -1144,6 +1144,39 @@ SELECT pg_drop_replication_slot('orders_feed');
 
 `pg_stat_replication_slots` reports logical decoding activity. A Rust host reports spills, streamed batches and completed transactions through `Engine::report_replication_slot_activity`. The first spill or streamed batch for a transaction contributes to the corresponding transaction count. `pg_stat_reset_replication_slot(name)` resets a single slot's counters. Passing `NULL` resets all slots. Dropping and recreating a slot starts a new set of counters.
 
+## WAL senders and receivers
+
+A Rust application that transports WAL can register its workers with the database and report progress. The application owns the network connections.
+
+```text
+Engine::start_wal_sender(&self, client: ClientConnection, slot: Option<&str>) -> Result<WALSender, SQLError>
+Engine::start_wal_receiver(&self, source: WALReceiverSource) -> Result<WALReceiver, SQLError>
+```
+
+For outgoing WAL, `client` describes the peer and its SSL and GSSAPI attributes. Pass the name of an existing permanent slot as `Some(name)` to claim it, or `None` to send without a slot. The name is a string value.
+
+For incoming WAL, `source` supplies the upstream host, port, optional upstream slot name, starting log position and nonzero timeline ID. The upstream slot belongs to the source database. The connection description exposes the host and port. Supply only public connection attributes.
+
+Each call returns a worker handle. Its `pid()` method returns an `i32`. Pass a `WALSenderProgress` or `WALReceiverProgress` value to the corresponding handle's `progress` method, which returns `Result<(), SQLError>`. Positions are `LogSequenceNumber` values, lag values are durations and timestamps count microseconds since the Unix epoch. For a synchronous standby, `WALSyncPriority::try_from(priority)` accepts a `NonZeroU32` up to `i32::MAX`.
+
+`pg_catalog.pg_stat_replication` reports each sender's state, WAL positions, lag and synchronous replication priority. A physical backup appears in the `backup` state. `pg_catalog.pg_stat_wal_receiver` reports the incoming stream's start and receive positions, timeline IDs and connection details. SQL reports positions as `pg_lsn`, lag as `interval`, timestamps as `timestamptz` and timeline IDs as signed `integer` values with the original 32 bits.
+
+The worker remains registered until its handle is dropped. In `pg_replication_slots`, a claimed slot shows the sender's PID in `active_pid` and `NULL` in `inactive_since`. Releasing the slot sets `inactive_since` to the release time without advancing its position. A logical sender can report decoding events through `WALSender::report_decoding`. Full and incremental backups preserve permanent slots, stored views and grants. A restored database starts without active workers.
+
+The sender view joins live progress to the current activity snapshot by PID. If a transaction has already read activity, call `pg_stat_clear_snapshot()` to see newly registered senders. A sender that disconnects disappears from the replication reports immediately.
+
+Registration requires superuser privileges or the `REPLICATION` attribute (`42501`). An unknown local slot raises `42704`. Claiming a temporary slot, claiming an active slot or starting a second receiver raises `55006`. A claimed slot cannot be dropped or advanced. A failed initial report rejects registration. A failed progress update returns an error and keeps the last successful report and the worker's claim.
+
+A superuser or a member of `pg_read_all_stats` can see replication details. Other roles see the worker PID and the sender's identity and application. The sender's own role can also see its client address and connection time.
+
+```sql execute
+SELECT pid, application_name, state, sent_lsn, replay_lsn
+FROM pg_catalog.pg_stat_replication ORDER BY pid;
+
+SELECT pid, status, written_lsn, flushed_lsn, sender_host
+FROM pg_catalog.pg_stat_wal_receiver;
+```
+
 ## Relational B-tree indexes
 
 The default access method is B-tree:

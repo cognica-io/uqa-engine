@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_replication','pg_stat_wal_receiver') ORDER BY c.oid"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname IN ('pg_stat_replication','pg_stat_wal_receiver') AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_replication"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT * FROM pg_stat_replication"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_catalog.pg_stat_wal_receiver"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT * FROM pg_stat_wal_receiver"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT c.relname, has_table_privilege('public',c.oid,'SELECT') FROM pg_class c WHERE c.relname IN ('pg_stat_replication','pg_stat_wal_receiver') ORDER BY c.oid"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT * FROM pg_stat_get_wal_receiver()"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT * FROM pg_stat_get_wal_senders()"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_stat_get_wal_receiver() IS NULL AS no_receiver"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT p.oid,p.proname,p.proretset,p.proisstrict,p.provolatile,p.proparallel,p.pronargs,p.proargtypes,p.proallargtypes,p.proargmodes,p.proargnames,p.prorows,p.prosrc FROM pg_proc p WHERE proname IN ('pg_stat_get_wal_receiver','pg_stat_get_wal_senders') ORDER BY 1"
+    }
+  ]
+}

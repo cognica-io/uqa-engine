@@ -345,6 +345,18 @@ fn latest_committed_rows_read_the_physical_projection_and_match_the_records() {
         store.put(id, fields).unwrap();
     }
     let stale = store.snapshot().unwrap();
+    // Keep the projected fields equal while giving the old reader a distinct
+    // document generation. Only the new row has the extra field.
+    store
+        .put(
+            1,
+            BTreeMap::from([
+                ("value".into(), Value::Int(1)),
+                ("extra".into(), Value::Int(7)),
+            ]),
+        )
+        .unwrap();
+    let unchanged = store.snapshot().unwrap();
     other
         .put(1, BTreeMap::from([("x".into(), Value::Int(1))]))
         .unwrap();
@@ -372,7 +384,27 @@ fn latest_committed_rows_read_the_physical_projection_and_match_the_records() {
                 !cached,
                 "after {after:?}, limit {limit}, {fields:?}: {latest_tables:?}"
             );
+            // The commit on the other table leaves both readers on the same
+            // generation. The older reader can use the newly cached column.
+            let (retained, retained_tables) =
+                scan_reading(&store, unchanged.as_ref(), after, limit, fields);
+            assert_eq!(retained, expected);
+            assert_eq!(
+                retained_tables.contains("_documents"),
+                fields != ["value"],
+                "{retained_tables:?}"
+            );
         }
+    }
+    assert_eq!(
+        scan(stale.as_ref(), None, 1, &["extra"]),
+        [(1, vec![Value::Null])]
+    );
+    for snapshot in [&unchanged, &latest] {
+        assert_eq!(
+            scan(snapshot.as_ref(), None, 1, &["extra"]),
+            [(1, vec![Value::Int(7)])]
+        );
     }
 }
 

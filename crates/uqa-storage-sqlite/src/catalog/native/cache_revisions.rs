@@ -17,7 +17,7 @@ use uqa_storage::{
 };
 
 use super::{text, Family, NativeRecordOwner, NativeSnapshot, Result, SQLiteError};
-use crate::catalog::cache_revisions::{metadata_scope, revision_slot};
+use crate::catalog::cache_revisions::{metadata_scope, revision_slot, TABLE_DATA_SCOPE};
 use crate::mvcc::native::{decode_record, NativeRecordIdentity};
 
 // Durable SQLite generations are nonnegative i64 values. Private identities occupy a disjoint domain and never enter physical rows or conflict preconditions.
@@ -161,7 +161,7 @@ impl NativeSnapshot {
             if let Some(change) = objects.get(&(array(row[1])?, array(row[2])?)) {
                 let name = string(row[0])?;
                 if change.data != 0 {
-                    revisions.mark("data", name, change.data)?;
+                    revisions.mark(TABLE_DATA_SCOPE, name, change.data)?;
                 }
                 if change.statistics != 0 {
                     revisions.mark("statistics", name, change.statistics)?;
@@ -284,7 +284,7 @@ impl<'a> RevisionProjection<'a> {
         let kind = string(row[0])?;
         let name = string(row[1])?;
         self.mark(kind, name, generation)?;
-        if let ("data", Some(sequence)) = (kind, sequence) {
+        if let (TABLE_DATA_SCOPE, Some(sequence)) = (kind, sequence) {
             let bytes = name
                 .len()
                 .checked_add(std::mem::size_of::<(String, (DatabaseId, CommitSequence))>())
@@ -300,7 +300,7 @@ impl<'a> RevisionProjection<'a> {
     fn mark(&mut self, kind: &str, name: &str, generation: u64) -> Result<()> {
         let names = match kind {
             "graph" => self.values.graphs.as_ref(),
-            "data" => Some(&self.values.table_data),
+            TABLE_DATA_SCOPE => Some(&self.values.table_data),
             "statistics" => Some(&self.values.column_statistics),
             "maintenance" => Some(&self.values.statistics_maintenance),
             _ => None,

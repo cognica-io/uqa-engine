@@ -221,6 +221,8 @@ virtual_relations! {
     PgSubscription => ("pg_catalog", "pg_subscription", Table, i64::from(dependencies::SUBSCRIPTION_CLASS), 89, 1937; 6101, 10112, super::subscriptions::SubscriptionAttribute::REQUIRED),
     PgStatSubscription => ("pg_catalog", "pg_stat_subscription", View, 12248, 199, 3232; 12250, 12249, 0x0),
     PgStatSubscriptionStats => ("pg_catalog", "pg_stat_subscription_stats", View, 12347, 200, 3243; 12349, 12348, 0x0),
+    PgStatReplication => ("pg_catalog", "pg_stat_replication", View, 12231, 203, 3286; 12233, 12232, 0x0),
+    PgStatWALReceiver => ("pg_catalog", "pg_stat_wal_receiver", View, 12240, 204, 3306; 12242, 12241, 0x0),
     PgReplicationSlots => ("pg_catalog", "pg_replication_slots", View, 12261, 201, 3255; 12263, 12262, 0x0),
     PgStatReplicationSlots => ("pg_catalog", "pg_stat_replication_slots", View, 12266, 202, 3276; 12268, 12267, 0x0),
     PgSubscriptionRel => ("pg_catalog", "pg_subscription_rel", Table, 6102, 197, 3226; 10114, 10113, 0x7),

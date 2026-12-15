@@ -502,6 +502,9 @@ pub fn call_bound_builtin_with_control(
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(report)) = binding.dispatch {
         if !report.returns_set() {
             return Some(evaluate_catalog_arguments(arguments, control, |values| {
+                if report == uqa_sql::catalog::record_function::CatalogRecord::WALReceiver {
+                    return projection::activity::wal::record(&context.catalog);
+                }
                 if report.slot_administration()
                     || report
                         == uqa_sql::catalog::record_function::CatalogRecord::ReplicationSlotStats

@@ -8,6 +8,24 @@ use super::{ParameterAssignment::*, ParameterScopes};
 use std::collections::BTreeMap;
 
 #[test]
+fn parameter_names_have_one_order_and_one_definition_in_every_case() {
+    use super::catalog::{find_parameter, parameter_definitions};
+
+    let mut previous = None;
+    for definition in parameter_definitions() {
+        let key = definition.name.to_ascii_lowercase();
+        if let Some(earlier) = previous {
+            assert!(earlier < key, "{earlier} precedes {key}");
+        }
+        for name in [&key, &definition.name.to_ascii_uppercase()] {
+            let found = find_parameter(name).unwrap();
+            assert!(std::ptr::eq(found, definition), "{name}");
+        }
+        previous = Some(key);
+    }
+}
+
+#[test]
 fn explain_settings_follow_native_parameter_flags_and_effective_values() {
     use super::{
         catalog::parameter_definitions, definition::ParameterFlags, setting::ParameterSetting,

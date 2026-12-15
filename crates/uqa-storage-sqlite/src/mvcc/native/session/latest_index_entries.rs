@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A B-tree index's entries read from their physical table at a snapshot that is the latest commit, with the session's private records of them merged in.
+//! A B-tree index's entries read from their physical table when its data is unchanged since the retained snapshot, with the session's private records of them merged in.
 //!
 //! The rows of `_btree_index_entries` under a table's name belong to the owner bound to that name, as its `_documents` rows do, so when that owner has no other bound name the stored entries of one field, in document order, stand in for a scan of their records. A private record before a stored entry inserts one, and a private record at a stored entry replaces or deletes it.
 
@@ -12,7 +12,6 @@ use rusqlite::{params, types::ValueRef, Connection};
 use uqa_storage::mvcc::VersionError;
 use uqa_storage::read_control::StorageReadControl;
 
-use super::latest_documents::stores_alone;
 use super::private_rows::PrivateRows;
 use super::{Family, NativeRecordIdentity, NativeRecordOwner, NativeSnapshot};
 use crate::connection::Result;
@@ -40,10 +39,7 @@ impl NativeSnapshot {
                 .view
                 .private_keys(&entries.encode_prefix(&[field], control)?, None, 1, control)?
                 .is_empty();
-        let visited = self.read_latest_committed(control, &mut |connection| {
-            if !stores_alone(connection, table, owner, control)? {
-                return Ok(None);
-            }
+        let visited = self.read_table_projection(table, owner, control, &mut |connection| {
             let private = private
                 .then(|| PrivateRows::after(&self.view, entries, &[field], None, control))
                 .transpose()?;

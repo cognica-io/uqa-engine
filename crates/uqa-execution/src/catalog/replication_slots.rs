@@ -7,7 +7,9 @@
 //! Administer the local replication log and the backend-owned slot set
 //! through one publication lock. Slot changes survive SQL transaction undo.
 
+mod activity;
 mod arguments;
+pub use activity::{register_receiver, register_sender};
 mod projection;
 pub use projection::stream;
 pub(crate) use projection::{record, rows, scalar};
@@ -34,7 +36,9 @@ use uqa_storage::replication_log::{
 #[derive(Clone, Copy)]
 struct Observed {
     slot: Slot,
+    inactive_since: i64,
     temporary_owner: Option<i32>,
+    sender: Option<i32>,
 }
 
 struct Snapshot<'a> {
@@ -42,6 +46,8 @@ struct Snapshot<'a> {
     reader: Reader<'a>,
     log: ReplicationLog,
     temporary: Vec<(i32, Slot)>,
+    senders: Vec<(LogSequenceNumber, i32)>,
+    releases: Vec<crate::row_locks::slot_activity::Release>,
 }
 
 fn error(code: &str, message: impl Into<String>) -> SQLError {
@@ -58,12 +64,16 @@ fn missing(name: &str) -> SQLError {
     )
 }
 
-fn authorize(context: &CatalogContext<'_>) -> Result<(), SQLError> {
+fn replication_role(context: &CatalogContext<'_>) -> Result<bool, SQLError> {
     let view = context.catalog_read_view();
     let roles = &view.snapshot().definitions.roles;
     let active = context.current_role();
     let role = &roles[active.require_name(roles)?];
-    if role.has(RoleAttribute::Superuser) || role.has(RoleAttribute::Replication) {
+    Ok(role.has(RoleAttribute::Superuser) || role.has(RoleAttribute::Replication))
+}
+
+fn authorize(context: &CatalogContext<'_>) -> Result<(), SQLError> {
+    if replication_role(context)? {
         return Ok(());
     }
     Err(SQLError::Diagnostic {
@@ -72,6 +82,32 @@ fn authorize(context: &CatalogContext<'_>) -> Result<(), SQLError> {
         detail: Some("Only roles with the REPLICATION attribute may use replication slots.".into()),
         hint: None,
     })
+}
+
+fn logical_creation(slot: Slot) -> Result<LogSequenceNumber, SQLError> {
+    if slot.logical.is_none() {
+        let name = slot.name.as_str();
+        return Err(error(
+            "55000",
+            format!(r#"replication slot "{name}" is not a logical replication slot"#),
+        ));
+    }
+    Ok(slot.creation)
+}
+
+impl crate::catalog::activity::wal::Sender {
+    /// Report activity using the creation record protected by this sender's slot claim.
+    pub fn report_decoding(
+        &self,
+        database: &crate::cumulative::DatabaseStatistics,
+        event: crate::cumulative::replication_slots::ReplicationSlotActivity,
+    ) -> Result<(), SQLError> {
+        let slot = self
+            .slot
+            .ok_or_else(|| error("55000", "WAL sender has no replication slot"))?;
+        database.report_slot(logical_creation(slot)?, event);
+        Ok(())
+    }
 }
 
 /// Record a decoder event while the slot identity is protected against replacement.
@@ -83,16 +119,11 @@ pub fn report_activity(
     authorize(context)?;
     let snapshot = Snapshot::read(context)?;
     let active = snapshot.acquire(name)?;
-    if active.slot.logical.is_none() {
-        return Err(error(
-            "55000",
-            format!("replication slot \"{name}\" is not a logical replication slot"),
-        ));
-    }
+    let creation = logical_creation(active.slot)?;
     let stats = crate::catalog::projection::cumulative_statistics::server::required(
         context.session.statistics(),
     )?;
-    stats.report_slot(active.slot.creation, event);
+    stats.report_slot(creation, event);
     Ok(())
 }
 
@@ -107,11 +138,15 @@ impl<'a> Snapshot<'a> {
         let reader = store.open(cancel)?;
         let log = reader.read()?;
         let temporary = guard.temporary_slots()?;
+        let senders = activity::slot_owners(context)?;
+        let releases = guard.slot_releases(&log)?;
         let snapshot = Self {
             guard,
             reader,
             log,
             temporary,
+            senders,
+            releases,
         };
         if let Some(stats) = context.session.statistics() {
             stats.retain_slots(|creation| snapshot.slots().any(|s| s.slot.creation == creation));
@@ -124,11 +159,23 @@ impl<'a> Snapshot<'a> {
             .output_slots()
             .map(|slot| Observed {
                 slot,
+                inactive_since: self
+                    .releases
+                    .iter()
+                    .find(|entry| entry.matches(slot))
+                    .map_or(slot.inactive_since, |entry| entry.at),
                 temporary_owner: None,
+                sender: self
+                    .senders
+                    .iter()
+                    .find(|(id, _)| *id == slot.creation)
+                    .map(|&(_, pid)| pid),
             })
             .chain(self.temporary.iter().map(|&(pid, slot)| Observed {
                 slot,
+                inactive_since: slot.inactive_since,
                 temporary_owner: Some(pid),
+                sender: None,
             }))
     }
 
@@ -138,7 +185,7 @@ impl<'a> Snapshot<'a> {
 
     fn acquire(&self, name: &str) -> Result<Observed, SQLError> {
         let found = self.lookup(name).ok_or_else(|| missing(name))?;
-        if let Some(pid) = found.temporary_owner {
+        if let Some(pid) = found.sender.or(found.temporary_owner) {
             if pid != self.guard.backend_pid()? {
                 return Err(error(
                     "55006",

@@ -14,10 +14,12 @@ fn reports(db: &Engine) -> Vec<uqa_sql::ResultRow> {
     db.sql(
         "SELECT p.*, r.datid::bigint AS raw_database, r.relid::bigint AS raw_relation,
                    r.param2 AS raw_total, a.datid AS activity_database, a.datname,
-                   a.backend_type, a.state, a.application_name
+                   a.backend_type, a.state, a.application_name, w.state AS replication_state, w.sent_lsn,
+                   w.sync_priority, w.sync_state
             FROM pg_catalog.pg_stat_progress_basebackup p
             JOIN pg_catalog.pg_stat_get_progress_info('BASEBACKUP') r USING (pid)
-            JOIN pg_catalog.pg_stat_activity a USING (pid) ORDER BY p.pid",
+            JOIN pg_catalog.pg_stat_activity a USING (pid)
+            JOIN pg_catalog.pg_stat_replication w USING (pid) ORDER BY p.pid",
         &[],
     )
     .unwrap()
@@ -46,6 +48,10 @@ fn base_backup_progress_follows_full_and_incremental_writes(#[case] provider: Pr
         let r = &active[0];
         assert_ne!(r["pid"], Value::Int(i64::from(db.backend_process_id())));
         assert_eq!(r["phase"], Value::Str("streaming database files".into()));
+        assert_eq!(r["replication_state"], Value::Str("backup".into()));
+        assert_eq!(r["sent_lsn"], Value::Null);
+        assert_eq!(r["sync_priority"], Value::Int(0));
+        assert_eq!(r["sync_state"], Value::Str("async".into()));
         assert_eq!(r["activity_database"], Value::Null);
         assert_eq!(r["datname"], Value::Null);
         assert_eq!(r["backend_type"], Value::Str("walsender".into()));
@@ -69,6 +75,9 @@ fn base_backup_progress_follows_full_and_incremental_writes(#[case] provider: Pr
             "tablespaces_streamed",
             "raw_relation",
             "backend_type",
+            "replication_state",
+            "sync_priority",
+            "sync_state",
         ] {
             assert_eq!(limited[column], Value::Null, "{column}");
         }

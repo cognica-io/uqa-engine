@@ -6,6 +6,8 @@
 
 //! The live backend status consumed by the activity and transport views.
 
+pub mod wal;
+
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use uqa_core::catalog_role::RoleIdentity;
@@ -51,6 +53,8 @@ pub enum BackendConnection {
     Client(Arc<ClientConnection>),
     AutomaticAnalyze,
     PhysicalBackup(Arc<ClientConnection>),
+    WALSender(Arc<wal::Sender>),
+    WALReceiver(Arc<wal::Receiver>),
 }
 
 /// Activity and cumulative I/O use the same backend identities, including
@@ -92,14 +96,15 @@ impl BackendConnection {
                 uqa_sql::catalog::DATABASE_OID,
                 uqa_sql::catalog::DATABASE_NAME,
             )),
-            Self::PhysicalBackup(_) => None,
+            Self::PhysicalBackup(_) | Self::WALSender(_) | Self::WALReceiver(_) => None,
         }
     }
 
     pub fn client(&self) -> Option<&ClientConnection> {
         match self {
             Self::Client(client) | Self::PhysicalBackup(client) => Some(client),
-            Self::AutomaticAnalyze => None,
+            Self::WALSender(sender) => Some(&sender.client),
+            Self::AutomaticAnalyze | Self::WALReceiver(_) => None,
         }
     }
 
@@ -107,7 +112,8 @@ impl BackendConnection {
         match self {
             Self::Client(_) => BackendType::Client,
             Self::AutomaticAnalyze => BackendType::AutovacuumWorker,
-            Self::PhysicalBackup(_) => BackendType::WALSender,
+            Self::PhysicalBackup(_) | Self::WALSender(_) => BackendType::WALSender,
+            Self::WALReceiver(_) => BackendType::WALReceiver,
         }
     }
 
@@ -280,7 +286,8 @@ pub trait BackendActivitySource: Send + Sync {
     fn bind_publication(
         &self,
         _publication: Option<Arc<crate::row_locks::BackendActivityPublisher>>,
-    ) {
+    ) -> Result<(), uqa_sql::SQLError> {
+        Ok(())
     }
 
     fn activity(

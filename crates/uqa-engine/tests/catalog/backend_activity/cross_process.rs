@@ -21,6 +21,8 @@ mod active_io;
 mod base_backup;
 #[path = "cross_process/copy_progress.rs"]
 mod copy_progress;
+#[path = "cross_process/wal_activity.rs"]
+mod wal_activity;
 
 const DATABASE: &str = "UQA_TEST_ACTIVITY_DATABASE";
 const PROVIDER: &str = "UQA_TEST_ACTIVITY_PROVIDER";
@@ -63,6 +65,7 @@ fn activity_client_process() {
     std::fs::rename(started, ready).unwrap();
     while let Some(command) = next_command() {
         match command.as_str() {
+            "wal" => wal_activity::observe(&owner, &database),
             "read" => active_io::read_in_peer(&peer, &database),
             "copy" => copy_progress::copy_in_peer(&peer, &database),
             #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]

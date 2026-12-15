@@ -14,6 +14,7 @@ use crate::{
         sealed, CapturedDefinitions, DefinitionKey, DefinitionRegistry, StoredDefinition,
     },
     plan::copy::SyntaxProduction,
+    semantics::parameters::SettingName,
     SQLError,
 };
 use serde::{Deserialize, Serialize};
@@ -36,28 +37,6 @@ pub struct RoleSettingValues(pub Vec<(String, String)>);
 
 /// Setting names retain their original spelling but have ASCII case-insensitive identity.
 pub(crate) struct RoleSettingNames<'a>(uqa_core::memory::BudgetedMap<SettingName<'a>, ()>);
-
-struct SettingName<'a>(&'a str);
-
-impl PartialEq for SettingName<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.eq_ignore_ascii_case(other.0)
-    }
-}
-impl Eq for SettingName<'_> {}
-impl PartialOrd for SettingName<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl Ord for SettingName<'_> {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.0
-            .bytes()
-            .map(|byte| byte.to_ascii_lowercase())
-            .cmp(other.0.bytes().map(|byte| byte.to_ascii_lowercase()))
-    }
-}
 
 impl<'a> RoleSettingNames<'a> {
     pub(crate) fn new(memory: &uqa_core::memory::MemoryBudget) -> Self {

@@ -75,8 +75,14 @@ impl StatisticsView<'_> {
     }
 
     pub(crate) fn report_slot(self, creation: LogSequenceNumber, event: ReplicationSlotActivity) {
+        self.database.report_slot(creation, event);
+    }
+}
+
+impl super::DatabaseStatistics {
+    pub(crate) fn report_slot(&self, creation: LogSequenceNumber, event: ReplicationSlotActivity) {
         use ReplicationSlotActivity as Event;
-        let mut registry = self.database.slots.lock();
+        let mut registry = self.slots.lock();
         let counts = registry.entry(creation).or_default();
         match event {
             Event::Spill {

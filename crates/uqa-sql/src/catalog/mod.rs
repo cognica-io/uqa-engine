@@ -1142,6 +1142,22 @@ impl VirtualRelation {
                     visit(attr.name(), attr.column_type());
                 }
             }
+            Self::PgStatReplication => {
+                use wal_activity::{SenderField, SENDER_ACTIVITY};
+                for &field in SenderField::OUTPUT {
+                    visit(field.name(), Inline(field.column_type()));
+                    if field == SenderField::PID {
+                        for &column in SENDER_ACTIVITY {
+                            visit(column.name(), Inline(column.ty().clone()));
+                        }
+                    }
+                }
+            }
+            Self::PgStatWALReceiver => {
+                for &field in wal_activity::ReceiverField::OUTPUT {
+                    visit(field.name(), Inline(field.column_type()));
+                }
+            }
             Self::PgReplicationSlots => {
                 use replication_slots::reports::{SlotField, DATABASE_NAME_COLUMN};
                 for &field in SlotField::OUTPUT {
@@ -1511,6 +1527,7 @@ pub mod replication_slots;
 pub mod statistics;
 pub mod stored_view;
 pub mod subscriptions;
+pub mod wal_activity;
 
 pub mod errors;
 
