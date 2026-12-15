@@ -479,15 +479,7 @@ fn resolve_declared_routine_type(
         base = element.trim_end();
         array_dimensions += 1;
     }
-    let resolved = if base
-        .get(base.len().saturating_sub("%type".len())..)
-        .is_some_and(|suffix| suffix.eq_ignore_ascii_case("%type"))
-    {
-        let reference = structured_reference.ok_or_else(|| {
-            SQLError::Internal(format!(
-                "routine type reference `{type_name}` is missing structured relation-column identity"
-            ))
-        })?;
+    let resolved = if let Some(reference) = structured_reference {
         let table = reference.relation_reference();
         let columns = catalog
             .try_describe_table(&table)
@@ -502,6 +494,17 @@ fn resolve_declared_routine_type(
             .find(|definition| definition.name == reference.column)
             .map(|definition| definition.ty)
             .ok_or_else(|| SQLError::UnknownColumn(reference.type_reference()))?
+    } else if crate::ast::UserTypeIdentity::parse(type_name).is_none()
+        && crate::parse_regtype_name(type_name)?.is_some_and(|parsed| parsed.has_type_modifiers)
+    {
+        // Validate the whole declared type before recording its signature. A routine stores the type identity without a length, precision or scale.
+        let ty = catalog
+            .resolve_catalog_column_type_name(type_name)
+            .map_err(|error| match missing {
+                Some(missing) if error.sqlstate() == Some("42704") => missing.error(type_name),
+                _ => error,
+            })?;
+        return Ok(DeclaredRoutineType::Catalog(ty.without_type_modifiers()));
     } else {
         let canonical = canonical_routine_type_name(base);
         let selected = catalog.resolve_catalog_column_type(base);

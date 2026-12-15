@@ -7,7 +7,6 @@
 //! Procedure argument validation, static overload selection, and declared result schemas.
 
 use crate::{
-    assignment::conversion::column_type_name,
     ast::ColumnType,
     ir::{analyze_expression_call_arguments, ScalarCallArgument},
     plan::ExpressionPlan,
@@ -140,24 +139,11 @@ impl<'a> ProcedureCallAnalysis<'a> {
             RoutineCallKind::Procedure,
         )?
         else {
-            let signature = argument_types
-                .iter()
-                .map(|argument| {
-                    argument
-                        .as_ref()
-                        .map_or_else(|| "unknown", column_type_name)
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            return Err(SQLError::Diagnostic {
-                sqlstate: "42883".into(),
-                message: format!("procedure {name}({signature}) does not exist"),
-                detail: None,
-                hint: Some(
-                    "No procedure matches the given name and argument types. You might need to add explicit type casts."
-                        .into(),
-                ),
-            });
+            return Err(RoutineCallKind::Procedure.undefined_call(
+                name,
+                &self.names,
+                argument_types,
+            ));
         };
         Ok(resolved)
     }

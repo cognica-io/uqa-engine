@@ -53,11 +53,15 @@ impl FunctionTypeResolver for RoutineOverloadContext<'_> {
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
         self.catalog
-            .has_registered_scalar_function_with_control(name, control)
+            .has_untyped_callback_with_control(name, control)
     }
 
     fn has_untyped_function(&self, name: &str) -> bool {
-        self.catalog.has_registered_scalar_function(name)
+        self.has_untyped_function_with_control(
+            name,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("uncontrolled callback lookup")
     }
 
     fn resolve_type_name(&self, name: &str) -> Result<Option<ColumnType>, SQLError> {
@@ -256,6 +260,43 @@ pub enum RoutineCallKind {
 }
 
 impl RoutineCallKind {
+    /// Format a missing call using the same signature as overload resolution.
+    pub fn undefined_call(
+        self,
+        name: &str,
+        argument_names: &[Option<String>],
+        argument_types: &[Option<ColumnType>],
+    ) -> SQLError {
+        self.undefined_call_with_control(
+            name,
+            argument_names,
+            argument_types,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary routine resolution diagnostic")
+    }
+
+    pub(crate) fn undefined_call_with_control(
+        self,
+        name: &str,
+        argument_names: &[Option<String>],
+        argument_types: &[Option<ColumnType>],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<SQLError, SQLError> {
+        production::diagnostics::resolution(
+            self,
+            "42883",
+            name,
+            RoutineCallDescriptor {
+                argument_names,
+                argument_types,
+                explicit_variadic: false,
+            },
+            "does not exist",
+            control,
+        )
+    }
+
     fn is_procedure(self) -> bool {
         self == Self::Procedure
     }
@@ -443,13 +484,7 @@ fn resolve_static_routine_overload(
         if let Some(error) = match_error {
             return Err(static_signature_error(kind, name, error));
         }
-        return Err(static_routine_resolution_error(
-            kind,
-            "42883",
-            name,
-            argument_types,
-            "does not exist",
-        ));
+        return Err(kind.undefined_call(name, argument_names, argument_types));
     }
 
     if !rank_function_matches(&mut candidates, argument_types) || candidates.len() != 1 {
@@ -457,6 +492,7 @@ fn resolve_static_routine_overload(
             kind,
             "42725",
             name,
+            argument_names,
             argument_types,
             "is not unique",
         ));
@@ -555,6 +591,7 @@ fn static_routine_resolution_error(
     kind: RoutineCallKind,
     sqlstate: &str,
     name: &str,
+    argument_names: &[Option<String>],
     argument_types: &[Option<ColumnType>],
     suffix: &str,
 ) -> SQLError {
@@ -563,7 +600,7 @@ fn static_routine_resolution_error(
         sqlstate,
         name,
         RoutineCallDescriptor {
-            argument_names: &[],
+            argument_names,
             argument_types,
             explicit_variadic: false,
         },

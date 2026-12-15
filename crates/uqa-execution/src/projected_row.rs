@@ -50,7 +50,7 @@ impl ProjectedValueSlot {
 /// Keeping this representation in the execution contract lets aggregate hot paths use positional values without a trait-object call for every group key and aggregate input. Extra values cover source metadata such as document identifiers and scores without materializing a named row.
 pub struct ProjectedRow<'schema, 'row> {
     schema: &'schema RowSchema,
-    slots: &'schema [ProjectedValueSlot],
+    slots: Option<&'schema [ProjectedValueSlot]>,
     fields: &'row [&'row Value],
     extras: &'row [Option<Value>],
 }
@@ -66,9 +66,21 @@ impl<'schema, 'row> ProjectedRow<'schema, 'row> {
         debug_assert_eq!(schema.len(), slots.len());
         Self {
             schema,
-            slots,
+            slots: Some(slots),
             fields,
             extras,
+        }
+    }
+
+    /// The projection already proved that storage and logical positions coincide.
+    #[inline]
+    pub(crate) fn from_fields(schema: &'schema RowSchema, fields: &'row [&'row Value]) -> Self {
+        debug_assert_eq!(schema.len(), fields.len());
+        Self {
+            schema,
+            slots: None,
+            fields,
+            extras: &[],
         }
     }
 
@@ -81,7 +93,10 @@ impl<'schema, 'row> ProjectedRow<'schema, 'row> {
     #[inline]
     #[must_use]
     pub fn positional_column(&self, index: usize) -> Option<&Value> {
-        match self.slots.get(index)? {
+        let Some(slots) = self.slots else {
+            return self.fields.get(index).copied();
+        };
+        match slots.get(index)? {
             ProjectedValueSlot::Field(index) => self.fields.get(*index).copied(),
             ProjectedValueSlot::Extra(index) => self.extras.get(*index).and_then(Option::as_ref),
             ProjectedValueSlot::Missing => None,
@@ -91,7 +106,7 @@ impl<'schema, 'row> ProjectedRow<'schema, 'row> {
     /// Materialize only at an operator boundary that requires owned physical values.
     #[must_use]
     pub fn into_values(self) -> Vec<Value> {
-        (0..self.slots.len())
+        (0..self.schema.len())
             .map(|index| {
                 self.positional_column(index)
                     .cloned()
@@ -188,6 +203,25 @@ mod tests {
         assert_eq!(row.positional_column(1), Some(&Value::Float(0.75)));
         assert_eq!(row.positional_column(2), None);
         assert_eq!(row.column("name"), Some(&name));
+    }
+
+    #[test]
+    fn direct_projection_preserves_logical_position_and_qualified_lookup() {
+        let schema = RowSchema::with_identities(
+            vec!["id".into(), "id".into()],
+            vec![
+                crate::ColumnIdentity::qualified("left", "id"),
+                crate::ColumnIdentity::qualified("right", "id"),
+            ],
+            vec![None, None],
+        );
+        let fields = [&Value::Int(3), &Value::Null];
+        let row = ProjectedRow::from_fields(&schema, &fields);
+        assert!(row.column_is_ambiguous("id"));
+        assert_eq!(row.qualified_column("left", "id"), Some(fields[0]));
+        assert_eq!(row.qualified_column("right", "id"), Some(fields[1]));
+        assert_eq!(row.positional_column(2), None);
+        assert_eq!(row.into_values(), vec![Value::Int(3), Value::Null]);
     }
 
     #[test]

@@ -53,30 +53,92 @@ pub fn analyze_call(
     Ok((graph, query))
 }
 
-/// Coerce one cypher output value to the SQL type declared in the
-/// record definition, following AGE's cast behavior.
+/// Conversion selected when binding an AGE result column.
+pub enum ColumnCoercion {
+    Agtype,
+    Integer { min: i64, max: i64 },
+    Float,
+    Text,
+    Boolean,
+}
+
+impl ColumnCoercion {
+    /// An omitted declaration or an unqualified AGE type outside the search path uses the extension's default output. A catalog match takes precedence.
+    pub fn bind(
+        declared: &str,
+        column: &str,
+        catalog: Option<&dyn crate::expr::EngineHook>,
+    ) -> Result<Self, SQLError> {
+        use crate::ColumnType;
+        if declared.is_empty() {
+            return Ok(Self::Agtype);
+        }
+        let resolved = catalog
+            .map(|catalog| catalog.resolve_type_name(declared))
+            .transpose()
+            .map_err(SQLError::Internal)?
+            .flatten();
+        let unsupported = || {
+            SQLError::TypeMismatch(format!(
+                "cannot cast type agtype to {declared} for column \"{column}\""
+            ))
+        };
+        let ty = if let Some(ty) = resolved {
+            ty
+        } else {
+            let default = crate::catalog::age_agtype();
+            if matches!(&default, ColumnType::Domain { name, .. } if name == declared) {
+                return Ok(Self::Agtype);
+            }
+            ColumnType::from_sql_name(declared).map_err(|_| unsupported())?
+        };
+        match ty {
+            ColumnType::SmallInteger => Ok(Self::Integer {
+                min: i64::from(i16::MIN),
+                max: i64::from(i16::MAX),
+            }),
+            ColumnType::Integer => Ok(Self::Integer {
+                min: i64::from(i32::MIN),
+                max: i64::from(i32::MAX),
+            }),
+            ColumnType::BigInteger => Ok(Self::Integer {
+                min: i64::MIN,
+                max: i64::MAX,
+            }),
+            ColumnType::Real | ColumnType::DoublePrecision => Ok(Self::Float),
+            ColumnType::Text
+            | ColumnType::Varchar(_)
+            | ColumnType::Bpchar
+            | ColumnType::Character(_)
+            | ColumnType::InternalChar
+            | ColumnType::Name => Ok(Self::Text),
+            ColumnType::Boolean => Ok(Self::Boolean),
+            ColumnType::Domain { .. } if ty == crate::catalog::age_agtype() => Ok(Self::Agtype),
+            _ => Err(unsupported()),
+        }
+    }
+
+    pub fn apply(&self, value: Value) -> Result<Value, SQLError> {
+        match self {
+            Self::Agtype => Ok(match value {
+                Value::Null => Value::Null,
+                other => Value::Str(agtype::render(&other)),
+            }),
+            Self::Integer { min, max } => coerce_int(value, *min, *max),
+            Self::Float => coerce_float(value),
+            Self::Text => coerce_text(value),
+            Self::Boolean => coerce_bool(value),
+        }
+    }
+}
+
+/// Coerce a single Cypher value without a session catalog.
 pub fn coerce_to_column_type(
     value: Value,
     declared: &str,
     column: &str,
 ) -> Result<Value, SQLError> {
-    match declared {
-        // No type available (plain alias list) behaves like agtype.
-        "agtype" | "" => Ok(match value {
-            // Top-level SQL NULL stays NULL (renders empty in psql).
-            Value::Null => Value::Null,
-            other => Value::Str(agtype::render(&other)),
-        }),
-        "int2" | "smallint" => coerce_int(value, i64::from(i16::MIN), i64::from(i16::MAX)),
-        "int4" | "int" | "integer" => coerce_int(value, i64::from(i32::MIN), i64::from(i32::MAX)),
-        "int8" | "bigint" => coerce_int(value, i64::MIN, i64::MAX),
-        "float4" | "float8" | "float" | "real" | "double precision" => coerce_float(value),
-        "text" | "varchar" | "bpchar" | "char" | "name" => coerce_text(value),
-        "bool" | "boolean" => coerce_bool(value),
-        other => Err(SQLError::TypeMismatch(format!(
-            "cannot cast type agtype to {other} for column \"{column}\""
-        ))),
-    }
+    ColumnCoercion::bind(declared, column, None)?.apply(value)
 }
 
 /// Re-parse a string operand as an agtype scalar, mirroring AGE's

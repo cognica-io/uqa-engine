@@ -17,7 +17,7 @@ pub(super) mod targets;
 pub(crate) use targets::builtin_function_argument_targets_with_control;
 mod signatures;
 pub(super) use concat::{array_concat_argument, array_concat_types};
-pub(super) use production::builtin_function_type_with_control;
+pub(super) use production::{builtin_function_type_with_control, window_call_type};
 
 #[derive(Clone, Copy)]
 pub(super) struct FunctionTypeCall<'a> {

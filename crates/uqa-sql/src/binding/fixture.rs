@@ -12,7 +12,10 @@ use crate::{ColumnType, RelationIdentity, SQLError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-pub(crate) fn table_definition(columns: Vec<crate::ast::ColumnDef>) -> TableDefinition {
+pub(crate) use crate::test_support::{builtin_table, NoRoutines};
+
+pub(crate) fn table_definition(mut columns: Vec<crate::ast::ColumnDef>) -> TableDefinition {
+    crate::test_support::bind_columns(&mut columns).unwrap();
     TableDefinition {
         columns: Arc::new(columns).into(),
         columns_declared: true,
@@ -124,17 +127,9 @@ pub(crate) fn empty_binding_context() -> super::context::BindingContext<'static>
     }
 }
 
-pub(crate) struct NoRoutines;
-impl crate::FunctionTypeResolver for NoRoutines {
-    fn resolve_function_type(
-        &self,
-        _name: &str,
-        _binding: Option<&crate::ast::FunctionBinding>,
-        _argument_names: &[Option<String>],
-        _argument_types: &[Option<crate::ColumnType>],
-        _explicit_variadic: bool,
-    ) -> Result<Option<crate::ColumnType>, crate::SQLError> {
-        Ok(None)
-    }
+/// Bind a parsed column declaration in a catalog containing only built-in types.
+pub(crate) fn builtin_column_type(ty: &ColumnType) -> ColumnType {
+    crate::type_resolution::resolve_declared_column_type(&NoRoutines, ty).unwrap()
 }
+
 impl crate::routines::RoutineResolution for NoRoutines {}

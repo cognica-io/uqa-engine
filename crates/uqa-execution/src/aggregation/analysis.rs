@@ -13,6 +13,81 @@ use uqa_sql::ScalarExpr;
 
 pub use uqa_sql::semantics::aggregates::*;
 
+#[derive(Clone)]
+pub(super) struct GroupingPlan {
+    pub statement: QueryBlockPlan,
+    pub relaxed: bool,
+    pub targets: Vec<ScalarExpr>,
+    pub templates: Vec<super::AggregateAccumulatorTemplate>,
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum GroupingStrategy {
+    Adaptive,
+    Optimistic,
+    Sorted,
+}
+
+impl GroupingPlan {
+    pub(super) fn compile(
+        context: &dyn super::QueryExpressionContext,
+        statement: QueryBlockPlan,
+        relaxed: bool,
+        input_schema: &RowSchema,
+        params: &[super::SQLParam],
+    ) -> Result<Self, super::SQLError> {
+        let targets = aggregate_targets(context, &statement)
+            .into_iter()
+            .map(|target| {
+                crate::bind_type_introspection_with_resolver(
+                    target.clone(),
+                    input_schema,
+                    params,
+                    context,
+                )
+            })
+            .collect::<Vec<_>>();
+        let templates =
+            super::aggregate_accumulator_templates(context, &targets, input_schema, params)?;
+        Ok(Self {
+            statement,
+            relaxed,
+            targets,
+            templates,
+        })
+    }
+
+    /// DISTINCT states need input replay on overflow. Only fixed transitions
+    /// without ordered inputs can spill independently and merge their states.
+    pub(super) fn strategy(&self, hashing: bool) -> GroupingStrategy {
+        if !hashing {
+            return GroupingStrategy::Sorted;
+        }
+        let mut strategy = GroupingStrategy::Adaptive;
+        if !self.statement.group_by.is_empty() {
+            for (target, template) in self.targets.iter().zip(&self.templates) {
+                let ScalarExpr::Func {
+                    distinct, order_by, ..
+                } = target
+                else {
+                    return GroupingStrategy::Sorted;
+                };
+                if !order_by.is_empty()
+                    || template
+                        .state_plan()
+                        .is_none_or(super::AggregateStatePlan::retains_values)
+                {
+                    return GroupingStrategy::Sorted;
+                }
+                if *distinct {
+                    strategy = GroupingStrategy::Optimistic;
+                }
+            }
+        }
+        strategy
+    }
+}
+
 pub(super) fn group_key_types(
     group_by: &[ScalarExpr],
     schema: &RowSchema,

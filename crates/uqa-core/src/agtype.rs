@@ -534,6 +534,10 @@ pub fn cmp(a: &Value, b: &Value) -> Ordering {
             }
             (Value::Bytes(x), Value::Bytes(y)) => x.cmp(y),
             (Value::Temporal(x), Value::Temporal(y)) => x.cmp(y),
+            // Positions occupy distinct places within the string tier. Compare mixed
+            // pairs by the same typed order so a spelling cannot split a numeric range.
+            (Value::TupleIdentifier(_) | Value::LogSequenceNumber(_), _)
+            | (_, Value::TupleIdentifier(_) | Value::LogSequenceNumber(_)) => a.cmp(b),
             // Mixed string-like fallbacks within the same priority tier.
             _ => render(a).cmp(&render(b)),
         },
@@ -718,6 +722,34 @@ mod tests {
             cmp(&Value::Str("ab".into()), &Value::Str("b".into())),
             Ordering::Less
         );
+    }
+
+    #[test]
+    fn positions_use_typed_order_even_inside_lists_and_among_strings() {
+        let position = |value| Value::LogSequenceNumber(crate::LogSequenceNumber(value));
+        let tuple = |block| Value::TupleIdentifier(crate::TupleIdentifier { block, offset: 1 });
+        let values = [
+            Value::Str("10/0".into()),
+            Value::Str("2/0".into()),
+            tuple(9),
+            tuple(10),
+            position(0xff),
+            position(0x100),
+            position(9 << 32),
+            position(0x10 << 32),
+            position(1 << 63),
+            position(u64::MAX),
+        ];
+        for (i, a) in values.iter().enumerate() {
+            for (j, b) in values.iter().enumerate() {
+                assert_eq!(cmp(a, b), i.cmp(&j), "{a:?} vs {b:?}");
+                assert_eq!(eq(a, b), i == j);
+                assert_eq!(
+                    cmp(&Value::List(vec![a.clone()]), &Value::List(vec![b.clone()])),
+                    i.cmp(&j)
+                );
+            }
+        }
     }
 
     #[test]

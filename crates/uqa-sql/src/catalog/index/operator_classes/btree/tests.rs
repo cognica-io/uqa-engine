@@ -42,9 +42,7 @@ fn default_btree_class_selection_matches_actual_postgresql_indexes() {
     let reference: serde_json::Value = serde_json::from_str(include_str!("defaults.json")).unwrap();
     for case in reference["cases"].as_array().unwrap() {
         let sql = case["sql"].as_str().unwrap().split(';').next().unwrap();
-        let crate::Statement::CreateTable(table) = crate::compile(sql).unwrap().remove(0) else {
-            panic!("CREATE TABLE")
-        };
+        let table = crate::binding::fixture::builtin_table(sql).unwrap();
         let ty = table.columns[0].ty.clone();
         let domain = ColumnType::Domain {
             schema: "public".into(),

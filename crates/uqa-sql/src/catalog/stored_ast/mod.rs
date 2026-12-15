@@ -427,6 +427,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 binding,
                 relations,
                 args,
+                column_types,
                 ..
             } => {
                 self.actions
@@ -439,6 +440,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 for expression in args {
                     self.bind_expr(expression, visible_ctes).await?;
                 }
+                self.bind_output_types(column_types).await?;
             }
             FromClause::FunctionGroup { functions, .. } => {
                 for function in functions {
@@ -457,6 +459,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                     for expression in &mut function.args {
                         self.bind_expr(expression, visible_ctes).await?;
                     }
+                    self.bind_output_types(&mut function.column_types).await?;
                 }
             }
             FromClause::Subquery { body, .. } => crate::catalog::work::nested!(
@@ -464,6 +467,14 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 self.control,
                 self.bind_select(body, visible_ctes)
             )?,
+        }
+        Ok(())
+    }
+
+    async fn bind_output_types(&mut self, declarations: &mut [String]) -> Result<(), SQLError> {
+        for ty in declarations {
+            self.checkpoint().await?;
+            self.actions.ty(ty);
         }
         Ok(())
     }

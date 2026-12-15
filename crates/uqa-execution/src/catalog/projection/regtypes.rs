@@ -384,15 +384,12 @@ pub fn resolve_regtype_oid(
     context: &CatalogContext<'_>,
     name: &str,
 ) -> Result<Option<i64>, SQLError> {
-    if let Some(oid) = parse_dash_or_oid(name)? {
-        return Ok(Some(oid));
-    }
-    let Some(parsed) = uqa_sql::parse_regtype_name(name)? else {
-        return Ok(None);
-    };
-    let catalog = regtype_output_catalog(context)?;
-    let oid = parsed_regtype_oid(context, &catalog, &parsed)?;
-    type_names::require_defined(&catalog, oid, &parsed)
+    resolve_oid_alias_input_with_control(
+        context,
+        &ColumnType::Regtype,
+        name,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
 }
 
 enum ParsedRegroleInput {

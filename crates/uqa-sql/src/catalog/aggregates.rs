@@ -6,6 +6,8 @@
 
 //! Built-in `pg_aggregate` rows matching `PostgreSQL` 18.
 
+mod operation;
+pub use operation::AggregateOperation;
 pub(super) mod signatures;
 
 /// Argument layout declared by `pg_aggregate.aggkind`.
@@ -89,19 +91,26 @@ impl BuiltinAggregate {
     }
 }
 
-/// Look up an aggregate name at the binding boundary. The OID join supplies both sides of each overload.
+/// The OID join supplies both sides of each eligible aggregate declaration.
 pub(crate) fn overloads(
     name: &str,
-) -> impl Iterator<
-    Item = (
-        &'static super::builtin_routines::BuiltinRoutineCatalogEntry,
-        AggregateSignature,
-    ),
+    binding: Option<&crate::ast::FunctionBinding>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<
+    impl Iterator<
+            Item = (
+                &'static super::builtin_routines::BuiltinRoutineCatalogEntry,
+                AggregateSignature,
+            ),
+        > + Clone,
+    crate::SQLError,
 > {
-    super::builtin_routines::bootstrap_routines_named(name)
-        .iter()
-        .copied()
-        .filter_map(|routine| by_routine(routine.oid).map(|row| (routine, row.signature())))
+    Ok(
+        super::builtin_routines::bootstrap_candidates(name, binding, control)?
+            .iter()
+            .copied()
+            .filter_map(|routine| by_routine(routine.oid).map(|row| (routine, row.signature()))),
+    )
 }
 
 #[expect(

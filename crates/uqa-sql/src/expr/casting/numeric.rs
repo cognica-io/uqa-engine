@@ -6,6 +6,7 @@
 
 //! Numeric coercions selected from resolved SQL types, without spelling or parsing their names again.
 
+use crate::expr::IntegerWidth;
 use crate::{ColumnType, SQLError};
 use uqa_core::{
     memory::{Produced, ProductionControl},
@@ -100,9 +101,9 @@ impl NumericCast {
         }
         let converted = match (self, value) {
             (_, Value::Null) => Value::Null,
-            (Self::SmallInteger, _) => super::cast_integer(value, "smallint", control)?,
-            (Self::Integer, _) => super::cast_integer(value, "integer", control)?,
-            (Self::BigInteger, _) => super::cast_integer(value, "bigint", control)?,
+            (Self::SmallInteger, _) => super::cast_integer(value, IntegerWidth::SmallInt, control)?,
+            (Self::Integer, _) => super::cast_integer(value, IntegerWidth::Integer, control)?,
+            (Self::BigInteger, _) => super::cast_integer(value, IntegerWidth::BigInt, control)?,
             (Self::Real, _) => Value::Float(super::super::floating::to_float_with_control(
                 value,
                 super::super::FloatWidth::Real,

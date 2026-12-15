@@ -398,16 +398,12 @@ pub fn observe_write(
 #[cfg(test)]
 mod tests {
     use super::{field_prefix, storage_error};
-    use uqa_sql::{compile, Statement};
     use uqa_storage::read_control::StorageReadControl;
 
     #[test]
     fn vector_field_addresses_preserve_incarnations_and_dynamic_name_boundaries() {
-        let Statement::CreateTable(mut table) =
-            compile("CREATE TABLE t (v VECTOR(2))").unwrap().remove(0)
-        else {
-            panic!("expected table declaration");
-        };
+        let mut table =
+            uqa_sql::test_support::builtin_table("CREATE TABLE t (v VECTOR(2))").unwrap();
         let control = StorageReadControl::with_limit(4096);
         assert!(field_prefix(&table.columns, "v", &control).is_err());
         table.columns[0].object_id = Some([1; 16]);

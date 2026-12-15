@@ -9,7 +9,10 @@
 use super::accumulator::Transition;
 use super::transitions::{observe_extreme, GenericState, StatisticsState, SumState};
 use super::AggregateStatePlan;
-use super::{AggregateAccumulator, DecimalValue, NumericInputKind, SQLError, ScalarExpr, Value};
+use super::{
+    AggregateAccumulator, AggregateAccumulatorTemplate, DecimalValue, NumericInputKind, SQLError,
+    Value,
+};
 use std::cmp::Ordering;
 use uqa_sql::expr::IntervalFields;
 
@@ -39,7 +42,7 @@ pub(super) fn encode_partial_group(
 
 pub(super) fn decode_partial_group(
     row: crate::PhysicalRow,
-    aggregate_targets: &[ScalarExpr],
+    templates: &[AggregateAccumulatorTemplate],
     accumulator_budget: usize,
     group_count: usize,
 ) -> Result<(Vec<Value>, Vec<AggregateAccumulator>), SQLError> {
@@ -60,17 +63,17 @@ pub(super) fn decode_partial_group(
             ))
         }
     };
-    if states.len() != aggregate_targets.len() {
+    if states.len() != templates.len() {
         return Err(SQLError::Internal(format!(
             "partial aggregate state count {} does not match target count {}",
             states.len(),
-            aggregate_targets.len()
+            templates.len()
         )));
     }
     let accumulators = states
         .into_iter()
-        .zip(aggregate_targets)
-        .map(|(state, target)| decode_accumulator(state, target, accumulator_budget))
+        .zip(templates)
+        .map(|(state, template)| decode_accumulator(state, template, accumulator_budget))
         .collect::<Result<Vec<_>, _>>()?;
     Ok((values, accumulators))
 }
@@ -158,14 +161,12 @@ fn encode_accumulator(accumulator: AggregateAccumulator) -> Value {
 
 fn decode_accumulator(
     state: Value,
-    target: &ScalarExpr,
+    template: &AggregateAccumulatorTemplate,
     budget_bytes: usize,
 ) -> Result<AggregateAccumulator, SQLError> {
-    let ScalarExpr::Func { name, .. } = target else {
-        return Err(SQLError::Internal(
-            "partial aggregate target is not a function".into(),
-        ));
-    };
+    let plan = template.state_plan().ok_or_else(|| {
+        SQLError::Internal("registered aggregate cannot restore a partial transition".into())
+    })?;
     let Value::List(fields) = state else {
         return Err(SQLError::Internal(
             "partial aggregate accumulator is not a list".into(),
@@ -235,10 +236,10 @@ fn decode_accumulator(
         decode_unsigned(next(&mut fields)?, "positive interval infinity count")?;
     sum.interval_negative_infinity =
         decode_unsigned(next(&mut fields)?, "negative interval infinity count")?;
-    Ok(AggregateAccumulator::with_budget(
-        state.into_transition(AggregateStatePlan::builtin(name)),
-        budget_bytes,
-    ))
+    let mut accumulator =
+        AggregateAccumulator::with_budget(state.into_transition(plan), budget_bytes);
+    template.apply_binding(&mut accumulator);
+    Ok(accumulator)
 }
 
 fn next(values: &mut impl Iterator<Item = Value>) -> Result<Value, SQLError> {

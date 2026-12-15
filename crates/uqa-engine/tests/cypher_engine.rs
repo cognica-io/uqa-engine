@@ -84,6 +84,26 @@ fn apache_age_style_cypher_table_function_round_trips() {
 }
 
 #[test]
+fn cypher_record_columns_use_declared_type_identities() {
+    let engine = Engine::new();
+    engine.sql("SELECT create_graph('demo')", &[]).unwrap();
+    for declaration in ["int", "int4", "pg_catalog.int4", "\"pg_catalog\".\"int4\""] {
+        let sql = format!("SELECT * FROM cypher('demo', $$ RETURN 3 $$) AS (n {declaration})");
+        let result = engine.sql(&sql, &[]).unwrap();
+        assert_eq!(result.rows[0].get("n"), Some(&Value::Int(3)), "{sql}");
+    }
+    for declaration in ["agtype", "ag_catalog.agtype"] {
+        let sql = format!("SELECT * FROM cypher('demo', $$ RETURN 3 $$) AS (n {declaration})");
+        let result = engine.sql(&sql, &[]).unwrap();
+        assert_eq!(
+            result.rows[0].get("n"),
+            Some(&Value::Str("3".into())),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
 fn apache_age_style_cypher_prepared_parameters() {
     let eng = Engine::new();
     eng.sql("SELECT create_graph('demo') AS ok", &[]).unwrap();

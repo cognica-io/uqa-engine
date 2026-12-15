@@ -288,8 +288,10 @@ impl SubscriptionWorker<'_> {
         self.lease.progress(progress)
     }
 
-    /// Record a conflict or a terminal worker failure. A failure also disables
-    /// the subscription when its definition requests it.
+    /// Report a conflict from any worker or a terminal error for this worker's kind.
+    /// A recorded terminal error retires the worker even on rollback. With
+    /// `disable_on_error`, disabling the subscription takes effect on commit.
+    /// Check both the report result and the outcome of any enclosing transaction.
     pub fn report(&self, event: SubscriptionEvent) -> Result<(), SQLError> {
         self.engine.with_implicit_definition_transaction(|engine| {
             engine

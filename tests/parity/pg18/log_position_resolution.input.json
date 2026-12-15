@@ -57,6 +57,246 @@
       "sql": "DROP DOMAIN position_test.pg_lsn"
     },
     {
+      "id": "positive",
+      "sql": "CREATE DOMAIN position_test.pg_lsn AS integer CHECK (VALUE > 0)"
+    },
+    {
+      "id": "sibling",
+      "sql": "CREATE DOMAIN position_test.int4 AS pg_catalog.text"
+    },
+    {
+      "id": "sequence_hidden",
+      "sql": "CREATE SEQUENCE hidden_sequence AS int4"
+    },
+    {
+      "id": "sequence_qualified_domain",
+      "sql": "CREATE SEQUENCE hidden_qualified AS position_test.int4"
+    },
+    {
+      "id": "sequence_unknown",
+      "sql": "CREATE SEQUENCE hidden_missing AS missing_sequence_type"
+    },
+    {
+      "id": "sequence_builtin",
+      "sql": "CREATE SEQUENCE typed_sequence AS pg_catalog.int4 START 12"
+    },
+    {
+      "id": "sequence_skip",
+      "sql": "CREATE SEQUENCE IF NOT EXISTS typed_sequence AS int4"
+    },
+    {
+      "id": "sequence_hidden_alter",
+      "sql": "ALTER SEQUENCE typed_sequence AS int4 RESTART 16"
+    },
+    {
+      "id": "sequence_missing_alter",
+      "sql": "ALTER SEQUENCE typed_sequence AS missing_sequence_type"
+    },
+    {
+      "id": "sequence_skip_alter",
+      "sql": "ALTER SEQUENCE IF EXISTS absent_sequence AS int4"
+    },
+    {
+      "id": "sequence_failed_definition",
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass"
+    },
+    {
+      "id": "sequence_initial_value",
+      "sql": "SELECT nextval('typed_sequence')"
+    },
+    {
+      "id": "sequence_type_alias",
+      "sql": "ALTER SEQUENCE typed_sequence AS int2 RESTART 17"
+    },
+    {
+      "id": "sequence_alias_definition",
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass"
+    },
+    {
+      "id": "sequence_keyword",
+      "sql": "ALTER SEQUENCE typed_sequence AS integer"
+    },
+    {
+      "id": "sequence_keyword_definition",
+      "sql": "SELECT seqtypid::regtype::text,seqstart,seqmax FROM pg_catalog.pg_sequence WHERE seqrelid='typed_sequence'::regclass"
+    },
+    {
+      "id": "sequence_remove",
+      "sql": "DROP SEQUENCE typed_sequence"
+    },
+    {
+      "id": "create_shadow",
+      "sql": "CREATE TABLE decls(p pg_lsn, q \"pg_lsn\", native pg_catalog.pg_lsn, numbers pg_lsn[], sibling int4, keyword integer)"
+    },
+    {
+      "id": "add_shadow",
+      "sql": "ALTER TABLE decls ADD COLUMN added pg_lsn"
+    },
+    {
+      "id": "declared_types",
+      "sql": "SELECT a.attname,n.nspname,t.typname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid WHERE a.attrelid='decls'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "store",
+      "sql": "INSERT INTO decls VALUES ('7','8','0/F','{9,10}','different',42,'11')"
+    },
+    {
+      "id": "check_domain",
+      "sql": "INSERT INTO decls(p) VALUES ('-1')"
+    },
+    {
+      "id": "check_added",
+      "sql": "INSERT INTO decls(added) VALUES ('-2')"
+    },
+    {
+      "id": "serial_domain",
+      "sql": "CREATE DOMAIN position_test.serial AS text"
+    },
+    {
+      "id": "quoted_domain",
+      "sql": "CREATE DOMAIN position_test.\"Serial\" AS text"
+    },
+    {
+      "id": "serial_names",
+      "sql": "CREATE TABLE shadow_identity(i serial, qualified position_test.serial, quoted \"Serial\")"
+    },
+    {
+      "id": "serial_types",
+      "sql": "SELECT a.attname,n.nspname,t.typname,a.attnotnull,a.atthasdef FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid=a.atttypid JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid WHERE a.attrelid='shadow_identity'::regclass AND a.attnum>0 ORDER BY a.attnum"
+    },
+    {
+      "id": "serial_values",
+      "sql": "INSERT INTO shadow_identity(qualified,quoted) VALUES ('a','b') RETURNING *"
+    },
+    {
+      "id": "drop_serial_table",
+      "sql": "DROP TABLE shadow_identity"
+    },
+    {
+      "id": "drop_serial_domains",
+      "sql": "DROP DOMAIN position_test.serial, position_test.\"Serial\""
+    },
+    {
+      "id": "qualified_alias_integer",
+      "sql": "CREATE TABLE as_integer(p pg_catalog.integer)"
+    },
+    {
+      "id": "qualified_alias_real",
+      "sql": "CREATE TABLE as_real(p pg_catalog.real)"
+    },
+    {
+      "id": "qualified_alias_double",
+      "sql": "CREATE TABLE as_double(p pg_catalog.double)"
+    },
+    {
+      "id": "qualified_alias_datetime",
+      "sql": "CREATE TABLE as_datetime(p pg_catalog.datetime)"
+    },
+    {
+      "id": "missing_void_array",
+      "sql": "ALTER TABLE decls ADD COLUMN missing void[]"
+    },
+    {
+      "id": "qualified_array",
+      "sql": "ALTER TABLE decls ADD COLUMN missing \"pg_catalog\".\"pg_node_tree\" [] []"
+    },
+    {
+      "id": "element_domain",
+      "sql": "CREATE DOMAIN position_test.pg_node_tree AS integer CHECK (VALUE > 0)"
+    },
+    {
+      "id": "domain_array",
+      "sql": "ALTER TABLE decls ADD COLUMN tree pg_node_tree[]"
+    },
+    {
+      "id": "set_domain_array",
+      "sql": "UPDATE decls SET tree = '{3,5}' RETURNING tree::text, pg_typeof(tree)::text"
+    },
+    {
+      "id": "check_domain_array",
+      "sql": "UPDATE decls SET tree = '{-1,5}'"
+    },
+    {
+      "id": "drop_tree_column",
+      "sql": "ALTER TABLE decls DROP COLUMN tree"
+    },
+    {
+      "id": "drop_tree_domain",
+      "sql": "DROP DOMAIN position_test.pg_node_tree"
+    },
+    {
+      "id": "record_function_builtin",
+      "sql": "CREATE FUNCTION position_test.event_record() RETURNS record LANGUAGE SQL AS $$ SELECT '0/F'::pg_catalog.pg_lsn $$"
+    },
+    {
+      "id": "record_function_domain",
+      "sql": "CREATE FUNCTION position_test.domain_record() RETURNS record LANGUAGE SQL AS $$ SELECT 7::position_test.pg_lsn $$"
+    },
+    {
+      "id": "record_builtin",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM event_record() AS t(n pg_catalog.pg_lsn)"
+    },
+    {
+      "id": "record_domain",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM domain_record() AS t(n pg_lsn)"
+    },
+    {
+      "id": "record_domain_qualified",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM ROWS FROM (domain_record() AS (n position_test.pg_lsn)) AS t"
+    },
+    {
+      "id": "record_view",
+      "sql": "CREATE VIEW position_test.record_result AS SELECT n FROM domain_record() AS t(n pg_lsn)"
+    },
+    {
+      "id": "grouped_record_view",
+      "sql": "CREATE VIEW position_test.grouped_result AS SELECT n FROM ROWS FROM (domain_record() AS (n pg_lsn)) AS t"
+    },
+    {
+      "id": "record_catalog_first",
+      "sql": "SET search_path = pg_catalog,position_test"
+    },
+    {
+      "id": "record_after_path",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM position_test.record_result"
+    },
+    {
+      "id": "grouped_after_path",
+      "sql": "SELECT pg_typeof(n)::text,n::text FROM position_test.grouped_result"
+    },
+    {
+      "id": "record_domain_first",
+      "sql": "SET search_path = position_test,pg_catalog"
+    },
+    {
+      "id": "drop_record_views",
+      "sql": "DROP VIEW position_test.grouped_result,position_test.record_result"
+    },
+    {
+      "id": "drop_record_functions",
+      "sql": "DROP FUNCTION position_test.event_record(),position_test.domain_record()"
+    },
+    {
+      "id": "catalog_first",
+      "sql": "SET search_path=pg_catalog,position_test"
+    },
+    {
+      "id": "change_type",
+      "sql": "ALTER TABLE decls ALTER COLUMN added TYPE pg_lsn USING native"
+    },
+    {
+      "id": "change_type_check",
+      "sql": "SELECT p::integer,q::integer,native,numbers::text,sibling::text,keyword,added FROM decls"
+    },
+    {
+      "id": "drop_shadow",
+      "sql": "DROP TABLE decls"
+    },
+    {
+      "id": "drop_positive",
+      "sql": "DROP DOMAIN position_test.pg_lsn, position_test.int4"
+    },
+    {
       "id": "reset",
       "sql": "RESET search_path"
     },

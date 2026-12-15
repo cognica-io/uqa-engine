@@ -36,6 +36,26 @@ impl FunctionTypeResolver for Catalog {
     }
 }
 
+#[test]
+fn unqualified_column_declarations_use_the_same_catalog_as_casts() {
+    let crate::Statement::CreateTable(table) = crate::compile(
+        "CREATE TABLE t (a text, b pg_catalog.text, c integer, d int4, e pg_catalog.int4)",
+    )
+    .unwrap()
+    .remove(0) else {
+        panic!("expected a table definition");
+    };
+    let columns = &table.columns;
+    let resolve =
+        |index: usize| resolve_declared_column_type(&Catalog, &columns[index].ty).unwrap();
+    assert!(matches!(resolve(0), ColumnType::Domain { oid: 50_010, .. }));
+    assert_eq!(resolve(1), ColumnType::Text);
+    assert_eq!(columns[2].ty, ColumnType::Integer);
+    assert!(matches!(columns[3].ty, ColumnType::Named(_)));
+    assert_eq!(resolve(3), ColumnType::Integer);
+    assert_eq!(columns[4].ty, ColumnType::Integer);
+}
+
 fn expression(sql: &str) -> ScalarExpr {
     let crate::Statement::Select(mut select) =
         crate::compile(&format!("SELECT {sql}")).unwrap().remove(0)

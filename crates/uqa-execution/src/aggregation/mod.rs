@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::{eval_scalar, ScalarEvalContext, ScalarExpr, ScalarOrder, SpillBuffer};
 use uqa_core::{DecimalValue, Value};
+use uqa_sql::catalog::aggregates::AggregateOperation;
 use uqa_sql::expr::cast_value;
 use uqa_sql::plan::QueryBlockPlan;
 use uqa_sql::{SQLError, SQLParam};

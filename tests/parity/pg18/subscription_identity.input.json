@@ -117,12 +117,20 @@
       "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'"
     },
     {
+      "id": "save_origin",
+      "sql": "CREATE TEMP TABLE saved_subscription_origin AS SELECT 'pg_'||oid::text AS name FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
       "id": "q29",
       "sql": "DROP SUBSCRIPTION test_sub_roles_a"
     },
     {
       "id": "q30",
-      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'"
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN saved_subscription_origin s ON s.name=o.roname"
+    },
+    {
+      "id": "forget_origin",
+      "sql": "DROP TABLE saved_subscription_origin"
     }
   ]
 }

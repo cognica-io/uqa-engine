@@ -61,16 +61,9 @@ syntax_struct!(observe crate::ast::AlterViewStmt {
 syntax_struct!(observe crate::ast::CreateSequence {
     name,
     if_not_exists,
-    start,
-    increment,
     persistence,
-    data_type,
-    min_value,
-    max_value,
-    cycle,
-    cache_size,
-    ownership,
-    restart
+    declaration,
+    ownership
 });
 
 syntax_enum!(observe crate::ast::DatabasePrivilege {
@@ -174,12 +167,6 @@ syntax_enum!(observe crate::ast::SequenceBound {
     Unchanged,
     Default,
     Value(value0)
-});
-
-syntax_enum!(observe crate::ast::SequenceDataType {
-    SmallInt,
-    Integer,
-    BigInt
 });
 
 syntax_enum!(observe crate::ast::SequenceLifecycle {

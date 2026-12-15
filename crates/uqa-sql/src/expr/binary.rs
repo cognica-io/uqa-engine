@@ -162,6 +162,30 @@ pub enum IntegerWidth {
     BigInt,
 }
 
+impl From<IntegerWidth> for crate::ColumnType {
+    fn from(width: IntegerWidth) -> Self {
+        match width {
+            IntegerWidth::SmallInt => Self::SmallInteger,
+            IntegerWidth::Integer => Self::Integer,
+            IntegerWidth::BigInt => Self::BigInteger,
+        }
+    }
+}
+
+impl IntegerWidth {
+    pub(super) fn contains(self, value: i64) -> bool {
+        match self {
+            Self::SmallInt => i16::try_from(value).is_ok(),
+            Self::Integer => i32::try_from(value).is_ok(),
+            Self::BigInt => true,
+        }
+    }
+
+    pub(super) fn out_of_range(self) -> SQLError {
+        out_of_range(&crate::ColumnType::from(self).regtype_name())
+    }
+}
+
 #[must_use]
 pub fn integer_width_for_literal(value: i64) -> IntegerWidth {
     if i32::try_from(value).is_ok() {
@@ -364,19 +388,10 @@ pub fn eval_typed_binary_values_with_engine(
     let Value::Int(value) = *result else {
         return Ok(result);
     };
-    let in_range = match integer_width {
-        IntegerWidth::SmallInt => i16::try_from(value).is_ok(),
-        IntegerWidth::Integer => i32::try_from(value).is_ok(),
-        IntegerWidth::BigInt => true,
-    };
-    if in_range {
+    if integer_width.contains(value) {
         Ok(result)
     } else {
-        Err(out_of_range(match integer_width {
-            IntegerWidth::SmallInt => "smallint",
-            IntegerWidth::Integer => "integer",
-            IntegerWidth::BigInt => "bigint",
-        }))
+        Err(integer_width.out_of_range())
     }
 }
 

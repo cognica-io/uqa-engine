@@ -436,6 +436,30 @@
       "id": "q19"
     },
     {
+      "sql": "SELECT pg_replication_origin_oid('committed')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_replication_origin_oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "absent_before_rollback"
+    },
+    {
       "sql": "ROLLBACK TO origin_action",
       "command_tags": [
         "ROLLBACK"
