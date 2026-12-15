@@ -43,6 +43,11 @@ impl Engine {
                 self.session_id,
                 committed.row_changes.iter().map(|change| change.pending),
             );
+            // A snapshot that sees these rows must no longer count their writer
+            // as running. Retire subtransactions before their parent XID.
+            for xid in committed.xid_levels.drain(..).rev().flatten() {
+                drop(xid);
+            }
             drop(change_publication);
             self.row_locks.release_transaction(self.session_id);
             let data_only = wrote_records

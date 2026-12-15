@@ -101,24 +101,47 @@ impl ColumnType {
         let normalized = normalized_type_name(name, control, &mut work).await?;
         let mut selected: &str = &normalized;
         let mut dimensions = 0;
-        let mut invalid_array = None;
+        let mut innermost_bound = None;
         let (mut parsed, catalog_array) = loop {
             lexical::checkpoint(control, &mut work).await?;
             if let Some(element) = selected.strip_suffix("[]") {
                 dimensions += 1;
-                invalid_array = Some(selected);
-                selected = lexical::trim_end(element, control, &mut work).await?;
+                let base = lexical::trim_end(element, control, &mut work).await?;
+                innermost_bound = Some(&selected[base.len()..]);
+                selected = base;
             } else {
-                break Self::parse_scalar(selected, dimensions != 0, control, &mut work, usage)
-                    .await?;
+                break Self::parse_scalar(
+                    selected,
+                    (dimensions != 0).then_some(normalized.as_ref()),
+                    control,
+                    &mut work,
+                    usage,
+                )
+                .await?;
             }
         };
-        if let Some(name) =
-            invalid_array.filter(|_| crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0)
+        if let Some(bound) = innermost_bound
+            .filter(|_| crate::catalog::type_metadata::pg_type_array_oid(&parsed) == 0)
         {
+            let (schema, local) = catalog_identifier(selected);
+            let separator = if schema.is_empty() { "" } else { "." };
             return Err(SQLError::Routine {
                 sqlstate: "42704".into(),
-                message: message("type \"", name, "\" does not exist", control, &mut work).await?,
+                message: lexical::text(
+                    &[
+                        "type \"",
+                        schema,
+                        separator,
+                        local,
+                        bound,
+                        "\" does not exist",
+                    ],
+                    control,
+                    &mut work,
+                )
+                .await?
+                .into_parts()
+                .0,
             });
         }
         for _ in 0..dimensions + usize::from(catalog_array) {
@@ -133,31 +156,27 @@ impl ColumnType {
         reason = "one scalar type grammar preserves every accepted spelling and diagnostic"
     )]
     async fn parse_scalar<W: Work<Error = SQLError>>(
-        normalized: &str,
-        array_bounds: bool,
+        element_name: &str,
+        array_declaration: Option<&str>,
         control: &ProductionControl<'_>,
         work: &mut W,
         usage: TypeUse,
     ) -> Result<(Produced<ColumnType>, bool), SQLError> {
-        let (base, modifier) = split_type_modifier_from(normalized, control, work).await?;
-        let catalog_name = base
-            .strip_prefix("pg_catalog.")
-            .or_else(|| base.strip_prefix("\"pg_catalog\"."));
-        let catalog_modifiers = catalog_name.is_some() || base.starts_with('"');
-        let local = catalog_name.unwrap_or(&base);
-        let local = local
-            .strip_prefix('"')
-            .and_then(|name| name.strip_suffix('"'))
-            .unwrap_or(local);
+        let (base, modifier) = split_type_modifier_from(element_name, control, work).await?;
+        let (schema, local) = catalog_identifier(&base);
+        let catalog_modifiers = !schema.is_empty() || base.starts_with('"');
         let validate_modifier = |ty: &Self| {
             if modifier.is_some() {
-                let schema = if catalog_name.is_some() {
-                    "pg_catalog."
+                let bounds = if array_declaration.is_some() {
+                    "[]"
                 } else {
                     ""
                 };
-                let bounds = if array_bounds { "[]" } else { "" };
-                ty.validate_type_modifier(format_args!("{schema}{local}{bounds}"), control)?;
+                let separator = if schema.is_empty() { "" } else { "." };
+                ty.validate_type_modifier(
+                    format_args!("{schema}{separator}{local}{bounds}"),
+                    control,
+                )?;
             }
             Ok::<_, SQLError>(())
         };
@@ -177,12 +196,15 @@ impl ColumnType {
             return Ok((ty.clone_with_control(control)?, false));
         }
         let element = crate::catalog::type_metadata::builtin_array_element_by_name(local);
+        let scalar = crate::catalog::type_metadata::builtin_scalar_type_by_name(local);
+        if usage == TypeUse::Expression && modifier.is_some() && scalar.is_some() {
+            let ty =
+                Self::modified_builtin_element(array_declaration.unwrap_or(element_name), control)?;
+            return Ok((ty.clone_with_control(control)?, false));
+        }
         let catalog_type;
         let base = if catalog_modifiers || element.is_some() {
-            let name = local;
-            let Some(ty) = element
-                .or_else(|| crate::catalog::type_metadata::builtin_scalar_type_by_name(name))
-            else {
+            let Some(ty) = element.or(scalar) else {
                 return Err(SQLError::Unsupported(
                     message("SQL type `", &base, "` is not supported", control, work).await?,
                 ));
@@ -212,17 +234,13 @@ impl ColumnType {
             "name" => Ok(Self::Name),
             "uuid" => Ok(Self::Uuid),
             "inet" => Ok(Self::Inet),
-            "varchar" | "character varying" => Ok(Self::Varchar(
-                numbers::character_length(modifier, control, work).await?,
-            )),
-            "character" | "char" => Ok(Self::Character(
-                numbers::character_length(modifier, control, work)
-                    .await?
-                    .unwrap_or(1),
-            )),
-            "bpchar" => Ok(numbers::character_length(modifier, control, work)
-                .await?
-                .map_or(Self::Bpchar, Self::Character)),
+            "varchar" | "character varying" => {
+                numbers::character_type(Self::Varchar(None), modifier, control, work).await
+            }
+            "character" | "char" if modifier.is_none() => Ok(Self::Character(1)),
+            "character" | "char" | "bpchar" => {
+                numbers::character_type(Self::Bpchar, modifier, control, work).await
+            }
             "real" | "float4" => Ok(Self::Real),
             "double" | "double precision" | "float8" => Ok(Self::DoublePrecision),
             "numeric" | "decimal" => {
@@ -336,6 +354,20 @@ impl ColumnType {
     }
 }
 
+fn catalog_identifier(base: &str) -> (&'static str, &str) {
+    fn identifier(name: &str) -> &str {
+        name.strip_prefix('"')
+            .and_then(|name| name.strip_suffix('"'))
+            .unwrap_or(name)
+    }
+    if let Some((schema, local)) = base.split_once('.') {
+        if identifier(schema) == crate::catalog::PG_CATALOG_SCHEMA {
+            return (crate::catalog::PG_CATALOG_SCHEMA, identifier(local));
+        }
+    }
+    ("", identifier(base))
+}
+
 async fn normalized_type_name<'a, W: Work<Error = SQLError>>(
     name: &'a str,
     control: &ProductionControl<'_>,
@@ -356,15 +388,17 @@ async fn normalized_type_name<'a, W: Work<Error = SQLError>>(
     }
     let mut normalized = ProductionString::new(*control);
     normalized.reserve(name.len())?;
-    let mut quoted = false;
+    let mut quote = None;
     for (index, character) in name.chars().enumerate() {
         if index % 1024 == 0 {
             lexical::checkpoint(control, work).await?;
         }
-        if character == '"' {
-            quoted = !quoted;
+        if quote == Some(character) {
+            quote = None;
+        } else if quote.is_none() && matches!(character, '"' | '\'') {
+            quote = Some(character);
         }
-        normalized.push(if quoted {
+        normalized.push(if quote.is_some() {
             character
         } else {
             character.to_ascii_lowercase()

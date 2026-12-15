@@ -10,6 +10,9 @@ use super::{
 };
 use uqa_sql::ast::TransactionStmt;
 
+#[cfg(test)]
+mod tests;
+
 impl TransactionFrame {
     fn explicit_block(&self) -> bool {
         self.kind == TransactionFrameKind::ExplicitBlock

@@ -7,7 +7,7 @@
 //! Resolve published tables in the subscriber database while holding their
 //! relation locks. Publication names and filters stay on the publisher.
 
-use super::{error, PublisherOperation, SubscriptionContext, SubscriptionRegistry};
+use super::{error, SubscriptionContext, SubscriptionPublisher, SubscriptionRegistry};
 use crate::row_locks::RelationLockMode;
 use std::num::NonZeroU32;
 use uqa_core::{
@@ -69,18 +69,9 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
     pub(super) fn synchronize_membership(
         &self,
         row: &mut StoredSubscription,
-        operation: PublisherOperation,
+        copy_data: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Option<MemoryReservation>, SQLError> {
-        let copy_data = match operation {
-            PublisherOperation::Create { copy_data, .. }
-            | PublisherOperation::Refresh { copy_data } => copy_data,
-            _ => {
-                return Err(SQLError::Internal(
-                    "subscription operation has no publication list".into(),
-                ))
-            }
-        };
         let mut targets = ProductionMap::new(*control);
         let visit = &mut |identity: &RelationIdentity| {
             control.check()?;
@@ -88,7 +79,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             targets.insert_copy(oid, ())?;
             Ok(())
         };
-        self.publisher(row, operation, Some(visit), control)?;
+        self.publisher(control)?.tables(row, visit, control)?;
         let mut next = ProductionVec::new(*control);
         next.reserve(targets.len())?;
         for (&oid, ()) in targets.iter() {
@@ -106,19 +97,15 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
 
     pub(super) fn publisher(
         &self,
-        row: &StoredSubscription,
-        operation: PublisherOperation,
-        tables: Option<&mut dyn super::SubscriptionTables>,
         control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
-        let publisher = self.publisher.as_ref().ok_or_else(|| {
+    ) -> Result<&dyn SubscriptionPublisher, SQLError> {
+        control.check()?;
+        self.publisher.as_deref().ok_or_else(|| {
             error(
                 "08006",
                 "could not connect to the publisher: no subscription publisher is configured",
             )
-        })?;
-        control.check()?;
-        publisher.apply(row, operation, tables, control)
+        })
     }
 }
 

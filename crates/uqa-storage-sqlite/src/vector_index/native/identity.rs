@@ -60,14 +60,7 @@ pub(in crate::vector_index) fn identity_for(
     let Some(owner) = owner else {
         return Ok(None);
     };
-    let key = NativeRecordIdentity::new(
-        Family::CacheRevisions,
-        NativeRecordOwner::Database(snapshot.database),
-    )?
-    .encode_key(
-        &[ValueRef::Text(b"data"), ValueRef::Text(table.as_bytes())],
-        &snapshot.control,
-    )?;
+    let key = snapshot.data_revision_key(table, &snapshot.control)?;
     let committed = snapshot
         .view
         .committed()

@@ -210,8 +210,10 @@ impl SessionStatistics {
             )
         };
         if !changed_subscriptions.is_empty() {
-            let current = subscriptions();
+            // A worker admitted against a newer definition must never be
+            // retired by a snapshot taken before that admission.
             let mut registry = database.subscriptions.lock();
+            let current = subscriptions();
             for oid in changed_subscriptions {
                 registry.reconcile(oid, current.by_oid(oid).map(|(_, row)| row));
             }

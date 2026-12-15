@@ -115,6 +115,64 @@
       "id": "q4"
     },
     {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_denied"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_denied CONNECTION 'dbname=local' PUBLICATION src",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "CREATE SUBSCRIPTION ... WITH (create_slot = true) cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_slot"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_denied"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_denied CONNECTION 'dbname=local' PUBLICATION src WITH (connect=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to create subscription",
+        "detail": "Only roles with privileges of the \"pg_create_subscription\" role may create subscriptions.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_offline"
+    },
+    {
       "sql": "SELECT * FROM pg_subscription",
       "command_tags": [],
       "error": {

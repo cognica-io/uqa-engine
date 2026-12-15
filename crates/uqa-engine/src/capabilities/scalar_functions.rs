@@ -19,6 +19,13 @@ use uqa_sql::catalog::replication_origins::ReplicationOrigins;
 use uqa_sql::SQLError;
 use uqa_storage::{document_store::Document, StorageBackendResult};
 impl OriginRegistry for Engine {
+    fn with_origin_drop_wait<T>(&self, wait: impl FnOnce() -> T) -> T {
+        self.session.with_activity_wait(
+            uqa_sql::catalog::wait_events::BackendWait::ReplicationOriginDrop,
+            wait,
+        )
+    }
+
     fn origin_progress(
         &self,
     ) -> uqa_execution::catalog::replication_origins::progress::Progress<'_> {

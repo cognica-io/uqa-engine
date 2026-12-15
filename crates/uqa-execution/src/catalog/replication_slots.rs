@@ -36,6 +36,7 @@ use uqa_storage::replication_log::{
 #[derive(Clone, Copy)]
 struct Observed {
     slot: Slot,
+    inactive_since: i64,
     temporary_owner: Option<i32>,
     sender: Option<i32>,
 }
@@ -46,6 +47,7 @@ struct Snapshot<'a> {
     log: ReplicationLog,
     temporary: Vec<(i32, Slot)>,
     senders: Vec<(LogSequenceNumber, i32)>,
+    releases: Vec<crate::row_locks::slot_activity::Release>,
 }
 
 fn error(code: &str, message: impl Into<String>) -> SQLError {
@@ -136,12 +138,15 @@ impl<'a> Snapshot<'a> {
         let reader = store.open(cancel)?;
         let log = reader.read()?;
         let temporary = guard.temporary_slots()?;
+        let senders = activity::slot_owners(context)?;
+        let releases = guard.slot_releases(&log)?;
         let snapshot = Self {
             guard,
             reader,
             log,
             temporary,
-            senders: activity::slot_owners(context)?,
+            senders,
+            releases,
         };
         if let Some(stats) = context.session.statistics() {
             stats.retain_slots(|creation| snapshot.slots().any(|s| s.slot.creation == creation));
@@ -154,6 +159,11 @@ impl<'a> Snapshot<'a> {
             .output_slots()
             .map(|slot| Observed {
                 slot,
+                inactive_since: self
+                    .releases
+                    .iter()
+                    .find(|entry| entry.matches(slot))
+                    .map_or(slot.inactive_since, |entry| entry.at),
                 temporary_owner: None,
                 sender: self
                     .senders
@@ -163,6 +173,7 @@ impl<'a> Snapshot<'a> {
             })
             .chain(self.temporary.iter().map(|&(pid, slot)| Observed {
                 slot,
+                inactive_since: slot.inactive_since,
                 temporary_owner: Some(pid),
                 sender: None,
             }))

@@ -209,7 +209,7 @@ impl WorkerLease<'_> {
             worker.kind,
             SubscriptionWorkerKind::TableSynchronization { .. }
         );
-        if syncing != matches!(event, SubscriptionEvent::SyncError) {
+        if event.terminates_worker() && syncing != matches!(event, SubscriptionEvent::SyncError) {
             return Err(unavailable("event does not match subscription worker type"));
         }
         registry

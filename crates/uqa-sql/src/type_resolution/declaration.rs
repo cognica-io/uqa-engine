@@ -108,18 +108,37 @@ pub fn resolve_declared_column_type_with_control(
     ty.clone_with_control(control).map_err(Into::into)
 }
 
-/// Resolve an ALTER declaration after its relation and column checks. The compiler keeps modifier syntax intact until this boundary, including declarations an `IF NOT EXISTS` action can skip.
+/// Resolve a column added by CREATE or ALTER after its target admits the declaration.
+pub fn resolve_new_column_type(
+    resolver: &dyn FunctionTypeResolver,
+    ty: &ColumnType,
+) -> Result<ColumnType, SQLError> {
+    resolve_retained_type(
+        resolver,
+        ty,
+        crate::compiler::compile_retained_type_declaration,
+    )
+}
+
+/// An existing column or attribute takes a type reference. SERIAL is an ordinary type name here.
 pub fn resolve_alter_column_type(
     resolver: &dyn FunctionTypeResolver,
     ty: &ColumnType,
 ) -> Result<ColumnType, SQLError> {
+    resolve_retained_type(
+        resolver,
+        ty,
+        crate::compiler::compile_retained_type_reference,
+    )
+}
+
+fn resolve_retained_type(
+    resolver: &dyn FunctionTypeResolver,
+    ty: &ColumnType,
+    compile: fn(&str) -> Result<ColumnType, SQLError>,
+) -> Result<ColumnType, SQLError> {
     match ty {
-        ColumnType::Named(name) => {
-            let ty = crate::compiler::compile_retained_type_declaration(name)?;
-            resolve_declared_column_type(resolver, &ty)
-        }
-        ColumnType::Array(element) => resolve_alter_column_type(resolver, element)
-            .map(|element| ColumnType::Array(Box::new(element))),
+        ColumnType::Named(name) => resolve_declared_column_type(resolver, &compile(name)?),
         other => resolve_declared_column_type(resolver, other),
     }
 }

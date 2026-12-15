@@ -95,6 +95,7 @@ impl RowLockManager {
             next_acquisition: AtomicU64::new(1),
             change_gate: RwLock::new(()),
             change_preparation: RwLock::new(()),
+            slot_activity: Mutex::default(),
             temporary_roles: Mutex::new(HashMap::new()),
             sequence_positions: Mutex::default(),
             prepared: super::prepared::Directory::default(),

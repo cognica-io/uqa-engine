@@ -9,14 +9,14 @@
 use pg_query::protobuf::{AlterDomainStmt, ConstrType, Constraint, CreateDomainStmt, DropBehavior};
 
 use super::{
-    compile_expr, compile_pg_type_name, extract_string, render_relation_component, NodeEnum,
-    Result, SQLError,
+    compile_expr, extract_string, render_relation_component, types::compile_pg_type_reference,
+    NodeEnum, Result, SQLError,
 };
 use crate::ast::{AlterDomain, AlterDomainAction, CreateDomain, DomainCheck, DomainNotNull};
 
 pub(super) fn compile_create_domain(statement: &CreateDomainStmt) -> Result<CreateDomain> {
     let name = qualified_name(&statement.domainname)?;
-    let base = compile_pg_type_name(
+    let base = compile_pg_type_reference(
         statement
             .type_name
             .as_ref()

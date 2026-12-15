@@ -221,6 +221,7 @@
       "types.type-object-lifecycle",
       "catalog.object-dependencies",
       "catalog.creation-ordered-oids",
+      "catalog.logical-replication",
       "ddl.relation-creation-namespaces",
       "ddl.rule-and-trigger-definitions",
       "ddl.relation-attribute-slots"
@@ -265,7 +266,8 @@
       "dml.assignment-subscripts",
       "dml.grouped-subquery-assignments",
       "dml.failing-row-details",
-      "types.common-type-selection"
+      "types.common-type-selection",
+      "catalog.prepared-transactions"
     ],
     "M5": [
       "protocol.frontend-backend-3.2-extended",
@@ -1366,6 +1368,14 @@
       "open_issue": "TOAST relations and their indexes take no OIDs, and temporary namespaces end with their session and stay invisible to other sessions; these remain requirements of this item after PR #259 merged."
     },
     {
+      "id": "catalog.logical-replication",
+      "postgresql_reference": "PostgreSQL 18.4 publication, pg_lsn and replication origin transcripts in tests/parity/pg18, including replication_origins.expected.json and replication_origin_transactions.expected.json. Additional PostgreSQL 18.4 captures include replication_origin_progress.expected.json, subscription_catalog.expected.json, subscription_relation_catalog.expected.json, replication_slot_catalog.expected.json, wal_activity.expected.json.",
+      "uqa_test": "cargo test -p uqa-engine --lib --test integration -- catalog::publications:: catalog::log_sequence_numbers:: catalog::replication_origins:: origin_status:: catalog::subscriptions:: subscription_relations:: replication_slots:: wal_activity::",
+      "supported_version": "The four publication relations expose publication definitions and membership. pg_lsn stores log positions. pg_replication_origin exposes the shared catalog of origin names and identifiers. Creation, lookup and removal respect routine privileges, transaction boundaries, savepoints and identifier reuse. Full and incremental restores preserve the identifiers. The status view reports local and remote positions. A session claim ends on disconnect. Full and incremental backups retain progress without active claims. Subscription DDL, ownership and column privileges govern the local subscription definition. Table synchronization state survives restore. The subscription statistics views report current workers and resettable errors. The slot views report physical and logical slot state and logical decoding statistics. The sender and receiver views project activity registered by the host. Restoring a backup keeps durable state and starts with no active workers.",
+      "status": "verified",
+      "open_issue": null
+    },
+    {
       "id": "ddl.relation-creation-namespaces",
       "postgresql_reference": "PostgreSQL 18.4 live command tags, rows, SQLSTATEs, messages, details and notices in tests/parity/pg18/relation_creation_namespace_oracle.expected.json; RangeVarGetCreationNamespace, RangeVarAdjustRelationPersistence and recomputeNamespacePath in src/backend/catalog/namespace.c; CreateTableAsRelExists in src/backend/commands/createas.c; DefineView in src/backend/commands/view.c; heap_create in src/backend/catalog/heap.c; tests/parity/pg18/temporary_materialized_views_oracle.expected.json; tests/parity/pg18/temporary_foreign_tables_oracle.expected.json; tests/parity/pg18/temporary_foreign_role_dependencies_oracle.expected.json; tests/parity/pg18/builtin_schema_storage_oracle.expected.json",
       "uqa_test": "cargo test -p uqa-engine --test integration catalog::relation_creation_namespaces; cargo test -p uqa-engine --test integration catalog::sql_views::temporary_materialized; cargo test -p uqa-execution --lib temporary_materialized_rows_never_enter_durable_publication; cargo test -p uqa-engine --test integration catalog::sql_foreign_ddl::temporary; cargo test -p uqa-execution --lib catalog::foreign::restoration; cargo test -p uqa-sql --lib catalog::roles::dependencies::tests::temporary; cargo test -p uqa-execution --lib schema::namespaces::restoration; cargo test -p uqa-engine --lib tests::catalog::schemas::builtins",
@@ -1530,6 +1540,14 @@
       "postgresql_reference": "PostgreSQL 18.4 Docker: 162 independently captured observations in tests/parity/pg18/dml_source_list_oracle.expected.json, including command tags, SQLSTATE, primary message, DETAIL, HINT and rows.",
       "uqa_test": "cargo test -p uqa-sql --lib mutation_source_lists_preserve_every_input_and_lateral_marker; cargo test -p uqa-engine --test integration mutation_source_lists_match_postgresql_and_reopen",
       "supported_version": "Unreleased: UPDATE FROM and DELETE USING preserve the complete comma-separated source list, empty second/third inputs, later missing-relation errors before mutation, aliases, JOIN precedence, valid preceding-input LATERAL dependencies and one mutation per target despite duplicate matches. All 162 observations pass four providers; durable reopening preserves 53 target outcome rows.",
+      "status": "verified",
+      "open_issue": null
+    },
+    {
+      "id": "catalog.prepared-transactions",
+      "postgresql_reference": "PostgreSQL 18.4 pg_prepared_xacts and pg_locks, with the prepared_transactions_*.expected.json transcripts in tests/parity/pg18",
+      "uqa_test": "cargo test -p uqa-engine --lib --test integration -- prepared_transaction two_phase:: prepared_owner",
+      "supported_version": "Configured and disabled two-phase commit, prepared transaction ownership, lock waits, commit and rollback after disconnect, reopen, and full and incremental restore of pending writes and locks.",
       "status": "verified",
       "open_issue": null
     }

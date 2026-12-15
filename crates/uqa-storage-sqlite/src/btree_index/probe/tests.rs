@@ -335,6 +335,68 @@ fn scalar_probes_preserve_cross_numeric_equality_and_signed_zero() {
 }
 
 #[test]
+fn retained_probes_use_unchanged_table_data_across_statistics_publication() {
+    let (connection, index) = fixture(&[(1, Value::Int(10)), (2, Value::Int(20))]);
+    let catalog = Catalog::open(connection.clone()).unwrap();
+    connection
+        .bind_native_records(VersionedSessionOptions::default())
+        .unwrap();
+    let reader = connection.new_session();
+    let old = SQLiteBTreeIndexStore::new(reader.clone());
+    let field = "key".into();
+    let target = Value::Int(10);
+    let probe = || old.probe_equal("items", &field, &target).unwrap();
+    reader.begin_deferred_transaction().unwrap();
+    assert_eq!(probe(), Some(vec![1]));
+
+    connection.begin_transaction().unwrap();
+    catalog
+        .save_column_stats(crate::ColumnStatsInput::basic(
+            "items",
+            "key",
+            2,
+            0,
+            Some("10"),
+            Some("20"),
+            2,
+        ))
+        .unwrap();
+    connection.commit_transaction().unwrap();
+    assert_eq!(probe(), Some(vec![1]));
+    assert_eq!(
+        old.probe_equal("items", &field, &Value::Int(30)).unwrap(),
+        Some(vec![])
+    );
+    old.apply_write("items", 2, Some(&[(field.clone(), target.clone())].into()))
+        .unwrap();
+    assert_eq!(probe(), Some(vec![1, 2]));
+    assert_eq!(
+        old.probe_range(
+            "items",
+            &field,
+            Bound::Included(&target),
+            Bound::Excluded(&Value::Int(20))
+        )
+        .unwrap(),
+        Some(vec![1, 2])
+    );
+
+    // A change to the stored posting alone also advances the table's data revision.
+    connection.begin_transaction().unwrap();
+    index
+        .apply_write("items", 1, Some(&[(field.clone(), Value::Int(30))].into()))
+        .unwrap();
+    connection.commit_transaction().unwrap();
+    assert_eq!(probe(), None);
+    assert_eq!(
+        old.load("items", &field).unwrap().unwrap(),
+        vec![(1, target.clone()), (2, target.clone())]
+    );
+    reader.rollback_transaction().unwrap();
+    assert_eq!(probe(), Some(vec![]));
+}
+
+#[test]
 fn private_scalar_changes_savepoints_deletes_and_old_snapshots_are_not_confused() {
     let (connection, index) = fixture(&[(1, Value::Int(1)), (2, Value::Int(2)), (3, Value::Null)]);
     connection

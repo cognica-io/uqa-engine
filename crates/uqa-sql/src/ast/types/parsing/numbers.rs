@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{lexical, message, ColumnType, IntervalFields, ProductionControl, SQLError, Work};
+use super::{lexical, message, ColumnType, ProductionControl, SQLError, Work};
 
 pub(super) async fn integer<W: Work<Error = SQLError>>(
     value: &str,
@@ -43,28 +43,25 @@ pub(super) async fn temporal<W: Work<Error = SQLError>>(
     Ok(Some(parsed))
 }
 
-pub(super) async fn character_length<W: Work<Error = SQLError>>(
+pub(super) async fn character_type<W: Work<Error = SQLError>>(
+    ty: ColumnType,
     value: Option<&str>,
     control: &ProductionControl<'_>,
     work: &mut W,
-) -> Result<Option<u32>, SQLError> {
-    let Some(value) = value else { return Ok(None) };
-    let Some(length) = optional_unsigned(Some(value), control, work)
-        .await?
-        .filter(|value| *value > 0)
-    else {
-        return Err(SQLError::TypeMismatch(
-            message(
-                "character length must be greater than zero, got ",
-                value,
-                "",
-                control,
-                work,
-            )
-            .await?,
-        ));
+) -> Result<ColumnType, SQLError> {
+    let Some(value) = value else { return Ok(ty) };
+    let value = lexical::trim(value, control, work).await?;
+    let literal = value.strip_prefix('\'').and_then(|s| s.strip_suffix('\''));
+    let length = match literal {
+        Some(text) => crate::expr::integer_from_text(text, crate::expr::IntegerWidth::Integer)?,
+        None => integer(value, i64::MIN..=i64::MAX, control, work)
+            .await?
+            .ok_or_else(|| SQLError::Routine {
+                sqlstate: "22023".into(),
+                message: "invalid type modifier".into(),
+            })?,
     };
-    Ok(Some(length))
+    ty.with_character_length(length)
 }
 
 async fn part<'a, W: Work<Error = SQLError>>(
@@ -134,18 +131,20 @@ pub(super) async fn catalog_interval_type<W: Work<Error = SQLError>>(
         return Ok(ColumnType::Interval);
     };
     let mut remaining = Some(modifier);
-    let mask = part(&mut remaining, control, work)
-        .await?
-        .expect("first interval field");
-    let mask = integer(mask, i64::MIN..=i64::MAX, control, work)
-        .await?
-        .and_then(IntervalFields::from_modifier_mask)
-        .ok_or_else(|| SQLError::TypeMismatch("invalid interval fields".into()))?;
-    let precision = temporal(part(&mut remaining, control, work).await?, control, work).await?;
-    if remaining.is_some() {
-        return Err(SQLError::TypeMismatch(
-            "invalid interval type modifier".into(),
-        ));
+    let mut modifiers = [0; 2];
+    let mut count = 0;
+    while let Some(text) = part(&mut remaining, control, work).await? {
+        let value = integer(text, i64::MIN..=i64::MAX, control, work).await?;
+        match (modifiers.get_mut(count), value) {
+            (Some(slot), Some(value)) => *slot = value,
+            _ => {
+                return Err(SQLError::Routine {
+                    sqlstate: "22023".into(),
+                    message: "invalid INTERVAL type modifier".into(),
+                })
+            }
+        }
+        count += 1;
     }
-    ColumnType::with_interval_modifiers(mask, precision)
+    ColumnType::catalog_interval(&modifiers[..count])
 }

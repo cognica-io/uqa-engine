@@ -54,6 +54,9 @@ pub mod routines;
 pub mod schema;
 pub mod semantics;
 mod sql_batch_error;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_support;
 pub mod tsvector;
 pub mod type_resolution;
 pub mod xml;
@@ -62,10 +65,11 @@ pub use ast::{ColumnType, Statement};
 pub use async_sql_engine::AsyncSQLEngine;
 pub use compiler::{
     compile, parse_regobject_name, parse_regobject_name_with_control, parse_regprocedure_name,
-    parse_regprocedure_name_with_control, parse_regtype_name, parse_regtype_name_from_input,
-    parse_regtype_name_with_control, parse_statements, plan_only_for_test,
-    resolve_deferred_create_foreign_table, resolve_deferred_create_table, ParsedRegprocedureName,
-    ParsedRegtypeName, ParsedStatement,
+    parse_regprocedure_name_with_control, parse_regprocedure_signature_with_control,
+    parse_regtype_name, parse_regtype_name_from_input, parse_regtype_name_with_control,
+    parse_statements, plan_only_for_test, resolve_deferred_create_foreign_table,
+    resolve_deferred_create_table, ParsedRegprocedureName, ParsedRegtypeName, ParsedStatement,
+    RegprocedureArgument,
 };
 pub use error::SQLError;
 pub use fts_query::{parse_query_string as parse_fts_query_string, tokenize as fts_tokenize};

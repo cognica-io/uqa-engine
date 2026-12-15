@@ -5,7 +5,7 @@
 //
 
 //! Normalize and validate SQL sequence declarations independently of allocation state.
-use crate::ast::{AlterSequence, CreateSequence, SequenceBound, SequenceDataType};
+use crate::ast::SequenceDataType;
 use crate::SQLError;
 
 /// Fully specified SQL sequence options after defaults and ALTER actions are applied.
@@ -34,62 +34,6 @@ impl SequenceDefinition {
             cache_size: 1,
         }
     }
-
-    #[must_use]
-    pub fn from_create(sequence: &CreateSequence) -> Self {
-        let mut definition = Self::initial(sequence.start, sequence.increment, sequence.data_type);
-        definition.min_value = sequence.min_value.unwrap_or(definition.min_value);
-        definition.max_value = sequence.max_value.unwrap_or(definition.max_value);
-        definition.cycle = sequence.cycle;
-        definition.cache_size = sequence.cache_size;
-        definition
-    }
-}
-
-#[must_use]
-pub fn altered_sequence_definition(
-    mut state: SequenceDefinition,
-    alter: &AlterSequence,
-) -> SequenceDefinition {
-    if let Some(data_type) = alter.data_type {
-        let (old_type_min, old_type_max) = state.data_type.bounds();
-        let (new_type_min, new_type_max) = data_type.bounds();
-        if state.min_value == old_type_min {
-            state.min_value = new_type_min;
-        }
-        if state.max_value == old_type_max {
-            state.max_value = new_type_max;
-        }
-        state.data_type = data_type;
-    }
-    if let Some(increment) = alter.increment {
-        state.increment = increment;
-    }
-    let (type_min, type_max) = state.data_type.bounds();
-    match alter.min_value {
-        SequenceBound::Unchanged => {}
-        SequenceBound::Default => {
-            state.min_value = if state.increment > 0 { 1 } else { type_min };
-        }
-        SequenceBound::Value(value) => state.min_value = value,
-    }
-    match alter.max_value {
-        SequenceBound::Unchanged => {}
-        SequenceBound::Default => {
-            state.max_value = if state.increment > 0 { type_max } else { -1 };
-        }
-        SequenceBound::Value(value) => state.max_value = value,
-    }
-    if let Some(start_val) = alter.start {
-        state.start = start_val;
-    }
-    if let Some(cycle) = alter.cycle {
-        state.cycle = cycle;
-    }
-    if let Some(cache_size) = alter.cache_size {
-        state.cache_size = cache_size;
-    }
-    state
 }
 
 pub fn validate_sequence_definition(

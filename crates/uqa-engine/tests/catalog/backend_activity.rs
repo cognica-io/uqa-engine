@@ -10,6 +10,7 @@ use uqa_sql::SQLParam;
 
 #[path = "backend_activity/cross_process.rs"]
 mod cross_process;
+pub(super) use cross_process::wait_for_event;
 
 #[path = "backend_activity/analyze_progress.rs"]
 mod analyze_progress;

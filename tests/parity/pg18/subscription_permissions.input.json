@@ -21,6 +21,22 @@
       "sql": "SET ROLE sub_reader"
     },
     {
+      "id": "begin_denied",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "denied_slot",
+      "sql": "CREATE SUBSCRIPTION sub_denied CONNECTION 'dbname=local' PUBLICATION src"
+    },
+    {
+      "id": "rollback_denied",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "denied_offline",
+      "sql": "CREATE SUBSCRIPTION sub_denied CONNECTION 'dbname=local' PUBLICATION src WITH (connect=false)"
+    },
+    {
       "id": "q5",
       "sql": "SELECT * FROM pg_subscription"
     },

@@ -62,7 +62,7 @@ impl DatabaseBackends {
 impl RowLockManager {
     /// Bind the lock manager's session number to the SQL backend PID assigned by the database.
     pub fn allocate_backend_session(&self, process_id: i32) -> Result<u64, SQLError> {
-        self.register_backend(process_id, None)
+        self.register_backend(process_id, false)
             .map(|(session, _)| session)
     }
 
@@ -71,16 +71,28 @@ impl RowLockManager {
         process_id: i32,
         source: &Arc<T>,
     ) -> Result<u64, SQLError> {
+        let (session, publication) = self.register_backend(process_id, true)?;
+        let bound = source
+            .bind_publication(publication.clone())
+            .and_then(|()| publication.as_ref().map_or(Ok(()), |p| p.check()));
+        if let Err(error) = bound {
+            self.unregister_backend_session(session)?;
+            return Err(error);
+        }
         let weak: Weak<T> = Arc::downgrade(source);
-        let (session, publication) = self.register_backend(process_id, Some(weak))?;
-        source.bind_publication(publication);
+        self.state
+            .lock()
+            .backends
+            .get_mut(&session)
+            .expect("new backend")
+            .activity = Some(weak);
         Ok(session)
     }
 
     fn register_backend(
         &self,
         process_id: i32,
-        activity: Option<Weak<dyn BackendActivitySource>>,
+        publish_activity: bool,
     ) -> Result<(u64, Option<Arc<BackendActivityPublisher>>), SQLError> {
         let session = self.allocate_session();
         let number = if let Some(coordinator) = self.coordinator()? {
@@ -92,14 +104,13 @@ impl RowLockManager {
                 .map_err(|_| SQLError::Internal("backend number exhausted".into()))?
         };
         let mut backend = super::transaction_locks::BackendLocks::new(process_id, number);
-        let publication = match (&self.cross, &activity) {
-            (Some(super::CrossAttachment::Active(coordinator)), Some(_)) => Some(Arc::new(
+        let publication = match (&self.cross, publish_activity) {
+            (Some(super::CrossAttachment::Active(coordinator)), true) => Some(Arc::new(
                 BackendActivityPublisher::new(Arc::clone(coordinator), session, number),
             )),
             _ => None,
         };
         backend.snapshots = super::snapshots::BackendSnapshots::new(publication.clone());
-        backend.activity = activity;
         self.state.lock().backends.insert(session, backend);
         Ok((session, publication))
     }
@@ -138,6 +149,7 @@ impl RowLockManager {
     }
 
     fn capture_backend_activity(&self) -> Result<BackendActivityRows, SQLError> {
+        self.finish_retirements()?;
         let backends: Vec<_> = self
             .state
             .lock()
@@ -192,22 +204,20 @@ impl RowLockManager {
 
     /// Retire a backend after its locks have been released. Transaction end keeps its PID registered.
     pub fn unregister_backend_session(&self, session: u64) -> Result<(), SQLError> {
-        let publication = self
-            .state
-            .lock()
-            .backends
-            .get(&session)
-            .and_then(|backend| backend.snapshots.publication().cloned());
-        if let Some(publication) = publication {
-            publication.retire();
-        }
+        self.forget_backend(session);
         if let Some(coordinator) = self.coordinator()? {
             coordinator
                 .unregister_backend(session)
                 .map_err(SQLError::Internal)?;
         }
-        self.state.lock().backends.remove(&session);
         Ok(())
+    }
+
+    fn forget_backend(&self, session: u64) {
+        let backend = self.state.lock().backends.remove(&session);
+        if let Some(publication) = backend.as_ref().and_then(|b| b.snapshots.publication()) {
+            publication.retire();
+        }
     }
 
     pub fn blocking_pids(&self, process_id: i32) -> Result<Vec<i32>, SQLError> {

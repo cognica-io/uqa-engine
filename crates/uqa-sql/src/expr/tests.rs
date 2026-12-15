@@ -513,7 +513,7 @@ fn integer_projection_rejects_float_saturation_boundaries() {
         assert!(to_i64(&Value::Float(value)).is_err(), "accepted {value}");
         assert!(cast_integer(
             &Value::Float(value),
-            "bigint",
+            IntegerWidth::BigInt,
             &uqa_core::memory::ProductionControl::uncontrolled()
         )
         .is_err());

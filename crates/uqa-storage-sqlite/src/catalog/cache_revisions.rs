@@ -15,10 +15,13 @@ use crate::mvcc::native::VECTOR_FIELD_GUARD_PREFIX;
 use uqa_storage::catalog::graph_guards::METADATA_PREFIX as GRAPH_GUARD_PREFIX;
 use uqa_storage::{mvcc::HeapRetirementKeys, CatalogCacheRevisions};
 
+/// Both document and B-tree entry triggers advance this scope for the affected table.
+pub(crate) const TABLE_DATA_SCOPE: &str = "data";
+
 const METADATA_SCOPES: [(&str, &str); 4] = [
     ("uqa.statistics.maintenance.v1:", "maintenance"),
     ("uqa.statistics.extensions.v1:", "statistics"),
-    ("uqa.table_next_id.v1:", "data"),
+    ("uqa.table_next_id.v1:", TABLE_DATA_SCOPE),
     ("graph_label_registry::", "graph"),
 ];
 
@@ -174,7 +177,7 @@ pub(super) fn revision_slot<'a>(
             .expect("graph tracking enabled")
             .entry(name.into())
             .or_default(),
-        "data" => revisions.table_data.entry(name.into()).or_default(),
+        TABLE_DATA_SCOPE => revisions.table_data.entry(name.into()).or_default(),
         "statistics" => revisions.column_statistics.entry(name.into()).or_default(),
         "maintenance" => revisions
             .statistics_maintenance
@@ -309,7 +312,7 @@ fn revision_scope(
                 String::new()
             };
             (
-                format!("CASE {acl_scope}WHEN substr({key}, 1, {}) = '{maintenance}' THEN 'maintenance' {ext_kind}WHEN substr({key}, 1, {}) = '{next_id}' THEN 'data' WHEN substr({key}, 1, {}) = '{graph_labels}' THEN 'graph' ELSE 'registry' END", maintenance.len(), next_id.len(), graph_labels.len()),
+                format!("CASE {acl_scope}WHEN substr({key}, 1, {}) = '{maintenance}' THEN 'maintenance' {ext_kind}WHEN substr({key}, 1, {}) = '{next_id}' THEN '{TABLE_DATA_SCOPE}' WHEN substr({key}, 1, {}) = '{graph_labels}' THEN 'graph' ELSE 'registry' END", maintenance.len(), next_id.len(), graph_labels.len()),
                 format!("CASE WHEN substr({key}, 1, {}) = '{maintenance}' THEN {} {ext_name}WHEN substr({key}, 1, {}) = '{next_id}' THEN {} WHEN substr({key}, 1, {}) = '{graph_labels}' THEN {} ELSE '' END", maintenance.len(), suffix(maintenance.len()), next_id.len(), suffix(next_id.len()), graph_labels.len(), suffix(graph_labels.len())),
             )
         }
@@ -317,7 +320,10 @@ fn revision_scope(
         "_table_field_analyzers" | "_catalog_indexes" | "_btree_indexes" => {
             ("'registry'".into(), "''".into())
         }
-        _ if has_table_name => ("'data'".into(), format!("{image}.table_name")),
+        _ if has_table_name => (
+            format!("'{TABLE_DATA_SCOPE}'"),
+            format!("{image}.table_name"),
+        ),
         _ => ("'registry'".into(), "''".into()),
     }
 }

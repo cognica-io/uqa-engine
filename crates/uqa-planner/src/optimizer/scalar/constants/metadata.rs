@@ -34,11 +34,7 @@ pub(in crate::optimizer) fn retain_computed_integer(
     let ScalarExpr::Literal(Value::Int(value)) = &*expression else {
         return Ok(expression);
     };
-    let ty = match uqa_sql::expr::integer_width_for_literal(*value) {
-        uqa_sql::expr::IntegerWidth::SmallInt => ColumnType::SmallInteger,
-        uqa_sql::expr::IntegerWidth::Integer => ColumnType::Integer,
-        uqa_sql::expr::IntegerWidth::BigInt => ColumnType::BigInteger,
-    };
+    let ty = ColumnType::from(uqa_sql::expr::integer_width_for_literal(*value));
     let declaration = ty.catalog_name_with_control(control)?;
     let ty = control.finish(ty, control.empty_reservation())?;
     Ok(OwnedScalarExpr::typed_literal(

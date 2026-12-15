@@ -7,12 +7,12 @@
 //! Borrowed positional-row aggregation paths.
 
 use crate::ProjectedRow;
-use std::cell::LazyCell;
 use uqa_sql::expr::enums::EnumLabelCatalog;
 use uqa_sql::expr::RowLookup;
 
 use super::{
-    AdaptiveAggregateSet, QueryExpressionContext, SQLError, SQLParam, ScalarEvalContext, Value,
+    AdaptiveAggregateSet, GroupLookup, QueryExpressionContext, SQLError, SQLParam,
+    ScalarEvalContext, Value,
 };
 
 impl AdaptiveAggregateSet {
@@ -23,74 +23,88 @@ impl AdaptiveAggregateSet {
         params: &[SQLParam],
     ) -> Result<(), SQLError> {
         debug_assert!(self.subqueries.is_empty());
-        let scalar = LazyCell::new(|| {
+        let enums = uqa_sql::expr::EngineHook::enum_labels(context);
+        let scalar = || {
             ScalarEvalContext::from_row_lookup(row, params)
                 .with_row_schema(row.row_schema())
                 .with_function_hook(context)
-        });
-        let enums = uqa_sql::expr::EngineHook::enum_labels(context);
-        let Some(index) =
-            self.group_for_row(row, enums, |set| set.evaluated_group_index(&scalar))?
-        else {
-            return Ok(());
         };
-        if self.projected_aggregate_plans.all_direct() && self.projected_group_columns.is_some() {
+        if self.projected_aggregate_plans.all_direct() {
+            let Some(index) = self.group_for_row(row, enums, scalar)? else {
+                return Ok(());
+            };
             self.projected_aggregate_plans.observe_direct(
                 &mut self.groups[index].state.accumulators,
                 row,
+                row.row_schema(),
                 params,
                 enums,
             )?;
-        } else {
-            self.observe_projected(index, row, &scalar)?;
+            return self.finish_observation(index);
         }
+        let scalar = scalar();
+        let Some(index) = self.group_for_row(row, enums, || scalar)? else {
+            return Ok(());
+        };
+        self.observe_projected(index, row, &scalar)?;
         self.finish_observation(index)
     }
 
-    pub(super) fn group_for_row<Row: RowLookup>(
+    pub(super) fn group_for_row<'a, Row: RowLookup>(
         &mut self,
         row: &Row,
         enums: Option<&dyn EnumLabelCatalog>,
-        evaluate: impl FnOnce(&mut Self) -> Result<Option<usize>, SQLError>,
+        context: impl FnOnce() -> ScalarEvalContext<'a>,
     ) -> Result<Option<usize>, SQLError> {
         if self.group_by.is_empty() {
             return self.ungrouped_index();
         }
-        let Some(columns) = self.projected_group_columns.as_deref() else {
-            return evaluate(self);
+        let (columns, text_pair) = match &self.group_input {
+            super::GroupInput::Columns { columns, text_pair } => (columns, text_pair),
+            super::GroupInput::Expressions(expressions) => {
+                self.key_scratch.clear();
+                let group_context = context().with_function_states(expressions.calls());
+                for expression in expressions.iter() {
+                    self.key_scratch
+                        .push(crate::eval_scalar(expression, &group_context)?);
+                }
+                return self.evaluated_group_index(enums);
+            }
         };
-        let (hash, index) =
-            if let Some(key) = super::super::projected::compact_text_pair(columns, row) {
-                let index = self
-                    .compact_text_group_index
-                    .as_ref()
-                    .and_then(|index| index.get(&key).copied());
-                (key, index)
-            } else {
-                let hash = super::super::projected::group_hash(
-                    columns,
-                    &self.group_types,
-                    row,
-                    self.group_index.hasher(),
-                    enums,
-                )
-                .map_err(super::super::sort_fallback::exec_to_sql_error)?;
-                let index = borrowed_group_index(
-                    &self.group_index,
-                    &self.groups,
-                    hash,
-                    columns,
-                    &self.group_types,
-                    row,
-                    enums,
-                )?;
-                (hash, index)
-            };
+        let packed = match text_pair {
+            Some(pair) => pair.key(row, enums)?,
+            None => None,
+        };
+        let (lookup, index) = if let Some(key) = packed {
+            (
+                GroupLookup::Packed(key),
+                self.indexes.packed.get(&key).copied(),
+            )
+        } else {
+            let hash = super::super::projected::group_hash(
+                columns,
+                &self.group_types,
+                row,
+                self.indexes.hashed.hasher(),
+                enums,
+            )
+            .map_err(super::super::sort_fallback::exec_to_sql_error)?;
+            let index = borrowed_group_index(
+                &self.indexes.hashed,
+                &self.groups,
+                hash,
+                columns,
+                &self.group_types,
+                row,
+                enums,
+            )?;
+            (GroupLookup::Hash(hash), index)
+        };
         if let Some(index) = index {
             return Ok(Some(index));
         }
         let key = super::super::projected::group_key(columns, row, &Value::Null);
-        self.insert_group(key, hash)
+        self.insert_group(key, lookup)
     }
 
     pub(super) fn observe_projected<Row: RowLookup>(

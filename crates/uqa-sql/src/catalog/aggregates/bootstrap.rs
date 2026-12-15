@@ -52,7 +52,7 @@ pub(super) fn compile(output: &Path) {
         previous = Some(row.oid);
         writeln!(
             rows,
-            "Procedure {{ entry: BuiltinRoutineCatalogEntry {{
+            "Procedure {{ operation: super::AggregateOperation::local({name:?}), entry: BuiltinRoutineCatalogEntry {{
             oid: {oid}, name: {name:?}, kind: {kind:?}, strict: {strict},
             volatility: {volatility:?}, parallel: {parallel:?}, leakproof: {leakproof},
             return_type: {result}, argument_types: &{args:?}, argument_names: &{names:?},

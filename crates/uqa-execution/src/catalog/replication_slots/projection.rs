@@ -54,7 +54,7 @@ impl Observed {
             F::TwoPhase => Value::Bool(logical.is_some_and(|data| data.two_phase_at.is_some())),
             F::TwoPhaseAt => position(logical.and_then(|data| data.two_phase_at)),
             F::InactiveSince if self.sender.is_some() => Value::Null,
-            F::InactiveSince => timestamp(slot.inactive_since),
+            F::InactiveSince => timestamp(self.inactive_since),
             F::Failover => Value::Bool(logical.is_some_and(|data| data.failover)),
             // A local slot has no standby sync, recovery conflict, or feedback horizon.
             F::Xmin | F::SafeWALSize | F::InvalidationReason => Value::Null,

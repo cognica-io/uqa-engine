@@ -6,9 +6,10 @@
 
 //! Window-frame and type-cast lowering.
 
+use super::super::types::{compile_type_reference_name, TypeReference};
 use super::{
-    compile_expr, compile_named_window_spec, extract_strings, Expr, FromClause, Node, NodeEnum,
-    Result, SQLError, SelectStmt, WindowReferenceKind, WindowSpec,
+    compile_expr, compile_named_window_spec, Expr, FromClause, Node, NodeEnum, Result, SQLError,
+    SelectStmt, WindowReferenceKind, WindowSpec,
 };
 
 use crate::ast::{WindowDefinition, WindowDefinitionSyntax};
@@ -603,7 +604,7 @@ pub(in crate::compiler) fn compile_type_cast(tc: &pg_query::protobuf::TypeCast) 
         .type_name
         .as_ref()
         .ok_or_else(|| SQLError::Internal("TypeCast without a target type".into()))?;
-    let ty = compile_cast_type_name(type_name)?;
+    let ty = compile_type_reference_name(type_name, TypeReference::Cast)?;
     // Input conversion belongs to ordered semantic analysis, after the owning
     // declaration's target, authority and preceding expressions are checked.
     Ok(Expr::Cast {
@@ -611,59 +612,4 @@ pub(in crate::compiler) fn compile_type_cast(tc: &pg_query::protobuf::TypeCast) 
         expr: Box::new(inner),
         ty,
     })
-}
-
-fn compile_cast_type_name(type_name: &pg_query::protobuf::TypeName) -> Result<String> {
-    let names = extract_strings(&type_name.names)?;
-    if names.is_empty() {
-        return Err(SQLError::Internal(
-            "TypeCast target has no name components".into(),
-        ));
-    }
-    // Parser-selected namespaces and identifier case are binding inputs, including keyword aliases already qualified by PostgreSQL's grammar.
-    let mut ty = names
-        .iter()
-        .enumerate()
-        .map(|(index, name)| {
-            if index > 0 && names.first().is_some_and(|name| name == "pg_catalog") {
-                format!("\"{}\"", name.replace('"', "\"\""))
-            } else {
-                crate::expr::quote_ident(name)
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(".");
-    if !type_name.typmods.is_empty() {
-        if names.first().is_some_and(|schema| schema == "pg_catalog")
-            && names.last().is_some_and(|name| {
-                crate::catalog::type_metadata::builtin_scalar_type_by_name(name).is_some()
-            })
-        {
-            crate::compiler::types::compile_pg_type_reference(type_name, "cast")?;
-        }
-        let modifiers = type_name
-            .typmods
-            .iter()
-            .map(|node| match node.node.as_ref() {
-                Some(NodeEnum::AConst(constant)) => match constant.val.as_ref() {
-                    Some(pg_query::protobuf::a_const::Val::Ival(value)) => {
-                        Ok(value.ival.to_string())
-                    }
-                    other => Err(SQLError::TypeMismatch(format!(
-                        "type modifier must be an integer constant, got {other:?}"
-                    ))),
-                },
-                other => Err(SQLError::TypeMismatch(format!(
-                    "type modifier must be an integer constant, got {other:?}"
-                ))),
-            })
-            .collect::<Result<Vec<_>>>()?;
-        ty.push('(');
-        ty.push_str(&modifiers.join(","));
-        ty.push(')');
-    }
-    if !type_name.array_bounds.is_empty() {
-        ty.push_str("[]");
-    }
-    Ok(ty)
 }

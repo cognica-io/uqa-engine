@@ -8,13 +8,10 @@ use super::*;
 use crate::catalog::events::definition::tests::fixtures::Catalog;
 
 fn collated_catalog() -> Catalog {
-    let Statement::CreateTable(mut table) = crate::compile(
+    let mut table = crate::binding::fixture::builtin_table(
         "CREATE TABLE items(c text COLLATE \"C\", p text COLLATE \"POSIX\", plain text, n integer)",
     )
-    .unwrap()
-    .remove(0) else {
-        panic!("table")
-    };
+    .unwrap();
     table.columns[0].collation_oid = Some(950);
     table.columns[1].collation_oid = Some(951);
     Catalog {

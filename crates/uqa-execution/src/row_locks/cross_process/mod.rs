@@ -412,6 +412,24 @@ mod fallback {
             Ok(None)
         }
 
+        pub(in crate::row_locks) fn slot_releases(
+            &self,
+        ) -> Result<Vec<crate::row_locks::slot_activity::Release>, String> {
+            Err("no shared backend registry".into())
+        }
+        pub(in crate::row_locks) fn forget_slot_release(
+            &self,
+            _: crate::row_locks::slot_activity::Release,
+        ) -> Result<(), String> {
+            Err("no shared backend registry".into())
+        }
+        pub(in crate::row_locks) fn record_slot_release(
+            &self,
+            _: crate::row_locks::slot_activity::Release,
+        ) -> Result<(), String> {
+            Err("no shared backend registry".into())
+        }
+
         pub(in crate::row_locks) fn unregister_backend(&self, _session: u64) -> Result<(), String> {
             Ok(())
         }

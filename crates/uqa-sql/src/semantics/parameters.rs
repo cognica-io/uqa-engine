@@ -22,6 +22,29 @@ pub(crate) mod timezone;
 pub mod units;
 pub mod value;
 
+/// Parameter names use ASCII case folding for both lookup and ordering.
+pub(crate) struct SettingName<'a>(pub(crate) &'a str);
+
+impl PartialEq for SettingName<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(other.0)
+    }
+}
+impl Eq for SettingName<'_> {}
+impl PartialOrd for SettingName<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for SettingName<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0
+            .bytes()
+            .map(|byte| byte.to_ascii_lowercase())
+            .cmp(other.0.bytes().map(|byte| byte.to_ascii_lowercase()))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParameterAssignment {
     Session,

@@ -7,7 +7,9 @@
 //! Bind database backend PIDs to the process attachments and sessions that own native lock claims.
 
 use super::{row_claims::Owner, CoordinatorState, FileLockCoordinator};
+use crate::row_locks::slot_activity::Release;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use uqa_core::LogSequenceNumber;
 use uqa_storage::replication_log::slots::Slot;
 
 fn registry_error(error: rusqlite::Error) -> String {
@@ -37,6 +39,9 @@ pub(super) fn attach(
         );
         CREATE INDEX IF NOT EXISTS lock_subtransactions_root ON lock_subtransactions(root);
         CREATE INDEX IF NOT EXISTS lock_subtransactions_backend ON lock_subtransactions(backend_number);
+        CREATE TABLE IF NOT EXISTS lock_slot_releases (
+            creation INTEGER PRIMARY KEY, baseline INTEGER NOT NULL, released_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS lock_backend_slots (
             backend_number INTEGER PRIMARY KEY, slots BLOB NOT NULL
         );
@@ -345,6 +350,43 @@ impl FileLockCoordinator {
                 |row| row.get(0),
             )
             .map_err(registry_error)
+    }
+
+    pub(in crate::row_locks) fn slot_releases(&self) -> Result<Vec<Release>, String> {
+        let state = self.state.lock();
+        let mut query = state
+            .relation_identities
+            .connection()
+            .prepare_cached("SELECT creation,baseline,released_at FROM lock_slot_releases")
+            .map_err(registry_error)?;
+        let rows = query
+            .query_map([], |row| {
+                Ok(Release {
+                    creation: LogSequenceNumber(row.get::<_, i64>(0)?.cast_unsigned()),
+                    baseline: row.get(1)?,
+                    at: row.get(2)?,
+                })
+            })
+            .map_err(registry_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(registry_error)
+    }
+
+    pub(in crate::row_locks) fn forget_slot_release(&self, release: Release) -> Result<(), String> {
+        self.state.lock().relation_identities.connection().execute(
+            "DELETE FROM lock_slot_releases WHERE creation=?1 AND baseline=?2 AND released_at=?3",
+            params![release.creation.0.cast_signed(),release.baseline,release.at],
+        ).map_err(registry_error)?;
+        Ok(())
+    }
+
+    pub(in crate::row_locks) fn record_slot_release(&self, release: Release) -> Result<(), String> {
+        self.state.lock().relation_identities.connection().execute(
+            "INSERT INTO lock_slot_releases(creation,baseline,released_at) VALUES(?1,?2,?3)
+             ON CONFLICT(creation) DO UPDATE SET baseline=excluded.baseline,released_at=excluded.released_at",
+            params![release.creation.0.cast_signed(),release.baseline,release.at],
+        ).map_err(registry_error)?;
+        Ok(())
     }
 
     pub(in crate::row_locks) fn unregister_backend(&self, session: u64) -> Result<(), String> {

@@ -15,7 +15,7 @@ use super::relations::{
 };
 use super::routines::{compile_drop_function, compile_routine_name_change};
 use super::types::{
-    compile_foreign_key_action, compile_foreign_key_match, preserve_alter_type_declaration,
+    compile_foreign_key_action, compile_foreign_key_match, preserve_type_reference,
     validate_foreign_key_set_columns,
 };
 use super::{
@@ -764,7 +764,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     .ok_or_else(|| SQLError::Internal("ALTER COLUMN TYPE without type".into()))?;
                 let (ty, using) = match def_inner {
                     NodeEnum::ColumnDef(column) => (
-                        preserve_alter_type_declaration(
+                        preserve_type_reference(
                             column.type_name.as_ref().ok_or_else(|| {
                                 SQLError::Internal("ALTER COLUMN TYPE without type".into())
                             })?,
@@ -777,7 +777,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             .transpose()?,
                     ),
                     NodeEnum::TypeName(type_name) => {
-                        (preserve_alter_type_declaration(type_name, &cmd.name)?, None)
+                        (preserve_type_reference(type_name, &cmd.name)?, None)
                     }
                     other => {
                         return Err(SQLError::Internal(format!(

@@ -179,12 +179,7 @@ fn analyzed_inference_and_stored_index_syntax_match_postgresql() {
 /// A key stored before calls recorded their input collations matches the analyzed target, while an explicit COLLATE still distinguishes expressions.
 #[test]
 fn stored_keys_without_recorded_input_collations_match_analyzed_targets() {
-    let crate::Statement::CreateTable(table) = crate::compile("CREATE TABLE t (a text, b text)")
-        .unwrap()
-        .remove(0)
-    else {
-        panic!("table")
-    };
+    let table = crate::binding::fixture::builtin_table("CREATE TABLE t (a text, b text)").unwrap();
     let mut catalog = Catalog(table.columns);
     catalog.0[0].collation_oid = Some(950);
     let binding = crate::binding::BindingContext {

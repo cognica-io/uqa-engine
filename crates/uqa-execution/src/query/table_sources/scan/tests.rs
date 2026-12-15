@@ -14,17 +14,13 @@ use parking_lot::{RwLock, RwLockReadGuard};
 use std::sync::Arc;
 use uqa_sql::ast::{ColumnDef, ColumnType};
 use uqa_sql::schema::ScalarTypeSchema;
-use uqa_sql::Statement;
 use uqa_storage::DocumentStore;
 
 fn columns() -> Vec<ColumnDef> {
-    let Statement::CreateTable(mut table) =
-        uqa_sql::compile("CREATE TABLE t (unused integer, c text, p text, plain text)")
-            .unwrap()
-            .remove(0)
-    else {
-        panic!("table declaration")
-    };
+    let mut table = uqa_sql::test_support::builtin_table(
+        "CREATE TABLE t (unused integer, c text, p text, plain text)",
+    )
+    .unwrap();
     table.columns[1].collation_oid = Some(950);
     table.columns[2].collation_oid = Some(951);
     table.columns

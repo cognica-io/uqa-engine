@@ -12,6 +12,8 @@ use super::definition::{
 };
 use super::statistics::{FunctionTracking, StatisticsFetch};
 use super::units::ParameterUnit;
+use super::SettingName;
+use std::sync::LazyLock;
 
 pub const MAINTENANCE_WORK_MEM_SETTING: &str = "maintenance_work_mem";
 pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
@@ -215,7 +217,7 @@ const AUTHORIZATION: ParameterFlags = ParameterFlags::IS_NAME
     .union(ParameterFlags::NO_SHOW_ALL)
     .union(ParameterFlags::NO_RESET_ALL);
 
-static PARAMETERS: &[ParameterDefinition] = &[
+const DECLARATIONS: &[ParameterDefinition] = &[
     define(
         "application_name",
         string(""),
@@ -741,15 +743,25 @@ pub fn parameter_key_with_control<'a>(
     crate::semantics::names::lowercase_name_with_control(current_parameter_name(name), control)
 }
 
+// Declarations may be grouped by feature. Publish one ordered catalog for
+// lookup, session defaults and the rows of SHOW ALL and pg_settings.
+static PARAMETERS: LazyLock<[ParameterDefinition; DECLARATIONS.len()]> = LazyLock::new(|| {
+    let mut entries = std::array::from_fn(|i| DECLARATIONS[i]);
+    entries.sort_unstable_by_key(|entry| SettingName(entry.name));
+    entries
+});
+
 /// Every parameter the engine defines, in `SHOW ALL` order.
 pub fn parameter_definitions() -> &'static [ParameterDefinition] {
-    PARAMETERS
+    &*PARAMETERS
 }
 
 /// The parameter `name` refers to, in any case and under a former name.
 pub fn find_parameter(name: &str) -> Option<&'static ParameterDefinition> {
-    let name = current_parameter_name(name);
-    PARAMETERS
-        .iter()
-        .find(|definition| definition.name.eq_ignore_ascii_case(name))
+    let definitions = parameter_definitions();
+    let name = SettingName(current_parameter_name(name));
+    let index = definitions
+        .binary_search_by_key(&name, |definition| SettingName(definition.name))
+        .ok()?;
+    Some(&definitions[index])
 }

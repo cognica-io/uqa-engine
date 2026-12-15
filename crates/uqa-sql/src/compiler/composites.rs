@@ -9,10 +9,7 @@
 use pg_query::protobuf::{AlterTableStmt, AlterTableType, ColumnDef, CompositeTypeStmt};
 use pg_query::NodeEnum;
 
-use super::{
-    domains::qualified_name, names::range_var_name, types::compile_pg_type_reference, Result,
-    SQLError,
-};
+use super::{domains::qualified_name, names::range_var_name, Result, SQLError};
 use crate::ast::{
     AlterTypeObject, AlterTypeObjectAction, CompositeAttributeAddition,
     CompositeAttributeDefinition, CompositeAttributeRemoval, CreateCompositeType, Statement,
@@ -74,17 +71,14 @@ pub(super) fn compile_composite_attributes(statement: &AlterTableStmt) -> Result
         if command.subtype() == AlterTableType::AtAlterColumnType {
             let mut column = column.clone();
             column.colname.clone_from(&command.name);
-            type_changes.push(compile_attribute(&column, true)?);
+            type_changes.push(compile_attribute(
+                &column,
+                super::types::preserve_type_reference,
+            )?);
             continue;
         }
         let declaration = super::tree::compile_column_declaration(column)?;
-        let mut attribute = compile_attribute(column, true)?;
-        if declaration.serial {
-            attribute.ty = super::types::preserve_alter_type_declaration(
-                column.type_name.as_ref().expect("compiled attribute type"),
-                &column.colname,
-            )?;
-        }
+        let attribute = compile_attribute(column, super::types::preserve_column_type)?;
         attributes.push(CompositeAttributeAddition {
             attribute,
             declaration,
@@ -105,18 +99,17 @@ pub(super) fn compile_composite_attributes(statement: &AlterTableStmt) -> Result
     }))
 }
 
-fn compile_attribute(column: &ColumnDef, retained: bool) -> Result<CompositeAttributeDefinition> {
+fn compile_attribute(
+    column: &ColumnDef,
+    preserve: fn(&pg_query::protobuf::TypeName, &str) -> Result<crate::ColumnType>,
+) -> Result<CompositeAttributeDefinition> {
     let type_name = column
         .type_name
         .as_ref()
         .ok_or_else(|| SQLError::Internal(format!("attribute `{}` has no type", column.colname)))?;
     Ok(CompositeAttributeDefinition {
         name: column.colname.clone(),
-        ty: if retained && !type_name.typmods.is_empty() {
-            super::types::preserve_alter_type_declaration(type_name, &column.colname)?
-        } else {
-            compile_pg_type_reference(type_name, &column.colname)?
-        },
+        ty: preserve(type_name, &column.colname)?,
         collation: column
             .coll_clause
             .as_ref()
@@ -144,7 +137,7 @@ pub(super) fn compile_create_composite_type(
                     "composite type declaration contains a malformed attribute".into(),
                 ));
             };
-            compile_attribute(column, false)
+            compile_attribute(column, super::types::preserve_type_reference)
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(CreateCompositeType { name, attributes })

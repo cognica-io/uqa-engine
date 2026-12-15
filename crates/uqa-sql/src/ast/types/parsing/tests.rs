@@ -77,6 +77,12 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
             ColumnType::TimestampTzPrecision(3),
         ),
         ("pg_catalog.bpchar", ColumnType::Bpchar),
+        ("bpchar('3')", ColumnType::Character(3)),
+        ("pg_catalog.bpchar('3')", ColumnType::Character(3)),
+        (
+            "pg_catalog.varchar('10485760')",
+            ColumnType::Varchar(Some(10_485_760)),
+        ),
         ("CHARACTER(+7)", ColumnType::Character(7)),
         (
             "\"pg_catalog\".\"varchar\"(15)[]",
@@ -99,7 +105,40 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
         drop(actual);
         assert_eq!((native.used(), work.used()), (0, 0));
     }
+    modifier_diagnostics(&native, &work, &token);
+    integer_modifiers(&native, &work, &token);
+}
+
+#[test]
+fn expression_type_modifiers_preserve_array_diagnostics_and_shape() {
+    let control = &ProductionControl::uncontrolled();
+    for name in ["pg_catalog.int4(7)[]", "pg_catalog.int4(7) [] []"] {
+        let error = ColumnType::from_expression_type_name_with_control(name, control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"));
+        assert_eq!(
+            error.to_string(),
+            "type modifier is not allowed for type \"pg_catalog.int4[]\""
+        );
+    }
+    let name = "pg_catalog.varchar(3)[][]";
+    let ty = ColumnType::from_expression_type_name_with_control(name, control).unwrap();
+    assert_eq!(*ty, ColumnType::from_sql_name(name).unwrap());
+}
+
+fn modifier_diagnostics(native: &MemoryBudget, work: &MemoryBudget, token: &CancellationToken) {
     for (name, expected) in [
+        (
+            "bpchar('10485761')",
+            "length for type char cannot exceed 10485760",
+        ),
+        (
+            "pg_catalog.varchar(10485761)",
+            "length for type varchar cannot exceed 10485760",
+        ),
+        (
+            "pg_catalog.interval(32767,3,4)",
+            "invalid INTERVAL type modifier",
+        ),
         ("tid(3)", "type modifier is not allowed for type \"tid\""),
         (
             "pg_catalog._tid(3)",
@@ -115,13 +154,14 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
             "type \"pg_node_tree []\" does not exist",
         ),
         (
+            "\"pg_catalog\".\"pg_node_tree\" [] []",
+            "type \"pg_catalog.pg_node_tree []\" does not exist",
+        ),
+        (
             "pg_catalog.\"TEXT\"",
             "SQL type `pg_catalog.\"TEXT\"` is not supported",
         ),
-        (
-            "character(-0)",
-            "type mismatch: character length must be greater than zero, got -0",
-        ),
+        ("character(-0)", "length for type char must be at least 1"),
         (
             "numeric(2,3,4)",
             "type mismatch: invalid numeric modifier `2,3,4`",
@@ -131,13 +171,12 @@ fn retained_sql_type_parsing_preserves_scalar_modifiers_aliases_and_diagnostics(
     ] {
         let ordinary = ColumnType::from_sql_name(name).unwrap_err();
         let native_error =
-            complete(&mut input(name.into(), &native, &work, &token, &token)).unwrap_err();
+            complete(&mut input(name.into(), native, work, token, token)).unwrap_err();
         assert_eq!(ordinary.to_string(), expected);
         assert_eq!(native_error.to_string(), expected);
         assert_eq!(ordinary.sqlstate(), native_error.sqlstate());
         assert_eq!((native.used(), work.used()), (0, 0));
     }
-    integer_modifiers(&native, &work, &token);
 }
 
 fn integer_modifiers(native: &MemoryBudget, work: &MemoryBudget, token: &CancellationToken) {

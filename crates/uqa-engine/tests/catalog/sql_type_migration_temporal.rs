@@ -413,6 +413,40 @@ fn failed_temporal_constraint_additions_are_atomic_and_leave_no_catalog_rows() {
 }
 
 #[test]
+fn period_columns_use_the_resolved_type_and_visible_catalog_name() {
+    let engine = Engine::new();
+    exec(&engine, "CREATE SCHEMA periods");
+    exec(&engine, "SET search_path = periods, pg_catalog");
+    exec(
+        &engine,
+        "CREATE TABLE parent (id integer, span daterange, PRIMARY KEY (id, span WITHOUT OVERLAPS))",
+    );
+    exec(&engine, "CREATE DOMAIN periods.daterange AS integer");
+    let reference =
+        "CONSTRAINT fk_span FOREIGN KEY (id, PERIOD span) REFERENCES parent (id, PERIOD span)";
+    exec(
+        &engine,
+        &format!("CREATE TABLE valid (id integer, span pg_catalog.daterange, {reference})"),
+    );
+    exec(
+        &engine,
+        "CREATE TABLE existing (id integer, span daterange)",
+    );
+    for sql in [
+        format!("CREATE TABLE child (id integer, span daterange, {reference})"),
+        format!("ALTER TABLE existing ADD {reference}"),
+    ] {
+        let error = engine.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42804"), "{sql}");
+        assert_eq!(
+            error.to_string(),
+            "foreign key constraint \"fk_span\" cannot be implemented"
+        );
+        assert_eq!(error.detail(), Some("Key columns \"span\" of the referencing table and \"span\" of the referenced table are of incompatible types: daterange and pg_catalog.daterange."));
+    }
+}
+
+#[test]
 fn period_foreign_keys_require_matching_range_types_and_temporal_target_keys() {
     let engine = Engine::new();
     exec(
