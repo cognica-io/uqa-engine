@@ -118,7 +118,7 @@ mod wal_activity;
 pub use uqa_core::replication_slot::SlotName;
 pub use uqa_execution::catalog::activity::wal::{
     WALReceiverProgress, WALReceiverSource, WALReceiverState, WALSenderProgress, WALSenderState,
-    WALSyncState,
+    WALSyncPriority, WALSyncState,
 };
 pub use wal_activity::{WALReceiver, WALSender};
 mod sql_registry;

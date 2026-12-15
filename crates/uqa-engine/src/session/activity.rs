@@ -188,11 +188,12 @@ impl BackendActivitySource for SessionContext {
     fn bind_publication(
         &self,
         publication: Option<std::sync::Arc<uqa_execution::row_locks::BackendActivityPublisher>>,
-    ) {
+    ) -> Result<(), uqa_sql::SQLError> {
         let parameter = application_parameter();
         self.state
             .bind_activity(publication, parameter.name, self.reset_setting(parameter));
         self.publish_activity();
+        Ok(())
     }
 
     fn activity(

@@ -24,6 +24,7 @@ mod identity;
 mod identity_registry;
 mod observation;
 pub mod origins;
+pub(crate) mod slot_activity;
 mod temporary_slots;
 pub use activity_publication::BackendActivityPublisher;
 mod physical_changes;
@@ -120,6 +121,7 @@ pub struct RowLockManager {
     change_preparation: RwLock<()>,
     state: Mutex<LockTable>,
     active_io: Arc<uqa_core::io_usage::active::ActiveIORegistry>,
+    slot_activity: Mutex<slot_activity::SlotActivity>,
     temporary_roles: Mutex<HashMap<u64, std::collections::BTreeSet<u32>>>,
     /// Held while one sequence's position is read and advanced; it also holds the positions of a database without a lock sidecar.
     sequence_positions: Mutex<sequence_positions::LocalSequencePositions>,

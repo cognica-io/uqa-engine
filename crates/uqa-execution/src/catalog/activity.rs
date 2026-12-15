@@ -286,7 +286,8 @@ pub trait BackendActivitySource: Send + Sync {
     fn bind_publication(
         &self,
         _publication: Option<Arc<crate::row_locks::BackendActivityPublisher>>,
-    ) {
+    ) -> Result<(), uqa_sql::SQLError> {
+        Ok(())
     }
 
     fn activity(

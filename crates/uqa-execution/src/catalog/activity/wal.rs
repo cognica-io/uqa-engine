@@ -10,7 +10,11 @@
 
 use super::ClientConnection;
 use serde::{Deserialize, Serialize};
-use std::{num::NonZeroU32, sync::Arc, time::Duration};
+use std::{
+    num::{NonZeroI32, NonZeroU32, TryFromIntError},
+    sync::Arc,
+    time::Duration,
+};
 use uqa_core::{replication_slot::SlotName, LogSequenceNumber};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -33,18 +37,37 @@ impl WALSenderState {
     }
 }
 
+/// The positive `PostgreSQL` integer assigned to a synchronous standby.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "NonZeroU32")]
+pub struct WALSyncPriority(NonZeroI32);
+
+impl TryFrom<NonZeroU32> for WALSyncPriority {
+    type Error = TryFromIntError;
+
+    fn try_from(value: NonZeroU32) -> Result<Self, Self::Error> {
+        NonZeroI32::try_from(value).map(Self)
+    }
+}
+
+impl WALSyncPriority {
+    pub const fn get(self) -> i32 {
+        self.0.get()
+    }
+}
+
 /// How the sending backend participates in synchronous replication.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum WALSyncState {
     #[default]
     Asynchronous,
-    Potential(NonZeroU32),
-    Synchronous(NonZeroU32),
-    Quorum(NonZeroU32),
+    Potential(WALSyncPriority),
+    Synchronous(WALSyncPriority),
+    Quorum(WALSyncPriority),
 }
 
 impl WALSyncState {
-    pub(crate) const fn fields(self) -> (u32, &'static str) {
+    pub(crate) const fn fields(self) -> (i32, &'static str) {
         match self {
             Self::Asynchronous => (0, "async"),
             Self::Potential(priority) => (priority.get(), "potential"),

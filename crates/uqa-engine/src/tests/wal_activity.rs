@@ -39,6 +39,14 @@ fn rows(db: &Engine, sql: &str) -> Vec<uqa_sql::ResultRow> {
     db.sql(sql, &[]).unwrap().rows
 }
 
+fn inactive_since(row: &uqa_sql::ResultRow) -> i64 {
+    let Value::Temporal(TemporalValue::TimestampTz { postgres_micros }) = row["inactive_since"]
+    else {
+        panic!("missing slot inactivity timestamp");
+    };
+    postgres_micros + uqa_core::POSTGRES_EPOCH_MICROS
+}
+
 const SENDERS: &str = "SELECT * FROM pg_stat_replication";
 const RAW: &str = "SELECT * FROM pg_stat_get_wal_senders()";
 const RECEIVER: &str = "SELECT * FROM pg_stat_wal_receiver";
@@ -60,8 +68,10 @@ fn live_senders_join_the_observers_snapshot_by_pid(#[case] provider: Provider) {
     let sender = claim().unwrap();
     let pid = Value::Int(sender.pid().into());
 
-    let active = "SELECT active_pid FROM pg_replication_slots WHERE slot_name='wal_stream'";
-    assert_eq!(rows(&db, active)[0]["active_pid"], pid);
+    let active = "SELECT active_pid,inactive_since,restart_lsn FROM pg_replication_slots WHERE slot_name='wal_stream'";
+    let held = rows(&db, active);
+    assert_eq!(held[0]["active_pid"], pid);
+    assert_eq!(held[0]["inactive_since"], Value::Null);
     let drop_slot = "SELECT pg_drop_replication_slot('wal_stream')";
     assert_eq!(rows(&db, RAW)[0]["pid"], pid);
     assert!(rows(&db, SENDERS).is_empty());
@@ -75,17 +85,19 @@ fn live_senders_join_the_observers_snapshot_by_pid(#[case] provider: Provider) {
     assert_eq!(started[0]["state"], Value::Str("startup".into()));
     assert_eq!(started[0]["sync_state"], Value::Str("async".into()));
     let lsn = LogSequenceNumber(0x2_0000_0031);
-    sender.progress(WALSenderProgress {
-        state: WALSenderState::Streaming,
-        sent: Some(lsn),
-        written: Some(LogSequenceNumber(lsn.0 - 2)),
-        flushed: Some(LogSequenceNumber(lsn.0 - 3)),
-        replayed: Some(LogSequenceNumber(lsn.0 - 7)),
-        flush_lag: Some(Duration::from_micros(173)),
-        sync: WALSyncState::Synchronous(NonZeroU32::new(3).unwrap()),
-        reply_time: Some(1_700_000_000_000_000),
-        ..Default::default()
-    });
+    sender
+        .progress(WALSenderProgress {
+            state: WALSenderState::Streaming,
+            sent: Some(lsn),
+            written: Some(LogSequenceNumber(lsn.0 - 2)),
+            flushed: Some(LogSequenceNumber(lsn.0 - 3)),
+            replayed: Some(LogSequenceNumber(lsn.0 - 7)),
+            flush_lag: Some(Duration::from_micros(173)),
+            sync: WALSyncState::Synchronous(NonZeroU32::new(3).unwrap().try_into().unwrap()),
+            reply_time: Some(1_700_000_000_000_000),
+            ..Default::default()
+        })
+        .unwrap();
     let updated = rows(&db, SENDERS);
     let current = &updated[0];
     assert_eq!(current["sent_lsn"], Value::LogSequenceNumber(lsn));
@@ -105,14 +117,20 @@ fn live_senders_join_the_observers_snapshot_by_pid(#[case] provider: Provider) {
     for (name, value) in &raw[0] {
         assert_eq!(&current[name.as_str()], value, "{name}");
     }
+    let release_start = uqa_core::clock_timestamp_micros();
     drop(sender);
+    let released = uqa_core::clock_timestamp_micros();
     assert!(rows(&db, RAW).is_empty());
     assert!(rows(&db, SENDERS).is_empty());
     let activity = "SELECT pid FROM pg_stat_activity WHERE backend_type='walsender'";
     assert_eq!(rows(&db, activity)[0]["pid"], pid);
     db.sql("COMMIT", &[]).unwrap();
     assert!(rows(&db, activity).is_empty());
-    assert_eq!(rows(&db, active)[0]["active_pid"], Value::Null);
+    let stopped = rows(&db, active);
+    assert_eq!(stopped[0]["active_pid"], Value::Null);
+    assert_eq!(stopped[0]["restart_lsn"], held[0]["restart_lsn"]);
+    assert!((release_start..=released).contains(&inactive_since(&stopped[0])));
+    assert_eq!(rows(worker, active), stopped);
     let claimed = claim().unwrap();
     assert_eq!(claim().err().unwrap().sqlstate(), Some("55006"));
     assert_eq!(
@@ -122,6 +140,43 @@ fn live_senders_join_the_observers_snapshot_by_pid(#[case] provider: Provider) {
     drop(claimed);
     worker.sql(drop_slot, &[]).unwrap();
     assert_eq!(claim().err().unwrap().sqlstate(), Some("42704"));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn slot_advance_and_replacement_supersede_sender_release(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("reuse"));
+    let create = "SELECT pg_create_physical_replication_slot('wal_stream',true)";
+    let active =
+        "SELECT inactive_since,restart_lsn FROM pg_replication_slots WHERE slot_name='wal_stream'";
+    let claim = || {
+        db.start_wal_sender(ClientConnection::default(), Some("wal_stream"))
+            .unwrap()
+    };
+    db.sql(create, &[]).unwrap();
+    let held = rows(&db, active);
+    drop(claim());
+    let before_advance = uqa_core::clock_timestamp_micros();
+    db.sql(
+        "SELECT pg_replication_slot_advance('wal_stream','FFFFFFFF/FFFFFFFF')",
+        &[],
+    )
+    .unwrap();
+    let advanced = rows(&db, active);
+    assert_eq!(advanced[0]["restart_lsn"], held[0]["restart_lsn"]);
+    assert!(inactive_since(&advanced[0]) >= before_advance);
+    drop(claim());
+    db.sql("SELECT pg_drop_replication_slot('wal_stream')", &[])
+        .unwrap();
+    let reusing = uqa_core::clock_timestamp_micros();
+    db.sql(create, &[]).unwrap();
+    let created = rows(&db, active);
+    assert!(inactive_since(&created[0]) >= reusing);
+    assert_ne!(created[0]["restart_lsn"], held[0]["restart_lsn"]);
 }
 
 #[rstest::rstest]
@@ -177,14 +232,16 @@ fn receiver_lifetime_and_replication_privileges(#[case] provider: Provider) {
         db.start_wal_receiver(source()).err().unwrap().sqlstate(),
         Some("55006")
     );
-    receiver.progress(WALReceiverProgress {
-        state: WALReceiverState::Streaming,
-        written: Some(LogSequenceNumber(0x2_0000_0010)),
-        flushed: Some(LogSequenceNumber(0x2_0000_0004)),
-        timeline: Some(NonZeroU32::new(4).unwrap()),
-        latest_end: Some(LogSequenceNumber(0x2_0000_0020)),
-        ..Default::default()
-    });
+    receiver
+        .progress(WALReceiverProgress {
+            state: WALReceiverState::Streaming,
+            written: Some(LogSequenceNumber(0x2_0000_0010)),
+            flushed: Some(LogSequenceNumber(0x2_0000_0004)),
+            timeline: Some(NonZeroU32::new(4).unwrap()),
+            latest_end: Some(LogSequenceNumber(0x2_0000_0020)),
+            ..Default::default()
+        })
+        .unwrap();
     db.sql("SET ROLE observer", &[]).unwrap();
     for (reader, port) in std::iter::once((observer, Value::Null)).chain(
         publisher
@@ -278,4 +335,74 @@ fn only_the_current_sender_can_report_claimed_slot_usage(#[case] provider: Provi
     db.report_replication_slot_activity("decoder", event)
         .unwrap();
     assert_eq!(totals(), Value::Int(186));
+}
+
+#[test]
+fn timeline_bits_and_sync_priority_fit_the_wire_columns() {
+    use crate::WALSyncPriority;
+    use uqa_sql::catalog::wal_activity::{ReceiverField, SenderField};
+
+    let positive = i32::MAX.cast_unsigned();
+    let priority = WALSyncPriority::try_from(NonZeroU32::new(positive).unwrap()).unwrap();
+    assert_eq!(priority.get(), i32::MAX);
+    for invalid in [positive + 1, u32::MAX] {
+        assert!(WALSyncPriority::try_from(NonZeroU32::new(invalid).unwrap()).is_err());
+        assert!(serde_json::from_value::<WALSyncPriority>(invalid.into()).is_err());
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let db = Provider::Memory.open(&directory.path().join("int4"));
+    let sender = db
+        .start_wal_sender(ClientConnection::default(), None)
+        .unwrap();
+    sender
+        .progress(WALSenderProgress {
+            sync: WALSyncState::Potential(priority),
+            ..Default::default()
+        })
+        .unwrap();
+    let receiver = db
+        .start_wal_receiver(WALReceiverSource {
+            timeline: NonZeroU32::new(positive + 1).unwrap(),
+            ..source()
+        })
+        .unwrap();
+    receiver
+        .progress(WALReceiverProgress {
+            timeline: Some(NonZeroU32::MAX),
+            ..Default::default()
+        })
+        .unwrap();
+    let senders = rows(&db, SENDERS);
+    let receivers = rows(&db, RECEIVER);
+    assert_eq!(
+        receivers,
+        rows(&db, "SELECT * FROM pg_stat_get_wal_receiver()")
+    );
+    for (value, ty, expected) in [
+        (
+            &senders[0]["sync_priority"],
+            SenderField::Priority.column_type(),
+            i32::MAX,
+        ),
+        (
+            &receivers[0]["receive_start_tli"],
+            ReceiverField::StartTimeline.column_type(),
+            i32::MIN,
+        ),
+        (
+            &receivers[0]["received_tli"],
+            ReceiverField::Timeline.column_type(),
+            -1,
+        ),
+    ] {
+        assert_eq!(value, &Value::Int(expected.into()));
+        let encoded = uqa_sql::result::format_postgres_binary_with_catalog_and_control(
+            value,
+            &ty,
+            None,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+        assert_eq!(encoded.as_slice(), expected.to_be_bytes());
+    }
 }

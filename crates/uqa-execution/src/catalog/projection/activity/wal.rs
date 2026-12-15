@@ -15,7 +15,7 @@ use crate::catalog::{
     },
     projection::{cumulative_statistics::server::record_value, row, timestamp},
 };
-use std::time::Duration;
+use std::{num::NonZeroU32, time::Duration};
 use uqa_core::{memory::ProductionControl, LogSequenceNumber, TemporalValue, Value};
 use uqa_sql::{
     catalog::{
@@ -25,6 +25,11 @@ use uqa_sql::{
     },
     ResultRow, SQLError,
 };
+
+// PostgreSQL returns the bits of a TimeLineID in a signed int4 datum.
+fn timeline(id: NonZeroU32) -> Value {
+    Value::Int(id.get().cast_signed().into())
+}
 
 fn position(value: Option<LogSequenceNumber>) -> Value {
     value.map_or(Value::Null, Value::LogSequenceNumber)
@@ -105,12 +110,10 @@ impl Receiver {
             _ if !details => Value::Null,
             F::Status => text(progress.state.name()),
             F::Start => Value::LogSequenceNumber(source.start),
-            F::StartTimeline => Value::Int(source.timeline.get().into()),
+            F::StartTimeline => timeline(source.timeline),
             F::Written => position(progress.written),
             F::Flushed => position(progress.flushed),
-            F::Timeline => progress
-                .timeline
-                .map_or(Value::Null, |id| Value::Int(id.get().into())),
+            F::Timeline => progress.timeline.map_or(Value::Null, timeline),
             F::LastSent => progress.last_sent.map_or(Value::Null, timestamp),
             F::LastReceived => progress.last_received.map_or(Value::Null, timestamp),
             F::LatestEnd => position(progress.latest_end),

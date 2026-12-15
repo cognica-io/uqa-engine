@@ -41,6 +41,19 @@ pub(super) struct PublishedStatus {
     retired: bool,
 }
 
+impl PublishedStatus {
+    fn command(
+        &mut self,
+        activity: &BackendStatus,
+        wait: Option<BackendWait>,
+    ) -> Result<bool, String> {
+        self.command = Some(serde_json::to_vec(activity).map_err(|error| error.to_string())?);
+        self.wait = wait;
+        self.progress = activity.command.progress.as_deref().copied();
+        Ok(true)
+    }
+}
+
 /// A backend holds its native status claim while other processes can read its last successful publication.
 pub struct BackendActivityPublisher {
     coordinator: Arc<FileLockCoordinator>,
@@ -67,6 +80,39 @@ impl BackendActivityPublisher {
         )
     }
 
+    fn store(&self, status: &mut PublishedStatus, field: StatusField) -> Result<(), String> {
+        if status.ready {
+            // A failed statement leaves the previous row intact. Retain its native
+            // claim and include every pending field when the session next writes.
+            let field = if status.error.is_some() {
+                StatusField::Command
+            } else {
+                field
+            };
+            return self.coordinator.store_backend_activity(
+                self.number,
+                self.session,
+                field,
+                status,
+            );
+        }
+        self.coordinator
+            .try_claim(self.session, &[self.claim()])?
+            .map_err(|_| "backend activity slot is already published".to_owned())?;
+        let result = self.coordinator.store_backend_activity(
+            self.number,
+            self.session,
+            StatusField::Command,
+            status,
+        );
+        if result.is_ok() {
+            status.ready = true;
+        } else {
+            self.coordinator.release(self.session, &[self.claim()]);
+        }
+        result
+    }
+
     fn write(
         &self,
         field: StatusField,
@@ -77,38 +123,44 @@ impl BackendActivityPublisher {
             return;
         }
         let result = update(&mut status).and_then(|changed| {
-            if !changed && status.error.is_none() {
+            if (!changed && status.error.is_none()) || status.command.is_none() {
                 return Ok(());
             }
-            if status.command.is_none() {
-                return Ok(());
-            }
-            let field = if status.ready {
-                field
-            } else {
-                self.coordinator
-                    .try_claim(self.session, &[self.claim()])?
-                    .map_err(|_| "backend activity slot is already published".to_owned())?;
-                status.ready = true;
-                StatusField::Command
-            };
-            self.coordinator
-                .store_backend_activity(self.number, self.session, field, &status)
+            self.store(&mut status, field)
         });
-        if result.is_err() && status.ready {
-            self.coordinator.release(self.session, &[self.claim()]);
-            status.ready = false;
-        }
         status.error = result.err();
     }
 
     pub fn report(&self, activity: &BackendStatus, wait: Option<BackendWait>) {
         self.write(StatusField::Command, |status| {
-            status.command = Some(serde_json::to_vec(activity).map_err(|error| error.to_string())?);
-            status.wait = wait;
-            status.progress = activity.command.progress.as_deref().copied();
-            Ok(true)
+            status.command(activity, wait)
         });
+    }
+
+    /// A detached worker publishes its whole report before committing a local change.
+    /// A rejected update must leave the last observable version in both registries.
+    pub fn report_worker(
+        &self,
+        activity: &BackendStatus,
+        application: Arc<str>,
+    ) -> Result<(), SQLError> {
+        let mut status = self.status.lock();
+        if status.retired {
+            return Err(SQLError::Internal(
+                "backend activity registration has ended".into(),
+            ));
+        }
+        let mut next = PublishedStatus {
+            application,
+            ready: status.ready,
+            xmin: status.xmin,
+            ..PublishedStatus::default()
+        };
+        next.command(activity, None).map_err(SQLError::Internal)?;
+        self.store(&mut next, StatusField::Command)
+            .map_err(SQLError::Internal)?;
+        *status = next;
+        Ok(())
     }
 
     pub fn set_wait(&self, event: Option<BackendWait>) {

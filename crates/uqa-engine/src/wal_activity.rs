@@ -30,15 +30,18 @@ struct Worker {
 }
 
 impl BackendActivitySource for Worker {
-    fn bind_publication(&self, publication: Option<Arc<BackendActivityPublisher>>) {
+    fn bind_publication(
+        &self,
+        publication: Option<Arc<BackendActivityPublisher>>,
+    ) -> Result<(), SQLError> {
         if let Some(publication) = publication {
             let status = self.status.lock();
-            publication.report(&status, None);
-            publication.set_application_name(&self.application_name);
+            publication.report_worker(&status, Arc::clone(&self.application_name))?;
             self.publication
                 .set(publication)
                 .unwrap_or_else(|_| unreachable!("one publication per worker"));
         }
+        Ok(())
     }
 
     fn activity(
@@ -72,7 +75,7 @@ impl Drop for Registration {
         self.statistics
             .cumulative
             .unregister_worker_backend(self.pid.get(), self.session);
-        let _ = self.locks.unregister_backend_session(self.session);
+        self.locks.retire_worker(self.session, self.sender.clone());
     }
 }
 
@@ -149,12 +152,15 @@ impl Registration {
             .ok_or_else(|| SQLError::Internal("missing WAL worker session".into()))
     }
 
-    fn publish(&self, update: impl FnOnce(&mut BackendConnection)) {
+    fn publish(&self, update: impl FnOnce(&mut BackendConnection)) -> Result<(), SQLError> {
         let mut status = self.sender.status.lock();
-        update(&mut status.connection);
+        let mut next = status.clone();
+        update(&mut next.connection);
         if let Some(publication) = self.sender.publication.get() {
-            publication.report(&status, None);
+            publication.report_worker(&next, Arc::clone(&self.sender.application_name))?;
         }
+        *status = next;
+        Ok(())
     }
 }
 
@@ -176,13 +182,13 @@ impl WALSender {
     }
 
     /// Publish one coherent set of outgoing and acknowledged WAL positions.
-    pub fn progress(&self, progress: WALSenderProgress) {
+    pub fn progress(&self, progress: WALSenderProgress) -> Result<(), SQLError> {
         self.0.publish(|connection| {
             let BackendConnection::WALSender(sender) = connection else {
                 unreachable!("sender registration")
             };
             Arc::make_mut(sender).progress = progress;
-        });
+        })
     }
 }
 
@@ -194,13 +200,13 @@ impl WALReceiver {
         self.0.pid.get()
     }
 
-    pub fn progress(&self, progress: WALReceiverProgress) {
+    pub fn progress(&self, progress: WALReceiverProgress) -> Result<(), SQLError> {
         self.0.publish(|connection| {
             let BackendConnection::WALReceiver(receiver) = connection else {
                 unreachable!("receiver registration")
             };
             Arc::make_mut(receiver).progress = progress;
-        });
+        })
     }
 }
 

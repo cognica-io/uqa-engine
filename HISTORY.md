@@ -8,7 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Added `pg_stat_replication` and `pg_stat_wal_receiver` to report WAL sender and receiver activity registered by the host. Full and incremental backups preserve permanent slots and their log positions. A restored database starts without temporary slots, active senders or receivers.
+- Added `pg_stat_replication` and `pg_stat_wal_receiver` for WAL workers registered through the Rust API. A failed progress update preserves the last report and the worker's claim. When a sender releases a slot, `pg_replication_slots.inactive_since` records the release time without advancing the slot.
+- Full and incremental backups preserve permanent replication slots and their log positions. Restored databases start without temporary slots, active senders or receivers.
 - Added physical and logical replication slots, including temporary slots, copying, advancement and removal. `pg_replication_slots` reports slot state and `pg_stat_replication_slots` reports logical decoding activity.
 - Added per-table synchronization progress in `pg_subscription_rel`, live worker activity in `pg_stat_subscription` and error and conflict counts in `pg_stat_subscription_stats`. Full and incremental backups preserve table progress. Restores start with no active workers and fresh counters.
 - Added `CREATE SUBSCRIPTION`, `ALTER SUBSCRIPTION` and `DROP SUBSCRIPTION`, with ownership checks and subscription definitions in `pg_subscription`.
