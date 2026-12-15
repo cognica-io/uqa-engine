@@ -84,7 +84,7 @@ fn exact_signature(
     control: &ProductionControl<'_>,
 ) -> Result<i64, SQLError> {
     let parsed =
-        uqa_sql::parse_regprocedure_name_with_control(input, control)?.ok_or_else(|| {
+        uqa_sql::parse_regprocedure_signature_with_control(input, control)?.ok_or_else(|| {
             routine(
                 "42602",
                 format_args!("invalid name syntax: \"{input}\""),
@@ -106,16 +106,17 @@ fn exact_signature(
     let (schema, local) = object_name(names, control)?;
     let mut targets = ProductionVec::new(*control);
     for argument in arguments {
-        let oid = super::types::parsed_oid(context, argument, control)?.ok_or_else(|| {
-            routine(
-                "42704",
-                format_args!(
-                    "type \"{}\" does not exist",
-                    QualifiedNames(&argument.names)
-                ),
-                control,
-            )
-        })?;
+        let oid = super::types::parsed_oid(context, &argument.name, argument.source, control)?
+            .ok_or_else(|| {
+                routine(
+                    "42704",
+                    format_args!(
+                        "type \"{}\" does not exist",
+                        QualifiedNames(&argument.name.names)
+                    ),
+                    control,
+                )
+            })?;
         targets.push_copy(oid)?;
     }
     let targets = targets.finish()?;

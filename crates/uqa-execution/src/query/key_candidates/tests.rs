@@ -7,9 +7,7 @@
 use super::*;
 
 fn columns(sql: &str) -> Vec<ColumnDef> {
-    let uqa_sql::Statement::CreateTable(table) = uqa_sql::compile(sql).unwrap().remove(0) else {
-        unreachable!()
-    };
+    let table = uqa_sql::test_support::builtin_table(sql).unwrap();
     table.columns
 }
 

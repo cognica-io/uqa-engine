@@ -7,7 +7,7 @@
 //! Copy projected rows while an ordered provider cursor holds its storage borrow.
 
 use super::{ScoredDocumentSource, ScoredInputCursor};
-use crate::{ExecResult, PhysicalRow, ProjectedRow};
+use crate::{ExecResult, PhysicalRow};
 use uqa_sql::SQLError;
 
 impl ScoredDocumentSource {
@@ -53,8 +53,12 @@ impl ScoredDocumentSource {
                         }
                         let metadata = self.row_metadata(id, 0.0);
                         let extras = [metadata.doc_id()?, metadata.score(), metadata.table_oid()];
-                        let row =
-                            ProjectedRow::new(&self.schema, &self.projected_slots, values, &extras);
+                        let row = self.projection_properties.row(
+                            &self.schema,
+                            &self.projected_slots,
+                            values,
+                            &extras,
+                        );
                         let row = PhysicalRow::from_values(row.into_values());
                         let row = self.append_metadata_attributes(row, id, 0.0)?;
                         size.append(&row)?;

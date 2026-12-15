@@ -8,8 +8,9 @@
 
 use super::ordered_buffer::OrderedRows;
 use super::{
-    cast_value, core_value_to_json, value_as_f64, AggregateAccumulator, AggregateValueBuffer,
-    AggregateValueRecord, DecimalValue, RegisteredAggregateRecord, SQLError, ScalarExpr, Value,
+    cast_value, core_value_to_json, value_as_f64, AggregateAccumulator, AggregateOperation,
+    AggregateValueBuffer, AggregateValueRecord, DecimalValue, RegisteredAggregateRecord, SQLError,
+    ScalarExpr, Value,
 };
 use uqa_core::ArrayValue;
 use uqa_sql::expr::enums::EnumLabelCatalog;
@@ -30,13 +31,38 @@ pub fn aggregate_value_with_args(
     args: &[ScalarExpr],
     enums: Option<&dyn EnumLabelCatalog>,
 ) -> Result<Value, SQLError> {
+    current_result(
+        name,
+        AggregateOperation::resolve(name, None),
+        acc,
+        args,
+        enums,
+    )
+}
+
+pub(crate) fn current_aggregate_value(
+    name: &str,
+    acc: &AggregateAccumulator,
+    args: &[ScalarExpr],
+    enums: Option<&dyn EnumLabelCatalog>,
+) -> Result<Value, SQLError> {
+    current_result(name, acc.operation, acc, args, enums)
+}
+
+fn current_result(
+    name: &str,
+    operation: Option<AggregateOperation>,
+    acc: &AggregateAccumulator,
+    args: &[ScalarExpr],
+    enums: Option<&dyn EnumLabelCatalog>,
+) -> Result<Value, SQLError> {
     let buffers = acc.buffers();
     let inputs = AggregateInputs {
         values: buffers.values.input(),
         distinct: buffers.distinct.values.input(),
         registered: buffers.registered_ordered.input(),
     };
-    finalize_aggregate(name, acc, args, enums, inputs)
+    finalize_aggregate(name, operation, acc, args, enums, inputs)
 }
 
 struct AggregateInputs<'a> {
@@ -68,7 +94,7 @@ pub(super) fn finish_aggregate(
         distinct: buffers.distinct.values.with_rows(distinct),
         registered: buffers.registered_ordered.with_rows(registered),
     };
-    finalize_aggregate(name, acc, args, enums, inputs)
+    finalize_aggregate(name, acc.operation, acc, args, enums, inputs)
 }
 
 #[expect(
@@ -77,15 +103,18 @@ pub(super) fn finish_aggregate(
 )]
 fn finalize_aggregate(
     name: &str,
+    operation: Option<AggregateOperation>,
     acc: &AggregateAccumulator,
     args: &[ScalarExpr],
     enums: Option<&dyn EnumLabelCatalog>,
     inputs: AggregateInputs<'_>,
 ) -> Result<Value, SQLError> {
+    use AggregateOperation as Op;
     let buffers = acc.buffers();
     if !buffers.distinct.is_empty() {
         let budget = buffers.distinct.values.budget_bytes;
         let mut unique = acc.replay_with_budget(budget)?;
+        unique.operation = operation;
         unique.extrema.clone_from(&acc.extrema);
         let result = buffers
             .distinct
@@ -109,20 +138,21 @@ fn finalize_aggregate(
     }
     if !acc.transition.plan().retains_values() && buffers.values.next_sequence != 0 {
         let mut ordered = AggregateAccumulator::from_plan(acc.transition.plan());
+        ordered.operation = operation;
         ordered.extrema.clone_from(&acc.extrema);
         inputs.values.for_each_ordered(enums, |record| {
             ordered.observe_with_enum_catalog(&record.value, enums)
         })?;
         return finish_aggregate(name, &mut ordered, args, enums);
     }
-    let lname = uqa_sql::semantics::builtin_aggregate_dispatch_name(name).to_ascii_lowercase();
-
-    let value = match lname.as_str() {
-        "count" => Value::Int(
+    let operation =
+        operation.ok_or_else(|| SQLError::UnknownFunction(format!("aggregate `{name}`")))?;
+    let value = match operation {
+        Op::Count => Value::Int(
             i64::try_from(acc.count())
                 .map_err(|_| SQLError::TypeMismatch("aggregate count exceeds BIGINT".into()))?,
         ),
-        "sum" => {
+        Op::Sum => {
             let state = acc.sum();
             if acc.count() == 0 {
                 Value::Null
@@ -141,7 +171,7 @@ fn finalize_aggregate(
                 Value::Float(state.sum)
             }
         }
-        "avg" => {
+        Op::Average => {
             let state = acc.sum();
             if acc.count() == 0 {
                 Value::Null
@@ -173,10 +203,10 @@ fn finalize_aggregate(
                 Value::Float(state.sum / acc.count() as f64)
             }
         }
-        "min" => acc.min().cloned().unwrap_or(Value::Null),
-        "max" => acc.max().cloned().unwrap_or(Value::Null),
-        "string_agg" => super::string_agg::finish(inputs.values, enums)?,
-        "array_agg" => {
+        Op::Minimum => acc.min().cloned().unwrap_or(Value::Null),
+        Op::Maximum => acc.max().cloned().unwrap_or(Value::Null),
+        Op::StringAggregate => super::string_agg::finish(inputs.values, enums)?,
+        Op::ArrayAggregate => {
             let ordered_values = inputs.values.ordered_values(enums)?;
             if ordered_values.is_empty() {
                 return Ok(Value::Null);
@@ -191,7 +221,7 @@ fn finalize_aggregate(
                     message: "cannot accumulate arrays of different dimensionality".into(),
                 })?
         }
-        "json_agg" | "jsonb_agg" => {
+        Op::JSONAggregate | Op::JSONBAggregate => {
             let ordered_values = inputs.values.ordered_values(enums)?;
             if ordered_values.is_empty() {
                 return Ok(Value::Null);
@@ -204,13 +234,13 @@ fn finalize_aggregate(
                     .collect::<Result<Vec<_>, SQLError>>()?
                     .join(", ")
             );
-            if lname == "jsonb_agg" {
+            if operation == Op::JSONBAggregate {
                 cast_value(&Value::Str(text), "jsonb")?
             } else {
                 Value::Json(text)
             }
         }
-        "json_object_agg" | "jsonb_object_agg" => {
+        Op::JSONObjectAggregate | Op::JSONBObjectAggregate => {
             let ordered_values = inputs.values.ordered_values(enums)?;
             let mut fields = Vec::with_capacity(ordered_values.len());
             for value in ordered_values {
@@ -225,7 +255,7 @@ fn finalize_aggregate(
                     ));
                 }
                 if matches!(pair[0], Value::Null) {
-                    return Err(super::rewrite::json_object_aggregate_null_key(&lname));
+                    return Err(super::rewrite::json_object_aggregate_null_key(operation));
                 }
                 let key =
                     serde_json::Value::String(aggregate_json_key_with_catalog(&pair[0], enums)?)
@@ -234,7 +264,7 @@ fn finalize_aggregate(
             }
             if fields.is_empty() {
                 Value::Null
-            } else if lname == "jsonb_object_agg" {
+            } else if operation == Op::JSONBObjectAggregate {
                 let text = fields
                     .into_iter()
                     .map(|(key, value)| format!("{key}:{value}"))
@@ -250,49 +280,48 @@ fn finalize_aggregate(
                 Value::Json(format!("{{ {text} }}"))
             }
         }
-        "bool_and" => match acc.bool_and() {
+        Op::BoolAnd | Op::Every => match acc.bool_and() {
             Some(b) => Value::Bool(b),
             None => Value::Null,
         },
-        "bool_or" => match acc.bool_or() {
+        Op::BoolOr => match acc.bool_or() {
             Some(b) => Value::Bool(b),
             None => Value::Null,
         },
-        "stddev" | "stddev_samp" => {
+        Op::StandardDeviation | Op::SampleStandardDeviation => {
             if acc.statistics().count < 2 {
                 return Ok(Value::Null);
             }
             statistical_standard_deviation(acc.statistics(), true)?
         }
-        "stddev_pop" => {
+        Op::PopulationStandardDeviation => {
             if acc.statistics().count == 0 {
                 return Ok(Value::Null);
             }
             statistical_standard_deviation(acc.statistics(), false)?
         }
-        "variance" | "var_samp" => {
+        Op::Variance | Op::SampleVariance => {
             if acc.statistics().count < 2 {
                 return Ok(Value::Null);
             }
             statistical_variance(acc.statistics(), true)?
         }
-        "var_pop" => {
+        Op::PopulationVariance => {
             if acc.statistics().count == 0 {
                 return Ok(Value::Null);
             }
             statistical_variance(acc.statistics(), false)?
         }
-        "percentile_cont" => {
+        Op::ContinuousPercentile => {
             let frac = percentile_fraction(args)?;
             percentile_cont_with_catalog(inputs.values, frac, enums)?
                 .map_or(Value::Null, Value::Float)
         }
-        "percentile_disc" => {
+        Op::DiscretePercentile => {
             let frac = percentile_fraction(args)?;
             percentile_disc_with_catalog(inputs.values, frac, enums)?.unwrap_or(Value::Null)
         }
-        "mode" => mode_value_with_catalog(inputs.values, enums)?,
-        _ => return Err(SQLError::UnknownFunction(format!("aggregate `{name}`"))),
+        Op::Mode => mode_value_with_catalog(inputs.values, enums)?,
     };
     Ok(value)
 }

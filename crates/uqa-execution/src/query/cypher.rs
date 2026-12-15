@@ -34,6 +34,17 @@ pub fn build_rows(
     column_aliases: &[String],
     column_types: &[String],
 ) -> Result<Vec<Vec<Value>>, SQLError> {
+    build_rows_with_catalog(runtime, args, evaluated, column_aliases, column_types, None)
+}
+
+pub(super) fn build_rows_with_catalog(
+    runtime: &dyn CypherTableRuntime,
+    args: &[ScalarExpr],
+    evaluated: &[Value],
+    column_aliases: &[String],
+    column_types: &[String],
+    catalog: Option<&dyn uqa_sql::expr::EngineHook>,
+) -> Result<Vec<Vec<Value>>, SQLError> {
     let (graph, query) = age_cypher::analyze_call(args, evaluated, column_aliases)?;
     if runtime.current_transaction_is_read_only() && query_is_mutating(&query)? {
         return Err(SQLError::Routine {
@@ -54,6 +65,14 @@ pub fn build_rows(
         Some(value) => age_cypher::parameter_map(value)?,
         None => BTreeMap::new(),
     };
+    let coercions = column_aliases
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            let declared = column_types.get(index).map_or("", String::as_str);
+            age_cypher::ColumnCoercion::bind(declared, column, catalog)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let (cypher_columns, cypher_rows) = runtime
         .run_cypher(&graph, &query, params)
         .map_err(cypher_error)?;
@@ -66,15 +85,13 @@ pub fn build_rows(
     let mut out = Vec::with_capacity(cypher_rows.len());
     for src in cypher_rows {
         let mut row = Vec::with_capacity(column_aliases.len());
-        for (idx, target_col) in column_aliases.iter().enumerate() {
+        for (idx, coercion) in coercions.iter().enumerate() {
             let value = cypher_columns
                 .get(idx)
                 .and_then(|source_col| src.get(source_col))
                 .cloned()
                 .unwrap_or(Value::Null);
-            let declared = column_types.get(idx).map_or("agtype", String::as_str);
-            let value = age_cypher::coerce_to_column_type(value, declared, target_col)?;
-            row.push(value);
+            row.push(coercion.apply(value)?);
         }
         out.push(row);
     }

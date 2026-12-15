@@ -364,7 +364,10 @@ fn alter_identity_sequence(
             }),
         increment: sequence.increment.as_ref().map(|_| changed.increment),
         start: sequence.start.as_ref().map(|_| changed.start),
-        data_type: sequence.data_type.as_ref().map(|_| changed.data_type),
+        data_type: sequence
+            .data_type
+            .as_ref()
+            .map(|_| Box::new(changed.data_type.column_type())),
         min_value: bound(sequence.min_value.is_some(), changed.min_value),
         max_value: bound(sequence.max_value.is_some(), changed.max_value),
         cycle: sequence.cycle,

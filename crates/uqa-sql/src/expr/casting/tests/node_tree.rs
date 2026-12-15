@@ -82,7 +82,8 @@ fn node_tree_arrays_do_not_exist_even_for_null_input() {
         Some("42704")
     );
     assert!(ColumnType::from_sql_name("_pg_node_tree").is_err());
-    let error = crate::compile("CREATE TABLE t(n pg_node_tree[])").unwrap_err();
+    let error =
+        crate::binding::fixture::builtin_table("CREATE TABLE t(n pg_node_tree[])").unwrap_err();
     assert_eq!(error.sqlstate(), Some("42704"));
     assert_eq!(error.to_string(), "type \"pg_node_tree[]\" does not exist");
 }

@@ -103,6 +103,30 @@
       "id": "q4"
     },
     {
+      "sql": "SELECT subskiplsn FROM pg_subscription WHERE subname='authz_offline'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subskiplsn"
+          ],
+          "type_oids": [
+            3220
+          ],
+          "rows": [
+            [
+              "3/FA"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_equal"
+    },
+    {
       "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FB')",
       "command_tags": [
         "ALTER SUBSCRIPTION"
@@ -218,6 +242,78 @@
       ],
       "notices": [],
       "id": "q11"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_retire"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION authz_offline",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retire"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_retire"
+    },
+    {
+      "sql": "SELECT pg_replication_origin_progress('pg_'||oid::text,false) IS NULL AS cleared FROM pg_subscription WHERE subname='authz_offline'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "cleared"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_retire"
     },
     {
       "sql": "DROP SUBSCRIPTION authz_offline",

@@ -7,9 +7,8 @@
 //! Apply SQL declarations to mutable sequence allocation state.
 use super::SequenceState;
 use uqa_sql::ast::{SequenceBound, SequenceDataType, SequenceRestart};
-use uqa_sql::schema::sequences::definition::{
-    altered_sequence_definition, validate_sequence_definition, SequenceDefinition,
-};
+use uqa_sql::schema::sequences::declaration::{bind_alter_sequence, DeclaredSequence};
+use uqa_sql::schema::sequences::definition::SequenceDefinition;
 use uqa_sql::SQLError;
 
 impl SequenceState {
@@ -45,6 +44,14 @@ impl SequenceState {
     }
 
     #[must_use]
+    pub fn from_declaration(declared: DeclaredSequence) -> Self {
+        Self {
+            current: declared.current,
+            ..Self::from_definition(declared.definition)
+        }
+    }
+
+    #[must_use]
     pub fn initial(start: i64, increment: i64, data_type: SequenceDataType) -> Self {
         Self::from_definition(SequenceDefinition::initial(start, increment, data_type))
     }
@@ -62,6 +69,7 @@ impl SequenceState {
 }
 
 pub fn altered_sequence_state(
+    types: &dyn uqa_sql::type_resolution::FunctionTypeResolver,
     mut state: SequenceState,
     alter: &uqa_sql::ast::AlterSequence,
 ) -> Result<SequenceState, SQLError> {
@@ -72,19 +80,14 @@ pub fn altered_sequence_state(
         || alter.cycle.is_some()
         || alter.cache_size.is_some()
         || alter.restart != SequenceRestart::Unchanged;
-    state = state.with_definition(altered_sequence_definition(state.definition(), alter));
+    let declared = bind_alter_sequence(types, alter, &state.definition(), state.current)?;
+    state = state.with_definition(declared.definition);
     if alter.restart != SequenceRestart::Unchanged {
-        let restart_val = match alter.restart {
-            SequenceRestart::Unchanged => unreachable!("restart action was checked above"),
-            SequenceRestart::FromStart => state.start,
-            SequenceRestart::With(value) => value,
-        };
-        state.current = restart_val;
+        state.current = declared.current;
         state.called = false;
     }
     if resets_log_count {
         state.log_count = 0;
     }
-    validate_sequence_definition(&state.definition(), Some(state.current))?;
     Ok(state)
 }

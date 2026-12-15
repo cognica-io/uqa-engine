@@ -158,6 +158,66 @@ fn restored_routine_types_reject_missing_default_and_original_body_references(
     }
 }
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn routine_signatures_discard_validated_type_modifiers_on_restore(#[case] provider: Provider) {
+    let (before, after) = providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE FUNCTION kept(v varchar(2)) RETURNS varchar(1) LANGUAGE SQL AS $$ SELECT v $$;
+                 CREATE FUNCTION changed(v numeric(3,1)) RETURNS numeric(2,0) LANGUAGE SQL AS $$ SELECT v $$;
+                 CREATE FUNCTION removed(v varchar(1)) RETURNS int LANGUAGE SQL AS $$ SELECT 1 $$",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "CREATE OR REPLACE FUNCTION changed(v numeric(4,2)) RETURNS numeric(3,1) LANGUAGE SQL AS $$ SELECT v + 1 $$;
+                 DROP FUNCTION removed(varchar(4));
+                 CREATE FUNCTION added(v varchar(2)) RETURNS int LANGUAGE SQL AS $$ SELECT 2 $$",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let result = db
+                .sql(
+                    "SELECT kept('abc')::text AS kept, changed(12.34)::text AS value,
+                 to_regprocedure('removed(varchar(3))') IS NOT NULL AS removed,
+                 to_regprocedure('added(varchar(5))') IS NOT NULL AS added",
+                    &[],
+                )
+                .unwrap();
+            let row = &result.rows[0];
+            assert_eq!(row["kept"], Value::Str("abc".into()));
+            (
+                row["value"].clone(),
+                row["removed"].clone(),
+                row["added"].clone(),
+            )
+        },
+    );
+    assert_eq!(
+        before,
+        (
+            Value::Str("12.34".into()),
+            Value::Bool(true),
+            Value::Bool(false)
+        )
+    );
+    assert_eq!(
+        after,
+        (
+            Value::Str("13.34".into()),
+            Value::Bool(false),
+            Value::Bool(true)
+        )
+    );
+}
+
 fn observations(engine: &Engine) -> String {
     let mut output = String::new();
     for sql in ["SELECT mood_read() AS v", "SELECT mood_read('busy') AS v"] {

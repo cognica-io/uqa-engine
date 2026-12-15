@@ -282,7 +282,7 @@ pub(super) fn bind_call(
     let mut selected = match selected {
         Ok(selected) => selected,
         Err(error) if error.sqlstate() == Some("42883") => {
-            let signature = unresolved_call_signature(&name, &names, &effective_types);
+            let signature = super::unresolved_call_signature(&name, &names, &effective_types);
             *binding = Some(FunctionBinding::undefined_function(name.clone(), signature));
             return name;
         }
@@ -442,22 +442,6 @@ fn effective_argument_types(
             )
         })
         .collect()
-}
-
-fn unresolved_call_signature(
-    name: &str,
-    argument_names: &[Option<String>],
-    argument_types: &[Option<ColumnType>],
-) -> String {
-    super::call::unresolved_call_signature_with_control(
-        name,
-        argument_names,
-        argument_types,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-    )
-    .expect("ordinary unresolved signature formatter")
-    .into_uncontrolled()
-    .expect("ordinary signature has no reservation")
 }
 
 fn named_argument_value_owned(expression: ScalarExpr) -> ScalarExpr {

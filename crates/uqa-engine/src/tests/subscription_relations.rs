@@ -17,30 +17,28 @@ use uqa_sql::{catalog::subscriptions::StoredSubscription, SQLError};
 struct Publisher(Vec<(String, RelationIdentity)>);
 
 impl SubscriptionPublisher for Publisher {
-    fn apply(
+    fn tables(
         &self,
         row: &StoredSubscription,
-        operation: PublisherOperation,
-        tables: Option<&mut dyn SubscriptionTables>,
+        visit: &mut dyn SubscriptionTables,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        if let Some(visit) = tables {
-            assert!(matches!(
-                operation,
-                PublisherOperation::Create { .. } | PublisherOperation::Refresh { .. }
-            ));
-            for (publication, table) in &self.0 {
-                control.check()?;
-                if row.publications.contains(publication) {
-                    visit(table)?;
-                }
+        for (publication, table) in &self.0 {
+            control.check()?;
+            if row.publications.contains(publication) {
+                visit(table)?;
             }
-        } else {
-            assert!(matches!(
-                operation,
-                PublisherOperation::Drop | PublisherOperation::AlterSlot { .. }
-            ));
         }
+        Ok(())
+    }
+
+    fn apply(
+        &self,
+        _row: &StoredSubscription,
+        _operation: PublisherOperation,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        control.check()?;
         Ok(())
     }
 }
@@ -282,15 +280,20 @@ fn workers_publish_progress_and_retire_on_error_or_catalog_removal(#[case] provi
     drop(applying);
     assert_eq!(workers()[0]["relid"], Value::Int(i64::from(relation.get())));
     assert!(sync.report(Event::ApplyError(None)).is_err());
+    sync.report(Event::Conflict(Conflict::UpdateMissing))
+        .unwrap();
+    sync.progress(SubscriptionProgress::default()).unwrap();
+    assert_eq!(counts()["sync_error_count"], Value::Int(0));
     sync.report(Event::SyncError).unwrap();
+    assert!(sync.progress(SubscriptionProgress::default()).is_err());
     let observed = counts();
+    assert_eq!(observed["confl_update_missing"], Value::Int(2));
     for field in [
         "apply_error_count",
         "sync_error_count",
         "confl_insert_exists",
         "confl_update_origin_differs",
         "confl_update_exists",
-        "confl_update_missing",
         "confl_delete_origin_differs",
         "confl_delete_missing",
         "confl_multiple_unique_conflicts",
@@ -336,6 +339,53 @@ fn workers_publish_progress_and_retire_on_error_or_catalog_removal(#[case] provi
         ))[0]["apply_error_count"],
         Value::Int(0)
     );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn subscription_failure_survives_rollback_of_automatic_disable(#[case] provider: Provider) {
+    use crate::{SubscriptionEvent, SubscriptionProgress, SubscriptionWorkerKind};
+
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("disable"));
+    create_orders(&db);
+    let (sub, relation) = orders(&db);
+    db.sql("ALTER SUBSCRIPTION shop SET (disable_on_error = true)", &[])
+        .unwrap();
+    let start = || {
+        db.start_subscription_worker(
+            sub,
+            SubscriptionWorkerKind::TableSynchronization { relation },
+        )
+    };
+    let worker = start().unwrap();
+    let enabled = || {
+        db.sql("SELECT subenabled FROM pg_subscription", &[])
+            .unwrap()
+            .rows[0]["subenabled"]
+            .clone()
+    };
+    db.sql("BEGIN", &[]).unwrap();
+    worker.report(SubscriptionEvent::SyncError).unwrap();
+    assert_eq!(enabled(), Value::Bool(false));
+    db.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(enabled(), Value::Bool(true));
+    assert!(worker.progress(SubscriptionProgress::default()).is_err());
+    assert!(worker.report(SubscriptionEvent::SyncError).is_err());
+    let stats = db
+        .sql(
+            "SELECT sync_error_count FROM pg_stat_subscription_stats",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(stats.rows[0]["sync_error_count"], Value::Int(1));
+    start()
+        .unwrap()
+        .progress(SubscriptionProgress::default())
+        .unwrap();
 }
 
 #[rstest::rstest]

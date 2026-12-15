@@ -6,6 +6,10 @@
 
 use super::*;
 
+const SCHEMAS: u16 = MemoryCatalogSlot::Schemas.number();
+const ROLES: u16 = MemoryCatalogSlot::Roles.number();
+const CATALOG_ENTRIES: usize = 7;
+
 #[test]
 fn repository_named_indexes_finish_empty_and_populated_registration_before_activation() {
     let directory = tempfile::tempdir().unwrap();
@@ -167,9 +171,17 @@ fn repository_evaluated_index_input_obeys_current_windows_and_preserves_writes()
 
 fn source_with_catalog_entries() -> Engine {
     let source = Engine::new();
-    for index in 0..7 {
+    for index in 0..CATALOG_ENTRIES {
         source.sql(&format!("CREATE ROLE entry_{index}; CREATE SCHEMA entry_{index} AUTHORIZATION entry_{index}"), &[]).unwrap();
     }
+    // Registering an origin alone leaves the progress image empty.
+    source
+        .sql(
+            "SELECT pg_replication_origin_create('saved_origin');
+             SELECT pg_replication_origin_advance('saved_origin', '1/10')",
+            &[],
+        )
+        .unwrap();
     source.sql("CREATE SEQUENCE entry_sequence; GRANT entry_0 TO entry_1; GRANT CONNECT ON DATABASE uqa TO entry_0; GRANT EXECUTE ON FUNCTION pg_catalog.lower(text) TO entry_0; GRANT SELECT(relname) ON pg_class TO entry_0; CREATE FOREIGN DATA WRAPPER saved_wrapper; CREATE SERVER saved_server FOREIGN DATA WRAPPER memory_fdw; SELECT create_graph('saved_oids'); CREATE TABLE saved_table(id integer PRIMARY KEY); CREATE POLICY visible ON saved_table USING (id > 0); CREATE TYPE saved_type AS ENUM ('low', 'high'); COMMENT ON TYPE saved_type IS 'native comment'; CREATE DOMAIN saved_domain AS integer DEFAULT 11 CHECK (VALUE > 0); CREATE FUNCTION saved_trigger_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.id := NEW.id + 100; RETURN NEW; END $$; CREATE TRIGGER saved_trigger BEFORE INSERT ON saved_table FOR EACH ROW WHEN (NEW.id > 0) EXECUTE FUNCTION saved_trigger_fn()", &[]).unwrap();
     source.sql("CREATE FOREIGN TABLE saved_foreign(id integer DEFAULT 17 CHECK(id > 0), payload text, obsolete integer) SERVER saved_server; ALTER FOREIGN TABLE saved_foreign DROP COLUMN obsolete; GRANT SELECT(payload) ON saved_foreign TO entry_0", &[]).unwrap();
     source.sql("CREATE VIEW saved_view AS SELECT id, row_number() OVER (ORDER BY id) AS position FROM saved_table; CREATE MATERIALIZED VIEW saved_materialized AS SELECT 'original 한글'::text AS body; GRANT SELECT(body) ON saved_materialized TO entry_0", &[]).unwrap();
@@ -208,7 +220,7 @@ fn repository_catalog_steps_publish_only_complete_generations() {
         if let Some(unit) = input.image.as_ref().unwrap().current_unit() {
             let candidate = input.candidate.as_ref().unwrap();
             let published = match unit.address {
-                DecodedMemoryImageAddress::Catalog(6) => {
+                DecodedMemoryImageAddress::Catalog(SCHEMAS) => {
                     counts.0 += 1;
                     candidate
                         .durable
@@ -218,7 +230,7 @@ fn repository_catalog_steps_publish_only_complete_generations() {
                         .filter(|(key, _)| key.starts_with("entry_"))
                         .count()
                 }
-                DecodedMemoryImageAddress::Catalog(9) => {
+                DecodedMemoryImageAddress::Catalog(ROLES) => {
                     counts.1 += 1;
                     candidate
                         .durable
@@ -231,7 +243,7 @@ fn repository_catalog_steps_publish_only_complete_generations() {
                 _ => continue,
             };
             assert!(
-                published == 0 || published == 7,
+                published == 0 || published == CATALOG_ENTRIES,
                 "partial catalog generation became visible"
             );
         }
@@ -265,7 +277,7 @@ fn repository_catalog_steps_retire_original_input_between_entries() {
                     .unwrap()
                     .current_unit()
                     .map(|unit| unit.address),
-                Some(DecodedMemoryImageAddress::Catalog(6))
+                Some(DecodedMemoryImageAddress::Catalog(SCHEMAS))
             ) {
                 break;
             }
@@ -307,6 +319,7 @@ fn repository_catalog_decoder_obeys_the_current_call_byte_window() {
     let catalog_slots = usize::from(MEMORY_IMAGE_CATALOG_COUNT);
     let mut calls = vec![0_u64; catalog_slots + usize::from(MEMORY_IMAGE_TABLE_METADATA_COUNT)];
     let mut lengths = vec![0_u64; calls.len()];
+    let initial_window = 7;
     let component = |address: &DecodedMemoryImageAddress| match address {
         DecodedMemoryImageAddress::Catalog(slot @ 1..=MEMORY_IMAGE_CATALOG_COUNT) => {
             Some(usize::from(*slot) - 1)
@@ -328,7 +341,7 @@ fn repository_catalog_decoder_obeys_the_current_call_byte_window() {
             .current_unit()
             .and_then(|unit| component(unit.address));
         // The public limit belongs to this call, including an already admitted component.
-        let maximum = if before.is_some() { 1 } else { 7 };
+        let maximum = if before.is_some() { 1 } else { initial_window };
         if let Some(state) = input.advance(maximum).unwrap() {
             break state;
         }
@@ -339,11 +352,13 @@ fn repository_catalog_decoder_obeys_the_current_call_byte_window() {
             }
         }
     };
-    for (calls, length) in calls.into_iter().zip(lengths) {
-        assert!(calls > 0 && length >= 16);
+    for (index, (calls, length)) in calls.into_iter().zip(lengths).enumerate() {
+        let slot = MemoryCatalogSlot::ALL.get(index);
+        assert!(calls > 0 && length >= 16, "{slot:?} has {length} bytes");
         // The inventory length is fixed, not a read-position counter. At most seven bytes
         // enter on the first call and one on each subsequent call for this component.
-        assert!(length < 7 + calls, "{length} bytes in {calls} calls");
+        let bound = initial_window as u64 + calls;
+        assert!(length < bound, "{length} bytes in {calls} calls");
     }
     let restored = state
         .into_private_engine(MemoryBudget::new(32 << 20), &control)

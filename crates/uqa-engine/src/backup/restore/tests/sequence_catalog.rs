@@ -7,6 +7,51 @@
 use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
+use uqa_sql::{catalog::type_metadata::pg_type_oid, ColumnType};
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restores_keep_the_selected_domain_and_generated_sequence(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE SCHEMA types;
+                 CREATE DOMAIN types.serial AS integer CHECK (VALUE > 0);
+                 CREATE TABLE items (a integer, b serial);
+                 INSERT INTO items(a) VALUES (1), (2)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SET search_path = public, types, pg_catalog;
+                 ALTER TABLE items ALTER COLUMN a TYPE serial;
+                 DELETE FROM items WHERE a = 1;
+                 INSERT INTO items(a) VALUES (3);
+                 RESET search_path",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT pg_typeof(a)::text AS ty, a, b FROM items ORDER BY a",
+                &[],
+            )
+            .unwrap()
+            .rows
+        },
+    );
+    assert_eq!(before[0]["ty"], Value::Str("integer".into()));
+    assert_eq!(after[0]["ty"], Value::Str("types.serial".into()));
+    assert_eq!(before[1]["b"], after[0]["b"]);
+    assert_eq!(after[1]["b"], Value::Int(3));
+}
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -18,7 +63,8 @@ fn full_and_incremental_images_preserve_sequence_catalog(#[case] provider: Provi
         provider,
         |engine| {
             engine.sql("CREATE SCHEMA seq_bak;
-         CREATE SEQUENCE seq_bak.descending AS smallint START 10 INCREMENT -2 MINVALUE -20 MAXVALUE 30 CACHE 7 CYCLE;
+         CREATE DOMAIN seq_bak.int4 AS bigint;
+         CREATE SEQUENCE seq_bak.descending AS int2 START 10 INCREMENT -2 MINVALUE -20 MAXVALUE 30 CACHE 7 CYCLE;
          CREATE TABLE seq_bak.accounts (id bigint GENERATED ALWAYS AS IDENTITY);
          CREATE SEQUENCE seq_bak.obsolete;
          SELECT nextval('seq_bak.descending');
@@ -26,11 +72,19 @@ fn full_and_incremental_images_preserve_sequence_catalog(#[case] provider: Provi
          SELECT ag_catalog.create_vlabel('seq_graph','Person')", &[]).unwrap();
         },
         |engine| {
-            engine.sql("ALTER SEQUENCE seq_bak.descending AS integer START 4 INCREMENT -3 MINVALUE -99 MAXVALUE 74 CACHE 3 NO CYCLE;
+            engine
+                .sql("SET search_path = seq_bak, pg_catalog", &[])
+                .unwrap();
+            let error = engine
+                .sql("ALTER SEQUENCE seq_bak.descending AS int4", &[])
+                .unwrap_err();
+            assert_eq!(error.sqlstate(), Some("22023"), "{error}");
+            engine.sql("ALTER SEQUENCE seq_bak.descending AS pg_catalog.int4 START 4 INCREMENT -3 MINVALUE -99 MAXVALUE 74 CACHE 3 NO CYCLE;
          ALTER SEQUENCE seq_bak.descending RENAME TO successor;
          DROP TABLE seq_bak.accounts;
          DROP SEQUENCE seq_bak.obsolete;
          CREATE SEQUENCE seq_bak.added AS smallint;
+         RESET search_path;
          SELECT ag_catalog.drop_label('seq_graph','Person');
          SELECT ag_catalog.create_vlabel('seq_graph','Company')", &[]).unwrap();
         },
@@ -80,8 +134,14 @@ fn full_and_incremental_images_preserve_sequence_catalog(#[case] provider: Provi
         .map(|name| Value::Str(name.into()))
     );
     assert_eq!(initial[1]["seqrelid"], changed[1]["seqrelid"]);
-    assert_eq!(initial[1]["seqtypid"], Value::Int(21));
-    assert_eq!(changed[1]["seqtypid"], Value::Int(23));
+    assert_eq!(
+        initial[1]["seqtypid"],
+        Value::Int(pg_type_oid(&ColumnType::SmallInteger))
+    );
+    assert_eq!(
+        changed[1]["seqtypid"],
+        Value::Int(pg_type_oid(&ColumnType::Integer))
+    );
     assert_eq!(initial[1]["seqcycle"], Value::Bool(true));
     assert_eq!(changed[1]["seqcycle"], Value::Bool(false));
 }

@@ -62,12 +62,13 @@ pub(super) fn build_rows(
         }
         "cypher" => Ok(TableFunctionRows::materialized(
             columns,
-            crate::query::cypher::build_rows(
+            crate::query::cypher::build_rows_with_catalog(
                 context.cypher,
                 args,
                 evaluated,
                 column_aliases,
                 column_types,
+                Some(context.eval_hook),
             )?,
         )),
         "rpq" => {

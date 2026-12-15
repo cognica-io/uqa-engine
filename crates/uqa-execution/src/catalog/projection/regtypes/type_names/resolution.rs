@@ -11,7 +11,7 @@ use super::{
     CATALOG_NAMED_TYPES,
 };
 use crate::catalog::{context::CatalogContext, CatalogReadView};
-use uqa_core::memory::{Produced, ProductionControl, ProductionString, ProductionVec};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{ast::UserTypeIdentity, ColumnType, ParsedRegtypeName, SQLError};
 
 mod diagnostics;
@@ -74,25 +74,27 @@ pub fn resolve_catalog_column_type_with_control(
             control,
         );
     }
-    if type_name.starts_with("pg_catalog.") || type_name.starts_with("\"pg_catalog\".") {
-        if let Some(ty) = optional(ColumnType::from_expression_type_name_with_control(
-            type_name, control,
-        ))? {
-            return Ok(Some(ty));
-        }
-    }
     let Some(parsed) =
         optional(uqa_sql::parse_regtype_name_with_control(type_name, control))?.flatten()
     else {
         return Ok(None);
     };
-    resolve_parsed(context, type_name, &parsed, control)
+    resolve_parsed(context, type_name, &parsed, TypeLookup::Identity, control)
+}
+
+/// A stored routine identity retains the selected type even when the historical spelling carried modifiers.
+/// A SQL declaration also needs the selected type's modifier input rules.
+#[derive(Clone, Copy)]
+enum TypeLookup {
+    Identity,
+    Declaration,
 }
 
 fn resolve_parsed(
     context: &CatalogContext<'_>,
     type_name: &str,
     parsed: &ParsedRegtypeName,
+    lookup: TypeLookup,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     let (qualified, local) = match parsed.names.as_slice() {
@@ -104,12 +106,9 @@ fn resolve_parsed(
     let names = schemas(context, &catalog, qualified, control)?;
     for schema in names.iter() {
         control.check()?;
-        if schema == "pg_catalog"
-            && uqa_sql::catalog::type_metadata::builtin_catalog_type_name_exists(local)
-        {
-            return optional(ColumnType::from_expression_type_name_with_control(
-                type_name, control,
-            ));
+        if super::is_builtin_type(schema, local) {
+            return ColumnType::from_expression_type_name_with_control(type_name, control)
+                .map(Some);
         }
         for shell in catalog.shells() {
             control.check()?;
@@ -129,6 +128,20 @@ fn resolve_parsed(
             }
         }
         if let Some(mut ty) = resolved {
+            if parsed.has_type_modifiers && matches!(lookup, TypeLookup::Declaration) {
+                ty.validate_type_modifier(
+                    format_args!(
+                        "{}{}",
+                        QualifiedNames(&parsed.names),
+                        if parsed.array_dimensions == 0 {
+                            ""
+                        } else {
+                            "[]"
+                        },
+                    ),
+                    control,
+                )?;
+            }
             for _ in 0..parsed.array_dimensions {
                 ty = ColumnType::array_with_control(ty, control)?;
             }
@@ -138,65 +151,35 @@ fn resolve_parsed(
     Ok(None)
 }
 
-fn quoted_name(
-    parsed: &ParsedRegtypeName,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<String>, SQLError> {
-    let mut output = ProductionString::new(*control);
-    for (index, name) in parsed.names.iter().enumerate() {
-        if index != 0 {
-            output.push('.')?;
-        }
-        output.push('"')?;
-        for character in name.chars() {
-            if character == '"' {
-                output.push('"')?;
-            }
-            output.push(character)?;
-        }
-        output.push('"')?;
-    }
-    Ok(output.finish()?)
-}
-
 pub fn resolve_catalog_column_type_name_with_control(
     context: &CatalogContext<'_>,
     type_name: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ColumnType>, SQLError> {
     if let Some(identity) = UserTypeIdentity::parse(type_name) {
-        return resolve_catalog_column_type_with_control(context, type_name, control)?.ok_or_else(
-            || {
-                routine(
-                    "42704",
-                    format_args!("type with OID {} does not exist", identity.oid),
-                    control,
-                )
-            },
-        );
+        return catalog_user_type_identity_with_control(
+            &context.catalog_read_view(),
+            identity,
+            control,
+        )?
+        .ok_or_else(|| {
+            routine(
+                "42704",
+                format_args!("type with OID {} does not exist", identity.oid),
+                control,
+            )
+        });
     }
     let parsed = uqa_sql::parse_regtype_name_with_control(type_name, control)?;
-    if let Some(parsed) = parsed.as_ref().filter(|parsed| parsed.has_type_modifiers) {
-        let name = quoted_name(parsed, control)?;
-        if let Some(ty) = resolve_catalog_column_type_with_control(context, &name, control)? {
-            ty.validate_type_modifier(
-                format_args!(
-                    "{}{}",
-                    QualifiedNames(&parsed.names),
-                    if parsed.array_dimensions == 0 {
-                        ""
-                    } else {
-                        "[]"
-                    },
-                ),
-                control,
-            )?;
+    if let Some(parsed) = parsed.as_deref() {
+        // Resolve the original declaration once. Dropping its modifiers would turn a complete dimensioned type into an incomplete one.
+        if let Some(ty) =
+            resolve_parsed(context, type_name, parsed, TypeLookup::Declaration, control)?
+        {
+            return Ok(ty);
         }
+        validate_missing_type(context, parsed, control)?;
     }
-    if let Some(ty) = resolve_catalog_column_type_with_control(context, type_name, control)? {
-        return Ok(ty);
-    }
-    validate_missing_type(context, parsed.as_deref(), control)?;
     Err(if let Some(name) = parsed.as_ref() {
         routine(
             "42704",
@@ -218,12 +201,9 @@ pub fn resolve_catalog_column_type_name_with_control(
 
 fn validate_missing_type(
     context: &CatalogContext<'_>,
-    parsed: Option<&ParsedRegtypeName>,
+    parsed: &ParsedRegtypeName,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    let Some(parsed) = parsed else {
-        return Ok(());
-    };
     let (qualified, local) = match parsed.names.as_slice() {
         [name] => (None, name.as_str()),
         [schema, name] => (Some(schema.as_str()), name.as_str()),

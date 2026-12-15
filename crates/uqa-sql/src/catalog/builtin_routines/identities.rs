@@ -123,7 +123,7 @@ pub(crate) fn with_catalog_name<T>(
 
 /// A persisted catalog identity is definitive. Name resolution is reserved
 /// for input without an identity, including legacy declarations.
-pub(super) fn operation_for_call<T>(
+pub(crate) fn operation_for_call<T>(
     name: &str,
     binding: Option<&crate::ast::FunctionBinding>,
     by_oid: impl FnOnce(i64) -> Option<T>,
@@ -144,6 +144,30 @@ pub(super) fn operation_for_call<T>(
         },
         None => lookup(name),
     }
+}
+
+/// Return only the declaration selected by a stored OID. For unbound syntax
+/// and legacy calls, collect the declarations in the resolved namespace.
+pub(crate) fn bootstrap_candidates(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    control: &ProductionControl<'_>,
+) -> Result<&'static [&'static super::BuiltinRoutineCatalogEntry], crate::SQLError> {
+    control.check()?;
+    operation_for_call(
+        name,
+        binding,
+        |oid| super::bootstrap_entry(oid).map(|entry| Ok(std::slice::from_ref(entry))),
+        |identity| {
+            Some(
+                with_catalog_name(identity, control, |local| {
+                    Ok(Some(super::bootstrap_routines_named(local)))
+                })
+                .map(Option::unwrap_or_default),
+            )
+        },
+    )
+    .unwrap_or(Ok(&[]))
 }
 
 pub(crate) fn fixed_procedure_dispatch(oid: i64) -> Option<FunctionDispatch> {

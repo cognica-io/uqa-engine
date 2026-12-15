@@ -80,13 +80,8 @@ fn projections_batch_sources_and_preserve_order_duplicates_and_early_stop() {
 
 #[test]
 fn tuple_projections_read_metadata_without_decoding_unrelated_fields() {
-    let uqa_sql::Statement::CreateTable(table) =
-        uqa_sql::compile("CREATE TABLE t (key INT, opaque TEXT)")
-            .unwrap()
-            .remove(0)
-    else {
-        unreachable!()
-    };
+    let table =
+        uqa_sql::test_support::builtin_table("CREATE TABLE t (key INT, opaque TEXT)").unwrap();
     let mut rows = source();
     let mut explicit = document(40);
     explicit.fields_mut().insert("xmin".into(), Value::Null);

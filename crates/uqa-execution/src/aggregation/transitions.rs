@@ -32,23 +32,30 @@ pub(super) fn increment(count: &mut u64) -> Result<(), SQLError> {
 }
 
 impl SumState {
+    #[inline]
     pub(super) fn add_integer(&mut self, n: i64) -> Result<(), SQLError> {
         self.integer_sum = self
             .integer_sum
             .checked_add(i128::from(n))
             .ok_or_else(|| SQLError::TypeMismatch("integer aggregate overflow".into()))?;
         if self.numeric_inputs.has_decimal() {
-            let next = DecimalValue::from_i64(n);
-            self.decimal_sum = Some(
-                self.decimal_sum
-                    .as_ref()
-                    .and_then(|sum| sum.checked_add(&next))
-                    .ok_or_else(|| SQLError::TypeMismatch("decimal aggregate overflow".into()))?,
-            );
+            self.add_integer_to_decimal(n)?;
         }
         if self.numeric_inputs.has_float() {
             self.sum += n as f64;
         }
+        Ok(())
+    }
+
+    fn add_integer_to_decimal(&mut self, n: i64) -> Result<(), SQLError> {
+        let next = DecimalValue::from_i64(n);
+        self.decimal_sum = Some(
+            self.decimal_sum
+                .as_ref()
+                .and_then(|sum| sum.checked_add(&next))
+                .ok_or_else(|| SQLError::TypeMismatch("decimal aggregate overflow".into()))?,
+        );
+
         Ok(())
     }
 

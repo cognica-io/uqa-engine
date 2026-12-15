@@ -136,6 +136,9 @@ fn type_modifiers_are_checked_without_numeric_truncation() {
         "CREATE TABLE extra_vector (embedding vector(2, 3))",
         "CREATE TABLE extra_numeric (amount numeric(10, 2, 1))",
     ] {
-        assert!(crate::compile(sql).is_err(), "unexpected success for {sql}");
+        assert!(
+            crate::binding::fixture::builtin_table(sql).is_err(),
+            "unexpected success for {sql}"
+        );
     }
 }

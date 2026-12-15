@@ -67,13 +67,7 @@ mod tests {
 
     #[test]
     fn text_fields_retain_column_incarnations_and_distinct_metadata_spaces() {
-        let uqa_sql::Statement::CreateTable(mut table) =
-            uqa_sql::compile("CREATE TABLE t (body TEXT)")
-                .unwrap()
-                .remove(0)
-        else {
-            panic!("expected table");
-        };
+        let mut table = uqa_sql::test_support::builtin_table("CREATE TABLE t (body TEXT)").unwrap();
         table.columns[0].object_id = Some([1; 16]);
         let control = StorageReadControl::with_limit(4096);
         let token = TokenTermKey::from_text("term");

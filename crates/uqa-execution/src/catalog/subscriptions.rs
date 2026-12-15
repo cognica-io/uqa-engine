@@ -275,12 +275,8 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
     ) -> Result<(), SQLError> {
         let found = self.lock(name, |row| {
             self.require_owner(name, row)?;
-            if let Some(slot) = &row.slot_name {
+            if row.slot_name.is_some() {
                 outside_block("DROP SUBSCRIPTION", in_block)?;
-                self.publisher(row, PublisherOperation::Drop, None, control)?;
-                self.notices.notice(SQLNotice::notice(format!(
-                    "dropped replication slot \"{slot}\" on publisher"
-                )));
             }
             let address = uqa_sql::catalog::dependencies::ObjectAddress::whole(
                 StoredSubscription::CLASS.class_id(),
@@ -292,8 +288,16 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 std::iter::once(address),
             )?;
             super::comments::remove(self.registry, [address])?;
+            self.change(Some(name), None)?;
             OriginChange::Drop.subscription(self.registry, row.oid, control)?;
-            self.change(Some(name), None)
+            if let Some(slot) = &row.slot_name {
+                self.publisher(control)?
+                    .apply(row, PublisherOperation::Drop, control)?;
+                self.notices.notice(SQLNotice::notice(format!(
+                    "dropped replication slot \"{slot}\" on publisher"
+                )));
+            }
+            Ok(())
         })?;
         if found.is_none() {
             if !if_exists {
@@ -303,6 +307,40 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 .notice(SQLNotice::notice(format!("{}, skipping", missing(name))));
         }
         Ok(())
+    }
+
+    fn alter_subscription(
+        &self,
+        name: &str,
+        action: Action,
+        in_block: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.lock(name, |original| {
+            self.require_owner(name, original)?;
+            let (mut row, _lease) = original.copy_definition(control)?.into_parts();
+            if let Action::Rename(to) = action {
+                self.database.ensure_database_privilege(
+                    &self.database.names.current_role(),
+                    DatabaseACLPrivilege::Create,
+                )?;
+                self.reserve_name(&to)?;
+                return self.change(Some(name), Some((&to, row)));
+            }
+            let change = self.alter(name, &mut row, action, in_block, control)?;
+            let _targets = if let changes::Alteration::Refresh { copy_data } = change {
+                self.synchronize_membership(&mut row, copy_data, control)?
+            } else {
+                None
+            };
+            self.change(Some(name), Some((name, row)))?;
+            if let changes::Alteration::Publisher(operation) = change {
+                self.publisher(control)?
+                    .apply(original, operation, control)?;
+            }
+            Ok(())
+        })?
+        .ok_or_else(|| missing(name))
     }
 
     pub fn execute(&self, statement: &SubscriptionStmt, in_block: bool) -> Result<(), SQLError> {
@@ -321,13 +359,13 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 copy_data,
                 options,
             } => {
-                let owner = self.create_owner(&control)?;
                 if create_slot {
                     outside_block(
                         "CREATE SUBSCRIPTION ... WITH (create_slot = true)",
                         in_block,
                     )?;
                 }
+                let owner = self.create_owner(&control)?;
                 self.reserve_name(&name)?;
                 let oid = named_tuples::allocate(
                     &self.catalog,
@@ -347,25 +385,23 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 self.check_connection(&row, &control)?;
                 StoredSubscription::validate_publications(&row.publications, &control)?;
                 let _targets = if connect {
-                    self.synchronize_membership(
-                        &mut row,
-                        PublisherOperation::Create {
-                            create_slot,
-                            copy_data,
-                        },
-                        &control,
-                    )?
+                    self.synchronize_membership(&mut row, copy_data, &control)?
                 } else {
                     None
                 };
-                if let (true, Some(slot)) = (create_slot, &row.slot_name) {
-                    self.notices.notice(SQLNotice::notice(format!(
-                        "created replication slot \"{slot}\" on publisher"
-                    )));
-                }
                 self.change(None, Some((&name, row)))?;
                 OriginChange::Create.subscription(self.registry, oid, &control)?;
-                if !connect {
+                if create_slot {
+                    let subscriptions = self.registry.subscriptions();
+                    let row = subscriptions.get(&name).ok_or_else(|| missing(&name))?;
+                    self.publisher(&control)?
+                        .apply(row, PublisherOperation::Create, &control)?;
+                    if let Some(slot) = &row.slot_name {
+                        self.notices.notice(SQLNotice::notice(format!(
+                            "created replication slot \"{slot}\" on publisher"
+                        )));
+                    }
+                } else if !connect {
                     self.notices.notice(SQLNotice::warning("subscription was created, but is not connected")
                         .with_hint("To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."));
                 }
@@ -381,25 +417,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             Action::Drop { if_exists, .. } => {
                 self.drop_subscription(&name, if_exists, in_block, &control)
             }
-            action => {
-                let (mut row, _lease) = self
-                    .lock(&name, |row| {
-                        self.require_owner(&name, row)?;
-                        row.copy_definition(&control)
-                    })?
-                    .ok_or_else(|| missing(&name))?
-                    .into_parts();
-                if let Action::Rename(to) = action {
-                    self.database.ensure_database_privilege(
-                        &self.database.names.current_role(),
-                        DatabaseACLPrivilege::Create,
-                    )?;
-                    self.reserve_name(&to)?;
-                    return self.change(Some(&name), Some((&to, row)));
-                }
-                let _targets = self.alter(&name, &mut row, action, in_block, &control)?;
-                self.change(Some(&name), Some((&name, row)))
-            }
+            action => self.alter_subscription(&name, action, in_block, &control),
         }
     }
 }

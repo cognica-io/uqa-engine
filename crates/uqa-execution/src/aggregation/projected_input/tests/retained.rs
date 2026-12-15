@@ -58,7 +58,7 @@ fn retained_integer_aggregate_metadata_keeps_positional_updates() {
         ColumnType::BigInteger,
     );
     let targets = [aggregate("sum", product), aggregate("sum", nested)];
-    let plans = ProjectedAggregatePlans::compile(&|_: &str| false, &targets, &schema);
+    let plans = compile_plans(&targets, &schema);
     assert!(
         plans.all_direct(),
         "analyzed Q6 arithmetic lost positional aggregation"
@@ -74,7 +74,13 @@ fn retained_integer_aggregate_metadata_keeps_positional_updates() {
         vec![Value::Int(-5), Value::Int(2)],
     ] {
         plans
-            .observe_direct(&mut accumulators, &PositionalRow(values), &[], None)
+            .observe_direct(
+                &mut accumulators,
+                &PositionalRow(values),
+                &schema,
+                &[],
+                None,
+            )
             .unwrap();
     }
     // PostgreSQL reference: SUM(a*b)=31, SUM(a*b+1)=34; NULL does not contribute.
@@ -104,17 +110,14 @@ fn retained_integer_aggregate_metadata_preserves_operand_width_and_errors() {
                 ty
             },
         );
-        let plans = ProjectedAggregatePlans::compile(
-            &|_: &str| false,
-            &[aggregate("sum", argument)],
-            &schema,
-        );
+        let plans = compile_plans(&[aggregate("sum", argument)], &schema);
         assert!(plans.all_direct());
         let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
         let error = plans
             .observe_direct(
                 &mut accumulators,
                 &PositionalRow(vec![Value::Int(maximum), Value::Int(2)]),
+                &schema,
                 &[],
                 None,
             )
@@ -134,7 +137,7 @@ fn retained_integer_aggregate_metadata_preserves_scalar_fallback_and_casts() {
         "sum",
         retained(product(), ColumnType::DoublePrecision),
     )];
-    let plans = ProjectedAggregatePlans::compile(&|_: &str| false, &targets, &schema);
+    let plans = compile_plans(&targets, &schema);
     assert!(plans.all_direct());
     let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
     let row = TestRow {
@@ -142,7 +145,7 @@ fn retained_integer_aggregate_metadata_preserves_scalar_fallback_and_casts() {
         values: vec![Value::Float(1.5), Value::Int(2)],
     };
     plans
-        .observe_direct(&mut accumulators, &row, &[], None)
+        .observe_direct(&mut accumulators, &row, &schema, &[], None)
         .unwrap();
     assert_eq!(accumulators[0].sum().sum, 3.0);
     assert_eq!(accumulators[0].count(), 1);
@@ -159,7 +162,7 @@ fn retained_integer_aggregate_metadata_preserves_scalar_fallback_and_casts() {
             ColumnType::SmallInteger,
         ),
     )];
-    let plans = ProjectedAggregatePlans::compile(&|_: &str| false, &targets, &schema);
+    let plans = compile_plans(&targets, &schema);
     assert!(!plans.all_direct());
 }
 
@@ -177,14 +180,14 @@ fn retained_integer_aggregate_metadata_preserves_division_and_nulls() {
         },
         ColumnType::Integer,
     );
-    let plans =
-        ProjectedAggregatePlans::compile(&|_: &str| false, &[aggregate("sum", argument)], &schema);
+    let plans = compile_plans(&[aggregate("sum", argument)], &schema);
     assert!(plans.all_direct());
     let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
     plans
         .observe_direct(
             &mut accumulators,
             &PositionalRow(vec![Value::Null, Value::Int(0)]),
+            &schema,
             &[],
             None,
         )
@@ -194,6 +197,7 @@ fn retained_integer_aggregate_metadata_preserves_division_and_nulls() {
         .observe_direct(
             &mut accumulators,
             &PositionalRow(vec![Value::Int(1), Value::Int(0)]),
+            &schema,
             &[],
             None,
         )
@@ -219,14 +223,14 @@ fn retained_integer_aggregate_metadata_keeps_selected_operand_types() {
         },
         ColumnType::BigInteger,
     );
-    let plans =
-        ProjectedAggregatePlans::compile(&|_: &str| false, &[aggregate("sum", argument)], &schema);
+    let plans = compile_plans(&[aggregate("sum", argument)], &schema);
     assert!(plans.all_direct());
     let mut accumulators = vec![AggregateAccumulator::builtin("sum")];
     plans
         .observe_direct(
             &mut accumulators,
             &PositionalRow(vec![Value::Int(i64::from(i32::MAX))]),
+            &schema,
             &[],
             None,
         )

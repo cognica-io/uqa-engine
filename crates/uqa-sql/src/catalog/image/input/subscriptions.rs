@@ -64,6 +64,7 @@ impl continuation::CatalogEntries for Subscriptions {
         let password_required = input.flag().await?;
         let run_as_owner = input.flag().await?;
         let failover = input.flag().await?;
+        let slot_name_from_subscription = input.flag().await?;
         let mut memory = input.binary.memory.empty_reservation();
         let connection = payload(input.text_without_nul().await?, &mut memory);
         let slot_name = payload(input.optional_text_without_nul().await?, &mut memory);
@@ -106,6 +107,7 @@ impl continuation::CatalogEntries for Subscriptions {
             failover,
             connection,
             slot_name,
+            slot_name_from_subscription,
             synchronous_commit,
             publications,
             origin,

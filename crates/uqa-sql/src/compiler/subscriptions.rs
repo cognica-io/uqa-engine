@@ -178,8 +178,16 @@ pub(super) fn create(statement: &CreateSubscriptionStmt) -> Result<SubscriptionS
         }
     }
     if matches!(opts.settings.slot, Some(SubscriptionSlot::None)) {
-        for (name, value) in [("enabled", enabled), ("create_slot", create_slot)] {
+        for (name, value, explicit) in [
+            ("enabled", enabled, opts.enabled),
+            ("create_slot", create_slot, opts.create_slot),
+        ] {
             if value {
+                if explicit.is_some() {
+                    return Err(syntax(format!(
+                        "slot_name = NONE and {name} = true are mutually exclusive options"
+                    )));
+                }
                 return Err(syntax(format!(
                     "subscription with slot_name = NONE must also set {name} = false"
                 )));

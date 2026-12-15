@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{Expr, PartitionBound, PartitionRangeDatum, Statement},
+    ast::{Expr, PartitionBound, PartitionRangeDatum},
     binding::fixture::{empty_binding_context, NoRoutines},
     catalog::{
         type_definitions::TypeDefinitions,
@@ -24,9 +24,7 @@ struct Table {
 }
 
 fn tables(declaration: &str, bounds: Vec<PartitionBound>) -> Vec<Table> {
-    let Statement::CreateTable(parent) = crate::compile(declaration).unwrap().remove(0) else {
-        panic!("table declaration");
-    };
+    let parent = crate::binding::fixture::builtin_table(declaration).unwrap();
     let mut result = vec![Table {
         name: RelationIdentity::new("public", "parent"),
         columns: parent.columns,

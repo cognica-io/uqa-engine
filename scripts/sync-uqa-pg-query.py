@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -26,6 +27,8 @@ PARSER_CHAIN = json.loads(
 )["parser_chain"]
 DEST = ROOT / PARSER_CHAIN["crate"]
 CHECKSUMS = DEST / "SHA256SUMS"
+KEYWORD_LIST = DEST / "libpg_query/src/postgres/include/parser/kwlist.h"
+QUOTED_KEYWORDS = ROOT / "crates/uqa-sql/src/expr/scalar_helpers/quoting/keywords.rs"
 
 OWNED_FILES = {
     "Cargo.toml",
@@ -234,6 +237,41 @@ def check_tree() -> None:
         raise RuntimeError("uqa-pg-query import drifted from SHA256SUMS (" + "; ".join(details) + ")")
 
 
+def quoted_keyword_source(source: str) -> str:
+    """Derive the sorted lookup used by PostgreSQL's quote_identifier rule."""
+    words = []
+    for line in re.sub(r"/\*.*?\*/", " ", source, flags=re.DOTALL).splitlines():
+        if not line.lstrip().startswith("PG_KEYWORD"):
+            continue
+        entry = re.fullmatch(
+            r'PG_KEYWORD\("([a-z0-9_]+)",\s*\w+,\s*(\w+),\s*\w+\)', line.strip()
+        )
+        if not entry:
+            raise RuntimeError(f"unexpected PostgreSQL keyword declaration: {line}")
+        word, category = entry.groups()
+        if category != "UNRESERVED_KEYWORD":
+            words.append(word)
+    if not words or words != sorted(set(words)):
+        raise RuntimeError("expected sorted, distinct PostgreSQL keywords")
+    return (
+        "//\n// Unified Query Algebra\n//\n// Copyright (c) 2023-2026 Cognica, Inc.\n//\n\n"
+        "// Generated from parser/kwlist.h by scripts/sync-uqa-pg-query.py.\n"
+        "pub(super) const QUOTED_KEYWORDS: &[&str] = &[\n"
+        + "".join(f'    "{word}",\n' for word in words)
+        + "];\n"
+    )
+
+
+def sync_quoted_keywords(*, check: bool) -> None:
+    expected = quoted_keyword_source(KEYWORD_LIST.read_text(encoding="utf-8"))
+    if check:
+        if QUOTED_KEYWORDS.read_text(encoding="utf-8") != expected:
+            raise RuntimeError("SQL identifier quoting has drifted from PostgreSQL keywords")
+    else:
+        QUOTED_KEYWORDS.parent.mkdir(parents=True, exist_ok=True)
+        QUOTED_KEYWORDS.write_text(expected, encoding="utf-8")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -253,6 +291,7 @@ def main() -> int:
     args = parse_args()
     if args.check:
         check_tree()
+        sync_quoted_keywords(check=True)
         print(f"uqa-pg-query import OK: {len(parse_checksums())} files")
         return 0
 
@@ -272,6 +311,7 @@ def main() -> int:
     clear_imported_files()
     imported = import_tree(source)
     finalize_import(imported)
+    sync_quoted_keywords(check=False)
     print(f"Imported {len(imported)} files into {DEST}")
     return 0
 

@@ -654,6 +654,94 @@ fn aggregate_value_buffer_spills_and_restores_ordered_and_unordered_values() {
 // =====================================================================
 
 #[test]
+fn aggregate_lookup_preserves_identifier_case_and_routine_kind_in_diagnostics() {
+    let eng = engine();
+    for (query, expected, kind) in [
+        (
+            r#"SELECT pg_catalog."SUM"(val => 1)"#,
+            "function pg_catalog.SUM(val => integer) does not exist",
+            "function",
+        ),
+        (
+            r#"SELECT pg_catalog."A.""é"(key => 3)"#,
+            r#"function pg_catalog.A."é(key => integer) does not exist"#,
+            "function",
+        ),
+        (
+            r#"CALL pg_catalog."A.""é"(key => 3)"#,
+            r#"procedure pg_catalog.A."é(key => integer) does not exist"#,
+            "procedure",
+        ),
+    ] {
+        let error = eng.sql(query, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42883"), "{query}");
+        assert_eq!(error.to_string(), expected, "{query}");
+        let uqa_sql::SQLError::Diagnostic {
+            hint: Some(hint), ..
+        } = error.primary()
+        else {
+            panic!("missing resolution hint for {query}");
+        };
+        assert_eq!(hint, &format!("No {kind} matches the given name and argument types. You might need to add explicit type casts."));
+    }
+}
+
+#[test]
+fn every_uses_boolean_conjunction_in_groups_filters_and_frames() {
+    let eng = engine();
+    let result = eng.sql(
+        "SELECT every(b) AS all_values, pg_catalog.every(b) FILTER (WHERE b IS NOT FALSE) AS kept,
+                every(b) FILTER (WHERE b IS NULL) AS empty
+         FROM (VALUES (true), (false), (NULL)) t(b)", &[],
+    ).unwrap();
+    let row = &result.rows[0];
+    assert_eq!(row["all_values"], Value::Bool(false));
+    assert_eq!(row["kept"], Value::Bool(true));
+    assert_eq!(row["empty"], Value::Null);
+    let frame = eng
+        .sql(
+            "SELECT every(b) OVER (ORDER BY k ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS result
+         FROM (VALUES (1,true), (2,NULL), (3,false)) t(k,b) ORDER BY k",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        frame
+            .rows
+            .iter()
+            .map(|r| bool_col(r, "result"))
+            .collect::<Vec<_>>(),
+        [Some(true), Some(true), Some(false)]
+    );
+}
+
+#[test]
+fn window_overloads_use_declared_types_and_distinguish_scalar_routines() {
+    let eng = engine();
+    eng.sql("CREATE SCHEMA aggregate_window", &[]).unwrap();
+    eng.sql("CREATE FUNCTION aggregate_window.every(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1 + 4'", &[]).unwrap();
+    let rows = eng.sql(
+        r#"SELECT aggregate_window.every(1) AS scalar_value, pg_catalog."every"(true) OVER () AS frame_value, pg_catalog.count(*) OVER () AS n"#,
+        &[],
+    ).unwrap().rows;
+    assert_eq!(rows[0]["scalar_value"], Value::Int(5));
+    assert_eq!(rows[0]["frame_value"], Value::Bool(true));
+    assert_eq!(rows[0]["n"], Value::Int(1));
+    for (query, state, expected) in [
+        ("SELECT aggregate_window.every(1) OVER ()", "42809", "OVER specified, but aggregate_window.every is not a window function nor an aggregate function"),
+        ("SELECT pg_catalog.every(1) OVER ()", "42883", "function pg_catalog.every(integer) does not exist"),
+        ("SELECT every(*) OVER ()", "42883", "function every() does not exist"),
+        (r#"SELECT pg_catalog."EVERY"(true) OVER ()"#, "42883", "function pg_catalog.EVERY(boolean) does not exist"),
+        ("SELECT rank(1) OVER ()", "42809", "WITHIN GROUP is required for ordered-set aggregate rank"),
+        ("SELECT rank(1) WITHIN GROUP (ORDER BY 2) OVER ()", "0A000", "OVER is not supported for ordered-set aggregate rank"),
+    ] {
+        let error = eng.sql(query, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{query}");
+        assert_eq!(error.to_string(), expected, "{query}");
+    }
+}
+
+#[test]
 fn bool_and_all_true() {
     let eng = engine();
     eng.sql("CREATE TABLE t (id INTEGER PRIMARY KEY, flag BOOLEAN)", &[])

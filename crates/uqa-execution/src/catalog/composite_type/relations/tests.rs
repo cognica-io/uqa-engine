@@ -12,13 +12,10 @@ use uqa_sql::expr::composites::CompositeAttribute;
 
 #[test]
 fn relation_descriptors_preserve_selected_collations_and_attribute_numbers() {
-    let uqa_sql::Statement::CreateTable(mut table) =
-        uqa_sql::compile("CREATE TABLE t(c text,removed integer,p text,plain text,n integer)")
-            .unwrap()
-            .remove(0)
-    else {
-        panic!("table");
-    };
+    let mut table = uqa_sql::test_support::builtin_table(
+        "CREATE TABLE t(c text,removed integer,p text,plain text,n integer)",
+    )
+    .unwrap();
     table.columns[0].collation_oid = Some(950);
     for (index, column) in table.columns.iter_mut().enumerate() {
         column.attribute_number = Some(i16::try_from(index + 1).unwrap());

@@ -53,7 +53,7 @@ fn verify<T>(
 
 #[test]
 fn table_definition_input_resumes_original_columns_checks_and_hierarchy() {
-    let crate::Statement::CreateTable(table) = crate::compile("CREATE TABLE saved(id integer DEFAULT 17, body text DEFAULT '한글', CHECK (id > 0)) INHERITS(parent)").unwrap().remove(0) else { panic!("table"); };
+    let table = crate::binding::fixture::builtin_table("CREATE TABLE saved(id integer DEFAULT 17, body text DEFAULT '한글', CHECK (id > 0)) INHERITS(parent)").unwrap();
     let memory = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let columns = bytes(image::columns_image_reader(&table.columns, &memory, &token).unwrap());

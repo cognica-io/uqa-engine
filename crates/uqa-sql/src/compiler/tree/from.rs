@@ -6,6 +6,7 @@
 
 //! FROM sources, joins, aliases, and table-function columns.
 
+use super::super::types::{compile_type_reference_name, TypeReference};
 use super::{
     compile_expr, compile_select, extract_strings, range_var_name, render_relation_component, Expr,
     FromClause, JoinKind, Node, NodeEnum, Result, SQLError,
@@ -433,11 +434,7 @@ pub(in crate::compiler) fn compile_alias(
     Ok((name, cols))
 }
 
-/// Column definition list entries as `(name, lowercased type name)`.
-/// The type name is the last component of the `TypeName` path
-/// (`pg_catalog.int4` -> `int4`, `agtype` -> `agtype`); empty when the
-/// definition omitted a type. A column declared SETOF keeps that marker, which
-/// the function's result class rejects when the list is checked.
+/// Keep the column's type reference, including the namespace, modifiers and each array bound. SETOF stays visible to the result class check.
 pub(in crate::compiler) fn compile_column_definitions(
     nodes: &[Node],
 ) -> Result<Vec<(String, String)>> {
@@ -448,61 +445,14 @@ pub(in crate::compiler) fn compile_column_definitions(
                 let type_node = col.type_name.as_ref().ok_or_else(|| {
                     SQLError::Internal(format!("function column `{}` has no type", col.colname))
                 })?;
-                let type_name =
-                    match super::super::types::compile_pg_type_name(type_node, &col.colname) {
-                        Ok(column_type) => {
-                            let mut type_name = extract_strings(&type_node.names)?
-                                .last()
-                                .ok_or_else(|| {
-                                    SQLError::Internal(format!(
-                                        "function column `{}` has an empty type name",
-                                        col.colname
-                                    ))
-                                })?
-                                .to_ascii_lowercase();
-                            if type_name == "interval" {
-                                return Ok((
-                                    col.colname.clone(),
-                                    declared_column_type(type_node, column_type.sql_name()),
-                                ));
-                            }
-                            if !type_node.typmods.is_empty() {
-                                let rendered = column_type.sql_name();
-                                if let Some(modifier) = rendered.find('(') {
-                                    let modifier_end = rendered[modifier..]
-                                        .find(')')
-                                        .map(|position| modifier + position + 1)
-                                        .ok_or_else(|| {
-                                        SQLError::Internal(format!(
-                                            "function column `{}` has an unterminated type modifier",
-                                            col.colname
-                                        ))
-                                    })?;
-                                    type_name.push_str(&rendered[modifier..modifier_end]);
-                                }
-                            }
-                            for _ in &type_node.array_bounds {
-                                type_name.push_str("[]");
-                            }
-                            type_name
-                        }
-                        Err(SQLError::Unsupported(_)) => {
-                            let names = extract_strings(&type_node.names)?;
-                            if names.is_empty() {
-                                return Err(SQLError::Internal(format!(
-                                    "function column `{}` has an empty type name",
-                                    col.colname
-                                )));
-                            }
-                            let mut type_name = names.join(".").to_ascii_lowercase();
-                            for _ in &type_node.array_bounds {
-                                type_name.push_str("[]");
-                            }
-                            type_name
-                        }
-                        Err(error) => return Err(error),
-                    };
-                Ok((col.colname.clone(), declared_column_type(type_node, type_name)))
+                let type_name = compile_type_reference_name(
+                    type_node,
+                    TypeReference::RecordColumn(&col.colname),
+                )?;
+                Ok((
+                    col.colname.clone(),
+                    declared_column_type(type_node, type_name),
+                ))
             }
             other => Err(SQLError::Unsupported(format!(
                 "function column definition: {other:?}"

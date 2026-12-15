@@ -91,6 +91,35 @@ impl QueryRuntimeView<'_> {
             .contains_key(runtime_function_name(name).as_str())
     }
 
+    /// Use the same lookup order as stored expressions. A table registration
+    /// supplies its own columns. Only scalar and aggregate callbacks lack a
+    /// declared result type for scalar inference.
+    pub fn has_untyped_expression_callback_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        use uqa_sql::binding::view_dependencies::{
+            ApplicationFunctionKind as Kind, StoredFunctionSite,
+        };
+
+        let key = uqa_sql::semantics::lowercase_function_name_with_control(name, control)?;
+        control.check()?;
+        let mut selected = None;
+        StoredFunctionSite::Expression.visit_application_lookups(name, control, |kind| {
+            let found = match kind {
+                Kind::Aggregate => self.aggregate_functions.read().contains_key(key.as_str()),
+                Kind::Table => self.table_functions.read().contains_key(key.as_str()),
+                Kind::Scalar => self.scalar_functions.read().contains_key(key.as_str()),
+            };
+            if found {
+                selected = Some(kind);
+            }
+            found
+        })?;
+        Ok(matches!(selected, Some(Kind::Aggregate | Kind::Scalar)))
+    }
+
     pub fn has_scalar_function_with_control(
         &self,
         name: &str,
