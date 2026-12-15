@@ -23,6 +23,7 @@ use uqa_sql::catalog::{
     publications::{CapturedPublications, Publications},
     replication_origins::{CapturedReplicationOrigins, ReplicationOrigins},
     statistics::{CapturedStatisticsObjects, StatisticsObjects},
+    subscriptions::{CapturedSubscriptions, Subscriptions},
     text_search::definitions::{CapturedTextSearchDefinitions, TextSearchDefinitions},
     transforms::{CapturedTransforms, Transforms},
     type_definitions::{CapturedTypeDefinitions, TypeDefinitions},
@@ -247,6 +248,7 @@ pub(super) struct DurableCatalogState {
     pub(super) event_triggers: CatalogCell<EventTriggers, CapturedEventTriggers>,
     pub(super) statistics_objects: CatalogCell<StatisticsObjects, CapturedStatisticsObjects>,
     pub(super) publications: CatalogCell<Publications, CapturedPublications>,
+    pub(super) subscriptions: CatalogCell<Subscriptions, CapturedSubscriptions>,
     pub(super) replication_origins: CatalogCell<ReplicationOrigins, CapturedReplicationOrigins>,
     pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
     pub(super) large_object_pages: CatalogCell<MemoryLargeObjectPages, CapturedLargeObjectPages>,
@@ -345,6 +347,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) event_triggers: CatalogGeneration<EventTriggers>,
     pub(super) statistics_objects: CatalogGeneration<StatisticsObjects>,
     pub(super) publications: CatalogGeneration<Publications>,
+    pub(super) subscriptions: CatalogGeneration<Subscriptions>,
     pub(super) replication_origins: CatalogGeneration<ReplicationOrigins>,
     pub(super) large_objects: CatalogGeneration<LargeObjects>,
     pub(super) large_object_pages: CatalogGeneration<MemoryLargeObjectPages>,
@@ -404,6 +407,7 @@ impl DurableCatalogState {
             event_triggers: CatalogCell::new(EventTriggers::new()),
             statistics_objects: CatalogCell::new(StatisticsObjects::new()),
             publications: CatalogCell::new(Publications::new()),
+            subscriptions: CatalogCell::new(Subscriptions::new()),
             replication_origins: CatalogCell::new(ReplicationOrigins::new()),
             large_objects: CatalogCell::new(LargeObjects::new()),
             large_object_pages: CatalogCell::new(MemoryLargeObjectPages::default()),
@@ -486,6 +490,7 @@ impl DurableCatalogState {
         self.statistics_objects
             .track_view_revision(&self.view_revision);
         self.publications.track_view_revision(&self.view_revision);
+        self.subscriptions.track_view_revision(&self.view_revision);
         self.replication_origins
             .track_view_revision(&self.view_revision);
         self.large_objects.track_view_revision(&self.view_revision);
@@ -530,6 +535,7 @@ impl DurableCatalogState {
             event_triggers: self.event_triggers.snapshot(),
             statistics_objects: self.statistics_objects.snapshot(),
             publications: self.publications.snapshot(),
+            subscriptions: self.subscriptions.snapshot(),
             replication_origins: self.replication_origins.snapshot(),
             large_objects: self.large_objects.snapshot(),
             large_object_pages: self.large_object_pages.snapshot(),
@@ -580,6 +586,7 @@ impl DurableCatalogState {
         self.statistics_objects
             .restore(&snapshot.statistics_objects);
         self.publications.restore(&snapshot.publications);
+        self.subscriptions.restore(&snapshot.subscriptions);
         self.replication_origins
             .restore(&snapshot.replication_origins);
         self.large_objects.restore(&snapshot.large_objects);
@@ -799,6 +806,7 @@ impl SessionContext {
 }
 
 pub(super) struct RuntimeExtensions {
+    pub(super) subscription_publisher: Arc<RwLock<Option<Arc<dyn crate::SubscriptionPublisher>>>>,
     pub(super) configuration: Arc<RwLock<crate::ServerConfiguration>>,
     pub(super) parallel: uqa_execution::parallel::ParallelExecutor,
     pub(super) foreign_memory_tables:
@@ -811,6 +819,7 @@ impl RuntimeExtensions {
     pub(super) fn new(session: &Arc<SessionContext>, gate: &Arc<StatementGate>) -> Self {
         Self {
             configuration: Arc::default(),
+            subscription_publisher: Arc::default(),
             parallel: uqa_execution::parallel::ParallelExecutor::default(),
             foreign_memory_tables: Arc::new(RwLock::new(BTreeMap::new())),
             functions: Arc::new(crate::sql_registry::Registry::new(session, gate)),
@@ -821,6 +830,7 @@ impl RuntimeExtensions {
     pub(super) fn shared_from(source: &Self) -> Self {
         Self {
             configuration: Arc::clone(&source.configuration),
+            subscription_publisher: Arc::clone(&source.subscription_publisher),
             parallel: source.parallel.clone(),
             foreign_memory_tables: source.foreign_memory_tables.clone(),
             functions: Arc::clone(&source.functions),

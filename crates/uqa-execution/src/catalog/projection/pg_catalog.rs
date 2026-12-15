@@ -24,6 +24,7 @@ pub(super) mod init_privs;
 pub(super) mod large_objects;
 pub(super) mod parameter_acl;
 pub(super) mod publications;
+mod subscriptions;
 pub(super) mod text_search;
 pub(super) mod transforms;
 pub(in crate::catalog) use indexes::IndexRelations;
@@ -86,6 +87,9 @@ pub(super) fn replication_rows(
     relation: super::VirtualRelation,
 ) -> Result<Option<Vec<uqa_sql::ResultRow>>, uqa_sql::SQLError> {
     use super::helpers::rows::{int_value, row, str_value};
+    if relation == super::VirtualRelation::PgSubscription {
+        return subscriptions::rows(catalog).map(Some);
+    }
     if relation == super::VirtualRelation::PgReplicationOrigin {
         return Ok(Some(
             catalog

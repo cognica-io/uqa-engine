@@ -80,6 +80,8 @@ pub enum CatalogOidClass {
     PublicationRelation,
     /// `pg_publication` rows.
     Publication,
+    /// Shared subscription definitions.
+    Subscription,
     /// Local origin numbers use the shared replication origin catalog.
     ReplicationOrigin,
     /// `pg_policy` rows.
@@ -108,6 +110,7 @@ impl CatalogOidClass {
             Self::PublicationNamespace => crate::catalog::dependencies::PUBLICATION_NAMESPACE_CLASS,
             Self::PublicationRelation => crate::catalog::dependencies::PUBLICATION_RELATION_CLASS,
             Self::Publication => crate::catalog::dependencies::PUBLICATION_CLASS,
+            Self::Subscription => crate::catalog::dependencies::SUBSCRIPTION_CLASS,
             Self::ReplicationOrigin => crate::catalog::dependencies::REPLICATION_ORIGIN_CLASS,
             Self::Policy => POLICY_CLASS,
         }
@@ -129,6 +132,7 @@ impl CatalogOidClass {
             Self::PublicationNamespace => "publication namespace",
             Self::PublicationRelation => "publication relation",
             Self::Publication => "publication",
+            Self::Subscription => "subscription",
             Self::ReplicationOrigin => "replication origin",
             Self::Policy => "policy",
         }

@@ -30,6 +30,7 @@ pub trait OriginRegistry:
     super::NamedTupleStorage + RelationDefinitionSession + SharedObjectLockSession
 {
     fn origin_progress(&self) -> progress::Progress<'_>;
+    fn with_origin_drop_wait<T>(&self, wait: impl FnOnce() -> T) -> T;
     fn origins(&self) -> ReplicationOrigins;
     fn publish_origins(&self, next: ReplicationOrigins);
 }
@@ -37,6 +38,28 @@ pub trait OriginRegistry:
 pub enum OriginChange {
     Create,
     Drop,
+}
+
+#[derive(Clone, Copy)]
+enum OriginTarget {
+    Standalone,
+    Subscription,
+}
+
+fn lock_origin(
+    registry: &impl OriginRegistry,
+    id: ReplicationOriginID,
+    mode: RelationLockMode,
+) -> Result<crate::row_locks::ScopedRelationLock<'_>, SQLError> {
+    let guard = registry.acquire_shared_catalog(
+        SharedCatalogLock::Object {
+            class_id: REPLICATION_ORIGIN_CLASS,
+            oid: id.oid().get(),
+        },
+        mode,
+    )?;
+    registry.refresh_shared_catalog()?;
+    Ok(guard)
 }
 
 fn missing(name: &str) -> SQLError {
@@ -67,32 +90,56 @@ impl OriginChange {
         name: &str,
         control: &ProductionControl<'_>,
     ) -> Result<Value, SQLError> {
+        if matches!(self, Self::Create) {
+            ReplicationOriginID::validate_creation(name)?;
+        }
+        self.modify(registry, name, OriginTarget::Standalone, control)
+    }
+
+    /// Subscription origins occupy the reserved namespace. The original
+    /// origin may have already been removed with `pg_replication_origin_drop`.
+    pub(super) fn subscription(
+        self,
+        registry: &impl OriginRegistry,
+        oid: std::num::NonZeroU32,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.modify(
+            registry,
+            &ReplicationOriginID::subscription_name(oid),
+            OriginTarget::Subscription,
+            control,
+        )
+        .map(drop)
+    }
+
+    fn modify(
+        self,
+        registry: &impl OriginRegistry,
+        name: &str,
+        target: OriginTarget,
+        control: &ProductionControl<'_>,
+    ) -> Result<Value, SQLError> {
         control.check()?;
         let mode = match self {
-            Self::Create => {
-                ReplicationOriginID::validate_creation(name)?;
-                RelationLockMode::Exclusive
-            }
+            Self::Create => RelationLockMode::Exclusive,
             Self::Drop => RelationLockMode::RowExclusive,
+        };
+        let absent = || {
+            if matches!(target, OriginTarget::Subscription) {
+                Ok(Value::Void)
+            } else {
+                Err(missing(name))
+            }
         };
         let _relation = lock_catalog(registry, mode)?;
         let previous = match self {
             Self::Create => None,
             Self::Drop => {
-                let id = registry
-                    .origins()
-                    .get(name)
-                    .copied()
-                    .ok_or_else(|| missing(name))?;
-                let guard = registry.acquire_shared_catalog(
-                    SharedCatalogLock::Object {
-                        class_id: REPLICATION_ORIGIN_CLASS,
-                        oid: id.oid().get(),
-                    },
-                    RelationLockMode::AccessExclusive,
-                )?;
-                registry.refresh_shared_catalog()?;
-                guard.retain();
+                let Some(id) = registry.origins().get(name).copied() else {
+                    return absent();
+                };
+                lock_origin(registry, id, RelationLockMode::AccessExclusive)?.retain();
                 Some(id)
             }
         };
@@ -101,9 +148,9 @@ impl OriginChange {
         let (next, result) = match previous {
             Some(id) => {
                 if current.get(name) != Some(&id) {
-                    return Err(missing(name));
+                    return absent();
                 }
-                registry.origin_progress().retire(id)?;
+                registry.origin_progress().retire(registry, id, target)?;
                 (
                     named_tuples::changed(
                         current,

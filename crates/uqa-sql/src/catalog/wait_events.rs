@@ -29,6 +29,7 @@ pub enum BackendWait {
     Object,
     TransactionID,
     VirtualXID,
+    ReplicationOriginDrop,
 }
 
 impl BackendWait {
@@ -42,6 +43,7 @@ impl BackendWait {
             Self::Object => ("Lock", "object"),
             Self::TransactionID => ("Lock", "transactionid"),
             Self::VirtualXID => ("Lock", "virtualxid"),
+            Self::ReplicationOriginDrop => ("IPC", "ReplicationOriginDrop"),
         }
     }
 }

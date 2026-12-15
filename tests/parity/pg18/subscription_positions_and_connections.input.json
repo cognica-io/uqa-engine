@@ -1,0 +1,236 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'dbname=upstream' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_replication_origin_advance('pg_'||oid::text,'3/FA'::pg_lsn) FROM pg_subscription WHERE subname='authz_offline'"
+    },
+    {
+      "id": "q3",
+      "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='1/33')"
+    },
+    {
+      "id": "q4",
+      "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FA')"
+    },
+    {
+      "id": "read_equal",
+      "sql": "SELECT subskiplsn FROM pg_subscription WHERE subname='authz_offline'"
+    },
+    {
+      "id": "q5",
+      "sql": "ALTER SUBSCRIPTION authz_offline SKIP(lsn='3/FB')"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT subskiplsn FROM pg_subscription WHERE subname='authz_offline'"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER SUBSCRIPTION authz_offline SET(slot_name='same')"
+    },
+    {
+      "id": "q8",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER SUBSCRIPTION authz_offline SET(two_phase=false)"
+    },
+    {
+      "id": "q10",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER SUBSCRIPTION authz_offline SET (slot_name=none)"
+    },
+    {
+      "id": "begin_retire",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "retire",
+      "sql": "DROP SUBSCRIPTION authz_offline"
+    },
+    {
+      "id": "rollback_retire",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_retire",
+      "sql": "SELECT pg_replication_origin_progress('pg_'||oid::text,false) IS NULL AS cleared FROM pg_subscription WHERE subname='authz_offline'"
+    },
+    {
+      "id": "q12",
+      "sql": "DROP SUBSCRIPTION authz_offline"
+    },
+    {
+      "id": "q13",
+      "sql": "CREATE ROLE offline_editor"
+    },
+    {
+      "id": "q14",
+      "sql": "GRANT CREATE ON DATABASE uqa TO offline_editor"
+    },
+    {
+      "id": "q15",
+      "sql": "GRANT pg_create_subscription TO offline_editor"
+    },
+    {
+      "id": "q16",
+      "sql": "SET ROLE offline_editor"
+    },
+    {
+      "id": "q17",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q18",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION '' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q19",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q20",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q21",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q22",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q23",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q24",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=x password=' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q25",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q26",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q27",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'host=relay password=x' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q28",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q29",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q30",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'host=relay password=''abc 123''' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q31",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q32",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q33",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'postgresql://user:pw@localhost/incoming' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q34",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q35",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q36",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'postgres://user:@host/db' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q37",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q38",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q39",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'postgres://user@host/db?password=pw' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q40",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q41",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q42",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=z string' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q43",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q44",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q45",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'bad=name' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q46",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q47",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q48",
+      "sql": "CREATE SUBSCRIPTION authz_offline CONNECTION 'password=1 invalid=2' PUBLICATION items WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q49",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q50",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "q51",
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM offline_editor"
+    },
+    {
+      "id": "q52",
+      "sql": "DROP ROLE offline_editor"
+    }
+  ]
+}

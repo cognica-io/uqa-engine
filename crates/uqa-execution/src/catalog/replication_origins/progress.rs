@@ -7,7 +7,7 @@
 //! One backend may apply transactions for one origin. The claim follows the
 //! backend lifetime. The progress log is independent of the origin name tuple.
 
-use super::{missing, OriginRegistry};
+use super::{missing, OriginRegistry, OriginTarget};
 use crate::row_locks::{
     origins::{Attachment, OriginGuard},
     RowLockManager,
@@ -210,8 +210,17 @@ impl<'a> Progress<'a> {
                         )
                     })
                     .transpose()?;
-                let guard = self.lock()?;
+                let selected = id(name)?;
+                let _claim = super::lock_origin(
+                    registry,
+                    selected,
+                    crate::row_locks::RelationLockMode::AccessShare,
+                )?;
                 let id = id(name)?;
+                if selected != id {
+                    return Err(missing(name));
+                }
+                let guard = self.lock()?;
                 if matches!(command, Command::Setup(_)) && guard.attached().is_some() {
                     return Err(prerequisite(
                         "cannot setup replication origin when one is already setup",
@@ -239,11 +248,26 @@ impl<'a> Progress<'a> {
         Ok(Value::Void)
     }
 
-    pub(super) fn retire(&self, id: ReplicationOriginID) -> Result<(), SQLError> {
-        let guard = self.lock()?;
-        if let Some(pid) = guard.owner(id)? {
-            return Err(in_use(id, pid, true));
-        }
+    pub(super) fn retire(
+        &self,
+        registry: &impl OriginRegistry,
+        id: ReplicationOriginID,
+        target: OriginTarget,
+    ) -> Result<(), SQLError> {
+        let _guard = loop {
+            let guard = self.lock()?;
+            let Some(pid) = guard.owner(id)? else {
+                break guard;
+            };
+            match target {
+                OriginTarget::Standalone => return Err(in_use(id, pid, true)),
+                OriginTarget::Subscription => {
+                    registry.with_origin_drop_wait(|| guard.wait_for_release(self.cancel))?;
+                }
+            }
+        };
+        // PostgreSQL clears progress independently of the transactional
+        // name tuple, including when DROP SUBSCRIPTION is later rolled back.
         let store = self.store.open(self.cancel)?;
         let log = store.read()?;
         if log.position(id.number()).is_some() {

@@ -63,6 +63,7 @@ pub enum ResolvedTablePrivilegeTarget {
 }
 
 enum ResolvedColumnPrivilegeTarget {
+    Any,
     User(String),
     System,
 }
@@ -127,6 +128,21 @@ fn column_privilege_checks(value: &Value) -> Result<Vec<TablePrivilegeCheck>, SQ
     parse_column_privilege_checks(privilege_text("has_column_privilege", value)?)
 }
 
+fn relation_privilege_arguments<'a>(
+    arguments: &'a [Value],
+    function: &str,
+) -> Result<(Option<&'a Value>, &'a Value, &'a Value), SQLError> {
+    match arguments {
+        [table, privilege] => Ok((None, table, privilege)),
+        [subject, table, privilege] => Ok((Some(subject), table, privilege)),
+        _ => Err(SQLError::BadArity {
+            name: function.into(),
+            expected: "2 or 3".into(),
+            actual: arguments.len(),
+        }),
+    }
+}
+
 fn column_privilege_arguments(
     arguments: &[Value],
 ) -> Result<(Option<&Value>, &Value, &Value, &Value), SQLError> {
@@ -146,17 +162,8 @@ impl TablePrivilegeInquiry<'_> {
         if arguments.iter().any(|argument| argument == &Value::Null) {
             return Ok(Value::Null);
         }
-        let (subject_value, table_value, privilege_value) = match arguments {
-            [table, privilege] => (None, table, privilege),
-            [subject, table, privilege] => (Some(subject), table, privilege),
-            _ => {
-                return Err(SQLError::BadArity {
-                    name: "has_table_privilege".into(),
-                    expected: "2 or 3".into(),
-                    actual: arguments.len(),
-                })
-            }
-        };
+        let (subject_value, table_value, privilege_value) =
+            relation_privilege_arguments(arguments, "has_table_privilege")?;
         let subject = self.bind_subject(subject_value, "has_table_privilege")?;
         let subject: &dyn RoleSubject = subject
             .as_ref()
@@ -203,20 +210,43 @@ impl TablePrivilegeInquiry<'_> {
         }))
     }
 
-    pub fn has_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
-        if arguments.iter().any(|argument| argument == &Value::Null) {
+    pub fn has_any_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
+        if arguments.contains(&Value::Null) {
             return Ok(Value::Null);
         }
-        let (subject_value, table_value, column_value, privilege_value) =
-            column_privilege_arguments(arguments)?;
-        let subject = self.bind_subject(subject_value, "has_column_privilege")?;
+        let (subject, table, privilege) =
+            relation_privilege_arguments(arguments, "has_any_column_privilege")?;
+        self.column_privileges(subject, table, None, privilege)
+    }
+
+    pub fn has_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
+        if arguments.contains(&Value::Null) {
+            return Ok(Value::Null);
+        }
+        let (subject, table, column, privilege) = column_privilege_arguments(arguments)?;
+        self.column_privileges(subject, table, Some(column), privilege)
+    }
+
+    fn column_privileges(
+        &self,
+        subject_value: Option<&Value>,
+        table_value: &Value,
+        column_value: Option<&Value>,
+        privilege_value: &Value,
+    ) -> Result<Value, SQLError> {
+        let function = if column_value.is_some() {
+            "has_column_privilege"
+        } else {
+            "has_any_column_privilege"
+        };
+        let subject = self.bind_subject(subject_value, function)?;
         let subject: &dyn RoleSubject = subject
             .as_ref()
             .map_or(&ACLGrantee::Public as &dyn RoleSubject, |subject| {
                 subject as &dyn RoleSubject
             });
         let mut checks = (matches!(table_value, Value::Int(_))
-            && matches!(column_value, Value::Int(_)))
+            && matches!(column_value, None | Some(Value::Int(_))))
         .then(|| column_privilege_checks(privilege_value))
         .transpose()?;
         let Some(target) = self.resolve_table_privilege_target(table_value)? else {
@@ -225,10 +255,17 @@ impl TablePrivilegeInquiry<'_> {
             }
             return Ok(Value::Null);
         };
-        if checks.is_none() && matches!(column_value, Value::Int(_)) {
+        if checks.is_none() && matches!(column_value, None | Some(Value::Int(_))) {
             checks = Some(column_privilege_checks(privilege_value)?);
         }
         if let ResolvedTablePrivilegeTarget::Sequence(relation) = &target {
+            let Some(column_value) = column_value else {
+                let checks = checks.map_or_else(|| column_privilege_checks(privilege_value), Ok)?;
+                return self
+                    .sequences
+                    .sequence_table_privileges(relation, subject, &checks)
+                    .map(Value::Bool);
+            };
             return self.has_sequence_column_privilege_value(
                 relation,
                 subject,
@@ -239,45 +276,35 @@ impl TablePrivilegeInquiry<'_> {
         }
         let roles = self.roles.role_definitions();
         let metadata = self.catalog.column_privilege_relation(&target, &roles)?;
-        let column = resolve_column_privilege_target(
-            &metadata.relation,
-            &metadata.columns,
-            metadata.has_system_columns,
-            column_value,
-        )?;
+        let column = if let Some(column_value) = column_value {
+            resolve_column_privilege_target(
+                &metadata.relation,
+                &metadata.columns,
+                metadata.has_system_columns,
+                column_value,
+            )?
+        } else {
+            Some(ResolvedColumnPrivilegeTarget::Any)
+        };
         let checks = checks.map_or_else(|| column_privilege_checks(privilege_value), Ok)?;
         let Some(column) = column else {
             return Ok(Value::Null);
         };
         let memberships = self.roles.role_memberships();
         Ok(Value::Bool(checks.into_iter().any(|check| {
-            if let ResolvedTablePrivilegeTarget::System(relation) = target {
-                return match &column {
-                    ResolvedColumnPrivilegeTarget::User(column) => {
-                        super::system_relations::has_column_privilege(
-                            relation,
-                            &metadata.security,
-                            column,
-                            subject,
-                            check,
-                            &roles,
-                            &memberships,
-                        )
-                    }
-                    ResolvedColumnPrivilegeTarget::System => {
-                        super::system_relations::has_table_privilege(
-                            relation,
-                            &metadata.security,
-                            subject,
-                            check,
-                            &roles,
-                            &memberships,
-                        )
-                    }
-                };
-            }
-            match &column {
-                ResolvedColumnPrivilegeTarget::User(column) => column_privilege_check(
+            let has_attribute = |column: &str| match target {
+                ResolvedTablePrivilegeTarget::System(relation) => {
+                    super::system_relations::has_column_privilege(
+                        relation,
+                        &metadata.security,
+                        column,
+                        subject,
+                        check,
+                        &roles,
+                        &memberships,
+                    )
+                }
+                _ => column_privilege_check(
                     &metadata.security,
                     column,
                     subject,
@@ -285,8 +312,25 @@ impl TablePrivilegeInquiry<'_> {
                     &roles,
                     &memberships,
                 ),
-                ResolvedColumnPrivilegeTarget::System => {
-                    role_has_privilege(&metadata.security, subject, check, &roles, &memberships)
+            };
+            let has_relation = || match target {
+                ResolvedTablePrivilegeTarget::System(relation) => {
+                    super::system_relations::has_table_privilege(
+                        relation,
+                        &metadata.security,
+                        subject,
+                        check,
+                        &roles,
+                        &memberships,
+                    )
+                }
+                _ => role_has_privilege(&metadata.security, subject, check, &roles, &memberships),
+            };
+            match &column {
+                ResolvedColumnPrivilegeTarget::User(column) => has_attribute(column),
+                ResolvedColumnPrivilegeTarget::System => has_relation(),
+                ResolvedColumnPrivilegeTarget::Any => {
+                    has_relation() || metadata.columns.iter().any(|(_, name)| has_attribute(name))
                 }
             }
         })))

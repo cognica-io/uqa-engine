@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SUBSCRIPTION test_sub_roles_a CONNECTION 'dbname=archive' PUBLICATION p, q WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE SUBSCRIPTION test_sub_roles_a CONNECTION 'dbname=archive' PUBLICATION p, q WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q5",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (two_phase=true)"
+    },
+    {
+      "id": "q6",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (two_phase=false)"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q8",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name='my_slot', failover=false)"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a ADD PUBLICATION r, s WITH (refresh=false)"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a DROP PUBLICATION q,r WITH (refresh=false)"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a ADD PUBLICATION j"
+    },
+    {
+      "id": "q14",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a DROP PUBLICATION p"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a REFRESH PUBLICATION WITH(badopt=true)"
+    },
+    {
+      "id": "q16",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name='my_slot')"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q18",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q19",
+      "sql": "DROP SUBSCRIPTION test_sub_roles_a"
+    },
+    {
+      "id": "q20",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q21",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a ENABLE"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT subname,subenabled,subslotname,subpublications,subtwophasestate,subfailover,subpasswordrequired FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q23",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name=NONE)"
+    },
+    {
+      "id": "q24",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (two_phase=true)"
+    },
+    {
+      "id": "q25",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (failover=false)"
+    },
+    {
+      "id": "q26",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a DISABLE"
+    },
+    {
+      "id": "q27",
+      "sql": "ALTER SUBSCRIPTION test_sub_roles_a SET (slot_name=NONE)"
+    },
+    {
+      "id": "q28",
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN pg_subscription s ON o.roname='pg_'||s.oid::text WHERE s.subname='test_sub_roles_a'"
+    },
+    {
+      "id": "save_origin",
+      "sql": "CREATE TEMP TABLE saved_subscription_origin AS SELECT 'pg_'||oid::text AS name FROM pg_subscription WHERE subname='test_sub_roles_a'"
+    },
+    {
+      "id": "q29",
+      "sql": "DROP SUBSCRIPTION test_sub_roles_a"
+    },
+    {
+      "id": "q30",
+      "sql": "SELECT count(*) FROM pg_replication_origin o JOIN saved_subscription_origin s ON s.name=o.roname"
+    },
+    {
+      "id": "forget_origin",
+      "sql": "DROP TABLE saved_subscription_origin"
+    }
+  ]
+}

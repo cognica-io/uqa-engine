@@ -92,3 +92,7 @@ macro_rules! named_record {
 }
 
 named_record!(crate::catalog::publications::StoredPublication, Publication);
+named_record!(
+    crate::catalog::subscriptions::StoredSubscription,
+    Subscription
+);

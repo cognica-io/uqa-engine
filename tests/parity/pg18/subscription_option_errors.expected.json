@@ -1,0 +1,419 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "subscription \"opts_bound\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "slot_name = NONE and enabled = true are mutually exclusive options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "enabled_conflict"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=false,create_slot=true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "slot_name = NONE and create_slot = true are mutually exclusive options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "slot_conflict"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subscription with slot_name = NONE must also set enabled = false",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_disable"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_no_slot CONNECTION 'dbname=local' PUBLICATION src WITH (slot_name=NONE,enabled=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subscription with slot_name = NONE must also set create_slot = false",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_create"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "subscription \"opts_bound\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound ADD PUBLICATION p WITH (refresh=bad)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "subscription \"opts_bound\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound REFRESH PUBLICATION WITH(refresh=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "subscription \"opts_bound\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE ROLE sub_plan_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION opts_bound CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q6"
+    },
+    {
+      "sql": "SET ROLE sub_plan_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of subscription opts_bound",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of subscription opts_bound",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound ADD PUBLICATION p WITH (refresh=bad)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of subscription opts_bound",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound REFRESH PUBLICATION WITH(refresh=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of subscription opts_bound",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound SET(nonexistent=1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized subscription parameter: \"nonexistent\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound SKIP(lsn='zzz')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type pg_lsn: \"zzz\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound ADD PUBLICATION p WITH (refresh=bad)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "refresh requires a Boolean value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION opts_bound REFRESH PUBLICATION WITH(refresh=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "ALTER SUBSCRIPTION ... REFRESH is not allowed for disabled subscriptions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION opts_bound",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "DROP ROLE sub_plan_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, binary=false,binary=bad)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, origin=none,origin=invalid)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, slot_name=NONE,slot_name='Bad%Name')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, synchronous_commit=on,synchronous_commit=bogus)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, streaming=off,streaming='later')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "conflicting or redundant options",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION sub_duplicate_probe CONNECTION 'dbname=offline' PUBLICATION p WITH (connect=false, binary=oops,binary=on)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "binary requires a Boolean value",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q24"
+    }
+  ]
+}

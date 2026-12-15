@@ -379,6 +379,7 @@ syntax_enum!(observe crate::ast::Statement {
     Collation(value0),
     Statistics(value0),
     Publication(value0),
+    Subscription(value0),
     EventTrigger(value0),
     DropTransform(value0),
     SecurityLabel(value0),

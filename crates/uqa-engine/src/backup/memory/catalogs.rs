@@ -60,6 +60,7 @@ pub(super) fn image(
                 control,
             )?
         }
+        MemoryCatalogSlot::Subscriptions => sql_catalog!(subscriptions, memory),
         MemoryCatalogSlot::ReplicationOrigins => sql_catalog!(replication_origins, memory),
         MemoryCatalogSlot::Routines => sql_catalog!(sql_user_functions, memory),
         MemoryCatalogSlot::Roles => sql_catalog!(roles),

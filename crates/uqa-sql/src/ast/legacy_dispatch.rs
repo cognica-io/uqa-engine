@@ -186,6 +186,7 @@ impl Statement {
             | Self::Collation(_)
             | Self::Statistics(_)
             | Self::Publication(_)
+            | Self::Subscription(_)
             | Self::EventTrigger(_)
             | Self::DropTransform(_)
             | Self::SecurityLabel(_)

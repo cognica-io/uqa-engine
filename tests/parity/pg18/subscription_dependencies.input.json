@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE ROLE dep_owner_one"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE ROLE dep_owner_two"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE SUBSCRIPTION sub_local_deps CONNECTION 'dbname=upstream' PUBLICATION aa WITH (connect=false,slot_name=NONE)"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT s.subname,r.rolname,coalesce(d.dbid=0,false),d.deptype::text,d.objsubid FROM pg_subscription s JOIN pg_roles r ON r.oid=s.subowner LEFT JOIN pg_shdepend d ON d.objid=s.oid AND d.classid='pg_subscription'::regclass WHERE s.subname='sub_local_deps'"
+    },
+    {
+      "id": "q5",
+      "sql": "ALTER SUBSCRIPTION sub_local_deps OWNER TO dep_owner_one"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT s.subname,r.rolname,coalesce(d.dbid=0,false),d.deptype::text,d.objsubid FROM pg_subscription s JOIN pg_roles r ON r.oid=s.subowner LEFT JOIN pg_shdepend d ON d.objid=s.oid AND d.classid='pg_subscription'::regclass WHERE s.subname='sub_local_deps'"
+    },
+    {
+      "id": "q7",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q8",
+      "sql": "DROP OWNED BY dep_owner_one"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT s.subname,r.rolname,coalesce(d.dbid=0,false),d.deptype::text,d.objsubid FROM pg_subscription s JOIN pg_roles r ON r.oid=s.subowner LEFT JOIN pg_shdepend d ON d.objid=s.oid AND d.classid='pg_subscription'::regclass WHERE s.subname='sub_local_deps'"
+    },
+    {
+      "id": "q10",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q11",
+      "sql": "REASSIGN OWNED BY dep_owner_one TO dep_owner_two"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT s.subname,r.rolname,coalesce(d.dbid=0,false),d.deptype::text,d.objsubid FROM pg_subscription s JOIN pg_roles r ON r.oid=s.subowner LEFT JOIN pg_shdepend d ON d.objid=s.oid AND d.classid='pg_subscription'::regclass WHERE s.subname='sub_local_deps'"
+    },
+    {
+      "id": "q13",
+      "sql": "DROP ROLE dep_owner_two"
+    },
+    {
+      "id": "q14",
+      "sql": "DROP ROLE dep_owner_one"
+    },
+    {
+      "id": "q15",
+      "sql": "DROP SUBSCRIPTION sub_local_deps"
+    },
+    {
+      "id": "q16",
+      "sql": "DROP ROLE IF EXISTS dep_owner_one,dep_owner_two"
+    }
+  ]
+}

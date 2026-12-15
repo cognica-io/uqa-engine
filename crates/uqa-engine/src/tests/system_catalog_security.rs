@@ -41,6 +41,52 @@ fn reopen(provider: usize, path: &std::path::Path) -> Engine {
 }
 
 #[test]
+fn any_column_inquiry_accepts_relation_grants_and_only_live_attribute_grants() {
+    let db = Engine::new();
+    sql(&db, "CREATE ROLE reader; CREATE TABLE probe(a integer, b integer); GRANT SELECT(b) ON probe TO reader");
+    for (expression, expected) in [
+        ("has_any_column_privilege('reader','probe','select')", true),
+        ("has_any_column_privilege('reader','probe','update')", false),
+        (
+            "has_any_column_privilege('reader','probe','select with grant option')",
+            false,
+        ),
+        ("has_any_column_privilege('probe','select')", true),
+        ("has_any_column_privilege(0::oid,'probe','select')", false),
+        ("has_any_column_privilege(0::oid,'select') IS NULL", true),
+    ] {
+        boolean(&db, expression, expected);
+    }
+    error(
+        &db,
+        "SELECT has_any_column_privilege('probe','delete')",
+        "22023",
+    );
+    error(
+        &db,
+        "SELECT has_any_column_privilege('absent','delete')",
+        "42P01",
+    );
+    error(
+        &db,
+        "SELECT has_any_column_privilege(0::oid,'delete')",
+        "22023",
+    );
+    sql(&db, "ALTER TABLE probe DROP COLUMN b");
+    boolean(
+        &db,
+        "has_any_column_privilege('reader','probe','select')",
+        false,
+    );
+    sql(&db, "GRANT SELECT ON probe TO reader");
+    boolean(
+        &db,
+        "has_any_column_privilege('reader','probe','select')",
+        true,
+    );
+}
+
+#[test]
 fn system_catalog_security_inquiries_match_postgresql_masks_and_attribute_numbers() {
     let engine = Engine::new();
     sql(&engine, "CREATE ROLE reader; GRANT UPDATE ON pg_class TO reader WITH GRANT OPTION; GRANT UPDATE(relname) ON pg_class TO reader");

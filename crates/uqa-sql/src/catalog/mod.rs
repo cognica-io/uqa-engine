@@ -1137,6 +1137,11 @@ impl VirtualRelation {
                 "qual" => Inline(ColumnType::Text),
                 "with_check" => Inline(ColumnType::Text),
             ],
+            Self::PgSubscription => {
+                for attr in subscriptions::SubscriptionAttribute::ALL {
+                    visit(attr.name(), attr.column_type());
+                }
+            }
             Self::PgReplicationOrigin => columns![
                 "roident" => Inline(ColumnType::Oid),
                 "roname" => Inline(ColumnType::Text),
@@ -1462,8 +1467,10 @@ pub mod security_labels;
 
 pub mod publications;
 pub mod replication_origins;
+pub mod replication_slots;
 pub mod statistics;
 pub mod stored_view;
+pub mod subscriptions;
 
 pub mod errors;
 

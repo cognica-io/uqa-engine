@@ -140,6 +140,44 @@ const fn define(
     }
 }
 
+/// Logical apply sessions default to asynchronous commit. Retain the option's
+/// original spelling in the subscription and validate it as a session setting.
+pub const SUBSCRIPTION_COMMIT_DEFAULT: &str = "off";
+pub const SYNCHRONOUS_COMMIT: ParameterDefinition = {
+    #[repr(u8)]
+    enum Level {
+        Off,
+        Local,
+        RemoteWrite,
+        On,
+        RemoteApply,
+    }
+    define(
+        "synchronous_commit",
+        enumerated(
+            Level::On as u8,
+            &[
+                EnumOption::listed("local", Level::Local as u8),
+                EnumOption::listed("remote_write", Level::RemoteWrite as u8),
+                EnumOption::listed("remote_apply", Level::RemoteApply as u8),
+                EnumOption::listed("on", Level::On as u8),
+                EnumOption::listed(SUBSCRIPTION_COMMIT_DEFAULT, Level::Off as u8),
+                EnumOption::hidden("true", Level::On as u8),
+                EnumOption::hidden("false", Level::Off as u8),
+                EnumOption::hidden("yes", Level::On as u8),
+                EnumOption::hidden("no", Level::Off as u8),
+                EnumOption::hidden("1", Level::On as u8),
+                EnumOption::hidden("0", Level::Off as u8),
+            ],
+        ),
+        ParameterContext::User,
+        "Write-Ahead Log / Settings",
+        "Sets the current transaction's synchronization level.",
+        None,
+        ParameterFlags::NONE,
+    )
+};
+
 const fn timeout(name: &'static str, short_desc: &'static str) -> ParameterDefinition {
     define(
         name,

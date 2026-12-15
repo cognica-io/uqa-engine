@@ -75,10 +75,16 @@ impl ReplicationOriginID {
         Ok(())
     }
 
+    pub fn subscription_name(subscription: NonZeroU32) -> String {
+        format!("{}{subscription}", super::name::RESERVED_PREFIX)
+    }
+
+    pub fn valid_filter(name: &str) -> bool {
+        name.eq_ignore_ascii_case(Self::ANY) || name.eq_ignore_ascii_case(Self::NONE)
+    }
+
     fn reserved_name(name: &str) -> bool {
-        name.eq_ignore_ascii_case(Self::ANY)
-            || name.eq_ignore_ascii_case(Self::NONE)
-            || super::name::is_reserved(name)
+        Self::valid_filter(name) || super::name::is_reserved(name)
     }
 }
 

@@ -435,6 +435,9 @@ fn catalog_operation(
             arguments,
         ),
         CatalogScalar::TablePrivilege => context.tables.has_table_privilege_value(arguments),
+        CatalogScalar::AnyColumnPrivilege => {
+            context.tables.has_any_column_privilege_value(arguments)
+        }
         CatalogScalar::ColumnPrivilege => context.tables.has_column_privilege_value(arguments),
         CatalogScalar::DatabasePrivilege => {
             context.database.has_database_privilege_value(arguments)

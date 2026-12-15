@@ -168,6 +168,9 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
     if statement.rename_type() == ObjectType::ObjectPublication {
         return super::publications::rename(statement).map(Statement::Publication);
     }
+    if statement.rename_type() == ObjectType::ObjectSubscription {
+        return super::subscriptions::rename(statement).map(Statement::Subscription);
+    }
     if statement.rename_type() == ObjectType::ObjectStatisticExt {
         return super::statistics::alter(
             statement.object.as_deref(),
@@ -220,6 +223,9 @@ fn compile_alter_owner_statement(
     if statement.object_type() == ObjectType::ObjectPublication {
         return super::publications::owner(statement).map(Statement::Publication);
     }
+    if statement.object_type() == ObjectType::ObjectSubscription {
+        return super::subscriptions::owner(statement).map(Statement::Subscription);
+    }
     if statement.object_type() == ObjectType::ObjectEventTrigger {
         return super::event_triggers::owner(statement).map(Statement::EventTrigger);
     }
@@ -249,6 +255,15 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
     match inner {
         NodeEnum::CreateStmt(stmt) => compile_create_table_statement(stmt),
         NodeEnum::IndexStmt(stmt) => compile_create_index(stmt).map(Statement::CreateIndex),
+        NodeEnum::CreateSubscriptionStmt(stmt) => {
+            super::subscriptions::create(stmt).map(Statement::Subscription)
+        }
+        NodeEnum::AlterSubscriptionStmt(stmt) => {
+            super::subscriptions::alter(stmt).map(Statement::Subscription)
+        }
+        NodeEnum::DropSubscriptionStmt(stmt) => Ok(Statement::Subscription(
+            super::subscriptions::drop_subscription(stmt),
+        )),
         NodeEnum::CreatePublicationStmt(stmt) => {
             super::publications::create(stmt).map(Statement::Publication)
         }

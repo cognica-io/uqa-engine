@@ -570,6 +570,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 self.context.events.drop_trigger_sql(statement)?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::Subscription(statement) => {
+                self.context.schemas.subscriptions.execute_subscription(
+                    statement,
+                    self.nested_statement || self.context.portals.state.in_transaction_block(),
+                )?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::Publication(statement) => {
                 self.context
                     .schemas

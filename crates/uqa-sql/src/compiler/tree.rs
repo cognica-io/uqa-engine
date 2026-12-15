@@ -67,6 +67,20 @@ pub(super) fn definition_value(
     Ok(Some(value))
 }
 
+pub(super) fn set_definition_option<T>(
+    slot: &mut Option<T>,
+    parse: impl FnOnce() -> Result<T>,
+) -> Result<()> {
+    if slot.is_some() {
+        return Err(SQLError::Routine {
+            sqlstate: "42601".into(),
+            message: "conflicting or redundant options".into(),
+        });
+    }
+    *slot = Some(parse()?);
+    Ok(())
+}
+
 pub(super) fn definition_option(
     element: &pg_query::protobuf::DefElem,
 ) -> Result<crate::ast::DefinitionOption> {

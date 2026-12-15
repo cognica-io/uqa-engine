@@ -958,6 +958,7 @@ pub enum CommandPlan {
     } => Analyze,
     Statistics(crate::ast::StatisticsStmt),
     Publication(crate::ast::PublicationStmt),
+    Subscription(crate::ast::SubscriptionStmt),
 }
 }
 

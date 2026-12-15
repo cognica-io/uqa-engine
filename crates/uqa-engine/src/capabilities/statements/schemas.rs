@@ -294,3 +294,53 @@ impl uqa_execution::catalog::publications::PublicationTransactions for Engine {
         self.with_definition_publication(|engine| engine.publication_context().execute(statement))
     }
 }
+
+impl uqa_execution::catalog::subscriptions::SubscriptionRegistry for Engine {
+    fn subscriptions(&self) -> uqa_sql::catalog::subscriptions::Subscriptions {
+        self.durable.subscriptions.read().clone()
+    }
+
+    fn publish_subscriptions(&self, registry: uqa_sql::catalog::subscriptions::Subscriptions) {
+        *self.durable.subscriptions.write() = registry;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl Engine {
+    pub(crate) fn subscription_context(
+        &self,
+    ) -> uqa_execution::catalog::subscriptions::SubscriptionContext<'_, Self> {
+        uqa_execution::catalog::subscriptions::SubscriptionContext {
+            catalog: self.catalog_execution(),
+            database: self.database_privilege_inquiry(),
+            roles: uqa_execution::catalog::security::roles::locking::RoleLockContext {
+                roles: self,
+                session: self,
+            },
+            authority: self,
+            registry: self,
+            publisher: self.extensions.subscription_publisher.read().clone(),
+            notices: self,
+            writer: self,
+        }
+    }
+}
+
+impl uqa_execution::catalog::subscriptions::SubscriptionTransactions for Engine {
+    fn reassign_subscription(
+        &self,
+        oid: u32,
+        owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    ) -> Result<(), SQLError> {
+        self.subscription_context().reassign_owner(oid, owner)
+    }
+    fn execute_subscription(
+        &self,
+        statement: &uqa_sql::ast::SubscriptionStmt,
+        in_block: bool,
+    ) -> Result<(), SQLError> {
+        self.with_definition_publication(|engine| {
+            engine.subscription_context().execute(statement, in_block)
+        })
+    }
+}

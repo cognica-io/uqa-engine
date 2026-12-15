@@ -63,6 +63,7 @@ pub struct ReassignOwnedContext<'a> {
     pub types: TypeLifecycleContext<'a>,
     pub statistics: crate::catalog::statistics::StatisticsContext<'a>,
     pub publications: crate::catalog::publications::PublicationContext<'a>,
+    pub subscriptions: &'a dyn crate::catalog::subscriptions::SubscriptionTransactions,
     pub collations: CollationContext<'a>,
     pub text_search: TextSearchContext<'a>,
     pub event_triggers: crate::catalog::event_triggers::EventTriggerContext<'a>,
@@ -214,6 +215,9 @@ impl ReassignOwnedContext<'_> {
                 self.objects
                     .large_objects
                     .reassign_owner(oid, recipient.identity())
+            }
+            None if address.class_id == uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => {
+                self.subscriptions.reassign_subscription(oid, recipient)
             }
             None if address.class_id == DATABASE_CLASS && i64::from(oid) == DATABASE_OID => {
                 self.require_transfer_role(source, recipient)?;

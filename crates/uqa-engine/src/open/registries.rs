@@ -242,7 +242,7 @@ impl Engine {
                 )
             })
             .and_then(|()| {
-                uqa_execution::catalog::image_validation::validate_publications(
+                uqa_execution::catalog::image_validation::validate_logical_replication(
                     &restored,
                     restored.snapshot().definitions.publications.budget(),
                     &self.runtime.cancellation,
@@ -323,6 +323,15 @@ impl Engine {
             .publications
             .write()
             .replace_durable(publications);
+        let subscriptions = uqa_execution::catalog::subscriptions::persistence::restore(
+            catalog,
+            self.durable.subscriptions.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .subscriptions
+            .write()
+            .replace_durable(subscriptions);
         let replication_origins =
             uqa_execution::catalog::replication_origins::persistence::restore(
                 catalog,

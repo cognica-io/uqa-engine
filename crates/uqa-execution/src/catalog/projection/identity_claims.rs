@@ -85,10 +85,11 @@ pub fn catalog_oid_in_use(
             .replication_origins
             .values()
             .any(|id| i64::from(id.oid().get()) == oid)),
-        CatalogOidClass::Publication
+        CatalogOidClass::Subscription
+        | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace => {
-            Ok(publication_oids(catalog).any(|claim| claim == (class, oid)))
+            Ok(replication_oids(catalog).any(|claim| claim == (class, oid)))
         }
         CatalogOidClass::EventTrigger => Ok(catalog
             .snapshot()
@@ -198,7 +199,7 @@ pub fn largest_catalog_oid(
     oids.extend(row_oids(super::pg_catalog::build_pg_authid(catalog)));
     oids.extend(row_oids(super::pg_catalog::build_pg_auth_members(catalog)?));
     oids.extend(super::events::rewrite_catalog_oids(catalog));
-    oids.extend(publication_oids(catalog).map(|(_, oid)| oid));
+    oids.extend(replication_oids(catalog).map(|(_, oid)| oid));
     // The origin catalog assigns local numbers independently of the database OID counter.
     oids.extend(
         snapshot
@@ -229,16 +230,16 @@ pub fn largest_catalog_oid(
         .max())
 }
 
-fn publication_oids(
+fn replication_oids(
     catalog: &CatalogReadView,
 ) -> impl Iterator<Item = (CatalogOidClass, i64)> + '_ {
     use CatalogOidClass::{Publication, PublicationNamespace, PublicationRelation};
-    catalog
-        .snapshot()
-        .definitions
-        .publications
+    let definitions = &catalog.snapshot().definitions;
+    definitions
+        .subscriptions
         .values()
-        .flat_map(|row| {
+        .map(|row| (CatalogOidClass::Subscription, i64::from(row.oid.get())))
+        .chain(definitions.publications.values().flat_map(|row| {
             std::iter::once((Publication, i64::from(row.oid.get())))
                 .chain(
                     row.tables
@@ -250,7 +251,7 @@ fn publication_oids(
                         .iter()
                         .map(|r| (PublicationNamespace, i64::from(r.oid.get()))),
                 )
-        })
+        }))
 }
 
 fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
@@ -395,29 +396,14 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace
+        | CatalogOidClass::Subscription
         | CatalogOidClass::ReplicationOrigin
         | CatalogOidClass::EventTrigger
         | CatalogOidClass::Trigger => Err(SQLError::Internal(format!(
             "supplied {} catalog identities are not accepted",
             class.label()
         ))),
-        CatalogOidClass::Relation => {
-            let mut found = false;
-            for claim in relation_claims(catalog, resolution)? {
-                let oid_matches = claim.oid == identity.oid;
-                let object_matches = claim.object_id == Some(identity.object_id);
-                if !oid_matches && !object_matches {
-                    continue;
-                }
-                if &claim.relation != target || !oid_matches || !object_matches || found {
-                    return Err(SQLError::Internal(
-                        "supplied relation catalog identity conflicts with an existing row".into(),
-                    ));
-                }
-                found = true;
-            }
-            Ok(found)
-        }
+        CatalogOidClass::Relation => validate_relation_claim(catalog, resolution, target, identity),
         CatalogOidClass::Constraint => {
             let snapshot = catalog.snapshot();
             let mut found = false;
@@ -483,6 +469,29 @@ pub fn validate_catalog_identity_claim(
             Ok(found)
         }
     }
+}
+
+fn validate_relation_claim(
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    target: &RelationIdentity,
+    identity: ConstraintCatalogIdentity,
+) -> Result<bool, SQLError> {
+    let mut found = false;
+    for claim in relation_claims(catalog, resolution)? {
+        let oid_matches = claim.oid == identity.oid;
+        let object_matches = claim.object_id == Some(identity.object_id);
+        if !oid_matches && !object_matches {
+            continue;
+        }
+        if &claim.relation != target || !oid_matches || !object_matches || found {
+            return Err(SQLError::Internal(
+                "supplied relation catalog identity conflicts with an existing row".into(),
+            ));
+        }
+        found = true;
+    }
+    Ok(found)
 }
 
 fn validate_rows(

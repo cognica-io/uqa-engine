@@ -1,0 +1,410 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE uri_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "GRANT pg_create_subscription TO uri_reader",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "GRANT CREATE ON DATABASE uqa TO uri_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SET ROLE uri_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "CREATE SUBSCRIPTION local_uri CONNECTION 'password=s' PUBLICATION items WITH (connect=false,slot_name=NONE)",
+      "command_tags": [
+        "CREATE SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01000",
+          "message": "subscription was created, but is not connected",
+          "detail": null,
+          "hint": "To initiate replication, you must manually create the replication slot, enable the subscription, and refresh the subscription."
+        }
+      ],
+      "id": "q5"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://user:%FF@host/db'",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:a?c@db/foo?application_name=echo'",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user@db/foo?password=1%2Fz&ssl=true'",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user@db/foo?password=%00'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: forbidden value %00 in percent-encoded value: \"%00\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://u:p@a,%ww,[::1]:5555/s'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: invalid percent-encoded token: \"a,%ww,::1\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@[::1,::2]:9/db'",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@[::1]x/db'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: unexpected character \"x\" at position 26 in URI (expected \":\" or \"/\"): \"postgresql://user:p@[::1]x/db\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@[::1'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: end of string reached when looking for matching \"]\" in IPv6 host address in URI: \"postgresql://user:p@[::1\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://user:p@a, b/db'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: unexpected spaces found in \"a, b\", use percent-encoded spaces (%20) instead\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://user@db/db?password=%ZZ a'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: invalid percent-encoded token: \"%ZZ a\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgresql://u:p@db/databasename?password='",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2F003",
+        "message": "password is required",
+        "detail": "Non-superusers must provide a password in the connection string.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://u@db?password=z@e'",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'password=s\u000bunknown=true'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: invalid connection option \"unknown\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://u:p@db/db?user=a=b'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "invalid connection string syntax: extra key/value separator \"=\" in URI query parameter: \"user\"\n",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'postgres://x:p@db/db?password=z&'",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "ALTER SUBSCRIPTION local_uri CONNECTION 'password=other password=''xyz'''",
+      "command_tags": [
+        "ALTER SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "DROP SUBSCRIPTION local_uri",
+      "command_tags": [
+        "DROP SUBSCRIPTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "REVOKE CREATE ON DATABASE uqa FROM uri_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "DROP ROLE uri_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    }
+  ]
+}

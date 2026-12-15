@@ -48,6 +48,7 @@ mod security_labels;
 mod sequences;
 mod statistics;
 mod structured_types;
+mod subscriptions;
 mod table_security;
 mod tables;
 mod text_search_definitions;

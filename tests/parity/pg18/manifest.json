@@ -1368,11 +1368,11 @@
     },
     {
       "id": "catalog.logical-replication",
-      "postgresql_reference": "PostgreSQL 18.4 publication, pg_lsn and replication origin transcripts in tests/parity/pg18, including replication_origins.expected.json and replication_origin_transactions.expected.json. Additional PostgreSQL 18.4 captures include replication_origin_progress.expected.json.",
-      "uqa_test": "cargo test -p uqa-engine --lib --test integration -- catalog::publications:: catalog::log_sequence_numbers:: catalog::replication_origins:: origin_status::",
-      "supported_version": "The four publication relations expose publication definitions and membership. pg_lsn stores log positions. pg_replication_origin exposes the shared catalog of origin names and identifiers. Creation, lookup and removal respect routine privileges, transaction boundaries, savepoints and identifier reuse. Full and incremental restores preserve the identifiers. The status view reports local and remote positions. A session claim ends on disconnect. Full and incremental backups retain progress without active claims.",
+      "postgresql_reference": "PostgreSQL 18.4 publication, pg_lsn and replication origin transcripts in tests/parity/pg18, including replication_origins.expected.json and replication_origin_transactions.expected.json. Additional PostgreSQL 18.4 captures include replication_origin_progress.expected.json, subscription_catalog.expected.json.",
+      "uqa_test": "cargo test -p uqa-engine --lib --test integration -- catalog::publications:: catalog::log_sequence_numbers:: catalog::replication_origins:: origin_status:: catalog::subscriptions::",
+      "supported_version": "The four publication relations expose publication definitions and membership. pg_lsn stores log positions. pg_replication_origin exposes the shared catalog of origin names and identifiers. Creation, lookup and removal respect routine privileges, transaction boundaries, savepoints and identifier reuse. Full and incremental restores preserve the identifiers. The status view reports local and remote positions. A session claim ends on disconnect. Full and incremental backups retain progress without active claims. Subscription DDL, ownership and column privileges govern the local subscription definition.",
       "status": "partial",
-      "open_issue": "#1528 tracks subscriptions, replication slots and sender and receiver activity."
+      "open_issue": "#1528 tracks per-table synchronization, worker activity, subscription statistics, replication slots and sender and receiver activity."
     },
     {
       "id": "ddl.relation-creation-namespaces",

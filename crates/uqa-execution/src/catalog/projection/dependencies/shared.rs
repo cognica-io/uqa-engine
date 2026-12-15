@@ -31,6 +31,13 @@ impl DependencyBuilder<'_> {
     fn record_shared_namespaces(&mut self, database: u32) {
         let snapshot = self.catalog.snapshot();
         let definitions = &snapshot.definitions;
+        for subscription in definitions.subscriptions.values() {
+            let address = ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS,
+                subscription.oid.get(),
+            );
+            self.record_owned((0, address), subscription.owner, []);
+        }
         for row in definitions.parameter_grants.values() {
             let address =
                 ObjectAddress::whole(uqa_sql::catalog::dependencies::PARAMETER_ACL_CLASS, row.oid);

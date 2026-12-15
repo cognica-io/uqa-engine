@@ -1,0 +1,32 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname = 'pg_subscription' ORDER BY c.oid"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname = 'pg_subscription' AND a.attnum>0 ORDER BY c.oid,a.attnum"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT * FROM pg_catalog.pg_subscription"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT i.oid, i.relname,c.oid,c.conname,c.contype,k.indkey,k.indclass,k.indcollation,i.relisshared FROM pg_catalog.pg_class i JOIN pg_catalog.pg_index k ON i.oid=k.indexrelid LEFT JOIN pg_catalog.pg_constraint c ON c.conindid=i.oid WHERE k.indrelid = 'pg_catalog.pg_subscription'::regclass ORDER BY i.oid"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT attname, attacl IS NOT NULL,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_subscription'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT conrelid::regclass,oid,conname,contype,conkey FROM pg_constraint WHERE conrelid = 'pg_subscription'::regclass ORDER BY oid"
+    }
+  ]
+}

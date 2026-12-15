@@ -131,6 +131,7 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::Collation(_)
         | CommandPlan::Statistics(_)
         | CommandPlan::Publication(_)
+        | CommandPlan::Subscription(_)
         | CommandPlan::EventTrigger(_)
         | CommandPlan::DropTransform(_)
         | CommandPlan::SecurityLabel(_)

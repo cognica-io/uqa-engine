@@ -22,6 +22,7 @@ use uqa_execution::{
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
         security_labels::SecurityLabelInput, statistics::persistence::StatisticsCatalogInput,
+        subscriptions::persistence::SubscriptionCatalogInput,
         text_search::persistence::TextSearchCatalogInput,
         transforms::persistence::TransformCatalogInput,
     },
@@ -78,6 +79,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     Publications {
         input: PublicationCatalogInput,
+        domains: DomainRestoreState,
+    },
+    Subscriptions {
+        input: SubscriptionCatalogInput,
         domains: DomainRestoreState,
     },
     ReplicationOrigins {
@@ -407,7 +412,10 @@ impl PersistentAuthorityInput {
                 advance_definitions!(input,domains,StatisticsObjects,statistics_objects => Publications,publications,PublicationCatalogInput)
             }
             Self::Publications { mut input, domains } => {
-                advance_definitions!(input,domains,Publications,publications => ReplicationOrigins,replication_origins,ReplicationOriginCatalogInput)
+                advance_definitions!(input,domains,Publications,publications => Subscriptions,subscriptions,SubscriptionCatalogInput)
+            }
+            Self::Subscriptions { mut input, domains } => {
+                advance_definitions!(input,domains,Subscriptions,subscriptions => ReplicationOrigins,replication_origins,ReplicationOriginCatalogInput)
             }
             Self::ReplicationOrigins { mut input, domains } => {
                 advance_definitions!(input,domains,ReplicationOrigins,replication_origins => TextSearchDefinitions,text_search_definitions,TextSearchCatalogInput)

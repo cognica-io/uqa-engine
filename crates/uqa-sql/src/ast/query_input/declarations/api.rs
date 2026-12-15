@@ -179,3 +179,4 @@ macro_rules! catalog_payload {
     };
 }
 catalog_payload!(crate::catalog::publications::StoredPublication);
+catalog_payload!(crate::catalog::subscriptions::StoredSubscription);
