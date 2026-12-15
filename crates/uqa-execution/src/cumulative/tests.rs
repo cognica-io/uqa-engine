@@ -51,7 +51,7 @@ fn subscription_reconciliation_excludes_worker_admission_from_snapshot_to_retire
         || {
             // A concurrent admission must wait even if it sees a newer definition.
             assert!(db.subscriptions.try_lock().is_none());
-            Default::default()
+            uqa_sql::catalog::subscriptions::Subscriptions::new()
         },
     );
     assert!(previous.progress(SubscriptionProgress::default()).is_err());
