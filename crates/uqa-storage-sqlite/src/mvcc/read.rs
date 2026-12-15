@@ -66,15 +66,21 @@ impl Snapshot {
         self.store.read(control, operation)
     }
 
-    /// Read the current native SQL projections only while every intervening commit is certified to have left those rows and indexes unchanged. Raw records and tuple headers retain their exact sequence boundary.
+    /// Read a physical projection at this logical boundary. If the database-wide
+    /// revision has advanced, the projection must prove its data unchanged in
+    /// this same physical read before it can deliver any rows.
     pub(super) fn read_latest_sql_projection<T>(
         &self,
         control: &StorageReadControl,
+        unchanged: impl FnOnce(&Connection, CommitSequence) -> PhysicalResult<bool>,
         operation: impl FnOnce(&Connection) -> PhysicalResult<Option<T>>,
     ) -> VersionResult<Option<T>> {
         self.read(control, |connection| {
             let current = codec::header(connection, self.store.identity)?;
-            if current.catalog_sequence > self.sequence || current.sequence < self.sequence {
+            if current.sequence < self.sequence
+                || (current.catalog_sequence > self.sequence
+                    && !unchanged(connection, self.sequence)?)
+            {
                 return Ok(None);
             }
             operation(connection)

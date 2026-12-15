@@ -7,7 +7,6 @@
 //! Direct seeks of a value and of the values of an interval over the latest projection, with private replacements reconciled before publication.
 
 use super::super::private_btree::{Postings, Selection};
-use super::latest_documents::stores_alone;
 use super::{Family, NativeRecordIdentity, NativeRecordOwner, NativeSnapshot, PrivateRows};
 use crate::{
     btree_index::{decode_value, probe::IndexProbe},
@@ -76,10 +75,7 @@ impl NativeSnapshot {
             return Ok(false);
         }
         let entries = NativeRecordIdentity::new(Family::BtreeIndexEntries, owner)?;
-        let visited = self.read_latest_committed(control, &mut |connection| {
-            if !stores_alone(connection, table, owner, control)? {
-                return Ok(None);
-            }
+        let visited = self.read_table_projection(table, owner, control, &mut |connection| {
             let mut rows;
             let mut private = match &indexed {
                 Some((selection, key)) => PrivateCandidates::Indexed(selection.postings(key)?),

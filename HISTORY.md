@@ -35,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
 - Fixed the case-insensitive ordering of parameter names in `SHOW ALL` and `pg_settings`.
 - Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.
 - Preserved the declared argument positions when built-in functions with fixed signatures receive named arguments in a different order.

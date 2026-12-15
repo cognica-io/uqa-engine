@@ -43,6 +43,7 @@ pub struct Catalog {
 
 mod analyzers;
 mod cache_revisions;
+pub(crate) use cache_revisions::TABLE_DATA_SCOPE;
 mod facade;
 mod foreign_indexes;
 mod graph;
