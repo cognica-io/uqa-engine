@@ -7,7 +7,7 @@
 //! Resolve database identity at observation time. Attribute access is checked
 //! by the same catalog ACLs used by information schema and privilege inquiries.
 
-use super::super::helpers::rows::{bool_value, catalog_array, int_value, str_value};
+use super::super::helpers::rows::{bool_value, catalog_array, int_value, row, str_value};
 use crate::catalog::CatalogReadView;
 use uqa_core::{LogSequenceNumber, Value};
 use uqa_sql::{
@@ -54,6 +54,33 @@ pub(super) fn rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError
                     Ok((attribute.name().to_owned(), value))
                 })
                 .collect()
+        })
+        .collect()
+}
+
+pub(super) fn relations(catalog: &CatalogReadView) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .subscriptions
+        .iter()
+        .flat_map(|(_, sub)| {
+            sub.relations.iter().map(move |relation| {
+                row([
+                    ("srsubid", int_value(i64::from(sub.oid.get()))),
+                    ("srrelid", int_value(i64::from(relation.relation.get()))),
+                    (
+                        "srsubstate",
+                        str_value(char::from(relation.state().catalog_code())),
+                    ),
+                    (
+                        "srsublsn",
+                        relation
+                            .position()
+                            .map_or(Value::Null, Value::LogSequenceNumber),
+                    ),
+                ])
+            })
         })
         .collect()
 }

@@ -1142,6 +1142,32 @@ impl VirtualRelation {
                     visit(attr.name(), attr.column_type());
                 }
             }
+            Self::PgStatSubscription | Self::PgStatSubscriptionStats => {
+                use subscriptions::reports::{CounterField, WorkerField};
+                visit(
+                    WorkerField::Subscription.name(),
+                    Inline(WorkerField::Subscription.column_type()),
+                );
+                visit(
+                    subscriptions::SubscriptionAttribute::Name.name(),
+                    Inline(ColumnType::Name),
+                );
+                if self == Self::PgStatSubscription {
+                    for field in WorkerField::VIEW {
+                        visit(field.name(), Inline(field.column_type()));
+                    }
+                } else {
+                    for field in CounterField::VIEW {
+                        visit(field.name(), Inline(field.column_type()));
+                    }
+                }
+            }
+            Self::PgSubscriptionRel => columns![
+                "srsubid" => Inline(ColumnType::Oid),
+                "srrelid" => Inline(ColumnType::Oid),
+                "srsubstate" => Inline(ColumnType::InternalChar),
+                "srsublsn" => Inline(ColumnType::LogSequenceNumber),
+            ],
             Self::PgReplicationOrigin => columns![
                 "roident" => Inline(ColumnType::Oid),
                 "roname" => Inline(ColumnType::Text),

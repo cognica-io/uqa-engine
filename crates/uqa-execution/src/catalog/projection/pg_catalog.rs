@@ -86,7 +86,28 @@ pub(super) fn replication_rows(
     request: &super::CatalogRequest,
     relation: super::VirtualRelation,
 ) -> Result<Option<Vec<uqa_sql::ResultRow>>, uqa_sql::SQLError> {
+    use super::cumulative_statistics::{
+        server::required,
+        subscriptions::{subscription_activity, subscription_stats},
+    };
     use super::helpers::rows::{int_value, row, str_value};
+    if matches!(
+        relation,
+        super::VirtualRelation::PgStatSubscription
+            | super::VirtualRelation::PgStatSubscriptionStats
+    ) {
+        let stats = required(context.session.statistics())?;
+        return Ok(Some(
+            if relation == super::VirtualRelation::PgStatSubscription {
+                subscription_activity(catalog, stats)
+            } else {
+                subscription_stats(catalog, stats)
+            },
+        ));
+    }
+    if relation == super::VirtualRelation::PgSubscriptionRel {
+        return Ok(Some(subscriptions::relations(catalog)));
+    }
     if relation == super::VirtualRelation::PgSubscription {
         return subscriptions::rows(catalog).map(Some);
     }

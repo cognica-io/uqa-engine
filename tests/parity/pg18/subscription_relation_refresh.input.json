@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA transfer"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE transfer.prices (id integer primary key, total integer)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE TABLE transfer.orders (id integer primary key, price integer)"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TABLE transfer.orders_archive (id integer primary key, price integer)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE SUBSCRIPTION observe_sync CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales WITH (slot_name=uqa_sub_observe,create_slot=false,copy_data=false,disable_on_error=true)"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q7",
+      "sql": "ALTER SUBSCRIPTION observe_sync ADD PUBLICATION archive WITH (copy_data=false)"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q9",
+      "sql": "ALTER SUBSCRIPTION observe_sync DROP PUBLICATION sales WITH (copy_data=false)"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q11",
+      "sql": "ALTER SUBSCRIPTION observe_sync SET PUBLICATION sales WITH (refresh=false)"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q13",
+      "sql": "ALTER SUBSCRIPTION observe_sync REFRESH PUBLICATION WITH (copy_data=false)"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q15",
+      "sql": "ALTER SUBSCRIPTION observe_sync ADD PUBLICATION absent WITH (copy_data=false)"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT subpublications FROM pg_subscription"
+    },
+    {
+      "id": "q18",
+      "sql": "ALTER SUBSCRIPTION observe_sync DISABLE"
+    },
+    {
+      "id": "q19",
+      "sql": "DROP SUBSCRIPTION observe_sync"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT * FROM pg_subscription_rel"
+    },
+    {
+      "id": "q21",
+      "sql": "DROP TABLE transfer.orders_archive,transfer.orders,transfer.prices"
+    },
+    {
+      "id": "q22",
+      "sql": "DROP SCHEMA transfer"
+    }
+  ]
+}

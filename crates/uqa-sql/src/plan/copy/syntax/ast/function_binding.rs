@@ -141,7 +141,9 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     BackendIO,
     BackendWAL,
     PublicationTables,
-    ReplicationOriginStatus
+    ReplicationOriginStatus,
+    SubscriptionWorkers,
+    SubscriptionStats
 });
 
 macro_rules! backend_operations {

@@ -22,7 +22,42 @@ fn function(oid: u32, identity: FunctionID) -> SQLUserFunction {
 
 fn commit(session: &SessionStatistics, db: &DatabaseStatistics) {
     let registry = uqa_sql::routines::registry::RoutineRegistry::new();
-    session.finish_transaction(db, database::TransactionOutcome::Commit, || &registry);
+    session.finish_transaction(
+        db,
+        database::TransactionOutcome::Commit,
+        || &registry,
+        Default::default,
+    );
+}
+
+#[test]
+fn subscription_reconciliation_excludes_worker_admission_from_snapshot_to_retirement() {
+    use super::subscriptions::{SubscriptionProgress, SubscriptionWorkerKind};
+    use std::num::NonZeroU32;
+
+    let db = DatabaseStatistics::default();
+    let session = SessionStatistics::default();
+    let subscription = NonZeroU32::MIN;
+    let register = || db.register_worker(subscription, 1, SubscriptionWorkerKind::Apply);
+    let previous = register().unwrap();
+    let routines = uqa_sql::routines::registry::RoutineRegistry::new();
+    session
+        .view(&db, StatisticsFetch::None)
+        .subscription_changed(subscription.get());
+    session.finish_transaction(
+        &db,
+        database::TransactionOutcome::Commit,
+        || &routines,
+        || {
+            // A concurrent admission must wait even if it sees a newer definition.
+            assert!(db.subscriptions.try_lock().is_none());
+            uqa_sql::catalog::subscriptions::Subscriptions::new()
+        },
+    );
+    assert!(previous.progress(SubscriptionProgress::default()).is_err());
+    let next = register().unwrap();
+    drop(previous);
+    next.progress(SubscriptionProgress::default()).unwrap();
 }
 
 #[test]

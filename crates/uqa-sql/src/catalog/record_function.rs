@@ -47,6 +47,8 @@ pub enum CatalogRecord {
     BackendWAL,
     PublicationTables,
     ReplicationOriginStatus,
+    SubscriptionWorkers,
+    SubscriptionStats,
 }
 
 const PUBLICATION_OUTPUT: [i64; 4] = [
@@ -121,7 +123,7 @@ impl CatalogRecord {
         }
     }
 
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; Self::SubscriptionStats as usize + 1] = [
         Self::Locks,
         Self::WaitEvents,
         Self::MultiXactMembers,
@@ -145,6 +147,8 @@ impl CatalogRecord {
         Self::WAL,
         Self::BackendIO,
         Self::BackendWAL,
+        Self::SubscriptionWorkers,
+        Self::SubscriptionStats,
     ];
 
     pub const fn identity(self) -> BuiltinRoutineIdentity {
@@ -156,6 +160,8 @@ impl CatalogRecord {
             Self::WAL => super::server_statistics::WAL.routine,
             Self::BackendIO => super::server_statistics::BACKEND_IO.routine,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.routine,
+            Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.routine,
+            Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.routine,
             Self::Activity => backend_activity::ROUTINE,
             Self::PublicationTables => BuiltinRoutineIdentity {
                 oid: 6119,
@@ -199,6 +205,8 @@ impl CatalogRecord {
             Self::WAL => super::server_statistics::WAL.names,
             Self::BackendIO => super::server_statistics::BACKEND_IO.names,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.names,
+            Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.names,
+            Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.names,
             Self::Activity => backend_activity::ALL_NAMES,
             Self::PublicationTables => &["pubname", "pubid", "relid", "attrs", "qual"],
             Self::Progress => backend_progress::NAMES,
@@ -234,6 +242,8 @@ impl CatalogRecord {
             Self::WAL => super::server_statistics::WAL.oids,
             Self::BackendIO => super::server_statistics::BACKEND_IO.oids,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.oids,
+            Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.oids,
+            Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.oids,
             Self::Activity => backend_activity::ALL_OIDS,
             Self::PublicationTables => PUBLICATION_OIDS,
             Self::Progress => backend_progress::OIDS,
@@ -262,6 +272,8 @@ impl CatalogRecord {
             Self::WAL => super::server_statistics::WAL.modes,
             Self::BackendIO => super::server_statistics::BACKEND_IO.modes,
             Self::BackendWAL => super::server_statistics::BACKEND_WAL.modes,
+            Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.modes,
+            Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.modes,
             Self::Activity => backend_activity::MODES,
             Self::PublicationTables => &["v", "o", "o", "o", "o"],
             Self::Progress => backend_progress::MODES,
@@ -296,6 +308,8 @@ impl CatalogRecord {
             Self::WAL => (super::server_statistics::WAL.types)(),
             Self::BackendIO => (super::server_statistics::BACKEND_IO.types)(),
             Self::BackendWAL => (super::server_statistics::BACKEND_WAL.types)(),
+            Self::SubscriptionWorkers => super::subscriptions::reports::WORKERS.types,
+            Self::SubscriptionStats => super::subscriptions::reports::COUNTERS.types,
             Self::Activity => backend_activity::OUTPUT_TYPES,
             Self::PublicationTables => &*PUBLICATION_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
@@ -330,7 +344,8 @@ impl CatalogRecord {
             kind: "f",
             strict: !matches!(
                 self,
-                Self::Activity
+                Self::SubscriptionWorkers
+                    | Self::Activity
                     | Self::Archiver
                     | Self::WAL
                     | Self::SLRU
@@ -338,7 +353,9 @@ impl CatalogRecord {
             ),
             volatility: if matches!(
                 self,
-                Self::Activity
+                Self::SubscriptionStats
+                    | Self::SubscriptionWorkers
+                    | Self::Activity
                     | Self::Progress
                     | Self::Config
                     | Self::MCVListItems
@@ -364,6 +381,8 @@ impl CatalogRecord {
                     | Self::BackendIO
                     | Self::IO
                     | Self::BackendWAL
+                    | Self::SubscriptionWorkers
+                    | Self::SubscriptionStats
                     | Self::Config
             ) {
                 "r"
@@ -393,11 +412,16 @@ impl CatalogRecord {
                 | Self::WAL
                 | Self::BackendIO
                 | Self::BackendWAL
+                | Self::SubscriptionWorkers
+                | Self::SubscriptionStats
         )
     }
 
     pub const fn returns_set(self) -> bool {
-        !matches!(self, Self::Archiver | Self::WAL | Self::BackendWAL)
+        !matches!(
+            self,
+            Self::Archiver | Self::WAL | Self::BackendWAL | Self::SubscriptionStats
+        )
     }
 
     pub const fn rows(self) -> f64 {
@@ -413,7 +437,8 @@ impl CatalogRecord {
             Self::IO => 30.0,
             Self::WAL => 0.0,
             Self::BackendIO => 5.0,
-            Self::BackendWAL => 0.0,
+            Self::BackendWAL | Self::SubscriptionStats => 0.0,
+            Self::SubscriptionWorkers => 10.0,
             Self::Config => super::server_configuration::BUILD_ROWS,
             Self::FileSettings
             | Self::HBAFileRules
@@ -436,7 +461,9 @@ impl CatalogRecord {
             | Self::IO
             | Self::WAL
             | Self::BackendIO
-            | Self::BackendWAL => 1.0,
+            | Self::BackendWAL
+            | Self::SubscriptionWorkers
+            | Self::SubscriptionStats => 1.0,
             Self::Activity
             | Self::Progress
             | Self::BackendMemoryContexts

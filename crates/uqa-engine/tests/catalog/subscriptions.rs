@@ -61,6 +61,31 @@ struct Publisher {
 }
 
 impl SubscriptionPublisher for Publisher {
+    fn tables(
+        &self,
+        subscription: &StoredSubscription,
+        visit: &mut dyn uqa_engine::SubscriptionTables,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        control.check()?;
+        if subscription
+            .publications
+            .iter()
+            .any(|name| name == "returned_items")
+        {
+            assert_eq!(
+                subscription.publications,
+                ["prices", "orders", "returned_items"]
+            );
+            return Err(SQLError::Routine {
+                sqlstate: "08006".into(),
+                message: "publisher disconnected".into(),
+            });
+        }
+        assert_eq!(subscription.publications, ["prices", "orders"]);
+        visit(&uqa_core::RelationIdentity::new("public", "orders"))
+    }
+
     fn apply(
         &self,
         subscription: &StoredSubscription,
@@ -69,24 +94,22 @@ impl SubscriptionPublisher for Publisher {
     ) -> Result<(), SQLError> {
         control.check()?;
         assert!(!format!("{subscription:?}").contains(&subscription.connection));
-        if matches!(operation, PublisherOperation::Refresh { .. }) {
-            assert_eq!(
-                subscription.publications,
-                ["prices", "orders", "returned_items"]
-            );
-        } else {
-            assert_eq!(subscription.publications, ["prices", "orders"]);
+        assert_eq!(subscription.publications, ["prices", "orders"]);
+        match operation {
+            PublisherOperation::Create => {
+                assert_eq!(subscription.relations.len(), 1);
+                assert_eq!(
+                    subscription.relations[0].state(),
+                    uqa_sql::catalog::subscriptions::SubscriptionRelationState::Ready
+                );
+            }
+            PublisherOperation::AlterSlot { .. } => assert!(!subscription.failover),
+            PublisherOperation::Drop => {}
         }
         self.calls
             .lock()
             .unwrap()
             .push((subscription.oid.get(), operation));
-        if matches!(operation, PublisherOperation::Refresh { .. }) {
-            return Err(SQLError::Routine {
-                sqlstate: "08006".into(),
-                message: "publisher disconnected".into(),
-            });
-        }
         Ok(())
     }
 }
@@ -112,6 +135,11 @@ fn publisher_operations_use_the_locked_subscription_and_roll_back_on_error(
     }
     let publisher = Arc::new(Publisher::default());
     db.set_subscription_publisher(Some(publisher.clone()));
+    let missing = db.sql(create, &[]).unwrap_err();
+    assert_eq!(missing.sqlstate(), Some("42P01"));
+    assert!(publisher.calls.lock().unwrap().is_empty());
+    db.sql("CREATE TABLE orders(id integer PRIMARY KEY)", &[])
+        .unwrap();
     db.sql(create, &[]).unwrap();
     let visible = || {
         db.sql(
@@ -186,14 +214,7 @@ fn publisher_operations_use_the_locked_subscription_and_roll_back_on_error(
     assert_eq!(
         &*calls,
         &[
-            (
-                id,
-                PublisherOperation::Create {
-                    create_slot: true,
-                    copy_data: false
-                }
-            ),
-            (id, PublisherOperation::Refresh { copy_data: true }),
+            (id, PublisherOperation::Create),
             (
                 id,
                 PublisherOperation::AlterSlot {

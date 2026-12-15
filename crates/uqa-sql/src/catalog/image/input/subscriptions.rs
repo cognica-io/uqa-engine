@@ -9,12 +9,15 @@
 use super::{continuation, expressions::payload, invalid, metadata::Identities, Fields};
 use crate::{
     ast::SubscriptionStream,
-    catalog::subscriptions::{StoredSubscription, SubscriptionTwoPhase, Subscriptions},
+    catalog::subscriptions::{
+        StoredSubscription, SubscriptionRelation, SubscriptionRelationState, SubscriptionTwoPhase,
+        Subscriptions,
+    },
     SQLError,
 };
 use std::num::NonZeroU32;
 use uqa_core::{
-    memory::{Budgeted, MemoryBudget},
+    memory::{Budgeted, BudgetedVec, MemoryBudget},
     CancellationToken,
 };
 
@@ -67,8 +70,29 @@ impl continuation::CatalogEntries for Subscriptions {
         let slot_name = payload(input.optional_text_without_nul().await?, &mut memory);
         let synchronous_commit = payload(input.text_without_nul().await?, &mut memory);
         let origin = payload(input.text_without_nul().await?, &mut memory);
+        let publication_count = input.binary.count().await?;
         let count = input.binary.count().await?;
-        let publications = payload(input.image_values::<String>(count).await?, &mut memory);
+        let publications = payload(
+            input.image_values::<String>(publication_count).await?,
+            &mut memory,
+        );
+        let mut relations = BudgetedVec::new(input.binary.memory);
+        relations.reserve(count)?;
+        for _ in 0..count {
+            let relation =
+                NonZeroU32::new(input.catalog_oid().await?).expect("validated relation OID");
+            let state =
+                SubscriptionRelationState::from_catalog_code(input.binary.array::<1>().await?[0])
+                    .ok_or_else(|| invalid("subscription relation state"))?;
+            let lsn = u64::from_le_bytes(input.binary.array().await?);
+            relations.push(SubscriptionRelation {
+                relation,
+                state,
+                lsn,
+            })?;
+        }
+        let (relations, allowance) = relations.into_parts();
+        memory.absorb(allowance);
         let row = StoredSubscription {
             oid,
             owner,
@@ -87,6 +111,7 @@ impl continuation::CatalogEntries for Subscriptions {
             synchronous_commit,
             publications,
             origin,
+            relations,
         };
         let control = uqa_core::memory::ProductionControl::new(
             input.binary.memory,

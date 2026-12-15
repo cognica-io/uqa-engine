@@ -48,7 +48,23 @@ stored_struct!(SubscriptionStmt {
     action: required,
 });
 
-use crate::catalog::subscriptions::{StoredSubscription, SubscriptionTwoPhase};
+use crate::catalog::subscriptions::{
+    StoredSubscription, SubscriptionRelation, SubscriptionRelationState, SubscriptionTwoPhase,
+};
+
+stored_enum!(SubscriptionRelationState {
+    Initialize,
+    Copying,
+    FinishedCopy,
+    Synchronized,
+    Ready,
+});
+
+stored_struct!(SubscriptionRelation {
+    relation: required,
+    state: required,
+    lsn: required,
+});
 
 stored_enum!(SubscriptionTwoPhase {
     Disabled,
@@ -74,4 +90,5 @@ stored_struct!(StoredSubscription {
     synchronous_commit: required,
     publications: required,
     origin: required,
+    relations: required,
 });

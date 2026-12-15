@@ -266,7 +266,61 @@ pub use uqa_execution::catalog::activity::{
 };
 
 pub use uqa_execution::catalog::sequence::SequenceState;
-pub use uqa_execution::catalog::subscriptions::{PublisherOperation, SubscriptionPublisher};
+pub use uqa_execution::catalog::subscriptions::{
+    PublisherOperation, SubscriptionPublisher, SubscriptionTables,
+};
+pub use uqa_execution::cumulative::subscriptions::{
+    SubscriptionConflict, SubscriptionEvent, SubscriptionProgress, SubscriptionWorkerKind,
+};
+pub use uqa_sql::catalog::subscriptions::TableSyncProgress;
+
+/// A logical replication worker registered for this session's backend PID.
+/// Dropping the handle unregisters the worker and any dependent parallel workers.
+pub struct SubscriptionWorker<'a> {
+    engine: &'a Engine,
+    lease: uqa_execution::cumulative::subscriptions::WorkerLease<'a>,
+}
+
+impl SubscriptionWorker<'_> {
+    /// Publish the current receive and reply positions and message times.
+    pub fn progress(&self, progress: SubscriptionProgress) -> Result<(), SQLError> {
+        self.lease.progress(progress)
+    }
+
+    /// Report a conflict from any worker or a terminal error for this worker's kind.
+    /// A recorded terminal error retires the worker even on rollback. With
+    /// `disable_on_error`, disabling the subscription takes effect on commit.
+    /// Check both the report result and the outcome of any enclosing transaction.
+    pub fn report(&self, event: SubscriptionEvent) -> Result<(), SQLError> {
+        self.engine.with_implicit_definition_transaction(|engine| {
+            engine
+                .subscription_context()
+                .report_event(&self.lease, event)
+        })
+    }
+}
+
+impl Engine {
+    /// Register a worker for an enabled subscription owned by the current role.
+    pub fn start_subscription_worker(
+        &self,
+        subscription: std::num::NonZeroU32,
+        kind: SubscriptionWorkerKind,
+    ) -> Result<SubscriptionWorker<'_>, SQLError> {
+        let lease = self.with_implicit_definition_transaction(|engine| {
+            engine.subscription_context().start_worker(
+                &self.statistics.cumulative,
+                subscription,
+                self.backend_process_id(),
+                kind,
+            )
+        })?;
+        Ok(SubscriptionWorker {
+            engine: self,
+            lease,
+        })
+    }
+}
 
 impl Engine {
     /// Select the publisher for subscription commands in sessions sharing this engine.

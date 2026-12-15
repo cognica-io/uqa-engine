@@ -127,6 +127,7 @@ macro_rules! backend_routines {
             CheckpointerSLRUWritten => backend_entry(6366, "pg_stat_get_checkpointer_slru_written", true, "s", "r", 20, &[]),
             CheckpointerCountPerformed => backend_entry(6377, "pg_stat_get_checkpointer_num_performed", true, "s", "r", 20, &[]),
             ResetBackendStatistics => backend_entry(6387, "pg_stat_reset_backend_stats", true, "v", "s", 2278, &[23]),
+            ResetSubscriptionCounters => backend_entry(6232, "pg_stat_reset_subscription_stats", false, "v", "s", 2278, &[26]),
         }
     };
 }
@@ -271,6 +272,8 @@ catalog_routines! {
     CatalogRecord::WAL.entry(),
     CatalogRecord::BackendIO.entry(),
     CatalogRecord::BackendWAL.entry(),
+    CatalogRecord::SubscriptionWorkers.entry(),
+    CatalogRecord::SubscriptionStats.entry(),
     CatalogRecord::Config.entry(),
     CatalogRecord::FileSettings.entry(),
     CatalogRecord::HBAFileRules.entry(),

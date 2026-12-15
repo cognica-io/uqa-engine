@@ -51,7 +51,9 @@ impl DefinitionImageReader<'_> {
             self.fields.text(&row.synchronous_commit);
             self.fields.text(&row.origin);
             self.fields.count(row.publications.len());
+            self.fields.count(row.relations.len());
             self.push(Frame::NextSubscription)?;
+            self.push(Frame::Table(Part::SubscriptionRelations(&row.relations)))?;
             self.push(Frame::Table(Part::Texts(&row.publications)))?;
         }
         Ok(())

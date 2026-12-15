@@ -9,6 +9,7 @@
 pub(super) mod database;
 pub(super) mod relations;
 pub(crate) mod server;
+pub(super) mod subscriptions;
 
 use super::helpers::{oids::oid_argument, rows::timestamp};
 use crate::catalog::context::CatalogContext;
@@ -50,6 +51,26 @@ pub(crate) fn scalar(
         .statistics()
         .ok_or_else(|| SQLError::Internal(format!("{name} requires a database session")))?;
     match function {
+        Op::ResetSubscriptionCounters => {
+            let selected = subscriptions::subscription_oid(name, arguments)?;
+            if selected == Some(0) {
+                return Err(SQLError::Routine {
+                    sqlstate: "22023".into(),
+                    message: "invalid subscription OID 0".into(),
+                });
+            }
+            let catalog = context.catalog_read_view();
+            stats.reset_subscriptions(
+                catalog
+                    .snapshot()
+                    .definitions
+                    .subscriptions
+                    .iter()
+                    .map(|(_, sub)| sub.oid.get())
+                    .filter(|&oid| selected.is_none_or(|selected| oid == selected)),
+            );
+            return Ok(Value::Void);
+        }
         Op::ResetDatabaseCounters => {
             no_scalar_arguments(name, arguments)?;
             stats.reset_database();

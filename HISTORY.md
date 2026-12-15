@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added per-table synchronization progress in `pg_subscription_rel`, live worker activity in `pg_stat_subscription` and error and conflict counts in `pg_stat_subscription_stats`. Full and incremental backups preserve table progress. Restores start with no active workers and fresh counters.
 - Added `CREATE SUBSCRIPTION`, `ALTER SUBSCRIPTION` and `DROP SUBSCRIPTION`, with ownership checks and subscription definitions in `pg_subscription`.
 - Added `Engine::set_subscription_publisher` for host-managed publisher operations. A subscription can be configured offline with `connect = false`.
 - Added all six `has_any_column_privilege` overloads for checking table grants and grants on individual columns.

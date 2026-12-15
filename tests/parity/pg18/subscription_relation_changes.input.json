@@ -1,0 +1,152 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE SCHEMA transfer"
+    },
+    {
+      "id": "q2",
+      "sql": "CREATE TABLE transfer.prices (id integer primary key, total integer)"
+    },
+    {
+      "id": "q3",
+      "sql": "CREATE TABLE transfer.orders (id integer primary key, price integer)"
+    },
+    {
+      "id": "q4",
+      "sql": "CREATE TABLE transfer.orders_archive (id integer primary key, price integer)"
+    },
+    {
+      "id": "q5",
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales WITH (create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q7",
+      "sql": "CREATE SUBSCRIPTION fast_lane CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION sales,archive WITH (copy_data=false,create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q9",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q10",
+      "sql": "ALTER TABLE transfer.orders RENAME TO old_orders"
+    },
+    {
+      "id": "q11",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q12",
+      "sql": "DROP TABLE transfer.old_orders"
+    },
+    {
+      "id": "q13",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q15",
+      "sql": "TRUNCATE transfer.orders"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q17",
+      "sql": "ALTER SUBSCRIPTION subscriber SET PUBLICATION archive WITH(refresh=false)"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q19",
+      "sql": "ALTER SUBSCRIPTION subscriber RENAME TO incoming"
+    },
+    {
+      "id": "q20",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q21",
+      "sql": "DROP SUBSCRIPTION incoming"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q23",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q24",
+      "sql": "DROP TABLE transfer.prices"
+    },
+    {
+      "id": "q25",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q26",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "q27",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q28",
+      "sql": "DROP SUBSCRIPTION fast_lane"
+    },
+    {
+      "id": "q29",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q30",
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION absent WITH (create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q31",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q32",
+      "sql": "CREATE SUBSCRIPTION subscriber CONNECTION 'dbname=uqa_remote user=uqa' PUBLICATION nothing_yet WITH (create_slot=false, enabled=false, slot_name=NONE)"
+    },
+    {
+      "id": "q33",
+      "sql": "SELECT s.subname, r.srrelid::regclass,r.srsubstate,r.srsublsn FROM pg_catalog.pg_subscription_rel r JOIN pg_catalog.pg_subscription s ON r.srsubid=s.oid ORDER BY s.subname,r.srrelid::regclass::text"
+    },
+    {
+      "id": "q34",
+      "sql": "DROP SUBSCRIPTION IF EXISTS subscriber"
+    },
+    {
+      "id": "q35",
+      "sql": "DROP TABLE transfer.orders_archive, transfer.orders, transfer.prices"
+    },
+    {
+      "id": "q36",
+      "sql": "DROP SCHEMA transfer"
+    }
+  ]
+}

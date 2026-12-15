@@ -135,6 +135,9 @@ fn single(
     argument: Option<&Value>,
 ) -> Result<Option<Vec<Value>>, SQLError> {
     match (report, argument) {
+        (Report::SubscriptionStats, Some(value)) => {
+            super::subscriptions::counters(stats, report, value)
+        }
         (Report::Archiver, None) => {
             let group = stats.archiver();
             let a = group.counts;
@@ -163,7 +166,9 @@ fn single(
     }
 }
 
-fn required(stats: Option<StatisticsView<'_>>) -> Result<StatisticsView<'_>, SQLError> {
+pub(in crate::catalog::projection) fn required(
+    stats: Option<StatisticsView<'_>>,
+) -> Result<StatisticsView<'_>, SQLError> {
     stats.ok_or_else(|| SQLError::Internal("statistics report requires a database session".into()))
 }
 
@@ -193,6 +198,9 @@ fn records(
     argument: Option<&Value>,
 ) -> Result<Rows, SQLError> {
     Ok(match (report, argument) {
+        (Report::SubscriptionWorkers, Some(value)) => {
+            Box::new(super::subscriptions::workers(stats, report, value)?)
+        }
         (Report::SLRU, None) => Box::new(stats.slru_groups().map(|(name, interval)| {
             let c = interval.counts;
             vec![

@@ -9,7 +9,11 @@
 
 mod attributes;
 mod connection;
+mod relations;
+pub mod reports;
+
 pub use attributes::SubscriptionAttribute;
+pub use relations::{SubscriptionRelation, SubscriptionRelationState, TableSyncProgress};
 
 pub const SUBSCRIPTION_NAME_INDEX: &str = "pg_subscription_subname_index";
 
@@ -66,6 +70,7 @@ pub struct StoredSubscription {
     pub synchronous_commit: String,
     pub publications: Vec<String>,
     pub origin: String,
+    pub relations: Vec<SubscriptionRelation>,
 }
 
 impl std::fmt::Debug for StoredSubscription {
@@ -92,6 +97,7 @@ macro_rules! catalog_codes {
     };
 }
 
+catalog_codes!(SubscriptionRelationState, Initialize => b'i', Copying => b'd', FinishedCopy => b'f', Synchronized => b's', Ready => b'r');
 catalog_codes!(SubscriptionStream, Off => b'f', On => b't', Parallel => b'p');
 catalog_codes!(SubscriptionTwoPhase, Disabled => b'd', Pending => b'p', Enabled => b'e');
 
@@ -123,6 +129,7 @@ impl StoredSubscription {
             synchronous_commit: SUBSCRIPTION_COMMIT_DEFAULT.to_owned(),
             publications,
             origin: ReplicationOriginID::ANY.to_owned(),
+            relations: Vec::new(),
         };
         row.apply(options);
         row
@@ -178,6 +185,7 @@ impl StoredSubscription {
         if !self.valid_definition() {
             return Err(crate::ast::stored_input::invalid().into());
         }
+        self.validate_relations(control)?;
         self.validate_connection(false, control)?;
         Self::validate_publications(&self.publications, control)
     }

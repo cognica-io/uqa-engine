@@ -146,7 +146,9 @@ projected_enum!(CatalogRecord {
     BackendIO,
     BackendWAL,
     PublicationTables,
-    ReplicationOriginStatus
+    ReplicationOriginStatus,
+    SubscriptionWorkers,
+    SubscriptionStats
 });
 
 macro_rules! backend_operations {

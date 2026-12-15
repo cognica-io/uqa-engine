@@ -206,10 +206,13 @@ fn remove_relation(
 ) -> Result<(), SQLError> {
     let name = identity.qualified_name();
     match kind {
-        RelationKind::Table => context
-            .tables
-            .drop_table_state_inner(&name)
-            .map_err(|error| storage_error("DROP TABLE", &error)),
+        RelationKind::Table => {
+            context.subscriptions.remove_subscription_table(identity)?;
+            context
+                .tables
+                .drop_table_state_inner(&name)
+                .map_err(|error| storage_error("DROP TABLE", &error))
+        }
         RelationKind::View | RelationKind::MaterializedView => {
             crate::schema::view_removal::drop_view_state_inner(&context.tables.views, &name)
         }

@@ -18,6 +18,7 @@ impl CatalogRemovalInputs for Engine {
             text_search: self,
             statistics: self,
             publications: self,
+            subscriptions: self,
             collations: self,
             default_acls: self,
             comments: self,

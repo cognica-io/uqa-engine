@@ -320,13 +320,39 @@ impl Engine {
             authority: self,
             registry: self,
             publisher: self.extensions.subscription_publisher.read().clone(),
+            locks: self,
+            relations: self,
             notices: self,
             writer: self,
         }
     }
 }
 
+impl Engine {
+    /// Publish a local table synchronization step for the indicated subscription
+    /// and relation OIDs. The worker's transaction owns the progress update.
+    pub fn advance_subscription_relation(
+        &self,
+        subscription: std::num::NonZeroU32,
+        relation: std::num::NonZeroU32,
+        progress: crate::TableSyncProgress,
+    ) -> Result<bool, SQLError> {
+        self.with_implicit_definition_transaction(|engine| {
+            engine
+                .subscription_context()
+                .advance_relation(subscription, relation, progress)
+        })
+    }
+}
+
 impl uqa_execution::catalog::subscriptions::SubscriptionTransactions for Engine {
+    fn remove_subscription_table(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+    ) -> Result<(), SQLError> {
+        self.subscription_context().remove_table(relation)
+    }
+
     fn reassign_subscription(
         &self,
         oid: u32,

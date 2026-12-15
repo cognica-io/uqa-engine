@@ -22,16 +22,10 @@ use uqa_sql::{
     SQLError,
 };
 
-/// A publisher request after local authorization and option checks.
+/// A remote slot change issued after staging the local catalog writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PublisherOperation {
-    Create {
-        create_slot: bool,
-        copy_data: bool,
-    },
-    Refresh {
-        copy_data: bool,
-    },
+    Create,
     AlterSlot {
         disable_two_phase: bool,
         failover: Option<bool>,
@@ -39,9 +33,30 @@ pub enum PublisherOperation {
     Drop,
 }
 
+pub(super) enum Alteration {
+    Local,
+    Refresh { copy_data: bool },
+    Publisher(PublisherOperation),
+}
+
+/// Report each published relation with the schema and local name kept separate.
+pub trait SubscriptionTables: FnMut(&uqa_core::RelationIdentity) -> Result<(), SQLError> {}
+
+impl<F: FnMut(&uqa_core::RelationIdentity) -> Result<(), SQLError>> SubscriptionTables for F {}
+
 /// A transport supplies the remote half of a subscription command. The
 /// connection string is sensitive and must not appear in logs or diagnostics.
 pub trait SubscriptionPublisher: Send + Sync {
+    /// Visit published names without creating or changing a remote slot.
+    fn tables(
+        &self,
+        subscription: &StoredSubscription,
+        visit: &mut dyn SubscriptionTables,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError>;
+
+    /// Apply a slot change. Creation uses the new definition. Other operations
+    /// address the slot bound to the original subscription.
     fn apply(
         &self,
         subscription: &StoredSubscription,
@@ -111,7 +126,7 @@ fn refresh(
     action: Option<PublicationChange>,
     copy_data: Result<bool, SQLError>,
     in_block: bool,
-) -> Result<PublisherOperation, SQLError> {
+) -> Result<Alteration, SQLError> {
     let command = match action {
         None => "ALTER SUBSCRIPTION ... REFRESH",
         Some(_) => "ALTER SUBSCRIPTION with refresh",
@@ -159,26 +174,10 @@ fn refresh(
         });
     }
     outside_block(command, in_block)?;
-    Ok(PublisherOperation::Refresh { copy_data })
+    Ok(Alteration::Refresh { copy_data })
 }
 
 impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
-    pub(super) fn publisher(
-        &self,
-        row: &StoredSubscription,
-        operation: PublisherOperation,
-        control: &ProductionControl<'_>,
-    ) -> Result<(), SQLError> {
-        let publisher = self.publisher.as_ref().ok_or_else(|| {
-            error(
-                "08006",
-                "could not connect to the publisher: no subscription publisher is configured",
-            )
-        })?;
-        control.check()?;
-        publisher.apply(row, operation, control)
-    }
-
     pub(super) fn require_password_privilege(&self, required: bool) -> Result<(), SQLError> {
         if !required && !self.authority.current_user_is_superuser() {
             return Err(SQLError::Diagnostic {
@@ -211,7 +210,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
         row: &mut StoredSubscription,
         options: &SubscriptionOptions,
         in_block: bool,
-    ) -> Result<Option<PublisherOperation>, SQLError> {
+    ) -> Result<Alteration, SQLError> {
         if row.enabled && matches!(options.slot, Some(SubscriptionSlot::None)) {
             return Err(prerequisite(
                 "cannot set slot_name = NONE for enabled subscription",
@@ -247,12 +246,14 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             }
         }
         row.apply(options);
-        Ok((disable_two_phase || options.failover.is_some()).then_some(
-            PublisherOperation::AlterSlot {
+        if disable_two_phase || options.failover.is_some() {
+            Ok(Alteration::Publisher(PublisherOperation::AlterSlot {
                 disable_two_phase,
                 failover: options.failover,
-            },
-        ))
+            }))
+        } else {
+            Ok(Alteration::Local)
+        }
     }
 
     pub(super) fn alter(
@@ -262,7 +263,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
         action: Action,
         in_block: bool,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<PublisherOperation>, SQLError> {
+    ) -> Result<Alteration, SQLError> {
         self.require_password_privilege(row.password_required)?;
         match action {
             Action::Options(options) => return self.set_options(row, &options, in_block),
@@ -278,11 +279,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
             } => {
                 change_publications(name, row, action, publications, control)?;
                 if requested {
-                    self.publisher(
-                        row,
-                        refresh(row, Some(action), Ok(copy_data), in_block)?,
-                        control,
-                    )?;
+                    return refresh(row, Some(action), Ok(copy_data), in_block);
                 }
             }
             Action::InvalidOptions {
@@ -295,7 +292,7 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                     Action::InvalidOptions { error, .. } => Err((*error).into()),
                     _ => unreachable!(),
                 };
-                self.publisher(row, refresh(row, None, copy_data, in_block)?, control)?;
+                return refresh(row, None, copy_data, in_block);
             }
             Action::Enabled(enabled) => {
                 if enabled && row.slot_name.is_none() {
@@ -333,6 +330,6 @@ impl<R: SubscriptionRegistry> SubscriptionContext<'_, R> {
                 unreachable!("handled by the identity operation")
             }
         }
-        Ok(None)
+        Ok(Alteration::Local)
     }
 }

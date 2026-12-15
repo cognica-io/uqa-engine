@@ -9,7 +9,7 @@
 use crate::catalog::{
     publications::{membership::publishable, schema_oid},
     selection_work::inline,
-    CatalogReadView,
+    CatalogReadView, CatalogTableSnapshot,
 };
 use uqa_core::{
     memory::{BudgetedMap, MemoryBudget, ProductionControl},
@@ -22,7 +22,7 @@ use uqa_sql::{
             PUBLICATION_CLASS, PUBLICATION_NAMESPACE_CLASS, PUBLICATION_RELATION_CLASS,
             SUBSCRIPTION_CLASS,
         },
-        publications::StoredPublication,
+        publications::{PublishedTable, StoredPublication},
         relation_attributes::column_by_number,
         security::authority::AuthorityCatalog,
         CatalogWork,
@@ -67,10 +67,15 @@ pub(super) async fn with_work(
         }
         Ok(())
     };
+    let mut targets = BudgetedMap::new(memory);
     for (_, row) in definitions.subscriptions.durable_entries() {
         owners.checkpoint(work).await?;
         owners.role(row.owner)?;
         claim(SUBSCRIPTION_CLASS, row.oid)?;
+        for target in &row.relations {
+            owners.checkpoint(work).await?;
+            targets.insert(target.relation.get(), false)?;
+        }
     }
     let mut relations = BudgetedMap::new(memory);
     let mut namespaces = BudgetedMap::new(memory);
@@ -94,10 +99,22 @@ pub(super) async fn with_work(
     }
     for table in snapshot.tables.values() {
         owners.checkpoint(work).await?;
+        if let Some(found) = targets.get_mut(&table.catalog_oids.relation) {
+            if *found {
+                return Err(invalid("ambiguous subscription target"));
+            }
+            *found = true;
+        }
         if let Some(slot) = relations.get_mut(&table.catalog_oids.relation) {
             if !publishable(table) || slot.replace(table).is_some() {
                 return Err(invalid("relation"));
             }
+        }
+    }
+    for (_, found) in targets.iter() {
+        owners.checkpoint(work).await?;
+        if !found {
+            return Err(invalid("missing subscription target"));
         }
     }
     for name in definitions.schemas.keys() {
@@ -123,30 +140,42 @@ pub(super) async fn with_work(
                 .copied()
                 .flatten()
                 .ok_or_else(|| invalid("relation"))?;
-            if !row.via_root
-                && table.hierarchy.partition_spec.is_some()
-                && (member.filter.is_some() || !member.columns.is_empty())
-            {
-                return Err(invalid("partition root"));
-            }
-            for &number in &member.columns {
-                owners.checkpoint(work).await?;
-                let column = column_by_number(&table.columns, i64::from(number))
-                    .ok_or_else(|| invalid("column"))?;
-                if column
-                    .generated
-                    .as_ref()
-                    .is_some_and(|g| g.kind == GeneratedColumnKind::Virtual)
-                {
-                    return Err(invalid("virtual column"));
-                }
-            }
-            if let Some(expr) = &member.filter {
-                validate_filter(expr, &table.columns, &control)?;
-            }
+            validate_member(row.via_root, member, table, &owners, &control, work).await?;
         }
     }
     owners.retire(work).await?;
+    Ok(())
+}
+
+async fn validate_member(
+    via_root: bool,
+    member: &PublishedTable,
+    table: &CatalogTableSnapshot,
+    owners: &AuthorityCatalog<'_>,
+    control: &ProductionControl<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    if !via_root
+        && table.hierarchy.partition_spec.is_some()
+        && (member.filter.is_some() || !member.columns.is_empty())
+    {
+        return Err(invalid("partition root"));
+    }
+    for &number in &member.columns {
+        owners.checkpoint(work).await?;
+        let column =
+            column_by_number(&table.columns, i64::from(number)).ok_or_else(|| invalid("column"))?;
+        if column
+            .generated
+            .as_ref()
+            .is_some_and(|g| g.kind == GeneratedColumnKind::Virtual)
+        {
+            return Err(invalid("virtual column"));
+        }
+    }
+    if let Some(expr) = &member.filter {
+        validate_filter(expr, &table.columns, control)?;
+    }
     Ok(())
 }
 

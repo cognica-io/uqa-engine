@@ -1,0 +1,602 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.relname IN ('pg_stat_subscription','pg_stat_subscription_stats','pg_subscription_rel') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "relhasindex",
+            "relhasrules",
+            "relrowsecurity",
+            "relpersistence"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            16,
+            16,
+            16,
+            18
+          ],
+          "rows": [
+            [
+              "6102",
+              "pg_subscription_rel",
+              "10114",
+              "10113",
+              "r",
+              "f",
+              "t",
+              "f",
+              "f",
+              "p"
+            ],
+            [
+              "12248",
+              "pg_stat_subscription",
+              "12250",
+              "12249",
+              "v",
+              "f",
+              "f",
+              "t",
+              "f",
+              "p"
+            ],
+            [
+              "12347",
+              "pg_stat_subscription_stats",
+              "12349",
+              "12348",
+              "v",
+              "f",
+              "f",
+              "t",
+              "f",
+              "p"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relname IN ('pg_stat_subscription','pg_stat_subscription_stats','pg_subscription_rel') AND a.attnum>0 ORDER BY c.oid,a.attnum",
+      "command_tags": [
+        "SELECT 27"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_subscription_rel",
+              "1",
+              "srsubid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription_rel",
+              "2",
+              "srrelid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription_rel",
+              "3",
+              "srsubstate",
+              "18",
+              "t",
+              "0"
+            ],
+            [
+              "pg_subscription_rel",
+              "4",
+              "srsublsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "1",
+              "subid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "2",
+              "subname",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_stat_subscription",
+              "3",
+              "worker_type",
+              "25",
+              "f",
+              "100"
+            ],
+            [
+              "pg_stat_subscription",
+              "4",
+              "pid",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "5",
+              "leader_pid",
+              "23",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "6",
+              "relid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "7",
+              "received_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "8",
+              "last_msg_send_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "9",
+              "last_msg_receipt_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "10",
+              "latest_end_lsn",
+              "3220",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription",
+              "11",
+              "latest_end_time",
+              "1184",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "1",
+              "subid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "2",
+              "subname",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "3",
+              "apply_error_count",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "4",
+              "sync_error_count",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "5",
+              "confl_insert_exists",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "6",
+              "confl_update_origin_differs",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "7",
+              "confl_update_exists",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "8",
+              "confl_update_missing",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "9",
+              "confl_delete_origin_differs",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "10",
+              "confl_delete_missing",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "11",
+              "confl_multiple_unique_conflicts",
+              "20",
+              "f",
+              "0"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "12",
+              "stats_reset",
+              "1184",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_subscription",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subid",
+            "subname",
+            "worker_type",
+            "pid",
+            "leader_pid",
+            "relid",
+            "received_lsn",
+            "last_msg_send_time",
+            "last_msg_receipt_time",
+            "latest_end_lsn",
+            "latest_end_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            23,
+            23,
+            26,
+            3220,
+            1184,
+            1184,
+            3220,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_subscription",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subid",
+            "subname",
+            "worker_type",
+            "pid",
+            "leader_pid",
+            "relid",
+            "received_lsn",
+            "last_msg_send_time",
+            "last_msg_receipt_time",
+            "latest_end_lsn",
+            "latest_end_time"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            23,
+            23,
+            26,
+            3220,
+            1184,
+            1184,
+            3220,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_stat_subscription_stats",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subid",
+            "subname",
+            "apply_error_count",
+            "sync_error_count",
+            "confl_insert_exists",
+            "confl_update_origin_differs",
+            "confl_update_exists",
+            "confl_update_missing",
+            "confl_delete_origin_differs",
+            "confl_delete_missing",
+            "confl_multiple_unique_conflicts",
+            "stats_reset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "SELECT * FROM pg_stat_subscription_stats",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "subid",
+            "subname",
+            "apply_error_count",
+            "sync_error_count",
+            "confl_insert_exists",
+            "confl_update_origin_differs",
+            "confl_update_exists",
+            "confl_update_missing",
+            "confl_delete_origin_differs",
+            "confl_delete_missing",
+            "confl_multiple_unique_conflicts",
+            "stats_reset"
+          ],
+          "type_oids": [
+            26,
+            19,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_subscription_rel",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "srsubid",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            26,
+            26,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "SELECT * FROM pg_subscription_rel",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "srsubid",
+            "srrelid",
+            "srsubstate",
+            "srsublsn"
+          ],
+          "type_oids": [
+            26,
+            26,
+            18,
+            3220
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT c.relname, has_table_privilege('public',c.oid,'SELECT') FROM pg_class c WHERE c.relname IN ('pg_stat_subscription','pg_stat_subscription_stats','pg_subscription_rel') ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "pg_subscription_rel",
+              "t"
+            ],
+            [
+              "pg_stat_subscription",
+              "t"
+            ],
+            [
+              "pg_stat_subscription_stats",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    }
+  ]
+}
