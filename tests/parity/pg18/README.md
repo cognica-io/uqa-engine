@@ -44,6 +44,34 @@ Run every input that creates or drops replication origins, including all `replic
 
 Initialize the cluster with bootstrap superuser `uqa`, `wal_level=logical` and an empty database named `uqa`. Keep other clients disconnected. Before each capture, verify that `SELECT * FROM pg_catalog.pg_replication_origin` returns no rows. If it returns any rows, stop and start with a fresh disposable cluster. Use a separate session for each input and the `capture_reference` helper above with the connection set to that cluster.
 
+The subscription relation probes use the same disposable cluster. The subscriber connects to `uqa_remote` over the server's default local socket as `uqa`. Allow this connection and point the client tools at the same cluster. Create the publisher once on the fresh cluster.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -U uqa -d postgres -c 'CREATE DATABASE uqa_remote'
+psql -X -v ON_ERROR_STOP=1 -U uqa -d uqa_remote <<'SQL'
+CREATE SCHEMA transfer;
+CREATE TABLE transfer.prices (id integer PRIMARY KEY, total integer);
+CREATE TABLE transfer.orders (id integer PRIMARY KEY, price integer);
+CREATE TABLE transfer.orders_archive (id integer PRIMARY KEY, price integer);
+CREATE TABLE transfer.missing (id integer);
+CREATE PUBLICATION sales FOR TABLE transfer.prices, transfer.orders;
+CREATE PUBLICATION archive FOR TABLE transfer.orders, transfer.orders_archive;
+CREATE PUBLICATION absent FOR TABLE transfer.missing;
+CREATE PUBLICATION nothing_yet;
+SQL
+```
+
+Before each capture of `subscription_relation_refresh`, create the logical slot on the publisher. The subscription uses `create_slot = false` and its `DROP SUBSCRIPTION` at q19 removes the slot. Run the following block for each capture using the `capture_reference` helper above.
+
+```sh
+(
+    set -eu
+    export PG_COMPLETION_CONNECTION='dbname=uqa user=uqa'
+    psql -X -v ON_ERROR_STOP=1 -U uqa -d uqa_remote -c "SELECT * FROM pg_create_logical_replication_slot('uqa_sub_observe', 'pgoutput')"
+    capture_reference subscription_relation_refresh
+)
+```
+
 The security label references use fresh PostgreSQL 18.4 databases. Capture the catalog transcript in a session with no label provider. For the registered-provider transcript, build PostgreSQL's `src/test/modules/dummy_seclabel` and load `dummy_seclabel` in the capture session using `session_preload_libraries`. The fixture exercises table, column and role labels through ownership changes, renames, rollback and deletion.
 
 ```sh
