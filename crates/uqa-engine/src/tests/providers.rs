@@ -9,6 +9,28 @@
 use crate::Engine;
 use std::{path::Path, sync::Arc};
 
+/// The source position a backup can capture, independent of the host's live position file.
+pub(crate) fn stored_sequence_position(engine: &Engine, name: &str) -> (i64, bool, i64) {
+    if !engine.is_persistent() {
+        let state = engine.sequence_state(name).unwrap().unwrap().1;
+        return (state.current, state.called, state.log_count);
+    }
+    let relation = uqa_core::RelationIdentity::new("public", name);
+    let row = engine
+        .new_session()
+        .unwrap()
+        .storage
+        .catalog
+        .as_ref()
+        .unwrap()
+        .load_sequence_rows()
+        .unwrap()
+        .into_iter()
+        .find(|row| row.relation == relation)
+        .unwrap();
+    (row.current, row.called, row.log_count)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Provider {
     Memory,

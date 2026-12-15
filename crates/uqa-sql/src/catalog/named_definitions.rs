@@ -18,6 +18,7 @@ use uqa_core::{
 
 mod image;
 mod input;
+pub mod prepared;
 pub(crate) use image::DefinitionEntry;
 pub(crate) use image::DefinitionImage;
 mod records;
@@ -406,6 +407,10 @@ impl<K: DefinitionKey, T: StoredDefinition<K::View>> DefinitionRegistry<K, T> {
     }
 
     pub fn insert(&mut self, name: K, value: T) -> Result<(), SQLError> {
+        self.insert_definition(name, &value)
+    }
+
+    fn insert_definition(&mut self, name: K, value: &T) -> Result<(), SQLError> {
         let cancellation = CancellationToken::new();
         let control = ProductionControl::new(self.durable.budget(), &cancellation, &cancellation);
         let value = value

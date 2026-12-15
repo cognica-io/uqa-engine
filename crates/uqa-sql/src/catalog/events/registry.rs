@@ -23,6 +23,10 @@ use uqa_core::{
     CancellationToken, RelationIdentity,
 };
 
+use crate::catalog::named_definitions::prepared::registry_adapter;
+registry_adapter!(EventCatalog<StoredRule>, relations);
+registry_adapter!(EventCatalog<StoredTrigger>, relations);
+
 mod rewrites;
 mod serialization;
 #[cfg(test)]

@@ -20,6 +20,7 @@ use uqa_storage::{
 };
 
 mod catalogs;
+pub(crate) use catalogs::PreparedCatalogs;
 mod resources;
 
 pub(crate) struct SnapshotSources {

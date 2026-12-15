@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Added `PREPARE TRANSACTION`, `COMMIT PREPARED` and `ROLLBACK PREPARED`. `pg_prepared_xacts` lists pending transactions and `pg_locks` shows their locks with a null process ID. Full and incremental backups retain pending transactions and their locks.
+- Added `PREPARE TRANSACTION`, `COMMIT PREPARED` and `ROLLBACK PREPARED`. Set `max_prepared_transactions` above its default of zero at database startup to enable two-phase commit. `pg_prepared_xacts` lists pending transactions and `pg_locks` shows their locks with a null process ID. Full and incremental backups retain pending changes to rows and catalog definitions along with their locks.
 - Added `pg_stat_replication` and `pg_stat_wal_receiver` for WAL workers registered through the Rust API. A failed progress update preserves the last report and the worker's claim. When a sender releases a slot, `pg_replication_slots.inactive_since` records the release time without advancing the slot.
 - Full and incremental backups preserve permanent replication slots and their log positions. Restored databases start without temporary slots, active senders or receivers.
 - Added physical and logical replication slots, including temporary slots, copying, advancement and removal. `pg_replication_slots` reports slot state and `pg_stat_replication_slots` reports logical decoding activity.

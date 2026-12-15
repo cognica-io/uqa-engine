@@ -185,6 +185,188 @@ fn changes_to_unpublished_tables_survive_restore(#[case] provider: Provider) {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn prepared_grants_descriptions_and_sequence_restart_follow_the_outcome(
+    #[case] provider: Provider,
+) {
+    use uqa_core::Value;
+    let (before, after) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open_with_startup(path, configured());
+            db.sql(
+                "CREATE ROLE bookkeeper; CREATE TABLE ledger(id integer); \
+                    CREATE SEQUENCE shipments START 5; SELECT nextval('shipments')",
+                &[],
+            )
+            .unwrap();
+            (db, ())
+        },
+        |db| {
+            db.sql(
+                "BEGIN; GRANT SELECT ON ledger TO bookkeeper; \
+                    COMMENT ON TABLE ledger IS 'transactions'; \
+                    ALTER SEQUENCE shipments RESTART WITH 28; \
+                    CREATE VIEW totals AS SELECT 1 AS n; COMMENT ON VIEW totals IS 'batch'; \
+                    PREPARE TRANSACTION 'audit'",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN; CREATE SEQUENCE discarded; PREPARE TRANSACTION 'discard'",
+                &[],
+            )
+            .unwrap();
+        },
+        |db, side| {
+            let pending = db
+                .sql("SELECT gid FROM pg_prepared_xacts ORDER BY gid", &[])
+                .unwrap()
+                .rows;
+            if side == Observation::Restored {
+                let changed = !pending.is_empty();
+                if changed {
+                    db.sql("ROLLBACK PREPARED 'discard'", &[]).unwrap();
+                    db.sql("COMMIT PREPARED 'audit'", &[]).unwrap();
+                    let description = db
+                        .sql(
+                            "SELECT obj_description('totals'::regclass,'pg_class') AS note",
+                            &[],
+                        )
+                        .unwrap();
+                    assert_eq!(description.rows[0]["note"], Value::Str("batch".into()));
+                }
+                let result = db
+                    .sql(
+                        "SELECT obj_description('ledger'::regclass,'pg_class') AS note, \
+                    has_table_privilege('bookkeeper','ledger','SELECT') AS visible, \
+                    nextval('shipments') AS n, to_regclass('discarded') IS NULL AS rolled_back",
+                        &[],
+                    )
+                    .unwrap();
+                let row = &result.rows[0];
+                assert_eq!(row["n"], Value::Int(if changed { 28 } else { 6 }));
+                assert_eq!(row["visible"], Value::Bool(changed));
+                assert_eq!(
+                    row["note"],
+                    if changed {
+                        Value::Str("transactions".into())
+                    } else {
+                        Value::Null
+                    }
+                );
+                assert_eq!(row["rolled_back"], Value::Bool(true));
+            }
+            pending
+        },
+    );
+    assert!(before.is_empty());
+    assert_eq!(after.len(), 2);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn prepared_definitions_merge_only_their_own_changes_after_restore(#[case] provider: Provider) {
+    use uqa_core::Value;
+    let ((before, _), (after, _)) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open_with_startup(path, configured());
+            db.sql(
+                "CREATE TABLE deliveries(id integer PRIMARY KEY); \
+                 INSERT INTO deliveries VALUES (1); \
+                 CREATE SEQUENCE existing START 16; \
+                 CREATE VIEW obsolete AS SELECT 0 AS id; \
+                 CREATE VIEW invoices AS SELECT id FROM deliveries",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN; CREATE VIEW incoming AS SELECT * FROM deliveries; \
+                 CREATE SEQUENCE event_ids START 76; \
+                 CREATE OR REPLACE VIEW invoices AS SELECT id+1 AS id FROM deliveries; \
+                 DROP VIEW obsolete; PREPARE TRANSACTION 'definitions'",
+                &[],
+            )
+            .unwrap();
+            (db, ())
+        },
+        |db| {
+            db.sql(
+                "CREATE VIEW independent AS SELECT 31 AS id; \
+                    CREATE SEQUENCE unrelated START 24",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                db.sql("SELECT nextval('existing') AS n", &[]).unwrap().rows[0]["n"],
+                Value::Int(16)
+            );
+        },
+        |db, side| {
+            let pending = db
+                .sql(
+                    "SELECT gid, transaction, to_regclass('independent') IS NOT NULL AS modified \
+                     FROM pg_prepared_xacts",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            assert_eq!(pending.len(), 1);
+            let modified = pending[0]["modified"] == Value::Bool(true);
+            let stored = crate::tests::providers::stored_sequence_position(db, "existing");
+            let state = db.sequence_state("existing").unwrap().unwrap().1;
+            assert_eq!(state.called, modified);
+            if side == Observation::Live {
+                assert_eq!(state.current, 16);
+                if db.is_persistent() {
+                    assert_eq!(stored.0, state.current + state.log_count * state.increment);
+                }
+            } else {
+                assert_eq!((state.current, state.called, state.log_count), stored);
+                db.sql("COMMIT PREPARED 'definitions'", &[]).unwrap();
+                assert_eq!(db.sequence_state("existing").unwrap().unwrap().1, state);
+                let expected = if state.called {
+                    state.current + state.increment
+                } else {
+                    state.current
+                };
+                let result = db
+                    .sql(
+                        "SELECT nextval('event_ids') AS n, nextval('existing') AS e, \
+                     to_regclass('obsolete') IS NULL AS removed, \
+                     (SELECT id FROM incoming) AS original, (SELECT id FROM invoices) AS revised",
+                        &[],
+                    )
+                    .unwrap();
+                let row = &result.rows[0];
+                assert_eq!(row["n"], Value::Int(76));
+                assert_eq!(row["original"], Value::Int(1));
+                assert_eq!(row["revised"], Value::Int(2));
+                assert_eq!(row["removed"], Value::Bool(true));
+                assert_eq!(row["e"], Value::Int(expected));
+                if modified {
+                    let extra = db
+                        .sql("SELECT id, nextval('unrelated') AS n FROM independent", &[])
+                        .unwrap();
+                    assert_eq!(extra.rows[0]["id"], Value::Int(31));
+                    assert_eq!(extra.rows[0]["n"], Value::Int(24));
+                }
+            }
+            (pending, stored)
+        },
+    );
+    assert_eq!(before[0]["modified"], Value::Bool(false));
+    assert_eq!(after[0]["modified"], Value::Bool(true));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn a_pending_rename_keeps_untouched_rows_and_indexes_after_restore(#[case] provider: Provider) {
     use uqa_core::Value;
     let (before, after) = compare_live_and_restored(

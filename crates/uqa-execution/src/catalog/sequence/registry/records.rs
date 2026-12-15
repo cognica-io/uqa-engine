@@ -17,7 +17,7 @@ use uqa_core::{
 };
 use uqa_sql::{ast::RelationPersistence, SQLError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SequenceRecord {
     pub state: SequenceState,
     pub object_id: [u8; 16],

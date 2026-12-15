@@ -31,6 +31,7 @@ enum Effects {
     Persistent(Option<RecordSet>),
     Memory {
         tables: tables::Changes,
+        catalogs: Box<crate::state::PreparedCatalogs>,
         tuples: Vec<Tuple>,
     },
 }
@@ -74,8 +75,19 @@ impl PreparedImage {
             let mut keys = BTreeSet::new();
             let tables = tables::Changes::capture(engine, frame, &mut keys)
                 .map_err(|error| storage(&error))?;
+            let mut catalogs = Box::<crate::state::PreparedCatalogs>::default();
+            if let Some(before) = frame.data_snapshot.as_ref() {
+                let control = engine.query_retention_control()?;
+                *catalogs = crate::state::PreparedCatalogs::capture(
+                    &before.data.durable,
+                    &engine.durable,
+                    &control,
+                )?;
+            }
             Effects::Memory {
                 tables,
+                catalogs,
+
                 tuples: Self::tuples(engine, frame, keys)?,
             }
         };
@@ -192,18 +204,27 @@ impl PreparedImage {
                 .memory_prepared
                 .as_ref()
                 .expect("memory journal");
-            let ((tables, tuples, statistics), next) = journal
+            let ((tables, catalogs, tuples, statistics), next) = journal
                 .read()
                 .take(gid, |encoded| {
                     let image = Self::verify(participant, encoded)?;
-                    let Effects::Memory { tables, tuples } = image.writes else {
+                    let Effects::Memory {
+                        tables,
+                        catalogs,
+
+                        tuples,
+                    } = image.writes
+                    else {
                         return Err(inconsistent());
                     };
-                    Ok((tables, tuples, image.statistics))
+                    Ok((tables, catalogs, tuples, image.statistics))
                 })
                 .map_err(|error| storage(&error))?;
             if outcome == Outcome::Commit {
                 engine.transaction(|engine| {
+                    engine.prepare_explicit_transaction_writer()?;
+                    catalogs.apply(&engine.durable, &engine.query_retention_control()?)?;
+
                     tables.install(engine).map_err(|error| storage(&error))?;
                     for tuple in tuples {
                         match tuple.value {

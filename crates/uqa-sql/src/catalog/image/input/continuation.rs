@@ -42,6 +42,14 @@ pub struct CatalogImageInput<T> {
 }
 
 impl<T> CatalogImageInput<T> {
+    /// Finish the same retained decoder when the complete image is available.
+    pub fn read(self, reader: &mut dyn Read) -> Result<T, SQLError> {
+        self.state
+            .ok_or_else(|| invalid("retired catalog input"))?
+            .decoder
+            .read(reader)
+    }
+
     pub(super) fn single(
         decoder: ImageDecoder<T, SQLError>,
         memory: &MemoryBudget,

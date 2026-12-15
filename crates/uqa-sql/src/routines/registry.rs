@@ -19,6 +19,8 @@ use uqa_core::{
     RelationIdentity,
 };
 
+crate::catalog::named_definitions::prepared::registry_adapter!(RoutineRegistry, definitions);
+
 mod retirement;
 mod serialization;
 pub use retirement::RoutineRegistryRetirement;

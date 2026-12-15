@@ -14,7 +14,9 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, sync::Arc};
-use uqa_core::{catalog_index::CatalogIndexRow, RelationIdentity};
+use uqa_core::{
+    catalog_acl::BoundRelationSecurity, catalog_index::CatalogIndexRow, RelationIdentity,
+};
 use uqa_execution::schema::table_removal::context::TableRemovalPublication;
 use uqa_sql::ast::RelationPersistence;
 use uqa_storage::RelationSecurityRow;
@@ -22,9 +24,18 @@ use uqa_storage::RelationSecurityRow;
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Changes {
     removed: Vec<(RelationIdentity, [u8; 16])>,
+    authority: Vec<AuthorityChange>,
     created: Vec<Declaration>,
     dropped_indexes: Vec<RelationIdentity>,
     indexes: Vec<(CatalogIndexRow, RelationPersistence)>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AuthorityChange {
+    name: RelationIdentity,
+    object: [u8; 16],
+    previous: BoundRelationSecurity,
+    security: BoundRelationSecurity,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,14 +64,44 @@ impl Changes {
             if old.persistence == RelationPersistence::Temporary {
                 continue;
             }
-            if current.get(name).is_some_and(|table| {
+            if let Some(table) = current.get(name).filter(|table| {
+                use crate::state::CatalogGeneration;
                 old.object_id == table.object_id()
                     && **old.storage_generation == *table.storage_generation.read()
-                    && crate::state::CatalogGeneration::ptr_eq(
-                        &old.columns,
-                        &table.columns.generation(),
+                    && CatalogGeneration::ptr_eq(&old.columns, &table.columns.generation())
+                    && CatalogGeneration::ptr_eq(
+                        &old.table_checks,
+                        &table.table_checks.generation(),
                     )
+                    && CatalogGeneration::ptr_eq(
+                        &old.foreign_keys,
+                        &table.foreign_keys.generation(),
+                    )
+                    && CatalogGeneration::ptr_eq(
+                        &old.key_constraints,
+                        &table.key_constraints.generation(),
+                    )
+                    && CatalogGeneration::ptr_eq(
+                        &old.row_security,
+                        &table.row_security.generation(),
+                    )
+                    && CatalogGeneration::ptr_eq(&old.hierarchy, &table.hierarchy.generation())
             }) {
+                if !crate::state::CatalogGeneration::ptr_eq(
+                    &old.security,
+                    &table.security.generation(),
+                ) {
+                    let previous = old.security.row();
+                    let security = table.security.read().row();
+                    if previous != security {
+                        changes.authority.push(AuthorityChange {
+                            name: name.clone(),
+                            object: old.object_id,
+                            previous,
+                            security,
+                        });
+                    }
+                }
                 continue;
             }
             changes.removed.push((name.clone(), old.object_id));
@@ -108,6 +149,17 @@ impl Changes {
     }
 
     pub(super) fn install(self, engine: &Engine) -> StorageBackendResult<()> {
+        // A privilege change does not own the table's rows. Preserve writes
+        // committed by other transactions while this grant was prepared.
+        for change in self.authority {
+            let tables = engine.storage.tables.read();
+            let table = tables.get(&change.name).ok_or_else(inconsistent)?;
+            let mut current = table.security.write();
+            if table.object_id() != change.object || current.row() != change.previous {
+                return Err(inconsistent());
+            }
+            *current = BoundTableSecurity::from_row(change.security);
+        }
         let mut refresh = BTreeSet::new();
         for id in self.dropped_indexes {
             let mut indexes = engine.durable.catalog_indexes.write();

@@ -308,7 +308,9 @@ The first call reserves a block of values from the shared sequence position. The
 
 For a DiskANN index, `idx_blks_read` counts logical graph pages supplied by the provider and `idx_blks_hit` counts pages served from the index cache. `pg_stat_get_blocks_fetched(oid)` returns their sum and `pg_stat_get_blocks_hit(oid)` returns the hits. The counts describe page requests at the storage interface. A provider may satisfy a read from its own cache. Operations with no attributable page observations contribute no blocks. Table rows and index entries are counted separately in the activity views. Unavailable TOAST relations and empty index groups have NULL totals.
 
-Full and incremental restores retain sequence positions and index definitions. Restored databases start collecting their own statistics on first use.
+Full and incremental backups capture the same sequence state at a given snapshot. An in-memory database records the current position. A persistent database records the durable reservation, which can run ahead of the live position kept on the host. After restore, `nextval` can skip unused values in that reservation. Resolving an unrelated prepared transaction leaves this position unchanged.
+
+Restores retain index definitions. Restored databases start collecting their own statistics on first use.
 
 ### Reading database statistics
 

@@ -37,7 +37,7 @@ mod catalog_cell;
 mod generation_sources;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) use generation_sources::SnapshotCut;
-pub(crate) use generation_sources::SnapshotSources;
+pub(crate) use generation_sources::{PreparedCatalogs, SnapshotSources};
 mod resource_capture;
 mod session_namespace;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
