@@ -155,7 +155,8 @@ syntax_enum!(crate::catalog::record_function::CatalogRecord {
     CopyLogicalSlotTemporary,
     CopyLogicalSlotPlugin,
     WALSenders,
-    WALReceiver
+    WALReceiver,
+    PreparedTransactions
 });
 
 macro_rules! backend_operations {

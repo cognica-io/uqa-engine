@@ -19,7 +19,7 @@ use uqa_storage::{
 pub(in crate::backup::restore) struct PublishedInput {
     input: Budgeted<Box<PersistentEngineInput>>,
     // Keep the validated registrations stable until the writable session is returned.
-    _bindings: RestoreBindings,
+    bindings: RestoreBindings,
 }
 
 impl PublishedInput {
@@ -45,7 +45,7 @@ impl PublishedInput {
         )?;
         Ok(Self {
             input: Budgeted::new(Box::new(input), memory),
-            _bindings: options.bindings.clone(),
+            bindings: options.bindings.clone(),
         })
     }
 
@@ -56,7 +56,7 @@ impl PublishedInput {
         let Some(session) = self.input.as_mut().advance(maximum_steps)? else {
             return Ok(None);
         };
-        let engine = session.activate()?;
+        let engine = session.activate(self.bindings.startup)?;
         Ok(Some(RestoredEngine(RetainedValue::with_budget(
             engine,
             self.input.budget(),

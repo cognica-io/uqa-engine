@@ -11,7 +11,7 @@ use super::{DatabaseStatistics, ObjectEntry, SessionStatistics, StatisticsView};
 use crate::mutation::staging::UpdatePlacement;
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TupleCounts {
     pub inserted: i64,
     pub updated: i64,
@@ -42,7 +42,7 @@ pub enum HeapChange {
     Truncate,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct TableWrites {
     created: bool,
     dropped: bool,
@@ -89,7 +89,7 @@ impl TableWrites {
 
 /// Each transaction frame and named savepoint owns one set of writes.
 /// An abort reports attempted work but never changes the committed live population.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct RelationWrites {
     tables: HashMap<u32, ObjectEntry<TableWrites>>,
 }

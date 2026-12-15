@@ -426,6 +426,7 @@ mod parameter_privileges;
 mod partition_bindings;
 mod persistent;
 mod predefined_roles;
+mod prepared_transactions;
 mod providers;
 mod publications;
 mod reindex;

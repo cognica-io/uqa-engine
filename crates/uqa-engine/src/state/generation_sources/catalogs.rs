@@ -39,8 +39,88 @@ use uqa_sql::catalog::{
 };
 use uqa_storage::{memory_capture::MemoryCaptureRegistry, StorageBackendResult};
 
+use crate::state::{CatalogGeneration, DurableCatalogState};
+use uqa_sql::{catalog::named_definitions::prepared::CatalogChange, SQLError};
+use uqa_storage::read_control::StorageReadControl;
+
+fn read_catalog(
+    control: &StorageReadControl,
+    mut read: impl FnMut(&mut [u8]) -> Result<usize, SQLError>,
+) -> Result<Vec<u8>, SQLError> {
+    let mut bytes = Vec::new();
+    let mut memory = control.memory().empty_reservation();
+    let mut buffer = [0; 4096];
+    loop {
+        let count = read(&mut buffer)?;
+        if count == 0 {
+            return Ok(bytes);
+        }
+        memory.grow(count)?;
+        bytes.extend_from_slice(&buffer[..count]);
+    }
+}
+
 macro_rules! catalog_sources {
-    ($($field:ident: $source:ty => $image:ty, $producer:path;)+) => {
+    ($($field:ident: $source:ty => $image:ty, $producer:path $(,$resource:ident)?;)+) => {
+        /// Every registered SQL definition uses the same capture and decode
+        /// contract in the prepared journal and in memory backups.
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        pub(crate) struct PreparedCatalogs {
+            sequences: uqa_execution::catalog::sequence::registry::PreparedSequences,
+            comments: uqa_execution::catalog::comments::PreparedComments,
+            $(#[serde(skip_serializing_if = "Option::is_none")]
+              $field: Option<CatalogChange>,)+
+        }
+
+        impl PreparedCatalogs {
+            $(fn $field(value: &$source, control: &StorageReadControl) -> Result<Vec<u8>, SQLError> {
+                let captured = $producer(value, &control.production_control())?;
+                let mut reader = captured.image_reader($(control.$resource(),)?control.cancellation())?;
+                read_catalog(control, |bytes| reader.read(bytes))
+            })+
+
+            pub(crate) fn capture(
+                before: &DurableCatalogSnapshot, current: &DurableCatalogState, control: &StorageReadControl,
+            ) -> Result<Self, SQLError> {
+                let mut changes = Self {
+                    sequences: uqa_execution::catalog::sequence::registry::PreparedSequences::capture(&before.sequences, &current.sequences.read())?,
+                    ..Self::default()
+                };
+                let comments = current.comments.snapshot();
+                if !CatalogGeneration::ptr_eq(&before.comments, &comments) {
+                    changes.comments = uqa_execution::catalog::comments::PreparedComments::capture(&before.comments, &comments);
+                }
+                $({
+                    let value = current.$field.snapshot();
+                    if !CatalogGeneration::ptr_eq(&before.$field, &value) {
+                        changes.$field = CatalogChange::capture(&*before.$field, &*value, |row| Self::$field(row, control))?;
+                    }
+                })+
+                Ok(changes)
+            }
+
+            pub(crate) fn apply(
+                self, target: &DurableCatalogState, control: &StorageReadControl,
+            ) -> Result<(), SQLError> {
+                if !self.sequences.is_empty() {
+                    self.sequences.apply(&mut target.sequences.write())?;
+                }
+                if !self.comments.is_empty() {
+                    self.comments.apply(&mut target.comments.write())?;
+                }
+                $(if let Some(change) = self.$field {
+                    change.apply(
+                        &mut *target.$field.write(),
+                        &control.production_control(),
+                        |value| Self::$field(value, control),
+                        |mut bytes| {
+                            <$source>::image_input(control.memory(), control.memory(), control.cancellation())?.read(&mut bytes)
+                        },
+                    )?;
+                })+
+                Ok(())
+            }
+        }
         pub(super) struct CatalogSources {
             $($field: CatalogCell<$source, $image>,)+
         }
@@ -74,14 +154,14 @@ macro_rules! catalog_sources {
 }
 
 catalog_sources! {
-    domains: uqa_sql::catalog::type_definitions::TypeDefinitions<StoredDomain> => uqa_sql::catalog::type_definitions::CapturedTypeDefinitions<StoredDomain>, uqa_sql::catalog::type_definitions::TypeDefinitions::capture;
+    domains: uqa_sql::catalog::type_definitions::TypeDefinitions<StoredDomain> => uqa_sql::catalog::type_definitions::CapturedTypeDefinitions<StoredDomain>, uqa_sql::catalog::type_definitions::TypeDefinitions::capture, memory;
     enums: uqa_sql::catalog::type_definitions::TypeDefinitions<StoredEnum> => uqa_sql::catalog::type_definitions::CapturedTypeDefinitions<StoredEnum>, uqa_sql::catalog::type_definitions::TypeDefinitions::capture;
     composites: uqa_sql::catalog::type_definitions::TypeDefinitions<StoredComposite> => uqa_sql::catalog::type_definitions::CapturedTypeDefinitions<StoredComposite>, uqa_sql::catalog::type_definitions::TypeDefinitions::capture;
     ranges: uqa_sql::catalog::type_definitions::TypeDefinitions<StoredRange> => uqa_sql::catalog::type_definitions::CapturedTypeDefinitions<StoredRange>, uqa_sql::catalog::type_definitions::TypeDefinitions::capture;
     shells: uqa_sql::catalog::type_definitions::TypeDefinitions<StoredShellType> => uqa_sql::catalog::type_definitions::CapturedTypeDefinitions<StoredShellType>, uqa_sql::catalog::type_definitions::TypeDefinitions::capture;
     schemas: SchemaRegistry => uqa_sql::catalog::security::schema_registry::CapturedSchemaRegistry, SchemaRegistry::capture;
-    views: uqa_sql::catalog::stored_view::ViewDefinitions => uqa_sql::catalog::stored_view::CapturedViewDefinitions, uqa_sql::catalog::stored_view::ViewDefinitions::capture;
-    sql_user_functions: uqa_sql::routines::registry::RoutineRegistry => uqa_sql::routines::registry::CapturedRoutines, uqa_sql::routines::registry::RoutineRegistry::capture;
+    views: uqa_sql::catalog::stored_view::ViewDefinitions => uqa_sql::catalog::stored_view::CapturedViewDefinitions, uqa_sql::catalog::stored_view::ViewDefinitions::capture, memory;
+    sql_user_functions: uqa_sql::routines::registry::RoutineRegistry => uqa_sql::routines::registry::CapturedRoutines, uqa_sql::routines::registry::RoutineRegistry::capture, memory;
     roles: RoleDefinitions => uqa_sql::catalog::roles::CapturedRoleDefinitions, RoleDefinitions::capture;
     role_memberships: RoleMemberships => uqa_sql::catalog::roles::CapturedRoleMemberships, RoleMemberships::capture;
     database_security: DatabaseAuthority => CapturedDatabaseAuthority, DatabaseAuthority::capture;
@@ -90,10 +170,10 @@ catalog_sources! {
     security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
-    statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture;
-    publications: Publications => CapturedPublications, Publications::capture;
-    subscriptions: Subscriptions => CapturedSubscriptions, Subscriptions::capture;
-    replication_origins: ReplicationOrigins => CapturedReplicationOrigins, ReplicationOrigins::capture;
+    statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture, memory;
+    publications: Publications => CapturedPublications, Publications::capture, memory;
+    subscriptions: Subscriptions => CapturedSubscriptions, Subscriptions::capture, memory;
+    replication_origins: ReplicationOrigins => CapturedReplicationOrigins, ReplicationOrigins::capture, memory;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;
     collation_definitions: CollationDefinitions => CapturedCollationDefinitions, CollationDefinitions::capture;
@@ -103,7 +183,7 @@ catalog_sources! {
     foreign_wrappers: ForeignWrappers => uqa_sql::catalog::foreign_wrapper::CapturedForeignWrappers, ForeignWrappers::capture;
     user_mappings: UserMappings => CapturedUserMappings, UserMappings::capture;
     foreign_servers: ForeignServers => uqa_sql::catalog::foreign_server::CapturedForeignServers, ForeignServers::capture;
-    triggers: TriggerCatalog => uqa_sql::catalog::events::CapturedEventCatalog<uqa_sql::catalog::events::StoredTrigger>, TriggerCatalog::capture;
-    rules: RuleCatalog => uqa_sql::catalog::events::CapturedEventCatalog<uqa_sql::catalog::events::StoredRule>, RuleCatalog::capture;
+    triggers: TriggerCatalog => uqa_sql::catalog::events::CapturedEventCatalog<uqa_sql::catalog::events::StoredTrigger>, TriggerCatalog::capture, memory;
+    rules: RuleCatalog => uqa_sql::catalog::events::CapturedEventCatalog<uqa_sql::catalog::events::StoredRule>, RuleCatalog::capture, memory;
     graph_catalog_oids: GraphOidRegistry => CapturedGraphOidRegistry, GraphOidRegistry::capture;
 }

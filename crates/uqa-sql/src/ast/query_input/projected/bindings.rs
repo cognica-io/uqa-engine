@@ -160,7 +160,8 @@ projected_enum!(CatalogRecord {
     CopyLogicalSlotTemporary,
     CopyLogicalSlotPlugin,
     WALSenders,
-    WALReceiver
+    WALReceiver,
+    PreparedTransactions
 });
 
 macro_rules! backend_operations {

@@ -13,6 +13,7 @@ use uqa_sql::semantics::names::lowercase_name_with_control;
 /// Source reported in `pg_settings` for a setting installed at login.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StartupSource {
+    Server,
     Global,
     Database,
     User,
@@ -23,6 +24,7 @@ pub(crate) enum StartupSource {
 impl StartupSource {
     pub(crate) const fn name(self) -> &'static str {
         match self {
+            Self::Server => "command line",
             Self::Global => "global",
             Self::Database => "database",
             Self::User => "user",

@@ -20,6 +20,8 @@ use uqa_sql::{
 
 mod image;
 pub use image::SequenceCatalogInput;
+mod prepared;
+pub use prepared::PreparedSequences;
 mod persistent;
 pub use persistent::PersistentSequenceCatalogInput;
 pub mod publication;

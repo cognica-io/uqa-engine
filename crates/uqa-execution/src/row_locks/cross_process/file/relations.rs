@@ -192,6 +192,16 @@ impl FileLockCoordinator {
                 super::super::relation_wait_claim(relation, mode),
             )));
         }
+        self.grant_relation(state, session, relation, mode)
+    }
+
+    fn grant_relation(
+        &self,
+        state: &mut CoordinatorState,
+        session: u64,
+        relation: u64,
+        mode: RelationLockMode,
+    ) -> Result<Result<(), RelationClaimWait>, String> {
         let held = relation_byte_claims(relation, mode);
         if let Err(conflict) = self.try_claim_in(state, session, &held)? {
             return Ok(Err(RelationClaimWait::Conflict(conflict)));

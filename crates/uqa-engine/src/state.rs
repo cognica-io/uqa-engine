@@ -37,7 +37,7 @@ mod catalog_cell;
 mod generation_sources;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) use generation_sources::SnapshotCut;
-pub(crate) use generation_sources::SnapshotSources;
+pub(crate) use generation_sources::{PreparedCatalogs, SnapshotSources};
 mod resource_capture;
 mod session_namespace;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
@@ -51,7 +51,9 @@ mod table_capture;
 mod table_catalog;
 pub(crate) use table_assembly::TableContents;
 mod table_definition;
-pub(crate) use table_definition::{TableDefinitionCell, TableDefinitionWrite};
+pub(crate) use table_definition::{
+    publication_error as table_publication_error, TableDefinitionCell, TableDefinitionWrite,
+};
 mod table_metadata;
 pub(crate) use table_metadata::TableMetadataCell;
 mod table_membership;
@@ -80,6 +82,7 @@ pub(super) struct StorageContext {
     pub(super) tables: Arc<TableRegistry>,
     pub(super) memory_capture: Option<uqa_storage::memory_capture::MemoryCaptureRegistry>,
     pub(super) memory_identity: Option<Arc<Mutex<Option<uqa_storage::mvcc::DatabaseId>>>>,
+    pub(super) memory_prepared: Option<Arc<RwLock<uqa_storage::two_phase::MemoryJournal>>>,
     pub(super) memory_origin_log:
         Option<Arc<RwLock<uqa_storage::replication_log::ReplicationImage>>>,
     pub(super) memory_multi_xacts: Option<Arc<uqa_storage::mvcc::MemoryMultiXactStore>>,
@@ -118,6 +121,7 @@ impl StorageContext {
             ),
             memory_capture: Some(registry),
             memory_identity: Some(Arc::new(Mutex::new(None))),
+            memory_prepared: Some(Arc::default()),
             memory_origin_log: Some(Arc::default()),
             memory_multi_xacts: Some(Arc::new(uqa_storage::mvcc::MemoryMultiXactStore::new(
                 &uqa_core::memory::MemoryBudget::new(usize::MAX),
@@ -138,6 +142,7 @@ impl StorageContext {
             tables: Arc::new(table_membership::TableRegistry::persistent()),
             memory_capture: None,
             memory_identity: None,
+            memory_prepared: None,
             memory_origin_log: None,
             memory_multi_xacts: None,
             catalog: Some(catalog),
@@ -152,6 +157,7 @@ impl StorageContext {
             tables: Arc::clone(&source.tables),
             memory_capture: source.memory_capture.clone(),
             memory_identity: source.memory_identity.clone(),
+            memory_prepared: source.memory_prepared.clone(),
             memory_origin_log: source.memory_origin_log.clone(),
             memory_multi_xacts: source.memory_multi_xacts.clone(),
             catalog: source.catalog.clone(),
@@ -173,26 +179,19 @@ impl StorageContext {
     pub(super) fn memory_vector_indexes(
         &self,
         persistence: uqa_sql::ast::RelationPersistence,
-    ) -> uqa_storage::memory_capture::MemoryCaptureCell<uqa_storage::vector_index::VectorIndexes>
-    {
-        let indexes = self.table_capture_registry(persistence).map_or_else(
-            uqa_storage::vector_index::VectorIndexes::default,
-            uqa_storage::vector_index::VectorIndexes::memory,
-        );
-        uqa_storage::memory_capture::MemoryCaptureCell::new(indexes)
+    ) -> uqa_storage::vector_index::VectorIndexes {
+        use uqa_storage::vector_index::VectorIndexes;
+        self.table_capture_registry(persistence)
+            .map_or_else(VectorIndexes::default, VectorIndexes::memory)
     }
 
     pub(super) fn memory_value_indexes(
         &self,
         persistence: uqa_sql::ast::RelationPersistence,
-    ) -> uqa_storage::memory_capture::MemoryCaptureCell<
-        uqa_execution::catalog::index::value::ValueIndexes,
-    > {
+    ) -> uqa_execution::catalog::index::value::ValueIndexes {
         use uqa_execution::catalog::index::value::ValueIndexes;
-        let indexes = self
-            .table_capture_registry(persistence)
-            .map_or_else(ValueIndexes::default, ValueIndexes::memory);
-        uqa_storage::memory_capture::MemoryCaptureCell::new(indexes)
+        self.table_capture_registry(persistence)
+            .map_or_else(ValueIndexes::default, ValueIndexes::memory)
     }
 }
 

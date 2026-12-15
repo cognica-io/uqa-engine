@@ -14,7 +14,7 @@ mod registry;
 pub use registry::{CatalogIndexRegistry, CatalogIndexRegistryIter};
 
 /// One row from the secondary-index registry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CatalogIndexRow {
     pub relation: RelationIdentity,
     pub index_type: String,

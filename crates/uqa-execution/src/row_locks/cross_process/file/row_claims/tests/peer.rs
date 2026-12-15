@@ -21,20 +21,29 @@ struct Peer {
     reader: Option<std::thread::JoinHandle<()>>,
 }
 
+pub(in crate::row_locks::cross_process::file) fn rejects_peer(
+    path: &std::path::Path,
+    expected: &str,
+) {
+    let mut peer = Peer::spawn(path, true);
+    let error = peer.response();
+    assert!(error.contains(expected), "{error}");
+    assert!(peer.child.wait().unwrap().success());
+}
+
 impl Peer {
     fn start(path: &std::path::Path) -> Self {
         Self::start_with_mapping(path, true)
     }
 
     fn start_with_mapping(path: &std::path::Path, mapping: bool) -> Self {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--ignored",
-                "--exact",
-                "row_locks::cross_process::file::row_claims::tests::peer::row_claim_peer",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let mut peer = Self::spawn(path, mapping);
+        assert_eq!(peer.response(), "ready");
+        peer
+    }
+
+    fn spawn(path: &std::path::Path, mapping: bool) -> Self {
+        let mut child = lock_peer_command!(row_claim_peer)
             .env("UQA_ROW_CLAIM_TEST_PATH", path)
             .env(
                 "UQA_ROW_CLAIM_TEST_MAPPING",
@@ -57,13 +66,11 @@ impl Peer {
                 }
             }
         });
-        let mut peer = Self {
+        Self {
             child,
             responses,
             reader: Some(reader),
-        };
-        assert_eq!(peer.response(), "ready");
-        peer
+        }
     }
 
     fn request(&mut self, request: &str) -> String {
@@ -110,12 +117,13 @@ fn respond(value: impl std::fmt::Display) {
 #[ignore = "subprocess entry point for the row claim tests"]
 fn row_claim_peer() {
     let path = std::env::var_os("UQA_ROW_CLAIM_TEST_PATH").unwrap();
-    let opened = FileLockCoordinator::open(std::path::Path::new(&path));
-    if let Ok(expected) = std::env::var("UQA_ROW_CLAIM_EXPECT_OPEN_ERROR") {
-        assert!(opened.is_err_and(|error| error.contains(&expected)));
-        return;
-    }
-    let coordinator = opened.unwrap();
+    let coordinator = match FileLockCoordinator::open(std::path::Path::new(&path)) {
+        Ok(coordinator) => coordinator,
+        Err(error) => {
+            respond(error);
+            return;
+        }
+    };
     if std::env::var("UQA_ROW_CLAIM_TEST_MAPPING").as_deref() == Ok("0") {
         coordinator.claim_mapping.lock().disable();
     }

@@ -1087,6 +1087,17 @@ pub enum TransactionStmt {
     Savepoint(String),
     ReleaseSavepoint(String),
     RollbackToSavepoint(String),
+    Prepare(String),
+    CommitPrepared(String),
+    RollbackPrepared(String),
+}
+
+impl TransactionStmt {
+    /// Ends an explicit or implicit transaction segment without opening the next one.
+    #[must_use]
+    pub const fn ends_segment(&self) -> bool {
+        matches!(self, Self::Commit | Self::Rollback | Self::Prepare(_))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

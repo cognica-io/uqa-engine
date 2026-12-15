@@ -105,7 +105,7 @@ impl Engine {
             && advance_statement_baseline
             && stack
                 .first()
-                .is_some_and(|frame| frame.implicit_statement && !frame.first_snapshot_set)
+                .is_some_and(|frame| frame.kind.is_implicit() && !frame.first_snapshot_set)
         {
             return Ok(current_snapshot);
         }

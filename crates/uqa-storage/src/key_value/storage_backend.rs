@@ -53,6 +53,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.serializable_session()
     }
 
+    fn two_phase_session(&self) -> Option<&dyn crate::two_phase::TwoPhaseSession> {
+        self.store.two_phase_session()
+    }
+
     fn reclaim_relation_versions(
         &self,
         name: &str,

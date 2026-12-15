@@ -15,6 +15,7 @@ use uqa_storage::{
     memory_capture::MemoryCaptureRegistry,
     read_control::StorageReadControl,
     replication_log::ReplicationImage,
+    two_phase::{JournalInput, MemoryJournal},
     StorageBackendError, StorageBackendResult,
 };
 
@@ -31,6 +32,8 @@ pub(super) struct CatalogInput {
     active_slot: Option<u16>,
     progress_input: Option<uqa_core::image_io::ImageDecoder<ReplicationImage, StorageBackendError>>,
     progress: ReplicationImage,
+    journal_input: Option<JournalInput>,
+    journal: MemoryJournal,
     sequence: Option<SequenceCatalogInput>,
     definition: Option<DefinitionInput>,
 }
@@ -55,9 +58,28 @@ impl CatalogInput {
             active_slot: None,
             progress_input: None,
             progress: ReplicationImage::default(),
+            journal_input: None,
+            journal: MemoryJournal::default(),
             sequence: None,
             definition: None,
         }
+    }
+
+    fn begin_slot(&mut self, slot: u16) -> StorageBackendResult<()> {
+        if let Some(active) = self.active_slot {
+            if slot != active {
+                return Err(invalid());
+            }
+        } else {
+            if slot == 0 || slot <= self.last_completed {
+                return Err(invalid());
+            }
+            if self.last_completed < REQUIRED_CORE_CATALOGS && slot != self.last_completed + 1 {
+                return Err(invalid());
+            }
+            self.active_slot = Some(slot);
+        }
+        Ok(())
     }
 
     pub(super) fn read_step(
@@ -74,20 +96,21 @@ impl CatalogInput {
             ..
         } = *destination;
         control.check()?;
-        if let Some(active) = self.active_slot {
-            if slot != active {
-                return Err(invalid());
-            }
-        } else {
-            if slot == 0 || slot <= self.last_completed {
-                return Err(invalid());
-            }
-            if self.last_completed < REQUIRED_CORE_CATALOGS && slot != self.last_completed + 1 {
-                return Err(invalid());
-            }
-            self.active_slot = Some(slot);
-        }
+        self.begin_slot(slot)?;
         match MemoryCatalogSlot::from_number(slot) {
+            Some(MemoryCatalogSlot::PreparedTransactions) => {
+                let decoder = match self.journal_input.as_mut() {
+                    Some(input) => input,
+                    None => self
+                        .journal_input
+                        .insert(JournalInput::new(control, mutations)?),
+                };
+                let Some(journal) = decoder.advance(reader, destination.window)? else {
+                    return Ok((self, false));
+                };
+                self.journal = journal;
+                self.journal_input = None;
+            }
             Some(MemoryCatalogSlot::ReplicationOriginProgress) => {
                 let decoder = match self.progress_input.as_mut() {
                     Some(input) => input,
@@ -164,16 +187,17 @@ impl CatalogInput {
         Ok((self, true))
     }
 
-    pub(super) fn finish(self) -> StorageBackendResult<ReplicationImage> {
+    pub(super) fn finish(self) -> StorageBackendResult<(ReplicationImage, MemoryJournal)> {
         if self.last_completed < REQUIRED_CORE_CATALOGS
             || self.active_slot.is_some()
             || self.sequence.is_some()
+            || self.journal_input.is_some()
             || self.progress_input.is_some()
             || self.definition.is_some()
         {
             return Err(invalid());
         }
-        Ok(self.progress)
+        Ok((self.progress, self.journal))
     }
 }
 

@@ -106,6 +106,7 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
         CatalogRecord::CopyLogicalSlotPlugin
     ),
     declaration!(CatalogRecord, CatalogRecord::Locks),
+    declaration!(CatalogRecord, CatalogRecord::PreparedTransactions),
     declaration!(CatalogRecord, CatalogRecord::WaitEvents),
     declaration!(CatalogRecord, CatalogRecord::MultiXactMembers),
     declaration!(CatalogRecord, CatalogRecord::MCVListItems),

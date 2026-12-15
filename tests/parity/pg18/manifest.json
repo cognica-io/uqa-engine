@@ -266,7 +266,8 @@
       "dml.assignment-subscripts",
       "dml.grouped-subquery-assignments",
       "dml.failing-row-details",
-      "types.common-type-selection"
+      "types.common-type-selection",
+      "catalog.prepared-transactions"
     ],
     "M5": [
       "protocol.frontend-backend-3.2-extended",
@@ -1539,6 +1540,14 @@
       "postgresql_reference": "PostgreSQL 18.4 Docker: 162 independently captured observations in tests/parity/pg18/dml_source_list_oracle.expected.json, including command tags, SQLSTATE, primary message, DETAIL, HINT and rows.",
       "uqa_test": "cargo test -p uqa-sql --lib mutation_source_lists_preserve_every_input_and_lateral_marker; cargo test -p uqa-engine --test integration mutation_source_lists_match_postgresql_and_reopen",
       "supported_version": "Unreleased: UPDATE FROM and DELETE USING preserve the complete comma-separated source list, empty second/third inputs, later missing-relation errors before mutation, aliases, JOIN precedence, valid preceding-input LATERAL dependencies and one mutation per target despite duplicate matches. All 162 observations pass four providers; durable reopening preserves 53 target outcome rows.",
+      "status": "verified",
+      "open_issue": null
+    },
+    {
+      "id": "catalog.prepared-transactions",
+      "postgresql_reference": "PostgreSQL 18.4 pg_prepared_xacts and pg_locks, with the prepared_transactions_*.expected.json transcripts in tests/parity/pg18",
+      "uqa_test": "cargo test -p uqa-engine --lib --test integration -- prepared_transaction two_phase:: prepared_owner",
+      "supported_version": "Configured and disabled two-phase commit, prepared transaction ownership, lock waits, commit and rollback after disconnect, reopen, and full and incremental restore of pending writes and locks.",
       "status": "verified",
       "open_issue": null
     }

@@ -21,14 +21,7 @@ struct Peer {
 
 impl Peer {
     fn start(path: &std::path::Path) -> Self {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--ignored",
-                "--exact",
-                "row_locks::cross_process::file::sequence_positions::tests::peer::sequence_position_peer",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let mut child = lock_peer_command!(sequence_position_peer)
             .env("UQA_SEQUENCE_POSITION_TEST_PATH", path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

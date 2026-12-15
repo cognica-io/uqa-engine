@@ -222,9 +222,20 @@ impl RowLockManager {
 
     pub fn blocking_pids(&self, process_id: i32) -> Result<Vec<i32>, SQLError> {
         let mut pids = if let Some(coordinator) = self.coordinator()? {
-            coordinator
+            let _snapshot = self.prepared_admission()?;
+            let mut active = coordinator
                 .blocking_backend_pids(process_id)
-                .map_err(SQLError::Internal)?
+                .map_err(SQLError::Internal)?;
+            if self.has_prepared_owners()
+                && self.observed_locks()?.iter().any(|lock| {
+                    lock.pid == process_id
+                        && lock.wait_started.is_some()
+                        && self.prepared_blocks(lock)
+                })
+            {
+                active.push(super::prepared::BLOCKER_PID);
+            }
+            active
         } else {
             let state = self.state.lock();
             let Some(session) = state
@@ -234,9 +245,24 @@ impl RowLockManager {
             else {
                 return Ok(Vec::new());
             };
+            let pending = state.backends[&session]
+                .wait
+                .and_then(|(target, _)| match target {
+                    super::TransactionLockId::Assigned(xid) if self.prepared_holds_xid(xid) => {
+                        Some(super::prepared::BLOCKER_PID)
+                    }
+                    _ => None,
+                });
             state
                 .blocking_sessions(session)
-                .filter_map(|blocker| state.backends.get(&blocker).map(|b| b.pid))
+                .filter_map(|blocker| {
+                    state
+                        .backends
+                        .get(&blocker)
+                        .map(|b| b.pid)
+                        .or_else(|| self.prepared_blocker(blocker))
+                })
+                .chain(pending)
                 .collect()
         };
         pids.sort_unstable();

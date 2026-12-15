@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "PREPARE TRANSACTION 'idle'"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT 1; PREPARE TRANSACTION 'implicit'"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q4",
+      "sql": "COMMIT PREPARED 'implicit'"
+    },
+    {
+      "id": "q5",
+      "sql": "BEGIN; SELECT 1; PREPARE TRANSACTION 'explicit'"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid"
+    },
+    {
+      "id": "q7",
+      "sql": "ROLLBACK PREPARED 'explicit'"
+    }
+  ]
+}

@@ -13,7 +13,8 @@ pub fn statement_exits_transaction(statement: &crate::Statement) -> bool {
     matches!(
         statement,
         crate::Statement::Transaction(
-            crate::ast::TransactionStmt::Commit
+            crate::ast::TransactionStmt::Prepare(_)
+                | crate::ast::TransactionStmt::Commit
                 | crate::ast::TransactionStmt::CommitAndChain
                 | crate::ast::TransactionStmt::Rollback
                 | crate::ast::TransactionStmt::RollbackAndChain

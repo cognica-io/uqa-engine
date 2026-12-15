@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "CREATE TABLE j6_work(id int PRIMARY KEY,v text)"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT pg_stat_get_tuples_inserted('j6_work'::regclass),pg_stat_get_tuples_updated('j6_work'::regclass),pg_stat_get_tuples_deleted('j6_work'::regclass),pg_stat_get_live_tuples('j6_work'::regclass),pg_stat_get_dead_tuples('j6_work'::regclass)"
+    },
+    {
+      "id": "q4",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q5",
+      "sql": "INSERT INTO j6_work VALUES(1,'one')"
+    },
+    {
+      "id": "q6",
+      "sql": "SAVEPOINT s"
+    },
+    {
+      "id": "q7",
+      "sql": "INSERT INTO j6_work VALUES (2,'two')"
+    },
+    {
+      "id": "q8",
+      "sql": "PREPARE TRANSACTION 'j6-insert'"
+    },
+    {
+      "id": "q9",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "q10",
+      "sql": "SELECT pg_stat_get_tuples_inserted('j6_work'::regclass),pg_stat_get_tuples_updated('j6_work'::regclass),pg_stat_get_tuples_deleted('j6_work'::regclass),pg_stat_get_live_tuples('j6_work'::regclass),pg_stat_get_dead_tuples('j6_work'::regclass)"
+    },
+    {
+      "id": "q11",
+      "sql": "COMMIT PREPARED 'j6-insert'"
+    },
+    {
+      "id": "q12",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT pg_stat_get_tuples_inserted('j6_work'::regclass),pg_stat_get_tuples_updated('j6_work'::regclass),pg_stat_get_tuples_deleted('j6_work'::regclass),pg_stat_get_live_tuples('j6_work'::regclass),pg_stat_get_dead_tuples('j6_work'::regclass)"
+    },
+    {
+      "id": "q14",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q15",
+      "sql": "UPDATE j6_work SET v='updated' WHERE id=2"
+    },
+    {
+      "id": "q16",
+      "sql": "DELETE FROM j6_work WHERE id=1"
+    },
+    {
+      "id": "q17",
+      "sql": "PREPARE TRANSACTION 'j6-update'"
+    },
+    {
+      "id": "q18",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "q19",
+      "sql": "SELECT pg_stat_get_tuples_inserted('j6_work'::regclass),pg_stat_get_tuples_updated('j6_work'::regclass),pg_stat_get_tuples_deleted('j6_work'::regclass),pg_stat_get_live_tuples('j6_work'::regclass),pg_stat_get_dead_tuples('j6_work'::regclass)"
+    },
+    {
+      "id": "q20",
+      "sql": "ROLLBACK PREPARED 'j6-update'"
+    },
+    {
+      "id": "q21",
+      "sql": "SELECT pg_stat_force_next_flush()"
+    },
+    {
+      "id": "q22",
+      "sql": "SELECT pg_stat_get_tuples_inserted('j6_work'::regclass),pg_stat_get_tuples_updated('j6_work'::regclass),pg_stat_get_tuples_deleted('j6_work'::regclass),pg_stat_get_live_tuples('j6_work'::regclass),pg_stat_get_dead_tuples('j6_work'::regclass)"
+    },
+    {
+      "id": "q23",
+      "sql": "SELECT * FROM j6_work ORDER BY id"
+    },
+    {
+      "id": "q24",
+      "sql": "DROP TABLE j6_work"
+    }
+  ]
+}

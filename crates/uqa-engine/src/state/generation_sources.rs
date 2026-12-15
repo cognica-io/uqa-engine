@@ -20,6 +20,7 @@ use uqa_storage::{
 };
 
 mod catalogs;
+pub(crate) use catalogs::PreparedCatalogs;
 mod resources;
 
 pub(crate) struct SnapshotSources {
@@ -129,6 +130,7 @@ type CommentKey = uqa_storage::memory_capture::MemoryCaptureKey<
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) struct SnapshotCut {
     pub(crate) tables: super::SnapshotTableCut,
+    pub(crate) prepared: uqa_storage::two_phase::CapturedJournal,
     pub(crate) origin_progress:
         std::sync::Arc<uqa_core::memory::Budgeted<uqa_storage::replication_log::ReplicationImage>>,
     pub(crate) multi_xacts: uqa_storage::mvcc::CapturedMultiXacts,
@@ -188,6 +190,13 @@ impl SnapshotSources {
             .expect("memory snapshot source");
         // Hold the position through the table cut so autonomous changes cannot
         // move the origin log across that snapshot boundary.
+        let journal = engine
+            .storage
+            .memory_prepared
+            .as_deref()
+            .expect("memory snapshot source")
+            .read();
+        let prepared = journal.capture(control)?;
         let origin = engine
             .storage
             .memory_origin_log
@@ -208,7 +217,9 @@ impl SnapshotSources {
                 })
             })?;
         drop(origin);
+        drop(journal);
         Ok(SnapshotCut {
+            prepared,
             origin_progress,
             tables,
             multi_xacts,

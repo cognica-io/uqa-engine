@@ -54,6 +54,7 @@ mod index_columns;
 mod index_only;
 mod parameters;
 mod prepared;
+pub(crate) mod prepared_transactions;
 pub(crate) mod providers;
 mod queries;
 mod replication_slots;

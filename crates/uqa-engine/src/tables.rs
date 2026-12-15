@@ -5,14 +5,62 @@
 //
 
 use super::{
-    standard_analyzer, Analyzer, AtomicBool, BTreeMap, DocId, Document, DocumentStore, Engine,
-    FieldName, HNSWIndex, IVFIndex, MemoryDocumentStore, MemoryVectorIndex, RelationIdentity,
-    SQLError, StorageBackendError, StorageBackendResult, TableSchema, TableState,
-    VectorFieldSchema, VectorIndex, VectorIndexOpenMode, VectorIndexSpec,
+    standard_analyzer, Analyzer, BTreeMap, DocId, Document, DocumentStore, Engine, FieldName,
+    HNSWIndex, IVFIndex, MemoryDocumentStore, MemoryVectorIndex, RelationIdentity, SQLError,
+    StorageBackendError, StorageBackendResult, TableSchema, TableState, VectorFieldSchema,
+    VectorIndex, VectorIndexOpenMode, VectorIndexSpec,
 };
-use crate::state::{BoundTableSecurity, CatalogCell, TableMetadataCell};
+use crate::state::{BoundTableSecurity, TableContents, TableGeneration};
 use crate::statistics::MaintenanceState;
 use uqa_execution::catalog::definition_revision::TablePublicationKind;
+
+/// A fresh set of physical stores for a newly allocated or prepared declaration.
+pub(crate) struct NewTable {
+    pub object_id: [u8; 16],
+    pub generation: TableGeneration,
+    pub security: BoundTableSecurity,
+    pub analyzer: Analyzer,
+    pub fts_fields: Vec<FieldName>,
+    pub columns: Vec<uqa_sql::ast::ColumnDef>,
+    pub constraints: uqa_sql::ast::TableConstraintSet,
+    pub next_id: u128,
+    pub allocation_end: Option<uqa_storage::TupleLocation>,
+    pub maps_integer_keys: bool,
+}
+
+impl TableState {
+    pub(crate) fn storage_schema(
+        &self,
+        relation: RelationIdentity,
+        columns: &[uqa_sql::ast::ColumnDef],
+        security: &BoundTableSecurity,
+        constraints_json: String,
+    ) -> StorageBackendResult<TableSchema> {
+        let analyzer_json =
+            serde_json::to_string(&*self.analyzer.read()).map_err(StorageBackendError::from)?;
+        let vector_fields: Vec<VectorFieldSchema> = self
+            .vector_indexes
+            .read()
+            .iter()
+            .map(|(field, idx)| VectorFieldSchema {
+                field: field.clone(),
+                dimensions: idx.dimensions(),
+            })
+            .collect();
+        let columns_json = serde_json::to_string(columns).map_err(StorageBackendError::from)?;
+        Ok(TableSchema {
+            relation,
+            security: security.row().into(),
+            object_id: self.object_id(),
+            storage_generation: self.storage_generation(),
+            analyzer_json,
+            fts_fields: self.fts_fields(),
+            vector_fields,
+            columns_json,
+            constraints_json,
+        })
+    }
+}
 
 impl Engine {
     pub(crate) fn is_persistent(&self) -> bool {
@@ -97,18 +145,6 @@ impl Engine {
             }
             return Ok(());
         };
-        let analyzer_json =
-            serde_json::to_string(&*table.analyzer.read()).map_err(StorageBackendError::from)?;
-        let vector_fields: Vec<VectorFieldSchema> = table
-            .vector_indexes
-            .read()
-            .iter()
-            .map(|(field, idx)| VectorFieldSchema {
-                field: field.clone(),
-                dimensions: idx.dimensions(),
-            })
-            .collect();
-        let columns_json = serde_json::to_string(columns).map_err(StorageBackendError::from)?;
         // The table's state is the authority for the OIDs it was created with.
         let constraints = uqa_sql::ast::TableConstraintSet {
             catalog_oids: table.recorded_catalog_oids(),
@@ -119,18 +155,12 @@ impl Engine {
                 catalog.as_ref(),
                 &constraints,
             )?;
-        catalog.save_table(&TableSchema {
-            relation: RelationIdentity::from_legacy_name(name)
-                .map_err(StorageBackendError::Other)?,
-            security: security.row().into(),
-            object_id: table.object_id(),
-            storage_generation: table.storage_generation(),
-            analyzer_json,
-            fts_fields: table.fts_fields(),
-            vector_fields,
-            columns_json,
+        catalog.save_table(&table.storage_schema(
+            RelationIdentity::from_legacy_name(name).map_err(StorageBackendError::Other)?,
+            columns,
+            security,
             constraints_json,
-        })?;
+        )?)?;
         if kind != TablePublicationKind::Declaration {
             uqa_execution::catalog::tuples::publication::queue_relation(
                 catalog.as_ref(),
@@ -279,23 +309,6 @@ impl Engine {
                 "relation `{name}` already exists as {kind}"
             )));
         }
-        let default_revision = (!fts_fields.is_empty())
-            .then(|| analyzer.compile_with_resources(&self.analyzer_resources()))
-            .transpose()?;
-        let analyzer = match &default_revision {
-            Some(revision) => revision.descriptor().configuration()?,
-            None => analyzer,
-        };
-        let backend = self
-            .storage
-            .backend
-            .as_deref()
-            .filter(|_| persistence != uqa_sql::ast::RelationPersistence::Temporary);
-        let docs: Box<dyn DocumentStore> = match backend {
-            Some(backend) => backend.document_store(name),
-            None => Box::new(MemoryDocumentStore::new()),
-        };
-        let inv = self.open_text_index(backend, name, analyzer.clone())?;
         self.relation_creation_context()
             .retain_owner(owner)
             .map_err(|error| StorageBackendError::backend("CREATE TABLE owner", error))?;
@@ -316,47 +329,98 @@ impl Engine {
             [],
             None,
         )?;
-        let table = TableState {
-            _image_memory: None,
-            lifecycle_id: std::sync::atomic::AtomicU64::new(crate::next_table_lifecycle_id()),
-            object_id: crate::new_table_object_id()?,
-            security: TableMetadataCell::new(security),
-            storage_generation: CatalogCell::new(crate::state::TableGeneration::new(
-                storage_generation,
-            )),
-            document_store: uqa_storage::memory_capture::MemoryCaptureCell::new(docs.into()),
-            inverted_index: uqa_storage::memory_capture::MemoryCaptureCell::new(inv.into()),
-            vector_indexes: self.storage.memory_vector_indexes(persistence),
-            fts_fields: crate::state::TableMetadataCell::new(fts_fields),
-            columns: crate::state::TableDefinitionCell::new(&Vec::new())?,
-            columns_declared: CatalogCell::new(false),
-            next_id: CatalogCell::new(1),
-            heap_retirements: CatalogCell::new(uqa_storage::mvcc::HeapRetirements::default()),
-            tuple_versions: self.storage.table_tuple_versions(persistence),
-            maps_integer_keys: CatalogCell::new(true),
-            analyzer: CatalogCell::new(uqa_analysis::AnalyzerDefinition::new(analyzer)),
-            column_stats: CatalogCell::new(uqa_planner::ColumnStatistics::default()),
-            column_stats_loaded: CatalogCell::new(true),
-            column_stats_dirty: CatalogCell::new(true),
-            statistics_maintenance: CatalogCell::new(MaintenanceState::default()),
-            table_checks: crate::state::TableDefinitionCell::new(&Vec::new())?,
-            row_security: crate::state::TableDefinitionCell::new(
-                &uqa_sql::catalog::row_security::TableRowSecurity::default(),
-            )?,
-            foreign_keys: crate::state::TableMetadataCell::new(Vec::new()),
-            key_constraints: crate::state::TableMetadataCell::new(Vec::new()),
-            hierarchy: crate::state::TableDefinitionCell::new(
-                &uqa_sql::ast::TableHierarchy::default(),
-            )?,
-            value_indexes: self.storage.memory_value_indexes(persistence),
-            doc_count_cache: std::sync::atomic::AtomicU64::new(0),
-            doc_count_dirty: AtomicBool::new(true),
-            persistence,
-            on_commit,
-            catalog_oids: Some(catalog_oids),
-            row_type_array_name: crate::state::TableMetadataCell::new(Some(row_type_array_name)),
-            dropped_attributes: crate::state::TableMetadataCell::new(Vec::new()),
+        self.publish_new_table(
+            name,
+            relation,
+            NewTable {
+                object_id: crate::new_table_object_id()?,
+                generation: TableGeneration::new(storage_generation),
+                security,
+                analyzer,
+                fts_fields,
+                columns: Vec::new(),
+                constraints: uqa_sql::ast::TableConstraintSet {
+                    columns_declared: Some(false),
+                    persistence,
+                    on_commit,
+                    catalog_oids: Some(catalog_oids),
+                    row_type_array_name: Some(row_type_array_name),
+                    ..Default::default()
+                },
+                next_id: 1,
+                maps_integer_keys: true,
+                allocation_end: None,
+            },
+        )
+    }
+
+    pub(crate) fn publish_new_table(
+        &self,
+        name: &str,
+        relation: RelationIdentity,
+        declaration: NewTable,
+    ) -> StorageBackendResult<()> {
+        let NewTable {
+            object_id,
+            generation,
+            security,
+            analyzer,
+            fts_fields,
+            columns,
+            constraints,
+            next_id,
+            allocation_end,
+            maps_integer_keys,
+        } = declaration;
+        let persistence = constraints.persistence;
+        let default_revision = (!fts_fields.is_empty())
+            .then(|| analyzer.compile_with_resources(&self.analyzer_resources()))
+            .transpose()?;
+        let analyzer = match &default_revision {
+            Some(revision) => revision.descriptor().configuration()?,
+            None => analyzer,
         };
+        let backend = self
+            .storage
+            .backend
+            .as_deref()
+            .filter(|_| persistence != uqa_sql::ast::RelationPersistence::Temporary);
+        let docs: Box<dyn DocumentStore> = match backend {
+            Some(backend) => backend.document_store(name),
+            None => Box::new(MemoryDocumentStore::new()),
+        };
+        let inv = self.open_text_index(backend, name, analyzer.clone())?;
+        let contents = TableContents {
+            object_id,
+            storage_generation: generation,
+            security: uqa_sql::catalog::table_metadata::TableMetadata::new(security),
+            documents: docs.into(),
+            text: inv.into(),
+            vectors: self.storage.memory_vector_indexes(persistence),
+            values: self.storage.memory_value_indexes(persistence),
+            fts_fields: uqa_sql::catalog::table_metadata::TableMetadata::new(fts_fields),
+            columns: uqa_sql::catalog::table_definition::TableDefinition::new(&columns)
+                .map_err(crate::state::table_publication_error)?,
+            constraints: uqa_sql::catalog::table_definition::NativeTableConstraints::new(
+                constraints,
+            )
+            .map_err(crate::state::table_publication_error)?,
+            analyzer: uqa_analysis::AnalyzerDefinition::new(analyzer),
+            next_id,
+            heap_retirements: uqa_storage::mvcc::HeapRetirements::default(),
+            tuple_versions: self.storage.table_tuple_versions(persistence),
+            maps_integer_keys,
+            statistics: uqa_planner::ColumnStatistics::default(),
+            statistics_loaded: true,
+            statistics_dirty: true,
+            maintenance: MaintenanceState::default(),
+        };
+        let table = contents.into_state(None)?;
+        if let crate::state::TableTupleVersions::Memory(versions) = &table.tuple_versions {
+            versions
+                .write()
+                .restore_allocation(table.document_id_namespace(), allocation_end)?;
+        }
         self.publish_created_table(name, relation, table, default_revision)
     }
 
@@ -387,6 +451,7 @@ impl Engine {
         *self.durable.table_field_analyzers.write() = analyzer_bindings;
         self.clear_regtype_output_cache();
         if persistence == uqa_sql::ast::RelationPersistence::Temporary {
+            self.session.record_temporary_access();
             self.note_table_catalog_changed();
         }
         Ok(())

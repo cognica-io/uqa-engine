@@ -98,6 +98,7 @@ impl RowLockManager {
             slot_activity: Mutex::default(),
             temporary_roles: Mutex::new(HashMap::new()),
             sequence_positions: Mutex::default(),
+            prepared: super::prepared::Directory::default(),
             state: Mutex::new(LockTable {
                 backends: HashMap::new(),
                 rows: HashMap::new(),

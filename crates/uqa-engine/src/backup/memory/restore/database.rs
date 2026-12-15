@@ -214,12 +214,19 @@ impl<'a> Input<'a> {
 impl Candidate {
     fn finish_catalogs(&mut self) -> StorageBackendResult<()> {
         if let Some(catalogs) = self.catalogs.take() {
+            let (progress, journal) = catalogs.finish()?;
+            *self
+                .storage
+                .memory_prepared
+                .as_deref()
+                .expect("private memory journal")
+                .write() = journal;
             *self
                 .storage
                 .memory_origin_log
                 .as_deref()
                 .expect("private memory destination")
-                .write() = catalogs.finish()?;
+                .write() = progress;
         }
         Ok(())
     }

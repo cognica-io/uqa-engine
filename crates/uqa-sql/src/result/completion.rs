@@ -275,6 +275,10 @@ const fn transaction_tag(statement: &TransactionStmt, failed: bool) -> CommandTa
         TransactionStmt::Rollback
         | TransactionStmt::RollbackAndChain
         | TransactionStmt::RollbackToSavepoint(_) => CommandTag::Rollback,
+        TransactionStmt::Prepare(_) if failed => CommandTag::Rollback,
+        TransactionStmt::Prepare(_) => CommandTag::PrepareTransaction,
+        TransactionStmt::CommitPrepared(_) => CommandTag::CommitPrepared,
+        TransactionStmt::RollbackPrepared(_) => CommandTag::RollbackPrepared,
         TransactionStmt::Savepoint(_) => CommandTag::Savepoint,
         TransactionStmt::ReleaseSavepoint(_) => CommandTag::Release,
         TransactionStmt::SetCharacteristics(_)

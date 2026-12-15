@@ -385,6 +385,9 @@ fn record_function_rows(
         (CatalogRecord::PublicationTables, _) => {
             context.session.publication_table_rows(arguments, control)
         }
+        (CatalogRecord::PreparedTransactions, []) => {
+            context.session.prepared_transaction_rows(control)
+        }
         (CatalogRecord::Locks, []) => context.session.lock_status_rows(),
         (CatalogRecord::Activity, [(_, Value::Null)]) => {
             context.session.backend_activity_rows(None)

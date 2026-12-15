@@ -283,7 +283,7 @@ fn stable_hash(parts: &[&[u8]]) -> u64 {
 pub(super) use file::{BackendOwner, FileLockCoordinator, RelationIdentityLease};
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-pub(super) use file::journal::JournalReadLease;
+pub(super) use file::{journal::JournalReadLease, prepared};
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 // Native record locks and process-liveness probes have no stable safe wrapper in std. The unsafe surface is confined to operating-system calls over file handles, process handles, and their plain C data structures.
@@ -623,6 +623,16 @@ mod fallback {
             _claims: &[ByteClaim],
         ) -> Result<Result<(), ByteClaim>, String> {
             Ok(Ok(()))
+        }
+
+        pub(in crate::row_locks) fn inherit_slot_claim(
+            &self,
+            _original: u64,
+            _successor: u64,
+            _relation: u64,
+            _mode: RelationLockMode,
+        ) -> Result<(), String> {
+            Ok(())
         }
 
         pub(in crate::row_locks) fn try_slot_claim(

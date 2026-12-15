@@ -122,6 +122,10 @@ impl KeyValueStore for SQLiteKeyValueStore {
         Some(&self.conn)
     }
 
+    fn two_phase_session(&self) -> Option<&dyn uqa_storage::two_phase::TwoPhaseSession> {
+        Some(&self.conn)
+    }
+
     fn vacuum(&self) -> StorageBackendResult<()> {
         self.conn.vacuum().map_err(Into::into)
     }

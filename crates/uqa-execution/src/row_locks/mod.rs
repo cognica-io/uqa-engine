@@ -8,6 +8,26 @@
 //!
 //! Locks follow `PostgreSQL` 18 tuple-lock conflict rules and are held until the owning session's transaction ends or a savepoint rolls back the acquisition. Sessions inside one process arbitrate through the in-memory lock table; engines in separate OS processes over the same durable database additionally coordinate through native byte-range locks on a sidecar file next to the database.
 
+// The child selector follows the test's module and function on every platform.
+#[cfg(all(test, any(windows, all(unix, not(target_os = "emscripten")))))]
+macro_rules! lock_peer_command {
+    ($test:ident) => {{
+        let _: fn() = $test;
+        let (_, case) = concat!(module_path!(), "::", stringify!($test))
+            .split_once("::")
+            .unwrap();
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command.args([
+            "--ignored",
+            "--exact",
+            case,
+            "--nocapture",
+            "--test-threads=1",
+        ]);
+        command
+    }};
+}
+
 mod batch;
 pub mod binding;
 mod change_gate;
@@ -17,7 +37,9 @@ mod cleanup;
 mod cross_process;
 mod deadlock;
 mod fastpath;
+mod prepared;
 pub(crate) use fastpath::relation_database;
+pub use prepared::{Participant as PreparedParticipant, Reader as PreparedReader};
 mod activity_publication;
 mod grants;
 mod identity;
@@ -119,6 +141,7 @@ pub struct RowLockManager {
     next_acquisition: AtomicU64,
     change_gate: RwLock<()>,
     change_preparation: RwLock<()>,
+    prepared: prepared::Directory,
     state: Mutex<LockTable>,
     active_io: Arc<uqa_core::io_usage::active::ActiveIORegistry>,
     slot_activity: Mutex<slot_activity::SlotActivity>,

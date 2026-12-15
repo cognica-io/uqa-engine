@@ -114,6 +114,7 @@ pub(super) fn compare_configured_restores<T: std::fmt::Debug + PartialEq, G>(
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
     let (source, guard) = open_source(&directory.path().join("source"));
+    let startup = source.database_startup();
     let initial = observe(&source, Observation::Live);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));
@@ -136,7 +137,7 @@ pub(super) fn compare_configured_restores<T: std::fmt::Debug + PartialEq, G>(
                 &repository,
                 root.backup(),
                 destination(provider, &path),
-                configuration.clone(),
+                configuration.clone().with_database_startup(startup),
                 &control,
             )
             .unwrap();

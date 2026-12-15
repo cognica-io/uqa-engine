@@ -33,6 +33,7 @@ pub(crate) mod prepared;
 mod publication;
 mod savepoints;
 mod scope;
+mod two_phase;
 use scope::TransactionScope;
 mod snapshots;
 pub(super) use snapshots::FrameDataSnapshot;

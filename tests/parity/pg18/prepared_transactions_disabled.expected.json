@@ -1,0 +1,422 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SHOW max_prepared_transactions",
+      "command_tags": [
+        "SHOW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "max_prepared_transactions"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "SELECT name,setting,unit,category,short_desc,context,vartype,min_val,max_val,boot_val,reset_val,pending_restart FROM pg_catalog.pg_settings WHERE name='max_prepared_transactions'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "setting",
+            "unit",
+            "category",
+            "short_desc",
+            "context",
+            "vartype",
+            "min_val",
+            "max_val",
+            "boot_val",
+            "reset_val",
+            "pending_restart"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "max_prepared_transactions",
+              "0",
+              null,
+              "Resource Usage / Memory",
+              "Sets the maximum number of simultaneously prepared transactions.",
+              "postmaster",
+              "integer",
+              "0",
+              "262143",
+              "0",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "SET max_prepared_transactions=4",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55P02",
+        "message": "parameter \"max_prepared_transactions\" cannot be changed without restarting the server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'outside'",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "25P01",
+          "message": "there is no transaction in progress",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "q4"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'disabled'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "prepared transactions are disabled",
+        "detail": null,
+        "hint": "Set \"max_prepared_transactions\" to a nonzero value."
+      },
+      "results": [],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "SELECT * FROM pg_prepared_xacts",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "transaction",
+            "gid",
+            "prepared",
+            "owner",
+            "database"
+          ],
+          "type_oids": [
+            28,
+            25,
+            1184,
+            19,
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "SELECT 1/0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'failed'",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "COMMIT PREPARED 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "prepared transaction with identifier \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "ROLLBACK PREPARED 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "prepared transaction with identifier \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "COMMIT PREPARED 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "COMMIT PREPARED cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "ROLLBACK PREPARED 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "25001",
+        "message": "ROLLBACK PREPARED cannot run inside a transaction block",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "transaction identifier \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" is too long",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_prepared_xact()",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "transaction",
+            "gid",
+            "prepared",
+            "ownerid",
+            "dbid"
+          ],
+          "type_oids": [
+            28,
+            25,
+            1184,
+            26,
+            26
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    }
+  ]
+}

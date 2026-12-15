@@ -38,14 +38,7 @@ impl Peer {
         for byte in relation {
             write!(&mut encoded, "{byte:02x}").unwrap();
         }
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--ignored",
-                "--exact",
-                "row_locks::cross_process::file::relations::tests::peer::relation_lock_peer",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let mut child = lock_peer_command!(relation_lock_peer)
             .env("UQA_RELATION_LOCK_TEST_PATH", path)
             .env("UQA_RELATION_LOCK_TEST_IDENTITY", encoded)
             .env("UQA_RELATION_LOCK_TEST_KEY", key.unwrap_or_default())

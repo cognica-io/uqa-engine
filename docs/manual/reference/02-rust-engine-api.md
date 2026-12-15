@@ -18,6 +18,19 @@ The `uqa` facade is the primary application dependency and re-exports the `uqa-e
 
 Use `Engine::close()` when the application needs an explicit close boundary. It rolls back open transactions, then removes the session's temporary objects and their dependents in a separately completed cleanup transaction. Cancellation and read-only session defaults do not prevent finalization, and the original cancellation signal remains set. A failed completion retains its transaction receipt and returns an error so the caller can retry close; successful close is idempotent. Session timeouts use the same finalization owner, including temporary-object cleanup before explicit close. Drop attempts the same cleanup before releasing the physical owner, but cannot report a failure. Do not submit new work after successful close.
 
+For two-phase commit, set the capacity when opening the database. Subsequent connections share that limit, including connections from other processes on SQLite. An explicit conflicting limit raises `55000`. The default of zero disables `PREPARE TRANSACTION`.
+
+```rust
+let startup = uqa_engine::DatabaseStartup::default().with_max_prepared_transactions(4)?;
+let engine = startup.in_memory()?;
+engine.sql("BEGIN", &[])?;
+engine.sql("PREPARE TRANSACTION 'delivery-1'", &[])?;
+engine.sql("ROLLBACK PREPARED 'delivery-1'", &[])?;
+# Ok::<(), uqa_engine::SQLError>(())
+```
+
+Use `startup.from_persistent_provider(provider, resources, parameters)` for persistent storage. Pass `engine.database_startup()` to `RestoreConfiguration::with_database_startup` to restore with the same capacity. See [prepared transactions](../sql/08-transactions-and-routines.md#prepared-transactions) for the SQL commands and lock lifetime.
+
 ## Capture a backup
 
 `Engine::backup_capabilities()` reports connected export, import and snapshot-fingerprint capabilities. `Engine::begin_backup(repository, options, control)` starts a full export or an incremental export when `options.parent` names a completed compatible root. The same entry point is available as `uqa_api::backup::begin_backup(engine, repository, options, control)`; its types are re-exported by that module and `uqa_engine::backup`.

@@ -10,6 +10,7 @@ use super::{
     Analyzer, Arc, BTreeMap, CatalogFacade, Engine, FieldName, PersistentStorageBackend,
     StorageBackendError, StorageBackendResult, TableSchema, TableState, VectorIndex,
 };
+use crate::state::table_publication_error;
 use crate::statistics::MaintenanceState;
 use crate::{VectorIndexOpenMode, VectorIndexSpec};
 use uqa_execution::schema::indexes::constraint_names::KeyConstraintNames;
@@ -164,6 +165,47 @@ impl Engine {
         uqa_execution::schema::constraints::restoration::migrate_constraint_catalog(catalog)
     }
 
+    pub(crate) fn decode_table_definition(
+        schema: &TableSchema,
+        names: Option<&KeyConstraintNames>,
+    ) -> StorageBackendResult<(
+        Vec<uqa_sql::ast::ColumnDef>,
+        uqa_sql::ast::TableConstraintSet,
+    )> {
+        let table_name = schema.relation.qualified_name();
+        let columns = if schema.columns_json.is_empty() {
+            Vec::new()
+        } else {
+            uqa_sql::ast::read_stored_columns_json_uncontrolled(&schema.columns_json)
+                .map_err(|error| StorageBackendError::backend("open table columns", error))?
+        };
+        let constraints = match names {
+            Some(names) => names.decode(schema)?,
+            None => uqa_sql::ast::read_stored_table_constraints_json_uncontrolled(
+                &schema.constraints_json,
+            )
+            .map_err(|error| StorageBackendError::backend("open table constraints", error))?,
+        };
+        if let Some(oids) = constraints.catalog_oids {
+            if !oids.is_valid_for(
+                uqa_sql::catalog::relation_oids::RelationOidKind::Table,
+                &schema.object_id,
+            ) {
+                return Err(StorageBackendError::Other(format!(
+                    "table `{table_name}` records invalid catalog OIDs"
+                )));
+            }
+        }
+        uqa_sql::schema::constraint_metadata::identity::validate_not_null_identities(&columns)
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        uqa_sql::schema::constraint_metadata::identity::foreign_keys::validate(
+            &columns,
+            &constraints,
+        )
+        .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        Ok((columns, constraints))
+    }
+
     pub(super) fn load_session_table(
         &self,
         catalog: &dyn CatalogFacade,
@@ -189,30 +231,7 @@ impl Engine {
                 )?,
             );
         }
-        let columns = if schema.columns_json.is_empty() {
-            Vec::new()
-        } else {
-            uqa_sql::ast::read_stored_columns_json_uncontrolled(&schema.columns_json)
-                .map_err(|error| StorageBackendError::backend("open table columns", error))?
-        };
-        let constraints = names.decode(&schema)?;
-        if let Some(oids) = constraints.catalog_oids {
-            if !oids.is_valid_for(
-                uqa_sql::catalog::relation_oids::RelationOidKind::Table,
-                &schema.object_id,
-            ) {
-                return Err(StorageBackendError::Other(format!(
-                    "table `{table_name}` records invalid catalog OIDs"
-                )));
-            }
-        }
-        uqa_sql::schema::constraint_metadata::identity::validate_not_null_identities(&columns)
-            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        uqa_sql::schema::constraint_metadata::identity::foreign_keys::validate(
-            &columns,
-            &constraints,
-        )
-        .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        let (columns, constraints) = Self::decode_table_definition(&schema, Some(names))?;
         let column_stats =
             Self::load_column_stats_from_catalog(catalog, &table_name, schema.object_id)?;
         let column_stats_dirty = (column_stats.is_empty() && !columns.is_empty())
@@ -266,8 +285,4 @@ impl Engine {
         };
         Ok(Arc::new(contents.into_state(None)?))
     }
-}
-
-fn table_publication_error(error: uqa_sql::SQLError) -> StorageBackendError {
-    StorageBackendError::backend("table definition publication", error)
 }

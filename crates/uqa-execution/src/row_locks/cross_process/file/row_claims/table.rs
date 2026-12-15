@@ -38,7 +38,9 @@ const CHUNK: u64 = 32 * 1024;
 const HEADER_SIZE: usize = 64;
 const HEADER_MAGIC: u32 = 0x5551_5243;
 // Row entries store the XID for each strength. A fresh attachment rebuilds the transient table.
-const HEADER_VERSION: u32 = 7;
+pub(in crate::row_locks::cross_process::file) const HEADER_VERSION_BYTES: std::ops::Range<usize> =
+    size_of::<u32>()..2 * size_of::<u32>();
+pub(in crate::row_locks::cross_process::file) const HEADER_VERSION: u32 = 7;
 const STATE_EMPTY: u8 = 0;
 const STATE_LIVE: u8 = 1;
 pub(super) const STATE_TOMBSTONE: u8 = 2;
@@ -237,7 +239,10 @@ impl Header {
         let long =
             |offset: usize| u64::from_be_bytes(bytes[offset..offset + 8].try_into().expect("long"));
         let capacity = |log2: u32| (INITIAL_CAPACITY_LOG2..=MAXIMUM_CAPACITY_LOG2).contains(&log2);
-        if word(0) != HEADER_MAGIC || word(4) != HEADER_VERSION || !capacity(word(12)) {
+        if word(0) != HEADER_MAGIC
+            || word(HEADER_VERSION_BYTES.start) != HEADER_VERSION
+            || !capacity(word(12))
+        {
             return Err(invalid("row claim table header"));
         }
         let rebuild = match word(8) {
@@ -259,7 +264,7 @@ impl Header {
     fn encode(&self) -> [u8; HEADER_SIZE] {
         let mut bytes = [0_u8; HEADER_SIZE];
         bytes[0..4].copy_from_slice(&HEADER_MAGIC.to_be_bytes());
-        bytes[4..8].copy_from_slice(&HEADER_VERSION.to_be_bytes());
+        bytes[HEADER_VERSION_BYTES].copy_from_slice(&HEADER_VERSION.to_be_bytes());
         bytes[12..16].copy_from_slice(&self.capacity_log2.to_be_bytes());
         bytes[16..24].copy_from_slice(&self.epoch.to_be_bytes());
         if let Some(rebuild) = self.rebuild {

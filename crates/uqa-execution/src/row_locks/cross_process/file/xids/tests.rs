@@ -240,14 +240,7 @@ struct Peer {
 
 impl Peer {
     fn start(path: &Path) -> Self {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--ignored",
-                "--exact",
-                "row_locks::cross_process::file::xids::tests::transaction_xid_peer",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+        let mut child = lock_peer_command!(transaction_xid_peer)
             .env("UQA_TRANSACTION_XID_TEST_PATH", path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

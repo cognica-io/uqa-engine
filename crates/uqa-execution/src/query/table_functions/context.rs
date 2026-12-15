@@ -57,6 +57,10 @@ pub trait TableFunctionSession {
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn listening_channels(&self) -> Vec<String>;
+    fn prepared_transaction_rows(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn lock_status_rows(&self) -> Result<crate::PhysicalProjectRows, SQLError>;
     fn publication_table_rows(
         &self,

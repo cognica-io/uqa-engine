@@ -35,6 +35,18 @@ impl std::ops::Deref for BoundRecordSession {
     }
 }
 
+impl uqa_storage::two_phase::TwoPhaseSession for ManagedConnection {
+    fn capture_prepared_records(&self) -> StorageBackendResult<uqa_storage::two_phase::RecordSet> {
+        self.with_bound_record_session(|logical| logical.capture_prepared_records())
+    }
+    fn stage_prepared_records(
+        &self,
+        records: &uqa_storage::two_phase::RecordSet,
+    ) -> StorageBackendResult<()> {
+        self.with_bound_record_session(|logical| logical.stage_prepared_records(records))
+    }
+}
+
 impl MultiXactStore for ManagedConnection {
     fn create_multi_xact(
         &self,

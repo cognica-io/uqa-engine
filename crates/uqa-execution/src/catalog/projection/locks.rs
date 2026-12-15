@@ -7,9 +7,9 @@
 //! Project the lock manager snapshot into the row type shared by `pg_locks` and `pg_lock_status()`.
 
 use crate::catalog::context::CatalogContext;
-use crate::row_locks::{LockTarget, TransactionLockId};
+use crate::row_locks::{LockTarget, ObservedLock, TransactionLockId, VirtualTransactionId};
 use std::collections::HashMap;
-use uqa_core::{TemporalValue, Value};
+use uqa_core::Value;
 use uqa_sql::catalog::DATABASE_OID;
 use uqa_sql::SQLError;
 
@@ -30,17 +30,44 @@ pub(super) fn rows(context: &CatalogContext<'_>) -> Result<Vec<uqa_sql::ResultRo
         .collect())
 }
 
-pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatusValues>, SQLError> {
-    let locks = context.locks.observed_locks()?;
-    let virtual_by_pid: HashMap<_, _> = locks
+fn virtual_transactions(locks: &[ObservedLock]) -> HashMap<i32, VirtualTransactionId> {
+    locks
         .iter()
         .filter_map(|lock| match lock.target {
             LockTarget::Transaction(TransactionLockId::Virtual(id)) => Some((lock.pid, id)),
             _ => None,
         })
-        .collect();
-    let mut rows = Vec::with_capacity(locks.len());
-    for lock in locks {
+        .collect()
+}
+
+pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatusValues>, SQLError> {
+    let locks = context.locks.observed_locks()?;
+    let virtual_by_pid = virtual_transactions(&locks);
+    let detached = context.locks.detached_locks()?;
+    let active = locks.into_iter().map(|lock| {
+        (
+            Some(lock.pid),
+            virtual_by_pid.get(&lock.pid).copied(),
+            lock.target,
+            lock.mode,
+            lock.fastpath,
+            lock.wait_started,
+        )
+    });
+    let prepared = detached.iter().flat_map(|participant| {
+        participant.visible_locks().map(move |(target, mode)| {
+            (
+                None,
+                Some(participant.virtual_id),
+                target,
+                mode,
+                false,
+                None,
+            )
+        })
+    });
+    let mut rows = Vec::new();
+    for (pid, virtual_id, target, mode, fastpath, wait_started) in active.chain(prepared) {
         let mut page = Value::Null;
         let mut tuple = Value::Null;
         let mut database = Value::Null;
@@ -50,7 +77,7 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
         let mut class = Value::Null;
         let mut object = Value::Null;
         let mut sub_id = Value::Null;
-        let kind = match &lock.target {
+        let kind = match &target {
             LockTarget::Transaction(TransactionLockId::Virtual(id)) => {
                 virtual_xid = Value::Str(id.to_string());
                 "virtualxid"
@@ -100,18 +127,12 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
             class,
             object,
             sub_id,
-            virtual_by_pid
-                .get(&lock.pid)
-                .map_or(Value::Null, |id| Value::Str(id.to_string())),
-            Value::Int(i64::from(lock.pid)),
-            Value::Str(lock.mode.sql_name().into()),
-            Value::Bool(lock.wait_started.is_none()),
-            Value::Bool(lock.fastpath),
-            lock.wait_started.map_or(Value::Null, |micros| {
-                Value::Temporal(TemporalValue::TimestampTz {
-                    postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,
-                })
-            }),
+            virtual_id.map_or(Value::Null, |id| Value::Str(id.to_string())),
+            pid.map_or(Value::Null, |pid| Value::Int(i64::from(pid))),
+            Value::Str(mode.sql_name().into()),
+            Value::Bool(wait_started.is_none()),
+            Value::Bool(fastpath),
+            wait_started.map_or(Value::Null, super::helpers::rows::timestamp),
         ]);
     }
     Ok(rows)

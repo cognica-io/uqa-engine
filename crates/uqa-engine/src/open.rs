@@ -30,6 +30,8 @@ mod registries;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod routine_input;
 mod session_seed;
+mod startup;
+pub use startup::DatabaseStartup;
 mod statistics;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod table_input;

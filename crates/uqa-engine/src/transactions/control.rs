@@ -13,6 +13,12 @@ use uqa_sql::ast::TransactionStmt;
 #[cfg(test)]
 mod tests;
 
+impl TransactionFrame {
+    fn explicit_block(&self) -> bool {
+        self.kind == TransactionFrameKind::ExplicitBlock
+    }
+}
+
 impl Engine {
     pub fn run_transaction_statement(&self, tx: TransactionStmt) -> Result<(), SQLError> {
         let _statement = self.lock_statement_gate();
@@ -20,6 +26,21 @@ impl Engine {
         let _statement_thread = self.statement_thread_context().enter();
         let apply_on_commit = self.prepare_transaction_completion(&tx)?;
         let mut guard = self.session.transactions.lock();
+        if guard.is_empty() {
+            let finish = match &tx {
+                TransactionStmt::CommitPrepared(gid) => {
+                    Some((gid, super::two_phase::Outcome::Commit))
+                }
+                TransactionStmt::RollbackPrepared(gid) => {
+                    Some((gid, super::two_phase::Outcome::Rollback))
+                }
+                _ => None,
+            };
+            if let Some((gid, action)) = finish {
+                drop(guard);
+                return self.resolve_transaction(gid, action);
+            }
+        }
         let failed = guard
             .last()
             .is_some_and(|frame| frame.status != TransactionStatus::Active);
@@ -50,7 +71,7 @@ impl Engine {
             let stack = self.session.transactions.lock();
             let valid = stack.len() == 1
                 && stack.last().is_some_and(|frame| {
-                    frame.implicit_statement
+                    frame.kind.is_implicit()
                         && frame.status == TransactionStatus::Active
                         && frame.savepoints.is_empty()
                 });
@@ -92,7 +113,7 @@ impl Engine {
     fn prepare_transaction_completion(&self, tx: &TransactionStmt) -> Result<bool, SQLError> {
         let apply_on_commit = if matches!(
             tx,
-            TransactionStmt::Commit | TransactionStmt::CommitAndChain
+            TransactionStmt::Commit | TransactionStmt::CommitAndChain | TransactionStmt::Prepare(_)
         ) {
             let stack = self.session.transactions.lock();
             stack.len() == 1
@@ -114,6 +135,9 @@ impl Engine {
             // PostgreSQL alternates deferred-trigger processing with WITH HOLD portal conversion until neither phase can enqueue more work. A cursor query may invoke a mutating routine while it is being materialized, so validating only before portal conversion can otherwise commit a newly queued deferred FK violation.
             loop {
                 self.validate_deferred_constraints_before_outer_commit()?;
+                if matches!(tx, TransactionStmt::Prepare(_)) {
+                    break;
+                }
                 let materialized = match self.materialize_holdable_session_portals() {
                     Ok(materialized) => materialized,
                     Err(error) => {
@@ -126,6 +150,9 @@ impl Engine {
                 if !materialized {
                     break;
                 }
+            }
+            if matches!(tx, TransactionStmt::Prepare(_)) {
+                return Ok(true);
             }
             if let Err(error) = self.apply_temporary_on_commit_actions() {
                 return Err(self
@@ -177,7 +204,9 @@ impl Engine {
         }
         match tx {
             TransactionStmt::Rollback => self.rollback_transaction_frame(guard),
-            TransactionStmt::Commit if failed => self.rollback_transaction_frame(guard),
+            TransactionStmt::Commit | TransactionStmt::Prepare(_) if failed => {
+                self.rollback_transaction_frame(guard)
+            }
             TransactionStmt::CommitAndChain if failed => {
                 self.finish_transaction_and_chain(guard, "COMMIT", false, false)
             }
@@ -192,7 +221,7 @@ impl Engine {
             }
             _ if failed => Err(failed_transaction_error()),
             TransactionStmt::Begin | TransactionStmt::BeginWithCharacteristics(_)
-                if guard.iter().any(|frame| frame.explicit_transaction_block) =>
+                if guard.iter().any(TransactionFrame::explicit_block) =>
             {
                 // PostgreSQL's BeginTransactionBlock warns about a BEGIN inside a transaction block, or inside one of its subtransactions, and changes nothing; the first COMMIT still commits the block.
                 self.push_sql_notice(
@@ -224,6 +253,16 @@ impl Engine {
                     TransactionFrameKind::ExplicitBlock,
                     characteristics,
                 )
+            }
+            TransactionStmt::Prepare(gid) => self.detach_transaction(guard, gid),
+            TransactionStmt::CommitPrepared(_) | TransactionStmt::RollbackPrepared(_) => {
+                Err(SQLError::Routine {
+                    sqlstate: "25001".into(),
+                    message: format!(
+                        "{} cannot run inside a transaction block",
+                        uqa_sql::result::completion::transaction_completion(&tx, false)
+                    ),
+                })
             }
             TransactionStmt::Commit => self.commit_transaction_frame(guard, apply_on_commit),
             TransactionStmt::SetCharacteristics(options) => {

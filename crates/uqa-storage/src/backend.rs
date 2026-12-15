@@ -425,6 +425,10 @@ pub trait PersistentStorageBackend: Send + Sync {
         None
     }
 
+    fn two_phase_session(&self) -> Option<&dyn crate::two_phase::TwoPhaseSession> {
+        None
+    }
+
     /// Cancellation for this session's physical write admission and publication. Retained reads and rollback cleanup must remain usable after cancellation. Versioned wrappers must forward the underlying token.
     fn write_cancellation(&self) -> Option<uqa_core::CancellationToken> {
         None

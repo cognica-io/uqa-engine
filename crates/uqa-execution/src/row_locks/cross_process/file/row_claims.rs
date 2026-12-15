@@ -24,14 +24,14 @@ mod fastpath;
 mod mapping;
 mod observation;
 pub(super) use mapping::Mapping;
-mod table;
+pub(super) mod table;
 mod transactions;
 pub(super) use table::Owner;
 use table::{Entry, Header, Mode, Slot, Table};
 use transactions::{RowMembers, STRENGTHS};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 const TABLE_LOCK_BYTE: u64 = 7;
 /// A run longer than this is rebuilt, which removes its tombstones and the claims of dead processes.

@@ -1,0 +1,600 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE pending_write (id integer PRIMARY KEY, v text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q1"
+    },
+    {
+      "sql": "INSERT INTO pending_write VALUES (1,'old')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q2"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q3"
+    },
+    {
+      "sql": "UPDATE pending_write SET v='new' WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q4"
+    },
+    {
+      "sql": "SAVEPOINT partial",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q5"
+    },
+    {
+      "sql": "INSERT INTO pending_write VALUES (2,'discarded')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q6"
+    },
+    {
+      "sql": "ROLLBACK TO partial",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q7"
+    },
+    {
+      "sql": "INSERT INTO pending_write VALUES (3,'committed')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q8"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'first'",
+      "command_tags": [
+        "PREPARE TRANSACTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q9"
+    },
+    {
+      "sql": "SELECT gid,transaction::text::bigint>0 AS assigned,prepared<=clock_timestamp() AS in_past,owner=current_user AS own,database=current_database() AS local_db FROM pg_prepared_xacts ORDER BY gid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gid",
+            "assigned",
+            "in_past",
+            "own",
+            "local_db"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "first",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q10"
+    },
+    {
+      "sql": "SELECT v.gid,p.transaction=v.transaction AS same_xid,p.prepared=v.prepared AS same_time,p.ownerid=(SELECT oid FROM pg_roles WHERE rolname=v.owner) AS owner_match,p.dbid=(SELECT oid FROM pg_database WHERE datname=v.database) AS db_match FROM pg_catalog.pg_prepared_xact() p JOIN pg_catalog.pg_prepared_xacts v USING(gid) ORDER BY 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gid",
+            "same_xid",
+            "same_time",
+            "owner_match",
+            "db_match"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "first",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q11"
+    },
+    {
+      "sql": "SELECT locktype,mode,granted,pid IS NULL AS detached FROM pg_catalog.pg_locks WHERE relation='pending_write'::regclass AND pid IS NULL ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "locktype",
+            "mode",
+            "granted",
+            "detached"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "relation",
+              "RowExclusiveLock",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q12"
+    },
+    {
+      "sql": "SELECT * FROM pending_write ORDER BY id",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "old"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q13"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q14"
+    },
+    {
+      "sql": "INSERT INTO pending_write VALUES (4,'aborted')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q15"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'second'",
+      "command_tags": [
+        "PREPARE TRANSACTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q16"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q17"
+    },
+    {
+      "sql": "PREPARE TRANSACTION 'first'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "transaction identifier \"first\" is already in use",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q18"
+    },
+    {
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gid"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "first"
+            ],
+            [
+              "second"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q19"
+    },
+    {
+      "sql": "ROLLBACK PREPARED 'second'",
+      "command_tags": [
+        "ROLLBACK PREPARED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q20"
+    },
+    {
+      "sql": "SELECT gid FROM pg_prepared_xacts ORDER BY gid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gid"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "first"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q21"
+    },
+    {
+      "sql": "SELECT * FROM pending_write ORDER BY id",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "old"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q22"
+    },
+    {
+      "sql": "COMMIT PREPARED 'first'",
+      "command_tags": [
+        "COMMIT PREPARED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q23"
+    },
+    {
+      "sql": "SELECT * FROM pending_write ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "new"
+            ],
+            [
+              "3",
+              "committed"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "q24"
+    },
+    {
+      "sql": "SELECT * FROM pg_prepared_xacts",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "transaction",
+            "gid",
+            "prepared",
+            "owner",
+            "database"
+          ],
+          "type_oids": [
+            28,
+            25,
+            1184,
+            19,
+            19
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q25"
+    },
+    {
+      "sql": "SELECT locktype FROM pg_locks WHERE relation='pending_write'::regclass AND pid IS NULL",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "locktype"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q26"
+    },
+    {
+      "sql": "COMMIT PREPARED 'first'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "prepared transaction with identifier \"first\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "q27"
+    },
+    {
+      "sql": "DROP TABLE pending_write",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "q28"
+    }
+  ]
+}

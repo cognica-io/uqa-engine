@@ -6,48 +6,40 @@
 
 //! Legacy shared-table versions cannot join a live exact-identity coordinator.
 
-use super::*;
-
-fn rejects_peer(path: &std::path::Path, expected: &str) {
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--ignored",
-            "--exact",
-            "row_locks::cross_process::file::row_claims::tests::peer::row_claim_peer",
-            "--test-threads=1",
-        ])
-        .env("UQA_ROW_CLAIM_TEST_PATH", path)
-        .env("UQA_ROW_CLAIM_EXPECT_OPEN_ERROR", expected)
-        .stdout(std::process::Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
+use super::super::super::{
+    read_exact_at,
+    relations::identities::REGISTRY_VERSION,
+    row_claims::{
+        table::{HEADER_VERSION, HEADER_VERSION_BYTES},
+        tests::rejects_peer,
+    },
+    write_all_at, FileLockCoordinator,
+};
 
 #[test]
 fn incompatible_live_claim_table_rejects_open_without_resetting_the_table() {
-    for legacy in 1_u32..7 {
+    let offset = u64::try_from(HEADER_VERSION_BYTES.start).unwrap();
+    for legacy in 1..HEADER_VERSION {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("protocol.db");
         let coordinator = FileLockCoordinator::open(&path).unwrap();
         // The predecessor's process records and liveness bytes have the same layout.
         // Its live owner excludes a table reset even though entries have changed.
-        super::super::super::write_all_at(&coordinator.claim_file, &legacy.to_be_bytes(), 4)
-            .unwrap();
+        write_all_at(&coordinator.claim_file, &legacy.to_be_bytes(), offset).unwrap();
         rejects_peer(&path, "invalid row claim table header");
-        let mut version = [0; 4];
-        super::super::super::read_exact_at(&coordinator.claim_file, &mut version, 4).unwrap();
+        let mut version = [0; size_of::<u32>()];
+        read_exact_at(&coordinator.claim_file, &mut version, offset).unwrap();
         assert_eq!(version, legacy.to_be_bytes());
         drop(coordinator);
         let reopened = FileLockCoordinator::open(&path).unwrap();
-        super::super::super::read_exact_at(&reopened.claim_file, &mut version, 4).unwrap();
-        assert_eq!(version, 7_u32.to_be_bytes());
+        read_exact_at(&reopened.claim_file, &mut version, offset).unwrap();
+        assert_eq!(version, HEADER_VERSION.to_be_bytes());
     }
 }
 
 #[test]
 fn incompatible_live_relation_registry_rejects_open_and_cold_epoch_rebuilds_it() {
-    for legacy in [1_u32, 2, 3, 4] {
+    for legacy in 1..REGISTRY_VERSION {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("registry.db");
         let coordinator = FileLockCoordinator::open(&path).unwrap();
@@ -71,7 +63,7 @@ fn incompatible_live_relation_registry_rejects_open_and_cold_epoch_rebuilds_it()
             registry
                 .pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
                 .unwrap(),
-            5
+            REGISTRY_VERSION
         );
     }
 }

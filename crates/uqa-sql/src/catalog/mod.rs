@@ -41,6 +41,7 @@ pub mod namespace_names;
 pub mod node_tree;
 pub mod oids;
 pub mod operators;
+pub mod prepared_transactions;
 pub mod query_layout;
 pub mod record_function;
 pub mod regobject;
@@ -1050,6 +1051,12 @@ impl VirtualRelation {
                 "is_scrollable" => Inline(ColumnType::Boolean),
                 "creation_time" => Inline(ColumnType::TimestampTz),
             ],
+            Self::PgPreparedTransactions => {
+                for &field in prepared_transactions::Field::OUTPUT {
+                    let (name, ty) = field.view_column();
+                    visit(name, Inline(ty));
+                }
+            }
             Self::PgPreparedStatements => columns![
                 "name" => Inline(ColumnType::Text),
                 "statement" => Inline(ColumnType::Text),

@@ -138,6 +138,7 @@ virtual_relations! {
     PgSettings => ("pg_catalog", "pg_settings", View, 12104, 68, 1537; 12_106, 12_105, 0x0),
     PgTimezoneAbbrevs => ("pg_catalog", "pg_timezone_abbrevs", View, 12122, 69, 1569; 12_124, 12_123, 0x0),
     PgTimezoneNames => ("pg_catalog", "pg_timezone_names", View, 12126, 70, 1585; 12_128, 12_127, 0x0),
+    PgPreparedTransactions => ("pg_catalog", "pg_prepared_xacts", View, 12090, 205, 3321; 12_092, 12_091, 0x0),
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", View, 12095, 71, 1601; 12_097, 12_096, 0x0),
     PgLocks => ("pg_catalog", "pg_locks", View, 12073, 72, 1617; 12_075, 12_074, 0x0),
     PgWaitEvents => ("pg_catalog", "pg_wait_events", View, 12351, 73, 1641; 12_353, 12_352, 0x0),

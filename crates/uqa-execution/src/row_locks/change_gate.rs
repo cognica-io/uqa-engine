@@ -49,16 +49,17 @@ impl RowChangeSnapshot<'_> {
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> uqa_storage::StorageBackendResult<uqa_core::memory::BudgetedHashSet<u32>> {
         control.check()?;
+        let _snapshot = self.manager.prepared_admission().map_err(|error| {
+            crate::storage_errors::catalog_read_error("capture prepared transactions", error)
+        })?;
         let mut running = uqa_core::memory::BudgetedHashSet::new(control.memory());
         if let Some(coordinator) = self.manager.coordinator().map_err(|error| {
             crate::storage_errors::catalog_read_error("capture running transactions", error)
         })? {
             coordinator.collect_running_xids(control, &mut running)?;
         } else {
-            for xid in self
-                .manager
-                .state
-                .lock()
+            let state = self.manager.state.lock();
+            for xid in state
                 .backends
                 .values()
                 .flat_map(super::transaction_locks::BackendLocks::running_xids)
@@ -67,6 +68,14 @@ impl RowChangeSnapshot<'_> {
                 running.insert(xid)?;
             }
         }
+        self.manager
+            .with_prepared_xids(|pending| -> uqa_storage::StorageBackendResult<()> {
+                for xid in pending {
+                    control.check()?;
+                    running.insert(xid)?;
+                }
+                Ok(())
+            })?;
         Ok(running)
     }
 

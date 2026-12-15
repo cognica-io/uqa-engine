@@ -317,6 +317,14 @@ impl RestoreJob<'_> {
                 let (candidate, memory) = candidate.into_parts();
                 let mut engine = candidate.assemble(self.retained.clone(), &self.control)?;
                 bindings.attach(&mut engine);
+                engine
+                    .install_transaction_settings(bindings.startup.prepared_capacity)
+                    .map_err(|error| {
+                        uqa_storage::StorageBackendError::backend(
+                            "recover prepared transactions",
+                            error,
+                        )
+                    })?;
                 drop(memory);
                 let engine =
                     RestoredEngine(RetainedValue::with_budget(engine, self.control.memory())?);

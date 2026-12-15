@@ -207,6 +207,12 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
             .then_some(&self.conn as &dyn uqa_storage::mvcc::SerializableSession)
     }
 
+    fn two_phase_session(&self) -> Option<&dyn uqa_storage::two_phase::TwoPhaseSession> {
+        self.conn
+            .is_native_record_session()
+            .then_some(&self.conn as &dyn uqa_storage::two_phase::TwoPhaseSession)
+    }
+
     fn open_retained_read_session(
         &self,
         cancellation: &uqa_core::CancellationToken,

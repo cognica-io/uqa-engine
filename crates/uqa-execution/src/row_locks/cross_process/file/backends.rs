@@ -29,6 +29,10 @@ pub(super) fn attach(
             owner_slot INTEGER NOT NULL, owner_generation INTEGER NOT NULL,
             UNIQUE(native_pid, session)
         );
+        CREATE TABLE IF NOT EXISTS lock_prepared_directory (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1), capacity INTEGER NOT NULL,
+            revision INTEGER NOT NULL, resolving INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS lock_subtransactions (
             child INTEGER PRIMARY KEY, parent INTEGER NOT NULL, root INTEGER NOT NULL,
             backend_number INTEGER NOT NULL

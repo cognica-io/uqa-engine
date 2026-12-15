@@ -18,6 +18,14 @@ use uqa_execution::row_locks::{
 };
 use uqa_storage::mvcc::TransactionOutcome;
 
+/// A prepare detaches evaluated writes and their lock owner. Only the local
+/// working copy is discarded, and the transaction has no final outcome yet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Disposition {
+    RolledBack,
+    Prepared,
+}
+
 // Drop temporary additions before the notification and row-publication guards are released.
 struct TransactionPublication<'a> {
     origin: Option<progress::Publication<'a>>,
@@ -620,6 +628,14 @@ impl Engine {
         &self,
         stack: &mut Vec<TransactionFrame>,
     ) -> Result<(), SQLError> {
+        self.unwind_transaction_frame(stack, Disposition::RolledBack)
+    }
+
+    pub(super) fn unwind_transaction_frame(
+        &self,
+        stack: &mut Vec<TransactionFrame>,
+        disposition: Disposition,
+    ) -> Result<(), SQLError> {
         let frame = stack
             .last()
             .ok_or_else(|| SQLError::Internal("ROLLBACK without an open transaction".into()))?;
@@ -669,7 +685,9 @@ impl Engine {
         }
         let begin_lock_mark = frame.begin_lock_mark;
         let first_snapshot_set = frame.first_snapshot_set;
-        frame.abort_relation_writes(&self.session.cumulative, &self.statistics.cumulative);
+        if disposition == Disposition::RolledBack {
+            frame.abort_relation_writes(&self.session.cumulative, &self.statistics.cumulative);
+        }
         stack.pop();
         if stack.is_empty() {
             self.session.release_transaction_object_state();
@@ -688,7 +706,7 @@ impl Engine {
             }
         }
         if cleanup_errors.is_empty() {
-            if stack.is_empty() {
+            if stack.is_empty() && disposition == Disposition::RolledBack {
                 self.record_transaction_completion(super::ExecutionCompletion::RolledBack);
             }
             Ok(())

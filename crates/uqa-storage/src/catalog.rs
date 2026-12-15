@@ -31,6 +31,7 @@ pub mod input;
 mod ordering;
 pub mod path_index;
 pub use ordering::compare_names;
+pub(crate) mod encoded;
 mod record_revisions;
 mod relation;
 pub mod relation_acl;

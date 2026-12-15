@@ -294,6 +294,7 @@ catalog_routines! {
     CatalogRecord::HBAFileRules.entry(),
     CatalogRecord::IdentFileMappings.entry(),
     CatalogRecord::Locks.entry(),
+    CatalogRecord::PreparedTransactions.entry(),
     CatalogRecord::MultiXactMembers.entry(),
     CatalogRecord::Activity.entry(),
     CatalogRecord::Progress.entry(),

@@ -6,6 +6,7 @@
 
 //! A persistent sequence hands out the values `PostgreSQL` does while its durable record runs ahead of them.
 
+use crate::tests::providers::stored_sequence_position as record;
 use crate::tests::relation_lock_support::{error, reopen, sessions, sql};
 use crate::Engine;
 use uqa_core::{RelationIdentity, Value};
@@ -35,24 +36,6 @@ fn shown(engine: &Engine, name: &str) -> (i64, i64, bool) {
         (Value::Int(last), Value::Int(log), Value::Bool(called)) => (*last, *log, *called),
         other => panic!("unexpected sequence row {other:?}"),
     }
-}
-
-/// The value state of the durable record.
-fn record(engine: &Engine, name: &str) -> (i64, bool, i64) {
-    let relation = RelationIdentity::new("public", name);
-    let row = engine
-        .new_session()
-        .unwrap()
-        .storage
-        .catalog
-        .as_ref()
-        .unwrap()
-        .load_sequence_rows()
-        .unwrap()
-        .into_iter()
-        .find(|row| row.relation == relation)
-        .unwrap();
-    (row.current, row.called, row.log_count)
 }
 
 fn position_key(engine: &Engine, name: &str) -> SequencePositionKey {

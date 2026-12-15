@@ -15,7 +15,9 @@ use uqa_sql::{ast::RelationPersistence, catalog::dependencies::ObjectAddress, SQ
 use uqa_storage::{CatalogFacade, StorageBackendError, StorageBackendResult};
 
 /// Object-first ordering gives both forms of `obj_description` a bounded key lookup.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct CommentAddress {
     object_id: u32,
     sub_id: i32,
@@ -49,6 +51,8 @@ impl From<ObjectAddress> for CommentAddress {
     }
 }
 mod descriptions;
+mod prepared;
+pub use prepared::PreparedComments;
 mod registry;
 pub(crate) use descriptions::read_description;
 pub use descriptions::{object_description, rows, shared_rows};
@@ -147,19 +151,9 @@ pub fn merge_private(
         if catalog.map_or(Ok(false), |catalog| {
             catalog.metadata_has_private_changes(&key(object))
         })? {
-            if let Some(description) = current.durable_get(&object) {
-                RetainedValue::make_mut(&mut committed)
-                    .insert(object, description, RelationPersistence::Permanent)
-                    .map_err(|error| {
-                        StorageBackendError::backend("private comment merge", error)
-                    })?;
-            } else {
-                RetainedValue::make_mut(&mut committed)
-                    .remove(&object)
-                    .map_err(|error| {
-                        StorageBackendError::backend("private comment merge", error)
-                    })?;
-            }
+            RetainedValue::make_mut(&mut committed)
+                .apply_durable(object, current.durable_get(&object).map(String::as_str))
+                .map_err(|error| StorageBackendError::backend("private comment merge", error))?;
         }
     }
     Ok(committed)

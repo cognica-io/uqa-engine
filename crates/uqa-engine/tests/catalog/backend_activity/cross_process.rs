@@ -21,6 +21,8 @@ mod active_io;
 mod base_backup;
 #[path = "cross_process/copy_progress.rs"]
 mod copy_progress;
+#[path = "cross_process/prepared_transactions.rs"]
+mod prepared_transactions;
 #[path = "cross_process/wal_activity.rs"]
 mod wal_activity;
 
@@ -105,6 +107,12 @@ fn activity_client_process() {
                     )
                     .unwrap();
                 std::fs::write(database.with_extension("applied"), []).unwrap();
+            }
+            "wait_row" | "wait_relation" => {
+                prepared_transactions::wait_in_peer(&peer, &command, &database);
+            }
+            "prepare" | "inspect" | "finish" => {
+                prepared_transactions::in_peer(&owner, &command, &database);
             }
             "exit" => return,
             unexpected => panic!("unknown child command {unexpected}"),

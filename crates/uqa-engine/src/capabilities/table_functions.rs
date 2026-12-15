@@ -109,6 +109,15 @@ impl TableFunctionSession for Engine {
             control,
         )
     }
+    fn prepared_transaction_rows(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::projection::prepared_transactions::stream(
+            &self.catalog_execution(),
+            control,
+        )
+    }
     fn lock_status_rows(&self) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
         let values =
             uqa_execution::catalog::projection::lock_status_values(&self.catalog_execution())?;

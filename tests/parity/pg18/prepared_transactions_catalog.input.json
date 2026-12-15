@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "q1",
+      "sql": "SELECT c.oid,c.relname,c.reltype,t.typarray,c.relkind,c.relisshared,c.relhasindex,c.relhasrules,c.relrowsecurity,c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_prepared_xacts'::regclass"
+    },
+    {
+      "id": "q2",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_prepared_xacts'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "q3",
+      "sql": "SELECT oid,proname,proretset,prorettype,provolatile,proparallel,proisstrict,proargmodes,proargnames,proallargtypes FROM pg_catalog.pg_proc WHERE proname='pg_prepared_xact'"
+    },
+    {
+      "id": "q4",
+      "sql": "SELECT * FROM pg_catalog.pg_prepared_xacts"
+    },
+    {
+      "id": "q5",
+      "sql": "SELECT * FROM pg_prepared_xacts"
+    },
+    {
+      "id": "q6",
+      "sql": "SELECT * FROM pg_catalog.pg_prepared_xact()"
+    },
+    {
+      "id": "q7",
+      "sql": "SELECT * FROM pg_prepared_xact()"
+    },
+    {
+      "id": "q8",
+      "sql": "SELECT has_table_privilege('public','pg_catalog.pg_prepared_xacts','SELECT') AS can_read,has_table_privilege('public','pg_catalog.pg_prepared_xacts','UPDATE') AS can_write,has_function_privilege('public','pg_catalog.pg_prepared_xact()','EXECUTE') AS can_execute"
+    },
+    {
+      "id": "q9",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "q10",
+      "sql": "CREATE SCHEMA tx_shadow"
+    },
+    {
+      "id": "q11",
+      "sql": "SET LOCAL search_path=tx_shadow,pg_catalog"
+    },
+    {
+      "id": "q12",
+      "sql": "CREATE VIEW tx_shadow.pg_prepared_xacts AS SELECT 42 AS gid"
+    },
+    {
+      "id": "q13",
+      "sql": "SELECT * FROM pg_prepared_xacts"
+    },
+    {
+      "id": "q14",
+      "sql": "SELECT * FROM pg_catalog.pg_prepared_xacts"
+    },
+    {
+      "id": "q15",
+      "sql": "CREATE FUNCTION tx_shadow.pg_prepared_xact() RETURNS int LANGUAGE sql AS 'SELECT 17'"
+    },
+    {
+      "id": "q16",
+      "sql": "SELECT * FROM pg_prepared_xact()"
+    },
+    {
+      "id": "q17",
+      "sql": "SELECT * FROM pg_catalog.pg_prepared_xact()"
+    },
+    {
+      "id": "q18",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

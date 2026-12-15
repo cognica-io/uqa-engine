@@ -58,6 +58,7 @@ impl RowLockManager {
                     .transpose()?,
             );
         }
+        let _admission = self.prepared_admission()?;
         let mut state = self.state.lock();
         let mut acquisitions = Vec::with_capacity(requests.len());
         let mut claims = Vec::with_capacity(requests.len() * 2);
