@@ -80,6 +80,9 @@ pub enum CatalogOidClass {
     PublicationRelation,
     /// `pg_extension` rows.
     Extension,
+    /// UQA model instances, separate from relations.
+    ModelInstance,
+    ModelStatistics,
     /// `pg_publication` rows.
     Publication,
     /// Shared subscription definitions.
@@ -112,6 +115,8 @@ impl CatalogOidClass {
             Self::PublicationNamespace => crate::catalog::dependencies::PUBLICATION_NAMESPACE_CLASS,
             Self::PublicationRelation => crate::catalog::dependencies::PUBLICATION_RELATION_CLASS,
             Self::Extension => crate::catalog::dependencies::EXTENSION_CLASS,
+            Self::ModelInstance => crate::catalog::dependencies::MODEL_INSTANCE_CLASS,
+            Self::ModelStatistics => crate::catalog::dependencies::MODEL_STATISTICS_CLASS,
             Self::Publication => crate::catalog::dependencies::PUBLICATION_CLASS,
             Self::Subscription => crate::catalog::dependencies::SUBSCRIPTION_CLASS,
             Self::ReplicationOrigin => crate::catalog::dependencies::REPLICATION_ORIGIN_CLASS,
@@ -135,6 +140,8 @@ impl CatalogOidClass {
             Self::PublicationNamespace => "publication namespace",
             Self::PublicationRelation => "publication relation",
             Self::Extension => "extension",
+            Self::ModelInstance => "data model instance",
+            Self::ModelStatistics => "data model statistics",
             Self::Publication => "publication",
             Self::Subscription => "subscription",
             Self::ReplicationOrigin => "replication origin",

@@ -551,6 +551,7 @@ impl Copying<'_> {
                 })?,
             },
             Statement::Call { name, args } => CommandPlan::Call {
+                model: crate::catalog::extensions::ModelProcedure::resolve(name),
                 name: self.field("name", |copying| name.copy_syntax(copying))?,
                 args: self.field("args", |copying| {
                     copying.map_plans(args.iter(), |copying, expression| {

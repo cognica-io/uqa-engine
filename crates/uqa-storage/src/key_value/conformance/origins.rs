@@ -53,6 +53,8 @@ pub use guards::verify_vector_field_guard_reclamation;
 mod lifecycle;
 pub use lifecycle::verify_mutation_origins;
 pub use lifecycle::verify_vector_field_guard_attempts;
+#[cfg(feature = "test-support")]
+pub use lifecycle::Faults as CommitFaults;
 
 use super::{expect, expect_eq};
 use crate::diskann_index::{

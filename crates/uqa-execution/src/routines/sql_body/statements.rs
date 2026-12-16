@@ -146,8 +146,11 @@ impl SQLStatements<'_> {
             self.params.len(),
             &self.control,
         )?;
-        if let uqa_sql::plan::PlanRef::Command(CommandPlan::Call { name, args }) =
-            statement.as_plan_ref()
+        if let uqa_sql::plan::PlanRef::Command(CommandPlan::Call {
+            name,
+            args,
+            model: None,
+        }) = statement.as_plan_ref()
         {
             uqa_sql::routines::body_validation::reject_output_argument_call_with_control(
                 self.overloads,
@@ -184,7 +187,12 @@ impl SQLStatements<'_> {
         }
         reject_undefined_parameters(&mut statement, self.params.len())?;
         if let UnifiedPlan::Command(command) = &statement {
-            if let CommandPlan::Call { name, args } = command.as_ref() {
+            if let CommandPlan::Call {
+                name,
+                args,
+                model: None,
+            } = command.as_ref()
+            {
                 reject_output_argument_call(
                     self.overloads,
                     self.types,

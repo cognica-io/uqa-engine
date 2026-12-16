@@ -232,6 +232,7 @@ pub fn bound_scalar_function_strictness(
     }
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
+            FunctionDispatch::ModelReport(_) => Some(false),
             FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
             FunctionDispatch::OperatorProcedure(oid) => {

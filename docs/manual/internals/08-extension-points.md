@@ -66,7 +66,78 @@ A Rust package can register a data model in `SQLExtension::models`. Use `uqa_eng
 
 Use `Deployment::with_model` once per model export. The registry checks the logical package digest, the complete set of implementations, section and path references, limits and declared migration edges before opening the database. A model belongs to its SQL extension. Installing the extension records the logical contract. Reopening or restoring an installation requires the same contract. Neither operation calls the model to rebuild its definition. The loaded artifact and invocation state remain local to the process.
 
-The Rust interface covers registration, invocation and storage of model records by a host. SQL instance commands and SQL access to stored model data are still in development.
+### Model instances
+
+Install the SQL extension before creating one of its models. The first argument to `create_instance` is a local or schema-qualified SQL identifier. The second names the extension and the exported model. Both use SQL identifier quoting. The third is the model's JSONB configuration. With an extension `sensors` that exports a model `readings` and an operation `scan`, an owner can run the following commands.
+
+```sql
+CREATE EXTENSION sensors;
+CALL uqa_data_model.create_instance('public.samples', 'sensors.readings', '{}'::jsonb);
+CALL uqa_data_model.grant_operation('public.samples', 'scan', 'analyst');
+CALL uqa_data_model.rename_instance('public.samples', 'readings');
+CALL uqa_data_model.set_schema('public.readings', 'telemetry');
+CALL uqa_data_model.revoke_operation('telemetry.readings', 'scan', 'analyst');
+CALL uqa_data_model.set_owner('telemetry.readings', 'collector');
+```
+
+The destination schema and roles must already exist. Unqualified names use the session search path. Creation requires the schema's CREATE privilege. The owner controls instance names, ownership and grants. Grants refer to the operation and the role incarnation, so reusing a role name does not transfer access. A rename or schema move preserves the instance identity and records.
+
+`CALL uqa_data_model.drop_instance('telemetry.readings')` uses RESTRICT. A second argument of `true` selects CASCADE. Dropping the parent extension or schema checks its dependencies on instances. Deleting and recreating a name allocates a new identity. Creation, initial data, grants, renames and retirement participate in the SQL transaction, savepoints, full backups and incremental backups.
+
+An instance has its own catalog identity. Ordinary table DML does not target its internal records. Opening a database validates the installed package, selected format, role identities and configuration without replaying the creation callback.
+
+### Inspecting instances and operations
+
+The functions `uqa_data_model.instances()` and `uqa_data_model.operations()` read the transaction's catalog snapshot. Join on `instance_oid` to list operations for each instance.
+
+```sql
+SELECT i.instance_name, i.model_name, i.format_id,
+       o.operation_name, o.kind, o.argument_count, o.path_count
+FROM uqa_data_model.instances() AS i
+JOIN uqa_data_model.operations() AS o USING (instance_oid)
+ORDER BY i.schema_oid, i.instance_name, o.operation_id;
+```
+
+`instances()` exposes the instance identity, namespace, owner, installation and the current schema, index and storage generations. `operations()` reports each scan or command, its declared arguments and paths, and any document population and mapping. Reading either catalog does not run the model or grant access to its operations.
+
+### Querying a model
+
+Use `uqa_data_model.scan` in FROM. Its first two arguments select the instance and operation. They must be known when the query is bound. The remaining arguments use the operation's declared SQL types. They can include prepared parameters and references to preceding sources in a LATERAL join.
+
+For an operation `range(series_id bigint, start_ns bigint, end_ns bigint)` on the `telemetry.readings` instance, a client can bind the interval once and pass different bounds on each execution.
+
+```sql
+PREPARE readings_window AS
+SELECT * FROM uqa_data_model.scan('telemetry.readings', 'range', $1, $2, $3);
+EXECUTE readings_window(7, 100, 200);
+```
+
+The caller must own the instance or hold a grant for the selected operation. The engine derives the result columns from the installed descriptor and streams bounded batches from the transaction's snapshot. A stored view retains the selected instance and operation identities. Renaming the instance updates the name shown by `pg_get_viewdef`. Creating another instance with the old name leaves the view bound to its original source.
+
+### Collecting model statistics
+
+An owner can measure an instance with `CALL uqa_data_model.analyze_instance('telemetry.readings')`. The engine visits the visible records in each section, including secondary indexes and counters. It sums the lengths of the logical key suffixes and values. These numbers exclude storage headers and file overhead.
+
+```sql
+SELECT i.instance_name, s.section_id, s.record_count, s.key_bytes, s.value_bytes
+FROM uqa_data_model.statistics() AS s
+JOIN uqa_data_model.instances() AS i USING (instance_oid)
+ORDER BY i.schema_oid, i.instance_name, s.section_id;
+```
+
+The report has one row per measured section. An instance has no rows until its first successful analysis. Each analysis replaces all section summaries under one new `statistics_generation`. Subsequent writes can make the measurements stale. Run the command again to refresh them. Renaming the instance preserves the observations. Upgrading or dropping the instance removes them. The measurements follow transaction and savepoint rollback and are included in full and incremental backups.
+
+### Commands and format changes
+
+A package can declare a command with a JSONB argument. For example, a model that exports an `append` command can receive a batch as one SQL statement.
+
+```sql
+CALL uqa_data_model.apply('telemetry.readings', 'append', '[{"time":1,"value":3},{"time":2,"value":5}]'::jsonb);
+```
+
+The caller needs permission to execute the selected operation. The engine checks the input and result against the declared SQL types. A command publishes its writes only after the implementation finishes and the result passes validation. `CALL` returns no result rows.
+
+An owner can use `CALL uqa_data_model.upgrade_instance('telemetry.readings', 2, '{"interval":4}'::jsonb)` if the package declares a migration from the installed format to format 2. The migration reads the original records and stages a replacement in a new storage generation. A successful upgrade preserves the instance identity, ownership and grants. The configuration, index and storage generations change together. A failure or rollback leaves the old generation active. Existing scans retain their schema generation when their argument and result declarations are preserved. An incompatible change requires removing dependent views first. Each granted operation must keep its identity, argument and result declarations.
 
 ### Model records
 
@@ -78,9 +149,13 @@ The host selects the instance and storage generation. Extensions supply only the
 
 Memory uses the database's existing snapshot and rollback mechanism. Native SQLite, SQLite Key/Value and redb retain their logical sessions. Full and incremental backups include model data and counters.
 
+At `READ COMMITTED`, the next statement can see another session's committed writes. At `REPEATABLE READ` and `SERIALIZABLE`, a scan uses the transaction's fixed data snapshot with its private changes. For a shared counter, only this transaction's delta is added to the value on that snapshot. Rolling back to a savepoint restores both the private rows and their counter changes. Serializable scans also register reads of empty key ranges.
+
 ### Invocation and output
 
-A `ModelImplementation` validates the configuration and stored records and creates a separate `Invocation` for each call. Keep mutable state in that invocation. Return one borrowed effect from `resume`. The driver processes it after the callback returns. A page owns its bytes and the next callback borrows them only for the duration of that call. An index scan may fetch an entity by key. It cannot switch to an undeclared scan or write records.
+A `ModelImplementation` validates the configuration and stored records and creates a separate `Invocation` for each call. Keep mutable state in that invocation. Return one effect from `resume`. The driver processes it after the callback returns. A page owns its bytes and the next callback borrows them only for the duration of that call. An index scan may fetch an entity by key. It cannot switch to an undeclared scan or write records.
+
+Use `Effect::stage(&changes, control)` when one write affects several sections. The effect owns the change descriptors and charges them to the invocation. The keys, expected values and replacements can borrow buffers held by the invocation. The host validates them before the next call to `resume`. The [time-series writer](../../../examples/rust/extensibility/src/series/writes.rs) uses a single batch for a primary row, two secondary entries and one counter delta.
 
 | Effect | Host behavior |
 | --- | --- |
@@ -93,6 +168,23 @@ A `ModelImplementation` validates the configuration and stored records and creat
 Call `advance` with ownership of a cursor. A batch returns its successor cursor. Completion returns the host with its private changes. The host owns snapshot isolation, type checks and rollback of unpublished effects on failure or early drop. Each continuation consumes a step, including reads without output. The invocation uses a child of the statement memory budget and observes the original cancellation token. Output keeps its reservation until the consumer releases it.
 
 For a scan with output width $w$ and a batch of $n$ cells, the driver admits exactly $n/w$ rows when $w>0$, $n>0$ and $w$ divides $n$. Copying each consecutive group of $w$ cells once preserves row order and bag multiplicity. The driver accumulates the row count and the last document ID across callbacks. Consequently, splitting a valid output into smaller batches leaves the count and document order checks unchanged. Every read and stage borrows the original host. The callback has no transaction handle and cannot replace that host.
+
+### Rust time-series example
+
+The [telemetry package](../../../examples/rust/extensibility/src/series.rs) registers its descriptor and runtime through `DatabaseStartup`. In an engine opened with that registry, the following statements insert two samples and select the first one. The range includes its lower bound and excludes its upper bound.
+
+```sql
+CREATE EXTENSION telemetry;
+CALL uqa_data_model.create_instance('readings', 'telemetry.samples', '{}');
+CALL uqa_data_model.apply('readings', 'append',
+    '[{"series_id":7,"timestamp_ns":100,"sequence":0,"value":21.5},
+      {"series_id":7,"timestamp_ns":200,"sequence":0,"value":22.0}]'::jsonb);
+SELECT * FROM uqa_data_model.scan('readings', 'range', 7, 100, 200);
+```
+
+The package defines the sample key as `(series_id, timestamp_ns, sequence)`. Each field is a signed 64-bit integer and the sequence must be nonnegative. The `by_value` operation takes the same arguments as `range` followed by the inclusive lower and exclusive upper limits for the measured value. It traverses a value index and checks the series and time interval against each candidate. The `count_samples` operation reads a shared counter. The `delete_samples` command accepts an array of sample keys.
+
+To migrate this example, call `CALL uqa_data_model.upgrade_instance('readings', 2, '{}')`. Format 2 adds a nullable `quality` column. The writer reads the old generation and populates the new one using the same primary, index and counter edits as a new sample. Existing samples have NULL quality.
 
 ## Runtime SQL functions
 

@@ -48,13 +48,14 @@ async fn read_cte_body<'a>(
     finish(parts, value)
 }
 
-const BINDING_KEYS: &[&str; 6] = &[
+const BINDING_KEYS: &[&str; 7] = &[
     "composite_field",
     "assignment",
     "output_types",
     "operator",
     "operator_syntax",
     "operator_namespace",
+    "model_scan",
 ];
 projected_struct!(FunctionBinding {
     object_id: default(None), builtin_oid: default(None), name: required, argument_types: required,
@@ -64,7 +65,7 @@ projected_struct!(FunctionBinding {
 
 async fn read_value_binding<'a>(
     input: Input<'a>,
-    fields: &FlatFields<'a, 6>,
+    fields: &FlatFields<'a, 7>,
     work: &mut super::Work<'a>,
 ) -> Result<Native<Option<Box<FunctionValueBinding>>>> {
     let Some((index, child)) = fields.values(input).next() else {
@@ -75,6 +76,7 @@ async fn read_value_binding<'a>(
         let value = match index {
             0 => FunctionValueBinding::CompositeField(parts.take(child.read(work).await?)),
             1 => FunctionValueBinding::Assignment(parts.take(child.read(work).await?)),
+            6 => FunctionValueBinding::ModelScan(parts.take(child.read(work).await?)),
             5 => FunctionValueBinding::OperatorNamespace(parts.take(child.read(work).await?)),
             4 => FunctionValueBinding::OperatorSyntax(parts.take(child.read(work).await?)),
             3 => FunctionValueBinding::Operator(parts.take(child.read(work).await?)),

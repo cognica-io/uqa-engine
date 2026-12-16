@@ -20,6 +20,7 @@ use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
+use uqa_sql::catalog::extensions::ModelReport;
 use uqa_sql::catalog::record_function::CatalogRecord;
 use uqa_sql::SQLError;
 
@@ -124,6 +125,9 @@ fn streaming_builtin<'a>(
     if call.binding.is_some_and(|binding| !binding.builtin) {
         return Ok(None);
     }
+    if ModelReport::for_call(call.name, call.binding).is_some() {
+        return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(call.name)));
+    }
     if let Some(operation) = CatalogRecord::for_call(call.name, call.binding) {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             operation.identity().name,
@@ -161,9 +165,13 @@ fn builtin_columns(
     include_ordinality: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
-    let width = match CatalogRecord::for_call(call.name, call.binding) {
-        Some(operation) => Some(operation.output_names().len()),
-        None => match lower {
+    let width = match (
+        CatalogRecord::for_call(call.name, call.binding),
+        ModelReport::for_call(call.name, call.binding),
+    ) {
+        (Some(operation), _) => Some(operation.output_names().len()),
+        (_, Some(report)) => Some(report.columns().0.len()),
+        _ => match lower {
             "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
             "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
                 Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
@@ -199,6 +207,12 @@ fn build_table_function_value_row_stream_with_row(
     row: Option<&crate::OwnedPhysicalRow>,
     names: ResultColumns<'_>,
 ) -> Result<RetainedTableFunctionRows, SQLError> {
+    if let Some(scan) = call
+        .binding
+        .and_then(uqa_sql::ast::FunctionBinding::model_scan)
+    {
+        return model_rows(context, &call, row, names, scan);
+    }
     if let Some(name) = streaming_builtin(&call, &names.control)? {
         return stream_catalog_overload(context, call, row, &name, names);
     }
@@ -248,6 +262,47 @@ fn build_table_function_value_row_stream_with_row(
     build_table_function_rows_with_row(context, call, row, names)
 }
 
+fn model_rows(
+    context: &TableFunctionContext<'_>,
+    call: &TableFunctionCall<'_>,
+    row: Option<&crate::OwnedPhysicalRow>,
+    names: ResultColumns<'_>,
+    target: uqa_sql::catalog::extensions::BoundModelScan,
+) -> Result<RetainedTableFunctionRows, SQLError> {
+    use uqa_core::memory::ProductionVec;
+    let control = &names.control;
+    let signature = context.routines.lookup.model_signature(
+        uqa_sql::catalog::extensions::ScanRequest::Bound(target),
+        control,
+    )?;
+    let columns = uqa_sql::semantics::apply_table_function_aliases_with_control(
+        &signature.columns,
+        call.column_aliases,
+        call.ordinality,
+        control,
+    )?;
+    let arguments = evaluate_arguments(context, call, row)?;
+    if arguments.len() != signature.parameters.len() {
+        return Err(SQLError::Internal(
+            "stored data model argument count changed".into(),
+        ));
+    }
+    let mut values = ProductionVec::new(*control);
+    for ((_, value), ty) in arguments
+        .into_iter()
+        .zip(signature.parameters.iter())
+        .skip(uqa_sql::catalog::extensions::ModelSignature::SELECTORS.len())
+    {
+        let input = control.retain_external_value(value)?;
+        let value = uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
+            input, ty, control,
+        )?;
+        values.push_produced(value)?;
+    }
+    let rows = context.session.model_scan(target, values.finish()?)?;
+    Ok(TableFunctionRows::new(columns, rows))
+}
+
 fn stream_catalog_overload(
     context: &TableFunctionContext<'_>,
     call: TableFunctionCall<'_>,
@@ -288,6 +343,15 @@ fn stream_catalog_overload(
     }
     let call = TableFunctionCall { binding, ..call };
     let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
+    if let Some(report) = ModelReport::for_call(call.name, binding) {
+        ModelReport::check_arguments(call_args.len())?;
+        let rows = crate::catalog::extensions::instances::reports::rows(
+            context.session.extension_catalog(),
+            report,
+            &names.control,
+        );
+        return Ok(TableFunctionRows::new(columns, rows));
+    }
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {

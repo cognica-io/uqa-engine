@@ -169,6 +169,19 @@ fn consume_result<S: Clone + Send + Sync + 'static>(
     Ok(())
 }
 
+pub(super) fn permits_implicit_read<S: Clone + Send + Sync + 'static>(
+    context: &BatchExecutionContext<'_, S>,
+    plan: &uqa_sql::plan::UnifiedPlan,
+) -> Result<bool, SQLError> {
+    match plan {
+        uqa_sql::plan::UnifiedPlan::Query(query) => Ok(!query_requires_statement_transaction(
+            &context.effects.query_effect_context(),
+            query,
+        )?),
+        uqa_sql::plan::UnifiedPlan::Command(_) => Ok(false),
+    }
+}
+
 fn execute_with_context<S: Clone + Send + Sync + 'static>(
     context: &BatchExecutionContext<'_, S>,
     sql: &str,
@@ -204,14 +217,7 @@ fn execute_with_context<S: Clone + Send + Sync + 'static>(
             let _statement_deadline = (!nested_statement)
                 .then(|| context::statement_deadline(context))
                 .flatten();
-            let can_execute_without_transaction = match plan.as_ref() {
-                uqa_sql::plan::UnifiedPlan::Query(query) => !query_requires_statement_transaction(
-                    &context.effects.query_effect_context(),
-                    query,
-                )?,
-                uqa_sql::plan::UnifiedPlan::Command(_) => false,
-            };
-            if can_execute_without_transaction {
+            if permits_implicit_read(context, plan.as_ref())? {
                 for notice in parser.notices.iter() {
                     context.runtime.notices.push(notice.clone());
                 }

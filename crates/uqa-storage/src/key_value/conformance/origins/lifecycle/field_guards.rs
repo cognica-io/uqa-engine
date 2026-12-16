@@ -5,9 +5,9 @@
 //
 
 use super::{
-    expect, expect_eq, Arc, AtomicBool, Faults, KeyValueStore, Ordering, PreparedRecordCommit,
-    StorageBackendResult, StorageReadControl, VersionError, VersionedKeyValueStore,
-    VersionedPersistence, VersionedSessionOptions,
+    expect, expect_eq, Arc, Faults, KeyValueStore, PreparedRecordCommit, StorageBackendResult,
+    StorageReadControl, VersionError, VersionedKeyValueStore, VersionedPersistence,
+    VersionedSessionOptions,
 };
 use crate::key_value::{KeyValueDiskANNCanonical, KeyValueVectorFieldGuards};
 use crate::mvcc::{
@@ -19,12 +19,7 @@ use crate::mvcc::{
 pub fn verify_vector_field_guard_attempts(
     persistence: Arc<dyn VersionedPersistence>,
 ) -> StorageBackendResult<()> {
-    let faults = Arc::new(Faults {
-        inner: persistence,
-        lose_commit: AtomicBool::new(false),
-        fail_abort: AtomicBool::new(false),
-        fail_acknowledgement: AtomicBool::new(false),
-    });
+    let faults = Arc::new(Faults::new(persistence));
     let session = Arc::new(VersionedKeyValueStore::new(
         faults.clone(),
         None,
@@ -58,7 +53,7 @@ pub fn verify_vector_field_guard_attempts(
     .map_err(VersionError::into_storage_error)?;
     drop(before);
     let mut pass = VectorFieldGuardMaintenance::start(&session, &control)?;
-    faults.lose_commit.store(true, Ordering::SeqCst);
+    faults.lose_next_commit_reply();
     expect(
         pass.step().is_err(),
         "lost cleanup reply retains the original step",

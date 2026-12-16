@@ -9,7 +9,7 @@
 use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
     CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, DECLARED_CAST_TAG, DECLARED_RANGE_TAG,
-    FIXED_PROCEDURE_TAG, OBJECT_PRIVILEGE_TAG, TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
+    FIXED_PROCEDURE_TAG, MODEL_REPORT_TAG, OBJECT_PRIVILEGE_TAG, TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
 };
 use super::{invalid, Fields, Input};
 use crate::{
@@ -102,6 +102,7 @@ impl Fields<'_> {
             CATALOG_BINARY_TAG => D::CatalogBinary,
             DECLARED_CAST_TAG => self.cast_operation().await?,
             TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
+            MODEL_REPORT_TAG => D::ModelReport(self.operation().await?),
             FIXED_PROCEDURE_TAG => self.fixed_procedure().await?,
             TYPE_SUPPORT_TAG => {
                 self.typed_operation(|operation, type_oid| D::TypeSupport {

@@ -58,18 +58,7 @@ impl TypeIOContext<'_> {
         procedure: TypeProcedure,
         operation: TypeFunction,
     ) -> Result<TypeRuntime<'_>, SQLError> {
-        let invalid = || SQLError::Routine {
-            sqlstate: "XX001".into(),
-            message: format!("invalid type {} function identity", operation.label()),
-        };
-        let routine = self
-            .catalog
-            .sql_function_by_oid(procedure.oid)?
-            .filter(|routine| routine.def.object_id == Some(procedure.object_id))
-            .ok_or_else(invalid)?;
-        let FunctionBody::External(external) = &routine.def.body else {
-            return Err(invalid());
-        };
+        let external = self.catalog.type_function(procedure, operation)?;
         self.catalog
             .snapshot()
             .definitions
@@ -151,6 +140,43 @@ impl TypeIOContext<'_> {
 }
 
 impl CatalogReadView {
+    fn type_function(
+        &self,
+        procedure: TypeProcedure,
+        operation: TypeFunction,
+    ) -> Result<&ExternalFunction, SQLError> {
+        let invalid = || SQLError::Routine {
+            sqlstate: "XX001".into(),
+            message: format!("invalid type {} function identity", operation.label()),
+        };
+        let routine = self
+            .sql_function_by_oid(procedure.oid)?
+            .filter(|routine| routine.def.object_id == Some(procedure.object_id))
+            .ok_or_else(invalid)?;
+        let FunctionBody::External(external) = &routine.def.body else {
+            return Err(invalid());
+        };
+        Ok(external)
+    }
+
+    pub(crate) fn type_function_export(
+        &self,
+        input: TypeProcedure,
+    ) -> Result<uqa_sql::catalog::extensions::ResolvedTypeExport<'_>, SQLError> {
+        let function = self.type_function(input, TypeFunction::Input)?;
+        let (export, operation) = self
+            .snapshot()
+            .definitions
+            .packages
+            .selected_external(function)?;
+        if operation != TypeFunction::Input {
+            return Err(SQLError::Internal(
+                "invalid base type input calling convention".into(),
+            ));
+        }
+        Ok(export)
+    }
+
     /// Resolve a payload by its non-reusable type incarnation, including
     /// database identity. SQL names can be reused after a drop.
     pub fn extension_owner(

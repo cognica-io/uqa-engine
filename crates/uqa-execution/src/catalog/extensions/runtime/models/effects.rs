@@ -13,6 +13,7 @@ use std::{
     num::NonZeroU32,
     ops::{Bound, RangeBounds},
 };
+use uqa_core::memory::BudgetedVec;
 use uqa_storage::model_records::{ModelChange, ModelEdit};
 
 pub enum HostResponse<'a> {
@@ -70,11 +71,21 @@ pub enum Change<'a> {
 
 pub enum Effect<'a> {
     Read(Read<'a>),
-    Stage(&'a [Change<'a>]),
+    /// The descriptors belong to this effect. Keys and values can borrow
+    /// the invocation directly without a self-referential descriptor array.
+    Stage(BudgetedVec<Change<'a>>),
     /// Contiguous row-major cells. The selected schema supplies the width.
     Rows(&'a [Value]),
     Documents(&'a [uqa_core::DocId]),
     Complete(Option<&'a Value>),
+}
+
+impl<'a> Effect<'a> {
+    pub fn stage(changes: &[Change<'a>], control: &ModelControl) -> ModelResult<Self> {
+        let mut batch = BudgetedVec::new(control.memory());
+        batch.extend_from_slice(changes)?;
+        Ok(Self::Stage(batch))
+    }
 }
 
 pub(super) struct BatchLimit {

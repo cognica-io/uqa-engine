@@ -119,7 +119,7 @@ pub(super) fn analyze_body_statement(
     reject_output_arguments: bool,
 ) -> Result<AnalyzedResult, SQLError> {
     if let UnifiedPlan::Command(command) = plan {
-        if let CommandPlan::Call { name, args } = command.as_ref() {
+        if let CommandPlan::Call { name, args, model } = command.as_ref() {
             let binding = scope.binding_context()?;
             let call = ProcedureCallAnalysis::new(args)?;
             let infer = |argument: &ExpressionPlan, target: Option<&ColumnType>| {
@@ -132,11 +132,25 @@ pub(super) fn analyze_body_statement(
                     target,
                 )
             };
-            let resolved = call.resolve(name, &context.overloads, &mut |argument| {
-                infer(argument, None)
-            })?;
-            let (arguments, _) = crate::ir::analyze_expression_call_arguments(args)?;
-            for (argument, target) in arguments.iter().zip(&resolved.invocation.argument_targets) {
+            let types =
+                super::call::infer_call_argument_types(args, call.decoded(), &mut |argument| {
+                    infer(argument, None)
+                })?;
+            if let Some(procedure) = model {
+                let targets = procedure.parameters(call.decoded(), &types)?;
+                for ((argument, ty), target) in args.iter().zip(&types).zip(targets) {
+                    if ty.is_none() {
+                        infer(argument, Some(target))?;
+                    }
+                }
+                return Ok(AnalyzedResult::Command);
+            }
+            let resolved = call.resolve_types(name, &context.overloads, &types)?;
+            for (argument, target) in call
+                .decoded()
+                .iter()
+                .zip(&resolved.invocation.argument_targets)
+            {
                 if matches!(
                     argument.value,
                     ScalarExpr::Literal(Value::Str(_) | Value::Null)

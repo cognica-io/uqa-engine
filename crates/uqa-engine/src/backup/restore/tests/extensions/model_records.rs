@@ -62,10 +62,19 @@ fn apply(db: &Engine, write: ModelWrite<'_>) {
 type Rows = Vec<(Vec<u8>, Vec<u8>)>;
 
 fn scan(db: &Engine, section: NonZeroU32, kind: ModelRecordKind) -> Rows {
+    scan_instance(db, owner(), section, kind)
+}
+
+pub(super) fn scan_instance(
+    db: &Engine,
+    namespace: ModelNamespace,
+    section: NonZeroU32,
+    kind: ModelRecordKind,
+) -> Rows {
     let control = StorageReadControl::with_limit(1 << 20);
     let request = ModelRead {
         section: ModelSection {
-            namespace: owner(),
+            namespace,
             section,
             kind,
         },

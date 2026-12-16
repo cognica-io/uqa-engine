@@ -179,5 +179,7 @@ macro_rules! catalog_payload {
     };
 }
 catalog_payload!(crate::catalog::extensions::StoredExtension);
+catalog_payload!(crate::catalog::extensions::StoredModelInstance);
+catalog_payload!(crate::catalog::extensions::StoredModelStatistics);
 catalog_payload!(crate::catalog::publications::StoredPublication);
 catalog_payload!(crate::catalog::subscriptions::StoredSubscription);

@@ -341,6 +341,8 @@ impl Scheduled {
                 !snapshot.definitions.operators.is_empty()
                     || !snapshot.definitions.index_support.is_empty()
                     || !snapshot.definitions.installed_extensions.is_empty()
+                    || !snapshot.definitions.model_instances.is_empty()
+                    || !snapshot.definitions.model_statistics.is_empty()
                     || !snapshot.definitions.initial_privileges.is_empty()
             }
             Self::LogicalReplication => {

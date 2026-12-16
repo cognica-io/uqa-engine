@@ -297,6 +297,8 @@ impl Engine {
             event_triggers: durable.event_triggers.clone(),
             statistics_objects: durable.statistics_objects.clone(),
             installed_extensions: durable.installed_extensions.clone(),
+            model_instances: durable.model_instances.clone(),
+            model_statistics: durable.model_statistics.clone(),
             initial_privileges: durable.initial_privileges.clone(),
             publications: durable.publications.clone(),
             subscriptions: durable.subscriptions.clone(),

@@ -54,6 +54,8 @@ pub(super) fn image(
         MemoryCatalogSlot::Views => sql_catalog!(views, memory),
         MemoryCatalogSlot::StatisticsObjects => sql_catalog!(statistics_objects, memory),
         MemoryCatalogSlot::Extensions => sql_catalog!(installed_extensions, memory),
+        MemoryCatalogSlot::ModelInstances => sql_catalog!(model_instances, memory),
+        MemoryCatalogSlot::ModelStatistics => sql_catalog!(model_statistics, memory),
         MemoryCatalogSlot::InitialPrivileges => sql_catalog!(initial_privileges, memory),
         MemoryCatalogSlot::Publications => sql_catalog!(publications, memory),
         MemoryCatalogSlot::PreparedTransactions => source.prepared.reader(control)?,

@@ -118,6 +118,7 @@ pub(super) struct CatalogObjects {
         uqa_sql::catalog::collations::registry::CollationDefinitions,
     >,
     pub(super) extensions: BTreeMap<u32, String>,
+    pub(super) model_instances: BTreeMap<u32, RelationIdentity>,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
     pub(super) text_search_definitions:
         uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
@@ -230,7 +231,7 @@ impl CatalogObjects {
             catalog_oid(uqa_sql::catalog::DATABASE_OID)?,
         ));
         objects.unpin(ObjectAddress::whole(LANGUAGE_CLASS, PLPGSQL_LANGUAGE));
-        objects.collect_extensions(catalog);
+        objects.collect_extensions(catalog)?;
         Ok(objects)
     }
 
@@ -280,7 +281,21 @@ impl CatalogObjects {
         }
     }
 
-    fn collect_extensions(&mut self, catalog: &CatalogReadView) {
+    fn collect_extensions(&mut self, catalog: &CatalogReadView) -> Result<(), SQLError> {
+        for (key, row) in catalog.snapshot().definitions.model_instances.iter() {
+            let (namespace, local) =
+                uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
+                    .ok_or_else(|| SQLError::Internal("invalid model instance name".into()))?;
+            let schema = self
+                .namespace_name(namespace.get())
+                .ok_or_else(|| SQLError::Internal("missing model namespace".into()))?;
+            self.model_instances
+                .insert(row.oid.get(), RelationIdentity::new(schema, local));
+            self.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS,
+                row.oid.get(),
+            ));
+        }
         for (name, record) in catalog.snapshot().definitions.installed_extensions.iter() {
             self.extensions.insert(record.oid.get(), name.clone());
             self.unpin(ObjectAddress::whole(EXTENSION_CLASS, record.oid.get()));
@@ -290,6 +305,7 @@ impl CatalogObjects {
                 .insert(installed.oid, definition.name.clone());
             self.unpin(ObjectAddress::whole(EXTENSION_CLASS, installed.oid));
         }
+        Ok(())
     }
 
     fn collect_namespaces(&mut self, catalog: &CatalogReadView) {

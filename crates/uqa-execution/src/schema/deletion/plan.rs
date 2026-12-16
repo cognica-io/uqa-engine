@@ -112,6 +112,7 @@ impl DeletionPlan {
                 | CatalogObject::Collation(_)
                 | CatalogObject::Statistics(_)
                 | CatalogObject::Extension(_)
+                | CatalogObject::ModelInstance(_)
                 | CatalogObject::Publication { .. }
                 | CatalogObject::TextSearch(_)
                 | CatalogObject::LargeObject(_)
@@ -304,6 +305,7 @@ fn removed_with_another_target(
         | CatalogObject::Collation(_)
         | CatalogObject::Statistics(_)
         | CatalogObject::Extension(_)
+        | CatalogObject::ModelInstance(_)
         | CatalogObject::Publication { .. }
         | CatalogObject::TextSearch(_)
         | CatalogObject::LargeObject(_)

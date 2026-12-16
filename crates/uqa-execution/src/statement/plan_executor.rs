@@ -313,6 +313,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
     fn execute_call(
         &self,
         name: &str,
+        model: Option<uqa_sql::catalog::extensions::ModelProcedure>,
         arguments: &[ExpressionPlan],
     ) -> Result<SQLResult, SQLError> {
         uqa_sql::routines::call::validate_call_arguments(arguments)?;
@@ -335,10 +336,26 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 )
             },
         )?;
+        let model = model
+            .map(|procedure| {
+                crate::catalog::extensions::instances::ModelStatement::bind(
+                    procedure,
+                    &call_arguments,
+                    &argument_types,
+                )
+            })
+            .transpose()?;
         self.context
             .queries
             .with_expression_context(&scope, self.params, &mut |context| {
                 let args = eval_physical_call_arguments(arguments, context)?;
+                if let Some(statement) = &model {
+                    self.context
+                        .schemas
+                        .extensions
+                        .execute_model_procedure(&statement.evaluate(args, &argument_types)?)?;
+                    return Ok(SQLResult::empty());
+                }
                 crate::routines::invocation::run_call(
                     &self.context.routines.inputs.invocation_context(),
                     name,
@@ -1048,7 +1065,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 body,
                 self.nested_statement,
             ),
-            CommandPlan::Call { name, args } => self.execute_call(name, args),
+            CommandPlan::Call { name, args, model } => self.execute_call(name, *model, args),
         }
     }
 }

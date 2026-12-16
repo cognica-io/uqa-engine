@@ -939,6 +939,8 @@ pub enum CommandPlan {
     },
     Call {
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<crate::catalog::extensions::ModelProcedure>,
         args: Vec<ExpressionPlan>,
     },
     /// An empty prepared input, with neither rows nor a command completion tag.

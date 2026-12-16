@@ -167,8 +167,7 @@ pub fn verify_model_records(
     )?;
     second.commit_transaction()?;
     count(a, 2)?;
-    first.commit_transaction()?;
-    count(b, 4)?;
+    verify_counter_snapshot(first, b, &control)?;
     let restored = ModelNamespace::new([25; 16], [53; 16])
         .map_err(crate::mvcc::VersionError::into_storage_error)?;
     first.begin_transaction()?;
@@ -194,6 +193,38 @@ pub fn verify_model_records(
     )?;
     first.rollback_transaction()?;
     verify_model_reopen(first)
+}
+
+/// The writer has a private decrement. A second session has just added two.
+/// Refresh the writer while retaining the pre-refresh view across savepoint
+/// rollback and commit.
+fn verify_counter_snapshot(
+    first: &dyn PersistentStorageBackend,
+    b: &dyn ModelStore,
+    control: &StorageReadControl,
+) -> StorageBackendResult<()> {
+    let a = model(first)?;
+    let fixed = first.capture_committed_read_boundary()?;
+    first.refresh_transaction_snapshot(control.cancellation())?;
+    count(a, 4)?;
+    let retained = || first.open_read_session_with_private_changes(&fixed, control.cancellation());
+    let prior = retained()?;
+    count(model(prior.backend.as_ref())?, 2)?;
+    let mark = StorageSavepointId::allocate();
+    first.savepoint(mark)?;
+    a.apply(namespace(), ModelWrite::Stage(&[add(7)]), control)?;
+    let branch = retained()?;
+    count(model(branch.backend.as_ref())?, 9)?;
+    count(a, 11)?;
+    first.rollback_to_savepoint(mark)?;
+    first.release_savepoint(mark)?;
+    count(model(retained()?.backend.as_ref())?, 2)?;
+    count(a, 4)?;
+    first.commit_transaction()?;
+    count(b, 4)?;
+    count(model(prior.backend.as_ref())?, 2)?;
+    count(model(branch.backend.as_ref())?, 9)?;
+    Ok(())
 }
 
 /// Verify the committed image, including empty and embedded-zero keys, on a reopened database.

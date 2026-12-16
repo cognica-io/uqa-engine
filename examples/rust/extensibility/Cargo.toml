@@ -15,6 +15,15 @@ readme = "README.md"
 uqa-core = { workspace = true }
 uqa-engine = { workspace = true }
 uqa-sql = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+rstest = { workspace = true }
+tempfile = "3.13"
+uqa-storage = { workspace = true, features = ["test-support"] }
+uqa-storage-redb = { workspace = true }
+uqa-storage-sqlite = { workspace = true }
 
 [lints]
 workspace = true

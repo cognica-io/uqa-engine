@@ -86,7 +86,11 @@ fn open_plpgsql_command_portal<S: Clone + Send + Sync + 'static>(
         | CommandPlan::Update(_)
         | CommandPlan::Delete(_)
         | CommandPlan::Merge(_) => cursor_command_returning_schema(inputs, command, params)?,
-        CommandPlan::Call { name, args } => analyze_call_result_schema(inputs, name, args, params)?,
+        CommandPlan::Call {
+            name,
+            args,
+            model: None,
+        } => analyze_call_result_schema(inputs, name, args, params)?,
         CommandPlan::ShowVariable { name } => {
             Some(crate::statement::show::show_schema(inputs.session, name)?)
         }

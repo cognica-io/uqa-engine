@@ -541,6 +541,9 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
+        if let Some(target) = binding.and_then(FunctionBinding::model_scan) {
+            return self.model_call(target, name, args, scope, subqueries);
+        }
         let name = self.function_name(name, binding)?;
         if binding.is_some_and(FunctionBinding::has_packed_json_path) {
             return self.json_path_call(&name, args, scope, subqueries);
@@ -569,6 +572,33 @@ impl Deparser<'_> {
         Ok(format!("{name}({})", arguments.join(", ")))
     }
 
+    fn model_call(
+        &self,
+        target: uqa_sql::catalog::extensions::BoundModelScan,
+        name: &str,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
+        let (key, _, scan) = self.catalog.bound_scan(target)?;
+        let (namespace, local) = uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
+            .ok_or_else(|| SQLError::Internal("invalid model instance name".into()))?;
+        let schema = crate::catalog::namespaces::schema_name(self.catalog, namespace)?;
+        let qualified = format!("{}.{}", quote_ident(&schema), quote_ident(local));
+        let mut values = vec![
+            literal(&Value::Str(qualified))?,
+            literal(&Value::Str(quote_ident(&scan.operation.name)))?,
+        ];
+        for expression in args.iter().skip(values.len()) {
+            values.push(self.expression(expression, scope, subqueries)?);
+        }
+        Ok(format!(
+            "{}({})",
+            self.function_name(name, None)?,
+            values.join(", ")
+        ))
+    }
+
     fn function_name(
         &self,
         name: &str,
@@ -594,10 +624,11 @@ impl Deparser<'_> {
         let (schema, local) =
             super::RelationIdentity::parse_reference(name).map_err(SQLError::Internal)?;
         if let Some(binding) = binding {
-            if let Some(schema) = schema
-                .as_deref()
-                .or_else(|| binding.builtin.then_some("pg_catalog"))
-            {
+            if let Some(schema) = schema.as_deref().or_else(|| {
+                binding
+                    .builtin
+                    .then_some(uqa_sql::catalog::PG_CATALOG_SCHEMA)
+            }) {
                 let argument_types = binding
                     .argument_types
                     .iter()
@@ -613,7 +644,7 @@ impl Deparser<'_> {
                         .collect::<Vec<_>>()
                         .join("."));
                 }
-                if binding.builtin && schema == "pg_catalog" {
+                if binding.builtin && schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
                     return Ok(quote_ident(&local));
                 }
             }
@@ -621,7 +652,7 @@ impl Deparser<'_> {
         let Some(schema) = schema else {
             return Ok(quote_ident(&local));
         };
-        if schema == "pg_catalog" && binding.is_none() {
+        if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA && binding.is_none() {
             return Ok(quote_ident(&local));
         }
         if let Some(binding) = binding {

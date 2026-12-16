@@ -11,6 +11,7 @@ use crate::ast::{
     RoutineVariadicMode,
 };
 use crate::catalog::builtin_routines::{BackendFunction, TextOutputFunction};
+use crate::catalog::extensions::{BoundModelScan, ModelReport};
 use crate::catalog::record_function::CatalogRecord;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
@@ -20,7 +21,15 @@ projected_enum!(FunctionValueBinding {
     OutputTypes as "output_types"(value),
     Operator as "operator"(value),
     OperatorSyntax as "operator_syntax"(value),
-    OperatorNamespace as "operator_namespace"(value)
+    OperatorNamespace as "operator_namespace"(value),
+    ModelScan as "model_scan"(value)
+});
+
+projected_struct!(BoundModelScan {
+    oid: required,
+    object_id: required,
+    schema_generation: required,
+    operation: required
 });
 
 projected_struct!(CompositeFieldBinding {
@@ -56,6 +65,7 @@ projected_enum!(FunctionDispatch {
     TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
     CatalogRecord as "LockObservation"(value),
+    ModelReport(value),
     Backend(value),
     IndexBuildPhaseName,
     OperatorProcedure(value),
@@ -134,6 +144,12 @@ projected_enum!(TextOutputFunction {
     Concat,
     ConcatWithSeparator,
     Format
+});
+
+projected_enum!(ModelReport {
+    Instances,
+    Operations,
+    Statistics
 });
 
 projected_enum!(CatalogRecord {

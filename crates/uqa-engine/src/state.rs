@@ -23,6 +23,8 @@ use uqa_sql::catalog::{
     events::{CapturedEventTriggers, EventTriggers, RuleCatalog, StoredTrigger, TriggerCatalog},
     extensions::{CapturedExtensions, InstalledExtensions},
     extensions::{CapturedInitialPrivileges, InitialPrivileges},
+    extensions::{CapturedModelInstances, ModelInstances},
+    extensions::{CapturedModelStatistics, ModelStatistics},
     index::operator_families::declared::{CapturedIndexSupport, IndexSupport},
     operators::declared::{CapturedOperators, Operators},
     publications::{CapturedPublications, Publications},
@@ -275,6 +277,8 @@ pub(super) struct DurableCatalogState {
     pub(super) event_triggers: CatalogCell<EventTriggers, CapturedEventTriggers>,
     pub(super) statistics_objects: CatalogCell<StatisticsObjects, CapturedStatisticsObjects>,
     pub(super) installed_extensions: CatalogCell<InstalledExtensions, CapturedExtensions>,
+    pub(super) model_instances: CatalogCell<ModelInstances, CapturedModelInstances>,
+    pub(super) model_statistics: CatalogCell<ModelStatistics, CapturedModelStatistics>,
     pub(super) initial_privileges: CatalogCell<InitialPrivileges, CapturedInitialPrivileges>,
     pub(super) publications: CatalogCell<Publications, CapturedPublications>,
     pub(super) subscriptions: CatalogCell<Subscriptions, CapturedSubscriptions>,
@@ -383,6 +387,8 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) event_triggers: CatalogGeneration<EventTriggers>,
     pub(super) statistics_objects: CatalogGeneration<StatisticsObjects>,
     pub(super) installed_extensions: CatalogGeneration<InstalledExtensions>,
+    pub(super) model_instances: CatalogGeneration<ModelInstances>,
+    pub(super) model_statistics: CatalogGeneration<ModelStatistics>,
     pub(super) initial_privileges: CatalogGeneration<InitialPrivileges>,
     pub(super) publications: CatalogGeneration<Publications>,
     pub(super) subscriptions: CatalogGeneration<Subscriptions>,
@@ -449,6 +455,8 @@ impl DurableCatalogState {
             event_triggers: CatalogCell::new(EventTriggers::new()),
             statistics_objects: CatalogCell::new(StatisticsObjects::new()),
             installed_extensions: CatalogCell::new(InstalledExtensions::new()),
+            model_instances: CatalogCell::new(ModelInstances::new()),
+            model_statistics: CatalogCell::new(ModelStatistics::new()),
             initial_privileges: CatalogCell::new(InitialPrivileges::new()),
             publications: CatalogCell::new(Publications::new()),
             subscriptions: CatalogCell::new(Subscriptions::new()),
@@ -541,6 +549,10 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.installed_extensions
             .track_view_revision(&self.view_revision);
+        self.model_instances
+            .track_view_revision(&self.view_revision);
+        self.model_statistics
+            .track_view_revision(&self.view_revision);
         self.initial_privileges
             .track_view_revision(&self.view_revision);
         self.publications.track_view_revision(&self.view_revision);
@@ -592,6 +604,8 @@ impl DurableCatalogState {
             event_triggers: self.event_triggers.snapshot(),
             statistics_objects: self.statistics_objects.snapshot(),
             installed_extensions: self.installed_extensions.snapshot(),
+            model_instances: self.model_instances.snapshot(),
+            model_statistics: self.model_statistics.snapshot(),
             initial_privileges: self.initial_privileges.snapshot(),
             publications: self.publications.snapshot(),
             subscriptions: self.subscriptions.snapshot(),
@@ -650,6 +664,8 @@ impl DurableCatalogState {
             .restore(&snapshot.statistics_objects);
         self.installed_extensions
             .restore(&snapshot.installed_extensions);
+        self.model_instances.restore(&snapshot.model_instances);
+        self.model_statistics.restore(&snapshot.model_statistics);
         self.initial_privileges
             .restore(&snapshot.initial_privileges);
         self.publications.restore(&snapshot.publications);

@@ -34,6 +34,45 @@ impl ModelControl {
     }
 }
 
+impl RecordSource<'_> {
+    pub(crate) fn section(namespace: ModelNamespace, section: &super::Section) -> ModelSection {
+        let kind = if section.kind == SectionKind::Counter {
+            ModelRecordKind::Counter
+        } else {
+            ModelRecordKind::Data
+        };
+        ModelSection {
+            namespace,
+            section: section.id.0,
+            kind,
+        }
+    }
+
+    pub(crate) fn visit(
+        &self,
+        read: ModelRead<'_>,
+        control: &StorageReadControl,
+        mut receive: impl FnMut(&[u8], &[u8]) -> Result<bool, SQLError>,
+    ) -> Result<(), SQLError> {
+        let mut failure = None;
+        let mut visit = |key: &[u8], value: &[u8]| match receive(key, value) {
+            Ok(more) => Ok(more),
+            Err(error) => {
+                failure = Some(error);
+                Ok(false)
+            }
+        };
+        let result = match self {
+            Self::Memory(data) => data.visit(read, control, &mut visit),
+            Self::Persistent(store) => store.visit(read, control, &mut visit),
+        };
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        result.map_err(|error| storage_error("read model records", &error))
+    }
+}
+
 impl PageWriter<'_> {
     /// Copy one bounded page from the selected source generation. The extra
     /// record is only an existence probe for the continuation.
@@ -44,37 +83,15 @@ impl PageWriter<'_> {
     ) -> Result<(), SQLError> {
         let (start, end) = self.request.selection.bounds();
         let control = self.control.storage();
-        let kind = if self.section.kind == SectionKind::Counter {
-            ModelRecordKind::Counter
-        } else {
-            ModelRecordKind::Data
-        };
         let read = ModelRead {
-            section: ModelSection {
-                namespace,
-                section: self.section.id.0,
-                kind,
-            },
+            section: RecordSource::section(namespace, self.section),
             start,
             end,
             limit: self.request.maximum_rows.saturating_add(1),
         };
-        let mut failure = None;
-        let mut visit = |key: &[u8], value: &[u8]| match self.push(key, value) {
-            Ok(more) => Ok(more),
-            Err(error) => {
-                failure = Some(error);
-                Ok(false)
-            }
-        };
-        let result = match source {
-            RecordSource::Memory(data) => data.visit(read, &control, &mut visit),
-            RecordSource::Persistent(store) => store.visit(read, &control, &mut visit),
-        };
-        if let Some(error) = failure {
-            return Err(error.into());
-        }
-        result.map_err(|error| storage_error("read model records", &error))
+        source.visit(read, &control, |key, value| {
+            self.push(key, value).map_err(Into::into)
+        })
     }
 }
 

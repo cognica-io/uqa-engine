@@ -19,9 +19,12 @@ use uqa_core::{
 
 macro_rules! named_record {
     ($row:ty, $class:ident) => {
+        named_record!($row, $class, crate::catalog::name::valid_stored_identifier);
+    };
+    ($row:ty, $class:ident, $valid:path) => {
         impl $row {
             pub fn valid_name(name: &str) -> bool {
-                crate::catalog::name::valid_stored_identifier(name)
+                $valid(name)
             }
 
             pub fn to_catalog_record(&self) -> Result<String, SQLError> {
@@ -92,6 +95,16 @@ macro_rules! named_record {
 }
 
 named_record!(crate::catalog::extensions::StoredExtension, Extension);
+named_record!(
+    crate::catalog::extensions::StoredModelInstance,
+    ModelInstance,
+    crate::catalog::extensions::StoredModelInstance::valid_key
+);
+named_record!(
+    crate::catalog::extensions::StoredModelStatistics,
+    ModelStatistics,
+    crate::catalog::extensions::StoredModelStatistics::valid_key
+);
 named_record!(crate::catalog::publications::StoredPublication, Publication);
 named_record!(
     crate::catalog::subscriptions::StoredSubscription,

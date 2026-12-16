@@ -66,6 +66,14 @@ impl<'a> Binding<'a> {
                 fields.scalar([5, *op as u8]);
                 BindingStep::Dispatch
             }
+            Some(FunctionValueBinding::ModelScan(scan)) => {
+                fields.scalar([7]);
+                fields.scalar(scan.oid.get().to_le_bytes());
+                fields.scalar(scan.object_id);
+                fields.scalar(scan.schema_generation);
+                fields.scalar(scan.operation.get().to_le_bytes());
+                BindingStep::Dispatch
+            }
             Some(FunctionValueBinding::OperatorNamespace(oid)) => {
                 fields.scalar([6]);
                 fields.scalar(oid.get().to_le_bytes());

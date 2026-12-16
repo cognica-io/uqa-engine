@@ -26,7 +26,7 @@ mod image_input_tests;
 pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
-pub use named_tuples::NamedTupleStorage;
+pub use named_tuples::{CatalogRecordSnapshot, NamedTupleStorage};
 pub mod casts;
 pub mod extensions;
 pub mod index_support;
@@ -223,6 +223,8 @@ pub struct CatalogDefinitionSnapshot {
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
     pub installed_extensions: RetainedValue<uqa_sql::catalog::extensions::InstalledExtensions>,
+    pub model_instances: RetainedValue<uqa_sql::catalog::extensions::ModelInstances>,
+    pub model_statistics: RetainedValue<uqa_sql::catalog::extensions::ModelStatistics>,
     pub initial_privileges: RetainedValue<uqa_sql::catalog::extensions::InitialPrivileges>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
     pub subscriptions: RetainedValue<uqa_sql::catalog::subscriptions::Subscriptions>,

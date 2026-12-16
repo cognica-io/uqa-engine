@@ -291,10 +291,13 @@ impl Engine {
             &current.security_labels,
             &snapshot.security_labels,
         )?);
-        macro_rules! merge_support {
+        macro_rules! merge_definition {
             ($field:ident) => {
+                merge_definition!($field => $field::persistence);
+            };
+            ($field:ident => $($module:ident)::+) => {
                 snapshot.$field = CatalogGeneration::new(
-                    uqa_execution::catalog::$field::persistence::merge_private(
+                    uqa_execution::catalog::$($module)::+::merge_private(
                         catalog,
                         &current.$field,
                         &snapshot.$field,
@@ -302,63 +305,17 @@ impl Engine {
                 );
             };
         }
-        type_support_catalogs!(merge_support);
-        snapshot.text_search_definitions = CatalogGeneration::new(
-            uqa_execution::catalog::text_search::persistence::merge_private(
-                catalog,
-                &current.text_search_definitions,
-                &snapshot.text_search_definitions,
-            )?,
-        );
-        snapshot.event_triggers = CatalogGeneration::new(
-            uqa_execution::catalog::event_triggers::persistence::merge_private(
-                catalog,
-                &current.event_triggers,
-                &snapshot.event_triggers,
-            )?,
-        );
-        snapshot.statistics_objects = CatalogGeneration::new(
-            uqa_execution::catalog::statistics::persistence::merge_private(
-                catalog,
-                &current.statistics_objects,
-                &snapshot.statistics_objects,
-            )?,
-        );
-        snapshot.installed_extensions = CatalogGeneration::new(
-            uqa_execution::catalog::extensions::persistence::merge_private(
-                catalog,
-                &current.installed_extensions,
-                &snapshot.installed_extensions,
-            )?,
-        );
-        snapshot.initial_privileges = CatalogGeneration::new(
-            uqa_execution::catalog::extensions::privileges::merge_private(
-                catalog,
-                &current.initial_privileges,
-                &snapshot.initial_privileges,
-            )?,
-        );
-        snapshot.publications = CatalogGeneration::new(
-            uqa_execution::catalog::publications::persistence::merge_private(
-                catalog,
-                &current.publications,
-                &snapshot.publications,
-            )?,
-        );
-        snapshot.subscriptions = CatalogGeneration::new(
-            uqa_execution::catalog::subscriptions::persistence::merge_private(
-                catalog,
-                &current.subscriptions,
-                &snapshot.subscriptions,
-            )?,
-        );
-        snapshot.replication_origins = CatalogGeneration::new(
-            uqa_execution::catalog::replication_origins::persistence::merge_private(
-                catalog,
-                &current.replication_origins,
-                &snapshot.replication_origins,
-            )?,
-        );
+        type_support_catalogs!(merge_definition);
+        merge_definition!(text_search_definitions => text_search::persistence);
+        merge_definition!(event_triggers);
+        merge_definition!(statistics_objects => statistics::persistence);
+        merge_definition!(installed_extensions => extensions::persistence);
+        merge_definition!(model_instances => extensions::instances);
+        merge_definition!(model_statistics => extensions::statistics);
+        merge_definition!(initial_privileges => extensions::privileges);
+        merge_definition!(publications);
+        merge_definition!(subscriptions);
+        merge_definition!(replication_origins);
         snapshot.collation_definitions =
             CatalogGeneration::new(uqa_execution::catalog::collations::merge_private(
                 catalog,

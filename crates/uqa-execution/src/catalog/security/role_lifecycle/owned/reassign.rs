@@ -205,6 +205,13 @@ impl ReassignOwnedContext<'_> {
             Some(CatalogObject::TextSearch(address)) => self
                 .text_search
                 .reassign_configuration(address.object_id, recipient),
+            Some(CatalogObject::ModelInstance(oid)) => {
+                crate::catalog::extensions::instances::reassign(
+                    self.objects.extensions,
+                    oid,
+                    recipient.identity(),
+                )
+            }
             Some(CatalogObject::Extension(oid)) => crate::catalog::extensions::reassign(
                 self.objects.extensions,
                 oid,
@@ -230,10 +237,7 @@ impl ReassignOwnedContext<'_> {
             ),
             Some(CatalogObject::Collation(oid)) => self.collations.reassign_owner(oid, recipient),
             Some(CatalogObject::LargeObject(oid)) => {
-                self.require_transfer_role(source, recipient)?;
-                self.objects
-                    .large_objects
-                    .reassign_owner(oid, recipient.identity())
+                self.change_large_object_owner(oid, source, recipient)
             }
             None if address.class_id == uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => {
                 self.subscriptions.reassign_subscription(oid, recipient)
@@ -246,6 +250,18 @@ impl ReassignOwnedContext<'_> {
                 "unhandled object ownership dependency {address:?} ({other:?})"
             ))),
         }
+    }
+
+    fn change_large_object_owner(
+        &self,
+        oid: u32,
+        source: &RoleBinding,
+        recipient: &RoleBinding,
+    ) -> Result<(), SQLError> {
+        self.require_transfer_role(source, recipient)?;
+        self.objects
+            .large_objects
+            .reassign_owner(oid, recipient.identity())
     }
 
     fn change_relation(

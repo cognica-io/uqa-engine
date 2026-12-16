@@ -617,6 +617,7 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::DoBlock { language, body }))
             }
             Statement::Call { name, args } => Self::Command(Box::new(CommandPlan::Call {
+                model: crate::catalog::extensions::ModelProcedure::resolve(&name),
                 name,
                 args: args
                     .into_iter()

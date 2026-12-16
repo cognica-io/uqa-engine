@@ -49,6 +49,10 @@ pub struct OutputBatch {
 }
 
 impl OutputBatch {
+    pub(crate) fn into_cells(self) -> (BudgetedVec<Produced<Value>>, usize) {
+        (self.cells, self.width)
+    }
+
     pub fn rows(&self) -> impl ExactSizeIterator<Item = &[Produced<Value>]> {
         self.cells.chunks_exact(self.width)
     }
@@ -417,7 +421,7 @@ impl<'a, H: ModelHost> ModelCursor<'a, H> {
             resume = match effect {
                 Effect::Read(request) => Resume::Page(boundary.read(request)?),
                 Effect::Stage(changes) => {
-                    boundary.stage(changes)?;
+                    boundary.stage(&changes)?;
                     Resume::Staged
                 }
                 Effect::Documents(values) => {

@@ -80,7 +80,7 @@ pub(super) fn delete(record: &NativeRecord) -> RecordWrite<'_> {
     }
 }
 
-fn assert_materialized(
+pub(super) fn assert_materialized(
     connection: &ManagedConnection,
     store: &SQLiteRecordStore,
     record: &NativeRecord,

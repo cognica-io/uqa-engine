@@ -229,7 +229,12 @@ pub fn analyze_result_schema_with_control(
     }
     with_controlled_scope_result(context.scopes, control, |binding| {
         let params = crate::prepared::analysis_parameters_with_control(parameter_types, control)?;
-        if let PlanRef::Command(CommandPlan::Call { name, args }) = plan {
+        if let PlanRef::Command(CommandPlan::Call {
+            name,
+            args,
+            model: None,
+        }) = plan
+        {
             return crate::routines::call::OwnedProcedureCallAnalysis::new(args, control)?
                 .result_schema_with_control(
                     name,

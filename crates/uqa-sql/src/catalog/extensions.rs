@@ -10,8 +10,20 @@
 mod privileges;
 pub use privileges::{CapturedInitialPrivileges, ExtensionPrivileges, InitialPrivileges};
 mod installed;
+mod instances;
+mod procedures;
+mod reports;
+mod scans;
+mod statistics;
 pub use installed::{
     CapturedExtensions, ExtensionConfiguration, InstalledExtensions, StoredExtension,
+};
+pub use instances::{CapturedModelInstances, ModelGrant, ModelInstances, StoredModelInstance};
+pub use procedures::{ModelProcedure, MODEL_SCHEMA};
+pub use reports::ModelReport;
+pub use scans::{BoundModelScan, ModelSignature, ScanRequest};
+pub use statistics::{
+    CapturedModelStatistics, ModelStatistics, SectionStatistics, StoredModelStatistics,
 };
 mod manifest;
 pub mod models;

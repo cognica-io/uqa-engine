@@ -282,7 +282,9 @@ use uqa_execution::catalog::{
 };
 use uqa_sql::{
     ast::ExtensionStmt,
-    catalog::extensions::{InitialPrivileges, InstalledExtensions},
+    catalog::extensions::{
+        InitialPrivileges, InstalledExtensions, ModelInstances, ModelStatistics,
+    },
 };
 
 impl ExtensionPublication for Engine {
@@ -302,6 +304,32 @@ impl ExtensionPublication for Engine {
         self.note_catalog_registry_changed();
     }
 
+    fn model_instances(&self) -> ModelInstances {
+        self.durable.model_instances.read().clone()
+    }
+    fn publish_model_instances(&self, rows: ModelInstances) {
+        *self.durable.model_instances.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+
+    fn model_statistics(&self) -> ModelStatistics {
+        self.durable.model_statistics.read().clone()
+    }
+    fn publish_model_statistics(&self, rows: ModelStatistics) {
+        *self.durable.model_statistics.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+
+    fn memory_model_records(&self) -> uqa_storage::model_records::MemoryModelRecords {
+        self.durable.model_records.read().clone()
+    }
+    fn publish_model_records(&self, rows: uqa_storage::model_records::MemoryModelRecords) {
+        *self.durable.model_records.write() = rows;
+    }
+    fn model_resources(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError> {
+        self.query_retention_control()
+    }
+
     fn publish_extensions(&self, rows: InstalledExtensions) {
         *self.durable.installed_extensions.write() = rows;
         self.note_catalog_registry_changed();
@@ -316,9 +344,25 @@ impl ExtensionTransactions for Engine {
         targets.publish(&self.catalog_execution(), self, self)
     }
     fn execute_extension(&self, command: &ExtensionStmt) -> Result<(), SQLError> {
+        self.with_extension_context(|context| context.execute(command))
+    }
+
+    fn execute_model_procedure(
+        &self,
+        command: &uqa_execution::catalog::extensions::instances::ModelCommand,
+    ) -> Result<(), SQLError> {
+        self.with_extension_context(|context| context.execute_model(command))
+    }
+}
+
+impl Engine {
+    fn with_extension_context(
+        &self,
+        execute: impl FnOnce(&ExtensionContext<'_>) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
         self.with_definition_publication(|engine| {
             let catalog = engine.catalog_execution();
-            ExtensionContext {
+            execute(&ExtensionContext {
                 relocation: &|| uqa_execution::catalog::extensions::MemberRelocation {
                     catalog: &catalog,
                     support: engine,
@@ -347,8 +391,7 @@ impl ExtensionTransactions for Engine {
                 notices: engine,
                 statements: engine,
                 session: engine,
-            }
-            .execute(command)
+            })
         })
     }
 }

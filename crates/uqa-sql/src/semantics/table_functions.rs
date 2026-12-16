@@ -213,12 +213,12 @@ pub fn resolve_user_table_function_with_control(
     )
 }
 
-pub(crate) enum SelectedTableFunction {
+pub enum SelectedTableFunction {
     Builtin(uqa_core::memory::Produced<FunctionBinding>),
     User(ControlledUserTableFunction),
 }
 
-pub(crate) fn resolve_table_function_with_control(
+pub fn resolve_table_function_with_control(
     context: TableFunctionAnalysis<'_>,
     name: &str,
     binding: Option<&FunctionBinding>,
@@ -339,6 +339,15 @@ pub fn resolve_table_function_binding_with_control(
         control,
     )?;
     let (argument_names, argument_types, explicit_variadic) = &*signature;
+    if let Some(model) = crate::catalog::extensions::ModelSignature::resolve(
+        context.routines,
+        name,
+        binding,
+        args,
+        control,
+    )? {
+        return model.bind(name, argument_types, control).map(Some);
+    }
     if crate::type_resolution::function_arguments_have_runtime_types_with_control(
         args,
         argument_types,
