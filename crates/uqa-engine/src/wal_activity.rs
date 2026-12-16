@@ -79,6 +79,8 @@ impl Drop for Registration {
     }
 }
 
+// Only local backup workers publish incremental command progress.
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 impl Registration {
     pub(crate) fn update(&self, progress: CommandProgress) {
         let mut status = self.sender.status.lock();
