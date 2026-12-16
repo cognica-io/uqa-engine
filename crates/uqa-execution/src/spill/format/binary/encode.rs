@@ -300,7 +300,7 @@ pub(crate) fn add_value_size(total: &mut usize, value: &Value, depth: usize) -> 
 #[inline(never)]
 fn add_variable_value_size(total: &mut usize, value: &Value, depth: usize) -> ExecResult<()> {
     match value {
-        Value::Extension(_) => Err(spill_error("type has no defined storage representation")),
+        Value::Extension(value) => super::extension::add_size(total, value),
         Value::Datum(value) => {
             add_size(total, 16, "datum identity, offset and length")?;
             add_size(total, value.bytes().len(), "datum bytes")

@@ -12,7 +12,8 @@ use crate::{
 };
 use std::io::{Read, Write};
 
-pub(crate) const CHUNK: usize = 4096;
+/// Maximum fragment used when copying a controlled image.
+pub const CHUNK: usize = 4096;
 
 mod decode;
 pub mod tagged;

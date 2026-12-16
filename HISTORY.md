@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The Rust time-series example can store exact rational measurements and migrate existing binary64 values without rounding. Typed scans accept both stored and prepared bounds. Sorts preserve extension values in temporary files.
 - The PostgreSQL TCP listener supports prepared queries, portal descriptions, mixed text and binary parameters and results, and COPY streams. Rust and CLI COPY also support binary data, including registered extension types.
 - Python, Node.js and browser WASM applications can register extension packages before opening a database. Packages can implement SQL types, transactional data models and optimizer callbacks. The ticks example opens the same database from Python and Node.js.
 - Rust data models can propose access paths and report keys, work and row estimates to the SQL planner. EXPLAIN shows the selected access, candidate predicates and costs. The examples cover indexed time-series windows and dictionary lookups.

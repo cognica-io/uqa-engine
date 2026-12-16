@@ -81,7 +81,7 @@ fn a_mixed_signature_competes_with_builtin_arithmetic() {
 #[test]
 fn declared_rational_order_controls_unique_keys_and_clustering() {
     let db = database();
-    run(&db, include_str!("../../../postgresql/order.sql"));
+    run(&db, crate::rational::ORDER_SQL);
     run(&db, "CREATE TABLE fractions (v rational)");
     run(
         &db,
@@ -130,7 +130,7 @@ fn declared_rational_order_controls_unique_keys_and_clustering() {
 
 fn samples() -> uqa_engine::Engine {
     let db = database();
-    run(&db, include_str!("../../../postgresql/order.sql"));
+    run(&db, crate::rational::ORDER_SQL);
     run(&db, "CREATE TABLE samples (v rational); INSERT INTO samples VALUES ('1/2'), ('1/3'), ('-3/2'), ('5/10'), (NULL), ('10/11');");
     db
 }

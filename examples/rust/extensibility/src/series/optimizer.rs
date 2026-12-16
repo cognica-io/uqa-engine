@@ -165,7 +165,7 @@ impl ModelOptimizer for Series {
         let width = data_bytes
             + match path.section {
                 TIMES => codec::KEY_BYTES,
-                VALUES => codec::VALUE_KEY_BYTES,
+                VALUES => codec::value_key_width(definition.generations.format),
                 _ => 0,
             };
         let startup = if index { height } else { 1 };

@@ -54,14 +54,39 @@ pub fn convert_value_to_column_type_from_with_control(
     convert_value_to_column_type_with_control(value, ty, control)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "assignment matrix preserves conversion and validation order"
-)]
 pub fn convert_value_to_column_type_with_control(
     value: Produced<Value>,
     ty: &ColumnType,
     control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    convert_value(value, ty, control, Destination::Column)
+}
+
+/// Coerce to the selected parameter's domain. A callback consumes logical
+/// values, including when the expression read a stored base-type datum.
+pub fn convert_value_to_argument_with_control(
+    value: Produced<Value>,
+    ty: &ColumnType,
+    catalog: &dyn crate::expr::EngineHook,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    convert_value(value, ty, control, Destination::Argument(catalog))
+}
+
+enum Destination<'a> {
+    Column,
+    Argument(&'a dyn crate::expr::EngineHook),
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "assignment matrix preserves conversion and validation order"
+)]
+fn convert_value(
+    value: Produced<Value>,
+    ty: &ColumnType,
+    control: &ProductionControl<'_>,
+    destination: Destination<'_>,
 ) -> Result<Produced<Value>> {
     let (value, memory) = value.into_parts();
     let value = control.finish(value, memory)?;
@@ -86,9 +111,23 @@ pub fn convert_value_to_column_type_with_control(
             message: format!("type \"{name}\" does not exist"),
         }),
         ColumnType::Base(reference) => match &*value {
-            Value::Datum(datum) if datum.type_oid() == reference.oid => Ok(value),
+            Value::Datum(datum) if datum.type_oid() == reference.oid => match destination {
+                Destination::Column => Ok(value),
+                Destination::Argument(catalog) => {
+                    crate::expr::datums::read_with_catalog_and_control(
+                        datum,
+                        Some(catalog),
+                        control,
+                    )
+                }
+            },
             Value::Extension(typed) if typed.identity().ty.object() == reference.object_id => {
-                crate::expr::datums::store_extension(reference, typed, control)
+                match destination {
+                    Destination::Column => {
+                        crate::expr::datums::store_extension(reference, typed, control)
+                    }
+                    Destination::Argument(_) => Ok(value),
+                }
             }
             _ => Err(SQLError::Routine {
                 sqlstate: "42804".into(),

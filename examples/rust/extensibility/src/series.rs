@@ -8,6 +8,8 @@
 mod codec;
 mod input;
 mod layout;
+mod number;
+pub(super) use layout::rational_descriptor;
 mod optimizer;
 mod reads;
 #[cfg(test)]
@@ -30,7 +32,7 @@ use uqa_engine::{
 use uqa_sql::SQLError;
 
 const PACKAGE: &str = "io.cognica.examples.telemetry";
-const MODEL: ModelExportKey = ModelExportKey(NonZeroU32::MIN);
+pub(super) const MODEL: ModelExportKey = ModelExportKey(NonZeroU32::MIN);
 const INSTALL: &str = "CREATE EXTENSION telemetry";
 const CREATE: &str = "CALL uqa_data_model.create_instance('readings','telemetry.samples','{}')";
 const PUT: &str = r#"CALL uqa_data_model.apply('readings','append',
@@ -44,8 +46,11 @@ fn manifest() -> PackageManifest {
     PackageManifest::new(PACKAGE, "1", vec![extension])
 }
 
-const ARTIFACT: &[u8] = concat!(
+pub(super) const ARTIFACT: &[u8] = concat!(
     include_str!("series.rs"),
+    include_str!("rational.rs"),
+    include_str!("rational/order.rs"),
+    include_str!("series/number.rs"),
     include_str!("model_support.rs"),
     include_str!("series/layout.rs"),
     include_str!("series/optimizer.rs"),
@@ -70,7 +75,22 @@ pub(super) fn run(db: &uqa_engine::Engine) -> Result<(), SQLError> {
     Ok(())
 }
 
-struct Series;
+pub(super) fn run_exact(db: &uqa_engine::Engine) -> Result<(), SQLError> {
+    for statement in [
+        "CREATE EXTENSION rational",
+        crate::rational::ORDER_SQL,
+        "CALL uqa_data_model.create_instance('gauges','rational.samples','{}')",
+        "CALL uqa_data_model.upgrade_instance('gauges',3,'{}')",
+        r#"CALL uqa_data_model.apply('gauges','append','[{"series_id":7,"timestamp_ns":100,"sequence":0,"value":"-14/-6"}]')"#,
+    ] {
+        db.sql(statement, &[])?;
+    }
+    let data = db.sql("SELECT value::text AS exact FROM uqa_data_model.scan('gauges','by_value',7,100,200,'2'::rational,'3'::rational) ORDER BY value", &[])?;
+    assert_eq!(data.rows[0]["exact"], Value::Str("7/3".into()));
+    Ok(())
+}
+
+pub(super) struct Series;
 
 impl ModelImplementation for Series {
     fn optimizer(&self) -> Option<&dyn uqa_engine::extensions::models::ModelOptimizer> {
@@ -90,9 +110,9 @@ impl ModelImplementation for Series {
         section: &Section,
         key: &[u8],
         value: &[u8],
-        _: &ModelControl,
+        control: &ModelControl,
     ) -> ModelResult<()> {
-        codec::validate(definition.format.id, section.id, key, value)
+        codec::validate(definition.format.id, section.id, key, value, control)
     }
     fn begin(
         &self,
@@ -112,6 +132,7 @@ impl ModelImplementation for Series {
                     path,
                     access,
                     call.arguments,
+                    control,
                 )?,
                 control,
             ),

@@ -7,8 +7,9 @@
 //! Use the chosen section for traversal. Secondary entries qualify a single
 //! primary-key lookup. All query bounds remain residual checks on the row.
 use super::{
-    codec::{counter, value_bound, Identity, Key, Reading, TOTAL_KEY, VALUE_KEY_BYTES},
-    layout::{BY_VALUE, COUNT, QUALITY, RANGE, SAMPLES, TIMES, TOTAL, VALUES, WINDOW},
+    codec::{counter, Identity, Key, Reading, TOTAL_KEY},
+    layout::{BY_VALUE, COUNT, ORIGINAL, RANGE, SAMPLES, TIMES, TOTAL, VALUES, WINDOW},
+    number::{self, Bytes},
     Effect, HostResponse, Invocation, ModelControl, ModelError, ModelResult, NonZeroU32, Value,
 };
 use std::ops::{Bound, Range};
@@ -19,10 +20,15 @@ use uqa_engine::extensions::models::{
 struct Window {
     series: Option<i64>,
     times: Range<i64>,
-    values: Option<Range<f64>>,
+    values: Option<Range<Bytes>>,
 }
 impl Window {
-    fn bind(operation: OperationID, arguments: &[Value]) -> ModelResult<Self> {
+    fn bind(
+        format: ModelFormatID,
+        operation: OperationID,
+        arguments: &[Value],
+        control: &ModelControl,
+    ) -> ModelResult<Self> {
         let (series, arguments) = match (operation, arguments) {
             (WINDOW, args) => (None, args),
             (_, [Value::Int(series), rest @ ..]) => (Some(*series), rest),
@@ -36,10 +42,13 @@ impl Window {
         }
         let values = match (operation, extra) {
             (RANGE, []) => None,
-            (BY_VALUE | WINDOW, [Value::Float(low), Value::Float(high)])
-                if low.is_finite() && high.is_finite() && low <= high =>
-            {
-                Some(*low..*high)
+            (BY_VALUE | WINDOW, [low, high]) => {
+                let low = number::bound(format, low, control)?;
+                let high = number::bound(format, high, control)?;
+                if *low > *high {
+                    return Err(ModelError::Invalid("invalid value bounds"));
+                }
+                Some(low..high)
             }
             _ => return Err(ModelError::Invalid("invalid value bounds")),
         };
@@ -53,7 +62,11 @@ impl Window {
         self.series.is_none_or(|series| id.series == series) && self.times.contains(&id.time)
     }
 
-    fn bounds(&self, section: SectionID) -> ModelResult<Option<(Boundary, Boundary)>> {
+    fn bounds(
+        &self,
+        section: SectionID,
+        control: &ModelControl,
+    ) -> ModelResult<Option<(Bytes, Bytes)>> {
         match section {
             SAMPLES if self.series.is_none() => Ok(None),
             SAMPLES | TIMES => {
@@ -72,7 +85,7 @@ impl Window {
                     } else {
                         id.primary()
                     };
-                    Boundary::from_slice(&bytes)
+                    number::bytes(&bytes, control)
                 };
                 Ok(Some((key(self.times.start)?, key(self.times.end)?)))
             }
@@ -81,8 +94,8 @@ impl Window {
                 .as_ref()
                 .map(|values| {
                     Ok((
-                        Boundary::from_slice(&value_bound(values.start))?,
-                        Boundary::from_slice(&value_bound(values.end))?,
+                        number::bytes(&values.start, control)?,
+                        number::bytes(&values.end, control)?,
                     ))
                 })
                 .transpose(),
@@ -91,32 +104,11 @@ impl Window {
     }
 }
 
-struct Boundary {
-    bytes: [u8; VALUE_KEY_BYTES],
-    len: usize,
-}
-impl Boundary {
-    fn from_slice(suffix: &[u8]) -> ModelResult<Self> {
-        let mut bytes = [0; VALUE_KEY_BYTES];
-        bytes
-            .get_mut(..suffix.len())
-            .ok_or(ModelError::Corrupt("invalid index key"))?
-            .copy_from_slice(suffix);
-        Ok(Self {
-            bytes,
-            len: suffix.len(),
-        })
-    }
-    fn key(&self) -> &[u8] {
-        &self.bytes[..self.len]
-    }
-}
-
 struct Cursor {
     window: Window,
     section: SectionID,
-    bounds: Option<(Boundary, Boundary)>,
-    after: Option<Boundary>,
+    bounds: Option<(Bytes, Bytes)>,
+    after: Option<Bytes>,
     lookup: Option<Key>,
     more: bool,
 }
@@ -132,23 +124,27 @@ impl Cursor {
             .bounds
             .as_ref()
             .map_or((Bound::Unbounded, Bound::Unbounded), |(left, right)| {
-                (Bound::Included(left.key()), Bound::Excluded(right.key()))
+                (Bound::Included(&left[..]), Bound::Excluded(&right[..]))
             });
         if let Some(last) = &self.after {
-            start = Bound::Excluded(last.key());
+            start = Bound::Excluded(&last[..]);
         }
         one(self.section, Selection::Range { start, end })
     }
 
-    fn consume(&mut self, format: ModelFormatID, page: &Page) -> ModelResult<Option<Reading>> {
+    fn consume(
+        &mut self,
+        format: ModelFormatID,
+        page: &Page,
+        control: &ModelControl,
+    ) -> ModelResult<Option<Reading>> {
         if let Some(key) = self.lookup.take() {
             let [entity] = page.records() else {
                 return Err(ModelError::Corrupt("dangling sample index"));
             };
-            let reading = Reading::decode(format, &key, entity.value())?;
+            let reading = Reading::decode(format, &key, entity.value(), control)?;
             if self.section == VALUES
-                && self.after.as_ref().map(Boundary::key)
-                    != Some(reading.id.value_key(reading.value).as_slice())
+                && self.after.as_deref() != Some(&*reading.id.value_key(&reading.value, control)?)
             {
                 return Err(ModelError::Corrupt("stale sample value index"));
             }
@@ -158,13 +154,13 @@ impl Cursor {
         let Some(record) = page.records().first() else {
             return Ok(None);
         };
-        self.after = Some(Boundary::from_slice(record.key())?);
-        let id = Identity::decode(self.section, record.key())?;
+        self.after = Some(number::bytes(record.key(), control)?);
+        let id = Identity::decode(format, self.section, record.key())?;
         if !self.window.contains(id) {
             return Ok(None);
         }
         if self.section == SAMPLES {
-            return Reading::decode(format, record.key(), record.value()).map(Some);
+            return Reading::decode(format, record.key(), record.value(), control).map(Some);
         }
         self.lookup = Some(id.primary());
         Ok(None)
@@ -192,6 +188,7 @@ impl Scan {
         path: &AccessPath,
         access: uqa_engine::extensions::models::AccessProposal<'_>,
         arguments: &[Value],
+        control: &ModelControl,
     ) -> ModelResult<Self> {
         if access.predicate != super::optimizer::predicate(operation, path.section)
             || access.revision != NonZeroU32::MIN
@@ -202,10 +199,10 @@ impl Scan {
         let cursor = if operation == COUNT {
             None
         } else {
-            let window = Window::bind(operation, arguments)?;
-            let bounds = window.bounds(path.section)?;
-            let more =
-                !window.times.is_empty() && window.values.as_ref().is_none_or(|r| r.start < r.end);
+            let window = Window::bind(format, operation, arguments, control)?;
+            let bounds = window.bounds(path.section, control)?;
+            let more = !window.times.is_empty()
+                && window.values.as_ref().is_none_or(|r| *r.start < *r.end);
             Some(Cursor {
                 window,
                 section: path.section,
@@ -239,32 +236,34 @@ impl Scan {
     }
 }
 impl Invocation for Scan {
-    fn resume(&mut self, response: HostResponse<'_>, _: &ModelControl) -> ModelResult<Effect<'_>> {
+    fn resume(
+        &mut self,
+        response: HostResponse<'_>,
+        control: &ModelControl,
+    ) -> ModelResult<Effect<'_>> {
         let Some(cursor) = &mut self.cursor else {
             return Self::count(&mut self.output, &response);
         };
         match response {
             HostResponse::Begin | HostResponse::Consumed => Ok(cursor.read()),
             HostResponse::Page(page) => {
-                let Some(reading) = cursor.consume(self.format, page)? else {
+                let Some(reading) = cursor.consume(self.format, page, control)? else {
                     return Ok(cursor.read());
                 };
-                if cursor
-                    .window
-                    .values
-                    .as_ref()
-                    .is_some_and(|bounds| !bounds.contains(&reading.value))
-                {
-                    return Ok(cursor.read());
+                if let Some(bounds) = &cursor.window.values {
+                    let value = reading.value.order(control)?;
+                    if *value < *bounds.start || *value >= *bounds.end {
+                        return Ok(cursor.read());
+                    }
                 }
                 self.output = [
                     Value::Int(reading.id.series),
                     Value::Int(reading.id.time),
                     Value::Int(reading.id.sequence),
-                    Value::Float(reading.value),
+                    reading.value.output(control)?,
                     reading.quality.map_or(Value::Null, Value::Int),
                 ];
-                let width = self.output.len() - usize::from(self.format != QUALITY);
+                let width = self.output.len() - usize::from(self.format == ORIGINAL);
                 Ok(Effect::Rows(&self.output[..width]))
             }
             HostResponse::Staged => Err(ModelError::Protocol("write while reading samples")),

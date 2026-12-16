@@ -77,7 +77,9 @@ jobs:
     name: C and C++ (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || matrix.os }}
     # The combined group builds and executes all nine configurations, including bundled DuckDB.
-    timeout-minutes: ${{ matrix.group == 'consumers' && 150 || 120 }}
+    # Linux runs all nine configurations serially, including both ordinary
+    # and sanitized clients. macOS splits them between core and DuckDB.
+    timeout-minutes: ${{ matrix.group == 'consumers' && 180 || 120 }}
     strategy:
       fail-fast: false
       matrix:

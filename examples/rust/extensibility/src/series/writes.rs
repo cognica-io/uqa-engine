@@ -7,9 +7,10 @@
 //! The command and migration paths share the same primary, secondary
 //! and counter edits. The SQL statement owns all staged effects.
 use super::{
-    codec::{Key, Payload, Reading, ValueKey, TOTAL_KEY},
+    codec::{Key, Reading, TOTAL_KEY},
     input::{parse, Input},
     layout::{APPEND, DELETE, SAMPLES, TIMES, TOTAL, VALUES},
+    number::Bytes,
     Action, Effect, HostResponse, Invocation, ModelCall, ModelControl, ModelError, ModelResult,
     NonZeroU32, Value,
 };
@@ -20,17 +21,17 @@ use uqa_engine::extensions::models::{Change, ModelFormatID, Read, Selection};
 struct Edits {
     primary: Key,
     time: Key,
-    value: ValueKey,
-    payload: Payload,
+    value: Bytes,
+    payload: Bytes,
 }
 
 impl Edits {
-    fn new(row: Reading, format: ModelFormatID) -> ModelResult<Self> {
+    fn new(row: &Reading, format: ModelFormatID, control: &ModelControl) -> ModelResult<Self> {
         Ok(Self {
             primary: row.id.primary(),
             time: row.id.time_key(),
-            value: row.id.value_key(row.value),
-            payload: row.payload(format)?,
+            value: row.id.value_key(&row.value, control)?,
+            payload: row.payload(format, control)?,
         })
     }
     fn stage<'a>(&'a self, remove: bool, control: &ModelControl) -> ModelResult<Effect<'a>> {
@@ -42,7 +43,7 @@ impl Edits {
         };
         Effect::stage(
             &[
-                replace(SAMPLES, &self.primary, self.payload.bytes()),
+                replace(SAMPLES, &self.primary, &self.payload),
                 replace(TIMES, &self.time, &[]),
                 replace(VALUES, &self.value, &[]),
                 Change::Counter {
@@ -82,7 +83,12 @@ impl Writer {
         let task = match call.action {
             Action::Create => Task::Create,
             Action::Apply { operation } if matches!(operation.id, APPEND | DELETE) => Task::Batch {
-                rows: parse(call.arguments, operation.id == DELETE, control)?,
+                rows: parse(
+                    call.definition.format.id,
+                    call.arguments,
+                    operation.id == DELETE,
+                    control,
+                )?,
                 next: 0,
                 remove: operation.id == DELETE,
             },
@@ -123,7 +129,7 @@ impl Writer {
                     Input::Append(row) => {
                         return self
                             .pending
-                            .insert(Edits::new(*row, self.format)?)
+                            .insert(Edits::new(row, self.format, control)?)
                             .stage(false, control)
                     }
                     Input::Delete(id) => {
@@ -159,7 +165,8 @@ impl Invocation for Writer {
                 let Some(entity) = page.records().first() else {
                     return Ok(Effect::Complete(None));
                 };
-                let row = Reading::decode(*source, entity.key(), entity.value())?;
+                let mut row = Reading::decode(*source, entity.key(), entity.value(), control)?;
+                row.value = row.value.upgrade(self.format, control)?;
                 self.last = Some(row.id.primary());
                 *more = page.has_more();
                 (row, false)
@@ -169,14 +176,14 @@ impl Invocation for Writer {
                     return Err(ModelError::Invalid("missing sample"));
                 };
                 (
-                    Reading::decode(self.format, entity.key(), entity.value())?,
+                    Reading::decode(self.format, entity.key(), entity.value(), control)?,
                     true,
                 )
             }
             _ => return Err(ModelError::Protocol("unexpected sample read")),
         };
         self.pending
-            .insert(Edits::new(row, self.format)?)
+            .insert(Edits::new(&row, self.format, control)?)
             .stage(remove, control)
     }
 }

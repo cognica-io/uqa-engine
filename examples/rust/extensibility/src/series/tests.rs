@@ -8,6 +8,7 @@ use super::*;
 use uqa_engine::Engine;
 use uqa_sql::ResultRow;
 
+mod exact;
 mod instrumented;
 mod optimizer;
 mod restore;
@@ -133,7 +134,7 @@ fn index_order_and_value_residuals_cover_signed_keys_and_zero() {
             sequence: 0,
         };
         assert_eq!(
-            Identity::decode(layout::SAMPLES, &id.primary()).unwrap(),
+            Identity::decode(layout::ORIGINAL, layout::SAMPLES, &id.primary()).unwrap(),
             id
         );
         assert!(previous.is_none_or(|key| key < id.primary()));

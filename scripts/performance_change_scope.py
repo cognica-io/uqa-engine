@@ -17,7 +17,7 @@ import sys
 def requires_regression_build(paths):
     exact = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".config/nextest.toml",
              ".github/workflows/workspace-tests.yml", ".github/workflows/performance-platform.yml", "scripts/run-performance-checks.py",
-             "scripts/tests/test_performance_checks.py"}
+             ".github/scripts/install-pinned-tool.sh", "scripts/tests/test_performance_checks.py"}
     for path in paths:
         if path in exact or path.startswith(("crates/", ".github/actions/setup-nextest/")):
             return True
@@ -33,7 +33,8 @@ def requires_regex_build(paths):
 
 
 def requires_dependency_check(paths):
-    exact = {"Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/dependency-checks.yml"}
+    exact = {"Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/dependency-checks.yml",
+             ".github/scripts/install-pinned-tool.sh", ".github/scripts/install-cargo-deny.sh"}
     return any(path in exact or (path.startswith("crates/") and path.endswith("/Cargo.toml"))
                for path in paths)
 

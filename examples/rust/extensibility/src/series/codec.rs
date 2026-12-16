@@ -6,8 +6,9 @@
 
 //! The primary key and both indexes compare as unsigned byte strings.
 use super::{
-    layout::{ORIGINAL, QUALITY, SAMPLES, TIMES, TOTAL, VALUES},
-    ModelError, ModelResult,
+    layout::{EXACT, ORIGINAL, QUALITY, SAMPLES, TIMES, TOTAL, VALUES},
+    number::{self, Bytes, Number},
+    ModelControl, ModelError, ModelResult,
 };
 use crate::model_support::{ordered, word, WORD};
 use uqa_engine::extensions::models::{ModelFormatID, SectionID};
@@ -16,10 +17,18 @@ pub(super) const KEY_BYTES: usize = 3 * WORD;
 pub(super) const VALUE_KEY_BYTES: usize = KEY_BYTES + WORD;
 pub(super) const TOTAL_KEY: &[u8] = b"";
 pub(super) type Key = [u8; KEY_BYTES];
-pub(super) type ValueKey = [u8; VALUE_KEY_BYTES];
+pub(super) fn value_key_width(format: ModelFormatID) -> usize {
+    if format == EXACT {
+        number::MAX_KEY
+    } else {
+        VALUE_KEY_BYTES
+    }
+}
 
 pub(super) fn payload_width(format: ModelFormatID) -> usize {
-    if format == QUALITY {
+    if format == EXACT {
+        number::MAX_PART + WORD
+    } else if format == QUALITY {
         2 * WORD
     } else {
         WORD
@@ -76,13 +85,12 @@ impl Identity {
     pub fn time_key(self) -> Key {
         tuple(self.time, self.series, self.sequence)
     }
-    pub fn value_key(self, value: f64) -> ValueKey {
-        let mut key = [0; VALUE_KEY_BYTES];
-        key[..WORD].copy_from_slice(&value_bound(value));
-        key[WORD..].copy_from_slice(&self.primary());
-        key
+    pub fn value_key(self, value: &Number, control: &ModelControl) -> ModelResult<Bytes> {
+        let mut key = value.order(control)?;
+        number::append(&mut key, &self.primary())?;
+        Ok(key)
     }
-    pub fn decode(section: SectionID, bytes: &[u8]) -> ModelResult<Self> {
+    pub fn decode(format: ModelFormatID, section: SectionID, bytes: &[u8]) -> ModelResult<Self> {
         match section {
             SAMPLES => decode_key(bytes),
             TIMES => {
@@ -92,6 +100,16 @@ impl Identity {
                     time: reversed.series,
                     sequence: reversed.sequence,
                 })
+            }
+            VALUES if format == EXACT => {
+                let start = bytes
+                    .len()
+                    .checked_sub(KEY_BYTES)
+                    .ok_or(ModelError::Corrupt("short value key"))?;
+                let (index, primary) = bytes.split_at(start);
+                crate::rational::order::validate(index)
+                    .map_err(|_| ModelError::Corrupt("rational index order"))?;
+                decode_key(primary)
             }
             VALUES => {
                 let (encoded, key) = bytes
@@ -109,26 +127,24 @@ impl Identity {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
 pub(super) struct Reading {
     pub id: Identity,
-    pub value: f64,
+    pub value: Number,
     pub quality: Option<i64>,
 }
 
 impl Reading {
-    pub fn decode(format: ModelFormatID, key: &[u8], payload: &[u8]) -> ModelResult<Self> {
+    pub fn decode(
+        format: ModelFormatID,
+        key: &[u8],
+        payload: &[u8],
+        control: &ModelControl,
+    ) -> ModelResult<Self> {
         let id = decode_key(key)?;
-        let (number, extra) = payload
-            .split_at_checked(WORD)
-            .ok_or(ModelError::Corrupt("truncated sample"))?;
-        let value = f64::from_be_bytes(word(number)?);
-        if !value.is_finite() {
-            return Err(ModelError::Corrupt("non-finite sample"));
-        }
+        let (value, extra) = Number::decode(format, payload, control)?;
         let quality = if extra.is_empty() {
             None
-        } else if format == QUALITY {
+        } else if format != ORIGINAL {
             Some(i64::from_be_bytes(word(extra)?))
         } else {
             return Err(ModelError::Corrupt("unexpected quality"));
@@ -136,32 +152,15 @@ impl Reading {
         Ok(Self { id, value, quality })
     }
 
-    pub fn payload(self, format: ModelFormatID) -> ModelResult<Payload> {
-        if !self.value.is_finite()
-            || self.id.sequence < 0
-            || (format == ORIGINAL && self.quality.is_some())
-        {
-            return Err(ModelError::Invalid("invalid value, sequence or quality"));
+    pub fn payload(&self, format: ModelFormatID, control: &ModelControl) -> ModelResult<Bytes> {
+        if self.id.sequence < 0 || (format == ORIGINAL && self.quality.is_some()) {
+            return Err(ModelError::Invalid("invalid sequence or quality"));
         }
-        let mut bytes = [0; 2 * WORD];
-        bytes[..WORD].copy_from_slice(&self.value.to_be_bytes());
-        let length = if let Some(quality) = self.quality {
-            bytes[WORD..].copy_from_slice(&quality.to_be_bytes());
-            bytes.len()
-        } else {
-            WORD
-        };
-        Ok(Payload { bytes, length })
-    }
-}
-
-pub(super) struct Payload {
-    bytes: [u8; 2 * WORD],
-    length: usize,
-}
-impl Payload {
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes[..self.length]
+        let mut data = self.value.payload(format, control)?;
+        if let Some(quality) = self.quality {
+            number::append(&mut data, &quality.to_be_bytes())?;
+        }
+        Ok(data)
     }
 }
 
@@ -175,10 +174,11 @@ pub(super) fn validate(
     section: SectionID,
     key: &[u8],
     value: &[u8],
+    control: &ModelControl,
 ) -> ModelResult<()> {
     match section {
-        SAMPLES => Reading::decode(format, key, value).map(|_| ()),
-        TIMES | VALUES if value.is_empty() => Identity::decode(section, key).map(|_| ()),
+        SAMPLES => Reading::decode(format, key, value, control).map(|_| ()),
+        TIMES | VALUES if value.is_empty() => Identity::decode(format, section, key).map(|_| ()),
         TOTAL if key == TOTAL_KEY && counter(value)? >= 0 => Ok(()),
         _ => Err(ModelError::Corrupt("invalid index entry or counter")),
     }

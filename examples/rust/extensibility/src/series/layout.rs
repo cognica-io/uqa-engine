@@ -9,14 +9,17 @@
 use super::MODEL;
 use crate::model_support::{field, id, integer};
 use uqa_engine::extensions::models::{
-    AccessPath, AccessPathID, ModelExport, ModelField, ModelFormat, ModelFormatID, ModelLimits,
-    ModelMigration, ModelOperation, OperationEffect, OperationID, OrderedColumn, Section,
-    SectionID, SectionKind,
+    AccessPath, AccessPathID, FieldDomain, ModelExport, ModelField, ModelFormat, ModelFormatID,
+    ModelLimits, ModelMigration, ModelOperation, OperationEffect, OperationID, OrderedColumn,
+    Section, SectionID, SectionKind,
 };
 use uqa_sql::ColumnType;
 
 pub(super) const ORIGINAL: ModelFormatID = ModelFormatID(id(1));
 pub(super) const QUALITY: ModelFormatID = ModelFormatID(id(2));
+pub(super) const EXACT: ModelFormatID = ModelFormatID(id(3));
+pub(super) const BATCH_BYTES: u32 = 64 << 10;
+
 pub(super) const SAMPLES: SectionID = SectionID(id(1));
 pub(super) const ENTITY_KEY: &[u32] = &[0, 1, 2];
 pub(super) const TIMES: SectionID = SectionID(id(2));
@@ -59,21 +62,32 @@ fn path(section: SectionID, arguments: usize, order: &[u32]) -> AccessPath {
 }
 
 fn scan(operation: OperationID, name: &str, format: ModelFormatID) -> ModelOperation {
+    let value = |name: &str| {
+        if format == EXACT {
+            ModelField {
+                name: name.into(),
+                domain: FieldDomain::Export(crate::rational::TYPE),
+                nullable: false,
+            }
+        } else {
+            field(name, &ColumnType::DoublePrecision)
+        }
+    };
     let mut arguments = Vec::new();
     if operation != WINDOW {
         arguments.push(integer("series_id"));
     }
     arguments.extend([integer("start_ns"), integer("end_ns")]);
     if matches!(operation, BY_VALUE | WINDOW) {
-        arguments.extend(["lower", "upper"].map(|n| field(n, &ColumnType::DoublePrecision)));
+        arguments.extend(["lower", "upper"].map(value));
     }
     let mut columns = vec![
         integer("series_id"),
         integer("timestamp_ns"),
         integer("sequence"),
-        field("value", &ColumnType::DoublePrecision),
+        value("value"),
     ];
-    if format == QUALITY {
+    if format != ORIGINAL {
         columns.push(ModelField {
             nullable: true,
             ..integer("quality")
@@ -120,7 +134,12 @@ fn format(number: ModelFormatID) -> ModelFormat {
                 super::codec::payload_width(number),
             ),
             section(TIMES, SectionKind::Index, super::codec::KEY_BYTES, 1),
-            section(VALUES, SectionKind::Index, super::codec::VALUE_KEY_BYTES, 1),
+            section(
+                VALUES,
+                SectionKind::Index,
+                super::codec::value_key_width(number),
+                1,
+            ),
             section(TOTAL, SectionKind::Counter, 1, size_of::<i64>()),
         ],
         operations: vec![
@@ -153,7 +172,7 @@ pub(super) fn descriptor() -> ModelExport {
             configuration_bytes: id(1024),
             invocation_bytes: id(4 << 20),
             batch_rows: id(128),
-            batch_bytes: id(64 << 10),
+            batch_bytes: id(BATCH_BYTES),
             steps: id(8_000_000),
         },
         default_format: ORIGINAL,
@@ -163,4 +182,13 @@ pub(super) fn descriptor() -> ModelExport {
             to: QUALITY,
         }],
     }
+}
+
+pub(crate) fn rational_descriptor() -> ModelExport {
+    let mut model = descriptor();
+    model.formats.push(format(EXACT));
+    model
+        .migrations
+        .extend([ORIGINAL, QUALITY].map(|from| ModelMigration { from, to: EXACT }));
+    model
 }

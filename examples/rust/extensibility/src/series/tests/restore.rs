@@ -94,7 +94,7 @@ fn public_package_reopens_and_restores_all_logical_indexes(
     );
 }
 
-fn compare_images<T: std::fmt::Debug + PartialEq>(
+pub(super) fn compare_images<T: std::fmt::Debug + PartialEq>(
     provider: Provider,
     startup: impl Fn() -> DatabaseStartup,
     create: impl FnOnce(&Engine),

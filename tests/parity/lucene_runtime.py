@@ -54,4 +54,7 @@ def docker_command(source_root, manifest, cache, platform, offline, entrypoint, 
         command += ["--mount", f"type=bind,source={output},target=/output" + (",readonly" if output_readonly else "")]
     if input_directory is not None:
         command += ["--mount", f"type=bind,source={input_directory},target=/input,readonly"]
-    return command + [manifest["docker_image"], "java", "-Xmx1g", "--class-path", classpath, "/src/" + entrypoint, *arguments]
+    # The recorded Docker Official Image name and digest remain part of the
+    # fixture. Select the same distribution as the PostgreSQL reference jobs.
+    image = "public.ecr.aws/docker/library/" + manifest["docker_image"]
+    return command + [image, "java", "-Xmx1g", "--class-path", classpath, "/src/" + entrypoint, *arguments]

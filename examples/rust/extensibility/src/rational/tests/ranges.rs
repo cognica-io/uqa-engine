@@ -8,7 +8,7 @@ use super::*;
 
 fn ordered() -> uqa_engine::Engine {
     let db = database();
-    run(&db, include_str!("../../../postgresql/order.sql"));
+    run(&db, crate::rational::ORDER_SQL);
     db
 }
 
