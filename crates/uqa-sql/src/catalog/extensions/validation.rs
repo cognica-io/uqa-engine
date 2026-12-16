@@ -121,15 +121,13 @@ impl ExtensionControl {
                 ));
             }
         }
-        if self
-            .comment
-            .as_deref()
-            .is_some_and(|text| text.contains('\0'))
-        {
-            return Err(PackageError::Invalid(
-                "control comment",
-                "NUL character".into(),
-            ));
+        for (kind, value) in [
+            ("control comment", &self.comment),
+            ("control module pathname", &self.module_pathname),
+        ] {
+            if value.as_deref().is_some_and(|text| text.contains('\0')) {
+                return Err(PackageError::Invalid(kind, "NUL character".into()));
+            }
         }
         distinct("required extension", &self.requires)?;
         distinct("non-relocatable prerequisite", &self.no_relocate)?;

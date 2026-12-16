@@ -828,3 +828,5 @@ fn installing_a_range_also_owns_the_generated_constructors_and_cast() {
     execute(&db, UNINSTALL);
     assert!(members(&db).is_empty());
 }
+
+mod deployment;

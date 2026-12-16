@@ -185,7 +185,7 @@ pub use uqa_sql::catalog::resolution::RelationResolution;
 /// Shared immutable definition maps captured from one catalog generation.
 #[derive(Clone)]
 pub struct CatalogDefinitionSnapshot {
-    pub packages: uqa_sql::catalog::extensions::ExtensionRegistry,
+    pub packages: crate::catalog::extensions::runtime::ExtensionRegistry,
     pub builtin_routine_security:
         RetainedValue<uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities>,
     pub foreign_tables: Arc<foreign::ForeignTables>,

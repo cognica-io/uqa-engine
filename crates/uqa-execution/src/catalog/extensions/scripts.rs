@@ -93,6 +93,9 @@ impl ExtensionContext<'_> {
             }
             substitute(&mut text, &format!("@extschema:{dependency}@"), &required)?;
         }
+        if let Some(module) = &script.control.module_pathname {
+            text = text.replace("MODULE_PATHNAME", module);
+        }
         path.push(TEMPORARY_SCHEMA_ALIAS.into());
         let _script = self.registry.script_state().enter(row.oid)?;
         let mut scope = self.session.state_guard(true, elevated);

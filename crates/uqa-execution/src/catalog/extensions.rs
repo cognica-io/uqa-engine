@@ -8,6 +8,7 @@
 
 pub mod persistence;
 pub mod privileges;
+pub mod runtime;
 use uqa_sql::catalog::extensions::{ExtensionRegistry, InstalledExtensions};
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 

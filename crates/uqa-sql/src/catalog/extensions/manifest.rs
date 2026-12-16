@@ -62,6 +62,9 @@ pub struct SQLExtension {
 #[serde(default, deny_unknown_fields)]
 pub struct ExtensionControl {
     pub comment: Option<String>,
+    /// Literal replacement for the module placeholder in this version's scripts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module_pathname: Option<String>,
     pub schema: Option<String>,
     pub superuser: bool,
     pub trusted: bool,
@@ -74,6 +77,7 @@ impl Default for ExtensionControl {
     fn default() -> Self {
         Self {
             comment: None,
+            module_pathname: None,
             schema: None,
             superuser: true,
             trusted: false,
