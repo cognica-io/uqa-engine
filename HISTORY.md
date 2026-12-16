@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `CREATE INDEX` again reports invalid storage parameters before errors in plain key columns, included columns and volatile key expressions. Errors in the predicate still take precedence.
 - Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
 - Fixed the case-insensitive ordering of parameter names in `SHOW ALL` and `pg_settings`.
 - Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.
