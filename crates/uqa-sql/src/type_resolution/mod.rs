@@ -187,8 +187,7 @@ pub use operators::{
     UnaryOperatorCatalogEntry,
 };
 pub(crate) use operators::{
-    named_binary_operator_catalog_entry, named_binary_operator_types,
-    named_binary_operator_types_with_control,
+    named_binary_operator_catalog_entry, named_binary_operator_types_with_control,
 };
 #[doc(hidden)]
 pub use overload_resolution::{

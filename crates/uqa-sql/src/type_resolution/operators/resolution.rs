@@ -57,19 +57,6 @@ pub fn binary_operator_types_with_control(
     named_binary_operator_types_with_control(op.sql(), left, right, control)
 }
 
-pub(crate) fn named_binary_operator_types(
-    name: &str,
-    left: Option<&ColumnType>,
-    right: Option<&ColumnType>,
-) -> Result<[ColumnType; 3], SQLError> {
-    named_binary_operator_types_with_control(name, left, right, &ProductionControl::uncontrolled())
-        .map(|types| {
-            types
-                .into_uncontrolled()
-                .expect("ordinary operator types have no reservation")
-        })
-}
-
 pub(crate) fn named_binary_operator_types_with_control(
     name: &str,
     left: Option<&ColumnType>,

@@ -43,9 +43,16 @@ fn observe(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>) {
         )[0]["v"],
         Value::Str("{[8,3)}".into())
     );
-    let printed = execute(db, "SELECT n, span::text FROM periods ORDER BY span");
+    // The fixture's distinct single-digit lower bounds sort in opposite
+    // directions as text and under the descending subtype class.
+    let printed = execute(
+        db,
+        "SELECT n,span::text AS printed FROM periods ORDER BY printed",
+    );
+    assert_eq!(printed.len(), rows.len());
     for (row, expected) in printed.iter().zip(rows.iter().rev()) {
         assert_eq!(row["n"], expected["n"]);
+        assert_eq!(row["printed"], expected["bounds"]);
         assert_eq!(expected["bounds"], expected["contents"]);
         let (Value::Int(first), Value::Int(last)) = (&expected["first"], &expected["last"]) else {
             panic!("integer endpoints expected")

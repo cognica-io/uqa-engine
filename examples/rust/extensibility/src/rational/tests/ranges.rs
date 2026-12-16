@@ -467,3 +467,54 @@ fn declared_positions_in_an_operator_subquery_retain_both_types() {
         ],
     );
 }
+
+#[test]
+fn mixed_range_constraints_preserve_their_operator_in_both_directions() {
+    let db = spans();
+    run(&db,"CREATE TABLE gates (r countdown, m countdowns, CONSTRAINT only_overlap CHECK (r && m), CONSTRAINT inverse CHECK (m && r))");
+    run(
+        &db,
+        "INSERT INTO gates SELECT x,multirange(x) FROM slopes WHERE n=1",
+    );
+    for (name, expression) in [("inverse", "(m && r)"), ("only_overlap", "(r && m)")] {
+        check(&db,&format!("SELECT pg_get_expr(conbin,conrelid) AS v FROM pg_constraint WHERE conname='{name}'"),&Value::Str(expression.into()));
+    }
+    fail(&db, "INSERT INTO gates VALUES ('[6/8,2/8)','{}')", "23514");
+}
+
+#[test]
+fn retained_accessors_survive_concrete_overload_creation_and_rename() {
+    let db = spans();
+    run(
+        &db,
+        "CREATE VIEW previous_limits AS SELECT n,lower(x) AS l,upper(x) AS u FROM slopes",
+    );
+    run(&db,"CREATE FUNCTION public.lower(countdown) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'custom'::text $$; CREATE FUNCTION public.upper(countdown) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'top'::text $$");
+    for (call, expected) in [
+        ("lower(x)", "custom"),
+        ("upper(x)", "top"),
+        ("pg_catalog.lower(x)", "3/4"),
+        ("pg_catalog.upper(x)", "1/4"),
+    ] {
+        check(
+            &db,
+            &format!("SELECT {call}::text AS v FROM slopes WHERE n=1"),
+            &Value::Str(expected.into()),
+        );
+    }
+    run(&db,"CREATE VIEW new_limits AS SELECT n,lower(x) AS l,upper(x) AS u FROM slopes;ALTER FUNCTION public.upper(countdown) RENAME TO top");
+    for (source, call, expected) in [
+        ("previous_limits", "l", "3/4"),
+        ("previous_limits", "u", "1/4"),
+        ("new_limits", "l", "custom"),
+        ("new_limits", "u", "top"),
+        ("slopes", "upper(x)", "1/4"),
+        ("slopes", "top(x)", "top"),
+    ] {
+        check(
+            &db,
+            &format!("SELECT {call}::text AS v FROM {source} WHERE n=1"),
+            &Value::Str(expected.into()),
+        );
+    }
+}

@@ -186,7 +186,7 @@ impl<'a> BinaryOperatorInput<'a> {
         })
     }
 
-    fn native_types(
+    pub(crate) fn native_types(
         self,
         left: Option<&ColumnType>,
         right: Option<&ColumnType>,
