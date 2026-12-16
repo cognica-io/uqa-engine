@@ -27,12 +27,7 @@ use std::sync::{
 pub fn verify_mutation_origins(
     persistence: Arc<dyn VersionedPersistence>,
 ) -> StorageBackendResult<()> {
-    let faults = Arc::new(Faults {
-        inner: persistence,
-        lose_commit: AtomicBool::new(false),
-        fail_abort: AtomicBool::new(false),
-        fail_acknowledgement: AtomicBool::new(false),
-    });
+    let faults = Arc::new(Faults::new(persistence));
     let store =
         VersionedKeyValueStore::new(faults.clone(), None, VersionedSessionOptions::default());
     let control = StorageReadControl::with_limit(1 << 20);
@@ -226,7 +221,7 @@ fn failed_autocommit(
 }
 
 fn lost_commit(store: &VersionedKeyValueStore, faults: &Faults) -> StorageBackendResult<()> {
-    faults.lose_commit.store(true, Ordering::SeqCst);
+    faults.lose_next_commit_reply();
     let mut selected = None;
     let mut calls = 0;
     let result = store.with_versioned_mutation(&mut |origin, _, batch| {
@@ -270,7 +265,7 @@ fn lost_canonical_commit(
     ));
     let store: Arc<dyn KeyValueStore> = session.clone();
     let canonical = KeyValueDiskANNCanonical::new(store.clone(), "lost-change", "embedding", 2)?;
-    faults.lose_commit.store(true, Ordering::SeqCst);
+    faults.lose_next_commit_reply();
     expect(
         canonical.replace(9, &[vec![3.0, 4.0]], control).is_err(),
         "lost canonical commit reply propagates",
@@ -316,11 +311,27 @@ fn rejected() -> StorageBackendError {
     StorageBackendError::Other("origin evaluation rejected".into())
 }
 
-struct Faults {
+pub struct Faults {
     inner: Arc<dyn VersionedPersistence>,
     lose_commit: AtomicBool,
     fail_abort: AtomicBool,
     fail_acknowledgement: AtomicBool,
+}
+
+impl Faults {
+    pub fn new(inner: Arc<dyn VersionedPersistence>) -> Self {
+        Self {
+            inner,
+            lose_commit: AtomicBool::new(false),
+            fail_abort: AtomicBool::new(false),
+            fail_acknowledgement: AtomicBool::new(false),
+        }
+    }
+
+    /// Publish the next successful transaction and withhold its reply.
+    pub fn lose_next_commit_reply(&self) {
+        self.lose_commit.store(true, Ordering::SeqCst);
+    }
 }
 
 impl VersionedPersistence for Faults {

@@ -81,6 +81,8 @@ pub use origins::verify_diskann_runtime_adoption_conflicts;
 pub use origins::verify_diskann_selected_corruption;
 pub use origins::verify_vector_field_guard_attempts;
 pub use origins::verify_vector_field_guard_reclamation;
+#[cfg(feature = "test-support")]
+pub use origins::CommitFaults;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub use origins::{
     diskann_rebuild_until_process_loss, kill_diskann_publication_owner,

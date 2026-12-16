@@ -14,6 +14,7 @@ use uqa_engine::backup::{
 use uqa_storage_redb::{RedbBackupTarget, RedbStorage};
 use uqa_storage_sqlite::{ManagedConnection, SQLiteKeyValueStorage};
 
+mod completion;
 mod failures;
 
 #[derive(Clone, Copy, Debug)]

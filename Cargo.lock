@@ -1041,6 +1041,7 @@ dependencies = [
  "uqa-core",
  "uqa-engine",
  "uqa-sql",
+ "uqa-storage",
  "uqa-storage-redb",
  "uqa-storage-sqlite",
 ]

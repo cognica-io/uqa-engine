@@ -21,6 +21,7 @@ serde_json = { workspace = true }
 [dev-dependencies]
 rstest = { workspace = true }
 tempfile = "3.13"
+uqa-storage = { workspace = true, features = ["test-support"] }
 uqa-storage-redb = { workspace = true }
 uqa-storage-sqlite = { workspace = true }
 
