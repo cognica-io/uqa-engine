@@ -67,6 +67,11 @@ impl<'a> Fields<'a> {
                 self.scalar([operation.image_tag(), subtype.image_tag()]);
                 self.flag(multirange);
             }
+            D::DeclaredCast(operation) => {
+                let key = operation.key();
+                self.scalar([operation.conversion().code()]);
+                self.fixed_record([key.source.get(), key.target.get()]);
+            }
             D::TypeSupport {
                 operation,
                 type_oid,

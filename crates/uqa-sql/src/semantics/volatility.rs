@@ -172,6 +172,11 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    if let Some(crate::ast::FunctionDispatch::DeclaredCast(operation)) =
+        binding.and_then(|binding| binding.dispatch)
+    {
+        return operation.volatility();
+    }
     if let Some(entry) = crate::catalog::builtin_routines::ValueOutput::for_signature(
         identity,
         binding,

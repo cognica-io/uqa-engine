@@ -27,7 +27,7 @@ pub use metadata::{
 };
 mod declared;
 mod ranges;
-pub(crate) use declared::convert as convert_declared;
+pub(crate) use declared::{convert as convert_declared, execute_cast};
 mod timezone;
 mod xml;
 

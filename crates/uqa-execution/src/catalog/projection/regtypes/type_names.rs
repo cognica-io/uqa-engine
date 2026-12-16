@@ -209,6 +209,23 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
         )
     }
 
+    fn value_type_by_oid(&self, oid: u32) -> Result<Option<ColumnType>, uqa_sql::SQLError> {
+        self.value_type_by_oid_with_control(
+            oid,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?
+        .map(|ty| ty.into_uncontrolled().map_err(Into::into))
+        .transpose()
+    }
+
+    fn value_type_by_oid_with_control(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, uqa_sql::SQLError> {
+        oid::resolve_type_oid(self.catalog, oid, control)
+    }
+
     fn value_cast(
         &self,
         key: uqa_sql::catalog::casts::CastKey,

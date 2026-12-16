@@ -129,8 +129,8 @@ pub use cast_compatibility::{
     CastCatalogEntry, CastCatalogRow, CastMethod,
 };
 pub(crate) use cast_compatibility::{
-    cast_catalog_entry_with_control, declared_cast, declared_cast_function, is_string_io_type,
-    preserves_record_identity, validate_explicit_cast_with_control, CastArguments, SelectedCast,
+    cast_catalog_entry_with_control, declared_cast, is_string_io_type, preserves_record_identity,
+    select_declared_cast, validate_explicit_cast_with_control, CastArguments, SelectedCast,
 };
 #[doc(hidden)]
 pub use checksum::{resolve_checksum_overload, ResolvedChecksumOverload};

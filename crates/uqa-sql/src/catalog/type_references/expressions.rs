@@ -115,6 +115,11 @@ impl TypeReferences<'_> {
             Some(FunctionDispatch::Enum { type_oid, .. }) => {
                 self.claim(type_oid, UserTypeKind::Enum)?;
             }
+            Some(FunctionDispatch::DeclaredCast(operation)) => {
+                let key = operation.key();
+                self.type_oid(key.source.get())?;
+                self.type_oid(key.target.get())?;
+            }
             Some(FunctionDispatch::TypeOf { type_oid })
             | Some(FunctionDispatch::CollationFor {
                 noncollatable_type_oid: Some(type_oid),

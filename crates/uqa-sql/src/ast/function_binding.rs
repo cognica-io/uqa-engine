@@ -303,6 +303,8 @@ pub enum FunctionDispatch {
     },
     /// A binary operator awaiting its operand types. Its token is in the call's name until the catalog selects the typed implementation.
     CatalogBinary,
+    /// The input and output type identities of a selected binary or I/O coercion.
+    DeclaredCast(crate::catalog::casts::CastOperation),
 }
 
 /// Operations provided by built-in scalar types to ordinary SQL callers.
@@ -509,6 +511,7 @@ impl FunctionDispatch {
             Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
             Self::CatalogBinary => "binary operator",
+            Self::DeclaredCast(_) => "CAST",
             Self::TypeSupport { .. } => "type support function",
             Self::Pattern { operator, .. } => operator.syntax(),
             Self::PatternEscape { similar: false } => "pg_catalog.like_escape",

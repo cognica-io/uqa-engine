@@ -19,7 +19,15 @@ pub fn resolve_catalog_user_type_by_oid_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
-    let catalog = context.catalog_read_view();
+    resolve_type_oid(&context.catalog_read_view(), oid, control)
+}
+
+pub(super) fn resolve_type_oid(
+    catalog: &crate::catalog::CatalogReadView,
+    oid: u32,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    control.check()?;
     for definition in catalog.shells() {
         control.check()?;
         if let Some(array) = selected(
@@ -107,7 +115,7 @@ pub fn resolve_catalog_user_type_by_oid_with_control(
             );
         }
     }
-    crate::catalog::composite_type::relations::by_oid_with_control(&catalog, oid, control)
+    crate::catalog::composite_type::relations::by_oid_with_control(catalog, oid, control)
 }
 
 fn selected(oid: u32, scalar: i64, array: i64) -> Option<bool> {

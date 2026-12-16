@@ -159,7 +159,8 @@ fn invalid_casts_fail_before_publishing_a_catalog_tuple() {
         ("bad_context", "rational,integer,integer", "integer"),
         ("many_rows", "rational", "SETOF integer"),
     ] {
-        run(&db,&format!("CREATE FUNCTION {name}({signature}) RETURNS {result} LANGUAGE SQL AS $$ SELECT NULL $$"));
+        let output_type = result.strip_prefix("SETOF ").unwrap_or(result);
+        run(&db,&format!("CREATE FUNCTION {name}({signature}) RETURNS {result} LANGUAGE SQL AS $$ SELECT NULL::{output_type} $$"));
         fail(
             &db,
             &format!("CREATE CAST (rational AS integer) WITH FUNCTION {name}({signature})"),
@@ -213,10 +214,62 @@ fn binary_casts_decode_the_same_storage_with_the_destination_type() {
         r"SELECT '\x4869'::bytea::text AS v",
         Value::Str("Hi".into()),
     );
+    check(
+        &db,
+        "SELECT 'Hi'::text::bytea::text AS v",
+        Value::Str("Hi".into()),
+    );
+    check(
+        &db,
+        "SELECT decode('4869','hex')::text AS v",
+        Value::Str("Hi".into()),
+    );
+    run(&db, "CREATE TABLE bytes_to_read(b bytea)");
+    run(
+        &db,
+        r"INSERT INTO bytes_to_read VALUES ('\x4869'), ('\x6869'), (NULL)",
+    );
+    check(
+        &db,
+        "SELECT count(*) AS v FROM bytes_to_read WHERE b::text = 'Hi'",
+        Value::Int(1),
+    );
+    check(
+        &db,
+        "SELECT b::text AS v FROM bytes_to_read WHERE b::text = 'Hi'",
+        Value::Str("Hi".into()),
+    );
+    check(
+        &db,
+        r"SELECT b::text AS v FROM (VALUES ('\x4869'::bytea)) x(b)",
+        Value::Str("Hi".into()),
+    );
     run(&db, "CREATE CAST (bigint AS timestamp) WITHOUT FUNCTION");
     check(
         &db,
         "SELECT 1::bigint::timestamp::text AS v",
         Value::Str("2000-01-01 00:00:00.000001".into()),
     );
+}
+
+#[test]
+fn binary_casts_use_the_actual_payload_without_the_database_local_envelope() {
+    let db = database();
+    run(&db, "CREATE CAST (rational AS bytea) WITHOUT FUNCTION");
+    run(&db, "CREATE CAST (bytea AS rational) WITHOUT FUNCTION");
+    run(&db, "CREATE TABLE corpus (original rational)");
+    run(&db, "INSERT INTO corpus VALUES ('9/6')");
+    let result = db
+        .sql("SELECT original::bytea AS raw FROM corpus", &[])
+        .unwrap();
+    let Value::Bytes(bytes) = &result.rows[0]["raw"] else {
+        panic!("expected binary storage bytes");
+    };
+    assert_eq!(super::components(bytes).unwrap(), ("3", "2"));
+    check(
+        &db,
+        "SELECT original::bytea::rational::text AS v FROM corpus",
+        Value::Str("3/2".into()),
+    );
+    fail(&db, r"SELECT '\x00'::bytea::rational", "22P02");
 }

@@ -121,6 +121,25 @@ fn each_cast_method_survives_bounded_input_and_duplicate_oids_are_rejected() {
     }
     assert_eq!(memory.used(), 0);
     assert_eq!(inputs.used(), 0);
+    {
+        let cancelled = CancellationToken::new();
+        let mut reader = bytes.as_slice();
+        let mut decoder = Casts::image_input(&inputs, &memory, &cancelled).unwrap();
+        let window = ImageDecodeWindow { bytes: 1, steps: 1 };
+        while reader.len() > bytes.len() / 2 {
+            assert!(decoder
+                .advance_with_window(&mut reader, 1, window)
+                .unwrap()
+                .is_none());
+        }
+        cancelled.cancel();
+        let Err(error) = decoder.advance_with_window(&mut reader, 1, window) else {
+            panic!("cancelled cast input advanced")
+        };
+        assert_eq!(error.sqlstate(), Some("57014"));
+    }
+    assert_eq!(memory.used(), 0);
+    assert_eq!(inputs.used(), 0);
     for end in 0..bytes.len() {
         assert!(
             Casts::read_image(&mut &bytes[..end], &memory, &token).is_err(),

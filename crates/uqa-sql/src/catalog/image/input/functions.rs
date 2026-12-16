@@ -8,8 +8,8 @@
 
 use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
-    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, FIXED_PROCEDURE_TAG, OBJECT_PRIVILEGE_TAG,
-    TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
+    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, DECLARED_CAST_TAG, FIXED_PROCEDURE_TAG,
+    OBJECT_PRIVILEGE_TAG, TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
 };
 use super::{invalid, Fields, Input};
 use crate::{
@@ -37,11 +37,23 @@ impl Fields<'_> {
             .ok_or_else(|| invalid("fixed procedure OID"))
     }
 
+    async fn cast_operation(&mut self) -> Result<FunctionDispatch, SQLError> {
+        use crate::catalog::casts::{CastKey, CastOperation};
+        let [method] = self.binary.array().await?;
+        let source = u32::from_le_bytes(self.binary.array().await?);
+        let target = u32::from_le_bytes(self.binary.array().await?);
+        CastKey::new(source, target)
+            .and_then(|key| CastOperation::from_code(key, method))
+            .map(FunctionDispatch::DeclaredCast)
+            .ok_or_else(|| invalid("declared cast operation"))
+    }
+
     async fn dispatch_payload(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
         use FunctionDispatch as D;
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             CATALOG_BINARY_TAG => D::CatalogBinary,
+            DECLARED_CAST_TAG => self.cast_operation().await?,
             TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
             FIXED_PROCEDURE_TAG => self.fixed_procedure().await?,
             TYPE_SUPPORT_TAG => D::TypeSupport {

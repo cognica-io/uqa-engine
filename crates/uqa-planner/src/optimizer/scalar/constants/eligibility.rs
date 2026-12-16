@@ -227,6 +227,12 @@ fn analyze(
             && order_by.is_empty()
             && !uqa_sql::semantics::is_builtin_aggregate(expression) =>
         {
+            if let Some(uqa_sql::ast::FunctionDispatch::DeclaredCast(operation)) = binding.dispatch
+            {
+                *evaluation = ConstantEvaluation::Catalog;
+                return Ok(operation.volatility() == FunctionVolatility::Immutable
+                    && all_constant(args, constant)?);
+            }
             let normalized = normalized_name(name, control)?;
             let name = uqa_sql::semantics::builtin_function_dispatch_name(&normalized);
             !uqa_sql::semantics::sets::validation::builtin_returns_set(&name)

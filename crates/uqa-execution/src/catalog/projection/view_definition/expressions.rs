@@ -486,6 +486,13 @@ impl Deparser<'_> {
             return self.json_operator(symbol, args, scope, subqueries);
         }
         match binding.and_then(|binding| binding.dispatch) {
+            Some(FunctionDispatch::DeclaredCast(operation)) => {
+                let [argument] = args else {
+                    return Err(SQLError::Internal("invalid cast operand".into()));
+                };
+                let target = self.type_by_oid(operation.key().target.get())?;
+                return self.cast(argument, &target.catalog_name(), scope, subqueries);
+            }
             Some(FunctionDispatch::DistinctNot) => {
                 let [argument] = args else {
                     return Err(SQLError::Internal("invalid distinct negation".into()));

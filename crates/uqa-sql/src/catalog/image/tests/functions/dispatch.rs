@@ -338,3 +338,25 @@ fn range_and_enum_images_retain_selected_operation_subtype_and_identity() {
         }
     }
 }
+
+#[test]
+fn stored_casts_preserve_the_selected_operation_and_both_type_identities() {
+    use crate::catalog::casts::{CastKey, CastOperation};
+    let key = CastKey::new(81_001, 81_002).unwrap();
+    for (code, operation) in [
+        (b'b', CastOperation::Binary(key)),
+        (b'i', CastOperation::InputOutput(key)),
+    ] {
+        let mut payload = vec![51, code];
+        payload.extend_from_slice(&key.source.get().to_le_bytes());
+        payload.extend_from_slice(&key.target.get().to_le_bytes());
+        let dispatch = FunctionDispatch::DeclaredCast(operation);
+        assert_dispatch(dispatch, &payload);
+        let selected = FunctionBinding::dispatched(dispatch);
+        let bytes = serde_json::to_vec(&selected).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<FunctionBinding>(&bytes).unwrap(),
+            selected
+        );
+    }
+}

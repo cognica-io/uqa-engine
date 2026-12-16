@@ -57,7 +57,43 @@ pub enum CastConversion {
     Function { oid: NonZeroU32, arguments: u8 },
 }
 
+/// Nonprocedural casts retain the operation selected in this statement generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CastOperation {
+    Binary(CastKey),
+    InputOutput(CastKey),
+}
+
+impl CastOperation {
+    pub(crate) const fn conversion(self) -> CastConversion {
+        match self {
+            Self::Binary(_) => CastConversion::Binary,
+            Self::InputOutput(_) => CastConversion::InputOutput,
+        }
+    }
+
+    pub(crate) fn from_code(key: CastKey, code: u8) -> Option<Self> {
+        [Self::Binary(key), Self::InputOutput(key)]
+            .into_iter()
+            .find(|operation| operation.conversion().code() == code)
+    }
+
+    pub const fn key(self) -> CastKey {
+        match self {
+            Self::Binary(key) | Self::InputOutput(key) => key,
+        }
+    }
+}
+
 impl CastConversion {
+    pub(crate) const fn operation(self, key: CastKey) -> Option<CastOperation> {
+        match self {
+            Self::Binary => Some(CastOperation::Binary(key)),
+            Self::InputOutput => Some(CastOperation::InputOutput(key)),
+            Self::Function { .. } => None,
+        }
+    }
+
     pub const fn code(self) -> u8 {
         match self {
             Self::Binary => b'b',
@@ -219,10 +255,7 @@ impl StoredCast {
             NonZeroU32::new(function),
             arguments,
         ) {
-            (method, None, 0) if method == CastConversion::Binary.code() => CastConversion::Binary,
-            (method, None, 0) if method == CastConversion::InputOutput.code() => {
-                CastConversion::InputOutput
-            }
+            (method, None, 0) => CastOperation::from_code(key, method)?.conversion(),
             (method, Some(oid), 1..=3) if method == Self::FUNCTION_METHOD => {
                 CastConversion::Function {
                     oid,

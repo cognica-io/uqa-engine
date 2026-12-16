@@ -9,7 +9,7 @@
 use super::{ColumnType, EngineHook, Produced, ProductionControl, Result, SQLError, Value};
 use crate::{
     ast::CastContext,
-    catalog::casts::{CastConversion, CastKey},
+    catalog::casts::{CastConversion, CastKey, CastOperation},
     type_resolution::{declared_cast, CastArguments},
 };
 use uqa_core::memory::ProductionVec;
@@ -59,7 +59,50 @@ pub(crate) fn convert(
                     .ok_or_else(|| SQLError::Internal("missing bound cast invocation".into()))??
             }
         }
-        CastConversion::InputOutput if !matches!(value, Value::Null) => {
+        conversion => {
+            let operation = CastKey::for_types(source, target)
+                .and_then(|key| conversion.operation(key))
+                .ok_or_else(|| SQLError::Internal("missing cast operation".into()))?;
+            apply_operation(operation, engine, value, source, target, catalog, control)?
+        }
+    };
+    Ok(Some(result))
+}
+
+pub(crate) fn execute_cast(
+    operation: CastOperation,
+    values: &[Value],
+    engine: Option<&dyn EngineHook>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let [value] = values else {
+        return Err(SQLError::Internal("cast requires one operand".into()));
+    };
+    let engine = engine.ok_or_else(crate::expr::missing_type_output)?;
+    let catalog = engine
+        .enum_labels()
+        .ok_or_else(crate::expr::missing_type_output)?;
+    let key = operation.key();
+    let source = crate::expr::type_by_oid_with_control(key.source.get(), Some(catalog), control)?;
+    let target = crate::expr::type_by_oid_with_control(key.target.get(), Some(catalog), control)?;
+    apply_operation(operation, engine, value, &source, &target, catalog, control)
+}
+
+fn apply_operation(
+    operation: CastOperation,
+    engine: &dyn EngineHook,
+    value: &Value,
+    source: &ColumnType,
+    target: &ColumnType,
+    catalog: &dyn crate::expr::SQLValueCatalog,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if matches!(value, Value::Null) {
+        return Ok(control.copy_value(value)?);
+    }
+    match operation {
+        CastOperation::Binary(_) => binary(value, source, target, catalog, control),
+        CastOperation::InputOutput(_) => {
             let output = crate::result::format_postgres_text_with_catalog_and_control(
                 value,
                 source,
@@ -67,7 +110,7 @@ pub(crate) fn convert(
                 control,
             )?;
             if super::requires_catalog_constant_input(target) {
-                super::read_catalog_input_with_control(&output, target, engine, control)?
+                super::read_catalog_input_with_control(&output, target, engine, control)
             } else {
                 let (text, memory) = output.into_parts();
                 let input = control.finish(Value::Str(text), memory)?;
@@ -77,13 +120,10 @@ pub(crate) fn convert(
                     &target.catalog_name_with_control(control)?,
                     Some(engine),
                     control,
-                )?
+                )
             }
         }
-        CastConversion::Binary => return binary(value, source, target, catalog, control).map(Some),
-        CastConversion::InputOutput => control.copy_value(value)?,
-    };
-    Ok(Some(result))
+    }
 }
 
 fn binary(
@@ -94,9 +134,6 @@ fn binary(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     use crate::expr::{datums, ValueCompositeCatalog};
-    if matches!(value, Value::Null) {
-        return Ok(control.copy_value(value)?);
-    }
     let decoded;
     let physical;
     // Cast the SQL datum itself. A table's extension frame also carries a local object

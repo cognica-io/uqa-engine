@@ -86,8 +86,8 @@ pub(crate) fn declared_cast(
         .filter(|row| row.context.admits(context))
 }
 
-/// Resolve an explicit or implicit invocation from the selected procedure OID.
-pub(crate) fn declared_cast_function(
+/// Resolve the conversion once, before either constant folding or positional evaluation.
+pub(crate) fn select_declared_cast(
     source: Option<&ColumnType>,
     target: &ColumnType,
     resolver: &dyn super::FunctionTypeResolver,
@@ -98,24 +98,36 @@ pub(crate) fn declared_cast_function(
     let (Some(source), Some(catalog)) = (source, resolver.enum_labels()) else {
         return Ok(None);
     };
-    let arity =
-        match declared_cast(source, target, Some(catalog), context).map(|entry| entry.conversion) {
-            Some(CastConversion::Function { arguments, .. }) => usize::from(arguments),
-            None if context == crate::ast::CastContext::Explicit
-                && matches!(
-                    (base_type(source), target),
-                    (
-                        ColumnType::DeclaredRange(_),
-                        ColumnType::DeclaredMultirange(_)
-                    )
-                ) =>
-            {
-                1
-            }
-            _ => return Ok(None),
-        };
+    let range_constructor = context == crate::ast::CastContext::Explicit
+        && matches!(
+            (base_type(source), target),
+            (
+                ColumnType::DeclaredRange(_),
+                ColumnType::DeclaredMultirange(_)
+            )
+        );
+    if !catalog.value_has_casts() && !range_constructor {
+        return Ok(None);
+    }
     let Some(key) = crate::catalog::casts::CastKey::for_types(source, target) else {
         return Ok(None);
+    };
+    let arity = match catalog
+        .value_cast(key)
+        .filter(|row| row.context.admits(context))
+        .map(|entry| entry.conversion)
+    {
+        Some(CastConversion::Function { arguments, .. }) => usize::from(arguments),
+        Some(conversion) => {
+            let operation = conversion.operation(key).expect("nonprocedural conversion");
+            let dispatch = crate::ast::FunctionDispatch::DeclaredCast(operation);
+            return Ok(Some(SelectedCast {
+                binding: crate::ast::FunctionBinding::dispatched_with_control(dispatch, control)?,
+                arguments: CastArguments::new(1, target, context),
+            }));
+        }
+        None if range_constructor => 1,
+        None => return Ok(None),
     };
     let Some(identity) = catalog.value_cast_binding(key.source.get(), key.target.get(), control)?
     else {

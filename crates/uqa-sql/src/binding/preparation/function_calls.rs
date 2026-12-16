@@ -276,6 +276,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(
                 crate::ast::FunctionDispatch::NumericOperator(_)
                     | crate::ast::FunctionDispatch::CatalogBinary
+                    | crate::ast::FunctionDispatch::DeclaredCast(_)
                     | crate::ast::FunctionDispatch::Pattern { .. }
                     | crate::ast::FunctionDispatch::PatternEscape { .. }
             )

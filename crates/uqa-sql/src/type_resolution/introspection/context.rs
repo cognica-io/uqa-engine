@@ -212,7 +212,7 @@ impl BinderContext<'_> {
         }
         let source = self.semantic(self.infer(operand))?.flatten();
         if let Some(resolver) = self.resolver {
-            if let Some(binding) = crate::type_resolution::declared_cast_function(
+            if let Some(binding) = crate::type_resolution::select_declared_cast(
                 source.as_deref(),
                 target,
                 resolver,
@@ -229,18 +229,7 @@ impl BinderContext<'_> {
                 });
             }
         }
-        let source = if has_casts
-            && source.as_deref().is_some_and(|ty| {
-                crate::type_resolution::declared_cast(
-                    ty,
-                    target,
-                    self.resolver.and_then(|r| r.enum_labels()),
-                    crate::ast::CastContext::Explicit,
-                )
-                .is_some()
-            }) {
-            source
-        } else if implicit || !self.source_sensitive_cast_target(target)? {
+        let source = if implicit || !self.source_sensitive_cast_target(target)? {
             None
         } else {
             source
@@ -262,7 +251,7 @@ impl BinderContext<'_> {
         let Some(resolver) = self.resolver else {
             return Ok(None);
         };
-        crate::type_resolution::declared_cast_function(
+        crate::type_resolution::select_declared_cast(
             Some(source),
             target,
             resolver,
