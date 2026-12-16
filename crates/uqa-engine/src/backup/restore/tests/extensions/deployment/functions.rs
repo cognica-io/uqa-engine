@@ -221,6 +221,36 @@ fn shell_output_is_selected_only_for_an_observed_row() {
 }
 
 #[test]
+fn shell_input_is_resolved_before_row_execution() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    fails(&db, "SELECT show_item(NULL) LIMIT 0", "0A000");
+    fails(&db, "SELECT show_item('abc'::text)", "42883");
+    fails(&db, "SELECT show_item(NULL::text)", "42883");
+    fails(&db, "SELECT 'item'::regtype", "42704");
+    fails(&db, "SELECT NULL::item", "42704");
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn nested_relations_can_pass_a_typed_shell_datum_to_its_output_function() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    assert_eq!(
+        execute(&db, "SELECT show_item(read_text(NULL)) IS NULL AS v")[0]["v"],
+        Value::Bool(true)
+    );
+    for query in [
+        "SELECT show_item(x) AS v FROM (SELECT read_text('abc') AS x) AS source",
+        "WITH source AS (SELECT read_text('abc') AS x) SELECT show_item(x) AS v FROM source",
+    ] {
+        assert_eq!(execute(&db, query)[0]["v"], Value::Str("abc".into()));
+    }
+}
+
+#[test]
 fn invalid_host_signatures_do_not_enter_the_codec() {
     let calls = Arc::new(AtomicUsize::new(0));
     let db = startup("1", b"test", &calls).in_memory().unwrap();

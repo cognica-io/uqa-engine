@@ -89,6 +89,7 @@ pub mod composites;
 mod concatenation;
 mod conversion;
 pub use conversion::missing_type_output;
+pub(crate) use conversion::shell_input_error;
 mod current_time;
 pub mod enums;
 pub(crate) mod hashing;

@@ -89,10 +89,7 @@ pub fn convert_value_to_column_type_with_control(
             Value::Extension(typed) if typed.identity().ty.object() == reference.object_id => {
                 Ok(value)
             }
-            _ => Err(SQLError::Routine {
-                sqlstate: "0A000".into(),
-                message: "cannot accept a value of a shell type".into(),
-            }),
+            _ => Err(crate::expr::shell_input_error()),
         },
         // Label input needs the catalog; catalog-aware assignment converts text before this context-free step.
         ColumnType::Enum(reference) => match &*value {

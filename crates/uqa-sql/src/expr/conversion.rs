@@ -21,6 +21,14 @@ pub fn catalog_output_required(value: &uqa_core::EnumValue) -> SQLError {
     ))
 }
 
+/// A shell admits values returned by its declared functions, but never literal input.
+pub fn shell_input_error() -> SQLError {
+    SQLError::Routine {
+        sqlstate: "0A000".into(),
+        message: "cannot accept a value of a shell type".into(),
+    }
+}
+
 /// A stored host value cannot be displayed without selecting a defined
 /// type and its output routine in the invoking catalog.
 pub fn missing_type_output() -> SQLError {

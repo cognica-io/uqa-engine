@@ -42,7 +42,6 @@ impl ExtensionRegistry {
     }
 
     pub(crate) fn external_operation(
-        &self,
         function: &ExternalFunction,
     ) -> Result<(TypeExportKey, TypeFunction), SQLError> {
         let binding = function
@@ -59,7 +58,7 @@ impl ExtensionRegistry {
     ) -> Result<(ResolvedTypeExport<'_>, TypeFunction), SQLError> {
         let invalid = || invalid_identity(function);
         let binding = function.binding.as_ref().ok_or_else(invalid)?;
-        let (key, operation) = self.external_operation(function)?;
+        let (key, operation) = Self::external_operation(function)?;
         let selected = self
             .type_export(&function.module, key)
             .ok_or_else(invalid)?;

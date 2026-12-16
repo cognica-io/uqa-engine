@@ -8,7 +8,7 @@
 //! the invoking SQL statement. A symbol is selected once during registration.
 
 use super::context::RoutineInvocationContext;
-use crate::catalog::extensions::runtime::{TypeError, TypeRequest};
+use crate::catalog::extensions::runtime::{ExtensionRegistry, TypeError, TypeRequest};
 use uqa_core::{extensions::ExtensionTypeIdentity, Value};
 use uqa_sql::{
     ast::{CreateFunction, ExternalFunction},
@@ -25,7 +25,7 @@ pub(super) fn call(
     let resources = context.runtime.planning_resources()?;
     let control = resources.control();
     control.check()?;
-    let (export, operation) = context.packages.external_operation(external)?;
+    let (export, operation) = ExtensionRegistry::external_operation(external)?;
     let declared = operation.declared_type(definition, &control)?;
     let ty = context
         .types

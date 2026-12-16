@@ -19,17 +19,9 @@ const RANGE_PREFIX: &str = "range#";
 const MULTIRANGE_PREFIX: &str = "multirange#";
 
 pub(super) fn write_identity(ty: &ColumnType, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    match ty {
-        ColumnType::Shell(reference) => write!(f, "{SHELL_PREFIX}{}", reference.oid),
-        ColumnType::Enum(reference) => write!(f, "{ENUM_PREFIX}{}", reference.oid),
-        ColumnType::Composite(reference) => write!(f, "{COMPOSITE_PREFIX}{}", reference.oid),
-        ColumnType::DeclaredRange(reference) => write!(f, "{RANGE_PREFIX}{}", reference.oid),
-        ColumnType::DeclaredMultirange(reference) => {
-            write!(f, "{MULTIRANGE_PREFIX}{}", reference.oid)
-        }
-        ColumnType::Domain { oid, .. } => write!(f, "{DOMAIN_PREFIX}{oid}"),
-        _ => unreachable!("catalog identity formatter requires a user-defined scalar type"),
-    }
+    let identity = UserTypeIdentity::scalar(ty)
+        .expect("catalog identity formatter requires a user-defined scalar type");
+    write!(f, "{}{}", identity.kind.prefix(), identity.oid)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +57,25 @@ pub struct UserTypeIdentity {
 }
 
 impl UserTypeIdentity {
+    /// Identify a catalog scalar without rendering or reparsing its routine signature.
+    #[must_use]
+    pub const fn scalar(ty: &ColumnType) -> Option<Self> {
+        let (kind, oid) = match ty {
+            ColumnType::Shell(reference) => (UserTypeKind::Shell, reference.oid),
+            ColumnType::Enum(reference) => (UserTypeKind::Enum, reference.oid),
+            ColumnType::Composite(reference) => (UserTypeKind::Composite, reference.oid),
+            ColumnType::Domain { oid, .. } => (UserTypeKind::Domain, *oid),
+            ColumnType::DeclaredRange(reference) => (UserTypeKind::Range, reference.oid),
+            ColumnType::DeclaredMultirange(reference) => (UserTypeKind::Multirange, reference.oid),
+            _ => return None,
+        };
+        Some(Self {
+            kind,
+            oid,
+            dimensions: 0,
+        })
+    }
+
     /// A routine signature references a scalar catalog object before it owns any array.
     #[must_use]
     pub fn scalar_name(kind: UserTypeKind, oid: u32) -> String {

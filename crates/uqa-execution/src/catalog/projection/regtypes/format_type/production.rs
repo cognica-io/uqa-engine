@@ -12,10 +12,7 @@ use super::super::type_names::{
 };
 use crate::catalog::{context::CatalogContext, CatalogReadView};
 use uqa_core::memory::{Produced, ProductionControl};
-use uqa_sql::{
-    ast::{UserTypeIdentity, UserTypeKind},
-    ColumnType, SQLError,
-};
+use uqa_sql::{ast::UserTypeIdentity, ColumnType, SQLError};
 
 pub fn format_type_name_with_control(
     context: &CatalogContext<'_>,
@@ -38,27 +35,8 @@ pub fn format_type_name_with_control(
     );
     let selected;
     let catalog = context.catalog.refreshed_catalog_snapshot()?;
-    let identity = match scalar {
-        ColumnType::Shell(reference) => Some((UserTypeKind::Shell, reference.oid)),
-        ColumnType::Enum(reference) => Some((UserTypeKind::Enum, reference.oid)),
-        ColumnType::Composite(reference) => Some((UserTypeKind::Composite, reference.oid)),
-        ColumnType::Domain { oid, .. } => Some((UserTypeKind::Domain, *oid)),
-        ColumnType::DeclaredRange(reference) => Some((UserTypeKind::Range, reference.oid)),
-        ColumnType::DeclaredMultirange(reference) => {
-            Some((UserTypeKind::Multirange, reference.oid))
-        }
-        _ => None,
-    };
-    let scalar = if let Some((kind, oid)) = identity {
-        selected = catalog_user_type_identity_with_control(
-            &catalog,
-            UserTypeIdentity {
-                kind,
-                oid,
-                dimensions: 0,
-            },
-            control,
-        )?;
+    let scalar = if let Some(identity) = UserTypeIdentity::scalar(scalar) {
+        selected = catalog_user_type_identity_with_control(&catalog, identity, control)?;
         let Some(selected) = selected.as_deref() else {
             return control.copy_text("???").map_err(Into::into);
         };

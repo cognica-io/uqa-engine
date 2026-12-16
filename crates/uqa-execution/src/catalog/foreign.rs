@@ -218,13 +218,17 @@ fn statistics_column_type(kind: uqa_sql::ast::StatisticsKind) -> ForeignColumnTy
     }
 }
 
+fn invalid_foreign_type(column_type: &ColumnType) -> String {
+    format!(
+        "type {} cannot be used as a foreign table column",
+        column_type.sql_name()
+    )
+}
+
 pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> Result<ForeignColumnType, String> {
     Ok(match column_type {
         ColumnType::Named(_) | ColumnType::Shell(_) | ColumnType::Pseudo(_) => {
-            return Err(format!(
-                "type {} cannot be used as a foreign table column",
-                column_type.sql_name()
-            ))
+            return Err(invalid_foreign_type(column_type))
         }
         ColumnType::Boolean => ForeignColumnType::Bool,
         ColumnType::Void => ForeignColumnType::Void,

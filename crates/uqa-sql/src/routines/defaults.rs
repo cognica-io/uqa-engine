@@ -43,7 +43,7 @@ pub(super) fn analyze_parameter_default(
     )?;
     if let Some(oid) = shell_oid {
         return Err(match source.as_ref() {
-            None => error("0A000", "cannot accept a value of a shell type"),
+            None => crate::expr::shell_input_error(),
             Some(source) => error(
                 "42804",
                 format!(
