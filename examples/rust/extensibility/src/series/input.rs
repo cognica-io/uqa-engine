@@ -6,6 +6,7 @@
 
 //! Decode only JSON objects at the configuration and sample boundaries.
 //! A delete has a key-only schema, including when a payload field is null.
+use super::number::Number;
 use super::{
     codec::{Identity, Reading},
     ModelControl, ModelError, ModelResult, Value,
@@ -16,21 +17,17 @@ use serde::{
     Deserialize, Deserializer,
 };
 use uqa_core::memory::BudgetedVec;
+use uqa_engine::extensions::models::ModelFormatID;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Sample {
+struct Sample<'a> {
     series_id: i64,
     timestamp_ns: i64,
     sequence: i64,
-    #[serde(deserialize_with = "binary64")]
-    value: f64,
+    #[serde(borrow)]
+    value: &'a serde_json::value::RawValue,
     quality: Option<i64>,
-}
-
-fn binary64<'de, D: Deserializer<'de>>(reader: D) -> Result<f64, D::Error> {
-    let decimal = <&serde_json::value::RawValue>::deserialize(reader)?;
-    decimal.get().parse().map_err(serde::de::Error::custom)
 }
 
 pub(super) enum Input {
@@ -39,6 +36,7 @@ pub(super) enum Input {
 }
 
 struct Batch<'a> {
+    format: ModelFormatID,
     rows: &'a mut BudgetedVec<Input>,
     remove: bool,
     control: &'a ModelControl,
@@ -66,7 +64,12 @@ impl<'de> Visitor<'de> for Batch<'_> {
                         time: sample.timestamp_ns,
                         sequence: sample.sequence,
                     },
-                    value: sample.value,
+                    value: Number::input(sample.value.get(), self.format, self.control).map_err(
+                        |error| {
+                            *self.failure = Some(error);
+                            serde::de::Error::custom("invalid sample value")
+                        },
+                    )?,
                     quality: sample.quality,
                 })
             };
@@ -83,6 +86,7 @@ impl<'de> Visitor<'de> for Batch<'_> {
 }
 
 pub(super) fn parse(
+    format: ModelFormatID,
     arguments: &[Value],
     remove: bool,
     control: &ModelControl,
@@ -95,6 +99,7 @@ pub(super) fn parse(
     let mut reader = serde_json::Deserializer::from_str(text);
     reader
         .deserialize_seq(Batch {
+            format,
             rows: &mut rows,
             remove,
             control,

@@ -7,24 +7,25 @@
 //! A host-supplied rational type. Use the existing controlled integer
 //! operations of `DecimalValue` for all parsing, reduction and formatting.
 
+#[cfg(test)]
+use uqa_engine::DatabaseStartup;
+
+pub(super) mod order;
 use std::num::NonZeroU32;
 use uqa_core::{
     memory::{Produced, ProductionControl},
     DecimalValue,
 };
-use uqa_engine::{
-    extensions::{
-        ArtifactIdentity, ByteOutput, Deployment, ExtensionRegistry, ExtensionRegistryBuilder,
-        PackageManifest, RegistryLimits, SQLExtension, TextOutput, TypeCodec, TypeContext,
-        TypeError, TypeExport, TypeExportKey, TypeFormat, TypeIO, TypeImplementation, TypeLimits,
-        TypeResult,
-    },
-    DatabaseStartup,
+use uqa_engine::extensions::{
+    ArtifactIdentity, ByteOutput, Deployment, ExtensionRegistry, ExtensionRegistryBuilder,
+    PackageManifest, RegistryLimits, SQLExtension, TextOutput, TypeCodec, TypeContext, TypeError,
+    TypeExport, TypeExportKey, TypeFormat, TypeIO, TypeImplementation, TypeLimits, TypeResult,
 };
 
+pub(crate) const ORDER_SQL: &str = include_str!("../postgresql/order.sql");
 const PACKAGE: &str = "io.cognica.examples.rational";
-const TYPE: TypeExportKey = TypeExportKey(NonZeroU32::MIN);
-const FORMAT: NonZeroU32 = NonZeroU32::MIN;
+pub(super) const TYPE: TypeExportKey = TypeExportKey(NonZeroU32::MIN);
+pub(super) const FORMAT: NonZeroU32 = NonZeroU32::MIN;
 const MAX_TEXT: u32 = 64 * 1024;
 const LENGTH_BYTES: usize = size_of::<u32>();
 const MALFORMED: &str = "invalid rational storage frame";
@@ -108,27 +109,55 @@ fn components(bytes: &[u8]) -> TypeResult<(&str, &str)> {
     Ok((n, d))
 }
 
+pub(super) fn validated_prefix<'a>(
+    bytes: &'a [u8],
+    control: &ProductionControl<'_>,
+) -> TypeResult<&'a [u8]> {
+    let (n, rest) = component(bytes)?;
+    let (d, rest) = component(rest)?;
+    let [cn, cd] = normalized(n, d, control)?;
+    if cn.as_str() != n || cd.as_str() != d {
+        return Err(TypeError::Invalid("noncanonical rational"));
+    }
+    Ok(rest)
+}
+
+pub(super) fn encode(
+    n: &str,
+    d: &str,
+    control: &ProductionControl<'_>,
+    mut write: impl FnMut(&[u8]) -> TypeResult<()>,
+) -> TypeResult<()> {
+    for part in normalized(n, d, control)? {
+        let length = u32::try_from(part.len()).map_err(|_| TypeError::NumericOutOfRange)?;
+        write(&length.to_be_bytes())?;
+        write(part.as_bytes())?;
+    }
+    Ok(())
+}
+
+pub(super) fn parse(
+    text: &str,
+    control: &ProductionControl<'_>,
+    write: impl FnMut(&[u8]) -> TypeResult<()>,
+) -> TypeResult<()> {
+    let text = text.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
+    let (n, d) = text.split_once('/').unwrap_or((text, "1"));
+    encode(n, d, control, write)
+}
+
 struct Rational;
 
 impl TypeCodec for Rational {
     fn validate(&self, ctx: &TypeContext<'_>, bytes: &[u8]) -> TypeResult<()> {
-        let (n, d) = components(bytes)?;
-        let [cn, cd] = normalized(n, d, &ctx.production())?;
-        if cn.as_str() != n || cd.as_str() != d {
-            return Err(TypeError::Invalid("noncanonical rational"));
+        if !validated_prefix(bytes, &ctx.production())?.is_empty() {
+            return Err(TypeError::Invalid(MALFORMED));
         }
         Ok(())
     }
 
     fn input(&self, ctx: &TypeContext<'_>, text: &str, out: &mut ByteOutput) -> TypeResult<()> {
-        let input = text.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
-        let (n, d) = input.split_once('/').unwrap_or((input, "1"));
-        for part in normalized(n, d, &ctx.production())? {
-            let length = u32::try_from(part.len()).map_err(|_| TypeError::NumericOutOfRange)?;
-            out.write(&length.to_be_bytes())?;
-            out.write(part.as_bytes())?;
-        }
-        Ok(())
+        parse(text, &ctx.production(), |part| out.write(part))
     }
 
     fn output(&self, _: &TypeContext<'_>, bytes: &[u8], out: &mut TextOutput) -> TypeResult<()> {
@@ -139,7 +168,7 @@ impl TypeCodec for Rational {
     }
 }
 
-fn registry() -> Result<ExtensionRegistry, Box<dyn std::error::Error>> {
+pub(super) fn registry() -> Result<ExtensionRegistry, Box<dyn std::error::Error>> {
     let mut extension = SQLExtension::new(
         "rational",
         "1.0",
@@ -168,17 +197,20 @@ fn registry() -> Result<ExtensionRegistry, Box<dyn std::error::Error>> {
             binary_bytes: None,
         },
     });
+    extension.models.push(crate::series::rational_descriptor());
     let manifest = PackageManifest::new(PACKAGE, "1", vec![extension]);
     let contract = manifest
         .clone()
         .canonical_digest(RegistryLimits::default())?;
-    let artifact = ArtifactIdentity::from_bytes(contract, include_bytes!("rational.rs"));
-    let deployment =
-        Deployment::new(PACKAGE, artifact).with_type(TYPE, TypeImplementation::new(Rational))?;
+    let artifact = ArtifactIdentity::from_bytes(contract, crate::series::ARTIFACT);
+    let deployment = Deployment::new(PACKAGE, artifact)
+        .with_type(TYPE, TypeImplementation::new(Rational))?
+        .with_model(crate::series::MODEL, crate::series::Series)?;
     Ok(ExtensionRegistryBuilder::default()
         .register(manifest)?
         .deploy(deployment)?
         .seal()?)
 }
 
+#[cfg(test)]
 mod tests;

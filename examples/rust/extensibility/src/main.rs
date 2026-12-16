@@ -8,7 +8,6 @@
 
 mod dictionary;
 mod model_support;
-#[cfg(test)]
 mod rational;
 mod series;
 
@@ -35,6 +34,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         results.scalar.rows
     );
     engine.close()?;
+    let exact = uqa_engine::DatabaseStartup::default()
+        .with_extensions(rational::registry()?)
+        .in_memory()?;
+    series::run_exact(&exact)?;
+    exact.close()?;
     let inventory = dictionary::startup()?.in_memory()?;
     dictionary::run(&inventory)?;
     inventory.close()?;
