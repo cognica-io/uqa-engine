@@ -282,3 +282,70 @@ fn host_values_keep_their_charge_and_identity_across_routine_arguments() {
     assert_eq!(memory.used(), 0);
     assert_eq!(invocation.used(), 0);
 }
+
+#[test]
+fn tuple_field_preserves_the_installed_object_and_uses_the_owning_database() {
+    let memory = MemoryBudget::new(64 << 10);
+    let token = CancellationToken::new();
+    let bytes = frame(&memory, b"canonical")
+        .unwrap()
+        .validate(&token, accept)
+        .unwrap()
+        .tuple_parts(|parts| parts.concat());
+    let source = layout();
+    let mut restored = source;
+    restored.identity.ty =
+        ExtensionTypeIdentity::new(DatabaseId::from_bytes([9; 16]), source.identity.ty.object())
+            .unwrap();
+    let read = |input: &[u8], selected: StorageLayout| {
+        ExtensionFrame::from_tuple(
+            input,
+            selected.identity.ty,
+            |_| Ok(selected),
+            &memory,
+            &token,
+        )
+    };
+    for selected in [source, restored] {
+        let value = read(&bytes, selected)
+            .unwrap()
+            .validate(&token, |identity, body| {
+                assert_eq!(body, b"canonical");
+                selected.check_identity(identity)
+            })
+            .unwrap();
+        assert_eq!(value.identity(), selected.identity);
+    }
+    let mut replaced = source;
+    replaced.identity.ty =
+        ExtensionTypeIdentity::new(source.identity.ty.database(), [3; 16]).unwrap();
+    assert!(matches!(
+        read(&bytes, replaced),
+        Err(EnvelopeError::DifferentType)
+    ));
+    let mut incompatible = source;
+    incompatible.identity.format = NonZeroU32::new(2).unwrap();
+    assert!(matches!(
+        read(&bytes, incompatible),
+        Err(EnvelopeError::UnsupportedFormat(_))
+    ));
+    let mut small = source;
+    small.maximum_bytes = 2;
+    assert!(matches!(
+        read(&bytes, small),
+        Err(EnvelopeError::PayloadTooLarge(2))
+    ));
+    for cut in 0..(bytes.len() - b"canonical".len()) {
+        assert!(read(&bytes[..cut], source).is_err());
+    }
+    let reject = read(&bytes, source)
+        .unwrap()
+        .validate(&token, |_, _| Err(EnvelopeError::InvalidIdentity));
+    assert!(matches!(reject, Err(EnvelopeError::InvalidIdentity)));
+    token.cancel();
+    assert!(matches!(
+        read(&bytes, source),
+        Err(EnvelopeError::Cancelled(_))
+    ));
+    assert_eq!(memory.used(), 0);
+}

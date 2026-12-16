@@ -259,5 +259,7 @@ impl std::fmt::Debug for ExtensionValue {
     }
 }
 
+mod tuple;
+
 #[cfg(test)]
 mod tests;
