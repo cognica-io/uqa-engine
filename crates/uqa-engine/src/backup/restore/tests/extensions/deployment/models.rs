@@ -168,7 +168,11 @@ impl Write {
 }
 
 impl Invocation for Write {
-    fn resume(&mut self, response: HostResponse<'_>, _: &ModelControl) -> ModelResult<Effect<'_>> {
+    fn resume(
+        &mut self,
+        response: HostResponse<'_>,
+        control: &ModelControl,
+    ) -> ModelResult<Effect<'_>> {
         match response {
             HostResponse::Begin if self.migration => Ok(Effect::Read(Read {
                 section: ENTITIES,
@@ -182,9 +186,9 @@ impl Invocation for Write {
                 if item.key() != b"item" || item.value() != b"appended" || page.has_more() {
                     return Err(ModelError::Invalid("incorrect migration input"));
                 }
-                Ok(Effect::Stage(&self.changes))
+                Effect::stage(&self.changes, control)
             }
-            HostResponse::Begin => Ok(Effect::Stage(&self.changes)),
+            HostResponse::Begin => Effect::stage(&self.changes, control),
             HostResponse::Staged if self.fail => Err(ModelError::Invalid("late model failure")),
             HostResponse::Staged => Ok(Effect::Complete(self.result.as_ref())),
             _ => Err(ModelError::Protocol("unexpected model response")),

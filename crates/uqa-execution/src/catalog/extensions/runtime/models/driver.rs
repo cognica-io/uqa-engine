@@ -421,7 +421,7 @@ impl<'a, H: ModelHost> ModelCursor<'a, H> {
             resume = match effect {
                 Effect::Read(request) => Resume::Page(boundary.read(request)?),
                 Effect::Stage(changes) => {
-                    boundary.stage(changes)?;
+                    boundary.stage(&changes)?;
                     Resume::Staged
                 }
                 Effect::Documents(values) => {

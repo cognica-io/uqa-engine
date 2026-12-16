@@ -187,14 +187,18 @@ static RESULT: Value = Value::Int(1);
 static NULL: Value = Value::Null;
 
 impl Invocation for Script {
-    fn resume(&mut self, response: HostResponse<'_>, _: &ModelControl) -> ModelResult<Effect<'_>> {
+    fn resume(
+        &mut self,
+        response: HostResponse<'_>,
+        control: &ModelControl,
+    ) -> ModelResult<Effect<'_>> {
         match (*self, response) {
             (Self::Panic, _) => panic!("injected model panic"),
             (Self::Write, HostResponse::Begin) | (Self::Migration, HostResponse::Page(_)) => {
-                Ok(Effect::Stage(&CHANGES[..1]))
+                Effect::stage(&CHANGES[..1], control)
             }
             (Self::Write, HostResponse::Staged) => Ok(Effect::Complete(Some(&RESULT))),
-            (Self::InvalidBatch, _) => Ok(Effect::Stage(&CHANGES)),
+            (Self::InvalidBatch, _) => Effect::stage(&CHANGES, control),
             (Self::Documents, _) => Ok(Effect::Documents(&[1])),
             (Self::Null, _) => Ok(Effect::Rows(std::slice::from_ref(&NULL))),
             (Self::Extra, _) => Ok(Effect::Rows(std::slice::from_ref(&RESULT))),

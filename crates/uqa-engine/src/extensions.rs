@@ -18,5 +18,6 @@ pub use uqa_execution::catalog::extensions::runtime::{
 pub mod models {
     pub use uqa_execution::catalog::extensions::runtime::models::*;
     pub use uqa_sql::catalog::extensions::models::*;
+    pub use uqa_storage::model_records::decode_counter;
 }
 pub use uqa_sql::catalog::extensions::*;
