@@ -37,8 +37,16 @@ impl PackageManifest {
             ));
         }
         distinct("package prerequisite", &self.dependencies)?;
+        let mut type_ids = BTreeSet::new();
+        let mut symbols = BTreeSet::new();
         for extension in &self.extensions {
             extension.validate(remaining)?;
+            for ty in &extension.types {
+                if !type_ids.insert(ty.id) {
+                    return Err(PackageError::Duplicate("type export", ty.id.0.to_string()));
+                }
+                ty.validate(&mut symbols)?;
+            }
         }
         Ok(())
     }
