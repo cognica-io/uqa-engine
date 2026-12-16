@@ -600,7 +600,7 @@ impl Binder<'_, '_> {
                     expression, schema, params, resolver, &control,
                 )
             };
-            if control.budget().is_none() {
+            let selected = if control.budget().is_none() {
                 super::operators::numeric::bind_call(
                     operator,
                     binding,
@@ -608,7 +608,7 @@ impl Binder<'_, '_> {
                     schema,
                     params,
                     resolver,
-                );
+                )
             } else {
                 super::operators::numeric::bind_call_in_place_with_control(
                     operator,
@@ -616,15 +616,14 @@ impl Binder<'_, '_> {
                     &call.arguments,
                     self.memory,
                     &mut common,
+                    resolver,
                     &control,
-                )?;
-            }
-            if binding.resolution_error.is_none() {
-                // Preserve the selected operand conversions in the scalar tree so stored
-                // expressions retain their types when execution values erase integer widths.
-                for (argument, name) in call.arguments.iter_mut().zip(&binding.argument_types) {
-                    let target = ColumnType::from_sql_name_with_control(name, &control)?;
-                    self.operand_cast(argument, &target)?;
+                )?
+            };
+            // The selected types include the identities of polymorphic operands.
+            if let Some(selected) = selected {
+                for (argument, target) in call.arguments.iter_mut().zip(&selected.arguments) {
+                    self.operand_cast(argument, target)?;
                 }
             }
             return Ok(call.into_expression());

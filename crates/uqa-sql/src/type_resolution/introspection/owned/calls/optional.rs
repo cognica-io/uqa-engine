@@ -23,7 +23,8 @@ impl OwnedBinder<'_> {
         let call = crate::type_resolution::array_transform::bind_owned_call(
             call, params, &mut infer, resolver, control,
         )?;
-        let call = crate::type_resolution::range::bind_owned_call(call, &mut infer, control)?;
+        let call =
+            crate::type_resolution::range::bind_owned_call(call, &mut infer, resolver, control)?;
         let call = crate::type_resolution::fixed_builtin::bind_owned_call(
             call, params, &mut infer, resolver, control,
         )?;

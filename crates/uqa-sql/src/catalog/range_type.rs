@@ -47,7 +47,7 @@ pub struct StoredRange {
     pub usage_acl: Option<Vec<ObjectACLEntry>>,
     /// The OIDs assigned to the two range and three multirange constructors at type creation. A SQL replacement keeps the routine OID and releases its internal type dependency. Legacy catalog records can describe a type without generated routines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub constructor_oids: Option<[u32; 5]>,
+    pub constructor_oids: Option<constructors::RangeConstructorOIDs>,
     /// The explicit range-to-multirange cast in `pg_cast`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_oid: Option<u32>,
@@ -60,7 +60,7 @@ impl StoredRange {
             oid: self.cast_oid?,
             source: self.oid,
             target: self.multirange.oid,
-            function: self.constructor_oids?[3],
+            function: constructors::cast_constructor(self.constructor_oids?)?,
             context: b'e',
             method: b'f',
         })
@@ -105,6 +105,8 @@ impl StoredRange {
             range_oid: self.oid,
             multirange_oid: self.multirange.oid,
             cast_oid: self.cast_oid,
+            constructor_oids: self.constructor_oids,
+            subtype_operator_class: Some(self.subtype_operator_class),
             endpoint: self.subtype.clone(),
         }
     }

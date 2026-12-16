@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{EnumFunctionOperation, RangeSubtype};
+use super::{ColumnType, EnumFunctionOperation, RangeSubtype};
 
 mod input;
 mod legacy;
@@ -321,6 +321,11 @@ pub enum FunctionDispatch {
         subtype: RangeSubtype,
         multirange: bool,
     },
+    /// A range operation bound to the selected catalog range or multirange input.
+    DeclaredRange {
+        operation: RangeFunctionOperation,
+        type_oid: u32,
+    },
     /// An `anyenum` support function bound to one concrete enum type.
     Enum {
         operation: EnumFunctionOperation,
@@ -555,6 +560,7 @@ impl FunctionDispatch {
                 | Self::ArraySortJson
                 | Self::JsonPath { .. }
                 | Self::Range { .. }
+                | Self::DeclaredRange { .. }
                 | Self::Enum { .. }
                 | Self::TypeSupport { .. }
         )
@@ -637,7 +643,9 @@ impl FunctionDispatch {
             } => "pg_catalog.jsonb_extract_path_text",
             Self::JsonExtract { as_text: false, .. } => "JSON extraction operator",
             Self::JsonExtract { as_text: true, .. } => "JSON text extraction operator",
-            Self::Range { operation, .. } => operation.label(),
+            Self::Range { operation, .. } | Self::DeclaredRange { operation, .. } => {
+                operation.label()
+            }
             Self::Enum { operation, .. } => operation.label(),
         }
     }
@@ -645,6 +653,16 @@ impl FunctionDispatch {
     #[must_use]
     pub const fn is_call_argument_marker(self) -> bool {
         matches!(self, Self::NamedArgument | Self::VariadicArgument)
+    }
+
+    pub(crate) fn infix_symbol(self) -> Option<&'static str> {
+        match self {
+            Self::Pattern { operator, .. } => Some(operator.symbol()),
+            Self::Range { operation, .. } | Self::DeclaredRange { operation, .. } => {
+                operation.operator_symbol()
+            }
+            _ => self.json_extraction_symbol(),
+        }
     }
 
     /// The SQL spelling of a retained JSON extraction operator, independent of its diagnostic label.
@@ -724,6 +742,32 @@ impl NumericOperator {
 }
 
 impl RangeFunctionOperation {
+    pub(crate) const fn is_accessor(self) -> bool {
+        matches!(
+            self,
+            Self::Lower
+                | Self::Upper
+                | Self::IsEmpty
+                | Self::LowerInclusive
+                | Self::UpperInclusive
+                | Self::LowerInfinite
+                | Self::UpperInfinite
+        )
+    }
+
+    pub(crate) fn accepts_input(self, ty: &ColumnType, count: usize) -> bool {
+        let multi = matches!(
+            crate::type_resolution::base_type(ty),
+            ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
+        );
+        match self {
+            Self::Merge => count == if multi { 1 } else { 2 },
+            Self::Multirange => !multi && count == 1,
+            _ if self.is_accessor() => count == 1,
+            _ => count == 2,
+        }
+    }
+
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {

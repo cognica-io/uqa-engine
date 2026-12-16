@@ -120,6 +120,16 @@ impl uqa_sql::expr::CatalogInputFunctions for ScopedEngineHook<'_> {
 }
 
 impl uqa_sql::expr::composites::CompositeTypeCatalog for ScopedEngineHook<'_> {
+    fn range_descriptor(
+        &self,
+        oid: u32,
+    ) -> std::result::Result<
+        Option<std::sync::Arc<uqa_sql::expr::RangeValueDescriptor>>,
+        uqa_sql::SQLError,
+    > {
+        self.catalog_snapshot().range_value_descriptor(oid)
+    }
+
     fn default_btree_operators(
         &self,
         ty: &uqa_sql::ColumnType,

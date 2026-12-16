@@ -6,6 +6,7 @@
 
 mod casts;
 mod operators;
+mod ranges;
 
 use super::*;
 use uqa_core::{
@@ -315,4 +316,14 @@ fn scalar_and_array_output_apply_the_same_rational_codec() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     db.close().unwrap();
+}
+
+fn printed(db: &uqa_engine::Engine, sql: &str, expected: &[Value]) {
+    let result = db
+        .sql(sql, &[])
+        .unwrap_or_else(|error| panic!("{sql} {error:?}"));
+    assert_eq!(result.rows.len(), expected.len(), "{sql}");
+    for (row, value) in result.rows.iter().zip(expected) {
+        assert_eq!(&row["printed"], value, "{sql}");
+    }
 }

@@ -82,6 +82,7 @@ impl<'a> BinaryOperatorInput<'a> {
                     inputs[0],
                     inputs[1],
                     &local,
+                    Some(catalog),
                     control,
                 )?,
                 [_] => numeric::append_prefix(&mut candidates, self.name(), &local, control)?,

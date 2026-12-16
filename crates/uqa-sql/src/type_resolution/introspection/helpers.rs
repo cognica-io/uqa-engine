@@ -72,6 +72,7 @@ impl Binder<'_, '_> {
                 call,
                 self.memory,
                 infer,
+                resolver,
                 &control,
             )?;
             crate::type_resolution::fixed_builtin::bind_call_in_place_with_control(

@@ -8,8 +8,8 @@
 
 use super::{
     range::{
-        multirange_from_produced_ranges, parse_range_with_control, range_bound_flags,
-        range_from_values_with_control,
+        multirange_from_produced_ranges, native_comparison, parse_range_with_control,
+        range_bound_flags, range_from_values_with_control, CompareBound, RangeComparisonValue,
     },
     CanonicalMultirange, CanonicalRange, Result, SQLError, Value,
 };
@@ -93,27 +93,153 @@ pub(super) fn eval_dispatched_range_function_with_control(
         }
     }
     match operation {
-        Op::Lower
-        | Op::Upper
-        | Op::IsEmpty
-        | Op::LowerInclusive
-        | Op::UpperInclusive
-        | Op::LowerInfinite
-        | Op::UpperInfinite => accessor(operation, subtype, multirange, args, control),
         Op::Merge => merge(subtype, multirange, args, control),
         Op::Multirange => multirange_constructor(subtype, args, control),
-        Op::Overlap
-        | Op::Contains
-        | Op::ContainedBy
-        | Op::Adjacent
-        | Op::StrictlyLeft
-        | Op::StrictlyRight
-        | Op::DoesNotExtendRight
-        | Op::DoesNotExtendLeft => operator(operation, subtype, multirange, args, control),
-        Op::ContainsElement | Op::ElementContainedBy => {
-            element_containment(operation, subtype, multirange, args, control)
-        }
+        _ => observe(
+            operation,
+            args,
+            |value, primary| {
+                if primary {
+                    RangeSet::read(value, subtype, multirange, control)
+                } else {
+                    RangeSet::read_auto(value, subtype, control)
+                }
+            },
+            &native_comparison(subtype),
+            control,
+        ),
     }
+}
+
+/// A stored predicate reads admitted endpoints using the class of the bound range.
+/// Only an operator's second range can differ in cardinality from its first.
+pub(super) fn eval_declared_range_operation(
+    operation: Op,
+    type_oid: u32,
+    args: &[Value],
+    catalog: Option<&dyn super::SQLValueCatalog>,
+    engine: Option<&dyn super::EngineHook>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    control.check()?;
+    if args.iter().any(|v| matches!(v, Value::Null)) {
+        return inline_value(Value::Null, control);
+    }
+    let catalog = catalog.ok_or_else(super::missing_type_output)?;
+    let descriptor = catalog.value_range_type(type_oid)?.ok_or_else(|| {
+        SQLError::Internal(format!("cache lookup failed for range type {type_oid}"))
+    })?;
+    if operation == Op::Multirange {
+        return engine
+            .ok_or_else(super::missing_type_output)?
+            .construct_multirange(descriptor.multirange_oid, args, control);
+    }
+    let read = |value: &Value, primary: bool| {
+        let oid = if primary {
+            type_oid
+        } else {
+            RangeComparisonValue::declared_physical_oid(value, Some(catalog))?
+                .ok_or_else(|| SQLError::Internal("missing range operand".into()))?
+        };
+        match RangeComparisonValue::from_declared_with_control(value, oid, Some(catalog), control)?
+        {
+            Some(RangeComparisonValue::DeclaredRange(range))
+                if *range.identity() == descriptor.range_oid =>
+            {
+                Ok(RangeSet::Single(range))
+            }
+            Some(RangeComparisonValue::DeclaredMultirange(multi))
+                if *multi.identity() == descriptor.range_oid =>
+            {
+                Ok(RangeSet::Multiple(multi))
+            }
+            _ => Err(SQLError::Internal("range types do not match".into())),
+        }
+    };
+    let compare = |a: &Value, b: &Value, control: &ProductionControl<'_>| {
+        catalog.compare_range_bounds(descriptor.range_oid, a, b, control)
+    };
+    if operation == Op::Merge {
+        let bounds = match args {
+            [value] if descriptor.multirange_oid == type_oid => {
+                super::range::cover_bounds(read(value, true)?.ranges(), &compare, control)?
+            }
+            [first, last] if descriptor.range_oid == type_oid => {
+                let first = read(first, true)?;
+                let last = read(last, false)?;
+                super::range::cover_bounds(
+                    first.ranges().iter().chain(last.ranges()),
+                    &compare,
+                    control,
+                )?
+            }
+            _ => {
+                return Err(SQLError::TypeMismatch(
+                    "invalid range_merge arguments".into(),
+                ))
+            }
+        };
+        return engine
+            .ok_or_else(super::missing_type_output)?
+            .construct_range(descriptor.range_oid, bounds, control);
+    }
+    observe(operation, args, read, &compare, control)
+}
+
+fn observe<I: PartialEq>(
+    operation: Op,
+    args: &[Value],
+    read: impl Fn(&Value, bool) -> Result<RangeSet<I>>,
+    compare: &CompareBound<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if operation.is_accessor() {
+        let [argument] = args else {
+            return Err(SQLError::TypeMismatch(format!(
+                "{} takes 1 argument",
+                operation.label()
+            )));
+        };
+        return accessor(operation, &read(argument, true)?, control);
+    }
+    let [left, right] = args else {
+        return Err(SQLError::TypeMismatch(format!(
+            "{} takes 2 arguments",
+            operation.label()
+        )));
+    };
+    if matches!(operation, Op::ContainsElement | Op::ElementContainedBy) {
+        let (range, element) = if operation == Op::ContainsElement {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        for member in read(range, true)?.ranges() {
+            if member.contains_value_with_control(element, compare, control)? {
+                return inline_value(Value::Bool(true), control);
+            }
+        }
+        return inline_value(Value::Bool(false), control);
+    }
+    let left = read(left, true)?;
+    let right = read(right, false)?;
+    let result = match operation {
+        Op::Overlap => left.overlaps(&right, compare, control)?,
+        Op::Contains => left.contains(&right, compare, control)?,
+        Op::ContainedBy => right.contains(&left, compare, control)?,
+        Op::Adjacent => left.adjacent(&right, compare, control)?,
+        Op::StrictlyLeft | Op::StrictlyRight | Op::DoesNotExtendRight | Op::DoesNotExtendLeft => {
+            CanonicalRange::relative_position(
+                left.ranges(),
+                right.ranges(),
+                operation,
+                compare,
+                control,
+            )?
+        }
+        _ => return Err(SQLError::Internal("expected a range predicate".into())),
+    };
+    inline_value(Value::Bool(result), control)
 }
 
 fn range_constructor(
@@ -224,30 +350,14 @@ fn null_multirange_member() -> SQLError {
     }
 }
 
-fn accessor(
-    operation: RangeFunctionOperation,
-    subtype: RangeSubtype,
-    multirange: bool,
-    args: &[Value],
+fn accessor<I: PartialEq>(
+    operation: Op,
+    ranges: &RangeSet<I>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    let [argument] = args else {
-        return Err(SQLError::TypeMismatch(format!(
-            "{} takes 1 argument",
-            operation.label()
-        )));
-    };
-    let ranges = RangeSet::read(argument, subtype, multirange, control)?;
     if operation == Op::IsEmpty {
         return inline_value(
-            Value::Bool(if multirange {
-                ranges.ranges().is_empty()
-            } else {
-                ranges
-                    .ranges()
-                    .first()
-                    .is_some_and(CanonicalRange::is_empty)
-            }),
+            Value::Bool(ranges.ranges().first().is_none_or(CanonicalRange::is_empty)),
             control,
         );
     }
@@ -317,69 +427,6 @@ fn merge(
     text_value(merged.to_text_with_control(control)?, control)
 }
 
-fn operator(
-    operation: RangeFunctionOperation,
-    subtype: RangeSubtype,
-    left_multirange: bool,
-    args: &[Value],
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Value>> {
-    let [left, right] = args else {
-        return Err(SQLError::TypeMismatch(format!(
-            "{} takes 2 arguments",
-            operation.label()
-        )));
-    };
-    let left = RangeSet::read(left, subtype, left_multirange, control)?;
-    let right = RangeSet::read_auto(right, subtype, control)?;
-    inline_value(
-        Value::Bool(match operation {
-            Op::Overlap => left.overlaps(&right, control)?,
-            Op::Contains => left.contains(&right, control)?,
-            Op::ContainedBy => right.contains(&left, control)?,
-            Op::Adjacent => left.adjacent(&right, control)?,
-            Op::StrictlyLeft
-            | Op::StrictlyRight
-            | Op::DoesNotExtendRight
-            | Op::DoesNotExtendLeft => CanonicalRange::relative_position(
-                left.ranges(),
-                right.ranges(),
-                operation,
-                control,
-            )?,
-            _ => unreachable!(),
-        }),
-        control,
-    )
-}
-
-fn element_containment(
-    operation: RangeFunctionOperation,
-    subtype: RangeSubtype,
-    multirange: bool,
-    args: &[Value],
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Value>> {
-    let [left, right] = args else {
-        return Err(SQLError::TypeMismatch(format!(
-            "{} takes 2 arguments",
-            operation.label()
-        )));
-    };
-    let (range, element) = if operation == Op::ContainsElement {
-        (left, right)
-    } else {
-        (right, left)
-    };
-    let range = RangeSet::read(range, subtype, multirange, control)?;
-    for member in range.ranges() {
-        if member.contains_value_with_control(element, control)? {
-            return inline_value(Value::Bool(true), control);
-        }
-    }
-    inline_value(Value::Bool(false), control)
-}
-
 fn range_text(value: &Value) -> Result<&str> {
     match value {
         Value::Str(text) | Value::FixedChar(text) => Ok(text),
@@ -402,16 +449,30 @@ fn inline_value(value: Value, control: &ProductionControl<'_>) -> Result<Produce
 /// Dispatch a catalog-generated internal routine using its bound result type and already coerced arguments. Routine names and namespaces can change independently of the type.
 pub fn evaluate_declared_range_constructor(
     result: crate::ast::UserTypeIdentity,
-    source: &str,
+    routine_oid: u32,
     arguments: &[Value],
     catalog: &dyn super::EngineHook,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
+    use super::SQLValueCatalog;
     use crate::ast::UserTypeKind;
+    use crate::catalog::range_type::constructors::{
+        ConstructorArgument::{Endpoint, Flags, Range, VariadicRanges},
+        RANGE_CONSTRUCTORS,
+    };
     control.check()?;
-    match (result.kind, source, arguments) {
-        (UserTypeKind::Range, "range_constructor2", [lower, upper])
-        | (UserTypeKind::Range, "range_constructor3", [lower, upper, _]) => {
+    let constructor = super::EngineValueCatalog(catalog)
+        .value_range_type(result.oid)?
+        .and_then(|description| description.constructor_oids)
+        .and_then(|oids| {
+            oids.into_iter()
+                .zip(&RANGE_CONSTRUCTORS)
+                .find_map(|(oid, constructor)| (oid == routine_oid).then_some(constructor))
+        })
+        .ok_or_else(|| SQLError::Internal(format!("missing range constructor {routine_oid}")))?;
+    match (result.kind, constructor.arguments, arguments) {
+        (UserTypeKind::Range, [Endpoint, Endpoint], [lower, upper])
+        | (UserTypeKind::Range, [Endpoint, Endpoint, Flags], [lower, upper, _]) => {
             let (lower_inclusive, upper_inclusive) = constructor_flags(arguments, control)?;
             let endpoint = |value: &Value| {
                 if matches!(value, Value::Null) {
@@ -431,11 +492,10 @@ pub fn evaluate_declared_range_constructor(
                 control,
             )
         }
-        (UserTypeKind::Multirange, "multirange_constructor0", [])
-        | (UserTypeKind::Multirange, "multirange_constructor1", [_]) => {
+        (UserTypeKind::Multirange, [], []) | (UserTypeKind::Multirange, [Range], [_]) => {
             catalog.construct_multirange(result.oid, arguments, control)
         }
-        (UserTypeKind::Multirange, "multirange_constructor2", [argument]) => {
+        (UserTypeKind::Multirange, [VariadicRanges], [argument]) => {
             let decoded = if let Value::Datum(datum) = argument {
                 Some(super::datums::read_array_input_with_catalog_and_control(
                     datum,
@@ -453,7 +513,7 @@ pub fn evaluate_declared_range_constructor(
             catalog.construct_multirange(result.oid, multirange_array_members(array)?, control)
         }
         _ => Err(SQLError::Internal(format!(
-            "invalid catalog range constructor {source}"
+            "invalid catalog range constructor {routine_oid}"
         ))),
     }
 }

@@ -58,24 +58,14 @@ impl Encoder<'_> {
             };
         }
         match binding.and_then(|binding| binding.dispatch) {
-            Some(FunctionDispatch::Pattern { operator, .. }) => {
-                return self
-                    .named_binary_operator(operator.symbol(), args)
-                    .map(Some);
-            }
-            Some(dispatch @ FunctionDispatch::JsonExtract { .. }) => {
-                return self
-                    .named_binary_operator(
-                        dispatch
-                            .json_extraction_symbol()
-                            .expect("JSON extraction dispatch"),
-                        args,
-                    )
-                    .map(Some);
-            }
-            Some(FunctionDispatch::Range { operation, .. }) => {
-                return operation
-                    .operator_symbol()
+            Some(
+                dispatch @ (FunctionDispatch::Pattern { .. }
+                | FunctionDispatch::JsonExtract { .. }
+                | FunctionDispatch::Range { .. }
+                | FunctionDispatch::DeclaredRange { .. }),
+            ) => {
+                return dispatch
+                    .infix_symbol()
                     .map(|symbol| self.named_binary_operator(symbol, args))
                     .transpose();
             }

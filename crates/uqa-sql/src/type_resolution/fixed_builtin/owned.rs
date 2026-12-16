@@ -31,7 +31,7 @@ pub(in crate::type_resolution) fn bind_owned_call(
     control.check()?;
     if matches!(
         call.binding().and_then(|binding| binding.dispatch),
-        Some(FunctionDispatch::Range { .. })
+        Some(FunctionDispatch::Range { .. } | FunctionDispatch::DeclaredRange { .. })
     ) || call.binding().is_none()
         && resolver
             .map(|resolver| resolver.has_untyped_function_with_control(call.name(), control))

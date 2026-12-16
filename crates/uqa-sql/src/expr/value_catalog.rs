@@ -25,6 +25,13 @@ pub use types::type_by_oid_with_control;
 pub(crate) struct ValueCompositeCatalog<'a>(pub(crate) Option<&'a dyn SQLValueCatalog>);
 
 impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
+    fn range_descriptor(&self, oid: u32) -> Result<Option<Arc<super::RangeValueDescriptor>>> {
+        self.0
+            .map(|view| view.value_range_type(oid))
+            .transpose()
+            .map(Option::flatten)
+    }
+
     fn default_btree_operators(
         &self,
         ty: &crate::ColumnType,

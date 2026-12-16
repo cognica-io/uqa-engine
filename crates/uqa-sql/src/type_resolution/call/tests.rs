@@ -140,6 +140,7 @@ fn array_argument_positions_and_borrowed_type_resolution_preserve_named_signatur
         crate::catalog::operators::CollectionOperator::Contains,
         &args,
         &types,
+        None,
         &control,
     )
     .unwrap()
@@ -402,9 +403,13 @@ fn bind_in_place(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     match owner {
-        0 => {
-            range::bind_call_in_place_with_control(&mut root.call, &mut root.memory, infer, control)
-        }
+        0 => range::bind_call_in_place_with_control(
+            &mut root.call,
+            &mut root.memory,
+            infer,
+            None,
+            control,
+        ),
         1 => containment::bind_unknown_arguments_in_place_with_control(
             &mut root.call,
             &mut root.memory,

@@ -30,6 +30,7 @@ impl<'a> Input<'a, '_> {
                 | "ArraySlicesWithBounds"
                 | "Pattern"
                 | "Range"
+                | "DeclaredRange"
                 | "Enum"
                 | "TypeSupport"
                 | "BinaryCast"
@@ -77,6 +78,12 @@ impl<'a> Input<'a, '_> {
             "ArraySlicesWithBounds" => Ok(D::ArraySlicesWithBounds(self.slice_bounds(token)?)),
             "Pattern" => self.pattern_dispatch(token),
             "Range" => self.range_dispatch(token),
+            "DeclaredRange" => {
+                self.typed_operation(token, |operation, type_oid| D::DeclaredRange {
+                    operation,
+                    type_oid,
+                })
+            }
             "Enum" => self.typed_operation(token, |operation, type_oid| D::Enum {
                 operation,
                 type_oid,

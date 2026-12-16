@@ -541,7 +541,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             return Err(error.sql_error());
         }
         let operand_types = numeric_operands(binding, args, infer, control)?;
-        let selected = operator.types(&operand_types, control)?;
+        let selected = operator.types(&operand_types, resolver, control)?;
         return copy(Some(&selected.result), control);
     }
 
@@ -882,6 +882,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             | FunctionDispatch::SimilarSubstring
             | FunctionDispatch::ArraySortJson
             | FunctionDispatch::Range { .. }
+            | FunctionDispatch::DeclaredRange { .. }
             | FunctionDispatch::Enum { .. } => {}
         }
     }
@@ -891,8 +892,12 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             operation,
             args,
             &argument_types,
+            resolver,
             control,
         );
+    }
+    if let Some(ty) = range::declared_result(name, binding, &argument_types, resolver, control)? {
+        return Ok(Some(ty));
     }
     if let Some(ty) = range::function_type(name, binding, &argument_types) {
         return inline(ty, control);

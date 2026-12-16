@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Range relationships compare admitted numeric bounds; covers copy only their selected endpoints.
+//! Range relationships compare admitted bounds; covers copy only their selected endpoints.
 
 use super::construction::copy_bound;
 use super::{
@@ -12,16 +12,28 @@ use super::{
     RangeSubtype, Result, Value,
 };
 
-impl CanonicalRange {
+pub(in crate::expr) type CompareBound<'a> =
+    dyn Fn(&Value, &Value, &ProductionControl<'_>) -> Result<Ordering> + 'a;
+
+pub(in crate::expr) fn native_comparison(
+    subtype: RangeSubtype,
+) -> impl Fn(&Value, &Value, &ProductionControl<'_>) -> Result<Ordering> {
+    move |a, b, control| RangeSemantics::native(subtype).compare(a, b, control)
+}
+
+impl<I: PartialEq> CanonicalRange<I> {
     /// Compare the outer endpoints of two normalized sets of ranges. An empty range or multirange has no position relative to another set.
     pub(in crate::expr) fn relative_position(
         left: &[Self],
         right: &[Self],
         operation: crate::ast::RangeFunctionOperation,
+        compare: &CompareBound<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<bool> {
         use crate::ast::RangeFunctionOperation as Op;
-        fn ends(ranges: &[CanonicalRange]) -> Option<(&CanonicalRange, &CanonicalRange)> {
+        fn ends<I>(
+            ranges: &[CanonicalRange<I>],
+        ) -> Option<(&CanonicalRange<I>, &CanonicalRange<I>)> {
             let first = ranges.first().filter(|range| !range.is_empty())?;
             Some((first, ranges.last()?))
         }
@@ -29,12 +41,9 @@ impl CanonicalRange {
         let Some(((first, last), (other_first, other_last))) = ends(left).zip(ends(right)) else {
             return Ok(false);
         };
-        let compare = |a: &Value, b: &Value, control: &ProductionControl<'_>| {
-            first.semantics().compare(a, b, control)
-        };
         match operation {
-            Op::StrictlyLeft => upper_before_lower(last, other_first, control),
-            Op::StrictlyRight => upper_before_lower(other_last, first, control),
+            Op::StrictlyLeft => upper_before_lower(last, other_first, compare, control),
+            Op::StrictlyRight => upper_before_lower(other_last, first, compare, control),
             Op::DoesNotExtendRight => Ok(!last
                 .upper_bound()
                 .compare(other_last.upper_bound(), control, compare)?
@@ -50,6 +59,7 @@ impl CanonicalRange {
     pub(in crate::expr) fn contains_value_with_control(
         &self,
         value: &Value,
+        compare: &CompareBound<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<bool> {
         control.check()?;
@@ -57,14 +67,14 @@ impl CanonicalRange {
             return Ok(false);
         }
         if let Some(lower) = self.lower() {
-            match self.semantics().compare(value, lower, control)? {
+            match compare(value, lower, control)? {
                 Ordering::Less => return Ok(false),
                 Ordering::Equal if !self.lower_inclusive => return Ok(false),
                 _ => {}
             }
         }
         Ok(match self.upper() {
-            Some(upper) => match self.semantics().compare(value, upper, control)? {
+            Some(upper) => match compare(value, upper, control)? {
                 Ordering::Less => true,
                 Ordering::Equal => self.upper_inclusive,
                 Ordering::Greater => false,
@@ -76,39 +86,40 @@ impl CanonicalRange {
     pub(in crate::expr) fn overlaps_with_control(
         &self,
         other: &Self,
+        compare: &CompareBound<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<bool> {
         control.check()?;
         Ok(self.subtype == other.subtype
             && !self.empty
             && !other.empty
-            && !upper_before_lower(self, other, control)?
-            && !upper_before_lower(other, self, control)?)
+            && !upper_before_lower(self, other, compare, control)?
+            && !upper_before_lower(other, self, compare, control)?)
     }
 
     pub(in crate::expr) fn adjacent_with_control(
         &self,
         other: &Self,
+        compare: &CompareBound<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<bool> {
         control.check()?;
         if self.subtype != other.subtype
             || self.empty
             || other.empty
-            || self.overlaps_with_control(other, control)?
+            || self.overlaps_with_control(other, compare, control)?
         {
             return Ok(false);
         }
-        let semantics = self.semantics();
         Ok(touching(
-            semantics,
+            compare,
             self.upper(),
             self.upper_inclusive,
             other.lower(),
             other.lower_inclusive,
             control,
         )? || touching(
-            semantics,
+            compare,
             other.upper(),
             other.upper_inclusive,
             self.lower(),
@@ -120,6 +131,7 @@ impl CanonicalRange {
     pub(in crate::expr) fn contains_range_with_control(
         &self,
         other: &Self,
+        compare: &CompareBound<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<bool> {
         control.check()?;
@@ -132,9 +144,6 @@ impl CanonicalRange {
         if self.empty {
             return Ok(false);
         }
-        let compare = |a: &Value, b: &Value, control: &ProductionControl<'_>| {
-            self.semantics().compare(a, b, control)
-        };
         Ok(!self
             .lower_bound()
             .compare(other.lower_bound(), control, compare)?
@@ -144,7 +153,9 @@ impl CanonicalRange {
                 .compare(other.upper_bound(), control, compare)?
                 .is_lt())
     }
+}
 
+impl CanonicalRange {
     pub(in crate::expr) fn merge_cover_with_control(
         &self,
         other: &Self,
@@ -171,21 +182,20 @@ impl CanonicalMultirange {
     }
 }
 
-fn upper_before_lower(
-    left: &CanonicalRange,
-    right: &CanonicalRange,
+fn upper_before_lower<I>(
+    left: &CanonicalRange<I>,
+    right: &CanonicalRange<I>,
+    compare: &CompareBound<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<bool> {
     Ok(left
         .upper_bound()
-        .compare(right.lower_bound(), control, |a, b, control| {
-            left.semantics().compare(a, b, control)
-        })?
+        .compare(right.lower_bound(), control, compare)?
         .is_lt())
 }
 
 fn touching(
-    semantics: &RangeSemantics,
+    compare: &CompareBound<'_>,
     upper: Option<&Value>,
     upper_inclusive: bool,
     lower: Option<&Value>,
@@ -194,7 +204,7 @@ fn touching(
 ) -> Result<bool> {
     Ok(match (upper, lower) {
         (Some(upper), Some(lower)) => {
-            semantics.compare(upper, lower, control)?.is_eq() && upper_inclusive != lower_inclusive
+            compare(upper, lower, control)?.is_eq() && upper_inclusive != lower_inclusive
         }
         _ => false,
     })
@@ -205,6 +215,15 @@ fn cover<'a>(
     subtype: RangeSubtype,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<CanonicalRange>> {
+    cover_bounds(ranges, &native_comparison(subtype), control)?
+        .construct_with_operations(RangeSemantics::native(subtype), control)
+}
+
+pub(in crate::expr) fn cover_bounds<'a, I: 'a>(
+    ranges: impl IntoIterator<Item = &'a CanonicalRange<I>>,
+    compare: &CompareBound<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<super::RangeBoundsInput> {
     let mut bounds: Option<BorrowedCover<'_>> = None;
     for range in ranges {
         control.check()?;
@@ -212,10 +231,9 @@ fn cover<'a>(
             continue;
         }
         if let Some(bounds) = &mut bounds {
-            bounds.include(range, control)?;
+            bounds.include(range, compare, control)?;
         } else {
             bounds = Some(BorrowedCover {
-                subtype: range.subtype,
                 lower: range.lower(),
                 upper: range.upper(),
                 lower_inclusive: range.lower_inclusive,
@@ -224,27 +242,17 @@ fn cover<'a>(
         }
     }
     let Some(bounds) = bounds else {
-        return Ok(control.finish(CanonicalRange::empty(subtype), control.empty_reservation())?);
+        return Ok(super::RangeBoundsInput::Empty);
     };
-    let lower = copy_bound(bounds.lower, control)?;
-    let upper = copy_bound(bounds.upper, control)?;
-    let (lower, lower_memory) = lower.into_parts();
-    let (upper, upper_memory) = upper.into_parts();
-    Ok(control.finish(
-        CanonicalRange {
-            subtype: bounds.subtype,
-            lower,
-            upper,
-            lower_inclusive: bounds.lower_inclusive,
-            upper_inclusive: bounds.upper_inclusive,
-            empty: false,
-        },
-        control.combine(lower_memory, upper_memory),
-    )?)
+    Ok(super::RangeBoundsInput::Bounds {
+        lower: copy_bound(bounds.lower, control)?,
+        upper: copy_bound(bounds.upper, control)?,
+        lower_inclusive: bounds.lower_inclusive,
+        upper_inclusive: bounds.upper_inclusive,
+    })
 }
 
 struct BorrowedCover<'a> {
-    subtype: RangeSubtype,
     lower: Option<&'a Value>,
     upper: Option<&'a Value>,
     lower_inclusive: bool,
@@ -252,19 +260,19 @@ struct BorrowedCover<'a> {
 }
 
 impl<'a> BorrowedCover<'a> {
-    fn include(
+    fn include<I>(
         &mut self,
-        range: &'a CanonicalRange,
+        range: &'a CanonicalRange<I>,
+        compare: &CompareBound<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<()> {
-        let semantics = RangeSemantics::native(self.subtype);
         match (self.lower, range.lower()) {
             (None, _) => {}
             (_, None) => {
                 self.lower = None;
                 self.lower_inclusive = false;
             }
-            (Some(left), Some(right)) => match semantics.compare(left, right, control)? {
+            (Some(left), Some(right)) => match compare(left, right, control)? {
                 Ordering::Greater => {
                     self.lower = Some(right);
                     self.lower_inclusive = range.lower_inclusive;
@@ -279,7 +287,7 @@ impl<'a> BorrowedCover<'a> {
                 self.upper = None;
                 self.upper_inclusive = false;
             }
-            (Some(left), Some(right)) => match semantics.compare(left, right, control)? {
+            (Some(left), Some(right)) => match compare(left, right, control)? {
                 Ordering::Less => {
                     self.upper = Some(right);
                     self.upper_inclusive = range.upper_inclusive;

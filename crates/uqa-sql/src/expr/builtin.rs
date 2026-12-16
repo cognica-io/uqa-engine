@@ -273,7 +273,8 @@ pub fn bound_scalar_function_strictness(
             | FunctionDispatch::ArraySortJson
             | FunctionDispatch::JsonPath { .. }
             | FunctionDispatch::JsonExtract { .. }
-            | FunctionDispatch::Range { .. } => Some(true),
+            | FunctionDispatch::Range { .. }
+            | FunctionDispatch::DeclaredRange { .. } => Some(true),
             FunctionDispatch::ArraySubscripts
             | FunctionDispatch::AssignmentStore
             | FunctionDispatch::ArraySlices
@@ -414,6 +415,17 @@ fn eval_bound_value_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>>> {
     match dispatch {
+        FunctionDispatch::DeclaredRange {
+            operation,
+            type_oid,
+        } => Some(scalar_range::eval_declared_range_operation(
+            operation,
+            type_oid,
+            evaluated,
+            catalog,
+            context.engine,
+            control,
+        )),
         FunctionDispatch::Conditional(kind) => Some(super::scalar_core::selection_with_context(
             kind,
             evaluated,

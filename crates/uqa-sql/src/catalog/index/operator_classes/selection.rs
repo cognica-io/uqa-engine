@@ -129,7 +129,8 @@ impl IndexSupport {
         Ok(selected)
     }
 
-    fn find_default_class(
+    /// Select a default without imposing an index-specific error on other consumers.
+    pub fn find_default_class(
         &self,
         method: AccessMethod,
         ty: &ColumnType,

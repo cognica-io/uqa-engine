@@ -14,7 +14,7 @@ use uqa_sql::{
         FunctionVolatility, RoutineAttributeClauses, RoutineSecurityAttributes,
     },
     catalog::range_type::{
-        constructors::{RangeConstructorTypes, RANGE_CONSTRUCTORS},
+        constructors::{RangeConstructorOIDs, RangeConstructorTypes, RANGE_CONSTRUCTORS},
         StoredRange,
     },
     SQLError,
@@ -23,7 +23,7 @@ use uqa_sql::{
 pub(crate) fn register_range_constructors(
     context: &RoutineRegistrationContext<'_>,
     definition: &StoredRange,
-) -> Result<[u32; 5], SQLError> {
+) -> Result<RangeConstructorOIDs, SQLError> {
     let types = RangeConstructorTypes::for_range(
         definition,
         &uqa_core::memory::ProductionControl::uncontrolled(),
@@ -32,7 +32,7 @@ pub(crate) fn register_range_constructors(
         &definition.identity.schema,
         &definition.multirange.identity.name,
     );
-    let mut identities = [0; 5];
+    let mut identities = RangeConstructorOIDs::default();
     for (index, constructor) in RANGE_CONSTRUCTORS.iter().enumerate() {
         let identity = if constructor.multirange {
             &multirange_constructor

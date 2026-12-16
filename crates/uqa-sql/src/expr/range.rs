@@ -37,6 +37,7 @@ mod production;
 pub use host::{multirange_value_from_members_with_control, range_value_from_bounds_with_control};
 mod observation;
 mod relationships;
+pub(super) use relationships::{cover_bounds, native_comparison, CompareBound};
 mod semantics;
 pub(in crate::expr) mod subtype_distance;
 mod typed;
@@ -121,26 +122,42 @@ impl<I> CanonicalRange<I> {
 impl CanonicalRange {
     #[must_use]
     pub fn overlaps(&self, other: &Self) -> bool {
-        self.overlaps_with_control(other, &ProductionControl::uncontrolled())
-            .expect("ordinary range overlap")
+        self.overlaps_with_control(
+            other,
+            &native_comparison(self.subtype),
+            &ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary range overlap")
     }
 
     #[must_use]
     pub fn adjacent(&self, other: &Self) -> bool {
-        self.adjacent_with_control(other, &ProductionControl::uncontrolled())
-            .expect("ordinary range adjacency")
+        self.adjacent_with_control(
+            other,
+            &native_comparison(self.subtype),
+            &ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary range adjacency")
     }
 
     #[must_use]
     pub fn contains_range(&self, other: &Self) -> bool {
-        self.contains_range_with_control(other, &ProductionControl::uncontrolled())
-            .expect("ordinary range containment")
+        self.contains_range_with_control(
+            other,
+            &native_comparison(self.subtype),
+            &ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary range containment")
     }
 
     #[must_use]
     pub fn contains_value(&self, value: &Value) -> bool {
-        self.contains_value_with_control(value, &ProductionControl::uncontrolled())
-            .expect("ordinary range element containment")
+        self.contains_value_with_control(
+            value,
+            &native_comparison(self.subtype),
+            &ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary range element containment")
     }
 
     /// Smallest range containing both operands. Unlike union, `PostgreSQL`'s

@@ -15,6 +15,10 @@ pub struct RangeValueDescriptor {
     pub multirange_oid: u32,
     /// OID of the explicit cast registered with a SQL-declared range.
     pub cast_oid: Option<u32>,
+    /// Each generated routine keeps the identity of its declaration through renames.
+    pub constructor_oids: Option<crate::catalog::range_type::constructors::RangeConstructorOIDs>,
+    /// The subtype class retained by CREATE TYPE, when supplied by the catalog.
+    pub subtype_operator_class: Option<u32>,
     pub endpoint: ColumnType,
 }
 
@@ -34,6 +38,8 @@ impl RangeValueDescriptor {
                     multirange_oid: type_metadata::pg_type_oid(&ColumnType::Multirange(*subtype))
                         as u32,
                     cast_oid: None,
+                    constructor_oids: None,
+                    subtype_operator_class: None,
                     endpoint: subtype.scalar_type(),
                 };
                 (
@@ -67,6 +73,8 @@ impl RangeValueDescriptor {
                         range_oid: descriptor.range_oid,
                         multirange_oid: descriptor.multirange_oid,
                         cast_oid: descriptor.cast_oid,
+                        constructor_oids: descriptor.constructor_oids,
+                        subtype_operator_class: descriptor.subtype_operator_class,
                         endpoint,
                     },
                     memory,
@@ -80,6 +88,8 @@ impl RangeValueDescriptor {
                 range_oid,
                 multirange_oid,
                 cast_oid: selected.cast_oid,
+                constructor_oids: selected.constructor_oids,
+                subtype_operator_class: selected.subtype_operator_class,
                 endpoint,
             },
             memory,

@@ -105,6 +105,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     JsonPath { as_text, jsonb },
     JsonExtract { as_text, path },
     Range { operation, subtype, multirange },
+    DeclaredRange { operation, type_oid },
     Enum { operation, type_oid },
     MergeAction,
     Conditional(value0)

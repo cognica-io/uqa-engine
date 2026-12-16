@@ -72,6 +72,7 @@ fn selected_numeric_bindings_retain_only_completed_names_and_root_payloads() {
             &args,
             &mut root.memory,
             &mut infer,
+            None,
             &control,
         )
         .unwrap();
@@ -117,6 +118,7 @@ fn semantic_selection_errors_retain_their_original_diagnostic_and_box() {
         &[ScalarExpr::Literal(Value::Bool(true))],
         &mut root.memory,
         &mut infer,
+        None,
         &control,
     )
     .unwrap();
@@ -160,6 +162,7 @@ fn unknown_constants_and_parameters_resolve_but_unresolved_expressions_defer() {
             &[expression],
             &mut root.memory,
             &mut infer,
+            None,
             &control,
         )
         .unwrap();
@@ -204,6 +207,7 @@ fn inference_errors_defer_semantic_failures_and_propagate_resource_failures() {
             ],
             &mut root.memory,
             &mut infer,
+            None,
             &control,
         );
         if matches!(sqlstate, "53200" | "57014") {
@@ -238,9 +242,10 @@ fn failed_name_and_error_construction_preserve_the_incoming_root_lease() {
                 &[ScalarExpr::Literal(Value::Int(1))],
                 &mut root.memory,
                 &mut infer,
+                None,
                 &control,
             ) {
-                Ok(()) => succeeded = true,
+                Ok(_) => succeeded = true,
                 Err(error) => {
                     assert_eq!(error.sqlstate(), Some("53200"));
                     root.unchanged();
@@ -279,6 +284,7 @@ fn both_cancellation_scopes_leave_root_ownership_intact() {
             &[ScalarExpr::Literal(Value::Int(1))],
             &mut root.memory,
             &mut infer,
+            None,
             &control,
         )
         .unwrap_err();

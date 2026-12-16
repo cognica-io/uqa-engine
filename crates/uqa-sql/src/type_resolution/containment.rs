@@ -28,6 +28,7 @@ pub(super) fn resolve_operator_type_with_control(
     operation: CollectionOperator,
     args: &[ScalarExpr],
     argument_types: &[Option<ColumnType>],
+    resolver: Option<&dyn super::FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
@@ -50,8 +51,14 @@ pub(super) fn resolve_operator_type_with_control(
             {
                 super::common::same_operator_type_with_control(left, right, control)?
             }
-            _ => super::range::typed_dispatch(operation.range(), left, Some(right), control)?
-                .is_some(),
+            _ => super::range::typed_dispatch(
+                operation.range(),
+                left,
+                Some(right),
+                resolver,
+                control,
+            )?
+            .is_some(),
         },
         (Some(known), None) | (None, Some(known)) if supported_type(known) => {
             operation != CollectionOperator::Overlap
@@ -218,5 +225,7 @@ fn supported_type(ty: &ColumnType) -> bool {
             | ColumnType::JsonB
             | ColumnType::Range(_)
             | ColumnType::Multirange(_)
+            | ColumnType::DeclaredRange(_)
+            | ColumnType::DeclaredMultirange(_)
     )
 }

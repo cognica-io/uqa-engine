@@ -182,7 +182,8 @@ impl Fields<'_> {
             0 => (None, None, None),
             1 => (None, None, Some(self.catalog_oid().await?)),
             tag @ (2 | 3) => {
-                let mut constructors = [0; 5];
+                let mut constructors =
+                    crate::catalog::range_type::constructors::RangeConstructorOIDs::default();
                 for oid in &mut constructors {
                     *oid = self.user_oid().await?;
                 }

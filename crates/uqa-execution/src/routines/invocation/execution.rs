@@ -148,18 +148,16 @@ fn execute_entry(
             .ok_or_else(|| {
                 SQLError::Internal("internal constructor has no catalog result identity".into())
             })?;
-            let uqa_sql::ast::FunctionBody::Source(source) = &definition.body else {
-                return Err(SQLError::Internal(
-                    "internal function has no source symbol".into(),
-                ));
-            };
+            let routine_oid = definition.catalog_oid.ok_or_else(|| {
+                SQLError::Internal("generated constructor has no catalog OID".into())
+            })?;
             let control = context
                 .runtime
                 .planning
                 .unwrap_or_else(uqa_core::memory::ProductionControl::uncontrolled);
             let produced = uqa_sql::expr::evaluate_declared_range_constructor(
                 result,
-                source,
+                routine_oid,
                 &bound,
                 context.runtime.expressions,
                 &control,

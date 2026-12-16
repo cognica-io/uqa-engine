@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Ranges can select a user-defined B-tree operator class for their endpoints. Range and multirange comparisons, containment, ordering and unique indexes use the selected class even after it is renamed.
 - Added operator class selection for B-tree index keys. Index definitions, unique checks, conflict inference and clustering use the selected class, including after a class rename. Integer B-tree comparison routines can be called from SQL. A default B-tree class can supply ordering and grouping for a registered base type. Joins, row comparisons, membership tests, `IS DISTINCT FROM` and `NULLIF` resolve declared operators. Views retain selected array operators across search path changes. Unique indexes reserve equivalent keys until transaction completion, including keys removed by an update or delete.
 - Added `CREATE`, `ALTER` and `DROP` for operator classes and families. The access method catalogs and visibility functions include declared objects and their support routines. Full and incremental backups preserve membership and dependencies.
 - Added `CREATE OPERATOR`, `ALTER OPERATOR` and `DROP OPERATOR`, including extension members, prefix and binary overloads, commutators and negators. Views retain their operator references across procedure renames, reopen and full or incremental restoration.

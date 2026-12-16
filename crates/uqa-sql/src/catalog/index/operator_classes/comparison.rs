@@ -29,7 +29,7 @@ use uqa_core::{
 pub enum BTreeComparator {
     Builtin(&'static BuiltinBTreeOperatorClass),
     Procedure(Produced<Box<FunctionBinding>>),
-    Missing,
+    Missing { family: u32, input: u32 },
 }
 
 impl IndexSupport {
@@ -53,7 +53,10 @@ impl IndexSupport {
                 && p.right_type == row.input
                 && p.number == slots::COMPARISON
         }) else {
-            return Ok(BTreeComparator::Missing);
+            return Ok(BTreeComparator::Missing {
+                family: row.family,
+                input: row.input,
+            });
         };
         if let Some(class) = builtin_btree_operator_classes().iter().find(|class| {
             class.comparison_oid == procedure.function && class.input_type_oid == row.input

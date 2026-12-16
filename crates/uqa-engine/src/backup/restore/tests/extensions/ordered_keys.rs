@@ -23,6 +23,17 @@ fn schema(db: &Engine) {
     execute(db, CREATE_CLASS);
 }
 
+mod ranges;
+
+fn replace_class(db: &Engine) {
+    execute(
+        db,
+        "ALTER OPERATOR CLASS custom.rev USING btree RENAME TO other_order",
+    );
+    execute(db, "CREATE OPERATOR FAMILY custom.new_family USING btree");
+    execute(db, "CREATE OPERATOR CLASS custom.rev FOR TYPE integer USING btree FAMILY custom.new_family AS FUNCTION 1 btint4cmp(int,int)");
+}
+
 fn definition(db: &Engine) -> String {
     let rows = execute(db, DEFINITION);
     let Value::Str(text) = &rows[0]["def"] else {
@@ -113,14 +124,7 @@ fn restored_index_and_class_keep_the_same_binding_when_the_name_is_reused(
             execute(&db, CREATE_INDEX);
             (db, ())
         },
-        |db| {
-            execute(
-                db,
-                "ALTER OPERATOR CLASS custom.rev USING btree RENAME TO other_order",
-            );
-            execute(db, "CREATE OPERATOR FAMILY custom.new_family USING btree");
-            execute(db, "CREATE OPERATOR CLASS custom.rev FOR TYPE integer USING btree FAMILY custom.new_family AS FUNCTION 1 btint4cmp(int,int)");
-        },
+        replace_class,
         |db, _| (definition(db), selected(db)),
     );
     assert!(before.0.contains("n custom.rev, label text_pattern_ops"));

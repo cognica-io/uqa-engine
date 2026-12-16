@@ -44,8 +44,26 @@ impl OperatorCall {
     pub(crate) fn types(
         self,
         arguments: &[Option<ColumnType>],
+        resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<NumericOperatorTypes>, SQLError> {
+        if let [left, right] = arguments {
+            let (left, right) = (left.as_ref(), right.as_ref());
+            if super::resolution::declared_range_input(left, right) {
+                let name = match self {
+                    Self::Numeric(operator) => operator.symbol(),
+                    Self::Catalog(name) => name,
+                };
+                let types = super::resolution::select_catalog_operator_types(
+                    name,
+                    left,
+                    right,
+                    resolver.and_then(|resolver| resolver.enum_labels()),
+                    control,
+                )?;
+                return production::binary_selection(name, types, control);
+            }
+        }
         match self {
             Self::Numeric(operator) => {
                 numeric_operator_types_with_control(operator, arguments, control)
@@ -150,7 +168,7 @@ pub(in crate::type_resolution) fn bind_call(
     schema: &dyn ScalarTypeSchema,
     params: &[SQLParam],
     resolver: Option<&dyn FunctionTypeResolver>,
-) {
+) -> Option<Produced<NumericOperatorTypes>> {
     let control = uqa_core::memory::ProductionControl::uncontrolled();
     let mut infer = |argument: &ScalarExpr| {
         crate::common_context_expression_type(argument, schema, params, resolver)?
@@ -162,9 +180,11 @@ pub(in crate::type_resolution) fn bind_call(
             .transpose()
     };
     // This legacy best-effort API leaves inference failures deferred, including errors returned by a custom resolver. The controlled entry propagates resource failures to its caller.
-    let _ = bind_call_in_place_with_control(
-        operator, binding, arguments, &mut None, &mut infer, &control,
-    );
+    bind_call_in_place_with_control(
+        operator, binding, arguments, &mut None, &mut infer, resolver, &control,
+    )
+    .ok()
+    .flatten()
 }
 
 mod binding;

@@ -761,6 +761,8 @@ pub fn type_comparison_can_fail(ty: &crate::ast::ColumnType) -> bool {
     use crate::ast::ColumnType;
     match ty {
         ColumnType::Base(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
         | ColumnType::OidVector
         | ColumnType::Record
         | ColumnType::Composite(_)

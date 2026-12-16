@@ -63,26 +63,18 @@ impl OwnedBinder<'_> {
         if let Some(operator) =
             crate::type_resolution::OperatorCall::from_dispatch(call.name(), dispatch)?
         {
-            call = crate::type_resolution::operators::numeric::bind_owned_call(
+            let (bound, selected) = crate::type_resolution::operators::numeric::bind_owned_call(
                 operator,
                 call,
                 &mut |expression| self.context.common_context(expression),
+                self.context.resolver,
                 control,
             )?;
-            if call
-                .binding()
-                .is_some_and(|binding| binding.resolution_error.is_none())
-            {
-                for index in 0..call.arguments().len() {
-                    let Some(name) = call
-                        .binding()
-                        .and_then(|binding| binding.argument_types.get(index))
-                    else {
-                        break;
-                    };
-                    let target = ColumnType::from_sql_name_with_control(name, control)?;
+            call = bound;
+            if let Some(selected) = selected {
+                for (index, target) in selected.arguments.iter().enumerate() {
                     call = call.map_argument(index, control, |argument| {
-                        self.operand_cast(argument, &target)
+                        self.operand_cast(argument, target)
                     })?;
                 }
             }
