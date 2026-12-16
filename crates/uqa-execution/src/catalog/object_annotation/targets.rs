@@ -249,23 +249,120 @@ fn extension(
     })
 }
 
+fn role_target(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
+    let catalog = context.catalog_read_view();
+    let role = catalog
+        .snapshot()
+        .definitions
+        .roles
+        .get(name)
+        .ok_or_else(|| missing("42704", "role", name))?;
+    let mut object = AnnotatedObject::new(ROLE_CLASS, role.oid, "role", name, role.oid)?;
+    object.incarnation = Some(role.object_id);
+    Ok(object)
+}
+
+fn foreign_wrapper(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
+    let catalog = context.catalog_read_view();
+    let wrapper = catalog
+        .snapshot()
+        .definitions
+        .foreign_wrappers
+        .get(name)
+        .ok_or_else(|| uqa_sql::schema::foreign_wrappers::missing_wrapper(name))?;
+    let mut object = AnnotatedObject::new(
+        uqa_sql::catalog::dependencies::FOREIGN_WRAPPER_CLASS,
+        i64::from(wrapper.identity.oid),
+        "foreign-data wrapper",
+        name,
+        wrapper.owner.oid,
+    )?;
+    object.incarnation = Some(wrapper.identity.object_id);
+    Ok(object)
+}
+
+fn foreign_server(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
+    let catalog = context.catalog_read_view();
+    let server = catalog
+        .snapshot()
+        .definitions
+        .foreign_servers
+        .get(name)
+        .ok_or_else(|| uqa_sql::schema::foreign_servers::missing_server(name))?;
+    let mut object = AnnotatedObject::new(
+        uqa_sql::catalog::dependencies::FOREIGN_SERVER_CLASS,
+        i64::from(server.metadata.oid),
+        "foreign server",
+        name,
+        server.metadata.owner.oid,
+    )?;
+    object.incarnation = Some(server.metadata.object_id);
+    Ok(object)
+}
+
+fn configuration(
+    context: &CatalogContext<'_>,
+    name: &[String],
+) -> Result<AnnotatedObject, SQLError> {
+    let resources = context.session.catalog_row_resources()?;
+    let control = resources.control();
+    let kind = projection::NamespacedObject::Configuration;
+    let oid = kind.require_oid(context, name, &control)?;
+    let catalog = context.catalog_read_view();
+    let config = catalog
+        .snapshot()
+        .definitions
+        .text_search_definitions
+        .configuration(oid)
+        .ok_or_else(|| kind.missing(name, &control))?;
+    AnnotatedObject::new(
+        uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS,
+        i64::from(oid),
+        "text search configuration",
+        config.name,
+        config.owner.oid,
+    )
+}
+
+fn transform(
+    context: &ObjectAnnotationContext<'_>,
+    target: &uqa_sql::ast::TransformTarget,
+) -> Result<AnnotatedObject, SQLError> {
+    use crate::catalog::transforms::{find_language, missing_language};
+    use uqa_sql::catalog::{dependencies::TRANSFORM_CLASS, transforms::TransformKey};
+    let ty = type_object(context.catalog, &target.data_type.type_name, false)?;
+    let lang = find_language(&target.language).ok_or_else(|| missing_language(&target.language))?;
+    let catalog = context.catalog.catalog_read_view();
+    let row = TransformKey::new(ty.address.object_id, lang)
+        .and_then(|key| catalog.snapshot().definitions.transforms.get(&key))
+        .ok_or_else(|| {
+            error(
+                "42704",
+                format!(
+                    "transform for type {} language \"{}\" does not exist",
+                    target.data_type.written, target.language
+                ),
+            )
+        })?;
+    AnnotatedObject::new(
+        TRANSFORM_CLASS,
+        i64::from(row.oid.get()),
+        "type",
+        &ty.name,
+        ty.owner,
+    )
+}
+
 pub(super) fn object(
     context: &ObjectAnnotationContext<'_>,
     target: &Target,
 ) -> Result<AnnotatedObject, SQLError> {
     match target {
-        Target::Role(name) => {
-            let catalog = context.catalog.catalog_read_view();
-            let role = catalog
-                .snapshot()
-                .definitions
-                .roles
-                .get(name)
-                .ok_or_else(|| missing("42704", "role", name))?;
-            let mut object = AnnotatedObject::new(ROLE_CLASS, role.oid, "role", name, role.oid)?;
-            object.incarnation = Some(role.object_id);
-            Ok(object)
-        }
+        Target::Role(name) => role_target(context.catalog, name),
+        Target::ForeignWrapper(name) => foreign_wrapper(context.catalog, name),
+        Target::ForeignServer(name) => foreign_server(context.catalog, name),
+        Target::TextSearchConfiguration(name) => configuration(context.catalog, name),
+        Target::Transform(target) => transform(context, target),
         Target::Language(name) => {
             use uqa_sql::catalog::languages::{language_name, language_oid};
             let oid = language_oid(name)

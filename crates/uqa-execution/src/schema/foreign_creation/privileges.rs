@@ -29,7 +29,11 @@ use uqa_sql::{
 };
 
 impl ForeignCreationContext<'_> {
-    pub fn grant_foreign_usage(&self, statement: &GrantForeignUsageStmt) -> Result<(), SQLError> {
+    pub fn grant_foreign_usage(
+        &self,
+        statement: &GrantForeignUsageStmt,
+        grants: &mut crate::catalog::extensions::privileges::GrantTargets,
+    ) -> Result<(), SQLError> {
         self.namespace
             .synchronize_catalog_registries()
             .map_err(|error| uqa_sql::catalog::errors::storage_error("foreign catalog", &error))?;
@@ -42,6 +46,7 @@ impl ForeignCreationContext<'_> {
         for name in &statement.names {
             let initial = self.foreign_grant_target(statement.kind, name)?;
             let address = initial.address();
+            grants.object(address);
             let guard = self.creation.locks.acquire_shared_catalog(
                 SharedCatalogLock::Tuple {
                     class_id: address.class_id,

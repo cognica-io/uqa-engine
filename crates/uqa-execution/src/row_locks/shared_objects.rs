@@ -36,7 +36,7 @@ pub enum CatalogTupleKey {
 }
 
 impl CatalogTupleKey {
-    pub fn description(
+    pub fn object_address(
         relation: uqa_sql::catalog::VirtualRelation,
         object: uqa_sql::catalog::dependencies::ObjectAddress,
     ) -> Self {
@@ -154,6 +154,7 @@ impl CatalogTupleKey {
             uqa_sql::catalog::VirtualRelation::PgSecLabel
                 | uqa_sql::catalog::VirtualRelation::PgShSecLabel
                 | uqa_sql::catalog::VirtualRelation::PgDescription
+                | uqa_sql::catalog::VirtualRelation::PgInitPrivs
                 | uqa_sql::catalog::VirtualRelation::PgShDescription
         ) {
             let mut object = uqa_sql::catalog::dependencies::ObjectAddress::whole(
@@ -164,6 +165,7 @@ impl CatalogTupleKey {
                 relation,
                 uqa_sql::catalog::VirtualRelation::PgSecLabel
                     | uqa_sql::catalog::VirtualRelation::PgDescription
+                    | uqa_sql::catalog::VirtualRelation::PgInitPrivs
             ) {
                 let Some(Value::Int(sub)) = row.get("objsubid") else {
                     return Err(invalid("objsubid"));
@@ -173,9 +175,10 @@ impl CatalogTupleKey {
             if matches!(
                 relation,
                 uqa_sql::catalog::VirtualRelation::PgDescription
+                    | uqa_sql::catalog::VirtualRelation::PgInitPrivs
                     | uqa_sql::catalog::VirtualRelation::PgShDescription
             ) {
-                return Ok(Self::description(relation, object));
+                return Ok(Self::object_address(relation, object));
             }
             let Some(Value::Str(provider)) = row.get("provider") else {
                 return Err(invalid("provider"));

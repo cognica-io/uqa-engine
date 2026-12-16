@@ -32,6 +32,7 @@ use uqa_sql::{
 pub fn grant_type(
     context: &TypeLifecycleContext<'_>,
     statement: &GrantTypeStmt,
+    grants: &mut crate::catalog::extensions::privileges::GrantTargets,
 ) -> Result<(), SQLError> {
     context.writer.prepare_writer()?;
     // GRANTED BY is checked before the targets, which are locked before any role state is retained.
@@ -66,6 +67,12 @@ pub fn grant_type(
         value: changes,
         ..
     } = candidate;
+    for target in targets {
+        grants.object(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+            uqa_sql::catalog::dependencies::TYPE_CLASS,
+            target.oid(),
+        ));
+    }
     for object in changes {
         publish(context, object)?;
     }

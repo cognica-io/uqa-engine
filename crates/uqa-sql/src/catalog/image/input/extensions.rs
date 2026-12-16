@@ -10,7 +10,10 @@ use super::{continuation, expressions::payload, invalid, metadata::Identities, F
 use crate::{
     catalog::{
         dependencies::ObjectAddress,
-        extensions::{ExtensionConfiguration, InstalledExtensions, StoredExtension},
+        extensions::{
+            ExtensionConfiguration, ExtensionPrivileges, InitialPrivileges, InstalledExtensions,
+            StoredExtension,
+        },
     },
     SQLError,
 };
@@ -108,6 +111,59 @@ impl continuation::CatalogEntries for InstalledExtensions {
         registry.insert_image_entry(name, Budgeted::new(row, memory))
     }
 
+    fn finish(self, mutations: &MemoryBudget) -> Self {
+        self.into_mutation_budget(mutations)
+    }
+}
+
+impl InitialPrivileges {
+    pub fn image_input(
+        memory: &MemoryBudget,
+        mutations: &MemoryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<super::CatalogImageInput<Self>, SQLError> {
+        continuation::registry(memory, mutations, cancellation)
+    }
+}
+
+impl continuation::CatalogEntries for InitialPrivileges {
+    type Scratch = ();
+    const MAGIC: [u8; 8] = super::super::INITIAL_PRIVILEGES;
+    fn create(memory: &MemoryBudget) -> (Self, ()) {
+        (Self::with_budget(memory), ())
+    }
+    async fn read_entry(
+        input: &mut Fields<'_>,
+        registry: &mut Self,
+        (): &mut (),
+    ) -> Result<(), SQLError> {
+        let object = ObjectAddress {
+            class_id: oid(input).await?.get(),
+            object_id: oid(input).await?.get(),
+            sub_id: i32::from_le_bytes(input.binary.array().await?),
+        };
+        if registry
+            .last_durable_key()
+            .is_some_and(|prior| *prior >= object)
+        {
+            return Err(invalid("initial privileges key"));
+        }
+        let mut entries = BudgetedVec::new(input.binary.memory);
+        let count = input.binary.count().await?;
+        entries.reserve(count)?;
+        for _ in 0..count {
+            entries.push(input.rights_entry(None).await?)?;
+        }
+        let (acl, allowance) = entries.into_parts();
+        let row = ExtensionPrivileges { acl };
+        if !row.valid(object) {
+            return Err(invalid("initial privileges"));
+        }
+        registry.insert_image_entry(
+            Budgeted::new(object, input.binary.memory.empty_reservation()),
+            Budgeted::new(row, allowance),
+        )
+    }
     fn finish(self, mutations: &MemoryBudget) -> Self {
         self.into_mutation_budget(mutations)
     }

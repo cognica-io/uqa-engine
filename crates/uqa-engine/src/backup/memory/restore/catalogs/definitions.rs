@@ -20,6 +20,7 @@ use uqa_sql::catalog::{
     collations::registry::CollationDefinitions,
     events::EventTriggers,
     events::{RuleCatalog, TriggerCatalog},
+    extensions::InitialPrivileges,
     extensions::InstalledExtensions,
     foreign_server::ForeignServers,
     foreign_user_mapping::UserMappings,
@@ -69,6 +70,7 @@ pub(super) enum DefinitionInput {
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
     Extensions(CatalogImageInput<InstalledExtensions>),
+    InitialPrivileges(CatalogImageInput<InitialPrivileges>),
     Publications(CatalogImageInput<Publications>),
     Subscriptions(CatalogImageInput<Subscriptions>),
     ReplicationOrigins(CatalogImageInput<ReplicationOrigins>),
@@ -154,6 +156,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
             MemoryCatalogSlot::Extensions => input!(Extensions, InstalledExtensions),
+            MemoryCatalogSlot::InitialPrivileges => input!(InitialPrivileges, InitialPrivileges),
             MemoryCatalogSlot::Publications => input!(Publications, Publications),
             MemoryCatalogSlot::Subscriptions => input!(Subscriptions, Subscriptions),
             MemoryCatalogSlot::ReplicationOrigins => input!(ReplicationOrigins, ReplicationOrigins),
@@ -181,32 +184,25 @@ impl DefinitionInput {
         reader: &mut dyn Read,
         destination: &Destination<'_>,
     ) -> StorageBackendResult<bool> {
-        let registry = destination.registry;
-        let control = destination.control;
+        use super::super::metadata::sql_error;
+        let Destination {
+            registry,
+            control,
+            window,
+            ..
+        } = *destination;
         macro_rules! publish {
-            ($input:ident, $field:ident, $ty:ty) => {
-                publish!(
-                    $input
-                        .advance_with_window(reader, 1, destination.window)
-                        .map_err(super::super::metadata::sql_error),
-                    $field,
-                    $ty,
-                    capture_source_with_control
-                )
-            };
+            ($input:ident, $field:ident, $ty:ty) => {{
+                let step = $input.advance_with_window(reader, 1, window).map_err(sql_error);
+                publish!(step, $field, $ty, capture_source_with_control)
+            }};
             (native $input:ident, $field:ident, $ty:ty) => {
                 publish!(native $input, $field, $ty, capture_source_with_control)
             };
-            (native $input:ident, $field:ident, $ty:ty, $capture:ident) => {
-                publish!(
-                    $input
-                        .advance(reader, destination.window)
-                        .map_err(super::super::metadata::sql_error),
-                    $field,
-                    $ty,
-                    $capture
-                )
-            };
+            (native $input:ident, $field:ident, $ty:ty, $capture:ident) => {{
+                let step = $input.advance(reader, window).map_err(sql_error);
+                publish!(step, $field, $ty, $capture)
+            }};
             ($decoded:expr, $field:ident, $ty:ty, $capture:ident) => {{
                 let Some(value) = $decoded? else {
                     return Ok(false);
@@ -241,6 +237,9 @@ impl DefinitionInput {
                 publish!(input, statistics_objects, StatisticsObjects);
             }
             Self::Extensions(input) => publish!(input, installed_extensions, InstalledExtensions),
+            Self::InitialPrivileges(input) => {
+                publish!(input, initial_privileges, InitialPrivileges);
+            }
             Self::Publications(input) => publish!(input, publications, Publications),
             Self::Subscriptions(input) => publish!(input, subscriptions, Subscriptions),
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
@@ -274,7 +273,7 @@ impl DefinitionInput {
             Self::Rules(input) => publish!(native input, rules, RuleCatalog),
             Self::Comments(input) => publish!(native input, comments, CommentRegistry),
             Self::Scoring(input) => publish!(
-                input.advance(reader, destination.window),
+                input.advance(reader, window),
                 scoring_params,
                 ScoringParameters,
                 capture_resource_with_control

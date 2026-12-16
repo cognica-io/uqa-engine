@@ -32,11 +32,12 @@ fn scripts<'a>(
     let definition = package.definition();
     let name = &definition.name;
     let target = version.unwrap_or(&definition.default_version);
-    package.scripts(from,target).ok_or_else(|| {
-        error("22023",match from {
-            None=>format!("extension \"{name}\" has no installation script nor update path for version \"{target}\""),
-            Some(previous)=>format!("extension \"{name}\" has no update path from version \"{previous}\" to version \"{target}\""),
-        })
+    package.scripts(from, target).ok_or_else(|| {
+        let message = match from {
+            None => format!("extension \"{name}\" has no installation script nor update path for version \"{target}\""),
+            Some(previous) => format!("extension \"{name}\" has no update path from version \"{previous}\" to version \"{target}\""),
+        };
+        error("22023", message)
     })
 }
 

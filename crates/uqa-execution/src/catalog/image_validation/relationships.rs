@@ -332,7 +332,10 @@ impl Scheduled {
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
             Self::DatabaseEventTriggers => !snapshot.definitions.event_triggers.is_empty(),
-            Self::Extensions => !snapshot.definitions.installed_extensions.is_empty(),
+            Self::Extensions => {
+                !snapshot.definitions.installed_extensions.is_empty()
+                    || !snapshot.definitions.initial_privileges.is_empty()
+            }
             Self::LogicalReplication => {
                 !snapshot.definitions.publications.is_empty()
                     || !snapshot.definitions.subscriptions.is_empty()
@@ -421,7 +424,7 @@ impl Scheduled {
                 reader!(input => super::database_event_triggers::with_work(&catalog, input.memory, &original, input))
             }
             Self::Extensions => {
-                reader!(input => super::extensions::with_work(&catalog,input.memory,&original,input))
+                reader!(input => super::extensions::with_work(&catalog, input.memory, &original, input))
             }
             Self::LogicalReplication => {
                 reader!(input => super::publications::with_work(&catalog, input.memory, &original, input))

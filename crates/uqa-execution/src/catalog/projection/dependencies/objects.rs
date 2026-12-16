@@ -420,6 +420,16 @@ impl CatalogObjects {
             );
         }
         for definition in catalog.ranges() {
+            if let Some(cast) = definition.cast() {
+                self.add_member(
+                    uqa_sql::catalog::dependencies::CAST_CLASS,
+                    cast.oid,
+                    MemberObject::RangeCast {
+                        source: cast.source,
+                        target: cast.target,
+                    },
+                );
+            }
             for (oid, array) in [
                 (definition.oid, definition.array_oid),
                 (definition.multirange.oid, definition.multirange.array_oid),

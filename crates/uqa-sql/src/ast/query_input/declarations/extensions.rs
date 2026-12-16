@@ -6,7 +6,6 @@
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::catalog::extensions::{ExtensionConfiguration, StoredExtension};
-
 stored_struct!(StoredExtension {
     oid: required,
     owner: required,

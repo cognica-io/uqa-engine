@@ -25,6 +25,7 @@ use uqa_sql::catalog::{
     enum_type::StoredEnum,
     events::{CapturedEventTriggers, EventTriggers, RuleCatalog, TriggerCatalog},
     extensions::{CapturedExtensions, InstalledExtensions},
+    extensions::{CapturedInitialPrivileges, InitialPrivileges},
     foreign_server::ForeignServers,
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::ForeignWrappers,
@@ -173,6 +174,7 @@ catalog_sources! {
     event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
     statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture, memory;
     installed_extensions: InstalledExtensions => CapturedExtensions, InstalledExtensions::capture, memory;
+    initial_privileges: InitialPrivileges => CapturedInitialPrivileges, InitialPrivileges::capture, memory;
     publications: Publications => CapturedPublications, Publications::capture, memory;
     subscriptions: Subscriptions => CapturedSubscriptions, Subscriptions::capture, memory;
     replication_origins: ReplicationOrigins => CapturedReplicationOrigins, ReplicationOrigins::capture, memory;

@@ -61,7 +61,17 @@ impl Engine {
             self.durable.installed_extensions.read().budget(),
             &self.runtime.cancellation,
         )?;
-        self.bind_installed_extensions(installed)
+        self.bind_installed_extensions(installed)?;
+        let privileges = uqa_execution::catalog::extensions::privileges::restore(
+            catalog,
+            self.durable.initial_privileges.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .initial_privileges
+            .write()
+            .replace_durable(privileges);
+        Ok(())
     }
 
     pub(super) fn bind_installed_extensions(

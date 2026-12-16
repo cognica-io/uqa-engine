@@ -126,6 +126,18 @@ impl<'a> Fields<'a> {
         self.scalar(oid.to_le_bytes());
         self.scalar(*object_id);
     }
+    pub fn rights_entry(
+        &mut self,
+        entry: &BoundACLEntry<crate::catalog::security::rights::ObjectRights>,
+        explicit_grantor: bool,
+    ) {
+        self.optional_role(entry.role);
+        if explicit_grantor {
+            self.identity(entry.grantor);
+        }
+        self.scalar(entry.privileges.0.to_le_bytes());
+        self.scalar(entry.grant_options.0.to_le_bytes());
+    }
     pub fn acl<P: Privileges>(&mut self, value: &BoundACLEntry<P>) {
         let BoundACLEntry {
             role,

@@ -92,6 +92,12 @@ impl DropOwnedContext<'_> {
         for address in acls {
             self.remove_acl(&catalog, &targets, address)?;
         }
+        crate::catalog::extensions::remove_initial_grants(
+            &self.removal,
+            self.roles.locks,
+            &targets.objects(&catalog, SharedDependencyKind::InitialACL),
+            &targets.identities,
+        )?;
         let mut empty_policies = Vec::new();
         for policy in targets.objects(&catalog, SharedDependencyKind::Policy) {
             if self.remove_policy_roles(policy, &targets.identities)? {

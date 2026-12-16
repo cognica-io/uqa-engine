@@ -4,12 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! `pg_init_privs` rows recording initial bootstrap privileges for system namespaces and catalogs.
+//! Bootstrap and installed extension privileges keyed by catalog address.
 
 use super::super::{
     helpers::{
-        acl::{acl_identifier, object_acl_array},
-        rows::{catalog_array, int_value, row, str_value},
+        acl::{bound_acl_array, object_acl_array},
+        rows::{int_value, row, str_value},
     },
     relation_catalog::table_acl_catalog_value,
 };
@@ -36,34 +36,9 @@ pub(in crate::catalog::projection) fn rows(
         ),
         ("public", BoundSchemaSecurity::bootstrap("public")),
     ] {
-        let resolved = security.resolve(roles).map_err(SQLError::Internal)?;
-        let Some(acl) = resolved.acl.as_ref() else {
+        let Some(acl) = security.acl.as_ref() else {
             continue;
         };
-        let items = acl
-            .iter()
-            .map(|entry| {
-                let grantee = entry
-                    .role
-                    .role_name()
-                    .map_or_else(String::new, acl_identifier);
-                let grantor =
-                    acl_identifier(entry.grantor.as_deref().unwrap_or(&resolved.role_owner));
-                let mut privileges = String::new();
-                for (enabled, grant_option, code) in [
-                    (entry.privileges.usage, entry.grant_options.usage, 'U'),
-                    (entry.privileges.create, entry.grant_options.create, 'C'),
-                ] {
-                    if enabled {
-                        privileges.push(code);
-                        if grant_option {
-                            privileges.push('*');
-                        }
-                    }
-                }
-                str_value(format!("{grantee}={privileges}/{grantor}"))
-            })
-            .collect();
         out.push(row([
             ("objoid", int_value(schema_oid(name))),
             ("classoid", int_value(i64::from(NAMESPACE_CLASS))),
@@ -71,7 +46,7 @@ pub(in crate::catalog::projection) fn rows(
             ("privtype", str_value("i")),
             (
                 "initprivs",
-                catalog_array(items, "pg_init_privs.initprivs")?,
+                bound_acl_array(roles, acl, "pg_init_privs.initprivs")?,
             ),
         ]));
     }
@@ -114,12 +89,25 @@ pub(in crate::catalog::projection) fn rows(
             ]));
         }
     }
+    for (&object, grant) in catalog.snapshot().definitions.initial_privileges.iter() {
+        out.push(row([
+            ("objoid", int_value(i64::from(object.object_id))),
+            ("classoid", int_value(i64::from(object.class_id))),
+            ("objsubid", int_value(i64::from(object.sub_id))),
+            ("privtype", str_value("e")),
+            (
+                "initprivs",
+                bound_acl_array(roles, &grant.acl, "pg_init_privs.initprivs")?,
+            ),
+        ]));
+    }
     Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::projection::helpers::rows::catalog_array;
     use crate::catalog::test_support::empty_catalog;
     use uqa_core::Value;
     use uqa_sql::catalog::roles::{RoleDefinition, RoleDefinitions};

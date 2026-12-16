@@ -191,12 +191,7 @@ impl<'a> CatalogImageReader<'a> {
                 explicit_grantor,
             } => {
                 if let Some(entry) = entries.next() {
-                    self.fields.optional_role(entry.role);
-                    if *explicit_grantor {
-                        self.fields.identity(entry.grantor);
-                    }
-                    self.fields.scalar(entry.privileges.0.to_le_bytes());
-                    self.fields.scalar(entry.grant_options.0.to_le_bytes());
+                    self.fields.rights_entry(entry, *explicit_grantor);
                     return true;
                 }
             }

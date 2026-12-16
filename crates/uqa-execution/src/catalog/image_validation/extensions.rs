@@ -43,7 +43,7 @@ pub(super) async fn with_work(
 ) -> Result<(), SQLError> {
     let definitions = &catalog.snapshot().definitions;
     let installed = &definitions.installed_extensions;
-    if installed.is_empty() {
+    if installed.is_empty() && definitions.initial_privileges.is_empty() {
         return Ok(());
     }
     let owners =
@@ -111,6 +111,16 @@ pub(super) async fn with_work(
             }
         }
     }
+    for (_, privileges) in definitions.initial_privileges.durable_entries() {
+        owners.checkpoint(work).await?;
+        for grant in &privileges.acl {
+            owners.checkpoint(work).await?;
+            if let Some(grantee) = grant.role {
+                owners.role(grantee)?;
+            }
+            owners.role(grant.grantor)?;
+        }
+    }
     for schema in definitions.schemas.keys() {
         owners.checkpoint(work).await?;
         if let Some(present) = namespaces.get_mut(&schema_oid(catalog, schema)?) {
@@ -128,4 +138,51 @@ pub(super) async fn with_work(
     }
     owners.retire(work).await?;
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::image_validation::tests::{snapshot, windows_until_rejected};
+    use uqa_core::{
+        catalog_role::{BoundACLEntry, RoleIdentity},
+        memory::RetainedValue,
+    };
+    use uqa_sql::catalog::{
+        extensions::ExtensionPrivileges,
+        security::rights::{ObjectRights, Privilege},
+        PG_CATALOG_SCHEMA,
+    };
+
+    #[test]
+    fn grants_surviving_uninstall_still_require_the_original_role_incarnation() {
+        let mut snapshot = snapshot();
+        assert!(snapshot.definitions.installed_extensions.is_empty());
+        let mut replaced = RoleIdentity::BOOTSTRAP;
+        replaced.object_id[0] ^= 1;
+        let namespace =
+            u32::try_from(uqa_sql::catalog::oids::schema_oid(PG_CATALOG_SCHEMA)).unwrap();
+        RetainedValue::make_mut(&mut snapshot.definitions.initial_privileges)
+            .insert(
+                ObjectAddress::whole(NAMESPACE_CLASS, namespace),
+                ExtensionPrivileges {
+                    acl: vec![BoundACLEntry {
+                        role: Some(replaced),
+                        grantor: RoleIdentity::BOOTSTRAP,
+                        privileges: ObjectRights::of(&[Privilege::Usage]),
+                        grant_options: ObjectRights::default(),
+                    }],
+                },
+            )
+            .unwrap();
+        let view = CatalogReadView::new(snapshot);
+        let diagnostic = "missing or replaced role incarnation";
+        let error = validate(
+            &view,
+            &MemoryBudget::new(16 << 20),
+            &CancellationToken::new(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains(diagnostic), "{error}");
+        windows_until_rejected(&view, 1, diagnostic);
+    }
 }

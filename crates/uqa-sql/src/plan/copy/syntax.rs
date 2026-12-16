@@ -186,6 +186,7 @@ copy_inline!(
     uqa_core::catalog_identity::CatalogObjectIdentity,
     uqa_core::TupleLocation,
     uqa_core::catalog_role::RoleIdentity,
+    crate::catalog::security::rights::ObjectRights,
     uqa_core::catalog_acl::TablePrivileges,
     std::num::NonZeroU32
 );

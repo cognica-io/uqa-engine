@@ -7,6 +7,7 @@
 //! Database-owned extension publication. Admission on reopen and restore verifies the deployment contract without executing package scripts.
 
 pub mod persistence;
+pub mod privileges;
 use uqa_sql::catalog::extensions::{ExtensionRegistry, InstalledExtensions};
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
@@ -54,14 +55,31 @@ use uqa_sql::{
     SQLError, SQLNotice,
 };
 
-pub trait ExtensionTransactions {
+pub trait ExtensionTransactions: ExtensionPublication {
+    fn record_grants(&self, targets: &privileges::GrantTargets) -> Result<(), SQLError>;
     fn execute_extension(&self, command: &ExtensionStmt) -> Result<(), SQLError>;
+}
+
+impl dyn ExtensionTransactions + '_ {
+    pub(crate) fn grant(
+        &self,
+        apply: impl FnOnce(&mut privileges::GrantTargets) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let mut targets = privileges::GrantTargets::new(self.script_state().current().is_some());
+        apply(&mut targets)?;
+        if !targets.is_empty() {
+            self.record_grants(&targets)?;
+        }
+        Ok(())
+    }
 }
 
 pub trait ExtensionPublication: NamedTupleStorage {
     fn script_state(&self) -> &ScriptState;
     fn installed_extensions(&self) -> InstalledExtensions;
     fn publish_extensions(&self, rows: InstalledExtensions);
+    fn initial_privileges(&self) -> uqa_sql::catalog::extensions::InitialPrivileges;
+    fn publish_initial_privileges(&self, rows: uqa_sql::catalog::extensions::InitialPrivileges);
 }
 
 impl dyn ExtensionPublication + '_ {
@@ -77,6 +95,26 @@ impl dyn ExtensionPublication + '_ {
         self.publish_extensions(next);
         Ok(())
     }
+}
+
+pub(crate) fn remove_initial_grants(
+    context: &crate::schema::deletion::CatalogRemovalContext<'_>,
+    locks: &dyn crate::row_locks::shared_objects::SharedObjectLockSession,
+    targets: &std::collections::BTreeSet<ObjectAddress>,
+    roles: &std::collections::BTreeSet<uqa_core::catalog_role::RoleIdentity>,
+) -> Result<(), SQLError> {
+    if targets.is_empty() {
+        return Ok(());
+    }
+    let snapshot = super::projection::ExtensionSnapshot::capture(&context.catalog)?;
+    privileges::change(context.extensions, locks, targets, |object, existing| {
+        let Some(existing) = existing else {
+            return Ok(None);
+        };
+        let mut next = existing.clone();
+        snapshot.remove_role_grants(object, &mut next, roles)?;
+        Ok((!next.is_empty()).then_some(next))
+    })
 }
 
 pub(crate) fn reassign(

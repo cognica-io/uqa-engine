@@ -256,7 +256,10 @@ use uqa_execution::catalog::{
     object_annotation::{AnnotationCommand, ObjectAnnotationContext},
     security::roles::locking::RoleLockContext,
 };
-use uqa_sql::{ast::ExtensionStmt, catalog::extensions::InstalledExtensions};
+use uqa_sql::{
+    ast::ExtensionStmt,
+    catalog::extensions::{InitialPrivileges, InstalledExtensions},
+};
 
 impl ExtensionPublication for Engine {
     fn script_state(&self) -> &uqa_execution::catalog::extensions::ScriptState {
@@ -267,6 +270,14 @@ impl ExtensionPublication for Engine {
         self.durable.installed_extensions.read().clone()
     }
 
+    fn initial_privileges(&self) -> InitialPrivileges {
+        self.durable.initial_privileges.read().clone()
+    }
+    fn publish_initial_privileges(&self, rows: InitialPrivileges) {
+        *self.durable.initial_privileges.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+
     fn publish_extensions(&self, rows: InstalledExtensions) {
         *self.durable.installed_extensions.write() = rows;
         self.note_catalog_registry_changed();
@@ -274,6 +285,12 @@ impl ExtensionPublication for Engine {
 }
 
 impl ExtensionTransactions for Engine {
+    fn record_grants(
+        &self,
+        targets: &uqa_execution::catalog::extensions::privileges::GrantTargets,
+    ) -> Result<(), SQLError> {
+        targets.publish(&self.catalog_execution(), self, self)
+    }
     fn execute_extension(&self, command: &ExtensionStmt) -> Result<(), SQLError> {
         self.with_definition_publication(|engine| {
             let catalog = engine.catalog_execution();

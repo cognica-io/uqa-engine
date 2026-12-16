@@ -130,3 +130,71 @@ where
     }
     Ok(merged)
 }
+
+/// Address-keyed families share the overlay and both input paths. The owner
+/// supplies its canonical metadata key and the checked decoder for one row.
+macro_rules! address_records {
+    ($registry:ident,$input:ident,$label:literal) => {
+        use std::sync::Arc;
+        use uqa_core::{
+            image_io::{ImageDecodeWindow, ImageDecoder},
+            memory::MemoryBudget,
+            CancellationToken,
+        };
+        use uqa_storage::{catalog::input::CatalogInputLimits, read_control::StorageReadControl};
+        pub fn merge_private(
+            catalog: Option<&dyn CatalogFacade>,
+            current: &$registry,
+            committed: &$registry,
+        ) -> StorageBackendResult<$registry> {
+            $crate::catalog::text_records::merge_private(
+                catalog,
+                current,
+                committed,
+                $label,
+                |&address| metadata_key(address),
+            )
+        }
+
+        pub fn restore(
+            catalog: &dyn CatalogFacade,
+            memory: &MemoryBudget,
+            cancellation: &CancellationToken,
+        ) -> StorageBackendResult<$registry> {
+            let mut registry = $registry::with_budget(memory);
+            let control = ProductionControl::new(memory, cancellation, cancellation);
+            for (name, text) in catalog.metadata_with_prefix(PREFIX)? {
+                decode(&mut registry, &name, &text, &control)?;
+            }
+            Ok(registry)
+        }
+
+        pub struct $input(ImageDecoder<$registry, StorageBackendError>);
+
+        impl $input {
+            pub fn new(
+                catalog: Arc<dyn CatalogFacade>,
+                limits: CatalogInputLimits,
+                mutations: &MemoryBudget,
+                control: &StorageReadControl,
+            ) -> StorageBackendResult<Self> {
+                let mutations = mutations.clone();
+                Ok(Self($crate::catalog::text_records::decode_rows(
+                    catalog,
+                    PREFIX,
+                    limits,
+                    control,
+                    $registry::with_budget(control.memory()),
+                    |registry, row, control| decode(registry, &row.name, &row.value, control),
+                    move |registry| registry.into_mutation_budget(&mutations),
+                )?))
+            }
+
+            pub fn advance(&mut self, steps: usize) -> StorageBackendResult<Option<$registry>> {
+                self.0
+                    .advance(&mut std::io::empty(), ImageDecodeWindow { bytes: 1, steps })
+            }
+        }
+    };
+}
+pub(crate) use address_records;

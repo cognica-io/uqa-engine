@@ -7,6 +7,8 @@
 //! Immutable package declarations selected by a host before opening storage.
 //! Registration never executes SQL and never creates a database object.
 
+mod privileges;
+pub use privileges::{CapturedInitialPrivileges, ExtensionPrivileges, InitialPrivileges};
 mod installed;
 pub use installed::{
     CapturedExtensions, ExtensionConfiguration, InstalledExtensions, StoredExtension,

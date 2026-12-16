@@ -49,7 +49,9 @@ impl ExtensionContext<'_> {
                 ));
             }
             if object.address == ObjectAddress::whole(NAMESPACE_CLASS, row.namespace.get()) {
-                return Err(error("55000",format!("cannot add {description} to extension \"{name}\" because the schema contains the extension")));
+                return Err(error("55000",
+                    format!("cannot add {description} to extension \"{name}\" because the schema contains the extension"),
+                ));
             }
             if !dependencies.extension_objects().contains(&object.address) {
                 return Err(error(
@@ -57,8 +59,12 @@ impl ExtensionContext<'_> {
                     format!("cannot add {description} to an extension"),
                 ));
             }
-            row.members.extend(family);
-            row.members.sort_unstable();
+            crate::catalog::projection::ExtensionSnapshot::capture(catalog)?.attach(
+                &mut row,
+                &family,
+                self.registry,
+                self.roles.session,
+            )?;
         } else {
             if owner.is_none_or(|(_, entry)| entry.oid != row.oid) {
                 return Err(error(
@@ -66,6 +72,7 @@ impl ExtensionContext<'_> {
                     format!("{description} is not a member of extension \"{name}\""),
                 ));
             }
+            super::privileges::remove(self.registry, self.roles.session, family.iter().copied())?;
             row.detach(&family);
         }
         self.registry.change(name, Some(row))
@@ -84,7 +91,9 @@ impl ExtensionContext<'_> {
             .members
             .contains(&ObjectAddress::whole(NAMESPACE_CLASS, target.get()))
         {
-            return Err(error("55000",format!("cannot move extension \"{name}\" into schema \"{schema}\" because the extension contains the schema")));
+            return Err(error("55000",
+                format!("cannot move extension \"{name}\" into schema \"{schema}\" because the extension contains the schema"),
+            ));
         }
         if target == row.namespace {
             return Ok(());
@@ -115,7 +124,9 @@ impl ExtensionContext<'_> {
                         .iter()
                         .any(|required| required == name)
             }) {
-                return Err(error("0A000",format!("cannot SET SCHEMA of extension \"{name}\" because other extensions prevent it")));
+                return Err(error("0A000",
+                    format!("cannot SET SCHEMA of extension \"{name}\" because other extensions prevent it"),
+                ));
             }
         }
         let dependencies = catalog_dependencies(catalog)?;
@@ -158,6 +169,7 @@ impl MemberRelocation<'_> {
                 kind: RelationKind::CompositeType | RelationKind::Index,
                 ..
             }
+            | CatalogObject::RangeCast
             | CatalogObject::ArrayType { .. }
             | CatalogObject::RowType { .. }
             | CatalogObject::Schema(_)

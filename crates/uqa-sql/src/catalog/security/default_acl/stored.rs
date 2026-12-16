@@ -81,7 +81,7 @@ impl DefaultACLs {
                     1 => namespace = number(token)?,
                     2 => code = number(token)?,
                     3 => oid = number(token)?,
-                    _ => acl = parts.take(input.array(token, Input::default_acl_grant)?),
+                    _ => acl = parts.take(input.array(token, Input::rights_grant)?),
                 }
                 Ok(())
             },
@@ -126,7 +126,7 @@ impl DefaultACLs {
 }
 
 impl<'a> Input<'a, '_> {
-    fn default_acl_grant(
+    pub(crate) fn rights_grant(
         &mut self,
         first: JsonToken<'a>,
     ) -> Result<Produced<BoundACLEntry<DefaultRights>>, InputError> {

@@ -42,6 +42,10 @@ pub enum CatalogObjectTarget {
     Unsupported,
     Collation(Vec<String>),
     Statistics(Vec<String>),
+    ForeignWrapper(String),
+    ForeignServer(String),
+    TextSearchConfiguration(Vec<String>),
+    Transform(super::TransformTarget),
 }
 
 impl CatalogObjectTarget {

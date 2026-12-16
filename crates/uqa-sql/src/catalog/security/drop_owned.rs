@@ -182,6 +182,17 @@ pub fn database(
     Ok(next)
 }
 
+/// Remove grants from a member's installation ACL independently of its current grants.
+pub fn initial_privileges(
+    owner: RoleIdentity,
+    acl: &mut super::default_acl::Entries,
+    roles: &BTreeSet<RoleIdentity>,
+) -> Result<(), SQLError> {
+    let rights =
+        super::rights::ObjectRights(acl.iter().fold(0, |mask, entry| mask | entry.privileges.0));
+    super::object_grants::remove_role_grants(owner, acl, rights, roles)
+}
+
 pub fn object(
     owner: RoleIdentity,
     acl: &mut Option<Vec<ObjectACLEntry>>,

@@ -438,6 +438,7 @@ mod cursors;
 mod dependencies;
 mod timezones;
 pub(super) use dependencies::DependencyCatalogCache;
+pub(crate) use dependencies::ExtensionSnapshot;
 pub use dependencies::{
     pg_describe_object_value, role_dependency_detail, CatalogDependencies, CatalogObject,
     RelationKind,

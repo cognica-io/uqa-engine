@@ -74,7 +74,12 @@ pub fn configuration_dump(
             "{function} requires a text condition"
         )));
     };
-    let active=registry.script_state().current().ok_or_else(||error("0A000","pg_extension_config_dump() can only be called from an SQL script executed by CREATE EXTENSION"))?;
+    let active = registry.script_state().current().ok_or_else(|| {
+        error(
+            "0A000",
+            "pg_extension_config_dump() can only be called from an SQL script executed by CREATE EXTENSION",
+        )
+    })?;
     let installed = registry.installed_extensions();
     let (name, row) = installed
         .by_oid(active.get())
@@ -152,7 +157,10 @@ impl<'a> ScriptObjects<'a> {
     }
 
     pub(crate) fn skip_existing(&self, object: ObjectAddress) -> Result<(), SQLError> {
-        self.require(object,"An extension may only use CREATE ... IF NOT EXISTS to skip object creation if the conflicting object is one that it already owns.")
+        self.require(
+            object,
+            "An extension may only use CREATE ... IF NOT EXISTS to skip object creation if the conflicting object is one that it already owns.",
+        )
     }
 
     pub(crate) fn replace(&self, object: ObjectAddress) -> Result<(), SQLError> {

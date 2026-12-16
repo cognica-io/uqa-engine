@@ -5,7 +5,7 @@
 //
 
 use super::{error, ExtensionContext, StoredExtension};
-use crate::schema::deletion::catalog_dependencies;
+use crate::catalog::projection::ExtensionSnapshot;
 use uqa_sql::{
     ast::Statement,
     catalog::{
@@ -122,7 +122,7 @@ impl ExtensionContext<'_> {
                 uqa_sql::compiler::parse_statements_with_control(&text, &control)
             });
         let (parsed, _reservation) = parsed?.into_parts();
-        let mut before = catalog_dependencies(self.objects.catalog)?.extension_objects();
+        let mut before = ExtensionSnapshot::members(self.objects.catalog)?;
         for command in parsed {
             control.check()?;
             let statement = command.compile()?;
@@ -140,11 +140,8 @@ impl ExtensionContext<'_> {
                 .get(name)
                 .ok_or_else(|| super::missing(name))?
                 .clone();
-            let after = catalog_dependencies(self.objects.catalog)?.extension_objects();
-            if before != after {
-                row.members.retain(|address| after.contains(address));
-                row.members.extend(after.difference(&before).copied());
-                row.members.sort_unstable();
+            let after = ExtensionSnapshot::members(self.objects.catalog)?;
+            if ExtensionSnapshot::apply(&after, &before, row) {
                 self.registry.change(name, Some(row.clone()))?;
             }
             before = after;

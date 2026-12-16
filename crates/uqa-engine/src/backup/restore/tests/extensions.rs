@@ -22,6 +22,10 @@ fn configured() -> DatabaseStartup {
 }
 
 fn with_install(script: &str) -> DatabaseStartup {
+    with_scripts(script, "INSERT INTO package_log VALUES ('Z--beta')")
+}
+
+fn with_scripts(script: &str, update: &str) -> DatabaseStartup {
     let mut extension = SQLExtension::new("Pack.test", "Z", script);
     extension.control.requires.push("plpgsql".into());
     extension.control.superuser = false;
@@ -36,7 +40,7 @@ fn with_install(script: &str) -> DatabaseStartup {
     extension.updates.push(UpdateScript {
         from: "Z".into(),
         to: "beta".into(),
-        sql: "INSERT INTO package_log VALUES ('Z--beta')".into(),
+        sql: update.into(),
     });
     let registry = ExtensionRegistryBuilder::default()
         .register(PackageManifest::new(
@@ -729,7 +733,7 @@ fn namespace_move_follows_selected_members_and_leaves_statistics_in_place() {
     );
     let names = execute(
         &db,
-        r#"SELECT pg_describe_object(classid,objid,objsubid) AS object_name FROM pg_depend WHERE refclassid='pg_extension'::regclass AND refobjid=(SELECT oid FROM pg_extension WHERE extname='Pack.test') AND deptype='e'"#,
+        "SELECT pg_describe_object(classid,objid,objsubid) AS object_name FROM pg_depend WHERE refclassid='pg_extension'::regclass AND refobjid=(SELECT oid FROM pg_extension WHERE extname='Pack.test') AND deptype='e'",
     );
     for row in names {
         assert!(
@@ -744,4 +748,83 @@ fn namespace_move_follows_selected_members_and_leaves_statistics_in_place() {
         "SELECT stxname FROM pg_statistic_ext WHERE stxname='palette_stats'"
     )
     .is_empty());
+}
+
+mod privileges;
+
+#[test]
+fn explicit_membership_binds_foreign_objects_transforms_collations_and_configurations() {
+    let db = configured().in_memory().unwrap();
+    for command in [
+        "CREATE FOREIGN DATA WRAPPER registered_fdw",
+        "CREATE SERVER host_source FOREIGN DATA WRAPPER registered_fdw",
+        "CREATE TEXT SEARCH CONFIGURATION labels (COPY=pg_catalog.simple)",
+        r#"CREATE COLLATION label_sort FROM "C""#,
+        "CREATE TRANSFORM FOR integer LANGUAGE plpgsql (TO SQL WITH FUNCTION pg_catalog.int4recv(internal))",
+        INSTALL,
+    ]{
+        execute(&db,command);
+    }
+    let before = members(&db);
+    let objects = [
+        "FOREIGN DATA WRAPPER registered_fdw",
+        "SERVER host_source",
+        "COLLATION label_sort",
+        "TEXT SEARCH CONFIGURATION labels",
+        "TRANSFORM FOR integer LANGUAGE plpgsql",
+    ];
+    for object in objects {
+        execute(&db, &format!(r#"ALTER EXTENSION "Pack.test" ADD {object}"#));
+    }
+    assert_eq!(members(&db).len(), before.len() + objects.len());
+    for object in objects.into_iter().rev() {
+        execute(
+            &db,
+            &format!(r#"ALTER EXTENSION "Pack.test" DROP {object}"#),
+        );
+    }
+    assert_eq!(members(&db), before);
+    execute(&db, UNINSTALL);
+    for object in objects.into_iter().rev() {
+        execute(&db, &format!("DROP {object}"));
+    }
+}
+
+#[test]
+fn adding_a_range_to_an_extension_attaches_its_multirange_and_both_arrays() {
+    let db = configured().in_memory().unwrap();
+    execute(&db, INSTALL);
+    let original = members(&db);
+    execute(
+        &db,
+        include_str!("extensions/extension/range_probe--one.sql"),
+    );
+    execute(&db, r#"ALTER EXTENSION "Pack.test" ADD TYPE span"#);
+    assert_eq!(members(&db).len(), original.len() + 4);
+    execute(&db, r#"ALTER EXTENSION "Pack.test" DROP TYPE span"#);
+    assert_eq!(members(&db), original);
+    execute(&db, UNINSTALL);
+    assert_eq!(
+        execute(&db, "SELECT span(1,4)::text AS bounds")[0]["bounds"],
+        Value::Str("[1,4)".into())
+    );
+}
+
+#[test]
+fn installing_a_range_also_owns_the_generated_constructors_and_cast() {
+    let db = with_install(include_str!("extensions/extension/range_probe--one.sql"))
+        .in_memory()
+        .unwrap();
+    execute(&db, r#"CREATE EXTENSION "Pack.test" VERSION 'Z'"#);
+    let original = members(&db);
+    assert_eq!(original.len(), 10, "{original:?}");
+    execute(&db, "CREATE SCHEMA r");
+    execute(&db, r#"ALTER EXTENSION "Pack.test" SET SCHEMA r"#);
+    assert_eq!(members(&db), original);
+    assert_eq!(
+        execute(&db, "SELECT r.span(1,4)::text AS bounds")[0]["bounds"],
+        Value::Str("[1,4)".into())
+    );
+    execute(&db, UNINSTALL);
+    assert!(members(&db).is_empty());
 }

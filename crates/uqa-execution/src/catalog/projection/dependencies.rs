@@ -17,6 +17,7 @@ mod descriptions;
 mod events;
 mod expressions;
 mod extensions;
+pub(crate) use extensions::ExtensionSnapshot;
 mod foreign;
 mod indexes;
 mod objects;
@@ -66,15 +67,7 @@ impl CatalogDependencies {
     ) -> Result<Self, SQLError> {
         #[cfg(test)]
         cache::record_build();
-        let objects = CatalogObjects::collect(context, catalog, resolution)?;
-        let mut builder = DependencyBuilder {
-            context,
-            catalog,
-            resolution,
-            objects,
-            recorder: DependencyRecorder::default(),
-            shared: Vec::new(),
-        };
+        let mut builder = DependencyBuilder::new(context, catalog, resolution)?;
         builder.record_types()?;
         builder.record_transforms();
         builder.record_text_search();
@@ -264,6 +257,26 @@ struct DependencyBuilder<'a> {
     objects: CatalogObjects,
     recorder: DependencyRecorder,
     shared: Vec<SharedDependency>,
+    captured_acls: Option<extensions::Privileges>,
+}
+
+impl<'a> DependencyBuilder<'a> {
+    fn new(
+        context: &'a CatalogContext<'a>,
+        catalog: &'a CatalogReadView,
+        resolution: &'a RelationNameResolution,
+    ) -> Result<Self, SQLError> {
+        let objects = CatalogObjects::collect(context, catalog, resolution)?;
+        Ok(Self {
+            context,
+            catalog,
+            resolution,
+            objects,
+            recorder: DependencyRecorder::default(),
+            shared: Vec::new(),
+            captured_acls: None,
+        })
+    }
 }
 
 impl DependencyBuilder<'_> {

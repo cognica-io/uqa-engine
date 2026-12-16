@@ -77,6 +77,7 @@ catalog_slots! {
     Subscriptions = 39,
     PreparedTransactions = 40,
     Extensions = 41,
+    InitialPrivileges = 42,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

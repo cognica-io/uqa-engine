@@ -71,6 +71,31 @@ impl<'a> DefinitionImageReader<'a> {
         }
         Ok(())
     }
+    pub(super) fn next_privileges(&mut self) -> Result<(), SQLError> {
+        if let Some((object, row)) = self.initial_privileges.as_mut().and_then(Iterator::next) {
+            self.fields.scalar(object.class_id.to_le_bytes());
+            self.fields.scalar(object.object_id.to_le_bytes());
+            self.fields.scalar(object.sub_id.to_le_bytes());
+            self.fields.count(row.acl.len());
+            self.push(Frame::NextPrivileges)?;
+            self.push(Frame::RightsEntries(&row.acl))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn rights_entries(
+        &mut self,
+        values: &'a [uqa_core::catalog_role::BoundACLEntry<
+            crate::catalog::security::rights::ObjectRights,
+        >],
+    ) -> Result<(), SQLError> {
+        if let Some((entry, tail)) = values.split_first() {
+            self.fields.rights_entry(entry, true);
+            self.push(Frame::RightsEntries(tail))?;
+        }
+        Ok(())
+    }
+
     pub(super) fn extension_configuration(
         &mut self,
         values: &'a [crate::catalog::extensions::ExtensionConfiguration],
@@ -81,5 +106,23 @@ impl<'a> DefinitionImageReader<'a> {
             self.push(Frame::ExtensionConfiguration(tail))?;
         }
         Ok(())
+    }
+}
+
+impl crate::catalog::extensions::CapturedInitialPrivileges {
+    pub fn image_reader<'a>(
+        &'a self,
+        memory: &'a MemoryBudget,
+        cancellation: &'a CancellationToken,
+    ) -> Result<DefinitionImageReader<'a>, SQLError> {
+        let mut reader = DefinitionImageReader::start(
+            Frame::NextPrivileges,
+            super::super::INITIAL_PRIVILEGES,
+            self.len(),
+            memory,
+            cancellation,
+        )?;
+        reader.initial_privileges = Some(self.iter());
+        Ok(reader)
     }
 }

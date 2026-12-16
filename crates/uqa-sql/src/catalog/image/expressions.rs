@@ -55,6 +55,12 @@ enum Frame<'a> {
     NextSubscription,
     NextExtension,
     ExtensionConfiguration(&'a [crate::catalog::extensions::ExtensionConfiguration]),
+    NextPrivileges,
+    RightsEntries(
+        &'a [uqa_core::catalog_role::BoundACLEntry<
+            crate::catalog::security::rights::ObjectRights,
+        >],
+    ),
     ExtensionMembers(&'a [crate::catalog::dependencies::ObjectAddress]),
     ExtensionPrerequisites(&'a [std::num::NonZeroU32]),
     NextPublication,
@@ -140,6 +146,13 @@ pub struct DefinitionImageReader<'a> {
             'a,
             String,
             crate::catalog::subscriptions::StoredSubscription,
+        >,
+    >,
+    initial_privileges: Option<
+        crate::catalog::named_definitions::CapturedDefinitionIter<
+            'a,
+            crate::catalog::dependencies::ObjectAddress,
+            crate::catalog::extensions::ExtensionPrivileges,
         >,
     >,
     extensions: Option<
@@ -230,6 +243,7 @@ impl<'a> DefinitionImageReader<'a> {
             views: None,
             subscriptions: None,
             extensions: None,
+            initial_privileges: None,
             publications: None,
             replication_origins: None,
             statistics: None,

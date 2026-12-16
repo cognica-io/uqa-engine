@@ -9,7 +9,6 @@
 use super::{ParameterGrants, ParameterPermissions, PARAMETER_RIGHTS};
 use crate::{
     ast::stored_input::{number, Input, Parts},
-    catalog::security::rights::ObjectRights,
     SQLError,
 };
 use uqa_core::memory::ProductionControl;
@@ -32,9 +31,7 @@ impl ParameterGrants {
             if field == 0 {
                 row.oid = number(token)?;
             } else {
-                row.acl = parts.take(input.array(token, |input, token| {
-                    input.bound_acl_entry(token, |_, mode| number(mode).map(ObjectRights))
-                })?);
+                row.acl = parts.take(input.array(token, Input::rights_grant)?);
             }
             Ok(())
         })?;

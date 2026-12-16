@@ -21,7 +21,7 @@ use uqa_execution::{
             gin::{GinAnalyzerCatalogInput, RetainedGinAnalyzerOwners},
             named::NamedAnalyzerCatalogInput,
         },
-        extensions::persistence::ExtensionCatalogInput,
+        extensions::{persistence::ExtensionCatalogInput, privileges::InitialPrivilegeInput},
         security::roles::persistence::input::RoleCatalogInput,
     },
     schema::{
@@ -49,6 +49,7 @@ struct Candidate {
 
 enum Stage {
     Extensions(ExtensionCatalogInput),
+    InitialPrivileges(InitialPrivilegeInput),
     Constraints(ConstraintCatalogInput),
     Roles(RoleCatalogInput),
     Schemas(SchemaCatalogInput),
@@ -345,32 +346,18 @@ impl Candidate {
         let engine = self.session.engine();
         let catalog = Arc::clone(engine.storage.catalog.as_ref().expect("persistent catalog"));
         self.stage = match self.stage {
-            Stage::Extensions(input) => {
-                Stage::advance_extensions(input, engine, self.limits, control)?
+            Stage::InitialPrivileges(input) => {
+                Stage::advance_initial_privileges(input, engine, catalog, self.limits, control)?
             }
-            Stage::Constraints(mut input) => match input.advance(1)? {
-                Some(()) => Stage::Roles(RoleCatalogInput::new(
-                    catalog,
-                    self.limits,
-                    engine.durable.roles.read().budget(),
-                    control,
-                )?),
-                None => Stage::Constraints(input),
-            },
-            Stage::Roles(mut input) => match input.advance(1)? {
-                Some(values) => {
-                    *engine.durable.roles.write() = values.roles;
-                    *engine.durable.role_memberships.write() = values.memberships;
-                    Stage::Schemas(SchemaCatalogInput::new(
-                        catalog,
-                        engine.durable.roles.read().clone(),
-                        self.limits,
-                        engine.durable.schemas.read().budget(),
-                        control,
-                    )?)
-                }
-                None => Stage::Roles(input),
-            },
+            Stage::Extensions(input) => {
+                Stage::advance_extensions(input, engine, catalog, self.limits, control)?
+            }
+            Stage::Constraints(input) => {
+                Stage::advance_constraints(input, engine, catalog, self.limits, control)?
+            }
+            Stage::Roles(input) => {
+                Stage::advance_roles(input, engine, catalog, self.limits, control)?
+            }
             Stage::Schemas(mut input) => match input.advance(1)? {
                 Some(schemas) => {
                     *engine.durable.schemas.write() = schemas;
@@ -445,9 +432,51 @@ impl Candidate {
 }
 
 impl Stage {
+    fn advance_roles(
+        mut input: RoleCatalogInput,
+        engine: &Engine,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Ok(match input.advance(1)? {
+            Some(values) => {
+                *engine.durable.roles.write() = values.roles;
+                *engine.durable.role_memberships.write() = values.memberships;
+                Stage::Schemas(SchemaCatalogInput::new(
+                    catalog,
+                    engine.durable.roles.read().clone(),
+                    limits,
+                    engine.durable.schemas.read().budget(),
+                    control,
+                )?)
+            }
+            None => Stage::Roles(input),
+        })
+    }
+
+    fn advance_constraints(
+        mut input: ConstraintCatalogInput,
+        engine: &Engine,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Ok(match input.advance(1)? {
+            Some(()) => Stage::Roles(RoleCatalogInput::new(
+                catalog,
+                limits,
+                engine.durable.roles.read().budget(),
+                control,
+            )?),
+            None => Stage::Constraints(input),
+        })
+    }
+
     fn advance_extensions(
         mut input: ExtensionCatalogInput,
         engine: &Engine,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
         limits: CatalogInputLimits,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
@@ -455,8 +484,31 @@ impl Stage {
             None => Self::Extensions(input),
             Some(extensions) => {
                 engine.bind_installed_extensions(extensions)?;
-                let catalog =
-                    Arc::clone(engine.storage.catalog.as_ref().expect("persistent catalog"));
+                Self::InitialPrivileges(InitialPrivilegeInput::new(
+                    catalog,
+                    limits,
+                    engine.durable.initial_privileges.read().budget(),
+                    control,
+                )?)
+            }
+        })
+    }
+
+    fn advance_initial_privileges(
+        mut input: InitialPrivilegeInput,
+        engine: &Engine,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Ok(match input.advance(1)? {
+            None => Self::InitialPrivileges(input),
+            Some(privileges) => {
+                engine
+                    .durable
+                    .initial_privileges
+                    .write()
+                    .replace_durable(privileges);
                 Self::Constraints(ConstraintCatalogInput::new(catalog, limits, control)?)
             }
         })

@@ -57,11 +57,11 @@ fn error(state: &str, message: impl Into<String>) -> SQLError {
     }
 }
 
-fn missing_language(name: &str) -> SQLError {
+pub(super) fn missing_language(name: &str) -> SQLError {
     error("42704", format!("language \"{name}\" does not exist"))
 }
 
-fn find_language(name: &str) -> Option<u32> {
+pub(super) fn find_language(name: &str) -> Option<u32> {
     language_oid(name).filter(|&oid| language_name(oid) == Some(name))
 }
 

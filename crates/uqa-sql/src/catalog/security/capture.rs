@@ -17,7 +17,7 @@ use uqa_core::{
 
 pub mod relations;
 
-pub(super) fn acl_entries<P: Copy>(
+pub(crate) fn acl_entries<P: Copy>(
     entries: &[BoundACLEntry<P>],
     output: &SyntaxProduction<'_>,
 ) -> Result<Vec<BoundACLEntry<P>>, SQLError> {
