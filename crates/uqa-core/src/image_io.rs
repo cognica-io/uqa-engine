@@ -12,7 +12,7 @@ use crate::{
 };
 use std::io::{Read, Write};
 
-const CHUNK: usize = 4096;
+pub(crate) const CHUNK: usize = 4096;
 
 mod decode;
 pub mod tagged;

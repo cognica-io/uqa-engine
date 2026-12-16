@@ -342,7 +342,7 @@ pub(super) fn default_expression(
     Ok(column
         .default
         .clone()
-        .or_else(|| crate::catalog::domain::domain_default_expression(context.domains, &column.ty)))
+        .or_else(|| crate::catalog::domain::type_default_expression(context.domains, &column.ty)))
 }
 
 fn default_value(default: Option<&Expr>, subqueries: &mut Vec<QueryPlan>) -> ScalarExpr {

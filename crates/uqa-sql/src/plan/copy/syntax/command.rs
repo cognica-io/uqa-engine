@@ -52,6 +52,7 @@ syntax_enum!(observe crate::plan::CommandPlan {
     CreateShellType(value0),
     CommentType(value0),
     CreateEnum(value0),
+    CreateBaseType(value0),
     CreateRange(value0),
     CreateCompositeType(value0),
     AlterEnum(value0),

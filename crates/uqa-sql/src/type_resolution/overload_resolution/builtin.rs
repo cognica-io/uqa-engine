@@ -283,8 +283,8 @@ pub(in crate::type_resolution) fn resolve_local_builtin_overload_with_control(
 }
 
 impl RoutineCallDescriptor<'_> {
-    /// Select a catalog-declared variadic text or JSON path scalar together with visible user overloads.
-    pub(crate) fn resolve_variadic_scalar(
+    /// Select a catalog output or JSON path scalar together with visible user overloads.
+    pub(crate) fn resolve_catalog_scalar(
         self,
         name: &str,
         binding: Option<&FunctionBinding>,

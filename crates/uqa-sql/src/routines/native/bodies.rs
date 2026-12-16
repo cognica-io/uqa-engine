@@ -26,10 +26,10 @@ pub fn validate_captured_body(
     inline(validate_captured_body_with_work(routine, control, &mut ()))
 }
 
-pub async fn validate_captured_body_with_work(
+pub async fn validate_captured_body_with_work<W: Work + Send>(
     routine: &SQLUserFunction,
     control: &ProductionControl<'_>,
-    work: &mut (impl Work + Send),
+    work: &mut W,
 ) -> Result<(), SQLError> {
     control.check()?;
     let definition = &routine.def;
@@ -39,7 +39,12 @@ pub async fn validate_captured_body_with_work(
         control.check()?;
         arity += usize::from(CreateFunction::is_identity_param(parameter));
         if let Some(default) = &parameter.default {
-            observe_schema_expression(default, control, work, &mut Parameters(0)).await?;
+            let mut parameters = Parameters(0);
+            crate::catalog::work::nested!(
+                W::MAY_SUSPEND,
+                control,
+                observe_schema_expression(default, control, work, &mut parameters)
+            )?;
         }
     }
     match (&definition.body, &routine.body) {
@@ -64,14 +69,23 @@ pub async fn validate_captured_body_with_work(
                 if !statement_kind_matches(statement, plan) {
                     return Err(invalid("statement kind"));
                 }
-                UnifiedPlan::visit_stored_statement_with_work(
-                    statement,
+                // Only a SQL-standard body has stored statements. Keep each
+                // traversal live only while its own field can suspend.
+                crate::catalog::work::nested!(
+                    W::MAY_SUSPEND,
                     control,
-                    work,
-                    &mut parameters,
-                )
-                .await?;
-                parameters.plan(plan.into(), control, work).await?;
+                    UnifiedPlan::visit_stored_statement_with_work(
+                        statement,
+                        control,
+                        work,
+                        &mut parameters,
+                    )
+                )?;
+                crate::catalog::work::nested!(
+                    W::MAY_SUSPEND,
+                    control,
+                    parameters.plan(plan.into(), control, work)
+                )?;
             }
         }
         _ => return Err(invalid("source and bound body form")),

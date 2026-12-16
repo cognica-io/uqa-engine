@@ -6,12 +6,8 @@
 
 //! Publish a declared range, its multirange, array types and constructor functions in the enclosing definition transaction.
 
-use crate::catalog::{context::CatalogContext, identity::allocate_catalog_object_id, range_type};
-use crate::routines::registration::RoutineRegistrationContext;
-use crate::schema::{
-    shell_types::ShellCompletionContext,
-    types::{arrays, TypeLifecycleContext},
-};
+use crate::catalog::{identity::allocate_catalog_object_id, range_type};
+use crate::schema::types::{arrays, TypeDeclarationContext};
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{CreateRange, RangeOptionValue},
@@ -25,14 +21,6 @@ use uqa_sql::{
 };
 
 mod support;
-
-pub struct RangeCreationContext<'a> {
-    pub types: TypeLifecycleContext<'a>,
-    pub catalog: CatalogContext<'a>,
-    pub shells: ShellCompletionContext<'a>,
-    pub routines: RoutineRegistrationContext<'a>,
-    pub allocate_identity: fn() -> Result<[u8; 16], SQLError>,
-}
 
 fn error(state: &str, message: impl Into<String>) -> SQLError {
     SQLError::Routine {
@@ -66,7 +54,7 @@ struct ResolvedOptions {
 
 impl<'a> Options<'a> {
     fn bind(
-        context: &RangeCreationContext<'_>,
+        context: &TypeDeclarationContext<'_>,
         declaration: &'a CreateRange,
     ) -> Result<Self, SQLError> {
         let mut options = Self::default();
@@ -119,7 +107,7 @@ impl<'a> Options<'a> {
 
     fn resolve(
         self,
-        context: &RangeCreationContext<'_>,
+        context: &TypeDeclarationContext<'_>,
         shell_oid: Option<u32>,
     ) -> Result<ResolvedOptions, SQLError> {
         let Options {
@@ -185,7 +173,7 @@ impl<'a> Options<'a> {
     }
 }
 
-impl RangeCreationContext<'_> {
+impl TypeDeclarationContext<'_> {
     /// Rows inserted by one declaration can conflict at the unique index before they become visible to name lookup.
     fn reserve_related_type(
         &self,
@@ -215,7 +203,7 @@ impl RangeCreationContext<'_> {
 }
 
 fn reserve_multirange_name(
-    context: &RangeCreationContext<'_>,
+    context: &TypeDeclarationContext<'_>,
     range: &RelationIdentity,
     requested: Option<RelationIdentity>,
 ) -> Result<RelationIdentity, SQLError> {
@@ -239,7 +227,7 @@ fn reserve_multirange_name(
 }
 
 pub fn create_range(
-    context: &RangeCreationContext<'_>,
+    context: &TypeDeclarationContext<'_>,
     declaration: &CreateRange,
 ) -> Result<(), SQLError> {
     let types = &context.types;

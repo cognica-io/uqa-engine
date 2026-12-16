@@ -19,6 +19,7 @@ type ParsedArray = (Option<Dimensions>, Produced<Vec<Value>>);
 pub(super) struct ArrayLiteralParser<'a, 'control> {
     control: ProductionControl<'control>,
     source: &'a str,
+    delimiter: char,
     chars: std::iter::Peekable<std::str::Chars<'a>>,
     dimensions: [Option<usize>; MAX_ARRAY_SUBSCRIPT_DIMENSIONS],
     rank: usize,
@@ -33,10 +34,15 @@ impl<'a, 'control> ArrayLiteralParser<'a, 'control> {
         self.rank
     }
 
-    pub(super) fn new(source: &'a str, control: ProductionControl<'control>) -> Self {
+    pub(super) fn new(
+        source: &'a str,
+        delimiter: char,
+        control: ProductionControl<'control>,
+    ) -> Self {
         Self {
             control,
             source,
+            delimiter,
             chars: source.chars().peekable(),
             dimensions: [None; MAX_ARRAY_SUBSCRIPT_DIMENSIONS],
             rank: 0,
@@ -219,9 +225,9 @@ impl<'a, 'control> ArrayLiteralParser<'a, 'control> {
                     *delimiter = true;
                     continue;
                 }
-                Some(',') => {
+                Some(c) if c == self.delimiter => {
                     if !*expect_delimiter {
-                        return Err(self.error("Unexpected \",\" character."));
+                        return Err(self.error(&format!("Unexpected \"{c}\" character.")));
                     }
                     let _delimiter = self.chars.next();
                     *expect_delimiter = false;
@@ -257,7 +263,7 @@ impl<'a, 'control> ArrayLiteralParser<'a, 'control> {
         loop {
             self.character(work).await?;
             match self.chars.peek().copied() {
-                Some(',' | '}') => break,
+                Some(c) if c == self.delimiter || c == '}' => break,
                 Some('{') => return Err(self.error("Unexpected \"{\" character.")),
                 Some('"') => return Err(self.error("Incorrectly quoted array element.")),
                 Some('\\') => {
@@ -302,7 +308,9 @@ impl<'a, 'control> ArrayLiteralParser<'a, 'control> {
                 Some('"') => {
                     self.skip_whitespace(work).await?;
                     return match self.chars.peek() {
-                        Some(',' | '{' | '}') => Ok(value.finish()?),
+                        Some(&c) if c == self.delimiter || matches!(c, '{' | '}') => {
+                            Ok(value.finish()?)
+                        }
                         None => Err(self.error("Unexpected end of input.")),
                         Some(_) => Err(self.error("Incorrectly quoted array element.")),
                     };

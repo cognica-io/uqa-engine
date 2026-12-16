@@ -134,6 +134,8 @@ impl BuiltinOperator {
     }
 }
 
+mod collection;
+pub(crate) use collection::CollectionOperator;
 mod data;
 pub use data::OPERATORS;
 

@@ -21,9 +21,9 @@ fn enum_image_matches_literal_identities_keys_and_float4_bits() {
 
 #[test]
 fn shell_image_matches_literal_identity_and_explicit_empty_acl() {
-    let mut expected = b"UQASHL01\x01\0\0\0\0\0\0\0\x08\0\0\0\0\0\0\0public.s".to_vec();
+    let mut expected = b"UQASHL02\x01\0\0\0\0\0\0\0\x08\0\0\0\0\0\0\0public.s".to_vec();
     expected.extend_from_slice(&[8; 16]);
-    expected.extend_from_slice(b"\x04\0\x01\0\x06\0\0\0\0\0\0\0public\x01\0\0\0\0\0\0\0s\x0a\0\0\0\0\0\0\0UQA:role00000010\x01\0\0\0\0\0\0\0\0");
+    expected.extend_from_slice(b"\x04\0\x01\0\x06\0\0\0\0\0\0\0public\x01\0\0\0\0\0\0\0s\x0a\0\0\0\0\0\0\0UQA:role00000010\0\x01\0\0\0\0\0\0\0\0");
     assert_round_trip(&singleton("public.s", shell_value()), &expected);
 }
 

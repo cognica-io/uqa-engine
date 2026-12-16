@@ -27,6 +27,7 @@ impl Engine {
     ) -> uqa_execution::schema::shell_types::ShellTypeContext<'_> {
         uqa_execution::schema::shell_types::ShellTypeContext {
             registries: uqa_execution::schema::types::arrays::UserTypeRegistries {
+                shells: self,
                 ranges: self,
                 enums: self,
                 domains: self,
@@ -39,7 +40,6 @@ impl Engine {
                 crate::new_nonzero_catalog_identity("shell", "object identity")
                     .map_err(|error| uqa_sql::SQLError::Internal(error.to_string()))
             },
-            publication: self,
             changes: self,
         }
     }

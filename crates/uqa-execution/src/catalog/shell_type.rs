@@ -37,7 +37,7 @@ const FORMAT: TypeRecordFormat = TypeRecordFormat {
 
 impl TypeRecord for StoredShellType {
     fn claimed_oids(&self) -> BTreeSet<u32> {
-        BTreeSet::from([self.oid])
+        self.type_oids().collect()
     }
 }
 

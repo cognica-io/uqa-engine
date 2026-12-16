@@ -140,10 +140,13 @@ pub fn format_postgres_text_with_catalog_and_control(
             crate::expr::format_real_with_control(*value as f32, control)?
         }
         Value::Float(value) => uqa_core::format_float_pg_with_control(*value, control)?,
+        Value::Extension(value) => catalog
+            .ok_or_else(crate::expr::missing_type_output)?
+            .extension_output(value, control)?,
         Value::Enum(label) => {
             crate::expr::enums::enum_label_text_with_control(catalog, label, control)?
         }
-        _ if crate::expr::enums::contains_enum_carrier(value) => {
+        _ if crate::expr::enums::needs_catalog_output(value) => {
             // Untyped legacy containers retain their established conversion semantics.
             let rendered =
                 crate::expr::enums::render_enum_labels_with_control(catalog, value, control)?;
@@ -184,6 +187,7 @@ fn format_array(
         }
     }
     let mut text = ProductionString::new(*control);
+    let delimiter = crate::catalog::type_metadata::pg_type_delimiter(element);
     let values = match value {
         Value::Array(array) => array_parts(array, &mut text, control)?,
         Value::LegacyVector(vector) => array_parts(vector.as_array(), &mut text, control)?,
@@ -194,7 +198,7 @@ fn format_array(
     for (index, value) in values.iter().enumerate() {
         control.check()?;
         if index != 0 {
-            text.push(',')?;
+            text.push(delimiter)?;
         }
         match value {
             Value::Null => text.push_str("NULL")?,
@@ -209,7 +213,8 @@ fn format_array(
                     || rendered.eq_ignore_ascii_case("null")
                     || rendered.chars().any(|c| {
                         (c.is_ascii() && c.is_whitespace())
-                            || matches!(c, ',' | '{' | '}' | '"' | '\\')
+                            || c == delimiter
+                            || matches!(c, '{' | '}' | '"' | '\\')
                     });
                 append_quoted(&mut text, &rendered, quoted, false)?;
             }

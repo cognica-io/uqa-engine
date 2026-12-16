@@ -7,7 +7,8 @@
 //! Typed index-key preparation and column names assigned at index creation.
 
 use crate::ast::{Expr, GeneratedColumnKind, IndexKey};
-use crate::catalog::index::operator_classes::require_default_btree_operator_class;
+use crate::catalog::access_methods::{resolve_index_method, AccessMethod, BTREE};
+use crate::catalog::index::operator_classes::require_default_key_class;
 use crate::schema::SchemaBindingContext;
 use crate::{ast::CreateIndex, ColumnType, SQLError};
 
@@ -102,7 +103,11 @@ pub fn prepare_index_keys(
     statement: &mut CreateIndex,
 ) -> Result<Vec<ColumnType>, SQLError> {
     let expressions = bind_index_keys(context, statement)?;
-    finish_index_keys(context, statement, &expressions)
+    let method = resolve_index_method(&statement.access_method)?;
+    reject_unsupported_included_columns(statement, method)?;
+    let types = finish_index_keys(context, statement, &expressions, method)?;
+    super::options::IndexBuilder::for_method(method)?;
+    Ok(types)
 }
 
 fn bind_index_keys(
@@ -140,16 +145,13 @@ fn finish_index_keys(
     context: &SchemaBindingContext<'_, '_>,
     statement: &mut CreateIndex,
     expressions: &[Option<ColumnType>],
+    method: AccessMethod,
 ) -> Result<Vec<ColumnType>, SQLError> {
     let definitions = context
         .catalog
         .schema_expression_columns(&statement.table)?
         .ok_or_else(|| SQLError::UnknownTable(statement.table.clone()))?;
     let mut types = Vec::with_capacity(statement.columns.len());
-    let btree = matches!(
-        super::options::index_access_method(statement)?.as_str(),
-        "" | "btree"
-    );
     statement.column_order.resize(
         statement.columns.len(),
         crate::ast::IndexColumnOrder::default(),
@@ -184,9 +186,7 @@ fn finish_index_keys(
                 )?;
                 order.overrides_collation = selected != natural;
                 order.collation_oid = order.overrides_collation.then_some(selected);
-                if btree {
-                    require_default_btree_operator_class(&column.ty)?;
-                }
+                require_default_key_class(&column.ty, method)?;
                 types.push(column.ty.clone());
             }
             IndexKey::Expression(expression) => {
@@ -220,9 +220,7 @@ fn finish_index_keys(
                 )?;
                 order.overrides_collation = natural != selected;
                 order.collation_oid = Some(selected);
-                if btree {
-                    require_default_btree_operator_class(&ty)?;
-                }
+                require_default_key_class(&ty, method)?;
                 if let Some(name) = expression_column(expression, &ty, &definitions) {
                     *key = IndexKey::Column(name);
                 }
@@ -266,7 +264,6 @@ fn validate_index_attributes(
             None => return Err(SQLError::UnknownColumn(name.clone())),
         }
     }
-    reject_unsupported_included_columns(statement)?;
     for key in &statement.columns {
         match key {
             IndexKey::Column(name) => {
@@ -316,13 +313,16 @@ fn reject_virtual_generated_column(column: &crate::ast::ColumnDef) -> Result<(),
 }
 
 /// Only a btree index carries columns beside its key.
-fn reject_unsupported_included_columns(statement: &CreateIndex) -> Result<(), SQLError> {
-    let method = statement.access_method.to_ascii_lowercase();
-    if statement.included_columns.is_empty() || matches!(method.as_str(), "" | "btree") {
+fn reject_unsupported_included_columns(
+    statement: &CreateIndex,
+    method: AccessMethod,
+) -> Result<(), SQLError> {
+    if statement.included_columns.is_empty() || method == BTREE {
         return Ok(());
     }
     Err(SQLError::Unsupported(format!(
-        "access method \"{method}\" does not support included columns"
+        "access method \"{}\" does not support included columns",
+        method.name
     )))
 }
 
@@ -382,16 +382,16 @@ pub fn prepare_index_definition(
     if let Some(predicate) = c.predicate.as_deref_mut() {
         super::bind_index_predicate(catalog, &scope, &c.table, predicate)?;
     }
-    let builder = super::options::IndexBuilder::resolve(c)?;
+    let method = resolve_index_method(&c.access_method)?;
     if c.unique {
-        super::unique::require_unique_method(builder.method())?;
+        super::unique::require_unique_method(method)?;
     }
-    reject_unsupported_included_columns(c)?;
+    reject_unsupported_included_columns(c, method)?;
     if let Some(predicate) = c.predicate.as_deref_mut() {
         super::plan_index_expression(catalog, &c.table, predicate, true)?;
     }
-    super::options::validate_index_options(c)?;
-    let key_types = finish_index_keys(&context, c, &expressions)?;
+    let key_types = finish_index_keys(&context, c, &expressions, method)?;
+    super::options::validate_method_options(c, method)?;
     Ok(crate::catalog::index::IndexDefinition {
         catalog: None,
         relationships: crate::catalog::index::IndexRelationships::default(),

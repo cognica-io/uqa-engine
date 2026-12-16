@@ -137,6 +137,25 @@ impl Fields<'_> {
         ))
     }
 
+    pub(super) async fn base_type_metadata(
+        &mut self,
+    ) -> Result<crate::catalog::base_type::BaseTypeMetadata, SQLError> {
+        use crate::catalog::base_type::{BaseTypeMetadata, TypeFields};
+        let attributes = self.binary.array().await?;
+        let mut oids = [0; 7];
+        for value in &mut oids {
+            *value = u32::from_le_bytes(self.binary.array().await?);
+        }
+        let fields = TypeFields {
+            attributes,
+            oids,
+            input: self.binary.array().await?,
+            output: self.binary.array().await?,
+            receive: self.binary.array().await?,
+            send: self.binary.array().await?,
+        };
+        BaseTypeMetadata::try_from(fields).map_err(invalid)
+    }
     async fn shell(
         &mut self,
         key: &str,
@@ -150,6 +169,28 @@ impl Fields<'_> {
         let (identity, identity_memory) = self.type_identity(key).await?.into_parts();
         reservation.absorb(identity_memory);
         let owner = self.identity().await?;
+        let definition = if self.flag().await? {
+            use crate::catalog::base_type::BaseTypeDefinition;
+            let (name, memory) = self.text_without_nul().await?.into_parts();
+            reservation.absorb(memory);
+            if !valid_type_name(&name) || name == identity.name {
+                return Err(invalid("base array name"));
+            }
+            let (default, memory) = self.optional_text_without_nul().await?.into_parts();
+            reservation.absorb(memory);
+            let metadata = self.base_type_metadata().await?;
+            identities.oid(metadata.array_oid)?;
+            Some(super::expressions::boxed(
+                BaseTypeDefinition {
+                    array_name: name,
+                    metadata,
+                    default,
+                },
+                &mut reservation,
+            )?)
+        } else {
+            None
+        };
         let (usage_acl, acl_memory) = self.optional_object_acl().await?.into_parts();
         reservation.absorb(acl_memory);
         Ok(Budgeted::new(
@@ -159,6 +200,7 @@ impl Fields<'_> {
                 identity,
                 owner,
                 usage_acl,
+                definition,
             },
             reservation,
         ))

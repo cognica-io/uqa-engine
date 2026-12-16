@@ -18,6 +18,44 @@ use crate::{
 use uqa_core::memory::ProductionControl;
 
 impl TypeFunction {
+    /// The argument and result outside the host domain are fixed by the operation.
+    #[must_use]
+    pub fn transport_oid(self) -> i64 {
+        match self {
+            Self::Input | Self::Output => {
+                pg_type_oid(&ColumnType::Pseudo(ExpressionPseudoType::CString))
+            }
+            Self::Receive => INTERNAL_OID,
+            Self::Send => pg_type_oid(&ColumnType::Bytea),
+        }
+    }
+
+    #[must_use]
+    pub const fn produces_value(self) -> bool {
+        matches!(self, Self::Input | Self::Receive)
+    }
+
+    /// Text and binary input may additionally accept the type I/O parameter and typmod.
+    #[must_use]
+    pub fn input_parameters(self) -> Option<[i64; 2]> {
+        self.produces_value().then(|| {
+            [
+                pg_type_oid(&ColumnType::Oid),
+                pg_type_oid(&ColumnType::Integer),
+            ]
+        })
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Output => "output",
+            Self::Receive => "receive",
+            Self::Send => "send",
+        }
+    }
+
     /// Return the declared host type after checking the SQL calling convention.
     /// `PostgreSQL` permits creating a C declaration before the type is defined.
     pub fn declared_type<'a>(
@@ -48,39 +86,23 @@ impl TypeFunction {
         };
         let parameter_oid =
             |p: &FunctionParam| routine_type_oid_with_control(&p.type_name, control);
-        let cstring = pg_type_oid(&ColumnType::Pseudo(ExpressionPseudoType::CString));
-        match self {
-            Self::Input | Self::Receive => {
-                let expected = if self == Self::Input {
-                    cstring
-                } else {
-                    INTERNAL_OID
-                };
-                let valid_extra = match extra {
-                    [] => true,
-                    [parameter, modifier] => {
-                        parameter_oid(parameter)? == pg_type_oid(&ColumnType::Oid)
-                            && parameter_oid(modifier)? == pg_type_oid(&ColumnType::Integer)
-                    }
-                    _ => false,
-                };
-                if !valid_extra || parameter_oid(first)? != expected {
-                    return Err(mismatch());
-                }
-                Ok(result)
+        let valid_extra = match (extra, self.input_parameters()) {
+            ([], _) => true,
+            ([parameter, modifier], Some([oid, integer])) => {
+                parameter_oid(parameter)? == oid && parameter_oid(modifier)? == integer
             }
-            Self::Output | Self::Send => {
-                let expected = if self == Self::Output {
-                    cstring
-                } else {
-                    pg_type_oid(&ColumnType::Bytea)
-                };
-                if !extra.is_empty() || routine_type_oid_with_control(result, control)? != expected
-                {
-                    return Err(mismatch());
-                }
-                Ok(&first.type_name)
-            }
+            _ => false,
+        };
+        let (domain, transport) = if self.produces_value() {
+            (result.as_str(), first.type_name.as_str())
+        } else {
+            (first.type_name.as_str(), result.as_str())
+        };
+        if !valid_extra
+            || routine_type_oid_with_control(transport, control)? != self.transport_oid()
+        {
+            return Err(mismatch());
         }
+        Ok(domain)
     }
 }

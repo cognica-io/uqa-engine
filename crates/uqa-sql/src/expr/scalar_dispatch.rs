@@ -150,7 +150,8 @@ fn eval_array_comparison_with_context(
     if !matches!(
         name,
         "array_sort" | "array_remove" | "array_position" | "array_positions" | "array_replace"
-    ) {
+    ) && crate::catalog::operators::CollectionOperator::from_label(name).is_none()
+    {
         return None;
     }
     let catalog = context.engine.map(super::EngineValueCatalog);

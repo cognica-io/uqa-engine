@@ -210,12 +210,21 @@ fn drop_target(
     label: &str,
     kind: TypeDropKind,
 ) -> Result<DropTarget, SQLError> {
+    let target = |element: u32, schema: String, owner| -> Result<DropTarget, SQLError> {
+        let required_by = (oid != element)
+            .then(|| {
+                format_type(context, i64::from(element))
+                    .map(|name| Requirement::Object(format!("type {name}")))
+            })
+            .transpose()?;
+        Ok(DropTarget {
+            schema: Some(schema),
+            owner,
+            required_by,
+        })
+    };
     if let Some(domain) = context.catalog.domain_by_oid(oid) {
-        return Ok(DropTarget {
-            schema: Some(domain.identity.schema),
-            owner: domain.owner,
-            required_by: None,
-        });
+        return target(domain.oid, domain.identity.schema, domain.owner);
     }
     if kind == TypeDropKind::Domain {
         return Err(SQLError::Routine {
@@ -223,54 +232,24 @@ fn drop_target(
             message: format!("\"{label}\" is not a domain"),
         });
     }
-    if let Some(definition) = context.catalog.shell_by_type_oid(oid) {
-        return Ok(DropTarget {
-            schema: Some(definition.identity.schema),
-            owner: definition.owner,
-            required_by: None,
-        });
+    if let Some(base) = context.catalog.shell_by_type_oid(oid) {
+        return target(base.oid, base.identity.schema, base.owner);
     }
     if let Some(range) = context.catalog.range_by_type_oid(oid) {
-        let multi = oid == range.multirange.oid || oid == range.multirange.array_oid;
-        let (element, identity) = if multi {
-            (range.multirange.oid, &range.multirange.identity)
-        } else {
-            (range.oid, &range.identity)
-        };
-        return Ok(DropTarget {
-            schema: Some(identity.schema.clone()),
-            owner: range.owner,
-            required_by: (oid != element)
-                .then(|| {
-                    format_type(context, i64::from(element))
-                        .map(|element| Requirement::Object(format!("type {element}")))
-                })
-                .transpose()?,
-        });
+        if oid == range.multirange.oid || oid == range.multirange.array_oid {
+            return target(
+                range.multirange.oid,
+                range.multirange.identity.schema,
+                range.owner,
+            );
+        }
+        return target(range.oid, range.identity.schema, range.owner);
     }
     if let Some(definition) = context.catalog.enum_by_type_oid(oid) {
-        return Ok(DropTarget {
-            schema: Some(definition.identity.schema.clone()),
-            owner: definition.owner,
-            required_by: (definition.array_oid == oid)
-                .then(|| {
-                    format_type(context, i64::from(definition.oid))
-                        .map(|element| Requirement::Object(format!("type {element}")))
-                })
-                .transpose()?,
-        });
+        return target(definition.oid, definition.identity.schema, definition.owner);
     }
     if let Some(definition) = context.catalog.composite_by_type_oid(oid) {
-        return Ok(DropTarget {
-            schema: Some(definition.identity.schema.clone()),
-            owner: definition.owner,
-            required_by: (definition.array_oid == oid)
-                .then(|| {
-                    format_type(context, i64::from(definition.oid))
-                        .map(|element| Requirement::Object(format!("type {element}")))
-                })
-                .transpose()?,
-        });
+        return target(definition.oid, definition.identity.schema, definition.owner);
     }
     if let Some(element) = context.catalog.user_array_element(oid) {
         let (schema, owner) = context
@@ -284,14 +263,7 @@ fn drop_target(
                     .map(|relation| (relation.schema, relation.owner))
             })
             .ok_or_else(|| SQLError::Internal(format!("array type {oid} has no element type")))?;
-        return Ok(DropTarget {
-            schema: Some(schema),
-            owner,
-            required_by: Some(Requirement::Object(format!(
-                "type {}",
-                format_type(context, i64::from(element))?
-            ))),
-        });
+        return target(element, schema, owner);
     }
     if let Some(relation) = context.catalog.row_type_relation(oid) {
         return Ok(DropTarget {

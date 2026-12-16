@@ -188,6 +188,9 @@ impl ComparisonSupport {
         match self {
             Self::Equality => super::equality_operator_available(ty),
             Self::Ordering => super::ordering_operator_available(ty),
+            Self::Hashing if matches!(ty, ColumnType::Base(_)) => {
+                crate::catalog::index::operator_classes::has_default_hash_operator_class(ty)
+            }
             Self::Hashing => {
                 !matches!(ty, ColumnType::Record | ColumnType::Named(_))
                     && super::equality_operator_available(ty)

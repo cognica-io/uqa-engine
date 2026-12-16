@@ -740,6 +740,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::CommentType(_)
         | CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
+        | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)

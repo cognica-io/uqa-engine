@@ -85,6 +85,16 @@ pub fn convert_value_to_column_type_with_control(
             sqlstate: "42704".into(),
             message: format!("type \"{name}\" does not exist"),
         }),
+        ColumnType::Base(reference) => match &*value {
+            Value::Datum(datum) if datum.type_oid() == reference.oid => Ok(value),
+            Value::Extension(typed) if typed.identity().ty.object() == reference.object_id => {
+                Ok(value)
+            }
+            _ => Err(SQLError::Routine {
+                sqlstate: "42804".into(),
+                message: format!("value does not belong to type {}", ty.display_name()),
+            }),
+        },
         ColumnType::Shell(reference) => match &*value {
             Value::Extension(typed) if typed.identity().ty.object() == reference.object_id => {
                 Ok(value)

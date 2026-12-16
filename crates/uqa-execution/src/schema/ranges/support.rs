@@ -6,7 +6,7 @@
 
 //! Resolve the selected B-tree class and exact support signatures before allocating any type OIDs.
 
-use super::{error, RangeCreationContext};
+use super::{error, TypeDeclarationContext};
 use crate::catalog::projection;
 use uqa_core::{memory::ProductionControl, RelationIdentity, Value};
 use uqa_sql::{
@@ -18,7 +18,7 @@ use uqa_sql::{
 };
 
 pub(super) fn operator_class(
-    context: &RangeCreationContext<'_>,
+    context: &TypeDeclarationContext<'_>,
     subtype: &ColumnType,
     name: Option<&str>,
 ) -> Result<u32, SQLError> {
@@ -74,7 +74,7 @@ pub(super) fn operator_class(
 }
 
 pub(super) fn routine(
-    context: &RangeCreationContext<'_>,
+    context: &TypeDeclarationContext<'_>,
     name: &str,
     input: u32,
     canonical: bool,

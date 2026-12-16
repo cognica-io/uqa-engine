@@ -55,7 +55,7 @@ pub fn named_type_exists<'a>(
     mut ranges: impl Iterator<Item = &'a uqa_sql::catalog::range_type::StoredRange>,
     identity: &uqa_core::RelationIdentity,
 ) -> bool {
-    shells.any(|definition| definition.identity == *identity)
+    shells.any(|definition| definition.has_type_name(identity))
         || ranges.any(|definition| definition.has_type_name(identity))
         || domains.any(|domain| {
             domain.identity == *identity
@@ -175,6 +175,7 @@ pub fn catalog_type_display_name(
             format!("{}[]", catalog_type_display_name(resolution, element))
         }
         ColumnType::Shell(reference) => qualified(&reference.schema, &reference.name),
+        ColumnType::Base(reference) => qualified(&reference.schema, &reference.name),
         ColumnType::Enum(reference) => qualified(&reference.schema, &reference.name),
         ColumnType::Composite(reference) => qualified(&reference.schema, &reference.name),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

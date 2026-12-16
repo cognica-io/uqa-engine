@@ -173,10 +173,7 @@ fn resolve_builtin_type_with_control(
     }
     match declared[0] {
         Some(ty) if is_array_type(ty) => Ok(base_type(ty).clone_with_control(control)?),
-        None => Err(SQLError::Routine {
-            sqlstate: "42804".into(),
-            message: "could not determine polymorphic type because input has type unknown".into(),
-        }),
+        None => Err(super::common::polymorphic_unknown()),
         Some(_) => Err(function_resolution_error_borrowed(
             "42883",
             "does not exist",

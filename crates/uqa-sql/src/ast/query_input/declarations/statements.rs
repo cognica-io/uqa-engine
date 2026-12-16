@@ -209,6 +209,7 @@ stored_enum!(Statement {
     CreateShellType (value),
     CommentType (value),
     CreateEnum (value),
+    CreateBaseType (value),
     CreateRange (value),
     CreateCompositeType (value),
     AlterEnum (value),

@@ -30,34 +30,25 @@ fn fixed_parameters(name: &str) -> Option<usize> {
     let local = local_name(name);
     if let Some(entry) = crate::catalog::builtin_routines::bootstrap_routines_named(&local)
         .iter()
-        .find(|entry| {
-            crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid).is_some()
-                && entry.variadic_type() == crate::ast::ExpressionPseudoType::Any as i64
-        })
+        .find(|entry| entry.variadic_type() == crate::ast::ExpressionPseudoType::Any as i64)
     {
         return entry.argument_types.len().checked_sub(1);
     }
-    Some(match local.as_ref() {
-        "json_build_object" | "json_build_array" | "jsonb_build_object" | "jsonb_build_array"
-        | "num_nulls" | "num_nonnulls" => 0,
-        _ => return None,
-    })
+    matches!(local.as_ref(), "num_nulls" | "num_nonnulls").then_some(0)
 }
 
-/// Minimum arity across the variadic and nonvariadic overloads. A variadic `"any"` signature requires an argument; JSON builders have zero-argument overloads and `format(text)` omits the variadic tail.
+/// A variadic "any" signature requires an argument. An additional fixed
+/// signature may accept the call without a variadic argument.
 pub(crate) fn minimum_arguments(name: &str) -> Option<usize> {
+    let fixed = fixed_parameters(name)?;
     let local = local_name(name);
-    if crate::catalog::builtin_routines::TextOutputFunction::named(&local).is_some() {
-        return crate::catalog::builtin_routines::bootstrap_routines_named(&local)
+    Some(
+        crate::catalog::builtin_routines::bootstrap_routines_named(&local)
             .iter()
             .map(|entry| entry.argument_types.len())
-            .min();
-    }
-    let fixed = fixed_parameters(name)?;
-    Some(match local.as_ref() {
-        "json_build_object" | "json_build_array" | "jsonb_build_object" | "jsonb_build_array" => 0,
-        _ => fixed + 1,
-    })
+            .min()
+            .unwrap_or(fixed + 1),
+    )
 }
 
 /// Whether a built-in declares a `VARIADIC "any"` parameter.

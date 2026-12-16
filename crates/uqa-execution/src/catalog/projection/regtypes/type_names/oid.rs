@@ -22,8 +22,16 @@ pub fn resolve_catalog_user_type_by_oid_with_control(
     let catalog = context.catalog_read_view();
     for definition in catalog.shells() {
         control.check()?;
-        if definition.oid == oid {
-            return Ok(Some(definition.column_type_with_control(control)?));
+        if let Some(array) = selected(
+            oid,
+            i64::from(definition.oid),
+            i64::from(definition.array_oid().unwrap_or_default()),
+        ) {
+            return finish(
+                definition.column_type_with_control(control)?,
+                array,
+                control,
+            );
         }
     }
     for definition in catalog.domains() {
@@ -105,7 +113,7 @@ pub fn resolve_catalog_user_type_by_oid_with_control(
 fn selected(oid: u32, scalar: i64, array: i64) -> Option<bool> {
     if i64::from(oid) == scalar {
         Some(false)
-    } else if i64::from(oid) == array {
+    } else if array != 0 && i64::from(oid) == array {
         Some(true)
     } else {
         None

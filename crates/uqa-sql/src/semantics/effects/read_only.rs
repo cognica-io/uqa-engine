@@ -125,6 +125,7 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::CommentType(_)
         | CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
+        | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)

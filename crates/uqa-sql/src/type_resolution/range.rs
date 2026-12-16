@@ -155,10 +155,10 @@ pub(super) fn containment_name<'a>(
     match binding.and_then(|binding| binding.dispatch) {
         Some(FunctionDispatch::Range { operation, .. }) => match operation {
             RangeFunctionOperation::Contains | RangeFunctionOperation::ContainsElement => {
-                Some("contains_op")
+                Some(crate::catalog::operators::CollectionOperator::Contains.label())
             }
             RangeFunctionOperation::ContainedBy | RangeFunctionOperation::ElementContainedBy => {
-                Some("contained_by_op")
+                Some(crate::catalog::operators::CollectionOperator::ContainedBy.label())
             }
             _ => None,
         },
@@ -244,7 +244,10 @@ pub(super) fn typed_dispatch(
 }
 
 pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
-    let local = name.strip_prefix("pg_catalog.").unwrap_or(name);
+    let local = crate::semantics::native_routine_candidate(name);
+    if let Some(op) = crate::catalog::operators::CollectionOperator::from_label(local) {
+        return Some(op.range());
+    }
     [
         ("lower", RangeFunctionOperation::Lower),
         ("upper", RangeFunctionOperation::Upper),
@@ -255,9 +258,6 @@ pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
         ("upper_inf", RangeFunctionOperation::UpperInfinite),
         ("range_merge", RangeFunctionOperation::Merge),
         ("multirange", RangeFunctionOperation::Multirange),
-        ("array_overlap", RangeFunctionOperation::Overlap),
-        ("contains_op", RangeFunctionOperation::Contains),
-        ("contained_by_op", RangeFunctionOperation::ContainedBy),
         ("range_adjacent", RangeFunctionOperation::Adjacent),
     ]
     .into_iter()

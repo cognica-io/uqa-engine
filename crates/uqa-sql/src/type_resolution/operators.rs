@@ -155,6 +155,11 @@ pub(super) async fn equality_operator_available_with_work<W: crate::ast::ColumnT
                 work.position(control).await?;
                 ty = child;
             }
+            ty @ ColumnType::Base(_) => {
+                use crate::catalog::index::operator_classes as classes;
+                return Ok(classes::has_default_btree_operator_class(ty)
+                    || classes::has_default_hash_operator_class(ty));
+            }
             scalar => {
                 return Ok(!matches!(
                     scalar,
@@ -171,6 +176,9 @@ pub(super) async fn equality_operator_available_with_work<W: crate::ast::ColumnT
 
 fn ordering_operator_available(ty: &ColumnType) -> bool {
     match base_type(ty) {
+        base @ ColumnType::Base(_) => {
+            crate::catalog::index::operator_classes::has_default_btree_operator_class(base)
+        }
         ColumnType::Shell(_)
         | ColumnType::Void
         | ColumnType::Json

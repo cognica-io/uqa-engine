@@ -133,6 +133,18 @@ async fn node<W: Work>(
             control.finish(ColumnType::Void, control.empty_reservation())?,
             control,
         )?,
+        ColumnType::Base(value) => {
+            let schema = work.text(&value.schema, control).await?;
+            let name = work.text(&value.name, control).await?;
+            ColumnType::base_with_control(
+                schema,
+                name,
+                value.oid,
+                value.object_id,
+                value.metadata,
+                control,
+            )?
+        }
         ColumnType::Shell(value) => reference!(value, ShellTypeReference, Shell, oid, object_id),
         ColumnType::Enum(value) => reference!(value, EnumTypeReference, Enum, oid, array_oid),
         ColumnType::Composite(value) => {

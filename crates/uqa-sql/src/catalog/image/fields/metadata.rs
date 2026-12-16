@@ -155,12 +155,39 @@ impl<'a> Fields<'a> {
             identity,
             owner,
             usage_acl: _,
+            definition,
         } = value;
         self.text(key);
         self.scalar(*object_id);
         self.scalar(oid.to_le_bytes());
         self.relation_identity(identity);
         self.identity(*owner);
+        self.flag(definition.is_some());
+        if let Some(base) = definition {
+            self.text(&base.array_name);
+            self.optional_text(base.default.as_deref());
+            self.base_type_metadata(base.metadata);
+        }
+    }
+
+    pub(super) fn base_type_metadata(
+        &mut self,
+        metadata: crate::catalog::base_type::BaseTypeMetadata,
+    ) {
+        let fields = crate::catalog::base_type::TypeFields::from(metadata);
+        self.scalar(fields.attributes);
+        self.scalar::<{ size_of::<[u32; 7]>() }>(
+            fields
+                .oids
+                .map(u32::to_le_bytes)
+                .as_flattened()
+                .try_into()
+                .expect("seven OIDs"),
+        );
+        self.scalar(fields.input);
+        self.scalar(fields.output);
+        self.scalar(fields.receive);
+        self.scalar(fields.send);
     }
 
     pub fn foreign_server(&mut self, key: &'a str, value: &'a ForeignServerDefinition) {

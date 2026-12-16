@@ -29,6 +29,9 @@ mod production_tests;
 
 #[cfg(test)]
 pub(super) use comparison::eval_comparison_op;
+pub(in crate::expr) use comparison::{
+    array_declaration, require_array_element_support, ComparisonSupport,
+};
 pub use comparison::{
     case_values_match, compare_grouping_values_with_enum_catalog, compare_nullable_with_control,
     compare_record_images_with_catalog, compare_typed_values_with_catalog_and_collation,
@@ -44,7 +47,6 @@ pub use comparison::{
     values_equal_nullable_with_control, values_equal_with_control,
     visit_record_image_fields_with_catalog,
 };
-pub(in crate::expr) use comparison::{require_array_element_support, ComparisonSupport};
 
 pub(super) fn eval_binary(
     op: BinaryOp,

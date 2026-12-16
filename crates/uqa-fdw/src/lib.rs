@@ -139,6 +139,13 @@ pub enum ColumnType {
         oid: u32,
         base: Box<ColumnType>,
     },
+    /// A package type bound to its database catalog incarnation.
+    Base {
+        schema: String,
+        name: String,
+        oid: u32,
+        object_id: [u8; 16],
+    },
     /// A user-defined enum. Handlers exchange its label text; label order is not lexical, so handlers must not evaluate order predicates on it.
     Enum {
         schema: String,

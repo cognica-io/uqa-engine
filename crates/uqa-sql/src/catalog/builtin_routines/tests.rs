@@ -607,3 +607,55 @@ fn regcollation_lookup_metadata_matches_postgresql() {
         case["results"][0]["rows"][0]
     );
 }
+
+#[test]
+fn output_calls_follow_the_procedure_and_respect_user_overloads() {
+    use super::{JSONOutput, Quoting, ValueOutput};
+    use crate::ast::FunctionBinding;
+    let mut binding = FunctionBinding::builtin_with_oid("other.label", None, None);
+    for (name, expected) in [
+        ("quote_literal", ValueOutput::Quote(Quoting::Literal)),
+        ("quote_nullable", ValueOutput::Quote(Quoting::Nullable)),
+        ("quote_ident", ValueOutput::Quote(Quoting::Identifier)),
+        ("array_to_string", ValueOutput::ArrayToString),
+        ("array_to_json", ValueOutput::JSON(JSONOutput::Array)),
+        ("row_to_json", ValueOutput::JSON(JSONOutput::Record)),
+        (
+            "to_jsonb",
+            ValueOutput::JSON(JSONOutput::Scalar { binary: true }),
+        ),
+    ] {
+        let entries = super::bootstrap_routines_named(name);
+        assert!(!entries.is_empty());
+        for entry in entries {
+            binding.builtin_oid = Some(entry.identity().nonzero_oid());
+            assert_eq!(
+                ValueOutput::for_call("other.label", Some(&binding)),
+                Some(expected)
+            );
+            let actual = ValueOutput::for_signature(
+                "other.label",
+                Some(&binding),
+                entry.argument_types.len(),
+            )
+            .unwrap();
+            assert_eq!(actual.oid, entry.oid);
+        }
+        assert_eq!(
+            ValueOutput::for_call(&format!("pg_catalog.{name}"), None),
+            Some(expected)
+        );
+        assert_eq!(ValueOutput::for_call(&format!("other.{name}"), None), None);
+    }
+    binding.name = "pg_catalog.quote_literal".into();
+    binding.builtin_oid = Some(
+        super::bootstrap_routines_named("lower")[0]
+            .identity()
+            .nonzero_oid(),
+    );
+    assert!(ValueOutput::for_call("quote_literal", Some(&binding)).is_none());
+    binding.builtin = false;
+    binding.object_id = Some([9; 16]);
+    binding.builtin_oid = None;
+    assert!(ValueOutput::for_call("quote_literal", Some(&binding)).is_none());
+}

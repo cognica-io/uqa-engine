@@ -6,7 +6,7 @@
 
 //! `anyenum` support-function typing: every argument declared `anyenum` must share one enum type, and `unknown` arguments take it.
 
-use super::common::base_type;
+use super::common::{base_type, polymorphic_unknown};
 use crate::ast::{
     ColumnType, EnumFunctionOperation, EnumTypeReference, FunctionBinding, FunctionDispatch,
 };
@@ -90,13 +90,6 @@ pub(crate) fn result_type_with_control(
         | EnumFunctionOperation::GreaterEqual => ColumnType::Boolean,
     };
     Ok(control.finish(ty, control.empty_reservation())?)
-}
-
-fn polymorphic_unknown() -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42804".into(),
-        message: "could not determine polymorphic type because input has type unknown".into(),
-    }
 }
 
 /// Retain only the result's concrete enum metadata; borrowed argument types keep their original owners.

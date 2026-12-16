@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Declared range casts select input independently of observing an existing physical value.
+//! Registered type and range casts select input independently of observing an existing physical value.
 
 use super::{ColumnType, EngineHook, Produced, ProductionControl, Result, SQLError, Value};
 
@@ -16,6 +16,7 @@ pub(super) fn cast(
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Value>>> {
     let oid = match target {
+        ColumnType::Base(reference) => reference.oid,
         ColumnType::DeclaredRange(reference) => reference.oid,
         ColumnType::DeclaredMultirange(reference) => reference.oid,
         _ => return Ok(None),
@@ -47,7 +48,16 @@ pub(super) fn cast(
             return Ok(Some(control.copy_value(value)?));
         }
         Value::Str(text) | Value::FixedChar(text) if source.is_none_or(is_string) => {
+            if let ColumnType::Base(reference) = target {
+                return engine.read_base_input(reference, text, control).map(Some);
+            }
             return engine.read_range_input(oid, text, control).map(Some);
+        }
+        Value::Extension(value)
+            if matches!(target, ColumnType::Base(reference) if reference.object_id == value.identity().ty.object())
+                && source.is_none_or(same_type) =>
+        {
+            return Ok(Some(control.copy_value(&Value::Extension(value.clone()))?));
         }
         Value::Datum(datum) if datum.type_oid() == oid && source.is_none_or(same_type) => {
             return Ok(Some(control.copy_value(value)?))

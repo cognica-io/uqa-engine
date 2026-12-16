@@ -236,10 +236,10 @@ fn with_acl(object: TypeObject, acl: Option<Vec<ObjectACLEntry>>) -> TypeObject 
 fn publish(context: &TypeLifecycleContext<'_>, object: TypeObject) -> Result<(), SQLError> {
     match object {
         TypeObject::Shell(definition) => {
-            let before = context.shells.shell_registry().clone();
+            let before = context.registries.shells.shell_registry().clone();
             let mut registry = before.clone();
             registry.insert(definition.identity.qualified_name(), definition)?;
-            crate::catalog::shell_type::publish(context.shells, &before, registry)
+            crate::catalog::shell_type::publish(context.registries.shells, &before, registry)
         }
         TypeObject::Range { definition, .. } => {
             super::lifecycle::publish_range(context, &definition.identity.clone(), *definition)

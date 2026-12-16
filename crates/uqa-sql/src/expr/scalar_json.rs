@@ -9,23 +9,60 @@
 use super::{json, Result, SQLError, Value};
 use uqa_core::memory::{Produced, ProductionControl};
 
+use crate::catalog::builtin_routines::{JSONOutput, ValueOutput};
+
 pub(super) fn eval_session_json(
     name: &str,
     args: &[Value],
     catalog: Option<&dyn super::SQLValueCatalog>,
 ) -> Option<Result<Value>> {
-    // Polymorphic builders and set-returning key enumeration retain their existing ordinary paths. The generation validator rejects these functions.
-    Some(match name {
-        "json_build_object" | "jsonb_build_object" => {
-            json::json_build_object_value(args, name.starts_with("jsonb"), catalog)
+    if let Some(operation) = ValueOutput::json(name) {
+        return Some(output(operation, args, catalog));
+    }
+    matches!(name, "json_object_keys" | "jsonb_object_keys").then(|| object_keys(args))
+}
+
+pub(super) fn output(
+    operation: JSONOutput,
+    args: &[Value],
+    catalog: Option<&dyn super::SQLValueCatalog>,
+) -> Result<Value> {
+    if !operation.accepts(args.len()) {
+        return Err(SQLError::TypeMismatch(
+            "invalid number of JSON arguments".into(),
+        ));
+    }
+    match operation {
+        JSONOutput::BuildObject { binary } => {
+            return json::json_build_object_value(args, binary, catalog)
         }
-        "json_build_array" | "jsonb_build_array" => {
-            json::json_build_array_value(args, name.starts_with("jsonb"), catalog)
+        JSONOutput::BuildArray { binary } => {
+            return json::json_build_array_value(args, binary, catalog)
         }
-        "to_json" | "to_jsonb" | "row_to_json" => to_json(name, args, catalog),
-        "json_object_keys" | "jsonb_object_keys" => object_keys(args),
-        _ => return None,
-    })
+        _ if args.iter().any(|v| matches!(v, Value::Null)) => return Ok(Value::Null),
+        _ => {}
+    }
+    if operation == JSONOutput::Record && matches!(args[0], Value::Str(_)) {
+        return super::cast_value(&args[0], "record");
+    }
+    let pretty = match args.get(1) {
+        None => false,
+        Some(Value::Bool(pretty)) => *pretty,
+        Some(Value::Str(text)) => {
+            super::parse_boolean_input(text).ok_or_else(|| super::invalid_boolean_input(text))?
+        }
+        _ => {
+            return Err(SQLError::TypeMismatch(
+                "JSON line breaks require a boolean".into(),
+            ))
+        }
+    };
+    let text = json::container_text(&args[0], catalog, pretty)?;
+    if operation.binary() {
+        json::typed_json_value(&json::parse_json(&text)?, true)
+    } else {
+        Ok(Value::Json(text))
+    }
 }
 
 pub(super) fn eval_json_functions_with_control(
@@ -34,22 +71,6 @@ pub(super) fn eval_json_functions_with_control(
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
     json::evaluate(name, args, control)
-}
-
-fn to_json(
-    name: &str,
-    args: &[Value],
-    catalog: Option<&dyn super::SQLValueCatalog>,
-) -> Result<Value> {
-    if args.len() != 1 {
-        return Err(SQLError::TypeMismatch("to_json takes 1 arg".into()));
-    }
-    let text = json::value_to_json_text_with_catalog(&args[0], catalog)?;
-    if name == "to_jsonb" {
-        json::typed_json_value(&json::parse_json(&text)?, true)
-    } else {
-        Ok(Value::Json(text))
-    }
 }
 
 fn object_keys(args: &[Value]) -> Result<Value> {

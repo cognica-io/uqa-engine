@@ -863,6 +863,30 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             control,
         );
     }
+    use crate::catalog::builtin_routines::ValueOutput;
+    match ValueOutput::for_call(original_name, binding) {
+        Some(ValueOutput::JSON(operation)) => {
+            super::signatures::validate_json_output(
+                operation,
+                original_name,
+                args,
+                &effective_types,
+            )?;
+            return inline(
+                if operation.binary() {
+                    ColumnType::JsonB
+                } else {
+                    ColumnType::Json
+                },
+                control,
+            );
+        }
+        Some(output @ (ValueOutput::Quote(_) | ValueOutput::ArrayToString)) => {
+            super::signatures::validate_text_output(output, original_name, args, &effective_types)?;
+            return inline(ColumnType::Text, control);
+        }
+        _ => {}
+    }
     super::signatures::validate_array_call(name, args, &effective_types)?;
     match name {
         name if crate::semantics::is_age_lifecycle_function(name) => {
@@ -893,10 +917,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "format"
         | "encode"
         | "split_part"
-        | "quote_ident"
-        | "quote_literal"
-        | "quote_nullable"
-        | "array_to_string"
         | "json_typeof"
         | "jsonb_typeof"
         | "jsonb_pretty"
@@ -935,28 +955,21 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             let known = known.finish()?;
             super::compatible_array_result_type(name, &known, control)
         }
-        "json_array_elements"
-        | "json_extract_path"
-        | "to_json"
-        | "row_to_json"
-        | "json_build_object"
-        | "json_build_array" => inline(ColumnType::Json, control),
+        "json_array_elements" | "json_extract_path" => inline(ColumnType::Json, control),
         "jsonb_array_elements"
         | "jsonb_extract_path"
         | "json_delete_path"
         | "jsonb_set"
-        | "jsonb_insert"
-        | "to_jsonb"
-        | "jsonb_build_object"
-        | "jsonb_build_array" => inline(ColumnType::JsonB, control),
+        | "jsonb_insert" => inline(ColumnType::JsonB, control),
         "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" | "aclexplode" => {
             inline(ColumnType::Record, control)
         }
         "starts_with" | "like" | "ilike" | "similar_to" | "regex_match_op" | "regex_imatch_op"
         | "isfinite" | "json_contains" | "json_contained_by" | "json_has_key"
         | "json_has_any_key" | "json_has_all_keys" | "jsonb_path_exists" | "jsonpath_exists"
-        | "jsonb_path_match" | "jsonpath_match" | "array_overlap" | "st_within" | "st_dwithin"
-        | "overlaps" => inline(ColumnType::Boolean, control),
+        | "jsonb_path_match" | "jsonpath_match" | "st_within" | "st_dwithin" | "overlaps" => {
+            inline(ColumnType::Boolean, control)
+        }
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
         "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls" | "num_nonnulls"

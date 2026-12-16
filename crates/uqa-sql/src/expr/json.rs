@@ -19,7 +19,7 @@ mod production;
 #[cfg(test)]
 pub(super) use production::json_delete_with_control;
 pub(super) use production::{
-    cast_json_value_with_control, compare_jsonb_datums_with_control, evaluate,
+    cast_json_value_with_control, compare_jsonb_datums_with_control, contains, evaluate,
     format_core_value_as_json_with_control, format_value_as_json_with_control,
     json_concat_with_control, json_delete_values_with_control, json_extract_operator_with_control,
     json_path_function_with_control, quote_with_control, utf8_lossy_with_control, JsonbInput,
@@ -126,6 +126,16 @@ pub fn value_to_json_text_with_catalog(
     value: &Value,
     catalog: Option<&dyn super::SQLValueCatalog>,
 ) -> Result<String> {
+    container_text(value, catalog, false)
+}
+
+/// The optional line breaks of array and row output separate only the outer fields.
+pub(super) fn container_text(
+    value: &Value,
+    catalog: Option<&dyn super::SQLValueCatalog>,
+    pretty: bool,
+) -> Result<String> {
+    let separator = if pretty { ",\n " } else { "," };
     Ok(match value {
         Value::Null => "null".to_string(),
         Value::Void => "\"\"".to_string(),
@@ -152,27 +162,26 @@ pub fn value_to_json_text_with_catalog(
             serde_json::Value::String(super::value_to_string(value)?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),
-        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
-        Value::Enum(value) => {
-            serde_json::Value::String(super::enums::enum_label(catalog, value)?.label).to_string()
+        Value::Extension(_) | Value::Enum(_) => {
+            serde_json::Value::String(scalar_key(value, catalog)?).to_string()
         }
         Value::Datum(datum) => {
             let control = uqa_core::memory::ProductionControl::uncontrolled();
             let value =
                 super::datums::read_with_value_catalog_and_control(datum, catalog, &control)?;
+            if pretty {
+                return container_text(&value, catalog, pretty);
+            }
             return typed_json_text(&value, Some(datum.type_oid()), catalog);
         }
         Value::LegacyVector(vector) => legacy_vector_json(vector).to_string(),
-        Value::Array(array) => {
-            array_json_text(array.elements(), array.element_type_oid(), catalog)?
-        }
-        Value::List(values) => {
-            let values = values
-                .iter()
-                .map(|value| value_to_json_text_with_catalog(value, catalog))
-                .collect::<Result<Vec<_>>>()?;
-            format!("[{}]", values.join(","))
-        }
+        Value::Array(array) => array_json_text(
+            array.elements(),
+            array.element_type_oid(),
+            catalog,
+            separator,
+        )?,
+        Value::List(values) => array_json_text(values, None, catalog, separator)?,
         Value::Row(values) => record_json_text(
             values.iter().enumerate().map(|(index, value)| {
                 (
@@ -185,6 +194,7 @@ pub fn value_to_json_text_with_catalog(
                 )
             }),
             catalog,
+            separator,
         )?,
         Value::Record(fields) => {
             let descriptor = fields
@@ -204,21 +214,14 @@ pub fn value_to_json_text_with_catalog(
                     (name.clone(), value, oid)
                 }),
                 catalog,
+                separator,
             )?
         }
-        Value::Map(values) => {
-            let values = values
-                .iter()
-                .map(|(key, value)| {
-                    let key = serde_json::Value::String(key.clone()).to_string();
-                    Ok(format!(
-                        "{key}:{}",
-                        value_to_json_text_with_catalog(value, catalog)?
-                    ))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            format!("{{{}}}", values.join(","))
-        }
+        Value::Map(values) => record_json_text(
+            values.iter().map(|(key, value)| (key.clone(), value, None)),
+            catalog,
+            separator,
+        )?,
     })
 }
 
@@ -226,15 +229,16 @@ fn array_json_text(
     values: &[Value],
     oid: Option<u32>,
     catalog: Option<&dyn super::SQLValueCatalog>,
+    separator: &str,
 ) -> Result<String> {
     let fields = values
         .iter()
         .map(|value| match value {
-            Value::List(values) => array_json_text(values, oid, catalog),
+            Value::List(values) => array_json_text(values, oid, catalog, ","),
             value => typed_json_text(value, oid, catalog),
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(format!("[{}]", fields.join(",")))
+    Ok(format!("[{}]", fields.join(separator)))
 }
 
 fn legacy_vector_json(vector: &uqa_core::LegacyVectorValue) -> serde_json::Value {
@@ -258,6 +262,7 @@ fn legacy_vector_json(vector: &uqa_core::LegacyVectorValue) -> serde_json::Value
 fn record_json_text<'a>(
     fields: impl IntoIterator<Item = (String, &'a Value, Option<u32>)>,
     catalog: Option<&dyn super::SQLValueCatalog>,
+    separator: &str,
 ) -> Result<String> {
     let fields = fields
         .into_iter()
@@ -266,7 +271,7 @@ fn record_json_text<'a>(
             Ok(format!("{name}:{}", typed_json_text(value, oid, catalog)?))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(format!("{{{}}}", fields.join(",")))
+    Ok(format!("{{{}}}", fields.join(separator)))
 }
 
 fn typed_json_text(
@@ -378,6 +383,10 @@ fn scalar_key(value: &Value, catalog: Option<&dyn super::SQLValueCatalog>) -> Re
             )?;
             scalar_key(&decoded, catalog)
         }
+        Value::Extension(value) => catalog
+            .ok_or_else(super::missing_type_output)?
+            .extension_output(value, &uqa_core::memory::ProductionControl::uncontrolled())
+            .map(|text| text.into_uncontrolled().expect("ordinary JSON type output")),
         Value::Enum(value) => Ok(super::enums::enum_label(catalog, value)?.label),
         _ => super::value_to_string(value),
     }

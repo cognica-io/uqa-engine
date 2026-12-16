@@ -403,10 +403,10 @@ fn publish_type_owner(
         TypeObject::Shell(mut definition) => {
             definition.owner = new_owner;
             object_acl::rewrite_owner(&mut definition.usage_acl, previous, new_owner);
-            let before = context.shells.shell_registry().clone();
+            let before = context.registries.shells.shell_registry().clone();
             let mut registry = before.clone();
             registry.insert(definition.identity.qualified_name(), definition)?;
-            crate::catalog::shell_type::publish(context.shells, &before, registry)?;
+            crate::catalog::shell_type::publish(context.registries.shells, &before, registry)?;
         }
         TypeObject::Range { mut definition, .. } => {
             definition.owner = new_owner;
@@ -452,6 +452,7 @@ pub(super) fn current_definition(
     oid: u32,
 ) -> Result<TypeObject, SQLError> {
     if let Some(definition) = context
+        .registries
         .shells
         .shell_registry()
         .values()
@@ -512,12 +513,15 @@ fn publish_identity(
     let oid = object.oid();
     match object {
         TypeObject::Shell(mut definition) => {
-            let before = context.shells.shell_registry().clone();
+            let before = context.registries.shells.shell_registry().clone();
             let mut registry = before.clone();
             registry.remove(&definition.identity.qualified_name())?;
             definition.identity = identity.clone();
+            if let (Some(base), Some(name)) = (&mut definition.definition, array_name) {
+                base.array_name = name;
+            }
             registry.insert(identity.qualified_name(), definition)?;
-            crate::catalog::shell_type::publish(context.shells, &before, registry)?;
+            crate::catalog::shell_type::publish(context.registries.shells, &before, registry)?;
         }
         TypeObject::Range {
             mut definition,

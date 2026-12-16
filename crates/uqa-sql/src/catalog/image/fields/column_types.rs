@@ -184,6 +184,14 @@ impl<'a> Fields<'a> {
                 self.optional_u32(*collation_oid);
                 return Some(base);
             }
+            ColumnType::Base(reference) => {
+                self.scalar([TypeTag::Base as u8]);
+                self.text(&reference.schema);
+                self.text(&reference.name);
+                self.scalar(reference.oid.to_le_bytes());
+                self.scalar(reference.object_id);
+                self.base_type_metadata(reference.metadata);
+            }
             ColumnType::Shell(reference) => {
                 self.scalar([TypeTag::Shell as u8]);
                 self.text(&reference.schema);

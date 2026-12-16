@@ -1483,6 +1483,7 @@ pub mod analysis;
 pub mod array_type_names;
 pub(crate) mod name;
 
+pub mod base_type;
 pub mod composite_type;
 pub mod domain;
 pub mod enum_type;

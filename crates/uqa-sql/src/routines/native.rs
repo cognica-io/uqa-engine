@@ -104,6 +104,41 @@ impl<'a> NativeRoutineReferences<'a> {
         retire_entries(self.trigger_names.into_iter(), &self.control, work).await
     }
 
+    /// Match the installed incarnation and SQL declaration without name lookup.
+    pub async fn type_io_with_work(
+        &self,
+        ty: u32,
+        procedure: crate::catalog::base_type::TypeProcedure,
+        operation: crate::catalog::extensions::TypeFunction,
+        work: &mut (impl Work + Send),
+    ) -> Result<&crate::ast::ExternalFunction, SQLError> {
+        use crate::ast::{FunctionBody, UserTypeIdentity, UserTypeKind};
+        work.checkpoint().await?;
+        let malformed = || invalid("base type support function");
+        let definition = self
+            .definitions
+            .get(&procedure.object_id)
+            .copied()
+            .ok_or_else(malformed)?;
+        if definition.catalog_oid != Some(procedure.oid) {
+            return Err(malformed());
+        }
+        let FunctionBody::External(external) = &definition.body else {
+            return Err(malformed());
+        };
+        let domain = operation.declared_type(definition, &self.control)?;
+        if UserTypeIdentity::parse_stored(domain, &self.control, work, malformed).await?
+            != Some(UserTypeIdentity {
+                kind: UserTypeKind::Base,
+                oid: ty,
+                dimensions: 0,
+            })
+        {
+            return Err(malformed());
+        }
+        Ok(external)
+    }
+
     /// Validate a selected function identity and its original declared signature. Display names can be historical after a rename; the ordinary lookup contract selects a concrete identity independently of that spelling.
     pub fn binding(&self, binding: &FunctionBinding) -> Result<(), SQLError> {
         inline(self.binding_with_work(binding, &mut ()))

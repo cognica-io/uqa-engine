@@ -117,36 +117,28 @@ pub fn quote_literal(value: &Value) -> Result<String, ArrowFlightPrepareError> {
                     "Flight SQL cannot portably represent non-one-based array literals".into(),
                 ));
             }
-            format!(
-                "ARRAY[{}]",
-                array
-                    .elements()
-                    .iter()
-                    .map(quote_literal)
-                    .collect::<Result<Vec<_>, _>>()?
-                    .join(", ")
-            )
+            format!("ARRAY[{}]", quote_elements(array.elements())?)
         }
         Value::LegacyVector(_) => {
             return Err(ArrowFlightPrepareError::UnsupportedLiteral(
                 "PostgreSQL legacy vectors have no portable Flight SQL literal".into(),
             ));
         }
-        Value::List(items) => {
-            // Used inside an IN list; emit a comma-separated literal
-            // tuple. Outer caller decides whether to wrap in `(...)`.
-            items
-                .iter()
-                .map(quote_literal)
-                .collect::<Result<Vec<_>, _>>()?
-                .join(", ")
-        }
+        Value::List(items) => quote_elements(items)?,
         Value::Row(_) | Value::Record(_) | Value::Map(_) => {
             return Err(ArrowFlightPrepareError::UnsupportedLiteral(
                 "composite and map values have no portable Flight SQL literal".into(),
             ));
         }
     })
+}
+
+fn quote_elements(items: &[Value]) -> Result<String, ArrowFlightPrepareError> {
+    items
+        .iter()
+        .map(quote_literal)
+        .collect::<Result<Vec<_>, _>>()
+        .map(|items| items.join(", "))
 }
 
 fn quote_binary(bytes: &[u8]) -> Result<String, ArrowFlightPrepareError> {
@@ -194,11 +186,7 @@ pub fn build_where_clause(predicates: &[FDWPredicate]) -> Result<String, ArrowFl
                     clauses.push("FALSE".to_string());
                     continue;
                 }
-                let inner = items
-                    .iter()
-                    .map(quote_literal)
-                    .collect::<Result<Vec<_>, _>>()?
-                    .join(", ");
+                let inner = quote_elements(items)?;
                 clauses.push(format!("{column} IN ({inner})"));
             }
             (_, PredicateOp::In) => {
@@ -349,6 +337,25 @@ mod tests {
         assert_eq!(
             quote_literal(&Value::Str("it's".into())).unwrap(),
             "'it''s'"
+        );
+    }
+
+    #[test]
+    fn array_list_and_in_predicates_share_element_escaping() {
+        let items = vec![Value::Str("a'b".into()), Value::Null, Value::Int(5)];
+        let list = Value::List(items.clone());
+        let array = Value::Array(uqa_core::ArrayValue::try_new(items).unwrap());
+        let inner = "'a''b', NULL, 5";
+        assert_eq!(quote_literal(&array).unwrap(), format!("ARRAY[{inner}]"));
+        assert_eq!(quote_literal(&list).unwrap(), inner);
+        let predicate = FDWPredicate {
+            column: "n".into(),
+            operator: PredicateOp::In,
+            value: list,
+        };
+        assert_eq!(
+            build_where_clause(&[predicate]).unwrap(),
+            format!("\"n\" IN ({inner})")
         );
     }
 

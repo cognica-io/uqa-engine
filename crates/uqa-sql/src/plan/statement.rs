@@ -399,6 +399,9 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::CreateShellType(name)))
             }
             Statement::CreateEnum(value) => Self::Command(Box::new(CommandPlan::CreateEnum(value))),
+            Statement::CreateBaseType(value) => {
+                Self::Command(Box::new(CommandPlan::CreateBaseType(value)))
+            }
             Statement::CreateRange(value) => {
                 Self::Command(Box::new(CommandPlan::CreateRange(value)))
             }

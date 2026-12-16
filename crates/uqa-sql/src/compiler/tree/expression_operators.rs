@@ -249,6 +249,9 @@ impl OperatorLowering {
         if let Some(operator) = crate::ast::ComparisonOperator::from_symbol(name) {
             return Some(Self::Binary(operator.binary()));
         }
+        if let Some(operator) = crate::catalog::operators::CollectionOperator::from_symbol(name) {
+            return Some(Self::Call(operator.label()));
+        }
         if let Some(operator) = PatternOperator::from_symbol(name) {
             return Some(Self::Dispatched(FunctionDispatch::Pattern {
                 operator,
@@ -284,11 +287,8 @@ impl OperatorLowering {
             }),
             "@@" => Self::Call("fts_match"),
             "@?" => Self::Call("jsonpath_exists"),
-            "&&" => Self::Call("array_overlap"),
             "-|-" => Self::Call("range_adjacent"),
             "#-" => Self::Call("json_delete_path"),
-            "@>" => Self::Call("contains_op"),
-            "<@" => Self::Call("contained_by_op"),
             "?" => Self::Call("json_has_key"),
             "?|" => Self::Call("json_has_any_key"),
             "?&" => Self::Call("json_has_all_keys"),

@@ -126,7 +126,10 @@ fn identity(
     }
     for shell in catalog.shells() {
         control.check()?;
-        if shell.identity.schema == schema && shell.identity.name == name {
+        if shell.definition.is_none()
+            && shell.identity.schema == schema
+            && shell.identity.name == name
+        {
             return Ok(Some((i64::from(shell.oid), 0, false)));
         }
     }

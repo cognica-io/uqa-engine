@@ -4,12 +4,19 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Bind enum DDL to namespace, identity, publication and transaction visibility state.
+//! Bind enum DDL and catalog-dependent SQL value observations to the session and its retained catalog.
 
 use crate::Engine;
-use uqa_core::memory::RetainedValue;
+use uqa_core::memory::{Produced, ProductionControl, RetainedValue};
 use uqa_execution::catalog::enum_type::{EnumRegistry, EnumRegistryPublication, EnumRegistryRead};
 use uqa_execution::schema::enums::{EnumLabelVisibility, EnumTypeContext};
+use uqa_execution::{
+    catalog::{
+        extensions::runtime::{TypeIOContext, TypeRequest},
+        CatalogReadView,
+    },
+    routines::invocation::context::RoutineInvocationSession,
+};
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::expr::enums::{EnumLabelCatalog, EnumTypeLabels};
 use uqa_sql::schema::domains::removal::TypeObjectBinding;
@@ -66,17 +73,65 @@ impl Engine {
 }
 
 impl Engine {
-    /// Replace the enum values of a query result by their current labels, as `PostgreSQL` clients receive them from the type's output function. Declared column types keep the enum type.
+    /// Borrow the statement's catalog, cancellation token and memory for
+    /// the type procedure selected by Execution.
+    pub(crate) fn with_type_io<T>(
+        &self,
+        catalog: &CatalogReadView,
+        control: &ProductionControl<'_>,
+        action: impl FnOnce(&TypeIOContext<'_>) -> Result<Produced<T>, SQLError>,
+    ) -> Result<Produced<T>, SQLError> {
+        control.check()?;
+        let owner;
+        let memory = if let Some(memory) = control.budget() {
+            memory
+        } else {
+            owner = self.query_retention_control()?;
+            owner.memory()
+        };
+        action(&TypeIOContext {
+            catalog,
+            database: self.database_identity()?,
+            request: TypeRequest {
+                memory,
+                cancellation: &self.runtime.cancellation,
+                typmod: None,
+            },
+        })
+    }
+
+    /// Resolve deferred fields, enum labels and registered type output in a query result. Declared column types retain their identities.
     ///
     /// # Errors
     ///
-    /// Returns an error when a result value names an enum type or label that this session's catalog no longer contains.
+    /// Returns an error when a stored field is invalid, a type or label is gone, or a registered output procedure fails.
     pub fn render_enum_labels(&self, result: &mut uqa_sql::SQLResult) -> Result<(), SQLError> {
         uqa_sql::result::render_result_enum_labels(Some(self), result)
     }
 }
 
 impl EnumLabelCatalog for Engine {
+    fn read_base_payload(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_core::Value>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.read_tuple(reference, bytes, control)
+        })
+    }
+
+    fn extension_output(
+        &self,
+        value: &uqa_core::extensions::ExtensionValue,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<String>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.output(value, control)
+        })
+    }
+
     fn value_collations(
         &self,
     ) -> Option<RetainedValue<uqa_sql::catalog::collations::registry::CollationDefinitions>> {

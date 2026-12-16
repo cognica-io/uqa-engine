@@ -43,6 +43,7 @@ impl TypeCodec for Probe {
 
 fn startup(revision: &str, artifact: &[u8], calls: &Arc<AtomicUsize>) -> DatabaseStartup {
     let mut ext = SQLExtension::new("host_values", "a", "CREATE TABLE host_item(id int)");
+    let another = TypeExportKey(NonZeroU32::new(2).unwrap());
     ext.types.push(TypeExport {
         id: KEY,
         semantic_revision: revision.into(),
@@ -64,6 +65,11 @@ fn startup(revision: &str, artifact: &[u8], calls: &Arc<AtomicUsize>) -> Databas
             binary_bytes: None,
         },
     });
+    let mut alternative = ext.types[0].clone();
+    alternative.id = another;
+    alternative.io.input = "other_input".into();
+    alternative.io.output = "other_output".into();
+    ext.types.push(alternative);
     ext.versions.push(ExtensionVersion {
         version: "b".into(),
         install: None,
@@ -81,6 +87,8 @@ fn startup(revision: &str, artifact: &[u8], calls: &Arc<AtomicUsize>) -> Databas
         .unwrap();
     let deployment = Deployment::new(PACKAGE, ArtifactIdentity::from_bytes(digest, artifact))
         .with_type(KEY, TypeImplementation::new(Probe(Arc::clone(calls))))
+        .unwrap()
+        .with_type(another, TypeImplementation::new(Probe(Arc::clone(calls))))
         .unwrap();
     let registry = ExtensionRegistryBuilder::default()
         .register(manifest)

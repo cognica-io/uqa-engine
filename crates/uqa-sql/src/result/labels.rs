@@ -7,7 +7,7 @@
 //! Host-facing results observe deferred physical datums and carry enums as their current labels, through SQL's type-output owners.
 
 use super::SQLResult;
-use crate::expr::enums::{contains_enum_carrier, render_enum_labels, EnumLabelCatalog};
+use crate::expr::enums::{needs_catalog_output, render_enum_labels, EnumLabelCatalog};
 use crate::expr::observations::output_carriers;
 use crate::SQLError;
 use uqa_core::Value;
@@ -33,17 +33,18 @@ pub fn render_result_enum_labels(
     Ok(())
 }
 
-fn render_value(catalog: Option<&dyn EnumLabelCatalog>, value: &mut Value) -> Result<(), SQLError> {
+pub(crate) fn render_value(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    value: &mut Value,
+) -> Result<(), SQLError> {
     let carriers = output_carriers(value);
-    if carriers.extension {
-        return Err(crate::expr::missing_type_output());
-    }
     if carriers.datum {
         *value = read_datums(value, catalog)?;
     }
     // Datum decoding can reveal an enum. Preserve the original complete datum
     // phase before any enum-label lookup, including its first-error boundary.
-    if carriers.enumeration || (carriers.datum && contains_enum_carrier(value)) {
+    if carriers.enumeration || carriers.extension || (carriers.datum && needs_catalog_output(value))
+    {
         *value = render_enum_labels(catalog, value)?;
     }
     Ok(())

@@ -4,14 +4,14 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Select text output routines with visible user overloads and retain their input type identities.
+//! Rank catalog output procedures with visible user overloads and retain their input type identities.
 
 use super::{
     BuiltinFunctionOverload, FunctionTypeResolver, ResolvedFunctionOverload, RoutineCallDescriptor,
 };
 use crate::{
     ast::{ExpressionPseudoType, FunctionBinding, FunctionValueBinding},
-    catalog::builtin_routines::{bootstrap_routines_named, TextOutputFunction},
+    catalog::builtin_routines::{bootstrap_candidates, ValueOutput},
     ColumnType, SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
@@ -23,10 +23,13 @@ pub(crate) fn requires_binding(
     resolver: Option<&dyn FunctionTypeResolver>,
 ) -> bool {
     binding.is_none_or(|binding| {
-        binding.builtin && binding.dispatch.is_none() && binding.resolution_error.is_none()
+        binding.builtin
+            && binding.builtin_oid.is_none()
+            && binding.dispatch.is_none()
+            && binding.resolution_error.is_none()
     }) && !(binding.is_none()
         && resolver.is_some_and(|resolver| resolver.has_untyped_function(name)))
-        && TextOutputFunction::named(name).is_some()
+        && matches!(ValueOutput::for_call(name, binding), Some(operation) if operation != ValueOutput::Concatenate)
 }
 
 pub(crate) fn resolve_call(
@@ -36,11 +39,10 @@ pub(crate) fn resolve_call(
     resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
-    let local = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
-    let entries = bootstrap_routines_named(&local);
+    let entries = bootstrap_candidates(name, binding, control)?;
     if !entries
         .iter()
-        .any(|entry| TextOutputFunction::by_oid(entry.oid).is_some())
+        .any(|entry| ValueOutput::declared(entry.oid).is_some())
         || binding.is_none()
             && resolver
                 .map(|resolver| resolver.has_untyped_function_with_control(name, control))
@@ -60,7 +62,10 @@ pub(crate) fn resolve_call(
     let candidates = candidates.finish()?;
     // Older name-only observations still need overload selection to acquire an invocation contract.
     let binding = binding.filter(|entry| {
-        !entry.builtin || entry.dispatch.is_some() || !entry.argument_types.is_empty()
+        !entry.builtin
+            || entry.builtin_oid.is_some()
+            || entry.dispatch.is_some()
+            || !entry.argument_types.is_empty()
     });
     call.resolve_with_declarations(name, binding, &candidates, resolver, control)
         .map(Some)

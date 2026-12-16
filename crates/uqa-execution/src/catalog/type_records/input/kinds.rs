@@ -82,11 +82,14 @@ impl InputType for StoredShellType {
         Self::from_stored_json_with_control(text, control)
     }
     fn oid_count(&self) -> usize {
-        1
+        1 + usize::from(self.definition.is_some())
     }
     fn oid_at(&self, index: usize) -> u32 {
-        assert_eq!(index, 0);
-        self.oid
+        match index {
+            0 => self.oid,
+            1 => self.array_oid().expect("completed base type"),
+            _ => unreachable!("invalid type OID index"),
+        }
     }
     async fn validate(
         registry: &TypeDefinitions<Self>,

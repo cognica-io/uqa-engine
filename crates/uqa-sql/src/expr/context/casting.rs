@@ -60,6 +60,7 @@ pub(crate) fn requires_catalog_constant_input(target: &ColumnType) -> bool {
     requires_domain_array_input(target)
         || match target {
             ColumnType::Xml
+            | ColumnType::Base(_)
             | ColumnType::Composite(_)
             | ColumnType::DeclaredRange(_)
             | ColumnType::DeclaredMultirange(_) => true,
@@ -95,6 +96,9 @@ pub fn read_catalog_input_with_control(
         return Err(SQLError::Internal(
             "constant input requires a catalog or session context".into(),
         ));
+    }
+    if let ColumnType::Base(reference) = target {
+        return engine.read_base_input(reference, text, control);
     }
     let text = control.copy_text(text)?;
     let (text, memory) = text.into_parts();
@@ -134,15 +138,20 @@ fn read_catalog_array_input_with_control(
     }
     let element = array_leaf_type(target);
     let target_name = element.catalog_name_with_control(control)?;
-    let array = parse_pg_array_literal_with_input(text, control, |value| {
-        cast_value_with_type_resolution_with_control(
-            &value,
-            None,
-            &target_name,
-            Some(engine),
-            control,
-        )
-    })?;
+    let array = parse_pg_array_literal_with_input(
+        text,
+        crate::catalog::type_metadata::pg_type_delimiter(element),
+        control,
+        |value| {
+            cast_value_with_type_resolution_with_control(
+                &value,
+                None,
+                &target_name,
+                Some(engine),
+                control,
+            )
+        },
+    )?;
     let (array, memory) = array.into_parts();
     let oid = crate::catalog::type_metadata::pg_type_oid(element) as u32;
     Ok(control.finish(Value::Array(array.with_element_type_oid(Some(oid))), memory)?)
@@ -231,8 +240,8 @@ pub fn cast_value_with_type_resolution(
     .map_err(|_| SQLError::Internal("ordinary catalog cast owner".into()))
 }
 
-/// Container-to-string coercion observes each field or element through its SQL output function. It does not repeat input or domain checks.
-fn container_output_cast(
+/// Catalog-to-string coercion observes each field or element through its SQL output function. It does not repeat input or domain checks.
+fn catalog_output_cast(
     value: &Value,
     source: Option<&ColumnType>,
     target_ty: &str,
@@ -240,8 +249,10 @@ fn container_output_cast(
     engine: &dyn EngineHook,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Value>>> {
-    if !matches!(value, Value::Array(_) | Value::Row(_) | Value::Record(_))
-        || !is_string_type(target)
+    if !matches!(
+        value,
+        Value::Array(_) | Value::Row(_) | Value::Record(_) | Value::Extension(_)
+    ) || !is_string_type(target)
     {
         return Ok(None);
     }
@@ -386,7 +397,7 @@ fn cast_with_resolved_types(
             return Ok(value);
         }
         if let Some(output) =
-            container_output_cast(value, source_type, target_ty, target, engine, control)?
+            catalog_output_cast(value, source_type, target_ty, target, engine, control)?
         {
             return Ok(output);
         }
@@ -408,7 +419,7 @@ fn cast_with_resolved_types(
                     crate::type_resolution::cast_volatility(source, target)
                         != crate::ast::FunctionVolatility::Immutable
                 })
-                || super::super::enums::contains_enum_carrier(value)
+                || super::super::enums::needs_catalog_output(value)
                 || resolved_source_type
                     .as_deref()
                     .is_some_and(super::super::enums::is_enum_bearing))
@@ -724,6 +735,7 @@ fn resolve_regobject_input(
 fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
     match ty {
         ColumnType::Domain { .. }
+        | ColumnType::Base(_)
         | ColumnType::Xml
         | ColumnType::Regtype
         | ColumnType::Regclass
@@ -798,15 +810,20 @@ fn cast_array(
     let source = vector_name.as_deref().map(String::as_str).or(source);
     let target_element_name = target_element.catalog_name_with_control(control)?;
     let array = if let Value::Str(text) = value {
-        parse_pg_array_literal_with_input(text, control, |value| {
-            cast_value_with_type_resolution_with_control(
-                &value,
-                source,
-                &target_element_name,
-                engine,
-                control,
-            )
-        })?
+        parse_pg_array_literal_with_input(
+            text,
+            crate::catalog::type_metadata::pg_type_delimiter(target_element),
+            control,
+            |value| {
+                cast_value_with_type_resolution_with_control(
+                    &value,
+                    source,
+                    &target_element_name,
+                    engine,
+                    control,
+                )
+            },
+        )?
     } else {
         let array = match value {
             Value::Array(array) => array,

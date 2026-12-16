@@ -136,6 +136,12 @@ pub fn validate_domain_definitions(
 
 /// Definition lookup for domain inheritance and constraint binding.
 pub trait DomainCatalog {
+    /// Raw input supplied by a base type declaration. An explicit column or
+    /// domain default replaces this input, including an explicit NULL.
+    fn base_type_default(&self, _reference: &crate::ast::BaseTypeReference) -> Option<String> {
+        None
+    }
+
     fn domain_by_oid(&self, oid: u32) -> Option<StoredDomain>;
 
     /// Native catalogs copy the selected declaration under the caller's control. Legacy external callbacks retain responsibility for producing their input.
@@ -169,6 +175,20 @@ pub fn find_domain_by_oid<'a>(
     }
     control.check()?;
     Ok(None)
+}
+
+/// Select the default owned by the immediate type. A domain already
+/// captured its inherited default when it was defined.
+pub fn type_default_expression(
+    catalog: &dyn DomainCatalog,
+    ty: &crate::ColumnType,
+) -> Option<crate::ast::Expr> {
+    if let crate::ColumnType::Base(reference) = ty {
+        return catalog
+            .base_type_default(reference)
+            .map(|text| crate::ast::Expr::Literal(uqa_core::Value::Str(text)));
+    }
+    domain_default_expression(catalog, ty)
 }
 
 pub fn domain_default_expression(

@@ -11,6 +11,7 @@ pub(super) use owned::bind_owned_call;
 
 use super::call::{BindingCall, InferType};
 use crate::ast::ColumnType;
+use crate::catalog::operators::CollectionOperator;
 use crate::{SQLError, SQLParam};
 use uqa_core::{
     memory::{MemoryReservation, Produced, ProductionControl},
@@ -24,7 +25,7 @@ use super::functions::named_argument_value;
 use super::{scalar_type_inner, FunctionTypeResolver};
 
 pub(super) fn is_operator(name: &str) -> bool {
-    matches!(name, "contains_op" | "contained_by_op")
+    CollectionOperator::from_label(name).is_some()
 }
 
 pub(super) fn resolve_operator_type_with_control(
@@ -43,10 +44,12 @@ pub(super) fn resolve_operator_type_with_control(
     }
     let left = argument_type(&args[0], argument_types[0].as_ref());
     let right = argument_type(&args[1], argument_types[1].as_ref());
-    let symbol = operator_symbol(name);
+    let operation = CollectionOperator::from_label(name)
+        .ok_or_else(|| SQLError::Internal("expected a containment operator".into()))?;
+    let symbol = operation.symbol();
     let compatible = match (&left, &right) {
         (Some(left), Some(right)) => match (base_type(left), base_type(right)) {
-            (ColumnType::JsonB, ColumnType::JsonB) => true,
+            (ColumnType::JsonB, ColumnType::JsonB) => operation != CollectionOperator::Overlap,
             (left, right)
                 if super::array_element_type(left).is_some()
                     && super::array_element_type(right).is_some() =>
@@ -56,11 +59,14 @@ pub(super) fn resolve_operator_type_with_control(
             _ => super::range::containment_dispatch_with_control(name, left, right, control)?
                 .is_some(),
         },
-        (Some(known), None) | (None, Some(known)) if supported_type(known) => true,
-        (Some(_), None) if name == "contained_by_op" => {
+        (Some(known), None) | (None, Some(known)) if supported_type(known) => {
+            operation != CollectionOperator::Overlap
+                || !matches!(base_type(known), ColumnType::JsonB)
+        }
+        (Some(_), None) if operation == CollectionOperator::ContainedBy => {
             return Err(super::ambiguous_binary_operator(left, symbol, right));
         }
-        (None, Some(_)) if name == "contains_op" => {
+        (None, Some(_)) if operation == CollectionOperator::Contains => {
             return Err(super::ambiguous_binary_operator(left, symbol, right));
         }
         (Some(_), None) | (None, Some(_)) => false,
@@ -219,12 +225,4 @@ fn supported_type(ty: &ColumnType) -> bool {
             | ColumnType::Range(_)
             | ColumnType::Multirange(_)
     )
-}
-
-fn operator_symbol(name: &str) -> &'static str {
-    if name == "contains_op" {
-        "@>"
-    } else {
-        "<@"
-    }
 }

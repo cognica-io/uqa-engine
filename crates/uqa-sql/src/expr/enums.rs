@@ -343,9 +343,8 @@ fn range_by_oid_with_control(
 
 /// Replace every enum carrier inside a value by its label text, as the output functions of containers do.
 pub fn render_enum_labels(catalog: Option<&dyn EnumLabelCatalog>, value: &Value) -> Result<Value> {
-    map_enum_values(value, &mut |label| {
-        enum_label_text(catalog, label).map(Value::Str)
-    })
+    output::render_with_control(catalog, value, &ProductionControl::uncontrolled())
+        .map(|value| value.into_uncontrolled().expect("ordinary catalog output"))
 }
 
 /// Retain physical identities without repeating enum input checks or changing admitted values. Legacy carriers resolve their missing OID once; existing identities remain usable after catalog changes.
@@ -365,7 +364,10 @@ pub(crate) fn retain_enum_oids_with_control(
     value: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    output::map_with_control(value, control, &mut |label| {
+    output::map_with_control(value, control, &mut |carrier| {
+        let Value::Enum(label) = carrier else {
+            return Ok(control.copy_value(carrier)?);
+        };
         control.check()?;
         let oid = match label.label_oid() {
             Some(oid) => oid,
@@ -377,69 +379,12 @@ pub(crate) fn retain_enum_oids_with_control(
     })
 }
 
-fn map_enum_values(
-    value: &Value,
-    convert: &mut dyn FnMut(&EnumValue) -> Result<Value>,
-) -> Result<Value> {
-    Ok(match value {
-        Value::Enum(label) => convert(label)?,
-        Value::Array(array) => Value::Array(map_array(array, |element| {
-            map_enum_values(element, convert)
-        })?),
-        Value::List(values) => Value::List(
-            values
-                .iter()
-                .map(|element| map_enum_values(element, convert))
-                .collect::<Result<_>>()?,
-        ),
-        Value::Row(values) => Value::Row(
-            values.clone().with_values(
-                values
-                    .iter()
-                    .map(|element| map_enum_values(element, convert))
-                    .collect::<Result<_>>()?,
-            )?,
-        ),
-        Value::Record(fields) => Value::Record(uqa_core::RecordValue::from_shared_parts(
-            fields
-                .values()
-                .iter()
-                .map(|value| map_enum_values(value, convert))
-                .collect::<Result<_>>()?,
-            fields.descriptor().clone(),
-        )?),
-        Value::Map(fields) => Value::Map(
-            fields
-                .iter()
-                .map(|(name, element)| Ok((name.clone(), map_enum_values(element, convert)?)))
-                .collect::<Result<_>>()?,
-        ),
-        other => other.clone(),
+/// Check whether SQL output needs the catalog at any level of the value.
+#[must_use]
+pub fn needs_catalog_output(value: &Value) -> bool {
+    super::observations::any_nested_value(value, &mut |value| {
+        matches!(value, Value::Enum(_) | Value::Extension(_))
     })
-}
-
-/// Rebuild an array with the same bounds after converting every leaf element; nested dimensions are `List` elements.
-fn map_array(
-    array: &ArrayValue,
-    mut convert: impl FnMut(&Value) -> Result<Value>,
-) -> Result<ArrayValue> {
-    fn leaves(
-        values: &[Value],
-        convert: &mut dyn FnMut(&Value) -> Result<Value>,
-    ) -> Result<Vec<Value>> {
-        values
-            .iter()
-            .map(|value| match value {
-                Value::List(values) => leaves(values, convert).map(Value::List),
-                value => convert(value),
-            })
-            .collect()
-    }
-    let elements = leaves(array.elements(), &mut convert)?;
-    ArrayValue::with_lower_bounds(elements, array.lower_bounds().to_vec())
-        .filter(|converted| converted.dimensions() == array.dimensions())
-        .map(|converted| converted.with_element_type_oid(array.element_type_oid()))
-        .ok_or_else(|| SQLError::Internal("enum array conversion changed array dimensions".into()))
 }
 
 /// Whether a value contains an enum carrier anywhere.
@@ -458,54 +403,50 @@ fn enum_carrier_matches(value: &Value, predicate: &dyn Fn(&EnumValue) -> bool) -
     )
 }
 
-/// Whether a built-in call converts its arguments with their types' output functions, so enum arguments contribute their current labels. `||` concatenates text only when neither operand is an array; with an array operand it appends or prepends the enum value itself.
-#[must_use]
-pub fn call_applies_output_functions(name: &str, arguments: &[(Option<String>, Value)]) -> bool {
-    match name {
-        "concat_op" => !arguments
+/// Concatenating an array preserves its elements. Text concatenation
+/// instead invokes the SQL output procedure of a non-string argument.
+pub(crate) fn observes_output(
+    operation: Option<crate::catalog::builtin_routines::ValueOutput>,
+    arguments: &[(Option<String>, Value)],
+) -> bool {
+    match operation {
+        None => false,
+        Some(crate::catalog::builtin_routines::ValueOutput::Concatenate) => !arguments
             .iter()
             .any(|(_, value)| matches!(value, Value::Array(_) | Value::List(_))),
-        "concat" | "concat_ws" | "format" | "quote_literal" | "quote_nullable" | "to_json"
-        | "to_jsonb" | "row_to_json" | "array_to_json" | "json_build_object"
-        | "json_build_array" | "jsonb_build_object" | "jsonb_build_array" | "array_to_string" => {
-            true
-        }
-        _ => false,
+        Some(_) => true,
     }
 }
 
-/// Render the enum carriers of an output-function call's arguments as their labels.
-pub fn render_call_arguments(
-    catalog: Option<&dyn EnumLabelCatalog>,
-    arguments: Vec<(Option<String>, Value)>,
-) -> Result<Vec<(Option<String>, Value)>> {
-    arguments
-        .into_iter()
-        .map(|(name, value)| {
-            if contains_enum_carrier(&value) {
-                Ok((name, render_enum_labels(catalog, &value)?))
-            } else {
-                Ok((name, value))
-            }
-        })
-        .collect()
+#[must_use]
+pub fn call_applies_output_functions(name: &str, arguments: &[(Option<String>, Value)]) -> bool {
+    observes_output(
+        crate::catalog::builtin_routines::ValueOutput::for_call(name, None),
+        arguments,
+    )
 }
 
-/// Arguments handed to host-registered functions: enum values become their labels, as procedural languages receive them through the type's output function.
+/// Consume arguments in order using the same physical and catalog output as a result row.
+pub fn render_call_arguments(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    mut arguments: Vec<(Option<String>, Value)>,
+) -> Result<Vec<(Option<String>, Value)>> {
+    for (_, value) in &mut arguments {
+        crate::result::render_value(catalog, value)?;
+    }
+    Ok(arguments)
+}
+
+/// Host functions receive SQL output for catalog-dependent arguments.
 pub fn render_host_arguments(
     catalog: Option<&dyn EnumLabelCatalog>,
     arguments: &[Value],
 ) -> Result<Vec<Value>> {
-    arguments
-        .iter()
-        .map(|value| {
-            if contains_enum_carrier(value) {
-                render_enum_labels(catalog, value)
-            } else {
-                Ok(value.clone())
-            }
-        })
-        .collect()
+    let mut rendered = arguments.to_vec();
+    for value in &mut rendered {
+        crate::result::render_value(catalog, value)?;
+    }
+    Ok(rendered)
 }
 
 /// Whether a declared type is an enum or an array whose leaf is an enum.
@@ -569,8 +510,14 @@ pub(crate) async fn fold_unknown_literal_with_work<'a, W: Work + Send>(
             enum_value_from_text_with_work(catalog, reference.oid, text, control, work).await?
         }
         Value::Str(text) => {
-            let parsed =
-                super::casting::parse_pg_array_literal_with_work(text, control, Ok, work).await?;
+            let parsed = super::casting::parse_pg_array_literal_with_work(
+                text,
+                char::from(crate::catalog::type_metadata::DEFAULT_TYPE_DELIMITER),
+                control,
+                Ok,
+                work,
+            )
+            .await?;
             let elements =
                 enum_literal_elements(parsed.elements(), catalog, reference.oid, control, work)
                     .await?;

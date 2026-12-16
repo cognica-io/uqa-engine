@@ -25,10 +25,7 @@ pub fn prepare_domain_definition(
 ) -> Result<(), SQLError> {
     definition.base =
         crate::type_resolution::resolve_declared_column_type(context.catalog, &definition.base)?;
-    if definition.default.is_none() {
-        definition.default =
-            crate::catalog::domain::domain_default_expression(domains, &definition.base);
-    }
+    let inherited = definition.default.is_none();
     if matches!(
         definition.base,
         ColumnType::Void | ColumnType::Record | ColumnType::AnyArray | ColumnType::Pseudo(_)
@@ -48,7 +45,12 @@ pub fn prepare_domain_definition(
         &definition.base,
         definition.collation.as_deref(),
     )?);
-    if let Some(default) = &mut definition.default {
+    if inherited {
+        // PostgreSQL copies the type's raw default or the parent domain's
+        // already bound expression. Only a new expression needs cooking.
+        definition.default =
+            crate::catalog::domain::type_default_expression(domains, &definition.base);
+    } else if let Some(default) = &mut definition.default {
         // `DefineDomain` cooks the default against the base type and names the domain as the column.
         let domain = definition
             .name

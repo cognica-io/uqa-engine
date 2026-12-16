@@ -165,7 +165,7 @@ pub(super) fn child<'a>(
     })
 }
 
-pub(super) fn contains(
+pub(in crate::expr) fn contains(
     args: &[Value],
     reverse: bool,
     control: &ProductionControl<'_>,

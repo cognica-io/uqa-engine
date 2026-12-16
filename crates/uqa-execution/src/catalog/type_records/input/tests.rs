@@ -90,6 +90,7 @@ impl Fixture for StoredShellType {
                 oid: 20000 + index * 16,
                 identity,
                 owner: RoleIdentity::BOOTSTRAP,
+                definition: None,
                 usage_acl: None,
             },
         )

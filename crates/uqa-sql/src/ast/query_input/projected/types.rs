@@ -74,6 +74,7 @@ projected_enum!(ColumnType {
     Tensor(value),
     Domain { schema: required, name: required, oid: required, array_oid: defaulted, collation_oid: defaulted, base: required },
     Shell(value),
+    Base(value),
     Enum(value),
     Composite(value),
     Inet
@@ -115,6 +116,25 @@ projected_struct!(RangeTypeReference {
     oid: required,
     array_oid: required,
     alignment: required
+});
+
+use crate::{ast::BaseTypeReference, catalog::base_type::TypeFields};
+
+projected_struct!(BaseTypeReference {
+    schema: required,
+    name: required,
+    oid: required,
+    object_id: required,
+    metadata: required
+});
+
+projected_struct!(TypeFields {
+    attributes: required,
+    oids: required,
+    input: required,
+    output: required,
+    receive: required,
+    send: required
 });
 
 projected_struct!(ShellTypeReference {

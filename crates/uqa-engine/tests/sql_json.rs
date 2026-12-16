@@ -12,6 +12,9 @@ use uqa_core::Value;
 use uqa_engine::{Engine, SQLResult};
 use uqa_sql::ast::ColumnType;
 
+#[path = "sql_json/output.rs"]
+mod output;
+
 fn exec(engine: &Engine, sql: &str) -> SQLResult {
     engine.sql(sql, &[]).unwrap()
 }

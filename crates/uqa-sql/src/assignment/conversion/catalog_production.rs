@@ -75,8 +75,7 @@ pub(super) fn convert_with_catalog(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
-    let value = if super::textual_target(target)
-        && crate::expr::enums::contains_enum_carrier(&value)
+    let value = if super::textual_target(target) && crate::expr::enums::needs_catalog_output(&value)
     {
         crate::expr::enums::render_enum_labels_with_control(context.enum_labels(), &value, control)?
     } else {

@@ -183,9 +183,18 @@ pub fn build_info_tables(
 /// The schema and type name recorded for a column's declared type. User-defined types and their arrays name the catalog type, including a displaced array type name.
 fn column_udt(catalog: &CatalogReadView, ty: &ColumnType) -> (String, String) {
     match ty {
+        ColumnType::Base(reference) => (reference.schema.clone(), reference.name.clone()),
         ColumnType::Enum(reference) => (reference.schema.clone(), reference.name.clone()),
         ColumnType::Domain { schema, name, .. } => (schema.clone(), name.clone()),
         ColumnType::Array(element) => match element.as_ref() {
+            ColumnType::Base(reference) => (
+                reference.schema.clone(),
+                catalog
+                    .shells()
+                    .find(|base| base.oid == reference.oid)
+                    .and_then(|base| base.definition.as_deref())
+                    .map_or_else(|| info_udt_name(ty), |base| base.array_name.clone()),
+            ),
             ColumnType::Enum(reference) => (
                 reference.schema.clone(),
                 catalog.enum_by_type_oid(reference.oid).map_or_else(

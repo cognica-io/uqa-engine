@@ -917,6 +917,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             CommandPlan::CreateDomain(_)
             | CommandPlan::AlterDomain(_)
             | CommandPlan::CreateEnum(_)
+            | CommandPlan::CreateBaseType(_)
             | CommandPlan::CreateRange(_)
             | CommandPlan::CreateTransform(_)
             | CommandPlan::DropTransform(_)

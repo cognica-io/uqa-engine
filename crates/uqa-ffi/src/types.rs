@@ -93,6 +93,7 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::VarBit(_) => UQA_TYPE_VARBIT,
         ColumnType::Array(_) => UQA_TYPE_ARRAY,
         ColumnType::Record => UQA_TYPE_RECORD,
+        ColumnType::Base(_) => crate::abi::UQA_TYPE_EXTENSION,
         ColumnType::Enum(_) => UQA_TYPE_ENUM,
         ColumnType::Composite(_) => UQA_TYPE_COMPOSITE,
         ColumnType::Domain { .. } => UQA_TYPE_DOMAIN,
@@ -198,6 +199,7 @@ ffi_fn!(uqa_type_get_schema(ty: *const UQAType, out: *mut UQAStringView) {
     let schema = match &*boundary::input(ty)?.native {
         ColumnType::Domain { schema, .. } => schema,
         ColumnType::Shell(reference) => &reference.schema,
+        ColumnType::Base(reference) => &reference.schema,
         ColumnType::Enum(reference) => &reference.schema,
         ColumnType::Composite(reference) => &reference.schema,
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => &reference.schema,

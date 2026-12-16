@@ -221,18 +221,16 @@ fn function_label<'a>(
 
 /// The calls the parser lowers operator syntax to under names no `PostgreSQL` function has: `||`, `@@`, `@?`, `@>`, `<@`, `&&`, `?`, `?|`, `?&`, `#-`, `~`, `~*`, `LIKE`, `ILIKE` and `SIMILAR TO`.
 fn operator_call(name: &str) -> bool {
-    matches!(
-        name,
-        "fts_match"
-            | "jsonpath_exists"
-            | "contains_op"
-            | "contained_by_op"
-            | "array_overlap"
-            | "json_has_key"
-            | "json_has_any_key"
-            | "json_has_all_keys"
-            | "json_delete_path"
-    )
+    crate::catalog::operators::CollectionOperator::from_label(name).is_some()
+        || matches!(
+            name,
+            "fts_match"
+                | "jsonpath_exists"
+                | "json_has_key"
+                | "json_has_any_key"
+                | "json_has_all_keys"
+                | "json_delete_path"
+        )
 }
 
 /// Observe ordered positional output labels without copying the input descriptor. Explicit source aliases override individual labels. A set operation inherits its left input's names; VALUES generates names for its first row. Return false only when the root has no output descriptor. Temporary decoded/generated labels retain their own leases through the callback and are released before the next label.

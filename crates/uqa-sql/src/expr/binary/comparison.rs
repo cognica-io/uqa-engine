@@ -701,8 +701,15 @@ pub(super) fn compare_arrays(
     enum_order: EnumKeyOrder,
     collation: Option<u32>,
 ) -> Result<Ordering> {
-    validate_array_element_types(left, right)?;
-    let oid = left.element_type_oid().or(right.element_type_oid());
+    let declared = array_declaration(left, right)?;
+    require_array_element_support(
+        declared,
+        enums,
+        control,
+        ComparisonSupport::Ordering,
+        "42883",
+    )?;
+    let oid = declared.element_type_oid();
     left.cmp_by_with_control(right, control, |left, right, control| {
         if let Some(order) = compare_declared_range(left, right, oid, control, enums)? {
             return Ok(order);
@@ -797,14 +804,27 @@ pub(super) fn equal_values(
             collation,
         ),
         (Value::Array(left), Value::Array(right)) => {
-            validate_array_element_types(left, right)?;
-            let oid = left.element_type_oid().or(right.element_type_oid());
-            left.eq_by_with_control(right, control, |left, right, control| {
-                if let Some(order) = compare_declared_range(left, right, oid, control, enums)? {
-                    return Ok(order.is_eq());
-                }
-                equal_values(left, right, control, enums, typed, collation)
-            })
+            let declared = array_declaration(left, right)?;
+            let oid = declared.element_type_oid();
+            left.eq_with_operator_selection(
+                right,
+                control,
+                || {
+                    require_array_element_support(
+                        declared,
+                        enums,
+                        control,
+                        ComparisonSupport::Equality,
+                        "42883",
+                    )
+                },
+                |left, right, control| {
+                    if let Some(order) = compare_declared_range(left, right, oid, control, enums)? {
+                        return Ok(order.is_eq());
+                    }
+                    equal_values(left, right, control, enums, typed, collation)
+                },
+            )
         }
         (Value::Record(_) | Value::Row(_), Value::Record(_) | Value::Row(_)) => {
             records::equal_typed(left, right, enums, control, typed)
@@ -892,10 +912,10 @@ fn compare_declared_range(
         .map(Some)
 }
 
-fn validate_array_element_types(
-    left: &uqa_core::ArrayValue,
-    right: &uqa_core::ArrayValue,
-) -> Result<()> {
+pub(in crate::expr) fn array_declaration<'a>(
+    left: &'a uqa_core::ArrayValue,
+    right: &'a uqa_core::ArrayValue,
+) -> Result<&'a uqa_core::ArrayValue> {
     if matches!((left.element_type_oid(), right.element_type_oid()), (Some(left), Some(right)) if left != right)
     {
         return Err(SQLError::Routine {
@@ -903,7 +923,11 @@ fn validate_array_element_types(
             message: "cannot compare arrays of different element types".into(),
         });
     }
-    Ok(())
+    Ok(if left.element_type_oid().is_some() {
+        left
+    } else {
+        right
+    })
 }
 
 fn equal_sequence<'a>(

@@ -377,3 +377,4 @@ fn restored_bindings_invoke_the_original_operations_after_a_rename(
     }
     assert_ne!(calls.load(Ordering::Relaxed), 0);
 }
+mod base;

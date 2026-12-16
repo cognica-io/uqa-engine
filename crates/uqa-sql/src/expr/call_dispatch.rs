@@ -49,6 +49,7 @@ pub fn eval_function_call(
         true,
         default_collation(),
         SequenceFunction::lookup(name),
+        crate::catalog::builtin_routines::ValueOutput::for_call(name, None),
     )
 }
 
@@ -66,6 +67,7 @@ pub fn eval_builtin_function_call(
         false,
         default_collation(),
         SequenceFunction::lookup(name),
+        crate::catalog::builtin_routines::ValueOutput::for_call(name, None),
     )
 }
 
@@ -84,19 +86,21 @@ fn eval_function_call_inner(
     allow_dynamic_dispatch: bool,
     collation: u32,
     sequence: Option<SequenceFunction>,
+    output: Option<crate::catalog::builtin_routines::ValueOutput>,
 ) -> Result<Value> {
     let identity = lowercase_function_name(name);
     let lower = native_routine_candidate(&identity);
     let _interval_style = super::interval_style::call_scope(
-        lower,
+        output,
         &call_args,
         ctx.engine,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?;
-    let call_args = if super::enums::call_applies_output_functions(lower, &call_args)
-        && call_args
-            .iter()
-            .any(|(_, value)| super::enums::contains_enum_carrier(value))
+    // JSON consumes typed datums directly, retaining numeric and record metadata.
+    let call_args = if !matches!(
+        output,
+        Some(crate::catalog::builtin_routines::ValueOutput::JSON(_))
+    ) && super::enums::observes_output(output, &call_args)
     {
         super::enums::render_call_arguments(
             ctx.engine.and_then(super::EngineHook::enum_labels),
@@ -306,6 +310,21 @@ fn eval_function_call_inner(
         ) {
             return result;
         }
+    }
+    if let Some(result) = super::scalar_postgres::eval_bound_output(output, evaluated, &control) {
+        return Ok(result?
+            .into_uncontrolled()
+            .expect("ordinary output operation"));
+    }
+    if let Some(crate::catalog::builtin_routines::ValueOutput::JSON(operation)) = output {
+        let catalog = ctx.engine.map(super::EngineValueCatalog);
+        return super::scalar_json::output(
+            operation,
+            evaluated,
+            catalog
+                .as_ref()
+                .map(|value| value as &dyn super::SQLValueCatalog),
+        );
     }
     if lower == "date_trunc" {
         if let Some(result) = super::time::truncate_session_zone(evaluated, ctx) {

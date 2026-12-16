@@ -4,22 +4,48 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Undefined type rows keep their identity visible without advertising a value layout or array.
+//! The same type OID acquires its selected support procedures and array at completion.
 
 use super::{
-    bool_value, int_value, namespace_oid, special_pg_type_catalog_row, type_acl_value,
-    CatalogReadView, PgTypeCatalogMetadata, PgTypeRoutineOids,
+    bool_value, int_value, namespace_oid, pg_type_catalog_row, special_pg_type_catalog_row,
+    str_value, type_acl_value, CatalogReadView, PgTypeCatalogMetadata, PgTypeRoutineOids,
 };
-use uqa_sql::{ResultRow, SQLError};
+use uqa_sql::{ColumnType, ResultRow, SQLError};
 
 pub(super) fn rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
-    catalog
-        .shells()
-        .map(|definition| {
+    let mut rows = Vec::new();
+    for definition in catalog.shells() {
+        let namespace = namespace_oid(catalog, &definition.identity.schema);
+        let owner = int_value(definition.owner.oid);
+        let (mut row, array) = if let Some(base) = &definition.definition {
+            let ty = definition
+                .column_type_with_control(&uqa_core::memory::ProductionControl::uncontrolled())?
+                .into_uncontrolled()
+                .expect("uncontrolled catalog row");
+            let metadata = base.metadata;
+            let category = char::from(metadata.category).to_string();
+            let mut row =
+                pg_type_catalog_row(&ty, namespace, "b", &category, metadata.preferred, 0, -1);
+            let mut array = pg_type_catalog_row(
+                &ColumnType::Array(Box::new(ty)),
+                namespace,
+                "b",
+                "A",
+                false,
+                0,
+                -1,
+            );
+            array.insert("typname".into(), str_value(base.array_name.clone()));
+            array.insert("typowner".into(), owner.clone());
+            if let Some(value) = &base.default {
+                row.insert("typdefault".into(), str_value(value.clone()));
+            }
+            (row, Some(array))
+        } else {
             let mut row = special_pg_type_catalog_row(PgTypeCatalogMetadata {
                 oid: i64::from(definition.oid),
                 name: definition.identity.name.as_str().into(),
-                namespace_oid: namespace_oid(catalog, &definition.identity.schema),
+                namespace_oid: namespace,
                 len: 4,
                 by_value: true,
                 kind: "p",
@@ -38,12 +64,15 @@ pub(super) fn rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError
                 collation_oid: 0,
             });
             row.insert("typisdefined".into(), bool_value(false));
-            row.insert("typowner".into(), int_value(definition.owner.oid));
-            row.insert(
-                "typacl".into(),
-                type_acl_value(catalog, definition.usage_acl.as_deref())?,
-            );
-            Ok(row)
-        })
-        .collect()
+            (row, None)
+        };
+        row.insert("typowner".into(), owner);
+        row.insert(
+            "typacl".into(),
+            type_acl_value(catalog, definition.usage_acl.as_deref())?,
+        );
+        rows.push(row);
+        rows.extend(array);
+    }
+    Ok(rows)
 }

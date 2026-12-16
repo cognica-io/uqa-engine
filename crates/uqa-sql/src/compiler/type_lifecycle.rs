@@ -38,6 +38,11 @@ pub(super) fn compile_type_statement(node: &NodeEnum) -> Result<Statement> {
         {
             qualified_name(&stmt.defnames).map(Statement::CreateShellType)
         }
+        NodeEnum::DefineStmt(stmt)
+            if stmt.kind == ObjectType::ObjectType as i32 && stmt.args.is_empty() =>
+        {
+            compile_base_type(stmt).map(Statement::CreateBaseType)
+        }
         NodeEnum::CreateRangeStmt(stmt) => {
             super::ranges::compile_create_range(stmt).map(Statement::CreateRange)
         }
@@ -53,6 +58,41 @@ pub(super) fn compile_type_statement(node: &NodeEnum) -> Result<Statement> {
             super::dispatch::other_node_label(other).into(),
         )),
     }
+}
+
+fn compile_base_type(
+    statement: &pg_query::protobuf::DefineStmt,
+) -> Result<crate::ast::CreateBaseType> {
+    use crate::ast::{BaseTypeAttribute, BaseTypeOption, CreateBaseType, DefinitionOptionValue};
+    let mut options = Vec::with_capacity(statement.definition.len());
+    for node in &statement.definition {
+        let Some(NodeEnum::DefElem(option)) = node.node.as_ref() else {
+            return Err(SQLError::Internal(
+                "invalid base type declaration option".into(),
+            ));
+        };
+        let mut definition = super::tree::definition_option(option)?;
+        if BaseTypeAttribute::from_option(&definition.name)
+            .is_some_and(BaseTypeAttribute::names_object)
+        {
+            if let Some(names) = super::tree::option_name_parts(option)? {
+                let name = names
+                    .iter()
+                    .map(|part| super::render_relation_component(part))
+                    .collect::<Vec<_>>()
+                    .join(".");
+                definition.value = Some(DefinitionOptionValue::String(name));
+            }
+        }
+        options.push(BaseTypeOption {
+            definition,
+            position: super::source_positions::position(option.location),
+        });
+    }
+    Ok(CreateBaseType {
+        name: qualified_name(&statement.defnames)?,
+        options,
+    })
 }
 
 pub(super) fn compile_type_comment(

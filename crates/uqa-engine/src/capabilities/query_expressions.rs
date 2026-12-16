@@ -205,6 +205,18 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
         Some(self.cast_scope.get_or_init(Default::default))
     }
 
+    fn read_base_input(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        text: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        self.engine
+            .with_type_io(&self.ctes.catalog_read_view()?, control, |io| {
+                io.input(reference, text, control)
+            })
+    }
+
     fn read_range_input(
         &self,
         oid: u32,

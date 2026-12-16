@@ -152,9 +152,14 @@ pub fn cast_value_from_with_control(
             _ => None,
         });
         let array = if let Value::Str(text) = v {
-            array::parse_pg_array_literal_with_input(text, control, |value| {
-                cast_value_from_with_control(&value, element_type, source_element_type, control)
-            })?
+            array::parse_pg_array_literal_with_input(
+                text,
+                char::from(crate::catalog::type_metadata::DEFAULT_TYPE_DELIMITER),
+                control,
+                |value| {
+                    cast_value_from_with_control(&value, element_type, source_element_type, control)
+                },
+            )?
         } else {
             let array = match v {
                 Value::Array(array) => array,

@@ -112,7 +112,10 @@ fn resolve_parsed(
         }
         for shell in catalog.shells() {
             control.check()?;
-            if shell.identity.schema == *schema && shell.identity.name == *local {
+            if shell.definition.is_none()
+                && shell.identity.schema == *schema
+                && shell.identity.name == *local
+            {
                 return Ok(None);
             }
         }
@@ -249,7 +252,10 @@ fn validate_missing_type(
         for schema in names.iter() {
             for shell in catalog.shells() {
                 control.check()?;
-                if shell.identity.schema == *schema && shell.identity.name == local {
+                if shell.definition.is_none()
+                    && shell.identity.schema == *schema
+                    && shell.identity.name == local
+                {
                     return Err(routine(
                         "42704",
                         format_args!("type \"{}\" is only a shell", QualifiedNames(&parsed.names)),

@@ -187,6 +187,7 @@ pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
         | ColumnType::Domain { .. }
+        | ColumnType::Base(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)
         | ColumnType::DeclaredRange(_)
