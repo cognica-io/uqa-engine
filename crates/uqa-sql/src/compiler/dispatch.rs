@@ -162,6 +162,9 @@ fn compile_create_foreign_table_statement(
 
 /// `ALTER TYPE | DOMAIN ... RENAME` changes a type object; other `RENAME` forms change relations, columns, constraints and routines.
 fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    if let Some(kind) = super::index_support::kind(statement.rename_type()) {
+        return super::index_support::rename(kind, statement).map(Statement::IndexSupport);
+    }
     if statement.rename_type() == ObjectType::ObjectEventTrigger {
         return super::event_triggers::rename(statement).map(Statement::EventTrigger);
     }
@@ -194,6 +197,9 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
 fn compile_alter_object_schema_statement(
     statement: &pg_query::protobuf::AlterObjectSchemaStmt,
 ) -> Result<Statement> {
+    if let Some(kind) = super::index_support::kind(statement.object_type()) {
+        return super::index_support::move_schema(kind, statement).map(Statement::IndexSupport);
+    }
     if statement.object_type() == ObjectType::ObjectOperator {
         return super::operator_declarations::move_schema(statement).map(Statement::AlterOperator);
     }
@@ -223,6 +229,9 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
+    if let Some(kind) = super::index_support::kind(statement.object_type()) {
+        return super::index_support::owner(kind, statement).map(Statement::IndexSupport);
+    }
     if statement.object_type() == ObjectType::ObjectStatisticExt {
         return super::statistics::owner(statement).map(Statement::Statistics);
     }
@@ -310,6 +319,15 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::CreateForeignTableStmt(stmt) => compile_create_foreign_table_statement(stmt),
         NodeEnum::MergeStmt(stmt) => compile_merge(stmt).map(Statement::Merge),
+        NodeEnum::CreateOpFamilyStmt(stmt) => {
+            super::index_support::create_family(stmt).map(Statement::IndexSupport)
+        }
+        NodeEnum::CreateOpClassStmt(stmt) => {
+            super::index_support::create_class(stmt).map(Statement::IndexSupport)
+        }
+        NodeEnum::AlterOpFamilyStmt(stmt) => {
+            super::index_support::change_family(stmt).map(Statement::IndexSupport)
+        }
         NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectOperator => {
             super::operator_declarations::create(stmt).map(Statement::CreateOperator)
         }

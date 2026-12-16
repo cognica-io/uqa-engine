@@ -46,6 +46,7 @@ pub(super) async fn with_work(
     if installed.is_empty()
         && definitions.initial_privileges.is_empty()
         && definitions.operators.is_empty()
+        && definitions.index_support.is_empty()
     {
         return Ok(());
     }
@@ -55,11 +56,7 @@ pub(super) async fn with_work(
     let mut members = BudgetedMap::new(memory);
     let mut namespaces = BudgetedMap::new(memory);
     let mut configurations = BudgetedMap::new(memory);
-    for row in definitions.operators.values() {
-        owners.checkpoint(work).await?;
-        owners.role(row.owner)?;
-        namespaces.insert(row.namespace, false)?;
-    }
+    collect_operator_namespaces(catalog, &owners, &mut namespaces, work).await?;
     for (builtin, _) in definitions.packages.bootstrap() {
         identities.insert(builtin.oid, ())?;
         for member in builtin.members {
@@ -131,6 +128,30 @@ pub(super) async fn with_work(
     }
     validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
     owners.retire(work).await?;
+    Ok(())
+}
+
+async fn collect_operator_namespaces(
+    catalog: &CatalogReadView,
+    owners: &AuthorityCatalog<'_>,
+    namespaces: &mut BudgetedMap<std::num::NonZeroU32, bool>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let definitions = &catalog.snapshot().definitions;
+    // A refresh retains session definitions. The image owns only the
+    // durable roots and cannot resolve a session's temporary namespace.
+    for (_, row) in definitions.index_support.durable_entries() {
+        owners.checkpoint(work).await?;
+        if let Some((_, named)) = row.object.declaration() {
+            owners.role(named.owner)?;
+            namespaces.insert(named.namespace, false)?;
+        }
+    }
+    for (_, row) in definitions.operators.durable_entries() {
+        owners.checkpoint(work).await?;
+        owners.role(row.owner)?;
+        namespaces.insert(row.namespace, false)?;
+    }
     Ok(())
 }
 

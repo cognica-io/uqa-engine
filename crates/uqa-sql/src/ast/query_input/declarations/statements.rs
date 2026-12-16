@@ -385,6 +385,7 @@ stored_enum!(Statement {
     },
     Empty,
     CreateCast (value),
+    IndexSupport (value),
     CreateOperator (value),
     CreateTransform (value),
     TextSearch (value),

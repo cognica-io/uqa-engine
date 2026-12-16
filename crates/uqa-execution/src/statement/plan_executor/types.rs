@@ -29,6 +29,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                 )?;
             }
             CommandPlan::CreateOperator(_)
+            | CommandPlan::IndexSupport(_)
             | CommandPlan::AlterOperator(_)
             | CommandPlan::DropOperator(_)
             | CommandPlan::CreateCast(_)
@@ -108,6 +109,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             .type_support
             .with_type_support_write(Box::new(|context| match command {
                 CommandPlan::CreateOperator(statement) => context.create_operator(statement),
+                CommandPlan::IndexSupport(statement) => context.execute_index_support(statement),
                 CommandPlan::AlterOperator(statement) => context.alter_operator(statement),
                 CommandPlan::DropOperator(statement) => context.drop_operator(statement),
                 CommandPlan::CreateCast(statement) => context.create_cast(statement),

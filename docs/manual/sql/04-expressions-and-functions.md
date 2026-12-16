@@ -513,6 +513,8 @@ The `pg_proc` declaration of `pg_typeof` takes PostgreSQL's unconstrained `"any"
 to_regoper(text) -> regoper
 to_regoperator(text) -> regoperator
 pg_operator_is_visible(oid) -> boolean
+pg_opclass_is_visible(oid) -> boolean
+pg_opfamily_is_visible(oid) -> boolean
 to_regproc(text) -> regproc
 to_regprocedure(text) -> regprocedure
 to_regclass(text) -> regclass
@@ -521,6 +523,8 @@ to_regnamespace(text) -> regnamespace
 to_regrole(text) -> regrole
 to_regtype(text) -> regtype
 ```
+
+`pg_opclass_is_visible(oid)` and `pg_opfamily_is_visible(oid)` test whether an unqualified lookup finds the specified object for its access method. An earlier schema shadows an object with the same name and access method. An unknown OID returns NULL.
 
 `regoper` denotes an operator by name. `regoperator` adds the two operand positions. For example, `'pg_catalog.+(integer,integer)'::regoperator` identifies integer addition. Write `NONE` for the missing left operand of a prefix operator. `to_regoper(text)` and `to_regoperator(text)` return NULL for a missing or ambiguous lookup. `pg_operator_is_visible(oid)` tests whether the search path selects that particular signature and returns NULL for an unknown OID.
 

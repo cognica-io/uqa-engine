@@ -108,32 +108,21 @@ pub struct OperatorLinks {
 
 /// The operator token in the catalog's SQL name representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, PartialOrd, Ord)]
-pub struct OperatorSymbol([u8; crate::catalog::name::STORAGE_BYTES]);
+pub struct OperatorSymbol(crate::catalog::name::StoredName);
 
 impl OperatorSymbol {
     pub fn new(name: &str) -> Option<Self> {
-        if !crate::catalog::name::valid_stored_identifier(name) {
-            return None;
-        }
-        let mut bytes = [0; crate::catalog::name::STORAGE_BYTES];
-        bytes[..name.len()].copy_from_slice(name.as_bytes());
-        Self::from_bytes(bytes)
+        Self::from_name(crate::catalog::name::StoredName::new(name)?)
     }
-
-    fn from_bytes(bytes: [u8; crate::catalog::name::STORAGE_BYTES]) -> Option<Self> {
-        let end = bytes.iter().position(|&byte| byte == 0)?;
-        let name = &bytes[..end];
-        if name.is_empty() || bytes[end..].iter().any(|&byte| byte != 0) {
-            return None;
-        }
+    fn from_name(identifier: crate::catalog::name::StoredName) -> Option<Self> {
+        let name = identifier.as_str();
         // Keep the same token boundaries as a SQL declaration. Persisted names must
         // consume a single operator, including the scanner's rules for trailing signs.
-        let name = std::str::from_utf8(name).ok()?;
         let scan = crate::parser::scan(name).ok()?;
         let [token] = scan.tokens.as_slice() else {
             return None;
         };
-        if token.start != 0 || usize::try_from(token.end).ok()? != end {
+        if token.start != 0 || usize::try_from(token.end).ok()? != name.len() {
             return None;
         }
         if token.token() != pg_query::protobuf::Token::Op
@@ -141,17 +130,12 @@ impl OperatorSymbol {
         {
             return None;
         }
-        Some(Self(bytes))
+        Some(Self(identifier))
     }
 
     #[must_use]
     pub fn as_str(&self) -> &str {
-        let end = self
-            .0
-            .iter()
-            .position(|&ch| ch == 0)
-            .expect("terminated symbol");
-        std::str::from_utf8(&self.0[..end]).expect("operator tokens are ASCII")
+        self.0.as_str()
     }
 }
 

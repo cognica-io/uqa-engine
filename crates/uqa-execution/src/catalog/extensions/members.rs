@@ -207,6 +207,13 @@ impl MemberRelocation<'_> {
                     schema,
                 )
             }
+            CatalogObject::IndexSupport(address) => crate::catalog::index_support::relocate_member(
+                self.catalog,
+                self.support,
+                address,
+                source,
+                schema,
+            ),
             CatalogObject::Operator(oid) => crate::catalog::operators::relocate_member(
                 self.catalog,
                 self.support,

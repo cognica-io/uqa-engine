@@ -290,6 +290,7 @@ impl Engine {
             role_settings: durable.role_settings.clone(),
             parameter_grants: durable.parameter_grants.clone(),
             security_labels: durable.security_labels.clone(),
+            index_support: durable.index_support.clone(),
             operators: durable.operators.clone(),
             casts: durable.casts.clone(),
             transforms: durable.transforms.clone(),

@@ -104,6 +104,7 @@ impl DeletionPlan {
                 | CatalogObject::DomainConstraint { .. }
                 | CatalogObject::Routine { .. }
                 | CatalogObject::Schema(_)
+                | CatalogObject::IndexSupport(_)
                 | CatalogObject::Operator(_)
                 | CatalogObject::Cast(_)
                 | CatalogObject::Transform(_)
@@ -295,6 +296,7 @@ fn removed_with_another_target(
         | CatalogObject::Trigger { .. }
         | CatalogObject::Routine { .. }
         | CatalogObject::Schema(_)
+        | CatalogObject::IndexSupport(_)
         | CatalogObject::Operator(_)
         | CatalogObject::Cast(_)
         | CatalogObject::Transform(_)

@@ -15,6 +15,7 @@ use super::{
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::{CapturedForeignWrappers, ForeignWrappers},
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
+    index::operator_families::declared::{CapturedIndexSupport, IndexSupport},
     operators::declared::{CapturedOperators, Operators},
     range_type::StoredRange,
     roles::{CapturedRoleDefinitions, CapturedRoleMemberships, RoleDefinitions, RoleMemberships},
@@ -79,6 +80,7 @@ const DATABASE: [u8; 8] = *b"UQADBA01";
 const DATABASE_WITH_LOGIN_FLAG: [u8; 8] = *b"UQADBA02";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
+const INDEX_SUPPORT: [u8; 8] = *b"UQAIXS01";
 const OPERATORS: [u8; 8] = *b"UQAOPR01";
 const CASTS: [u8; 8] = *b"UQACST01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
@@ -292,6 +294,13 @@ catalog_image!(
     SecurityLabels,
     SECURITY_LABELS,
     security_labels
+);
+catalog_image!(
+    CapturedIndexSupport,
+    IndexSupport,
+    IndexSupport,
+    INDEX_SUPPORT,
+    index_support
 );
 catalog_image!(
     CapturedOperators,

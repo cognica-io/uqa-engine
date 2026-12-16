@@ -920,6 +920,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             | CommandPlan::CreateBaseType(_)
             | CommandPlan::CreateRange(_)
             | CommandPlan::CreateOperator(_)
+            | CommandPlan::IndexSupport(_)
             | CommandPlan::AlterOperator(_)
             | CommandPlan::DropOperator(_)
             | CommandPlan::CreateCast(_)

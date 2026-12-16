@@ -67,3 +67,14 @@ syntax_struct!(observe crate::ast::DropTransform {
     if_exists,
     cascade
 });
+syntax_struct!(observe crate::ast::IndexSupportTarget { kind, method, name });
+syntax_struct!(observe crate::ast::IndexSupportCommand { target, action });
+syntax_struct!(observe crate::ast::IndexClassDefinition { input, family, is_default, members });
+syntax_struct!(observe crate::ast::IndexSupportOperator { signature, strategy, order_family });
+syntax_struct!(observe crate::ast::IndexSupportFunction { signature, number, types });
+syntax_struct!(observe crate::ast::IndexSupportSlot { kind, number, types });
+syntax_struct!(observe crate::ast::IndexSupportDrop { if_exists, cascade });
+syntax_enum!(observe crate::ast::IndexSupportKind { Class, Family });
+syntax_enum!(observe crate::ast::IndexMemberKind { Operator, Function });
+syntax_enum!(observe crate::ast::IndexSupportAction { CreateFamily, CreateClass(value0), Add(value0), Remove(value0), Rename(value0), SetSchema(value0), OwnerTo(value0), Drop(value0) });
+syntax_enum!(observe crate::ast::IndexSupportMember { Operator(value0), Function(value0), Storage(value0) });

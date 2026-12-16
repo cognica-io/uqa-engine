@@ -324,6 +324,31 @@ fn configuration(
     )
 }
 
+fn index_support(
+    context: &ObjectAnnotationContext<'_>,
+    target: &uqa_sql::ast::IndexSupportTarget,
+) -> Result<AnnotatedObject, SQLError> {
+    let view = context.catalog.catalog_read_view();
+    let (kind, row) = super::super::index_support::annotation(context.catalog, &view, target)?;
+    let mut object = AnnotatedObject::new(
+        target.kind.catalog_class(),
+        i64::from(row.oid),
+        kind,
+        row.name,
+        row.owner.oid,
+    )?;
+    if view
+        .snapshot()
+        .definitions
+        .index_support
+        .get(&row.oid)
+        .is_some_and(|row| row.temporary)
+    {
+        object.persistence = uqa_sql::ast::RelationPersistence::Temporary;
+    }
+    Ok(object)
+}
+
 fn operator(
     context: &ObjectAnnotationContext<'_>,
     target: &uqa_sql::ast::OperatorTarget,
@@ -433,6 +458,7 @@ pub(super) fn object(
         Target::ForeignWrapper(name) => foreign_wrapper(context.catalog, name),
         Target::ForeignServer(name) => foreign_server(context.catalog, name),
         Target::TextSearchConfiguration(name) => configuration(context.catalog, name),
+        Target::IndexSupport(target) => index_support(context, target),
         Target::Operator(target) => operator(context, target),
         Target::Cast(target) => cast(context, target),
         Target::Transform(target) => transform(context, target),

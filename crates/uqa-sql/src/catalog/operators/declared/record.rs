@@ -12,28 +12,12 @@ use super::{
 use std::num::NonZeroU32;
 use uqa_core::catalog_role::RoleIdentity;
 
-type Word = u32;
-const WORD_BYTES: usize = size_of::<Word>();
-const NAME_BYTES: usize = crate::catalog::name::STORAGE_BYTES;
-const NAME_WORDS: usize = NAME_BYTES / WORD_BYTES;
-const ID_BYTES: usize = size_of::<[u8; 16]>();
-const ID_WORDS: usize = ID_BYTES / WORD_BYTES;
+use crate::catalog::named_definitions::fixed::{
+    read_bytes, write_bytes, Word, ID_WORDS, NAME_WORDS,
+};
+
 const MERGES: Word = 1;
 const HASHES: Word = MERGES << 1;
-
-fn write_bytes(bytes: &[u8], fields: &mut [Word]) {
-    for (source, field) in bytes.as_chunks::<WORD_BYTES>().0.iter().zip(fields) {
-        *field = Word::from_le_bytes(*source);
-    }
-}
-
-fn read_bytes<const N: usize>(fields: &[Word]) -> [u8; N] {
-    let mut bytes = [0; N];
-    for (target, field) in bytes.as_chunks_mut::<WORD_BYTES>().0.iter_mut().zip(fields) {
-        *target = field.to_le_bytes();
-    }
-    bytes
-}
 
 impl StoredOperator {
     const HEADER: usize = 12;
@@ -67,7 +51,7 @@ impl StoredOperator {
         prefix.copy_from_slice(&header);
         let (owner, symbol) = tail.split_at_mut(ID_WORDS);
         write_bytes(&self.owner.object_id, owner);
-        write_bytes(&self.symbol.0, symbol);
+        write_bytes(self.symbol.0.bytes(), symbol);
         fields
     }
 
@@ -96,7 +80,9 @@ impl StoredOperator {
         let row = Self {
             oid: NonZeroU32::new(oid)?,
             namespace: NonZeroU32::new(namespace)?,
-            symbol: OperatorSymbol::from_bytes(read_bytes(symbol))?,
+            symbol: OperatorSymbol::from_name(crate::catalog::name::StoredName::from_bytes(
+                read_bytes(symbol),
+            )?)?,
             owner: RoleIdentity {
                 oid: i64::from(role),
                 object_id: read_bytes(owner),

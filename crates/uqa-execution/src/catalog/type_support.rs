@@ -18,7 +18,12 @@ use uqa_sql::{
 use uqa_storage::CatalogFacade;
 
 pub trait TypeSupportPublication {
+    fn index_support(&self) -> uqa_sql::catalog::index::operator_families::declared::IndexSupport;
     fn operators(&self) -> uqa_sql::catalog::operators::declared::Operators;
+    fn publish_index_support(
+        &self,
+        index_support: uqa_sql::catalog::index::operator_families::declared::IndexSupport,
+    );
     fn publish_operators(&self, operators: uqa_sql::catalog::operators::declared::Operators);
     fn casts(&self) -> Casts;
     fn publish_casts(&self, casts: Casts);

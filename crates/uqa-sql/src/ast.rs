@@ -50,6 +50,7 @@ mod base_types;
 mod casts;
 mod collations;
 mod extensions;
+mod index_support;
 mod operator_declarations;
 mod publications;
 mod role_specification;
@@ -96,6 +97,7 @@ pub use foreign_wrappers::*;
 pub use from::*;
 pub use function_binding::*;
 pub use identity_sequence::{DeferredSQLError, IdentitySequenceDeclaration, IdentitySequenceName};
+pub use index_support::*;
 pub use indexes::*;
 pub use interval::*;
 pub use locking::*;
@@ -872,6 +874,7 @@ pub enum Statement {
     /// Empty input retained by host preparation. Ordinary batch parsing returns no statements for this input.
     Empty,
     CreateCast(CreateCast),
+    IndexSupport(IndexSupportCommand),
     CreateOperator(CreateOperator),
     CreateTransform(CreateTransform),
     DropCast(DropCast),

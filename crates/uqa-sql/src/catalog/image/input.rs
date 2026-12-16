@@ -68,7 +68,7 @@ pub(super) use default_acl::default_acls;
 pub(super) use domains::domains;
 pub(super) use event_triggers::event_triggers;
 pub(super) use expressions::expression_image;
-pub(super) use fixed_records::{casts, operators, transforms};
+pub(super) use fixed_records::{casts, index_support, operators, transforms};
 pub(super) use foreign_servers::foreign_servers;
 pub(super) use foreign_wrappers::foreign_wrappers;
 pub(super) use functions::function_binding_image;

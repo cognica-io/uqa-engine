@@ -106,6 +106,7 @@ syntax_enum!(observe crate::plan::CommandPlan {
     Subscription(value0),
     EventTrigger(value0),
     CreateCast(value0),
+    IndexSupport(value0),
     CreateOperator(value0),
     CreateTransform(value0),
     DropCast(value0),

@@ -10,10 +10,7 @@ use super::super::{
     helpers::rows::{bool_value, int_value, row, str_value},
     CatalogRequest,
 };
-use uqa_sql::{
-    catalog::index::operator_families::{FAMILY_OPERATORS, SUPPORT_PROCEDURES},
-    ResultRow,
-};
+use uqa_sql::ResultRow;
 
 pub(in crate::catalog::projection) fn operators(
     catalog: &crate::catalog::CatalogReadView,
@@ -44,9 +41,14 @@ pub(in crate::catalog::projection) fn operators(
         .collect()
 }
 
-pub(in crate::catalog::projection) fn family_operators() -> Vec<ResultRow> {
-    FAMILY_OPERATORS
-        .iter()
+pub(in crate::catalog::projection) fn family_operators(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .index_support
+        .family_operators()
         .map(|m| {
             row([
                 ("oid", int_value(i64::from(m.oid))),
@@ -63,9 +65,14 @@ pub(in crate::catalog::projection) fn family_operators() -> Vec<ResultRow> {
         .collect()
 }
 
-pub(in crate::catalog::projection) fn support_procedures() -> Vec<ResultRow> {
-    SUPPORT_PROCEDURES
-        .iter()
+pub(in crate::catalog::projection) fn support_procedures(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .index_support
+        .support_procedures()
         .map(|p| {
             row([
                 ("oid", int_value(i64::from(p.oid))),
@@ -81,8 +88,8 @@ pub(in crate::catalog::projection) fn support_procedures() -> Vec<ResultRow> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::collections::BTreeSet;
+    use uqa_sql::catalog::index::operator_families::SUPPORT_PROCEDURES;
 
     #[test]
     fn operator_catalog_routines_resolve_to_pg_proc() {

@@ -28,6 +28,7 @@ use uqa_sql::catalog::{
     foreign_wrapper::ForeignWrappers,
     graph_oids::GraphOidRegistry,
     image::CatalogImageInput,
+    index::operator_families::declared::IndexSupport,
     operators::declared::Operators,
     publications::Publications,
     replication_origins::ReplicationOrigins,
@@ -68,6 +69,7 @@ pub(super) enum DefinitionInput {
     RoleSettings(CatalogImageInput<RoleSettings>),
     ParameterGrants(CatalogImageInput<ParameterGrants>),
     SecurityLabels(CatalogImageInput<SecurityLabels>),
+    IndexSupport(CatalogImageInput<IndexSupport>),
     Operators(CatalogImageInput<Operators>),
     Casts(CatalogImageInput<Casts>),
     Transforms(CatalogImageInput<Transforms>),
@@ -156,6 +158,7 @@ impl DefinitionInput {
                 Self::Scoring(ScoringParameters::image_input(control, mutations)?)
             }
             MemoryCatalogSlot::DefaultPrivileges => input!(DefaultACLs, DefaultACLs),
+            MemoryCatalogSlot::IndexSupport => input!(IndexSupport, IndexSupport),
             MemoryCatalogSlot::Operators => input!(Operators, Operators),
             MemoryCatalogSlot::Casts => input!(Casts, Casts),
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
@@ -237,6 +240,7 @@ impl DefinitionInput {
             Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
             Self::ParameterGrants(input) => publish!(input, parameter_grants, ParameterGrants),
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
+            Self::IndexSupport(input) => publish!(input, index_support, IndexSupport),
             Self::Operators(input) => publish!(input, operators, Operators),
             Self::Casts(input) => publish!(input, casts, Casts),
             Self::Transforms(input) => publish!(input, transforms, Transforms),

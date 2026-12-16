@@ -38,6 +38,7 @@ pub(in crate::catalog) struct SupportRoutine<T> {
 #[derive(Clone, Copy)]
 pub(in crate::catalog) enum Usage {
     Cast,
+    IndexSupport,
     Transform,
 }
 
@@ -53,6 +54,7 @@ pub(in crate::catalog) fn routine<T>(
         &written.arg_type_references,
         match usage {
             Usage::Cast => "CREATE CAST",
+            Usage::IndexSupport => "operator class support function",
             Usage::Transform => "CREATE TRANSFORM",
         },
     )?;

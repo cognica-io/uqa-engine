@@ -120,3 +120,46 @@ stored_struct!(DropTransform {
     if_exists: required,
     cascade: required,
 });
+use crate::ast::{
+    IndexClassDefinition, IndexMemberKind, IndexSupportAction, IndexSupportCommand,
+    IndexSupportDrop, IndexSupportFunction, IndexSupportKind, IndexSupportMember,
+    IndexSupportOperator, IndexSupportSlot, IndexSupportTarget,
+};
+stored_struct!(IndexSupportTarget {
+    kind: required,
+    method: required,
+    name: required
+});
+stored_struct!(IndexSupportCommand {
+    target: required,
+    action: required
+});
+stored_struct!(IndexClassDefinition {
+    input: required,
+    family: required,
+    is_default: required,
+    members: required
+});
+stored_struct!(IndexSupportOperator {
+    signature: required,
+    strategy: required,
+    order_family: required
+});
+stored_struct!(IndexSupportFunction {
+    signature: required,
+    number: required,
+    types: required
+});
+stored_struct!(IndexSupportSlot {
+    kind: required,
+    number: required,
+    types: required
+});
+stored_struct!(IndexSupportDrop {
+    if_exists: required,
+    cascade: required
+});
+stored_enum!(IndexSupportKind { Class, Family });
+stored_enum!(IndexMemberKind { Operator, Function });
+stored_enum!(IndexSupportAction { CreateFamily, CreateClass(value), Add(value), Remove(value), Rename(value), SetSchema(value), OwnerTo(value), Drop(value), });
+stored_enum!(IndexSupportMember { Operator(value), Function(value), Storage(value), });

@@ -10,6 +10,7 @@ use super::{continuation, invalid, Fields};
 use crate::{
     catalog::{
         casts::{Casts, StoredCast},
+        index::operator_families::declared::{IndexSupport, StoredIndexSupport},
         operators::declared::{Operators, StoredOperator},
         transforms::{Transform, Transforms},
     },
@@ -99,6 +100,15 @@ fixed_records!(
     StoredCast::WIDTH,
     CASTS,
     "cast"
+);
+fixed_records!(
+    index_support,
+    IndexSupport,
+    StoredIndexSupport,
+    from_fields,
+    StoredIndexSupport::WIDTH,
+    INDEX_SUPPORT,
+    "index support"
 );
 fixed_records!(
     operators,

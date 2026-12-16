@@ -128,6 +128,7 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateCast(_)
+        | CommandPlan::IndexSupport(_)
         | CommandPlan::CreateOperator(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)

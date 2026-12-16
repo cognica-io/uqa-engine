@@ -230,10 +230,10 @@ fn select_relation_rows(
         VirtualRelation::PgOperator => {
             pg_catalog::operators::operators(catalog, projection.request)
         }
-        VirtualRelation::PgAmop => pg_catalog::operators::family_operators(),
-        VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(),
-        VirtualRelation::PgOpclass => pg_catalog::operator_classes::rows(),
-        VirtualRelation::PgOpfamily => pg_catalog::operator_classes::families(),
+        VirtualRelation::PgAmop => pg_catalog::operators::family_operators(catalog),
+        VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(catalog),
+        VirtualRelation::PgOpclass => pg_catalog::operator_classes::rows(catalog),
+        VirtualRelation::PgOpfamily => pg_catalog::operator_classes::families(catalog),
         VirtualRelation::PgAm => pg_catalog::operator_classes::access_methods(),
         VirtualRelation::PgRange => pg_catalog::build_pg_range_with_catalog(catalog),
         VirtualRelation::PgEnum => build_pg_enum(catalog),

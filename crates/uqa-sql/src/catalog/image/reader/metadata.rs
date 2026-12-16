@@ -12,8 +12,9 @@ use crate::SQLError;
 use crate::{
     ast::{ColumnType, ObjectACLEntry},
     catalog::{
-        composite_type::StoredCompositeAttribute, enum_type::StoredEnumLabel,
-        graph_oids::LabelCatalogOids, range_type::StoredMultirange,
+        casts::StoredCast, composite_type::StoredCompositeAttribute, enum_type::StoredEnumLabel,
+        graph_oids::LabelCatalogOids, index::operator_families::declared::StoredIndexSupport,
+        operators::declared::StoredOperator, range_type::StoredMultirange, transforms::Transform,
     },
 };
 use std::slice::Iter;
@@ -240,17 +241,15 @@ impl<'a> CatalogImageReader<'a> {
                 let (name, row) = entries.next()?;
                 self.event_trigger(name, row);
             }
+            Entries::IndexSupport(entries) => self
+                .fields
+                .next_fixed(entries, StoredIndexSupport::fields)?,
             Entries::Operators(entries) => {
-                let (&oid, row) = entries.next()?;
-                self.fields.fixed_record(row.fields(oid));
+                self.fields.next_fixed(entries, StoredOperator::fields)?;
             }
-            Entries::Casts(entries) => {
-                let (&key, row) = entries.next()?;
-                self.fields.fixed_record(row.fields(key));
-            }
+            Entries::Casts(entries) => self.fields.next_fixed(entries, StoredCast::fields)?,
             Entries::Transforms(entries) => {
-                let (&key, row) = entries.next()?;
-                self.fields.fixed_record(row.catalog_oids(key));
+                self.fields.next_fixed(entries, Transform::catalog_oids)?;
             }
             Entries::Composites(entries) => {
                 let (key, value) = entries.next()?;

@@ -743,6 +743,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateCast(_)
+        | CommandPlan::IndexSupport(_)
         | CommandPlan::CreateOperator(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)

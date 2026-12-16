@@ -73,10 +73,6 @@ impl DependencyBuilder<'_> {
             self.record_namespace(address, &name.schema);
             self.record_owned((database, address), row.owner, std::iter::empty());
         }
-        for (&oid, row) in definitions.operators.iter() {
-            let address = ObjectAddress::whole(uqa_sql::catalog::dependencies::OPERATOR_CLASS, oid);
-            self.record_owned((database, address), row.owner, std::iter::empty());
-        }
         for (&oid, change) in definitions.collation_definitions.iter() {
             if let uqa_sql::catalog::collations::registry::CollationChange::Defined(entry) = change
             {
@@ -249,7 +245,23 @@ impl DependencyBuilder<'_> {
                 e.owner,
             )
         });
-        for (class, oid, owner) in publications.chain(triggers).chain(extensions) {
+        let operators = definitions.operators.values().map(|row| {
+            (
+                uqa_sql::catalog::dependencies::OPERATOR_CLASS,
+                row.oid,
+                row.owner,
+            )
+        });
+        let support = definitions.index_support.values().filter_map(|row| {
+            let (kind, named) = row.object.declaration()?;
+            Some((kind.catalog_class(), row.oid, named.owner))
+        });
+        for (class, oid, owner) in publications
+            .chain(triggers)
+            .chain(extensions)
+            .chain(operators)
+            .chain(support)
+        {
             self.record_owned(
                 (database, ObjectAddress::whole(class, oid.get())),
                 owner,

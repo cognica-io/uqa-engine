@@ -189,10 +189,7 @@ pub fn resolve_type_object(
         })?;
     let oid = u32::try_from(oid)
         .map_err(|_| SQLError::Internal(format!("type OID {oid} is out of range")))?;
-    Ok(ResolvedTypeObject {
-        oid,
-        kind: classify(context, oid),
-    })
+    Ok(ResolvedTypeObject::by_oid(context, oid))
 }
 
 fn classify(context: &TypeObjectBinding<'_>, oid: u32) -> ResolvedKind {
@@ -250,6 +247,14 @@ fn classify(context: &TypeObjectBinding<'_>, oid: u32) -> ResolvedKind {
 }
 
 impl ResolvedTypeObject {
+    /// Retain the catalog identity already selected by a declaration or dependency.
+    pub fn by_oid(context: &TypeObjectBinding<'_>, oid: u32) -> Self {
+        Self {
+            oid,
+            kind: classify(context, oid),
+        }
+    }
+
     /// Domain types include fixed catalog domains and exclude their generated arrays.
     pub fn is_domain(&self) -> bool {
         matches!(self.kind, ResolvedKind::User(TypeObject::Domain(_)))
