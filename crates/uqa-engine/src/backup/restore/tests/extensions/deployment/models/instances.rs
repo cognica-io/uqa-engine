@@ -386,6 +386,7 @@ fn model_command_backup(
             execute(&db, "CREATE ROLE reader");
             execute(&db, CREATE);
             execute(&db, PERMIT);
+            execute(&db, "CREATE VIEW model_formats AS SELECT instance_id, format_id FROM uqa_data_model.instances()");
             if upgrade {
                 execute(&db, APPLY);
             }
@@ -397,6 +398,16 @@ fn model_command_backup(
         |db, _| {
             let row = instance(db);
             let data = records(db, &row);
+            let report = execute(db, "SELECT * FROM model_formats");
+            assert_eq!(report.len(), 1);
+            assert_eq!(
+                report[0]["instance_id"],
+                uqa_core::Value::Bytes(row.object_id.to_vec())
+            );
+            assert_eq!(
+                report[0]["format_id"],
+                uqa_core::Value::Int(i64::from(row.format.get()))
+            );
             (row, data)
         },
     );
@@ -417,4 +428,69 @@ fn model_command_backup(
         assert_eq!(after.len(), 2);
         assert!(after.contains(&item));
     }
+}
+
+#[rstest::rstest]
+fn model_reports_use_the_selected_catalog_snapshot(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    use uqa_core::Value;
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::new(AtomicUsize::default());
+    let db = provider.open_with_startup(&dir.path().join("db"), startup("1", b"models", &calls));
+    execute(&db, INSTALL);
+    let list =
+        "SELECT instance_id, instance_name, format_id, model_name FROM uqa_data_model.instances()";
+    let operations="SELECT i.instance_name, o.operation_name, o.kind, o.argument_count, o.path_count FROM uqa_data_model.instances() AS i JOIN uqa_data_model.operations() AS o ON i.instance_oid = o.instance_oid ORDER BY o.operation_id";
+    assert!(execute(&db, list).is_empty());
+    execute(&db, CREATE);
+    let before = calls.load(super::super::Ordering::Relaxed);
+    let original = execute(&db, list);
+    assert_eq!(original.len(), 1);
+    assert_eq!(
+        original[0]["instance_id"],
+        Value::Bytes(instance(&db).object_id.to_vec())
+    );
+    assert_eq!(
+        original[0]["model_name"],
+        Value::Str("host_readings".into())
+    );
+    assert_eq!(
+        original[0]["instance_name"],
+        Value::Str("Live:sample.v1".into())
+    );
+    assert_eq!(original[0]["format_id"], Value::Int(1));
+    let rows = execute(&db, operations);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["kind"], Value::Str("scan".into()));
+    assert_eq!(rows[0]["path_count"], Value::Int(1));
+    assert_eq!(rows[1]["kind"], Value::Str("command".into()));
+    assert_eq!(rows[1]["argument_count"], Value::Int(1));
+    assert_eq!(rows[1]["operation_name"], Value::Str("append".into()));
+    assert_eq!(calls.load(super::super::Ordering::Relaxed), before);
+    fails(&db, "SELECT * FROM uqa_data_model.instances(1)", "42883");
+    execute(&db, "BEGIN; SAVEPOINT prior");
+    execute(&db, DROP);
+    assert!(execute(&db, operations).is_empty());
+    execute(&db, "ROLLBACK TO prior; COMMIT");
+    assert_eq!(execute(&db, list), original);
+    execute(&db, APPLY);
+    execute(&db, UPGRADE);
+    let upgraded = execute(&db, list);
+    assert_eq!(upgraded[0]["format_id"], Value::Int(2));
+    assert_eq!(upgraded[0]["instance_id"], original[0]["instance_id"]);
+    execute(
+        &db,
+        "CREATE VIEW public.report AS SELECT * FROM uqa_data_model.operations()",
+    );
+    assert_eq!(
+        execute(&db, "SELECT * FROM public.report").len(),
+        rows.len()
+    );
 }

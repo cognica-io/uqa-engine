@@ -86,6 +86,20 @@ The destination schema and roles must already exist. Unqualified names use the s
 
 An instance has its own catalog identity. Ordinary table DML does not target its internal records. Opening a database validates the installed package, selected format, role identities and configuration without replaying the creation callback.
 
+### Inspecting instances and operations
+
+The functions `uqa_data_model.instances()` and `uqa_data_model.operations()` read the transaction's catalog snapshot. Join on `instance_oid` to list operations for each instance.
+
+```sql
+SELECT i.instance_name, i.model_name, i.format_id,
+       o.operation_name, o.kind, o.argument_count, o.path_count
+FROM uqa_data_model.instances() AS i
+JOIN uqa_data_model.operations() AS o USING (instance_oid)
+ORDER BY i.schema_oid, i.instance_name, o.operation_id;
+```
+
+`instances()` exposes the instance identity, namespace, owner, installation and the current schema, index and storage generations. `operations()` reports each scan or command, its declared arguments and paths, and any document population and mapping. Reading either catalog does not run the model or grant access to its operations.
+
 ### Commands and format changes
 
 A package can declare a command with a JSONB argument. For example, a model that exports an `append` command can receive a batch as one SQL statement.

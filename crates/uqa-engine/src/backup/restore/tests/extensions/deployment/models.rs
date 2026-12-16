@@ -62,7 +62,7 @@ impl ModelImplementation for Probe {
     }
     fn begin(&self, call: ModelCall<'_>, _: &ModelControl) -> ModelResult<Box<dyn Invocation>> {
         self.0.fetch_add(1, Ordering::Relaxed);
-        Ok(Box::new(Write::new(call)?))
+        Ok(Box::new(Write::new(&call)?))
     }
 }
 
@@ -103,7 +103,7 @@ struct Write {
 }
 
 impl Write {
-    fn new(call: ModelCall<'_>) -> ModelResult<Self> {
+    fn new(call: &ModelCall<'_>) -> ModelResult<Self> {
         let fail = call.definition.configuration.get() == "false";
         let (key, data, result, fail): (&'static [u8], &'static [u8], _, _) = match call.action {
             Action::Create => (b"seed", b"value", None, fail),

@@ -227,6 +227,7 @@ pub enum FunctionDispatch {
     /// The selected set-returning lock observation procedure.
     #[serde(rename = "LockObservation")]
     CatalogRecord(crate::catalog::record_function::CatalogRecord),
+    ModelReport(crate::catalog::extensions::ModelReport),
     Backend(crate::catalog::builtin_routines::BackendFunction),
     /// The build subphase declared by an index access method.
     IndexBuildPhaseName,
@@ -611,6 +612,7 @@ impl FunctionDispatch {
             Self::ValueNullTest { negated: true } => "IS NOT NULL",
             Self::ObjectPrivilege(function) => function.name(),
             Self::CatalogRecord(observation) => observation.identity().name,
+            Self::ModelReport(report) => report.name(),
             Self::Backend(function) => function.entry().name,
             Self::BetweenSymmetric => "BETWEEN SYMMETRIC",
             Self::ToBinInt4 | Self::ToBinInt8 => "pg_catalog.to_bin",

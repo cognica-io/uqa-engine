@@ -12,11 +12,13 @@ pub use privileges::{CapturedInitialPrivileges, ExtensionPrivileges, InitialPriv
 mod installed;
 mod instances;
 mod procedures;
+mod reports;
 pub use installed::{
     CapturedExtensions, ExtensionConfiguration, InstalledExtensions, StoredExtension,
 };
 pub use instances::{CapturedModelInstances, ModelGrant, ModelInstances, StoredModelInstance};
 pub use procedures::{ModelProcedure, MODEL_SCHEMA};
+pub use reports::ModelReport;
 mod manifest;
 pub mod models;
 mod paths;

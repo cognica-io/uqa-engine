@@ -12,6 +12,11 @@ use uqa_core::{RelationIdentity, RelationName};
 
 pub const MODEL_SCHEMA: &str = "uqa_data_model";
 
+pub(super) fn local_name(name: &str) -> Option<RelationName<'_>> {
+    let reference = RelationIdentity::borrowed_reference(name)?;
+    (reference.schema? == RelationName::decoded(MODEL_SCHEMA)).then_some(reference.name)
+}
+
 macro_rules! procedures {
     ($($variant:ident => $name:literal ($($parameter:ident),*)),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -19,11 +24,8 @@ macro_rules! procedures {
 
         impl ModelProcedure {
             pub(crate) fn resolve(name: &str) -> Option<Self> {
-                let reference = RelationIdentity::borrowed_reference(name)?;
-                if reference.schema? != RelationName::decoded(MODEL_SCHEMA) {
-                    return None;
-                }
-                $(if reference.name == RelationName::decoded($name) {
+                let local=local_name(name)?;
+                $(if local == RelationName::decoded($name) {
                     return Some(Self::$variant);
                 })+
                 None

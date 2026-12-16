@@ -52,6 +52,7 @@ mod mutations;
 pub use commands::ModelCommand;
 pub(crate) use commands::ModelStatement;
 mod records;
+pub(crate) mod reports;
 
 fn change(
     registry: &dyn ExtensionPublication,

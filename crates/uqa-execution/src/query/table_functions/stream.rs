@@ -20,6 +20,7 @@ use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
+use uqa_sql::catalog::extensions::ModelReport;
 use uqa_sql::catalog::record_function::CatalogRecord;
 use uqa_sql::SQLError;
 
@@ -124,6 +125,9 @@ fn streaming_builtin<'a>(
     if call.binding.is_some_and(|binding| !binding.builtin) {
         return Ok(None);
     }
+    if ModelReport::for_call(call.name, call.binding).is_some() {
+        return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(call.name)));
+    }
     if let Some(operation) = CatalogRecord::for_call(call.name, call.binding) {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             operation.identity().name,
@@ -161,9 +165,13 @@ fn builtin_columns(
     include_ordinality: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
-    let width = match CatalogRecord::for_call(call.name, call.binding) {
-        Some(operation) => Some(operation.output_names().len()),
-        None => match lower {
+    let width = match (
+        CatalogRecord::for_call(call.name, call.binding),
+        ModelReport::for_call(call.name, call.binding),
+    ) {
+        (Some(operation), _) => Some(operation.output_names().len()),
+        (_, Some(report)) => Some(report.columns().0.len()),
+        _ => match lower {
             "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
             "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
                 Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
@@ -288,6 +296,15 @@ fn stream_catalog_overload(
     }
     let call = TableFunctionCall { binding, ..call };
     let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
+    if let Some(report) = ModelReport::for_call(call.name, binding) {
+        ModelReport::check_arguments(call_args.len())?;
+        let rows = crate::catalog::extensions::instances::reports::rows(
+            context.session.extension_catalog(),
+            report,
+            &names.control,
+        );
+        return Ok(TableFunctionRows::new(columns, rows));
+    }
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(operation)) =
         binding.and_then(|binding| binding.dispatch)
     {

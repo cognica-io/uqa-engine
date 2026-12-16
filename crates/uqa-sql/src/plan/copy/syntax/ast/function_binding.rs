@@ -59,6 +59,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
     CatalogRecord(value0),
+    ModelReport(value0),
     Backend(value0),
     IndexBuildPhaseName,
     OperatorProcedure(value0),
@@ -122,6 +123,11 @@ syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
     Concat,
     ConcatWithSeparator,
     Format
+});
+
+syntax_enum!(crate::catalog::extensions::ModelReport {
+    Instances,
+    Operations
 });
 
 syntax_enum!(crate::catalog::record_function::CatalogRecord {
