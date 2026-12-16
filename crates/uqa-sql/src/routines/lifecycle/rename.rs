@@ -28,7 +28,7 @@ pub fn routine_rename_identity(name: &str) -> Result<RelationIdentity, SQLError>
 }
 
 pub fn finish_routine_rename_target(
-    stmt: &RenameRoutineStmt,
+    set_schema: bool,
     old_name: String,
     position: usize,
     definition: &CreateFunction,
@@ -38,14 +38,14 @@ pub fn finish_routine_rename_target(
 ) -> Result<RoutineRenameTarget, SQLError> {
     let signature = routine_signature_types(definition);
     let new_name = destination.qualified_name();
-    if (!stmt.set_schema || new_name != old_name)
+    if (!set_schema || new_name != old_name)
         && registry.get(&new_name).is_some_and(|overloads| {
             overloads
                 .iter()
                 .any(|function| routine_signature_types(&function.def) == signature)
         })
     {
-        let message = if stmt.set_schema {
+        let message = if set_schema {
             let signature =
                 super::routine_signature_display(catalog, &destination.name, &signature);
             format!(

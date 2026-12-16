@@ -24,30 +24,77 @@ use super::relations::pg_class_catalog_row;
 const EXTENSION_ROW_TYPE: u32 = 10_074;
 const EXTENSION_ARRAY_TYPE: u32 = 10_073;
 
-pub fn build_pg_extension(catalog: &CatalogReadView) -> Vec<ResultRow> {
+fn installed_version<'a>(
+    catalog: &'a CatalogReadView,
+    selected: &'a uqa_sql::catalog::extensions::RegisteredExtension,
+) -> Option<&'a str> {
+    let extension = selected.definition();
+    if selected.bootstrap().is_some() {
+        return Some(&extension.default_version);
+    }
     catalog
         .snapshot()
         .definitions
-        .packages
-        .bootstrap()
-        .map(|(installed, definition)| {
-            let schema = definition
-                .control
-                .schema
-                .as_deref()
-                .expect("bootstrap schema");
-            row([
-                ("oid", int_value(i64::from(installed.oid))),
-                ("extname", str_value(&definition.name)),
-                ("extowner", int_value(RoleIdentity::BOOTSTRAP.oid)),
-                ("extnamespace", int_value(namespace_oid(catalog, schema))),
-                ("extrelocatable", bool_value(definition.control.relocatable)),
-                ("extversion", str_value(&definition.default_version)),
-                ("extconfig", Value::Null),
-                ("extcondition", Value::Null),
-            ])
-        })
-        .collect()
+        .installed_extensions
+        .get(extension.name.as_str())
+        .map(|record| record.version.as_str())
+}
+
+pub fn build_pg_extension(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    let definitions = &catalog.snapshot().definitions;
+    let mut rows = Vec::new();
+    for (installed, definition) in definitions.packages.bootstrap() {
+        let schema = definition
+            .control
+            .schema
+            .as_deref()
+            .expect("bootstrap schema");
+        rows.push(row([
+            ("oid", int_value(i64::from(installed.oid))),
+            ("extname", str_value(&definition.name)),
+            ("extowner", int_value(RoleIdentity::BOOTSTRAP.oid)),
+            ("extnamespace", int_value(namespace_oid(catalog, schema))),
+            ("extrelocatable", bool_value(definition.control.relocatable)),
+            ("extversion", str_value(&definition.default_version)),
+            ("extconfig", Value::Null),
+            ("extcondition", Value::Null),
+        ]));
+    }
+    for (name, record) in definitions.installed_extensions.iter() {
+        let (configuration, conditions) = if record.configuration.is_empty() {
+            (Value::Null, Value::Null)
+        } else {
+            (
+                catalog_array(
+                    record
+                        .configuration
+                        .iter()
+                        .map(|entry| int_value(i64::from(entry.relation.get())))
+                        .collect(),
+                    "pg_extension.extconfig",
+                )?,
+                catalog_array(
+                    record
+                        .configuration
+                        .iter()
+                        .map(|entry| str_value(&entry.condition))
+                        .collect(),
+                    "pg_extension.extcondition",
+                )?,
+            )
+        };
+        rows.push(row([
+            ("oid", int_value(i64::from(record.oid.get()))),
+            ("extname", str_value(name)),
+            ("extowner", int_value(record.owner.oid)),
+            ("extnamespace", int_value(i64::from(record.namespace.get()))),
+            ("extrelocatable", bool_value(record.relocatable)),
+            ("extversion", str_value(&record.version)),
+            ("extconfig", configuration),
+            ("extcondition", conditions),
+        ]));
+    }
+    Ok(rows)
 }
 
 pub fn build_pg_available_extensions(catalog: &CatalogReadView) -> Vec<ResultRow> {
@@ -63,9 +110,7 @@ pub fn build_pg_available_extensions(catalog: &CatalogReadView) -> Vec<ResultRow
                 ("default_version", str_value(&extension.default_version)),
                 (
                     "installed_version",
-                    selected
-                        .bootstrap()
-                        .map_or(Value::Null, |_| str_value(&extension.default_version)),
+                    installed_version(catalog, selected).map_or(Value::Null, str_value),
                 ),
                 (
                     "comment",
@@ -101,10 +146,7 @@ pub fn build_pg_available_extension_versions(
                 ("version", str_value(release.version)),
                 (
                     "installed",
-                    bool_value(
-                        selected.bootstrap().is_some()
-                            && extension.default_version == release.version,
-                    ),
+                    bool_value(installed_version(catalog, selected) == Some(release.version)),
                 ),
                 ("superuser", bool_value(control.superuser)),
                 ("trusted", bool_value(control.trusted)),
@@ -196,3 +238,60 @@ pub(super) fn extension_type_rows(catalog: &CatalogReadView) -> Vec<ResultRow> {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn extension_rows(
+    catalog: &CatalogReadView,
+    operation: uqa_sql::catalog::record_function::CatalogRecord,
+    arguments: &[(Option<String>, Value)],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    use uqa_sql::catalog::record_function::CatalogRecord;
+    control.check()?;
+    let rows = match (operation, arguments) {
+        (CatalogRecord::AvailableExtensions, []) => build_pg_available_extensions(catalog),
+        (CatalogRecord::AvailableExtensionVersions, []) => {
+            build_pg_available_extension_versions(catalog)?
+        }
+        (CatalogRecord::ExtensionUpdatePaths, [(_, Value::Str(name))]) => {
+            let paths = catalog
+                .snapshot()
+                .definitions
+                .packages
+                .update_paths(name)
+                .ok_or_else(|| crate::catalog::extensions::unavailable(name))?;
+            let resources = control.capture();
+            return Ok(crate::SQLRowStream::new(paths.map(
+                move |(source, target, path)| {
+                    resources.control().check()?;
+                    Ok(crate::PhysicalRow::from_values(vec![
+                        Value::Str(source),
+                        Value::Str(target),
+                        path.map_or(Value::Null, Value::Str),
+                    ]))
+                },
+            )));
+        }
+        _ => {
+            return Err(SQLError::TypeMismatch(format!(
+                "invalid arguments for {}",
+                operation.identity().name
+            )))
+        }
+    };
+    let names = operation.output_names();
+    let resources = control.capture();
+    Ok(crate::SQLRowStream::new(rows.into_iter().map(
+        move |mut row| {
+            resources.control().check()?;
+            let values = names
+                .iter()
+                .map(|&name| {
+                    row.remove(name).ok_or_else(|| {
+                        SQLError::Internal(format!("missing extension output field {name}"))
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(crate::PhysicalRow::from_values(values))
+        },
+    )))
+}

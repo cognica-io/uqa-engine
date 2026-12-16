@@ -44,6 +44,10 @@ impl MemoryState {
         control: &StorageReadControl,
     ) -> BackupResult<crate::Engine> {
         control.check()?;
+        uqa_execution::catalog::extensions::admit(
+            &packages,
+            &self.durable.installed_extensions.read(),
+        )?;
         let counter = uqa_execution::catalog::identity::CatalogOidCounter::from_position(
             self.header.catalog_oid_position,
         )?;

@@ -205,6 +205,11 @@ impl ReassignOwnedContext<'_> {
             Some(CatalogObject::TextSearch(address)) => self
                 .text_search
                 .reassign_configuration(address.object_id, recipient),
+            Some(CatalogObject::Extension(oid)) => crate::catalog::extensions::reassign(
+                self.objects.extensions,
+                oid,
+                recipient.identity(),
+            ),
             Some(CatalogObject::Publication { oid, member: None }) => {
                 self.publications.reassign_owner(oid, recipient)
             }

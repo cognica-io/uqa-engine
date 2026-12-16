@@ -242,6 +242,17 @@ impl Engine {
                 )
             })
             .and_then(|()| {
+                uqa_execution::catalog::image_validation::validate_extensions(
+                    &restored,
+                    restored
+                        .snapshot()
+                        .definitions
+                        .installed_extensions
+                        .budget(),
+                    &self.runtime.cancellation,
+                )
+            })
+            .and_then(|()| {
                 uqa_execution::catalog::image_validation::validate_logical_replication(
                     &restored,
                     restored.snapshot().definitions.publications.budget(),

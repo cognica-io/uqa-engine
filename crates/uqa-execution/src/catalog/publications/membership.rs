@@ -6,7 +6,7 @@
 
 //! Resolve the applicable publication and its declared member in one catalog snapshot.
 
-use super::members::schema_oid;
+use crate::catalog::namespaces::schema_oid;
 use crate::catalog::{CatalogReadView, CatalogTableSnapshot};
 use uqa_core::RelationIdentity;
 use uqa_sql::{

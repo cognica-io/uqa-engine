@@ -27,6 +27,7 @@ pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
 pub use named_tuples::NamedTupleStorage;
+pub mod extensions;
 pub mod object_annotation;
 pub mod publications;
 pub mod range_type;
@@ -213,6 +214,7 @@ pub struct CatalogDefinitionSnapshot {
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
+    pub installed_extensions: RetainedValue<uqa_sql::catalog::extensions::InstalledExtensions>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
     pub subscriptions: RetainedValue<uqa_sql::catalog::subscriptions::Subscriptions>,
     pub replication_origins:

@@ -392,6 +392,7 @@ stored_enum!(Statement {
     CommentObject (value),
     ReassignOwned (value),
     Statistics (value),
+    Extension (value),
     Publication (value),
     Subscription (value),
 });

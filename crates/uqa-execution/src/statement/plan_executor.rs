@@ -577,6 +577,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 )?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::Extension(statement) => {
+                self.context
+                    .schemas
+                    .extensions
+                    .execute_extension(statement)?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::Publication(statement) => {
                 self.context
                     .schemas

@@ -350,7 +350,7 @@ fn project_pg_metadata_rows(
         }
         VirtualRelation::PgAggregate => pg_catalog::aggregates::rows(),
         VirtualRelation::PgLanguage => build_pg_language(),
-        VirtualRelation::PgExtension => pg_catalog::build_pg_extension(catalog),
+        VirtualRelation::PgExtension => pg_catalog::build_pg_extension(catalog)?,
         VirtualRelation::PgAvailableExtensions => {
             pg_catalog::build_pg_available_extensions(catalog)
         }
@@ -476,6 +476,7 @@ pub use output::CatalogOutput;
 mod partitioning;
 mod pg_catalog;
 pub(crate) use pg_catalog::extended_statistics::statistics_value;
+pub(crate) use pg_catalog::extensions::extension_rows;
 pub use pg_catalog::publications::publication_table_rows;
 pub(crate) use pg_catalog::publications::relation_publishable;
 pub use pg_catalog::statistics::expression_statistic;

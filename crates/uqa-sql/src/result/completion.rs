@@ -175,6 +175,7 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
         CommandPlan::TextSearch(stmt) => stmt.resolved_tag(),
         CommandPlan::Collation(stmt) => stmt.resolved_tag(),
         CommandPlan::Statistics(stmt) => stmt.command_tag(),
+        CommandPlan::Extension(stmt) => stmt.command_tag(),
         CommandPlan::Publication(stmt) => stmt.command_tag(),
         CommandPlan::Subscription(stmt) => stmt.command_tag(),
         CommandPlan::EventTrigger(stmt) => stmt.command_tag(),

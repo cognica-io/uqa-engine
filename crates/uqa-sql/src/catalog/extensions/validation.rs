@@ -57,7 +57,7 @@ fn distinct<'a>(
     Ok(())
 }
 
-fn script_component(label: &str) -> bool {
+pub(super) fn script_component(label: &str) -> bool {
     !label.is_empty()
         && !label.contains(['\0', '/', '\\'])
         && !label.contains("--")

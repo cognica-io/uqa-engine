@@ -47,6 +47,7 @@ mod retained_literal;
 mod retained_rows;
 pub use retained_literal::RetainedInputLiteral;
 mod collations;
+mod extensions;
 mod publications;
 mod role_specification;
 mod routine_attributes;
@@ -85,6 +86,7 @@ pub use enums::*;
 pub use event_triggers::{EventTriggerFilter, EventTriggerStmt};
 pub use events::*;
 pub use expressions::*;
+pub use extensions::ExtensionStmt;
 pub use foreign_wrappers::*;
 pub use from::*;
 pub use function_binding::*;
@@ -877,6 +879,7 @@ pub enum Statement {
         skip_locked: bool,
     },
     Statistics(StatisticsStmt),
+    Extension(ExtensionStmt),
     Publication(PublicationStmt),
     Subscription(SubscriptionStmt),
 }

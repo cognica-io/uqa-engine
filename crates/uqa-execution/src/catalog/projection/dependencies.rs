@@ -78,7 +78,7 @@ impl CatalogDependencies {
         builder.record_types()?;
         builder.record_transforms();
         builder.record_text_search();
-        builder.record_bundled_extensions();
+        builder.record_extensions();
         builder.record_relations()?;
         builder.record_foreign()?;
         builder.record_constraints()?;

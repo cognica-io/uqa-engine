@@ -7,6 +7,10 @@
 //! Immutable package declarations selected by a host before opening storage.
 //! Registration never executes SQL and never creates a database object.
 
+mod installed;
+pub use installed::{
+    CapturedExtensions, ExtensionConfiguration, InstalledExtensions, StoredExtension,
+};
 mod manifest;
 mod paths;
 mod validation;
@@ -23,8 +27,8 @@ pub use manifest::{
     ExtensionControl, ExtensionVersion, PackageManifest, RegistryLimits, SQLExtension,
     UpdateScript, PACKAGE_PROTOCOL,
 };
-pub use paths::Script;
 use paths::ScriptGraph;
+pub use paths::{Script, UpdatePaths};
 use std::{
     collections::BTreeMap,
     sync::{Arc, LazyLock},
@@ -118,6 +122,16 @@ pub struct ExtensionRegistry {
 }
 
 impl ExtensionRegistry {
+    pub fn bootstrap_descriptions() -> impl Iterator<Item = (ObjectAddress, &'static str)> {
+        std::iter::once(&*PLPGSQL).filter_map(|entry| {
+            let installation = entry.bootstrap()?;
+            Some((
+                ObjectAddress::whole(super::dependencies::EXTENSION_CLASS, installation.oid),
+                entry.definition.control.comment.as_deref()?,
+            ))
+        })
+    }
+
     pub fn available(&self) -> impl Iterator<Item = &RegisteredExtension> {
         std::iter::once(&*PLPGSQL).chain(self.registered.values())
     }

@@ -8,15 +8,14 @@
 
 use super::{diagnostic, error, PublicationContext};
 use crate::{
-    catalog::{projection, CatalogReadView, CatalogTableSnapshot},
-    row_locks::{binding::lock_descendants, shared_objects::SharedCatalogLock, RelationLockMode},
+    catalog::{namespaces::lock_schema, CatalogTableSnapshot},
+    row_locks::{binding::lock_descendants, RelationLockMode},
 };
 use std::num::NonZeroU32;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
 use uqa_sql::{
     ast::{Expr, PublicationChange, PublicationMember, RelationPersistence},
     catalog::{
-        dependencies::NAMESPACE_CLASS,
         publications::{PublishedSchema, PublishedTable, StoredPublication},
         resolution::RelationKind,
         security::ownership::require_relation_ownership,
@@ -42,16 +41,6 @@ struct Table {
 struct Targets {
     tables: Vec<Table>,
     schemas: Vec<(String, NonZeroU32)>,
-}
-
-pub(in crate::catalog) fn schema_oid(
-    view: &CatalogReadView,
-    schema: &str,
-) -> Result<NonZeroU32, SQLError> {
-    u32::try_from(projection::schema_object_oid(view, schema))
-        .ok()
-        .and_then(NonZeroU32::new)
-        .ok_or_else(|| SQLError::Internal("invalid schema OID".into()))
 }
 
 fn invalid_relation(name: &str, detail: &str) -> SQLError {
@@ -89,25 +78,7 @@ impl PublicationContext<'_> {
                 "This operation is not supported for system schemas.",
             ));
         }
-        let missing = || error("3F000", format!("schema \"{name}\" does not exist"));
-        let view = self.catalog.catalog_read_view();
-        if !view.has_schema(&name) {
-            return Err(missing());
-        }
-        let oid = schema_oid(&view, &name)?;
-        let lock = self.roles.session.acquire_shared_catalog(
-            SharedCatalogLock::Object {
-                class_id: NAMESPACE_CLASS,
-                oid: oid.get(),
-            },
-            RelationLockMode::AccessShare,
-        )?;
-        self.roles.session.refresh_shared_catalog()?;
-        let view = self.catalog.catalog_read_view();
-        if !view.has_schema(&name) || schema_oid(&view, &name)? != oid {
-            return Err(missing());
-        }
-        lock.retain();
+        let oid = lock_schema(&self.catalog, self.roles.session, &name)?;
         Ok((name, oid))
     }
 

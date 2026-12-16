@@ -504,6 +504,9 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     lsn::ROUTINES,
     statistics_io::ROUTINES,
     &[
+        CatalogRecord::AvailableExtensions.entry(),
+        CatalogRecord::AvailableExtensionVersions.entry(),
+        CatalogRecord::ExtensionUpdatePaths.entry(),
         CatalogRecord::PublicationTables.entry(),
         CatalogRecord::ReplicationOriginStatus.entry(),
     ],

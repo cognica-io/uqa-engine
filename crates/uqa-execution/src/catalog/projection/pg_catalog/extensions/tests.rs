@@ -17,7 +17,7 @@ use uqa_sql::catalog::dependencies::ObjectAddress;
 fn bundled_extension_rows_and_column_descriptors_match_postgresql() {
     let catalog = empty_catalog();
     assert_eq!(
-        build_pg_extension(&catalog),
+        build_pg_extension(&catalog).unwrap(),
         vec![row([
             ("oid", Value::Int(13643)),
             ("extname", Value::Str("plpgsql".into())),

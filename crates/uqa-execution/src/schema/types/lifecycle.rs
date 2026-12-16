@@ -219,6 +219,32 @@ fn move_to_schema(
         resolved.reject_row_type(&context.binding)?;
     }
     let object = resolved.into_type_object(&context.binding)?;
+    move_definition(context, object, destination, &temporary)
+}
+
+pub(crate) fn relocate_extension_type(
+    context: &TypeLifecycleContext<'_>,
+    oid: u32,
+    source: &str,
+    schema: &str,
+) -> Result<bool, SQLError> {
+    let lock = lock_type_oid(context, oid)?;
+    let object = current_definition(context, oid)?;
+    if object.identity().schema != source {
+        return Ok(false);
+    }
+    lock.retain();
+    let temporary = context.creation.state.temporary_schema_name();
+    move_definition(context, object, schema.to_string(), &temporary)?;
+    Ok(true)
+}
+
+fn move_definition(
+    context: &TypeLifecycleContext<'_>,
+    object: TypeObject,
+    destination: String,
+    temporary: &str,
+) -> Result<(), SQLError> {
     let identity = object.identity().clone();
     if identity.schema == destination {
         return Ok(());

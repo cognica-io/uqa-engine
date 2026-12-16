@@ -13,22 +13,12 @@ use super::{
 };
 use uqa_storage::catalog::RelationCatalogPositions;
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(super) enum ClientStartup<'a> {
-    Connect(&'a [(&'a str, &'a str)], super::DatabaseStartup),
-    SessionSource(super::DatabaseStartup),
+    Connect(&'a [(&'a str, &'a str)]),
+    SessionSource,
     #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-    Restore(super::DatabaseStartup),
-}
-
-impl ClientStartup<'_> {
-    fn settings(&self) -> &super::DatabaseStartup {
-        match self {
-            Self::Connect(_, startup) | Self::SessionSource(startup) => startup,
-            #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            Self::Restore(startup) => startup,
-        }
-    }
+    Restore,
 }
 
 impl super::ClientSessionSource {
@@ -453,39 +443,37 @@ impl Engine {
     pub(super) fn open_provider(
         provider: Arc<dyn PersistentStorageProvider>,
         resources: Option<uqa_analysis::AnalyzerResources>,
+        settings: super::DatabaseStartup,
         startup: ClientStartup<'_>,
     ) -> StorageBackendResult<Self> {
         let session = provider.open_initial_session()?;
         let mut engine = Self::build_persistent_session(session, Some(provider), true, |engine| {
-            engine
-                .extensions
-                .packages
-                .clone_from(&startup.settings().packages);
+            engine.extensions.packages = settings.packages;
             engine.extensions.analyzer_resources = resources;
         })?;
-        engine.activate_persistent_provider(startup)?;
+        engine.activate_persistent_provider(startup, settings.prepared_capacity)?;
         Ok(engine)
     }
 
     pub(super) fn activate_persistent_provider(
         &mut self,
         startup: ClientStartup<'_>,
+        requested: Option<usize>,
     ) -> StorageBackendResult<()> {
         let provider = self.storage.provider.as_ref().expect("persistent provider");
         let identity = provider.storage_identity()?;
         let row_locks = crate::row_locks::shared_provider_manager(identity.clone(), provider);
         let notification_hub =
             crate::notifications::shared_provider_notification_hub(identity, provider);
-        let requested = startup.settings().prepared_capacity;
         self.install_database_services_with_settings(row_locks, notification_hub, requested)?;
         let connection = crate::ClientConnection::default();
         match startup {
-            ClientStartup::SessionSource(_) => {}
-            ClientStartup::Connect(parameters, _) => self
+            ClientStartup::SessionSource => {}
+            ClientStartup::Connect(parameters) => self
                 .complete_client_login(connection, parameters.iter().copied())
                 .map_err(|error| StorageBackendError::backend("client login", error))?,
             #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            ClientStartup::Restore(_) => self.initialize_client_session(connection),
+            ClientStartup::Restore => self.initialize_client_session(connection),
         }
         self.start_automatic_statistics();
         Ok(())

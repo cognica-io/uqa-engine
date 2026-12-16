@@ -250,6 +250,9 @@ impl uqa_sql::catalog::security::default_acl::InitialPrivileges for Fixture {
     }
 }
 impl RelationCreationRuntime for Fixture {
+    fn script_objects(&self) -> Option<crate::catalog::extensions::ScriptObjects<'_>> {
+        None
+    }
     fn placement_defaults(
         &self,
     ) -> uqa_sql::schema::table_creation::placement::RelationPlacementDefaults {

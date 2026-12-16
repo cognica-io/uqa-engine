@@ -32,6 +32,7 @@ use uqa_sql::{
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 pub trait RelationCreationRuntime {
+    fn script_objects(&self) -> Option<crate::catalog::extensions::ScriptObjects<'_>>;
     fn placement_defaults(
         &self,
     ) -> uqa_sql::schema::table_creation::placement::RelationPlacementDefaults;
@@ -62,6 +63,13 @@ pub struct RelationCreationContext<'a> {
 }
 
 impl RelationCreationContext<'_> {
+    pub(crate) fn skip_existing_relation(&self, bound: &str) -> Result<(), SQLError> {
+        if let Some(script) = self.runtime.script_objects() {
+            script.skip_relation(bound)?;
+        }
+        Ok(())
+    }
+
     /// Validate the destination of CTAS, SELECT INTO and a materialized view after resolving the target and before reading the first source tuple.
     pub(crate) fn prepare_query_relation(
         &self,

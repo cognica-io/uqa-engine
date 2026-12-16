@@ -33,6 +33,7 @@ pub enum CatalogObjectTarget {
     LargeObject(String),
     Schema(String),
     EventTrigger(String),
+    Extension(String),
     Publication(String),
     Subscription(String),
     Database(String),

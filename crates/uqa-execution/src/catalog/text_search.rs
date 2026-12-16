@@ -204,30 +204,7 @@ impl TextSearchContext<'_> {
         };
         let owner = roles.bind(&self.catalog.current_role())?;
         roles.lock(&owner, RelationLockMode::AccessShare)?;
-        let guard = self.creation.locks.acquire_shared_catalog(
-            SharedCatalogLock::Name {
-                class_id: TEXT_SEARCH_CONFIG_CLASS,
-                name: &target,
-            },
-            RelationLockMode::AccessExclusive,
-        )?;
-        self.creation.locks.refresh_shared_catalog()?;
-        let existing = self.publication.text_search_definitions();
-        if existing
-            .configurations()
-            .any(|cfg| cfg.name == identity.name && cfg.schema == identity.schema)
-        {
-            let namespace =
-                projection::schema_object_oid(&self.catalog.catalog_read_view(), &identity.schema);
-            return Err(duplicate(
-                "pg_ts_config_cfgname_index",
-                format!(
-                    "Key (cfgname, cfgnamespace)=({}, {namespace}) already exists.",
-                    identity.name
-                ),
-            ));
-        }
-        guard.retain();
+        let existing = self.reserve_configuration(&target, &identity)?;
         let mappings = match source {
             Some(oid) => existing
                 .configuration(oid)
@@ -304,38 +281,88 @@ impl TextSearchContext<'_> {
 
     pub fn relocate_schema(&self, source: &str, destination: &str) -> Result<(), SQLError> {
         let initial = self.publication.text_search_definitions();
-        let control =
-            ProductionControl::new(initial.budget(), self.cancellation, self.cancellation);
         for entry in initial.configurations() {
-            control.check()?;
-            if entry.schema != source {
-                continue;
+            self.cancellation.check()?;
+            if entry.schema == source {
+                self.relocate_member(
+                    ObjectAddress::whole(TEXT_SEARCH_CONFIG_CLASS, entry.oid),
+                    source,
+                    destination,
+                )?;
             }
-            let guard = self.creation.locks.acquire_shared_catalog(
-                SharedCatalogLock::Object {
-                    class_id: TEXT_SEARCH_CONFIG_CLASS,
-                    oid: entry.oid,
-                },
-                RelationLockMode::AccessExclusive,
-            )?;
-            self.creation.locks.refresh_shared_catalog()?;
-            let current = self.publication.text_search_definitions();
-            let Some(config) = current
-                .configuration(entry.oid)
-                .filter(|cfg| cfg.schema == source)
-            else {
-                continue;
-            };
-            guard.retain();
-            self.define(
-                config.oid,
-                RelationIdentity::new(destination, config.name),
-                config.owner,
-                config.parser,
-                config.copy_mappings(&control)?,
-            )?;
         }
         Ok(())
+    }
+
+    fn reserve_configuration(
+        &self,
+        target: &str,
+        identity: &RelationIdentity,
+    ) -> Result<TextSearchDefinitions, SQLError> {
+        let guard = self.creation.locks.acquire_shared_catalog(
+            SharedCatalogLock::Name {
+                class_id: TEXT_SEARCH_CONFIG_CLASS,
+                name: target,
+            },
+            RelationLockMode::AccessExclusive,
+        )?;
+        self.creation.locks.refresh_shared_catalog()?;
+        let existing = self.publication.text_search_definitions();
+        if existing
+            .configurations()
+            .any(|cfg| cfg.name == identity.name && cfg.schema == identity.schema)
+        {
+            let namespace =
+                projection::schema_object_oid(&self.catalog.catalog_read_view(), &identity.schema);
+            return Err(duplicate(
+                "pg_ts_config_cfgname_index",
+                format!(
+                    "Key (cfgname, cfgnamespace)=({}, {namespace}) already exists.",
+                    identity.name
+                ),
+            ));
+        }
+        guard.retain();
+        Ok(existing)
+    }
+
+    pub(crate) fn relocate_member(
+        &self,
+        address: ObjectAddress,
+        source: &str,
+        destination: &str,
+    ) -> Result<bool, SQLError> {
+        if address.class_id != TEXT_SEARCH_CONFIG_CLASS {
+            return Ok(false);
+        }
+        let guard = self.creation.locks.acquire_shared_catalog(
+            SharedCatalogLock::Object {
+                class_id: address.class_id,
+                oid: address.object_id,
+            },
+            RelationLockMode::AccessExclusive,
+        )?;
+        self.creation.locks.refresh_shared_catalog()?;
+        let current = self.publication.text_search_definitions();
+        let Some(config) = current
+            .configuration(address.object_id)
+            .filter(|cfg| cfg.schema == source)
+        else {
+            return Ok(false);
+        };
+        guard.retain();
+        let identity = RelationIdentity::new(destination, config.name);
+        self.reserve_configuration(&identity.qualified_name(), &identity)?;
+        let control =
+            ProductionControl::new(current.budget(), self.cancellation, self.cancellation);
+        self.define(
+            config.oid,
+            identity,
+            config.owner,
+            config.parser,
+            config.copy_mappings(&control)?,
+        )?;
+        Ok(true)
     }
 
     fn define(

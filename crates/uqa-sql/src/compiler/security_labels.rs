@@ -29,7 +29,7 @@ pub(super) fn compile_comment(stmt: &CommentStmt) -> Result<ObjectComment, SQLEr
     })
 }
 
-fn parse_target(
+pub(super) fn parse_target(
     kind: ObjectType,
     object: Option<&Node>,
     command: &str,
@@ -79,6 +79,7 @@ fn parse_target(
         O::ObjectCollation => Target::Collation(super::extract_strings(items()?)?),
         O::ObjectStatisticExt => Target::Statistics(super::extract_strings(items()?)?),
         O::ObjectEventTrigger => Target::EventTrigger(name()?),
+        O::ObjectExtension => Target::Extension(name()?),
         O::ObjectPublication => Target::Publication(name()?),
         O::ObjectSubscription => Target::Subscription(name()?),
         O::ObjectDatabase => Target::Database(name()?),

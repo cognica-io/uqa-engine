@@ -20,6 +20,7 @@ use uqa_sql::catalog::{
     collations::registry::CollationDefinitions,
     events::EventTriggers,
     events::{RuleCatalog, TriggerCatalog},
+    extensions::InstalledExtensions,
     foreign_server::ForeignServers,
     foreign_user_mapping::UserMappings,
     foreign_wrapper::ForeignWrappers,
@@ -67,6 +68,7 @@ pub(super) enum DefinitionInput {
     Transforms(CatalogImageInput<Transforms>),
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
+    Extensions(CatalogImageInput<InstalledExtensions>),
     Publications(CatalogImageInput<Publications>),
     Subscriptions(CatalogImageInput<Subscriptions>),
     ReplicationOrigins(CatalogImageInput<ReplicationOrigins>),
@@ -151,6 +153,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
+            MemoryCatalogSlot::Extensions => input!(Extensions, InstalledExtensions),
             MemoryCatalogSlot::Publications => input!(Publications, Publications),
             MemoryCatalogSlot::Subscriptions => input!(Subscriptions, Subscriptions),
             MemoryCatalogSlot::ReplicationOrigins => input!(ReplicationOrigins, ReplicationOrigins),
@@ -237,6 +240,7 @@ impl DefinitionInput {
             Self::StatisticsObjects(input) => {
                 publish!(input, statistics_objects, StatisticsObjects);
             }
+            Self::Extensions(input) => publish!(input, installed_extensions, InstalledExtensions),
             Self::Publications(input) => publish!(input, publications, Publications),
             Self::Subscriptions(input) => publish!(input, subscriptions, Subscriptions),
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),

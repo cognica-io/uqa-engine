@@ -405,6 +405,7 @@ impl UnifiedPlan {
             Statement::TextSearch(value) => Self::Command(Box::new(CommandPlan::TextSearch(value))),
             Statement::Collation(value) => Self::Command(Box::new(CommandPlan::Collation(value))),
             Statement::Statistics(value) => Self::Command(Box::new(CommandPlan::Statistics(value))),
+            Statement::Extension(value) => Self::Command(Box::new(CommandPlan::Extension(value))),
             Statement::Publication(value) => {
                 Self::Command(Box::new(CommandPlan::Publication(value)))
             }

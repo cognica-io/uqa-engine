@@ -184,7 +184,9 @@ fn persistent_routines_publish_complete_placeholders_and_finalize_after_views(
         assert!(routine.is_retained_by(control.memory()));
         assert!(!functions.budget().shares_allowance(control.memory()));
     }
-    let restored = session.activate(crate::DatabaseStartup::default()).unwrap();
+    let restored = session
+        .activate(&crate::DatabaseStartup::default())
+        .unwrap();
     assert!(lifetime.upgrade().is_none());
     assert!(context.ptr_eq(&Arc::downgrade(&restored.session)));
     assert_eq!(

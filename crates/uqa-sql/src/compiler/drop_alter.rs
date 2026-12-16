@@ -93,6 +93,9 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectSchema => DropKind::Schema,
         ObjectType::ObjectDomain => DropKind::Domain,
         ObjectType::ObjectType => DropKind::Type,
+        ObjectType::ObjectExtension => {
+            return super::extensions::drop_objects(stmt).map(Statement::Extension)
+        }
         ObjectType::ObjectPublication => {
             return super::publications::drop_objects(stmt).map(Statement::Publication)
         }

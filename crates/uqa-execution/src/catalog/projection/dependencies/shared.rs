@@ -231,7 +231,14 @@ impl DependencyBuilder<'_> {
             .event_triggers
             .values()
             .map(|t| (EVENT_TRIGGER_CLASS, t.oid, t.owner));
-        for (class, oid, owner) in publications.chain(triggers) {
+        let extensions = definitions.installed_extensions.values().map(|e| {
+            (
+                uqa_sql::catalog::dependencies::EXTENSION_CLASS,
+                e.oid,
+                e.owner,
+            )
+        });
+        for (class, oid, owner) in publications.chain(triggers).chain(extensions) {
             self.record_owned(
                 (database, ObjectAddress::whole(class, oid.get())),
                 owner,

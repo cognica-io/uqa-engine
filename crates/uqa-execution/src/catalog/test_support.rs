@@ -77,6 +77,7 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
             security_labels: uqa_core::memory::RetainedValue::default(),
             event_triggers: uqa_core::memory::RetainedValue::default(),
             statistics_objects: uqa_core::memory::RetainedValue::default(),
+            installed_extensions: uqa_core::memory::RetainedValue::default(),
             publications: uqa_core::memory::RetainedValue::default(),
             subscriptions: uqa_core::memory::RetainedValue::default(),
             replication_origins: uqa_core::memory::RetainedValue::default(),

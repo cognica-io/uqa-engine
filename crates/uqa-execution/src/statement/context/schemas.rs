@@ -65,6 +65,7 @@ pub struct SchemaStatements<'a, S: Clone + 'static> {
     pub renames: &'a dyn SchemaRenameTransactions,
     pub transforms: &'a dyn crate::catalog::transforms::TransformTransactions,
     pub statistics_objects: &'a dyn crate::catalog::statistics::StatisticsTransactions,
+    pub extensions: &'a dyn crate::catalog::extensions::ExtensionTransactions,
     pub publications: &'a dyn crate::catalog::publications::PublicationTransactions,
     pub subscriptions: &'a dyn crate::catalog::subscriptions::SubscriptionTransactions,
     pub event_triggers: &'a dyn crate::catalog::event_triggers::EventTriggerTransactions,

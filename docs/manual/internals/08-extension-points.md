@@ -24,7 +24,13 @@ let rows = db.sql(
     &[],
 )?.rows;
 assert_eq!(rows.len(), 1);
+db.sql("CREATE EXTENSION readings", &[])?;
+db.sql("INSERT INTO readings VALUES (42)", &[])?;
+let rows = db.sql("SELECT n FROM readings", &[])?.rows;
+assert_eq!(rows.len(), 1);
 ```
+
+[SQL extension commands](../sql/02-ddl.md#sql-extensions) manage installations, updates and membership. The installation records the package key and the digest of the entire manifest. To make a later version available to an installation, include its script and update paths in the deployed manifest before the initial installation.
 
 `PackageManifest::new(key, revision, extensions)` selects the current protocol. A key contains at least two dot-separated ASCII components. Each starts with a letter or digit and may continue with letters, digits, underscores or hyphens. The revision identifies the package contract. Extension names are separate database-wide SQL identifiers. Pass the exact stored spelling, including case for quoted identifiers. Versions are opaque strings. An empty installation script is valid. An absent installation script requires a directed path from a directly installable version for that version to appear in the available views.
 

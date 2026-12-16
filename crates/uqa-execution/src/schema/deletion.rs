@@ -33,6 +33,7 @@ pub struct CatalogRemovalContext<'a> {
     pub event_triggers: &'a dyn crate::catalog::event_triggers::EventTriggerPublication,
     pub text_search: &'a dyn crate::catalog::text_search::TextSearchPublication,
     pub statistics: &'a dyn crate::catalog::statistics::StatisticsPublication,
+    pub extensions: &'a dyn crate::catalog::extensions::ExtensionPublication,
     pub publications: &'a dyn crate::catalog::publications::PublicationRegistry,
     pub subscriptions: &'a dyn crate::catalog::subscriptions::SubscriptionTransactions,
     pub collations: &'a dyn crate::catalog::collations::CollationPublication,
@@ -126,7 +127,12 @@ fn delete_objects<T: AsRef<[ObjectAddress]>>(
             _ => None,
         };
         let describe = |object| dependencies.describe(&context.catalog, object);
-        let targets = DeletionTargets::collect(dependencies.graph(), originals, &describe)?;
+        let targets = DeletionTargets::collect_in_script(
+            dependencies.graph(),
+            originals,
+            &describe,
+            context.extensions.script_state().current(),
+        )?;
         if locks.lock_objects(
             context,
             targets.targets().iter().map(|target| target.object),

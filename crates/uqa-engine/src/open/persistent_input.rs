@@ -21,6 +21,7 @@ use uqa_execution::{
             gin::{GinAnalyzerCatalogInput, RetainedGinAnalyzerOwners},
             named::NamedAnalyzerCatalogInput,
         },
+        extensions::persistence::ExtensionCatalogInput,
         security::roles::persistence::input::RoleCatalogInput,
     },
     schema::{
@@ -47,7 +48,7 @@ struct Candidate {
 }
 
 enum Stage {
-    Metadata,
+    Extensions(ExtensionCatalogInput),
     Constraints(ConstraintCatalogInput),
     Roles(RoleCatalogInput),
     Schemas(SchemaCatalogInput),
@@ -287,15 +288,22 @@ impl PersistentEngineInput {
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let revisions = catalog.cache_revisions()?;
         super::CatalogTupleLocations::validate_backup_format(catalog.as_ref(), limits, control)?;
+        let stage = Stage::Extensions(ExtensionCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.installed_extensions.read().budget(),
+            control,
+        )?);
         Ok(Self {
             candidate: Some(Candidate {
+                stage,
                 session: PersistentEngineState {
                     engine,
                     version,
                     read_view,
                     revisions,
                 },
-                stage: Stage::Metadata,
+
                 limits,
             }),
             control: control.clone(),
@@ -337,8 +345,8 @@ impl Candidate {
         let engine = self.session.engine();
         let catalog = Arc::clone(engine.storage.catalog.as_ref().expect("persistent catalog"));
         self.stage = match self.stage {
-            Stage::Metadata => {
-                Stage::Constraints(ConstraintCatalogInput::new(catalog, self.limits, control)?)
+            Stage::Extensions(input) => {
+                Stage::advance_extensions(input, engine, self.limits, control)?
             }
             Stage::Constraints(mut input) => match input.advance(1)? {
                 Some(()) => Stage::Roles(RoleCatalogInput::new(
@@ -437,6 +445,23 @@ impl Candidate {
 }
 
 impl Stage {
+    fn advance_extensions(
+        mut input: ExtensionCatalogInput,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Ok(match input.advance(1)? {
+            None => Self::Extensions(input),
+            Some(extensions) => {
+                engine.bind_installed_extensions(extensions)?;
+                let catalog =
+                    Arc::clone(engine.storage.catalog.as_ref().expect("persistent catalog"));
+                Self::Constraints(ConstraintCatalogInput::new(catalog, limits, control)?)
+            }
+        })
+    }
+
     fn advance_authority(
         input: PersistentAuthorityInput,
         engine: &Engine,
@@ -539,9 +564,12 @@ impl PersistentEngineState {
         &self.engine
     }
 
-    pub(crate) fn activate(self, startup: crate::DatabaseStartup) -> StorageBackendResult<Engine> {
+    pub(crate) fn activate(self, startup: &crate::DatabaseStartup) -> StorageBackendResult<Engine> {
         let mut engine = self.finish()?;
-        engine.activate_persistent_provider(super::lifecycle::ClientStartup::Restore(startup))?;
+        engine.activate_persistent_provider(
+            super::lifecycle::ClientStartup::Restore,
+            startup.prepared_capacity,
+        )?;
         Ok(engine)
     }
 

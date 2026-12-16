@@ -33,7 +33,7 @@ impl DatabaseStartup {
         self
     }
 
-    /// Use a preconfigured SQLite connection, including encrypted and compressed containers.
+    /// Use a preconfigured `SQLite` connection, including encrypted and compressed containers.
     pub fn open_with_connection(
         self,
         connection: super::ManagedConnection,
@@ -46,7 +46,7 @@ impl DatabaseStartup {
         .map_err(Engine::sqlite_open_error)
     }
 
-    /// Open the SQLite format selected by the database header.
+    /// Open the `SQLite` format selected by the database header.
     pub fn open_auto(
         self,
         path: &std::path::Path,
@@ -64,7 +64,8 @@ impl DatabaseStartup {
         Engine::open_provider(
             provider,
             resources,
-            super::lifecycle::ClientStartup::SessionSource(self),
+            self,
+            super::lifecycle::ClientStartup::SessionSource,
         )
         .map(|engine| super::ClientSessionSource(Arc::new(engine)))
     }
@@ -103,7 +104,8 @@ impl DatabaseStartup {
         Engine::open_provider(
             provider,
             resources,
-            super::lifecycle::ClientStartup::Connect(parameters, self),
+            self,
+            super::lifecycle::ClientStartup::Connect(parameters),
         )
     }
 }

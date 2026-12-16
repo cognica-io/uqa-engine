@@ -84,6 +84,7 @@ struct StackEntry {
 #[derive(Debug, Clone, Default)]
 pub struct DeletionTargets {
     targets: Vec<DeletionTarget>,
+    active_extension: Option<ObjectAddress>,
 }
 
 /// `MAX_REPORTED_DEPS`: the detail lists at most this many objects.
@@ -96,7 +97,22 @@ impl DeletionTargets {
         originals: &[ObjectAddress],
         describe: super::Describe<'_>,
     ) -> Result<Self, SQLError> {
-        let mut search = Self::default();
+        Self::collect_in_script(graph, originals, describe, None)
+    }
+
+    /// An extension script may replace its own members while retaining every
+    /// internal ownership constraint and every other extension's dependencies.
+    pub fn collect_in_script(
+        graph: &DependencyGraph,
+        originals: &[ObjectAddress],
+        describe: super::Describe<'_>,
+        active_extension: Option<std::num::NonZeroU32>,
+    ) -> Result<Self, SQLError> {
+        let mut search = Self {
+            active_extension: active_extension
+                .map(|oid| ObjectAddress::whole(super::EXTENSION_CLASS, oid.get())),
+            ..Self::default()
+        };
         for original in originals {
             search.find(
                 graph,
@@ -138,6 +154,7 @@ impl DeletionTargets {
             }
             match dependency.kind {
                 DependencyKind::Normal | DependencyKind::Auto | DependencyKind::AutoExtension => {}
+                DependencyKind::Extension if self.active_extension == Some(other) => {}
                 DependencyKind::Extension | DependencyKind::Internal => {
                     if stack.is_empty() {
                         if pending.iter().any(|named| {

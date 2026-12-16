@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL 18.4 fixture results and host package invariants.
+//! `PostgreSQL` 18.4 fixture results and host package invariants.
 
 use super::*;
 

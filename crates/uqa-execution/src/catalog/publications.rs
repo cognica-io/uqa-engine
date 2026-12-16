@@ -11,7 +11,6 @@ pub mod persistence;
 mod changes;
 mod members;
 pub(crate) use changes::Change;
-pub(super) use members::schema_oid;
 pub(crate) mod membership;
 use super::{
     context::CatalogContext, named_tuples, notices::CatalogNotices,

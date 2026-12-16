@@ -13,6 +13,35 @@ mod production;
 mod relkind;
 pub use relkind::{CatalogRelationKind, RelationKindCatalog};
 
+/// Resolve one strict regclass argument, accepting the catalog OID or its SQL spelling.
+pub fn strict_regclass_oid(
+    function: &str,
+    arguments: &[uqa_core::Value],
+    resolve: &mut dyn FnMut(&str) -> Result<Option<i64>, SQLError>,
+) -> Result<Option<i64>, SQLError> {
+    use uqa_core::Value;
+    let [argument] = arguments else {
+        return Err(SQLError::BadArity {
+            name: function.into(),
+            expected: "1".into(),
+            actual: arguments.len(),
+        });
+    };
+    match argument {
+        Value::Null => Ok(None),
+        Value::Int(oid) => Ok(Some(*oid)),
+        Value::Str(name) | Value::FixedChar(name) => {
+            resolve(name)?.map(Some).ok_or_else(|| SQLError::Routine {
+                sqlstate: "42P01".into(),
+                message: format!("relation \"{name}\" does not exist"),
+            })
+        }
+        value => Err(SQLError::TypeMismatch(format!(
+            "{function} requires regclass, got {value:?}"
+        ))),
+    }
+}
+
 /// The usable namespace order and creation target of one analysis. An explicitly placed `pg_catalog` can leave the lookup order unchanged while changing the creation namespace, which `SearchPathMatchesCurrentEnvironment` also compares.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectiveSearchPath {

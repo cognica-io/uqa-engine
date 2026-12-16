@@ -121,6 +121,12 @@ fn replacement_view(
     )?;
     if let Some(binding) = &binding {
         let existing = &binding.value;
+        if let Some(script) = context.namespace.runtime.script_objects() {
+            script.replace(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::RELATION_CLASS,
+                existing.relation_oids().relation,
+            ))?;
+        }
         let existing_schema = uqa_sql::semantics::view_rewrite::context::stored_view_schema(
             context.rewrite,
             &existing.rewrite_definition(),

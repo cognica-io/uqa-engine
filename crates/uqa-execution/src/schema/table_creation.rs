@@ -141,6 +141,7 @@ fn preflight(
             .map_err(SQLError::Internal)?
             .name;
         if if_not_exists {
+            context.creation.skip_existing_relation(&name)?;
             context.notices.push(
                 uqa_sql::SQLNotice::notice(format!(
                     "relation \"{local}\" already exists, skipping"

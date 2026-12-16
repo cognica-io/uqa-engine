@@ -12,6 +12,7 @@ use crate::SQLError;
 
 use super::{oids::stable_oid, operators::OperandType};
 
+pub(super) const NAME_ARRAY_OID: i64 = 1003;
 pub(super) const NODE_TREE_OID: i64 = 194;
 pub(super) const INT2_VECTOR_OID: i64 = 22;
 mod builtins;
@@ -564,7 +565,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Void => 0,
         ColumnType::Text => super::operators::OperandType::TextArray as i64,
         ColumnType::RefCursor => 2201,
-        ColumnType::Name => 1003,
+        ColumnType::Name => NAME_ARRAY_OID,
         ColumnType::Inet => 1041,
         ColumnType::Uuid => 2951,
         ColumnType::Varchar(_) => 1015,

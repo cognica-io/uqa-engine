@@ -319,6 +319,13 @@ impl Engine {
                 &snapshot.statistics_objects,
             )?,
         );
+        snapshot.installed_extensions = CatalogGeneration::new(
+            uqa_execution::catalog::extensions::persistence::merge_private(
+                catalog,
+                &current.installed_extensions,
+                &snapshot.installed_extensions,
+            )?,
+        );
         snapshot.publications = CatalogGeneration::new(
             uqa_execution::catalog::publications::persistence::merge_private(
                 catalog,

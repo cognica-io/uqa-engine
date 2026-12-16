@@ -76,6 +76,7 @@ catalog_slots! {
     ReplicationOriginProgress = 38,
     Subscriptions = 39,
     PreparedTransactions = 40,
+    Extensions = 41,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

@@ -225,6 +225,30 @@ fn attribute(
         })
 }
 
+fn extension(
+    context: &ObjectAnnotationContext<'_>,
+    name: &str,
+) -> Result<AnnotatedObject, SQLError> {
+    let catalog = context.catalog.catalog_read_view();
+    let definitions = &catalog.snapshot().definitions;
+    if let Some(installed) = definitions
+        .packages
+        .get(name)
+        .and_then(|package| package.bootstrap())
+    {
+        return AnnotatedObject::new(
+            uqa_sql::catalog::dependencies::EXTENSION_CLASS,
+            i64::from(installed.oid),
+            "extension",
+            name,
+            uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid,
+        );
+    }
+    catalog_tuple(name, definitions.installed_extensions.get(name), |row| {
+        row.owner.oid
+    })
+}
+
 pub(super) fn object(
     context: &ObjectAnnotationContext<'_>,
     target: &Target,
@@ -259,7 +283,12 @@ pub(super) fn object(
         Target::Statistics(name) if context.command == super::AnnotationCommand::Comment => {
             statistics(context.catalog, name)
         }
-        Target::Collation(name) if context.command == super::AnnotationCommand::Comment => {
+        Target::Collation(name)
+            if matches!(
+                context.command,
+                super::AnnotationCommand::Comment | super::AnnotationCommand::Extension
+            ) =>
+        {
             collation(context.catalog, name)
         }
         Target::Database(name) => named(
@@ -296,15 +325,18 @@ pub(super) fn object(
             "evtowner",
             name,
         ),
+        Target::Extension(name) if context.command == super::AnnotationCommand::Comment => {
+            extension(context, name)
+        }
         Target::Publication(name) => {
             let catalog = context.catalog.catalog_read_view();
             let row = catalog.snapshot().definitions.publications.get(name);
-            replication_object(name, row, |row| row.owner.oid)
+            catalog_tuple(name, row, |row| row.owner.oid)
         }
         Target::Subscription(name) => {
             let catalog = context.catalog.catalog_read_view();
             let row = catalog.snapshot().definitions.subscriptions.get(name);
-            replication_object(name, row, |row| row.owner.oid)
+            catalog_tuple(name, row, |row| row.owner.oid)
         }
         Target::LargeObject(name) => large_object(context.catalog, name),
         _ => Err(error(
@@ -314,7 +346,7 @@ pub(super) fn object(
     }
 }
 
-fn replication_object<R: super::super::named_tuples::NamedRow>(
+fn catalog_tuple<R: super::super::named_tuples::NamedRow>(
     name: &str,
     object: Option<&R>,
     owner: impl FnOnce(&R) -> i64,

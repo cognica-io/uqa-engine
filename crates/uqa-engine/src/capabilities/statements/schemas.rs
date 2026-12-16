@@ -251,6 +251,65 @@ impl uqa_execution::catalog::statistics::StatisticsTransactions for Engine {
     }
 }
 
+use uqa_execution::catalog::{
+    extensions::{ExtensionContext, ExtensionPublication, ExtensionTransactions},
+    object_annotation::{AnnotationCommand, ObjectAnnotationContext},
+    security::roles::locking::RoleLockContext,
+};
+use uqa_sql::{ast::ExtensionStmt, catalog::extensions::InstalledExtensions};
+
+impl ExtensionPublication for Engine {
+    fn script_state(&self) -> &uqa_execution::catalog::extensions::ScriptState {
+        &self.session.extension_script
+    }
+
+    fn installed_extensions(&self) -> InstalledExtensions {
+        self.durable.installed_extensions.read().clone()
+    }
+
+    fn publish_extensions(&self, rows: InstalledExtensions) {
+        *self.durable.installed_extensions.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl ExtensionTransactions for Engine {
+    fn execute_extension(&self, command: &ExtensionStmt) -> Result<(), SQLError> {
+        self.with_definition_publication(|engine| {
+            let catalog = engine.catalog_execution();
+            ExtensionContext {
+                relocation: &|| uqa_execution::catalog::extensions::MemberRelocation {
+                    routines: engine.routine_rename_context(),
+                    types: engine.type_lifecycle_context(),
+                    text_search: engine.text_search_context(),
+                    collations: engine.collation_context(),
+                },
+                objects: ObjectAnnotationContext {
+                    catalog: &catalog,
+                    relations: engine,
+                    shared: engine,
+                    names: engine,
+                    types: engine,
+                    command: AnnotationCommand::Extension,
+                },
+                database: engine.database_privilege_inquiry(),
+                roles: RoleLockContext {
+                    roles: engine,
+                    session: engine,
+                },
+                authority: engine,
+                writer: engine,
+                registry: engine,
+                deletion: engine,
+                notices: engine,
+                statements: engine,
+                session: engine,
+            }
+            .execute(command)
+        })
+    }
+}
+
 impl uqa_execution::catalog::publications::PublicationRegistry for Engine {
     fn publications(&self) -> uqa_sql::catalog::publications::Publications {
         self.durable.publications.read().clone()

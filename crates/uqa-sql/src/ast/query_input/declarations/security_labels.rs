@@ -21,6 +21,6 @@ stored_enum!(SecurityLabelTarget {
     Table (value), Column { relation: required, column: required }, View (value),
     MaterializedView (value), ForeignTable (value), Sequence (value), Type (value), Domain (value),
     Function (value), Procedure (value), Routine (value), Aggregate (value), Language (value),
-    LargeObject (value), Schema (value), EventTrigger (value), Publication (value), Subscription (value),
+    LargeObject (value), Schema (value), EventTrigger (value), Extension (value), Publication (value), Subscription (value),
     Database (value), Tablespace (value), Role (value), Unsupported, Collation (value), Statistics (value),
 });

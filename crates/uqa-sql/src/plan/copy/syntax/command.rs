@@ -100,6 +100,7 @@ syntax_enum!(observe crate::plan::CommandPlan {
     TextSearch(value0),
     Collation(value0),
     Statistics(value0),
+    Extension(value0),
     Publication(value0),
     Subscription(value0),
     EventTrigger(value0),

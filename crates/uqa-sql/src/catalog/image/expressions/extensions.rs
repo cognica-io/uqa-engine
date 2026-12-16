@@ -1,0 +1,85 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Only identities and configuration are stored. Scripts stay with the host.
+
+use super::{DefinitionImageReader, Frame};
+use crate::{catalog::extensions::CapturedExtensions, SQLError};
+use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+impl CapturedExtensions {
+    pub fn image_reader<'a>(
+        &'a self,
+        memory: &'a MemoryBudget,
+        cancellation: &'a CancellationToken,
+    ) -> Result<DefinitionImageReader<'a>, SQLError> {
+        let mut reader = DefinitionImageReader::start(
+            Frame::NextExtension,
+            super::super::EXTENSIONS,
+            self.len(),
+            memory,
+            cancellation,
+        )?;
+        reader.extensions = Some(self.iter());
+        Ok(reader)
+    }
+}
+
+impl<'a> DefinitionImageReader<'a> {
+    pub(super) fn next_extension(&mut self) -> Result<(), SQLError> {
+        if let Some((name, row)) = self.extensions.as_mut().and_then(Iterator::next) {
+            self.fields.text(name);
+            self.fields.scalar(row.oid.get().to_le_bytes());
+            self.fields.identity(row.owner);
+            self.fields.scalar(row.namespace.get().to_le_bytes());
+            self.fields.flag(row.relocatable);
+            self.fields.text(&row.version);
+            self.fields.text(&row.package);
+            self.fields.text(&row.contract);
+            self.fields.count(row.prerequisites.len());
+            self.fields.count(row.members.len());
+            self.fields.count(row.configuration.len());
+            self.push(Frame::NextExtension)?;
+            self.push(Frame::ExtensionConfiguration(&row.configuration))?;
+            self.push(Frame::ExtensionMembers(&row.members))?;
+            self.push(Frame::ExtensionPrerequisites(&row.prerequisites))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn extension_prerequisites(
+        &mut self,
+        values: &'a [std::num::NonZeroU32],
+    ) -> Result<(), SQLError> {
+        if let Some((oid, tail)) = values.split_first() {
+            self.fields.scalar(oid.get().to_le_bytes());
+            self.push(Frame::ExtensionPrerequisites(tail))?;
+        }
+        Ok(())
+    }
+    pub(super) fn extension_members(
+        &mut self,
+        values: &'a [crate::catalog::dependencies::ObjectAddress],
+    ) -> Result<(), SQLError> {
+        if let Some((address, tail)) = values.split_first() {
+            self.fields.scalar(address.class_id.to_le_bytes());
+            self.fields.scalar(address.object_id.to_le_bytes());
+            self.push(Frame::ExtensionMembers(tail))?;
+        }
+        Ok(())
+    }
+    pub(super) fn extension_configuration(
+        &mut self,
+        values: &'a [crate::catalog::extensions::ExtensionConfiguration],
+    ) -> Result<(), SQLError> {
+        if let Some((row, tail)) = values.split_first() {
+            self.fields.scalar(row.relation.get().to_le_bytes());
+            self.fields.text(&row.condition);
+            self.push(Frame::ExtensionConfiguration(tail))?;
+        }
+        Ok(())
+    }
+}

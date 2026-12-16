@@ -15,6 +15,7 @@ mod definitions;
 mod domains;
 mod enums;
 mod events;
+mod extensions;
 mod foreign;
 mod foreign_wrappers;
 mod identity_sequence;

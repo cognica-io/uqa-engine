@@ -119,3 +119,47 @@ pub fn current_schema_names(
 
 #[cfg(test)]
 mod tests;
+
+use crate::row_locks::{
+    shared_objects::{SharedCatalogLock, SharedObjectLockSession},
+    RelationLockMode,
+};
+use std::num::NonZeroU32;
+use uqa_sql::{catalog::dependencies::NAMESPACE_CLASS, SQLError};
+pub(super) fn schema_oid(view: &CatalogReadView, schema: &str) -> Result<NonZeroU32, SQLError> {
+    u32::try_from(super::projection::schema_object_oid(view, schema))
+        .ok()
+        .and_then(NonZeroU32::new)
+        .ok_or_else(|| SQLError::Internal("invalid schema OID".into()))
+}
+
+/// Retain the identity checked after waiting for concurrent namespace changes.
+pub(super) fn lock_schema(
+    catalog: &super::context::CatalogContext<'_>,
+    session: &dyn SharedObjectLockSession,
+    name: &str,
+) -> Result<NonZeroU32, SQLError> {
+    let missing = || SQLError::Routine {
+        sqlstate: "3F000".into(),
+        message: format!("schema \"{name}\" does not exist"),
+    };
+    let view = catalog.catalog_read_view();
+    if !view.has_schema(name) {
+        return Err(missing());
+    }
+    let oid = schema_oid(&view, name)?;
+    let lock = session.acquire_shared_catalog(
+        SharedCatalogLock::Object {
+            class_id: NAMESPACE_CLASS,
+            oid: oid.get(),
+        },
+        RelationLockMode::AccessShare,
+    )?;
+    session.refresh_shared_catalog()?;
+    let view = catalog.catalog_read_view();
+    if !view.has_schema(name) || schema_oid(&view, name)? != oid {
+        return Err(missing());
+    }
+    lock.retain();
+    Ok(oid)
+}

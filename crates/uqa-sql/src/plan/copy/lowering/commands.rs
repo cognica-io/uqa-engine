@@ -248,6 +248,9 @@ impl Copying<'_> {
             Statement::EventTrigger(value) => CommandPlan::EventTrigger(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::Extension(value) => {
+                CommandPlan::Extension(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
             Statement::Publication(value) => CommandPlan::Publication(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),

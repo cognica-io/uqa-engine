@@ -107,7 +107,7 @@ impl ScriptGraph {
 }
 
 impl SQLExtension {
-    fn index(&self, version: &str) -> Result<usize, PackageError> {
+    pub(super) fn index(&self, version: &str) -> Result<usize, PackageError> {
         self.versions
             .binary_search_by(|candidate| candidate.version.as_str().cmp(version))
             .map_err(|_| PackageError::Invalid("unknown version", version.into()))
@@ -122,7 +122,7 @@ impl SQLExtension {
 }
 
 /// All incoming candidates of minimum depth have arrived before a node is
-/// dequeued. PostgreSQL chooses the greatest installation root, then the
+/// dequeued. `PostgreSQL` chooses the greatest installation root, then the
 /// least immediate predecessor for ties. Indices follow bytewise label order.
 fn shortest_paths(
     outgoing: &[Vec<(usize, usize)>],
@@ -161,4 +161,66 @@ fn shortest_paths(
         }
     }
     routes
+}
+
+// One shortest-path tree per source. The caller can stop at any output row
+// without allocating a quadratic result table or copying script bodies.
+pub struct UpdatePaths {
+    registry: super::ExtensionRegistry,
+    name: String,
+    source: usize,
+    target: usize,
+    routes: Vec<Option<Step>>,
+}
+
+impl super::ExtensionRegistry {
+    pub fn update_paths(&self, name: &str) -> Option<UpdatePaths> {
+        self.get(name)?;
+        Some(UpdatePaths {
+            registry: self.clone(),
+            name: name.to_owned(),
+            source: 0,
+            target: 0,
+            routes: Vec::new(),
+        })
+    }
+}
+
+impl Iterator for UpdatePaths {
+    type Item = (String, String, Option<String>);
+    fn next(&mut self) -> Option<Self::Item> {
+        let selected = self.registry.get(&self.name)?;
+        let versions = &selected.definition.versions;
+        loop {
+            let source = &versions.get(self.source)?.version;
+            if self.target == versions.len() {
+                self.source += 1;
+                self.target = 0;
+                continue;
+            }
+            if self.target == 0 {
+                self.routes = shortest_paths(&selected.graph.outgoing, [self.source]);
+            }
+            let target = self.target;
+            self.target += 1;
+            if target == self.source {
+                continue;
+            }
+            let path = self.routes[target].map(|last| {
+                let mut nodes = Vec::with_capacity(last.depth + 1);
+                let mut node = target;
+                loop {
+                    nodes.push(versions[node].version.as_str());
+                    let Some((previous, _)) = self.routes[node].expect("reachable predecessor").via
+                    else {
+                        break;
+                    };
+                    node = previous;
+                }
+                nodes.reverse();
+                nodes.join("--")
+            });
+            return Some((source.clone(), versions[target].version.clone(), path));
+        }
+    }
 }

@@ -48,6 +48,11 @@ impl OriginRegistry for Engine {
 }
 
 impl ScalarSession for Engine {
+    fn extension_publication(
+        &self,
+    ) -> &dyn uqa_execution::catalog::extensions::ExtensionPublication {
+        self
+    }
     fn replication_origin_command(
         &self,
         command: uqa_execution::catalog::replication_origins::progress::Command<'_>,

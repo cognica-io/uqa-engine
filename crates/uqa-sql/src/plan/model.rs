@@ -957,6 +957,7 @@ pub enum CommandPlan {
         skip_locked: bool,
     } => Analyze,
     Statistics(crate::ast::StatisticsStmt),
+    Extension(crate::ast::ExtensionStmt),
     Publication(crate::ast::PublicationStmt),
     Subscription(crate::ast::SubscriptionStmt),
 }

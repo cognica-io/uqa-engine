@@ -25,6 +25,7 @@ use uqa_core::{
 };
 
 mod domains;
+mod extensions;
 mod nodes;
 mod parts;
 pub(super) mod plans;
@@ -52,6 +53,10 @@ enum Frame<'a> {
     NextDomain,
     NextStatisticsObject,
     NextSubscription,
+    NextExtension,
+    ExtensionConfiguration(&'a [crate::catalog::extensions::ExtensionConfiguration]),
+    ExtensionMembers(&'a [crate::catalog::dependencies::ObjectAddress]),
+    ExtensionPrerequisites(&'a [std::num::NonZeroU32]),
     NextPublication,
     NextReplicationOrigin,
     PublicationTables(&'a [crate::catalog::publications::PublishedTable]),
@@ -137,6 +142,13 @@ pub struct DefinitionImageReader<'a> {
             crate::catalog::subscriptions::StoredSubscription,
         >,
     >,
+    extensions: Option<
+        crate::catalog::named_definitions::CapturedDefinitionIter<
+            'a,
+            String,
+            crate::catalog::extensions::StoredExtension,
+        >,
+    >,
     publications: Option<
         crate::catalog::named_definitions::CapturedDefinitionIter<
             'a,
@@ -217,6 +229,7 @@ impl<'a> DefinitionImageReader<'a> {
             domains: None,
             views: None,
             subscriptions: None,
+            extensions: None,
             publications: None,
             replication_origins: None,
             statistics: None,

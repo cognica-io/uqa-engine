@@ -130,6 +130,7 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::TextSearch(_)
         | CommandPlan::Collation(_)
         | CommandPlan::Statistics(_)
+        | CommandPlan::Extension(_)
         | CommandPlan::Publication(_)
         | CommandPlan::Subscription(_)
         | CommandPlan::EventTrigger(_)

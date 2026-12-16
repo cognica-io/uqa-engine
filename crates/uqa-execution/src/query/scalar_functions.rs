@@ -34,6 +34,7 @@ use uqa_sql::{
     SQLError, ScalarExpr,
 };
 pub trait ScalarSession {
+    fn extension_publication(&self) -> &dyn crate::catalog::extensions::ExtensionPublication;
     fn replication_origin_command(
         &self,
         command: crate::catalog::replication_origins::progress::Command<'_>,
@@ -363,6 +364,15 @@ fn notify(session: &dyn ScalarSession, arguments: &[Value]) -> Result<Value, SQL
     Ok(Value::Void)
 }
 
+fn description(
+    context: &ScalarFunctionContext<'_>,
+    arguments: &[Value],
+    shared: bool,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Value, SQLError> {
+    crate::catalog::comments::read_description(&context.catalog, arguments, shared, control)
+}
+
 fn catalog_operation(
     context: &ScalarFunctionContext<'_>,
     operation: CatalogScalar,
@@ -391,14 +401,8 @@ fn catalog_operation(
         CatalogScalar::Rule => projection::pg_get_ruledef_value(&context.catalog, arguments),
         CatalogScalar::View => projection::pg_get_viewdef_value(&context.catalog, arguments),
         CatalogScalar::FormatType => projection::format_type_value(&context.catalog, arguments),
-        CatalogScalar::ObjectDescription | CatalogScalar::SharedObjectDescription => {
-            crate::catalog::comments::read_description(
-                &context.catalog,
-                arguments,
-                operation == CatalogScalar::SharedObjectDescription,
-                control,
-            )
-        }
+        CatalogScalar::ObjectDescription => description(context, arguments, false, control),
+        CatalogScalar::SharedObjectDescription => description(context, arguments, true, control),
         CatalogScalar::DescribeObject => {
             projection::pg_describe_object_value(&context.catalog, arguments)
         }
@@ -421,6 +425,12 @@ fn catalog_operation(
             projection::pg_get_function_sqlbody_value(&context.catalog, arguments)
         }
         CatalogScalar::Index => projection::pg_get_indexdef_value(&context.catalog, arguments),
+        CatalogScalar::ExtensionConfigDump => crate::catalog::extensions::configuration_dump(
+            &context.catalog,
+            context.session.extension_publication(),
+            name,
+            arguments,
+        ),
         CatalogScalar::SerialSequence => context.sequences.pg_get_serial_sequence_value(arguments),
         CatalogScalar::CollationActualVersion => {
             projection::pg_collation_actual_version(&context.catalog, arguments, control)
