@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Added operator class selection for B-tree index keys. Index definitions, unique checks, conflict inference and clustering use the selected class, including after a class rename. Integer B-tree comparison routines can be called from SQL.
+- Added operator class selection for B-tree index keys. Index definitions, unique checks, conflict inference and clustering use the selected class, including after a class rename. Integer B-tree comparison routines can be called from SQL. A default B-tree class can supply ordering and grouping for a registered base type. Unique indexes reserve equivalent keys until transaction completion, including keys removed by an update or delete.
 - Added `CREATE`, `ALTER` and `DROP` for operator classes and families. The access method catalogs and visibility functions include declared objects and their support routines. Full and incremental backups preserve membership and dependencies.
 - Added `CREATE OPERATOR`, `ALTER OPERATOR` and `DROP OPERATOR`, including extension members, prefix and binary overloads, commutators and negators. Views retain their operator references across procedure renames, reopen and full or incremental restoration.
 - Added `regoper`, `regoperator`, `to_regoper`, `to_regoperator` and `pg_operator_is_visible`. C type descriptors expose `UQA_TYPE_REGOPER` and `UQA_TYPE_REGOPERATOR`.

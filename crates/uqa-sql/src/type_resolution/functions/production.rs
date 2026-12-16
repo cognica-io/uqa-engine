@@ -802,18 +802,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return copy(first(), control)
             }
             FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator => {
-                let operator = match args.get(2) {
-                    Some(ScalarExpr::Literal(Value::Str(operator))) => match operator.as_str() {
-                        "=" => Some(BinaryOp::Equal),
-                        "<>" | "!=" => Some(BinaryOp::NotEqual),
-                        "<" => Some(BinaryOp::Less),
-                        "<=" => Some(BinaryOp::LessEqual),
-                        ">" => Some(BinaryOp::Greater),
-                        ">=" => Some(BinaryOp::GreaterEqual),
-                        _ => None,
-                    },
-                    _ => None,
-                };
                 // The operator compares with the array's element type; an `unknown` array literal stays unknown until the operator selects its type.
                 let element = match effective(1).map(base_type) {
                     None => None,
@@ -827,13 +815,16 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                         })
                     }
                 };
-                if let Some(operator) = operator {
-                    super::super::operators::binary_result_type_with_control(
-                        operator,
-                        effective(0),
-                        element,
-                        control,
-                    )?;
+                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                    if let Some(ScalarExpr::Literal(Value::Str(token))) = args.get(2) {
+                        crate::type_resolution::BinaryOperatorInput::quantified(
+                            token,
+                            effective(0),
+                            element,
+                            resolver,
+                            control,
+                        )?;
+                    }
                 }
                 return inline(ColumnType::Boolean, control);
             }

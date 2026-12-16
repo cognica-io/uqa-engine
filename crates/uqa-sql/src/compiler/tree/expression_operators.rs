@@ -134,7 +134,7 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
             ))
         }
         AExprKind::AexprOpAny | AExprKind::AexprOpAll => {
-            let op_name = extract_strings(&a.name)?.join("");
+            let op_name = extract_strings(&a.name)?.join(".");
             let lhs = a
                 .lexpr
                 .as_ref()

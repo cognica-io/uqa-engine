@@ -244,6 +244,7 @@ fn eval_dispatched(
         arguments,
         control,
         context,
+        binding.operator_oid(),
         binding.input_collation,
     ) {
         return result;

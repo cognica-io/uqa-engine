@@ -69,6 +69,22 @@ impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
     }
 }
 
+pub(crate) fn invoke_binary_support(
+    engine: &dyn super::EngineHook,
+    binding: &crate::ast::FunctionBinding,
+    values: (&Value, &Value),
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let mut inputs = uqa_core::memory::ProductionVec::new(*control);
+    for value in [values.0, values.1] {
+        let (value, memory) = control.copy_value(value)?.into_parts();
+        inputs.push_produced(control.finish((None, value), memory)?)?;
+    }
+    let result = invoke_support(engine, binding, inputs.finish()?, control)?;
+    control.check()?;
+    Ok(result)
+}
+
 /// Invoke the procedure selected during binding. A stored SQL function
 /// cannot be shadowed by a same-named dynamic callback.
 pub(crate) fn invoke_support(
@@ -175,6 +191,24 @@ pub trait SQLValueCatalog {
         Err(crate::SQLError::Internal(
             "missing B-tree invocation".into(),
         ))
+    }
+
+    fn value_row_strategies(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<(i64, i64)>>> {
+        control.check()?;
+        Err(crate::SQLError::Internal(format!(
+            "cache lookup failed for operator {oid}"
+        )))
+    }
+
+    fn value_operator(
+        &self,
+        _oid: u32,
+    ) -> Option<crate::catalog::operators::declared::StoredOperator> {
+        None
     }
 
     fn value_operator_procedure(
@@ -455,6 +489,24 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
         control: &ProductionControl<'_>,
     ) -> Result<std::cmp::Ordering> {
         crate::catalog::index::operator_classes::compare_procedure(self.0, binding, values, control)
+    }
+
+    fn value_row_strategies(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<(i64, i64)>>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_row_strategies(oid, control)
+    }
+
+    fn value_operator(
+        &self,
+        oid: u32,
+    ) -> Option<crate::catalog::operators::declared::StoredOperator> {
+        self.0.enum_labels()?.value_operator(oid)
     }
 
     fn value_operator_procedure(

@@ -13,6 +13,11 @@ use super::{
 use crate::{ast::BinaryOp, type_resolution::FunctionTypeResolver, ColumnType, SQLError};
 use uqa_core::memory::{Produced, ProductionControl};
 
+pub(crate) struct OperatorSignature {
+    pub types: Produced<[ColumnType; 3]>,
+    pub declared: Option<std::num::NonZeroU32>,
+}
+
 #[derive(Clone, Copy)]
 pub enum BinaryOperatorInput<'a> {
     Intrinsic(BinaryOp),
@@ -124,6 +129,38 @@ impl<'a> BinaryOperatorInput<'a> {
         resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+        Ok(self.signature(left, right, resolver, control)?.types)
+    }
+
+    /// Select the scalar signature for an array comparison before inserting either operand cast.
+    pub(crate) fn quantified(
+        token: &str,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<OperatorSignature, SQLError> {
+        let op = crate::ast::ComparisonOperator::from_symbol(token).map_or_else(
+            || BinaryOperatorInput::from_token(token),
+            |op| BinaryOperatorInput::from(op.binary()),
+        );
+        let selection = op.signature(left, right, resolver, control)?;
+        if crate::type_resolution::common::base_type(&selection.types[2]) != &ColumnType::Boolean {
+            return Err(SQLError::Routine {
+                sqlstate: "42809".into(),
+                message: "op ANY/ALL (array) requires operator to yield boolean".into(),
+            });
+        }
+        Ok(selection)
+    }
+
+    fn signature(
+        self,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<OperatorSignature, SQLError> {
         if let Some(row) = self.declared(&[left, right], resolver, control)? {
             let catalog = resolver.and_then(|r| r.enum_labels());
             let ty = |oid: std::num::NonZeroU32| {
@@ -132,8 +169,24 @@ impl<'a> BinaryOperatorInput<'a> {
             let left = ty(row.arguments.left.expect("binary operator"))?;
             let right = ty(row.arguments.right)?;
             let result = ty(row.implementation.expect("selected implementation").result)?;
-            return super::resolution::finish_types(left, right, result, control);
+            return Ok(OperatorSignature {
+                types: super::resolution::finish_types(left, right, result, control)?,
+                declared: Some(row.oid),
+            });
         }
+        Ok(OperatorSignature {
+            types: self.native_types(left, right, resolver, control)?,
+            declared: None,
+        })
+    }
+
+    fn native_types(
+        self,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
         let catalog = resolver
             .and_then(|r| r.enum_labels())
             .filter(|c| c.value_has_casts());

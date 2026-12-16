@@ -14,7 +14,7 @@ use super::{
 use crate::physical::construction::OperatorBuild;
 use crate::query::binding::sources::SourceBindings;
 use crate::{HashJoin, NestedLoopJoin};
-use uqa_sql::semantics::{join_using_predicate_owned, resolve_join_using_with_control};
+use uqa_sql::semantics::{join_using_predicate_owned, resolve_join_using_with_resolver};
 
 #[expect(
     clippy::too_many_lines,
@@ -247,11 +247,12 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         params,
                         ctes,
                     )?;
-                    let resolved_using = resolve_join_using_with_control(
+                    let resolved_using = resolve_join_using_with_resolver(
                         using.as_ref(),
                         *natural,
                         &left_schema,
                         &right_schema,
+                        context.types,
                         &control,
                     )?;
                     let effective_on = resolved_using

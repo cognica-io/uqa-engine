@@ -601,3 +601,44 @@ fn a_removed_key_stays_reserved_until_the_change_is_visible(
     observer.close().unwrap();
     db.close().unwrap();
 }
+
+#[rstest::rstest]
+fn cancellation_removes_only_the_waiting_comparison_claim(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+) {
+    use crate::tests::waits::LockWait;
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("interrupted"));
+    magnitudes(&db);
+    execute(&db, MAGNITUDE);
+    let observer = db.new_session().unwrap();
+    let waiter = db.new_session().unwrap();
+    execute(&waiter, "SET lock_timeout='60s'");
+    execute(&db, "BEGIN; INSERT INTO magnitudes VALUES (3)");
+    let cancel = waiter.cancellation_token();
+    let wait = LockWait::between(&observer, &waiter, &db);
+    let worker = std::thread::spawn(move || {
+        let result = waiter.sql("INSERT INTO magnitudes VALUES (-3)", &[]);
+        (waiter, result)
+    });
+    let observed = wait.observed(&worker);
+    cancel.cancel();
+    let (waiter, result) = worker.join().unwrap();
+    let error = result.unwrap_err();
+    assert!(observed, "{error:?}");
+    assert_eq!(error.sqlstate(), Some("57014"), "{error:?}");
+    waiter.reset_cancellation();
+    let wait = LockWait::between(&observer, &waiter, &db);
+    let retry = std::thread::spawn(move || {
+        execute(&waiter, "INSERT INTO magnitudes VALUES (-3)");
+        waiter
+    });
+    let observed = wait.observed(&retry);
+    execute(&db, "ROLLBACK");
+    let waiter = retry.join().unwrap();
+    assert!(observed, "cancellation released another transaction's key");
+    fails(&observer, "INSERT INTO magnitudes VALUES (3)", "23505");
+    waiter.close().unwrap();
+    observer.close().unwrap();
+    db.close().unwrap();
+}

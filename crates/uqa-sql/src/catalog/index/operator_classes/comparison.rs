@@ -20,7 +20,7 @@ use crate::{
 };
 use std::cmp::Ordering;
 use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionVec},
+    memory::{Produced, ProductionControl},
     Value,
 };
 
@@ -76,13 +76,7 @@ pub fn compare_procedure(
     values: (&Value, &Value),
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
-    let mut inputs = ProductionVec::new(*control);
-    for value in [values.0, values.1] {
-        let (value, memory) = control.copy_value(value)?.into_parts();
-        inputs.push_produced(control.finish((None, value), memory)?)?;
-    }
-    let result = crate::expr::invoke_support(engine, binding, inputs.finish()?, control)?;
-    control.check()?;
+    let result = crate::expr::invoke_binary_support(engine, binding, values, control)?;
     match &*result {
         Value::Int(n) => Ok(n.cmp(&0)),
         Value::Null => Err(SQLError::Internal(format!(

@@ -236,7 +236,9 @@ Each durable record has a stable key and a fixed set of fields shared by the mem
 
 Storage retains typed keys and row identities in a versioned search tree. A comparison request borrows the search value and one decoded pivot. Execution invokes the bound comparison procedure with the selected collation after the storage call returns. Equal keys retain their input order in a build. Traversal ranks both endpoints and decodes only the entries requested by the consumer.
 
-A structural edit starts from a private fork of the selected root. Publication checks its lineage and revision. On an unrelated edit the stored input can be applied to a fresh fork. If the target row changed, its captured revision no longer identifies the same mutation. Publication, transaction reservations and serializable observations must also satisfy the deterministic schedules in the design on every persistent provider.
+A structural edit starts from a private fork of the selected root. Publication checks its lineage and revision. On an unrelated edit the stored input can be applied to a fresh fork. If the target row changed, its captured revision no longer identifies the same mutation. The provider publishes the evaluated tuple with its row. Each cached comparison root refers to one immutable input snapshot. A newer publication invalidates a replacement prepared against a different snapshot. A cold reader builds the order from stored tuples, including the result of any predicate. Changing a routine cannot cause this read to evaluate old index expressions again.
+
+A unique check samples claims by generation and invokes the equality comparison after releasing the coordinator. A claim pins the selected generation while its transaction holds the corresponding lock. Updates and deletes keep the old evaluated key reserved until completion. Serializable reads register the index before probing, including empty probes. Writes identify the affected row in the same index. Separate sessions and processes exercise commit, rollback, savepoints and owner exit.
 
 ### Generic data models
 

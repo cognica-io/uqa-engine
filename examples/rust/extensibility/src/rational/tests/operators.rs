@@ -201,6 +201,48 @@ fn group_keys_and_set_operations_use_the_declared_class() {
     db.close().unwrap();
 }
 
+#[test]
+fn join_operators_use_the_declared_class() {
+    let db = samples();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples a JOIN samples b USING (v)",
+        &[Value::Int(7)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn membership_operators_use_the_declared_class() {
+    let db = samples();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN ('1/2'::rational, '10/11'::rational)",
+        &[Value::Int(3)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn nested_field_operators_use_the_declared_class() {
+    let db = samples();
+    printed(
+        &db,
+        "SELECT ARRAY['1/3'::rational] < ARRAY['1/2'::rational] AS printed",
+        &[Value::Bool(true)],
+    );
+    printed(
+        &db,
+        "SELECT ARRAY['1/3'::rational] = ARRAY['1/2'::rational] AS printed",
+        &[Value::Bool(false)],
+    );
+    printed(
+        &db,
+        "SELECT row('1/3'::rational,1) < row('1/2'::rational,0) AS printed",
+        &[Value::Bool(true)],
+    );
+    db.close().unwrap();
+}
 fn printed(db: &uqa_engine::Engine, sql: &str, expected: &[Value]) {
     let result = db
         .sql(sql, &[])
@@ -227,6 +269,95 @@ fn ascending_and_descending_search_members_are_independent() {
         "SELECT v FROM samples UNION ALL SELECT v FROM samples ORDER BY v DESC",
     ] {
         fail(&db, query, "42883");
+    }
+    db.close().unwrap();
+}
+
+#[test]
+fn using_predicates_respect_the_selected_equality_overload() {
+    let db = samples();
+    run(&db, "CREATE SCHEMA alternate;");
+    run(&db, "CREATE FUNCTION alternate.relation(a rational,b rational) RETURNS boolean LANGUAGE SQL IMMUTABLE STRICT AS $$SELECT rational_cmp(a,b) <> 0$$;");
+    run(&db, "CREATE OPERATOR alternate.= (LEFTARG=rational, RIGHTARG=rational, FUNCTION=alternate.relation);");
+    run(&db, "SET search_path=alternate,public;");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples a JOIN samples b USING(v)",
+        &[Value::Int(18)],
+    );
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples a JOIN samples b ON a.v OPERATOR(public.=) b.v",
+        &[Value::Int(7)],
+    );
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples a NATURAL JOIN samples b",
+        &[Value::Int(18)],
+    );
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN ('1/2'::rational,'10/11'::rational)",
+        &[Value::Int(5)],
+    );
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v = ANY(ARRAY['1/2'::rational])",
+        &[Value::Int(3)],
+    );
+    printed(&db, "SELECT count(*) AS printed FROM samples WHERE v = ALL(ARRAY['1/2'::rational, '10/11'::rational])", &[Value::Int(2)]);
+    printed(&db, "SELECT count(*) AS printed FROM samples WHERE v OPERATOR(public.=) ANY(ARRAY['1/2'::rational])", &[Value::Int(2)]);
+    run(&db, "RESET search_path;");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN ('1/2'::rational,'10/11'::rational)",
+        &[Value::Int(3)],
+    );
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v = ANY(ARRAY['1/2'::rational])",
+        &[Value::Int(2)],
+    );
+    printed(&db, "SELECT count(*) AS printed FROM samples WHERE v = ALL(ARRAY['1/2'::rational, '10/11'::rational])", &[Value::Int(0)]);
+    printed(&db, "SELECT count(*) AS printed FROM samples WHERE v OPERATOR(public.=) ANY(ARRAY['1/2'::rational])", &[Value::Int(2)]);
+
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples a JOIN samples b USING(v)",
+        &[Value::Int(7)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn external_order_keeps_the_representative_of_each_rational_group() {
+    let db = samples();
+    run(&db, "CREATE TABLE wide (v rational, padding text)");
+    run(&db,"INSERT INTO wide SELECT v, repeat(n::text, 1792) FROM samples CROSS JOIN generate_series(1,8) numbers(n)");
+    let last = Value::Str("8".repeat(1792));
+    for memory in ["64kB", "64MB"] {
+        run(&db, &format!("SET work_mem TO '{memory}'"));
+        let result = db.sql("SELECT DISTINCT ON (v) v::text AS printed, padding FROM wide ORDER BY v, padding DESC",&[]).unwrap();
+        let expected = [Some("-3/2"), Some("1/3"), Some("1/2"), Some("10/11"), None];
+        assert_eq!(result.rows.len(), expected.len());
+        for (row, expected) in result.rows.iter().zip(expected) {
+            assert_eq!(
+                row["printed"],
+                expected.map_or(Value::Null, |text| Value::Str(text.into()))
+            );
+            assert_eq!(row["padding"], last);
+        }
+        printed(
+            &db,
+            "SELECT count(*) AS printed FROM wide GROUP BY v ORDER BY v",
+            &[
+                Value::Int(8),
+                Value::Int(8),
+                Value::Int(16),
+                Value::Int(8),
+                Value::Int(8),
+            ],
+        );
     }
     db.close().unwrap();
 }

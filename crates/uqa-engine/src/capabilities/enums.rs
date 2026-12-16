@@ -246,6 +246,30 @@ impl EnumLabelCatalog for Engine {
         uqa_sql::catalog::index::operator_classes::compare_procedure(self, binding, values, control)
     }
 
+    fn value_row_strategies(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Vec<(i64, i64)>>, SQLError> {
+        let catalog = self.catalog_read_view();
+        let definitions = &catalog.snapshot().definitions;
+        definitions
+            .index_support
+            .row_comparison_strategies(oid, &definitions.operators, control)
+    }
+
+    fn value_operator(
+        &self,
+        oid: u32,
+    ) -> Option<uqa_sql::catalog::operators::declared::StoredOperator> {
+        self.catalog_read_view()
+            .snapshot()
+            .definitions
+            .operators
+            .get(&oid)
+            .copied()
+    }
+
     fn value_operator_procedure(
         &self,
         oid: u32,
