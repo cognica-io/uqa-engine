@@ -643,9 +643,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                     oid, control,
                 );
             }
-            FunctionDispatch::DeclaredCast(operation) => {
+            FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key) => {
                 return crate::expr::type_by_oid_with_control(
-                    operation.key().target.get(),
+                    key.target.get(),
                     resolver.and_then(|resolver| resolver.enum_labels()),
                     control,
                 )

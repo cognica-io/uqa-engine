@@ -350,7 +350,7 @@ fn stored_casts_preserve_the_selected_operation_and_both_type_identities() {
         let mut payload = vec![51, code];
         payload.extend_from_slice(&key.source.get().to_le_bytes());
         payload.extend_from_slice(&key.target.get().to_le_bytes());
-        let dispatch = FunctionDispatch::DeclaredCast(operation);
+        let dispatch = FunctionDispatch::from(operation);
         assert_dispatch(dispatch, &payload);
         let selected = FunctionBinding::dispatched(dispatch);
         let bytes = serde_json::to_vec(&selected).unwrap();

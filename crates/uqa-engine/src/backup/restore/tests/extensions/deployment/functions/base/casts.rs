@@ -113,3 +113,50 @@ fn cast_definitions_and_conversions_follow_the_restored_catalog(
         Cut::Rollback | Cut::Unchanged => assert_eq!((original, before), (current, after)),
     }
 }
+
+#[rstest::rstest]
+fn a_view_retains_its_binary_conversion_when_the_cast_is_replaced(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let (original, replacement) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            execute(&db, "CREATE CAST (bytea AS text) WITHOUT FUNCTION");
+            execute(&db, "CREATE TABLE raw_data (payload bytea)");
+            execute(&db, r"INSERT INTO raw_data VALUES ('\x4869')");
+            execute(
+                &db,
+                "CREATE VIEW read_text AS SELECT payload::text AS decoded FROM raw_data",
+            );
+            (db, ())
+        },
+        |db| {
+            execute(db, "DROP CAST (bytea AS text)");
+            assert_eq!(
+                execute(db, "SELECT decoded FROM read_text")[0]["decoded"],
+                Value::Str("Hi".into())
+            );
+            execute(db, "CREATE CAST (bytea AS text) WITH INOUT");
+        },
+        |db, _| {
+            let stored = execute(db, "SELECT decoded FROM read_text");
+            let current = execute(db, "SELECT payload::text AS decoded FROM raw_data");
+            let definition = execute(db, "SELECT pg_get_viewdef('read_text'::regclass) AS def");
+            assert_eq!(stored[0]["decoded"], Value::Str("Hi".into()));
+            assert_eq!(
+                definition[0]["def"],
+                Value::Str(" SELECT (payload)::text AS decoded\n   FROM raw_data;".into())
+            );
+            current[0]["decoded"].clone()
+        },
+    );
+    assert_eq!(original, Value::Str("Hi".into()));
+    assert_eq!(replacement, Value::Str(r"\x4869".into()));
+}

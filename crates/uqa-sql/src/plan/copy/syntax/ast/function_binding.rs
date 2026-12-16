@@ -51,13 +51,9 @@ impl SyntaxCopy for crate::ast::TypeSupportOperation {
 
 syntax_struct!(crate::catalog::casts::CastKey { source, target });
 
-syntax_enum!(crate::catalog::casts::CastOperation {
-    Binary(value0),
-    InputOutput(value0)
-});
-
 syntax_enum!(crate::ast::FunctionDispatch {
-    DeclaredCast(value0),
+    BinaryCast(value0),
+    InputOutputCast(value0),
     NumericOperator(value0),
     CatalogBinary,
     TypeSupport { operation, type_oid },

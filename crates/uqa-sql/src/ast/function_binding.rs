@@ -304,7 +304,8 @@ pub enum FunctionDispatch {
     /// A binary operator awaiting its operand types. Its token is in the call's name until the catalog selects the typed implementation.
     CatalogBinary,
     /// The input and output type identities of a selected binary or I/O coercion.
-    DeclaredCast(crate::catalog::casts::CastOperation),
+    BinaryCast(crate::catalog::casts::CastKey),
+    InputOutputCast(crate::catalog::casts::CastKey),
 }
 
 /// Operations provided by built-in scalar types to ordinary SQL callers.
@@ -452,7 +453,26 @@ pub enum RangeFunctionOperation {
     DoesNotExtendLeft,
 }
 
+impl From<crate::catalog::casts::CastOperation> for FunctionDispatch {
+    fn from(operation: crate::catalog::casts::CastOperation) -> Self {
+        use crate::catalog::casts::CastOperation;
+        match operation {
+            CastOperation::Binary(key) => Self::BinaryCast(key),
+            CastOperation::InputOutput(key) => Self::InputOutputCast(key),
+        }
+    }
+}
+
 impl FunctionDispatch {
+    pub const fn cast_operation(self) -> Option<crate::catalog::casts::CastOperation> {
+        use crate::catalog::casts::CastOperation;
+        match self {
+            Self::BinaryCast(key) => Some(CastOperation::Binary(key)),
+            Self::InputOutputCast(key) => Some(CastOperation::InputOutput(key)),
+            _ => None,
+        }
+    }
+
     /// Operations with exactly one catalog procedure, including stored calls without explicit OIDs.
     pub(crate) fn fixed_procedure_oid(self) -> Option<std::num::NonZeroU32> {
         match self {
@@ -511,7 +531,7 @@ impl FunctionDispatch {
             Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
             Self::CatalogBinary => "binary operator",
-            Self::DeclaredCast(_) => "CAST",
+            Self::BinaryCast(_) | Self::InputOutputCast(_) => "CAST",
             Self::TypeSupport { .. } => "type support function",
             Self::Pattern { operator, .. } => operator.syntax(),
             Self::PatternEscape { similar: false } => "pg_catalog.like_escape",

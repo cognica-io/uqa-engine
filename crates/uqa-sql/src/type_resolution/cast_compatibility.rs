@@ -120,7 +120,7 @@ pub(crate) fn select_declared_cast(
         Some(CastConversion::Function { arguments, .. }) => usize::from(arguments),
         Some(conversion) => {
             let operation = conversion.operation(key).expect("nonprocedural conversion");
-            let dispatch = crate::ast::FunctionDispatch::DeclaredCast(operation);
+            let dispatch = crate::ast::FunctionDispatch::from(operation);
             return Ok(Some(SelectedCast {
                 binding: crate::ast::FunctionBinding::dispatched_with_control(dispatch, control)?,
                 arguments: CastArguments::new(1, target, context),

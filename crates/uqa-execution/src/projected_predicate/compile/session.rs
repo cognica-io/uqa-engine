@@ -39,7 +39,13 @@ pub(super) fn required(
         ScalarExpr::Func {
             binding: Some(binding),
             ..
-        } if matches!(binding.dispatch, Some(FunctionDispatch::DeclaredCast(_))) => Ok(true),
+        } if binding
+            .dispatch
+            .and_then(FunctionDispatch::cast_operation)
+            .is_some() =>
+        {
+            Ok(true)
+        }
         ScalarExpr::Cast { expr, .. } => {
             let source = uqa_sql::scalar_type_with_control(expr, schema, params, control)?;
             let target = uqa_sql::scalar_type_with_control(expression, schema, params, control)?;

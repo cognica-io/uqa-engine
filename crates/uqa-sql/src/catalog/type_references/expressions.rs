@@ -115,8 +115,7 @@ impl TypeReferences<'_> {
             Some(FunctionDispatch::Enum { type_oid, .. }) => {
                 self.claim(type_oid, UserTypeKind::Enum)?;
             }
-            Some(FunctionDispatch::DeclaredCast(operation)) => {
-                let key = operation.key();
+            Some(FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key)) => {
                 self.type_oid(key.source.get())?;
                 self.type_oid(key.target.get())?;
             }

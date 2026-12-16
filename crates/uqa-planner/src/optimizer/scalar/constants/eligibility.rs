@@ -227,7 +227,9 @@ fn analyze(
             && order_by.is_empty()
             && !uqa_sql::semantics::is_builtin_aggregate(expression) =>
         {
-            if let Some(uqa_sql::ast::FunctionDispatch::DeclaredCast(operation)) = binding.dispatch
+            if let Some(operation) = binding
+                .dispatch
+                .and_then(uqa_sql::ast::FunctionDispatch::cast_operation)
             {
                 *evaluation = ConstantEvaluation::Catalog;
                 return Ok(operation.volatility() == FunctionVolatility::Immutable

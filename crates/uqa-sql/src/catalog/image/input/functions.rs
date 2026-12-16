@@ -44,7 +44,7 @@ impl Fields<'_> {
         let target = u32::from_le_bytes(self.binary.array().await?);
         CastKey::new(source, target)
             .and_then(|key| CastOperation::from_code(key, method))
-            .map(FunctionDispatch::DeclaredCast)
+            .map(FunctionDispatch::from)
             .ok_or_else(|| invalid("declared cast operation"))
     }
 
