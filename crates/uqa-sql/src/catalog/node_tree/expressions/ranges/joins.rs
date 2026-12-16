@@ -18,7 +18,8 @@ use crate::catalog::node_tree::expressions::{
 use crate::catalog::node_tree::{invalid, Field, Node};
 use crate::schema::join_output::JoinOutputSource;
 use crate::semantics::{
-    alias_join_schema, join_using_layout, resolve_join_using, ResolvedJoinUsing,
+    alias_join_schema, join_using_layout, resolve_join_using, resolve_join_using_with_resolver,
+    ResolvedJoinUsing,
 };
 use crate::{ColumnType, RowSchema, SQLError};
 use pg_query::protobuf::{CoercionForm, RteKind};
@@ -71,12 +72,24 @@ impl RangeScope<'_> {
         let children = [left.index, right.index];
         let left_schema = &self.ranges[left.index].public;
         let right_schema = &self.ranges[right.index].public;
-        let using = resolve_join_using(
-            declaration.using,
-            declaration.natural,
-            left_schema,
-            right_schema,
-        )?;
+        let using = if let Some(resolver) = encoder.context.types {
+            resolve_join_using_with_resolver(
+                declaration.using,
+                declaration.natural,
+                left_schema,
+                right_schema,
+                resolver,
+                &ProductionControl::uncontrolled(),
+            )?
+            .map(|using| using.into_uncontrolled().expect("join node operands"))
+        } else {
+            resolve_join_using(
+                declaration.using,
+                declaration.natural,
+                left_schema,
+                right_schema,
+            )?
+        };
         let (output, fields) =
             join_layout(declaration.kind, left_schema, right_schema, using.as_ref())?;
         let public = alias_join_schema(&output, declaration.alias, declaration.column_aliases)?;
@@ -250,16 +263,40 @@ impl RangeScope<'_> {
             None => {
                 let mut predicates = Vec::new();
                 if let Some(using) = using {
-                    for (_, l, r) in using.inputs() {
-                        predicates.push(
-                            Encoder::typed_binary(
-                                BinaryOp::Equal,
-                                self.input_var(inputs[0].index, l, true)?,
-                                self.input_var(inputs[1].index, r, true)?,
-                            )?
-                            .node
-                            .into(),
-                        );
+                    for (l, r, selected) in using.comparison_inputs() {
+                        let left = self.input_var(inputs[0].index, l, true)?;
+                        let right = self.input_var(inputs[1].index, r, true)?;
+                        let predicate = if let Some((binding, operands)) = selected {
+                            let [left_type, right_type] = operands else {
+                                return Err(SQLError::Internal(
+                                    "invalid USING operator signature".into(),
+                                ));
+                            };
+                            let oid = binding.operator_oid().expect("selected USING operator");
+                            let procedure = encoder
+                                .context
+                                .types
+                                .and_then(|resolver| resolver.enum_labels())
+                                .and_then(|catalog| catalog.value_operator(oid.get()))
+                                .and_then(|row| row.implementation)
+                                .ok_or_else(|| {
+                                    SQLError::Internal(format!(
+                                        "cache lookup failed for operator {oid}"
+                                    ))
+                                })?;
+                            crate::catalog::node_tree::expressions::operator_node(
+                                i64::from(oid.get()),
+                                i64::from(procedure.function.get()),
+                                [
+                                    join_coerce(left, left_type)?,
+                                    join_coerce(right, right_type)?,
+                                ],
+                                ColumnType::Boolean,
+                            )
+                        } else {
+                            Encoder::typed_binary(BinaryOp::Equal, left, right)?
+                        };
+                        predicates.push(predicate.node.into());
                     }
                 }
                 match predicates.len() {

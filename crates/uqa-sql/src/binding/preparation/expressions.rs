@@ -400,13 +400,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 return Ok(result);
             }
             ScalarExpr::InList { .. } => CatalogOperands::Membership,
-            ScalarExpr::InSubquery { expr, subquery, .. } => {
-                CatalogOperands::SubqueryComparison(SubqueryComparison {
-                    op: BinaryOp::Equal.into(),
-                    lhs: expr,
-                    index: *subquery,
-                })
-            }
+            ScalarExpr::InSubquery {
+                expr,
+                subquery,
+                negated,
+            } => CatalogOperands::SubqueryComparison(SubqueryComparison {
+                op: crate::ast::Quantifier::membership(*negated).0.into(),
+                lhs: expr,
+                index: *subquery,
+            }),
             ScalarExpr::QuantifiedSubquery {
                 expr,
                 subquery,

@@ -210,7 +210,7 @@ mod tests {
     use super::*;
     use crate::RowSchemaExecution;
     use crate::{eval_scalar, ScalarEvalContext};
-    use uqa_sql::ast::ColumnType;
+    use uqa_sql::ast::{ColumnType, FunctionDispatch};
     use uqa_sql::expr::truthy;
 
     #[test]
@@ -618,30 +618,15 @@ mod tests {
         }
     }
 
-    fn membership(dispatch: &str, operator: &str, elements: Vec<Value>, oid: u32) -> ScalarExpr {
+    fn membership(
+        dispatch: FunctionDispatch,
+        operator: &str,
+        elements: Vec<Value>,
+        oid: u32,
+    ) -> ScalarExpr {
         ScalarExpr::Func {
-            name: dispatch.into(),
-            binding: Some(uqa_sql::ast::FunctionBinding {
-                object_id: None,
-                builtin_oid: None,
-                name: if dispatch == "__any_op" {
-                    "ANY operator"
-                } else {
-                    "ALL operator"
-                }
-                .into(),
-                argument_types: Vec::new(),
-                builtin: true,
-                dispatch: Some(if dispatch == "__any_op" {
-                    uqa_sql::ast::FunctionDispatch::AnyOperator
-                } else {
-                    uqa_sql::ast::FunctionDispatch::AllOperator
-                }),
-                invocation: None,
-                value_binding: None,
-                resolution_error: None,
-                input_collation: None,
-            }),
+            name: dispatch.label().into(),
+            binding: Some(uqa_sql::ast::FunctionBinding::dispatched(dispatch)),
             args: vec![
                 ScalarExpr::Column("mode".into()),
                 ScalarExpr::Literal(Value::Array(
@@ -667,7 +652,7 @@ mod tests {
             ]
         };
         let with_null = || vec![Value::Int(1), Value::Null];
-        let mut typed = membership("__any_op", "=", modes(), 1042);
+        let mut typed = membership(FunctionDispatch::AnyOperator, "=", modes(), 1042);
         if let ScalarExpr::Func { args, .. } = &mut typed {
             let ScalarExpr::Literal(value) = args[1].clone() else {
                 unreachable!("literal array")
@@ -683,10 +668,10 @@ mod tests {
         }
         let cases = [
             typed,
-            membership("__any_op", "=", modes(), 1042),
-            membership("__all_op", "<>", modes(), 1042),
-            membership("__any_op", "=", with_null(), 23),
-            membership("__all_op", "<>", with_null(), 23),
+            membership(FunctionDispatch::AnyOperator, "=", modes(), 1042),
+            membership(FunctionDispatch::AllOperator, "<>", modes(), 1042),
+            membership(FunctionDispatch::AnyOperator, "=", with_null(), 23),
+            membership(FunctionDispatch::AllOperator, "<>", with_null(), 23),
         ];
         let rows = [
             Value::FixedChar("AIR".into()),
@@ -722,11 +707,29 @@ mod tests {
 
     #[test]
     fn empty_ordered_or_user_typed_membership_keeps_the_canonical_evaluator() {
+        let mut declared = membership(FunctionDispatch::AnyOperator, "=", vec![Value::Int(1)], 23);
+        let ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        } = &mut declared
+        else {
+            unreachable!()
+        };
+        binding.value_binding = Some(Box::new(uqa_sql::ast::FunctionValueBinding::Operator(
+            std::num::NonZeroU32::MAX,
+        )));
+        assert!(uqa_sql::semantics::membership_operands(&declared).is_none());
         for expression in [
-            membership("__any_op", "=", Vec::new(), 23),
-            membership("__any_op", "<", vec![Value::Int(1)], 23),
-            membership("__all_op", "=", vec![Value::Int(1)], 23),
-            membership("__any_op", "=", vec![Value::Int(1)], 16_384),
+            declared,
+            membership(FunctionDispatch::AnyOperator, "=", Vec::new(), 23),
+            membership(FunctionDispatch::AnyOperator, "<", vec![Value::Int(1)], 23),
+            membership(FunctionDispatch::AllOperator, "=", vec![Value::Int(1)], 23),
+            membership(
+                FunctionDispatch::AnyOperator,
+                "=",
+                vec![Value::Int(1)],
+                16_384,
+            ),
         ] {
             assert!(
                 ProjectedPredicate::compile(&expression, &["mode".into()], &[])

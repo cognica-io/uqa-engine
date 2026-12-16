@@ -14,10 +14,7 @@ use crate::catalog::{
     collations::derivation::Derivation,
     work::{ReferenceWork, Work},
 };
-use crate::{
-    ast::BinaryOp,
-    plan::{OwnedScalarExpr, ScalarQueryArena},
-};
+use crate::plan::{OwnedScalarExpr, ScalarQueryArena};
 use uqa_core::memory::ProductionControl;
 
 mod application;
@@ -88,11 +85,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             array_coercions: AnalysisVec::new(&control),
             left_constants: AnalysisVec::new(&control),
         };
-        let op = if *negated {
-            BinaryOp::NotEqual
-        } else {
-            BinaryOp::Equal
-        };
+        let (op, _) = crate::ast::Quantifier::membership(*negated);
         let mut selected = Derivation::None;
         if let Some(common) = common {
             let array = analysis
@@ -106,11 +99,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 )
                 .await?;
             let mut left = needle.copy_with_control(&control)?;
-            self.binary(
+            let result = self.binary(
                 op,
                 &mut left,
                 &mut ExpressionType::resolved_owned(Some(common)),
             )?;
+            crate::type_resolution::boolean::require_array_comparison(&result)?;
             selected = selected.combine(left.derivation.combine(array).error_only());
             analysis
                 .left_constants
@@ -128,7 +122,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 continue;
             }
             let mut left = needle.copy_with_control(&control)?;
-            self.binary(op, &mut left, item)?;
+            let result = self.binary(op, &mut left, item)?;
+            crate::type_resolution::boolean::require_argument_type(
+                Some(&result),
+                "IN",
+                Some(self.routines),
+            )?;
             selected = selected.combine(ExpressionType::comparison(&left, item));
             self.validate_membership_operands(expr, &list[index], input)?;
             analysis

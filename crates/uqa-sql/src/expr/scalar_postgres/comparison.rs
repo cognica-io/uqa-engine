@@ -96,7 +96,7 @@ pub(in crate::expr) fn evaluate_with_context(
             any_all(args, Quantifier::All, control, context, operator, collation)
         }
         FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
-            is_distinct(args, control, context, collation)
+            is_distinct(args, control, context, operator, collation)
         }
         FunctionDispatch::ValueNullTest { negated } => {
             let [value] = args else {
@@ -154,39 +154,16 @@ fn any_all(
         }
         return Err(SQLError::TypeMismatch("ANY/ALL requires an array".into()));
     };
-    let mut truth = crate::expr::QuantifiedTruth::new(quantifier);
-    let mut elements = array.elements_with_control(control)?;
-    if let Some(oid) = operator {
-        let engine = context
-            .engine
-            .ok_or_else(|| SQLError::Internal("missing array operator engine".into()))?;
-        let catalog = engine
-            .enum_labels()
-            .ok_or_else(|| SQLError::Internal("missing array operator catalog".into()))?;
-        let signature = catalog
-            .value_operator(oid.get())
-            .and_then(|row| row.implementation)
-            .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for operator {oid}")))?;
-        let (mut binding, _memory) = catalog
-            .value_operator_procedure(signature.function.get(), control)?
-            .into_parts();
-        binding.input_collation = collation;
-        while let Some(item) = elements.next_element()? {
-            let result =
-                crate::expr::invoke_binary_support(engine, &binding, (&args[0], item), control)?;
-            let value = match &*result {
-                Value::Null => None,
-                Value::Bool(b) => Some(*b),
-                _ => {
-                    return Err(SQLError::Internal(
-                        "array operator returned a non-boolean value".into(),
-                    ))
-                }
-            };
-            if truth.observe(value).is_break() {
-                break;
-            }
-        }
+    enum ElementTest<'a> {
+        Native(BinaryOp),
+        Procedure(&'a crate::expr::value_catalog::DeclaredComparison<'a>),
+    }
+    let procedure;
+    let test = if let Some(oid) = operator {
+        procedure = crate::expr::value_catalog::DeclaredComparison::select(
+            oid, context, collation, control,
+        )?;
+        ElementTest::Procedure(&procedure)
     } else {
         let Value::Str(token) = &args[2] else {
             return Err(SQLError::Internal("missing array operator token".into()));
@@ -196,13 +173,17 @@ fn any_all(
             .ok_or_else(|| SQLError::Unsupported(format!("operator `{token}` with ANY/ALL")))?
             .binary()
             .with_input_collation(collation);
-        while let Some(item) = elements.next_element()? {
-            if truth
-                .observe(compare_value(op, &args[0], item, control, context, 0)?)
-                .is_break()
-            {
-                break;
-            }
+        ElementTest::Native(op)
+    };
+    let mut truth = crate::expr::QuantifiedTruth::new(quantifier);
+    let mut elements = array.elements_with_control(control)?;
+    while let Some(item) = elements.next_element()? {
+        let value = match &test {
+            ElementTest::Native(op) => compare_value(*op, &args[0], item, control, context, 0)?,
+            ElementTest::Procedure(procedure) => procedure.evaluate(&args[0], item, control)?,
+        };
+        if truth.observe(value).is_break() {
+            break;
         }
     }
     Ok(truth.value().map_or(Value::Null, Value::Bool))
@@ -212,6 +193,7 @@ fn is_distinct(
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
 ) -> Result<Value> {
     control.check()?;
@@ -224,6 +206,14 @@ fn is_distinct(
         (Value::Null, Value::Null) => false,
         (Value::Null, _) | (_, Value::Null) => true,
         (left, right) => {
+            if let Some(oid) = operator {
+                let procedure = crate::expr::value_catalog::DeclaredComparison::select(
+                    oid, context, collation, control,
+                )?;
+                return Ok(procedure
+                    .evaluate(left, right, control)?
+                    .map_or(Value::Null, |equal| Value::Bool(!equal)));
+            }
             compare_value(
                 BinaryOp::Equal.with_input_collation(collation),
                 left,

@@ -175,6 +175,16 @@ pub(crate) fn bind_stored_operator(
         control: *control,
         literal_binding: LiteralBinding::Stored,
     };
+    if let ScalarExpr::Func { binding, args, .. } = expression {
+        if binding
+            .as_ref()
+            .and_then(|b| b.dispatch)
+            .is_some_and(crate::ast::FunctionDispatch::comparison_operands)
+        {
+            Binder { context, memory }.coerce_operator_operands(binding, args)?;
+            return Ok(true);
+        }
+    }
     let Some(selected) = context.selected_operator(expression)? else {
         return Ok(false);
     };

@@ -7,7 +7,7 @@
 //! Selected membership construction moves independently owned operands into admitted comparison containers.
 
 use crate::{
-    ast::{BinaryOp, FunctionBinding, FunctionDispatch},
+    ast::FunctionBinding,
     plan::{OwnedScalarExpr, ScalarInputWork as Work},
     schema::retention::CatalogRetentionError,
     SQLError, ScalarExpr,
@@ -127,6 +127,8 @@ where
     drop(selected);
     let array = array.finish()?;
     let individual = individual.finish()?;
+    let (operation, quantifier) = crate::ast::Quantifier::membership(negated);
+    let dispatch = quantifier.array_dispatch();
     let count = usize::from(!array.is_empty()) + individual.len();
     let mut comparisons = ProductionVec::new(*control);
     comparisons.reserve(count)?;
@@ -135,19 +137,12 @@ where
     } else {
         let lhs = left(&mut value, count > 1, control, work).await?;
         let array = OwnedScalarExpr::array_from(Items::new(array), control, work).await?;
-        let (operator, memory) = control
-            .copy_text(if negated { "<>" } else { "=" })?
-            .into_parts();
+        let (operator, memory) = control.copy_text(operation.sql())?.into_parts();
         let operator =
             OwnedScalarExpr::literal(control.finish(Value::Str(operator), memory)?, control)?;
-        let dispatch = if negated {
-            FunctionDispatch::AllOperator
-        } else {
-            FunctionDispatch::AnyOperator
-        };
         let binding = FunctionBinding::dispatched_with_control(dispatch, control)?;
         let call = OwnedScalarExpr::call_from(
-            control.copy_text(if negated { "__all_op" } else { "__any_op" })?,
+            control.copy_text(dispatch.label())?,
             Some(binding),
             [lhs, array, operator].into_iter(),
             control,
@@ -164,16 +159,7 @@ where
         work.checkpoint().await?;
         control.check()?;
         let lhs = left(&mut value, index + 1 < length, control, work).await?;
-        let comparison = OwnedScalarExpr::binary(
-            if negated {
-                BinaryOp::NotEqual
-            } else {
-                BinaryOp::Equal
-            },
-            lhs,
-            item,
-            control,
-        )?;
+        let comparison = OwnedScalarExpr::binary(operation, lhs, item, control)?;
         push(&mut comparisons, comparison, control).map_err(W::Error::from)?;
     }
     if let Some(value) = value {

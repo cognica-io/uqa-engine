@@ -14,6 +14,27 @@ use crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
 use crate::type_resolution::composite_rows::{row_cast_error, validate_width};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn retain_operator_subquery_test(
+        &mut self,
+        target: &crate::ScalarExpr,
+        binding: uqa_core::memory::Produced<crate::ast::FunctionBinding>,
+    ) -> Result<(), SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let (binding, memory) = binding.into_parts();
+        let operator = binding
+            .operator_oid()
+            .expect("selected subquery operator")
+            .get();
+        self.parameters.retain_subquery_test(
+            target,
+            control.finish(
+                crate::ir::BoundSubqueryTest::Function { operator, binding },
+                memory,
+            )?,
+        )
+    }
+
     pub(super) fn retain_scalar_subquery_test(
         &mut self,
         target: &crate::ScalarExpr,
@@ -78,17 +99,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                             .push_produced(control.finish(oid, control.empty_reservation())?)?;
                     }
                 } else if let Some(target) = target {
-                    let (binding, memory) = binding.into_parts();
-                    self.parameters.retain_subquery_test(
-                        target,
-                        control.finish(
-                            crate::ir::BoundSubqueryTest::Function {
-                                operator: oid,
-                                binding,
-                            },
-                            memory,
-                        )?,
-                    )?;
+                    self.retain_operator_subquery_test(target, binding)?;
                 }
                 continue;
             }

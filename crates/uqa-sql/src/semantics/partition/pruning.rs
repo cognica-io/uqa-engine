@@ -83,10 +83,7 @@ impl Restriction<'_> {
                 args,
                 ..
             } => {
-                let Some(comparison) = binding
-                    .dispatch
-                    .and_then(|dispatch| ArrayComparison::from_call(dispatch, args))
-                else {
+                let Some(comparison) = ArrayComparison::native(binding, args) else {
                     return Ok(true);
                 };
                 self.array_matches(&comparison)

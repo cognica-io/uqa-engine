@@ -185,7 +185,11 @@ impl Dispatch<'_> {
                 if binding.operator_oid().is_some() {
                     return Ok(true);
                 }
-                if crate::type_resolution::BinaryOperatorInput::call(name, Some(binding)).is_none()
+                if !binding
+                    .dispatch
+                    .is_some_and(crate::ast::FunctionDispatch::comparison_operands)
+                    && crate::type_resolution::BinaryOperatorInput::call(name, Some(binding))
+                        .is_none()
                 {
                     return Ok(false);
                 }

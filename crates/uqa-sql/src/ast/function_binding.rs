@@ -497,6 +497,18 @@ impl From<crate::catalog::casts::CastOperation> for FunctionDispatch {
 }
 
 impl FunctionDispatch {
+    /// Comparison syntax that retains the selected operator alongside the outer operation.
+    pub(crate) fn comparison_operands(self) -> bool {
+        matches!(
+            self,
+            Self::AnyOperator
+                | Self::AllOperator
+                | Self::IsDistinct
+                | Self::ValueIsDistinct
+                | Self::Conditional(ConditionalExpression::NullIf)
+        )
+    }
+
     pub const fn cast_operation(self) -> Option<crate::catalog::casts::CastOperation> {
         use crate::catalog::casts::CastOperation;
         match self {

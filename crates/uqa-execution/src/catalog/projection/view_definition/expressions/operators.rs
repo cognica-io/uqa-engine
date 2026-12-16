@@ -5,6 +5,7 @@
 //
 
 use super::{numeric_operator_precedence, Deparser, QueryPlan, SQLError, ScalarExpr, Scope};
+use uqa_core::Value;
 
 impl Deparser<'_> {
     pub(super) fn selected_operator(
@@ -19,6 +20,16 @@ impl Deparser<'_> {
         let Some(binding) = binding else {
             return Ok(None);
         };
+        if matches!(
+            binding.dispatch,
+            Some(
+                FunctionDispatch::IsDistinct
+                    | FunctionDispatch::ValueIsDistinct
+                    | FunctionDispatch::Conditional(_)
+            )
+        ) {
+            return Ok(None);
+        }
         let oid = binding.operator_oid().or_else(|| match binding.dispatch {
             Some(FunctionDispatch::Pattern { oid, .. }) => oid,
             Some(FunctionDispatch::Concat { oid }) => oid.and_then(std::num::NonZeroU32::new),
@@ -62,12 +73,47 @@ impl Deparser<'_> {
             );
             &qualified
         };
+        if let Some(dispatch @ (FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)) =
+            binding.dispatch
+        {
+            return self
+                .quantified_operator(dispatch, args, Some(token), scope, subqueries)
+                .map(Some);
+        }
         let operand = |input| self.operand(input, 80, false, scope, subqueries);
         Ok(Some(self.parenthesize(match args {
             [right] => format!("{token} {}", operand(right)?),
             [left, right] => format!("{} {token} {}", operand(left)?, operand(right)?),
             _ => return Err(SQLError::Internal("invalid operator operands".into())),
         })))
+    }
+
+    pub(super) fn quantified_operator(
+        &self,
+        dispatch: uqa_sql::ast::FunctionDispatch,
+        args: &[ScalarExpr],
+        selected: Option<&str>,
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
+        use uqa_sql::ast::FunctionDispatch;
+        let [left, right, ScalarExpr::Literal(Value::Str(operator))] = args else {
+            return Err(SQLError::Internal(
+                "invalid quantified operator operands".into(),
+            ));
+        };
+        let operator = selected.unwrap_or(operator);
+        // The array stands inside the parentheses `ANY` and `ALL` write, so it needs none of its own.
+        Ok(self.parenthesize(format!(
+            "{} {operator} {} ({})",
+            self.operand(left, 80, false, scope, subqueries)?,
+            if dispatch == FunctionDispatch::AnyOperator {
+                "ANY"
+            } else {
+                "ALL"
+            },
+            self.expression(right, scope, subqueries)?
+        )))
     }
 
     pub(super) fn distinct_operator(

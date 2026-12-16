@@ -15,7 +15,7 @@ use uqa_core::memory::{Produced, ProductionControl};
 
 pub(crate) struct OperatorSignature {
     pub types: Produced<[ColumnType; 3]>,
-    pub declared: Option<std::num::NonZeroU32>,
+    pub declared: Option<(std::num::NonZeroU32, std::num::NonZeroU32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -145,16 +145,11 @@ impl<'a> BinaryOperatorInput<'a> {
             |op| BinaryOperatorInput::from(op.binary()),
         );
         let selection = op.signature(left, right, resolver, control)?;
-        if crate::type_resolution::common::base_type(&selection.types[2]) != &ColumnType::Boolean {
-            return Err(SQLError::Routine {
-                sqlstate: "42809".into(),
-                message: "op ANY/ALL (array) requires operator to yield boolean".into(),
-            });
-        }
+        crate::type_resolution::boolean::require_array_comparison(&selection.types[2])?;
         Ok(selection)
     }
 
-    fn signature(
+    pub(crate) fn signature(
         self,
         left: Option<&ColumnType>,
         right: Option<&ColumnType>,
@@ -162,21 +157,32 @@ impl<'a> BinaryOperatorInput<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<OperatorSignature, SQLError> {
         if let Some(row) = self.declared(&[left, right], resolver, control)? {
-            let catalog = resolver.and_then(|r| r.enum_labels());
-            let ty = |oid: std::num::NonZeroU32| {
-                crate::expr::type_by_oid_with_control(oid.get(), catalog, control)
-            };
-            let left = ty(row.arguments.left.expect("binary operator"))?;
-            let right = ty(row.arguments.right)?;
-            let result = ty(row.implementation.expect("selected implementation").result)?;
-            return Ok(OperatorSignature {
-                types: super::resolution::finish_types(left, right, result, control)?,
-                declared: Some(row.oid),
-            });
+            return Self::declared_signature(row, resolver, control);
         }
         Ok(OperatorSignature {
             types: self.native_types(left, right, resolver, control)?,
             declared: None,
+        })
+    }
+
+    pub(crate) fn declared_signature(
+        row: crate::catalog::operators::declared::StoredOperator,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<OperatorSignature, SQLError> {
+        let catalog = resolver.and_then(|r| r.enum_labels());
+        let ty = |oid: std::num::NonZeroU32| {
+            crate::expr::type_by_oid_with_control(oid.get(), catalog, control)
+        };
+        let left = ty(row.arguments.left.expect("binary operator"))?;
+        let right = ty(row.arguments.right)?;
+        let implementation = row
+            .implementation
+            .ok_or_else(|| SQLError::Internal("operator is only a shell".into()))?;
+        let result = ty(implementation.result)?;
+        Ok(OperatorSignature {
+            types: super::resolution::finish_types(left, right, result, control)?,
+            declared: Some((row.oid, implementation.function)),
         })
     }
 

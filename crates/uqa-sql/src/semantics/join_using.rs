@@ -118,6 +118,27 @@ impl ResolvedJoinUsing {
             .map(|col| (col.name.as_str(), col.left, col.right))
     }
 
+    pub(crate) fn comparison_inputs(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            usize,
+            usize,
+            Option<(&crate::ast::FunctionBinding, &[ColumnType])>,
+        ),
+    > {
+        self.columns.iter().map(|column| {
+            (
+                column.left,
+                column.right,
+                column
+                    .operator
+                    .as_ref()
+                    .map(|op| (&op.procedure, op.arguments.as_slice())),
+            )
+        })
+    }
+
     /// Visit the original input positions in the same order as the merged SQL output.
     pub(crate) fn visit_output_inputs(
         &self,

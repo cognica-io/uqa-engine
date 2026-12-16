@@ -69,6 +69,67 @@ impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
     }
 }
 
+/// The comparison procedure has already been selected and its arguments evaluated.
+pub fn invoke_comparison(
+    engine: &dyn super::EngineHook,
+    binding: &crate::ast::FunctionBinding,
+    values: (&Value, &Value),
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>> {
+    let result = invoke_binary_support(engine, binding, values, control)?;
+    match &*result {
+        Value::Null => Ok(None),
+        Value::Bool(b) => Ok(Some(*b)),
+        _ => Err(crate::SQLError::Internal(
+            "comparison returned a non-boolean value".into(),
+        )),
+    }
+}
+
+pub(super) struct DeclaredComparison<'a> {
+    engine: &'a dyn super::EngineHook,
+    binding: Produced<crate::ast::FunctionBinding>,
+}
+
+impl<'a> DeclaredComparison<'a> {
+    pub(super) fn select(
+        oid: std::num::NonZeroU32,
+        context: &super::EvalContext<'a>,
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
+        let engine = context
+            .engine
+            .ok_or_else(|| crate::SQLError::Internal("missing comparison engine".into()))?;
+        let catalog = engine
+            .enum_labels()
+            .ok_or_else(|| crate::SQLError::Internal("missing comparison catalog".into()))?;
+        let signature = catalog
+            .value_operator(oid.get())
+            .and_then(|row| row.implementation)
+            .ok_or_else(|| {
+                crate::SQLError::Internal(format!("cache lookup failed for operator {oid}"))
+            })?;
+        let (mut binding, memory) = catalog
+            .value_operator_procedure(signature.function.get(), control)?
+            .into_parts();
+        binding.input_collation = collation;
+        Ok(Self {
+            engine,
+            binding: control.finish(binding, memory)?,
+        })
+    }
+
+    pub(super) fn evaluate(
+        &self,
+        left: &Value,
+        right: &Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<bool>> {
+        invoke_comparison(self.engine, &self.binding, (left, right), control)
+    }
+}
+
 pub(crate) fn invoke_binary_support(
     engine: &dyn super::EngineHook,
     binding: &crate::ast::FunctionBinding,

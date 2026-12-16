@@ -96,7 +96,7 @@ impl OwnedBinder<'_> {
         let control = &self.context.control;
         match &*expression {
             ScalarExpr::Func { .. } => Ok(self
-                .coerce_quantified_comparison(OwnedBindingCall::new(expression, control)?)?
+                .coerce_operator_operands(OwnedBindingCall::new(expression, control)?)?
                 .into_expression()),
             ScalarExpr::Binary { op, lhs, rhs } => {
                 let types = self

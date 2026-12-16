@@ -136,15 +136,23 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let Some(width) = left.row_constructor.as_ref().map(|fields| fields.len()) else {
             crate::type_resolution::row_comparison::validate_subquery_width(1, schema.len())?;
             let mut right = self.subquery_output_expression(&schema, 0)?;
-            let [left_type, right_type, result] = self.binary_types(op, &mut left, &mut right)?;
-            crate::type_resolution::row_comparison::require_boolean(&result)?;
-            if let Some(target) = target {
-                self.retain_scalar_subquery_test(
-                    target,
-                    op,
-                    [&left_type, &right_type],
-                    left.derivation.combine(right.derivation),
-                )?;
+            if let Some((result, binding)) =
+                self.operator_selection(op, &mut [&mut left, &mut right])?
+            {
+                crate::type_resolution::row_comparison::require_boolean(&result)?;
+                self.retain_operator_subquery_test(expression, binding)?;
+            } else {
+                let [left_type, right_type, result] =
+                    self.binary_types(op, &mut left, &mut right)?;
+                crate::type_resolution::row_comparison::require_boolean(&result)?;
+                if let Some(target) = target {
+                    self.retain_scalar_subquery_test(
+                        target,
+                        op,
+                        [&left_type, &right_type],
+                        left.derivation.combine(right.derivation),
+                    )?;
+                }
             }
             self.reject_set_inputs(
                 calls,

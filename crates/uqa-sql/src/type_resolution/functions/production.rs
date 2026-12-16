@@ -702,7 +702,17 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return match crate::type_resolution::CommonTypeContext::conditional(kind) {
                     Some(context) => common_argument_type(context, args, &argument_types, control),
                     None => {
-                        nullif::result_type(first(), &call_arguments, &effective_types, control)
+                        if binding.and_then(FunctionBinding::operator_oid).is_some() {
+                            copy(first(), control)
+                        } else {
+                            nullif::result_type(
+                                first(),
+                                &call_arguments,
+                                &effective_types,
+                                resolver,
+                                control,
+                            )
+                        }
                     }
                 };
             }
@@ -836,12 +846,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
-                super::super::operators::binary_result_type_with_control(
-                    BinaryOp::Equal,
-                    effective(0),
-                    effective(1),
-                    control,
-                )?;
+                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                    crate::type_resolution::BinaryOperatorInput::from(BinaryOp::Equal).types(
+                        effective(0),
+                        effective(1),
+                        resolver,
+                        control,
+                    )?;
+                }
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::BetweenSymmetric => {

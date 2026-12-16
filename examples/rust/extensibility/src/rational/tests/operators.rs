@@ -273,13 +273,18 @@ fn ascending_and_descending_search_members_are_independent() {
     db.close().unwrap();
 }
 
-#[test]
-fn using_predicates_respect_the_selected_equality_overload() {
+fn shadowed_equality() -> uqa_engine::Engine {
     let db = samples();
     run(&db, "CREATE SCHEMA alternate;");
     run(&db, "CREATE FUNCTION alternate.relation(a rational,b rational) RETURNS boolean LANGUAGE SQL IMMUTABLE STRICT AS $$SELECT rational_cmp(a,b) <> 0$$;");
     run(&db, "CREATE OPERATOR alternate.= (LEFTARG=rational, RIGHTARG=rational, FUNCTION=alternate.relation);");
     run(&db, "SET search_path=alternate,public;");
+    db
+}
+
+#[test]
+fn using_predicates_respect_the_selected_equality_overload() {
+    let db = shadowed_equality();
     printed(
         &db,
         "SELECT count(*) AS printed FROM samples a JOIN samples b USING(v)",
@@ -295,6 +300,18 @@ fn using_predicates_respect_the_selected_equality_overload() {
         "SELECT count(*) AS printed FROM samples a NATURAL JOIN samples b",
         &[Value::Int(18)],
     );
+    run(&db, "RESET search_path;");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples a JOIN samples b USING(v)",
+        &[Value::Int(7)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn array_comparisons_follow_the_bound_overload_and_qualification() {
+    let db = shadowed_equality();
     printed(
         &db,
         "SELECT count(*) AS printed FROM samples WHERE v IN ('1/2'::rational,'10/11'::rational)",
@@ -321,10 +338,66 @@ fn using_predicates_respect_the_selected_equality_overload() {
     printed(&db, "SELECT count(*) AS printed FROM samples WHERE v = ALL(ARRAY['1/2'::rational, '10/11'::rational])", &[Value::Int(0)]);
     printed(&db, "SELECT count(*) AS printed FROM samples WHERE v OPERATOR(public.=) ANY(ARRAY['1/2'::rational])", &[Value::Int(2)]);
 
+    db.close().unwrap();
+}
+
+#[test]
+fn declared_array_operators_retain_nulls_and_require_boolean_results() {
+    let db = shadowed_equality();
+    run(&db, "CREATE OPERATOR alternate.<> (LEFTARG=rational, RIGHTARG=rational, FUNCTION=alternate.relation);");
+    run(&db, "CREATE OPERATOR alternate.@= (LEFTARG=rational, RIGHTARG=rational, FUNCTION=alternate.relation);");
+    run(&db, "CREATE OPERATOR alternate.@# (LEFTARG=rational, RIGHTARG=rational, FUNCTION=rational_cmp);");
+    printed(&db,"SELECT count(*) AS printed FROM samples WHERE v NOT IN ('1/2'::rational, '10/11'::rational)",&[Value::Int(2)]);
     printed(
         &db,
-        "SELECT count(*) AS printed FROM samples a JOIN samples b USING(v)",
-        &[Value::Int(7)],
+        "SELECT count(*) AS printed FROM samples WHERE v @= ANY(ARRAY['1/2'::rational])",
+        &[Value::Int(3)],
+    );
+    printed(
+        &db,
+        "SELECT '1/2'::rational = ANY(ARRAY[NULL, '1/2'::rational]) AS printed",
+        &[Value::Null],
+    );
+    printed(
+        &db,
+        "SELECT '1/2'::rational = ANY(ARRAY[NULL, '1/3'::rational]) AS printed",
+        &[Value::Bool(true)],
+    );
+    fail(
+        &db,
+        "SELECT '1/2'::rational @# ANY(ARRAY['1/3'::rational])",
+        "42809",
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn array_operator_identity_survives_a_change_to_the_view_search_path() {
+    let db = shadowed_equality();
+    run(
+        &db,
+        "CREATE VIEW public.chosen AS SELECT v FROM samples WHERE v = ANY(ARRAY['1/2'::rational]);",
+    );
+    run(&db, "RESET search_path;");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM chosen",
+        &[Value::Int(3)],
+    );
+    let view = db
+        .sql(
+            "SELECT pg_get_viewdef('chosen'::regclass) AS definition",
+            &[],
+        )
+        .unwrap();
+    let Value::Str(text) = &view.rows[0]["definition"] else {
+        panic!("expected view definition");
+    };
+    assert!(text.contains("OPERATOR(alternate.=) ANY"), "{text}");
+    fail(
+        &db,
+        "DROP OPERATOR alternate.= (rational, rational)",
+        "2BP01",
     );
     db.close().unwrap();
 }
@@ -358,6 +431,171 @@ fn external_order_keeps_the_representative_of_each_rational_group() {
                 Value::Int(8),
             ],
         );
+    }
+    db.close().unwrap();
+}
+
+#[test]
+fn single_list_value_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN ('1/2'::rational)",
+        &[Value::Int(3)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN ('1/2'::rational)",
+        &[Value::Int(2)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn current_row_membership_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN (v)",
+        &[Value::Int(0)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN (v)",
+        &[Value::Int(5)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn mixed_list_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN (v,'1/2'::rational)",
+        &[Value::Int(3)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN (v,'1/2'::rational)",
+        &[Value::Int(5)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn array_and_column_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN (v,'1/2'::rational,'10/11'::rational)",
+        &[Value::Int(5)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IN (v,'1/2'::rational,'10/11'::rational)",
+        &[Value::Int(5)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn distinct_predicate_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IS DISTINCT FROM v",
+        &[Value::Int(5)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v IS DISTINCT FROM v",
+        &[Value::Int(0)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn nullif_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(NULLIF(v,v)) AS printed FROM samples",
+        &[Value::Int(5)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(NULLIF(v,v)) AS printed FROM samples",
+        &[Value::Int(0)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn quantified_subquery_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v = ANY(SELECT v FROM samples)",
+        &[Value::Int(5)],
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE v = ANY(SELECT v FROM samples)",
+        &[Value::Int(5)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn row_equality_observes_the_operator_search_path() {
+    let db = shadowed_equality();
+    fail(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE ROW(v,v) = ROW(v,v)",
+        "0A000",
+    );
+    run(&db, "RESET search_path");
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples WHERE ROW(v,v) = ROW(v,v)",
+        &[Value::Int(5)],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn comparison_syntax_requires_a_boolean_operator_result() {
+    let db = samples();
+    run(&db,"CREATE SCHEMA alternate; CREATE OPERATOR alternate.= (LEFTARG=rational, RIGHTARG=rational, FUNCTION=rational_cmp); SET search_path=alternate,public;");
+    for (statement, state) in [
+        (
+            "SELECT '1/2'::rational IS DISTINCT FROM '1/3'::rational",
+            "42804",
+        ),
+        ("SELECT NULLIF('1/2'::rational,'1/3'::rational)", "42804"),
+        (
+            "SELECT '1/2'::rational = ANY (SELECT '1/3'::rational)",
+            "42804",
+        ),
+        (
+            "SELECT '1/2'::rational IN ('1/3'::rational,'3/4'::rational)",
+            "42809",
+        ),
+        ("SELECT '1/2'::rational IN ('1/3'::rational)", "42804"),
+        (
+            "SELECT count(*) FROM samples WHERE v IN (v,'1/2'::rational)",
+            "42804",
+        ),
+    ] {
+        fail(&db, statement, state);
     }
     db.close().unwrap();
 }

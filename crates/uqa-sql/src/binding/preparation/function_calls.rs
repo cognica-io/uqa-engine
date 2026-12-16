@@ -479,7 +479,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         {
             self.coerce_row_comparison(BinaryOp::Equal.into(), left, right, true, None)?;
         } else {
-            self.binary(BinaryOp::Equal, left, right)?;
+            let result = self.binary(BinaryOp::Equal, left, right)?;
+            crate::type_resolution::boolean::require_comparison_result(&result, dispatch)?;
         }
         Ok(FunctionResult::Selected(Some(AnalysisType::Inline(
             ColumnType::Boolean,
@@ -544,7 +545,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 if let [left, right] = &mut arguments.values[..] {
                     let original = left.ty.clone();
                     let deferred = left.is_deferred() || right.is_deferred();
-                    let [selected, _, _] = self.binary_types(BinaryOp::Equal, left, right)?;
+                    let [selected, _, comparison] =
+                        self.binary_types(BinaryOp::Equal, left, right)?;
+                    crate::type_resolution::boolean::require_comparison_result(
+                        &comparison,
+                        crate::ast::FunctionDispatch::Conditional(kind),
+                    )?;
                     let result = if deferred || selected == ColumnType::Record && original.is_some()
                     {
                         original

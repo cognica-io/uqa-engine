@@ -19,6 +19,14 @@ pub struct ArrayComparison<'a> {
 }
 
 impl<'a> ArrayComparison<'a> {
+    /// Only native strategies admit direct comparisons during pruning or compiled filtering. A declared operator must invoke its selected procedure.
+    pub fn native(binding: &FunctionBinding, args: &'a [ScalarExpr]) -> Option<Self> {
+        if binding.operator_oid().is_some() {
+            return None;
+        }
+        Self::from_call(binding.dispatch?, args)
+    }
+
     /// The third argument carries the parser's comparison token for the selected operation.
     pub fn from_call(dispatch: FunctionDispatch, args: &'a [ScalarExpr]) -> Option<Self> {
         let quantifier = match dispatch {
