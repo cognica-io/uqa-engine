@@ -74,6 +74,13 @@ pub fn catalog_oid_in_use(
             .statistics_objects
             .values()
             .any(|row| i64::from(row.oid.get()) == oid)),
+
+        CatalogOidClass::ModelInstance => Ok(catalog
+            .snapshot()
+            .definitions
+            .model_instances
+            .values()
+            .any(|row| i64::from(row.oid.get()) == oid)),
         CatalogOidClass::Extension => Ok(catalog
             .snapshot()
             .definitions
@@ -215,6 +222,13 @@ pub fn largest_catalog_oid(
         snapshot
             .definitions
             .installed_extensions
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
+    oids.extend(
+        snapshot
+            .definitions
+            .model_instances
             .values()
             .map(|row| i64::from(row.oid.get())),
     );
@@ -446,6 +460,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Policy
         | CatalogOidClass::Statistics
         | CatalogOidClass::Extension
+        | CatalogOidClass::ModelInstance
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace

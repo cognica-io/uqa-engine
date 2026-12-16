@@ -119,7 +119,12 @@ pub(super) fn analyze_body_statement(
     reject_output_arguments: bool,
 ) -> Result<AnalyzedResult, SQLError> {
     if let UnifiedPlan::Command(command) = plan {
-        if let CommandPlan::Call { name, args } = command.as_ref() {
+        if let CommandPlan::Call {
+            name,
+            args,
+            model: None,
+        } = command.as_ref()
+        {
             let binding = scope.binding_context()?;
             let call = ProcedureCallAnalysis::new(args)?;
             let infer = |argument: &ExpressionPlan, target: Option<&ColumnType>| {

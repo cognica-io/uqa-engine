@@ -77,6 +77,10 @@ pub(super) fn describe(
         DATABASE_CLASS => (i64::from(object.object_id) == uqa_sql::catalog::DATABASE_OID)
             .then(|| format!("database {}", uqa_sql::catalog::DATABASE_NAME)),
         LANGUAGE_CLASS => language_name(object.object_id).map(|name| format!("language {name}")),
+        uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS => objects
+            .model_instances
+            .get(&object.object_id)
+            .map(|name| format!("data model instance {}", name.qualified_name())),
         EXTENSION_CLASS => objects
             .extensions
             .get(&object.object_id)

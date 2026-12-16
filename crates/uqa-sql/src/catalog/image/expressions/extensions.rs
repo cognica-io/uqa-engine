@@ -126,3 +126,56 @@ impl crate::catalog::extensions::CapturedInitialPrivileges {
         Ok(reader)
     }
 }
+
+impl crate::catalog::extensions::CapturedModelInstances {
+    pub fn image_reader<'a>(
+        &'a self,
+        memory: &'a MemoryBudget,
+        cancellation: &'a CancellationToken,
+    ) -> Result<DefinitionImageReader<'a>, SQLError> {
+        let mut reader = DefinitionImageReader::start(
+            Frame::NextModelInstance,
+            super::super::MODEL_INSTANCES,
+            self.len(),
+            memory,
+            cancellation,
+        )?;
+        reader.model_instances = Some(self.iter());
+        Ok(reader)
+    }
+}
+
+impl<'a> DefinitionImageReader<'a> {
+    pub(super) fn next_model_instance(&mut self) -> Result<(), SQLError> {
+        if let Some((name, row)) = self.model_instances.as_mut().and_then(Iterator::next) {
+            self.fields.text(name);
+            self.fields.scalar(row.oid.get().to_le_bytes());
+            self.fields.scalar(row.object_id);
+            self.fields.scalar(row.schema_generation);
+            self.fields.scalar(row.index_generation);
+            self.fields.scalar(row.storage_generation);
+            self.fields.identity(row.owner);
+            self.fields.scalar(row.extension.get().to_le_bytes());
+            self.fields.scalar(row.export.get().to_le_bytes());
+            self.fields.scalar(row.format.get().to_le_bytes());
+            self.fields.text(&row.configuration);
+            self.fields.count(row.grants.len());
+            self.push(Frame::NextModelInstance)?;
+            self.push(Frame::ModelGrants(&row.grants))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn model_grants(
+        &mut self,
+        entries: &'a [crate::catalog::extensions::ModelGrant],
+    ) -> Result<(), SQLError> {
+        if let Some((grant, rest)) = entries.split_first() {
+            self.fields.scalar(grant.operation.get().to_le_bytes());
+            self.fields.identity(grant.grantee);
+            self.fields.identity(grant.grantor);
+            self.push(Frame::ModelGrants(rest))?;
+        }
+        Ok(())
+    }
+}

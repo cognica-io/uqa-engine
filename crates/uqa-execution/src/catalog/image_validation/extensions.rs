@@ -44,6 +44,7 @@ pub(super) async fn with_work(
     let definitions = &catalog.snapshot().definitions;
     let installed = &definitions.installed_extensions;
     if installed.is_empty()
+        && definitions.model_instances.is_empty()
         && definitions.initial_privileges.is_empty()
         && definitions.operators.is_empty()
         && definitions.index_support.is_empty()
@@ -113,6 +114,42 @@ pub(super) async fn with_work(
                 .is_some()
             {
                 return Err(invalid("configuration"));
+            }
+        }
+    }
+
+    let mut objects = BudgetedMap::new(memory);
+    let mut model_oids = BudgetedMap::new(memory);
+    for (key, row) in definitions.model_instances.durable_entries() {
+        owners.checkpoint(work).await?;
+        let (namespace, _) = uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
+            .ok_or_else(|| invalid("model namespace"))?;
+        namespaces.insert(namespace, false)?;
+        owners.role(row.owner)?;
+        if objects.insert(row.object_id, ())?.is_some() || model_oids.insert(row.oid, ())?.is_some()
+        {
+            return Err(invalid("model instance identity"));
+        }
+        let runtime = definitions
+            .packages
+            .installed_model(installed, row)
+            .map_err(|_| invalid("model installation"))?;
+        let format = runtime
+            .descriptor
+            .format(row.format_id())
+            .ok_or_else(|| invalid("model format"))?;
+        runtime.validate_configuration(
+            row.format_id(),
+            row.configuration()?,
+            memory,
+            cancellation,
+        )?;
+        for grant in &row.grants {
+            owners.checkpoint(work).await?;
+            owners.role(grant.grantor)?;
+            owners.role(grant.grantee)?;
+            if format.operation(grant.operation_id()).is_none() {
+                return Err(invalid("model operation grant"));
             }
         }
     }

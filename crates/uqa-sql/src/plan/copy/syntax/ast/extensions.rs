@@ -28,3 +28,23 @@ syntax_enum!(observe crate::ast::ExtensionStmt {
     Update { name, version }, SetSchema { name, schema },
     Member { name, add, target }, Drop { names, if_exists, cascade }
 });
+
+syntax_struct!(crate::catalog::extensions::ModelGrant {
+    operation,
+    grantee,
+    grantor
+});
+
+syntax_struct!(crate::catalog::extensions::StoredModelInstance {
+    oid,
+    object_id,
+    schema_generation,
+    index_generation,
+    storage_generation,
+    owner,
+    extension,
+    export,
+    format,
+    configuration,
+    grants
+});

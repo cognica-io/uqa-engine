@@ -18,6 +18,7 @@ use uqa_sql::catalog::dependencies::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogObject {
     Extension(u32),
+    ModelInstance(u32),
     EventTrigger {
         name: String,
         oid: u32,
@@ -124,6 +125,10 @@ impl CatalogObjects {
     /// The object `address` names; `None` for one that does not exist or is not a user object.
     pub(super) fn catalog_object(&self, address: ObjectAddress) -> Option<CatalogObject> {
         match address.class_id {
+            uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS if address.sub_id == 0 => self
+                .model_instances
+                .get(&address.object_id)
+                .map(|_| CatalogObject::ModelInstance(address.object_id)),
             uqa_sql::catalog::dependencies::EXTENSION_CLASS if address.sub_id == 0 => self
                 .extensions
                 .get(&address.object_id)

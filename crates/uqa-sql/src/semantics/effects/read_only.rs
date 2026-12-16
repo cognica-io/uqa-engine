@@ -101,8 +101,9 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::Deallocate { .. }
         | CommandPlan::Explain { .. }
         | CommandPlan::DoBlock { .. }
-        | CommandPlan::Call { .. } => Ok(None),
-        CommandPlan::CreateTable(_)
+        | CommandPlan::Call { model: None, .. } => Ok(None),
+        CommandPlan::Call { model: Some(_), .. }
+        | CommandPlan::CreateTable(_)
         | CommandPlan::CreateTableIfNotExists(_)
         | CommandPlan::CreateTableAs { .. }
         | CommandPlan::CreateIndex(_)

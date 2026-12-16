@@ -62,6 +62,15 @@ impl Engine {
             &self.runtime.cancellation,
         )?;
         self.bind_installed_extensions(installed)?;
+        let instances = uqa_execution::catalog::extensions::instances::restore(
+            catalog,
+            self.durable.model_instances.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .model_instances
+            .write()
+            .replace_durable(instances);
         let privileges = uqa_execution::catalog::extensions::privileges::restore(
             catalog,
             self.durable.initial_privileges.read().budget(),

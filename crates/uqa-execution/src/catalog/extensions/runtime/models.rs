@@ -233,6 +233,17 @@ impl<'a> ModelRuntime<'a> {
         }
     }
 
+    /// Validate a creation or restored configuration without beginning an invocation.
+    pub fn validate_configuration(
+        self,
+        format: ModelFormatID,
+        configuration: &'a RawValue,
+        memory: &MemoryBudget,
+        cancellation: &CancellationToken,
+    ) -> ModelResult<()> {
+        let control = ModelControl::new(memory, cancellation, self.descriptor.limits)?;
+        self.definition(format, configuration, &control).map(|_| ())
+    }
     fn definition(
         self,
         format: ModelFormatID,

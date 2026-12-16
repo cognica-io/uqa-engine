@@ -21,7 +21,10 @@ use uqa_execution::{
             gin::{GinAnalyzerCatalogInput, RetainedGinAnalyzerOwners},
             named::NamedAnalyzerCatalogInput,
         },
-        extensions::{persistence::ExtensionCatalogInput, privileges::InitialPrivilegeInput},
+        extensions::{
+            instances::ModelInstanceInput, persistence::ExtensionCatalogInput,
+            privileges::InitialPrivilegeInput,
+        },
         security::roles::persistence::input::RoleCatalogInput,
     },
     schema::{
@@ -49,6 +52,7 @@ struct Candidate {
 
 enum Stage {
     Extensions(ExtensionCatalogInput),
+    ModelInstances(ModelInstanceInput),
     InitialPrivileges(InitialPrivilegeInput),
     Constraints(ConstraintCatalogInput),
     Roles(RoleCatalogInput),
@@ -352,6 +356,9 @@ impl Candidate {
             Stage::Extensions(input) => {
                 Stage::advance_extensions(input, engine, catalog, self.limits, control)?
             }
+            Stage::ModelInstances(input) => {
+                Stage::advance_model_instances(input, engine, catalog, self.limits, control)?
+            }
             Stage::Constraints(input) => {
                 Stage::advance_constraints(input, engine, catalog, self.limits, control)?
             }
@@ -484,6 +491,31 @@ impl Stage {
             None => Self::Extensions(input),
             Some(extensions) => {
                 engine.bind_installed_extensions(extensions)?;
+                Self::ModelInstances(ModelInstanceInput::new(
+                    catalog,
+                    limits,
+                    engine.durable.model_instances.read().budget(),
+                    control,
+                )?)
+            }
+        })
+    }
+
+    fn advance_model_instances(
+        mut input: ModelInstanceInput,
+        engine: &Engine,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Ok(match input.advance(1)? {
+            None => Self::ModelInstances(input),
+            Some(instances) => {
+                engine
+                    .durable
+                    .model_instances
+                    .write()
+                    .replace_durable(instances);
                 Self::InitialPrivileges(InitialPrivilegeInput::new(
                     catalog,
                     limits,

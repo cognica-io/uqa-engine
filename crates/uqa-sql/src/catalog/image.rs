@@ -88,6 +88,7 @@ const REPLICATION_ORIGINS: [u8; 8] = *b"UQAORG01";
 const SUBSCRIPTIONS: [u8; 8] = *b"UQASUB01";
 const INITIAL_PRIVILEGES: [u8; 8] = *b"UQAIPR01";
 const EXTENSIONS: [u8; 8] = *b"UQAEXT01";
+const MODEL_INSTANCES: [u8; 8] = *b"UQAMI001";
 const PUBLICATIONS: [u8; 8] = *b"UQAPUB01";
 const STATISTICS_OBJECTS: [u8; 8] = *b"UQASXO02";
 const EVENT_TRIGGERS: [u8; 8] = *b"UQAETG01";

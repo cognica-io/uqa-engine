@@ -27,6 +27,19 @@ impl DependencyBuilder<'_> {
         self.record_shared_relations(database)?;
         self.record_policies(database);
         self.record_owners_without_acl(database);
+        for row in self.catalog.snapshot().definitions.model_instances.values() {
+            let object = ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS,
+                row.oid.get(),
+            );
+            self.record_owned(
+                (database, object),
+                row.owner,
+                row.grants
+                    .iter()
+                    .map(|grant| (Some(grant.grantee), grant.grantor)),
+            );
+        }
         for (&object, initial) in self
             .catalog
             .snapshot()

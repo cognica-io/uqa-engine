@@ -194,7 +194,7 @@ pub(crate) fn read_procedure_inputs(
     let UnifiedPlan::Command(command) = &*plan else {
         unreachable!("CALL plan")
     };
-    let CommandPlan::Call { name, args } = command.as_ref() else {
+    let CommandPlan::Call { name, args, model } = command.as_ref() else {
         unreachable!("CALL command")
     };
     let mut scope = SchemaScope::for_analysis(binding)?;
@@ -228,19 +228,28 @@ pub(crate) fn read_procedure_inputs(
                 .map(super::ownership::AnalysisType::into_ordinary)
         })
         .collect::<Vec<_>>();
-    let resolved = call.resolve_types(name, overloads, &argument_types)?;
-    for (expression, target) in expressions
-        .iter_mut()
-        .zip(&resolved.invocation.argument_targets)
-    {
-        let target = types.resolve_catalog_column_type_name(target)?;
-        analysis.parameters.coerce_unknown(expression, &target)?;
-    }
-    let schema = call_output_schema(
-        types,
-        &resolved.function.def,
-        &resolved.invocation.parameter_types,
-    )?;
+    let (schema, routine_id) = if let Some(procedure) = model {
+        let targets = procedure.parameters(&decoded, &argument_types)?;
+        for (expression, target) in expressions.iter_mut().zip(targets) {
+            analysis.parameters.coerce_unknown(expression, target)?;
+        }
+        (None, None)
+    } else {
+        let resolved = call.resolve_types(name, overloads, &argument_types)?;
+        for (expression, target) in expressions
+            .iter_mut()
+            .zip(&resolved.invocation.argument_targets)
+        {
+            let target = types.resolve_catalog_column_type_name(target)?;
+            analysis.parameters.coerce_unknown(expression, &target)?;
+        }
+        let schema = call_output_schema(
+            types,
+            &resolved.function.def,
+            &resolved.invocation.parameter_types,
+        )?;
+        (schema, resolved.function.def.object_id)
+    };
     let constants = analysis.parameters.take_input_constants();
     let parameter_types = analysis.parameters.finish()?;
     let params = crate::prepared::analysis_parameters(&parameter_types);
@@ -250,7 +259,7 @@ pub(crate) fn read_procedure_inputs(
         .prepared_dependencies
         .take()
         .unwrap_or_default();
-    if let Some(identity) = resolved.function.def.object_id {
+    if let Some(identity) = routine_id {
         dependencies.routines.insert(identity);
     }
     plan.visit_scalar_expressions(&mut |expression| dependencies.include_expression(expression));

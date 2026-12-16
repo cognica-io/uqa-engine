@@ -119,6 +119,9 @@ fn remove_object(
                 false,
             )?;
         }
+        CatalogObject::ModelInstance(oid) => {
+            crate::catalog::extensions::instances::remove(context.extensions, *oid)?;
+        }
         CatalogObject::Extension(oid) => {
             crate::catalog::extensions::remove(context.extensions, *oid)?;
         }

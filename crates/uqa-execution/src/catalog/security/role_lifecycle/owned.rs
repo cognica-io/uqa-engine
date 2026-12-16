@@ -160,6 +160,14 @@ impl DropOwnedContext<'_> {
         address: ObjectAddress,
     ) -> Result<(), SQLError> {
         match address.class_id {
+            uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS => {
+                return crate::catalog::extensions::instances::remove_grants(
+                    self.removal.extensions,
+                    self.removal.shared_locks,
+                    address.object_id,
+                    &targets.identities,
+                );
+            }
             DATABASE_CLASS => {
                 return database_lifecycle::remove_role_grants(&self.database, &targets.names)
             }

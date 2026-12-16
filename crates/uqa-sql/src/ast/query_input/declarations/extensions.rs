@@ -31,3 +31,25 @@ stored_enum!(ExtensionStmt {
     Member {name: required, add: required, target: required, },
     Drop { names: required, if_exists: required, cascade: required, },
 });
+
+use crate::catalog::extensions::ModelGrant;
+stored_struct!(ModelGrant {
+    operation: required,
+    grantee: required,
+    grantor: required,
+});
+
+use crate::catalog::extensions::StoredModelInstance;
+stored_struct!(StoredModelInstance {
+    oid: required,
+    object_id: required,
+    schema_generation: required,
+    index_generation: required,
+    storage_generation: required,
+    owner: required,
+    extension: required,
+    export: required,
+    format: required,
+    configuration: required,
+    grants: required,
+});

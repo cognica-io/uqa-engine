@@ -1,0 +1,86 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Reserved model procedures. Both kinds of lowering resolve a canonical
+//! procedure reference here, before overload resolution for ordinary routines.
+
+use crate::{ast::ColumnType, ir::ScalarCallArgument, SQLError};
+use uqa_core::{RelationIdentity, RelationName};
+
+pub const MODEL_SCHEMA: &str = "uqa_data_model";
+
+macro_rules! procedures {
+    ($($variant:ident => $name:literal ($($parameter:ident),*)),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        pub enum ModelProcedure { $($variant),+ }
+
+        impl ModelProcedure {
+            pub(crate) fn resolve(name: &str) -> Option<Self> {
+                let reference = RelationIdentity::borrowed_reference(name)?;
+                if reference.schema? != RelationName::decoded(MODEL_SCHEMA) {
+                    return None;
+                }
+                $(if reference.name == RelationName::decoded($name) {
+                    return Some(Self::$variant);
+                })+
+                None
+            }
+
+            fn signature(self) -> (&'static str, &'static [ColumnType]) {
+                match self {
+                    $(Self::$variant => {
+                        const PARAMETERS: &[ColumnType] = &[$(ColumnType::$parameter),*];
+                        ($name, PARAMETERS)
+                    }),+
+                }
+            }
+        }
+    };
+}
+
+procedures! {
+    Create => "create_instance"(Text, Text, JsonB),
+    Rename => "rename_instance"(Text, Text),
+    SetSchema => "set_schema"(Text, Text),
+    SetOwner => "set_owner"(Text, Text),
+    Grant => "grant_operation"(Text, Text, Text),
+    Revoke => "revoke_operation"(Text, Text, Text),
+    Drop => "drop_instance"(Text, Boolean),
+}
+
+impl ModelProcedure {
+    /// All model procedures accept positional SQL arguments. Only the final
+    /// CASCADE flag on drop has a default (RESTRICT).
+    pub fn parameters(
+        self,
+        arguments: &[ScalarCallArgument<'_>],
+        types: &[Option<ColumnType>],
+    ) -> Result<&'static [ColumnType], SQLError> {
+        let (name, targets) = self.signature();
+        let default_drop = self == Self::Drop && arguments.len() + 1 == targets.len();
+        if (!default_drop && arguments.len() != targets.len())
+            || arguments.len() != types.len()
+            || types.iter().zip(targets).any(|(source, target)| {
+                source.as_ref().is_some_and(|ty| {
+                    let ty = crate::type_resolution::base_type(ty);
+                    crate::catalog::type_metadata::pg_type_oid(ty)
+                        != crate::catalog::type_metadata::pg_type_oid(target)
+                        && crate::type_resolution::cast_catalog_entry(ty, target)
+                            .is_none_or(|cast| cast.context != b'i')
+                })
+            })
+            || arguments
+                .iter()
+                .any(|argument| argument.name.is_some() || argument.explicit_variadic)
+        {
+            return Err(SQLError::Routine {
+                sqlstate: "42883".into(),
+                message: format!("invalid arguments for procedure {MODEL_SCHEMA}.{name}"),
+            });
+        }
+        Ok(&targets[..arguments.len()])
+    }
+}

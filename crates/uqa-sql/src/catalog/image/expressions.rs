@@ -54,6 +54,8 @@ enum Frame<'a> {
     NextStatisticsObject,
     NextSubscription,
     NextExtension,
+    NextModelInstance,
+    ModelGrants(&'a [crate::catalog::extensions::ModelGrant]),
     ExtensionConfiguration(&'a [crate::catalog::extensions::ExtensionConfiguration]),
     NextPrivileges,
     RightsEntries(
@@ -162,6 +164,13 @@ pub struct DefinitionImageReader<'a> {
             crate::catalog::extensions::StoredExtension,
         >,
     >,
+    model_instances: Option<
+        crate::catalog::named_definitions::CapturedDefinitionIter<
+            'a,
+            String,
+            crate::catalog::extensions::StoredModelInstance,
+        >,
+    >,
     publications: Option<
         crate::catalog::named_definitions::CapturedDefinitionIter<
             'a,
@@ -243,6 +252,7 @@ impl<'a> DefinitionImageReader<'a> {
             views: None,
             subscriptions: None,
             extensions: None,
+            model_instances: None,
             initial_privileges: None,
             publications: None,
             replication_origins: None,

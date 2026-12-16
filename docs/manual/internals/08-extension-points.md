@@ -66,7 +66,25 @@ A Rust package can register a data model in `SQLExtension::models`. Use `uqa_eng
 
 Use `Deployment::with_model` once per model export. The registry checks the logical package digest, the complete set of implementations, section and path references, limits and declared migration edges before opening the database. A model belongs to its SQL extension. Installing the extension records the logical contract. Reopening or restoring an installation requires the same contract. Neither operation calls the model to rebuild its definition. The loaded artifact and invocation state remain local to the process.
 
-The Rust interface covers registration, invocation and storage of model records by a host. SQL instance commands and SQL access to stored model data are still in development.
+### Model instances
+
+Install the SQL extension before creating one of its models. The first argument to `create_instance` is a local or schema-qualified SQL identifier. The second names the extension and the exported model. Both use SQL identifier quoting. The third is the model's JSONB configuration. With an extension `sensors` that exports a model `readings` and an operation `scan`, an owner can run the following commands.
+
+```sql
+CREATE EXTENSION sensors;
+CALL uqa_data_model.create_instance('public.samples', 'sensors.readings', '{}'::jsonb);
+CALL uqa_data_model.grant_operation('public.samples', 'scan', 'analyst');
+CALL uqa_data_model.rename_instance('public.samples', 'readings');
+CALL uqa_data_model.set_schema('public.readings', 'telemetry');
+CALL uqa_data_model.revoke_operation('telemetry.readings', 'scan', 'analyst');
+CALL uqa_data_model.set_owner('telemetry.readings', 'collector');
+```
+
+The destination schema and roles must already exist. Unqualified names use the session search path. Creation requires the schema's CREATE privilege. The owner controls instance names, ownership and grants. Grants refer to the operation and the role incarnation, so reusing a role name does not transfer access. A rename or schema move preserves the instance identity and records.
+
+`CALL uqa_data_model.drop_instance('telemetry.readings')` uses RESTRICT. A second argument of `true` selects CASCADE. Dropping the parent extension or schema checks its dependencies on instances. Deleting and recreating a name allocates a new identity. Creation, initial data, grants, renames and retirement participate in the SQL transaction, savepoints, full backups and incremental backups.
+
+An instance has its own catalog identity. Ordinary table DML does not target its internal records. Opening a database validates the installed package, selected format, role identities and configuration without replaying the creation callback.
 
 ### Model records
 

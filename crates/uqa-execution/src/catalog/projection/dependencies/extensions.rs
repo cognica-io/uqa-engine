@@ -15,7 +15,28 @@ use uqa_sql::{
 };
 
 impl DependencyBuilder<'_> {
-    pub(super) fn record_extensions(&mut self) {
+    pub(super) fn record_extensions(&mut self) -> Result<(), SQLError> {
+        for (key, row) in self.catalog.snapshot().definitions.model_instances.iter() {
+            let (namespace, _) = uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
+                .ok_or_else(|| SQLError::Internal("invalid model instance name".into()))?;
+            let instance = ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS,
+                row.oid.get(),
+            );
+            let schema = ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::NAMESPACE_CLASS,
+                namespace.get(),
+            );
+            if self.objects.is_unpinned(schema) {
+                self.recorder
+                    .record(instance, schema, DependencyKind::Normal);
+            }
+            self.recorder.record(
+                instance,
+                ObjectAddress::whole(EXTENSION_CLASS, row.extension.get()),
+                DependencyKind::Normal,
+            );
+        }
         for record in self
             .catalog
             .snapshot()
@@ -51,6 +72,7 @@ impl DependencyBuilder<'_> {
                     .record(member, extension, DependencyKind::Extension);
             }
         }
+        Ok(())
     }
 }
 

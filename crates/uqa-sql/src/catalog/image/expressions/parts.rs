@@ -17,6 +17,8 @@ impl<'a> DefinitionImageReader<'a> {
             Frame::NextReplicationOrigin => self.next_replication_origin()?,
             Frame::NextSubscription => self.next_subscription()?,
             Frame::NextExtension => self.next_extension()?,
+            Frame::NextModelInstance => self.next_model_instance()?,
+            Frame::ModelGrants(entries) => self.model_grants(entries)?,
             Frame::NextPrivileges => self.next_privileges()?,
             Frame::RightsEntries(entries) => self.rights_entries(entries)?,
             Frame::ExtensionMembers(entries) => self.extension_members(entries)?,

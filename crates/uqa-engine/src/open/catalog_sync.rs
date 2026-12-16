@@ -331,6 +331,13 @@ impl Engine {
                 &snapshot.installed_extensions,
             )?,
         );
+        snapshot.model_instances = CatalogGeneration::new(
+            uqa_execution::catalog::extensions::instances::merge_private(
+                catalog,
+                &current.model_instances,
+                &snapshot.model_instances,
+            )?,
+        );
         snapshot.initial_privileges = CatalogGeneration::new(
             uqa_execution::catalog::extensions::privileges::merge_private(
                 catalog,

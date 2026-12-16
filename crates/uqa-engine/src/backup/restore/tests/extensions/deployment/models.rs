@@ -46,11 +46,20 @@ impl ModelImplementation for Probe {
         self.0.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
-    fn begin(&self, _: ModelCall<'_>, _: &ModelControl) -> ModelResult<Box<dyn Invocation>> {
+    fn begin(&self, call: ModelCall<'_>, _: &ModelControl) -> ModelResult<Box<dyn Invocation>> {
         self.0.fetch_add(1, Ordering::Relaxed);
-        Err(ModelError::Invalid(
-            "unexpected invocation during admission",
-        ))
+        if !matches!(call.action, Action::Create) {
+            return Err(ModelError::Invalid("unexpected model invocation"));
+        }
+        Ok(Box::new(Create {
+            seed: [Change::Replace {
+                section: SectionID(NonZeroU32::MIN),
+                key: b"seed",
+                expected: None,
+                replacement: Some(b"value"),
+            }],
+            fail: call.definition.configuration.get() == "false",
+        }))
     }
 }
 
@@ -76,3 +85,25 @@ fn model_contract_change_requires_an_explicit_update(
     drop(provider.open(&path));
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
+
+use crate::extensions::models::{Action, Change, Effect, HostResponse, SectionID};
+
+struct Create {
+    seed: [Change<'static>; 1],
+    fail: bool,
+}
+
+impl Invocation for Create {
+    fn resume(&mut self, response: HostResponse<'_>, _: &ModelControl) -> ModelResult<Effect<'_>> {
+        match response {
+            HostResponse::Begin => Ok(Effect::Stage(&self.seed)),
+            HostResponse::Staged if self.fail => {
+                Err(ModelError::Invalid("late initialization failure"))
+            }
+            HostResponse::Staged => Ok(Effect::Complete(None)),
+            _ => Err(ModelError::Protocol("unexpected initialization response")),
+        }
+    }
+}
+
+mod instances;

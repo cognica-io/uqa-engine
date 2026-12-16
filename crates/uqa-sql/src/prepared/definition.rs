@@ -212,7 +212,12 @@ pub fn analyze_result_schema(
     with_scope_result(context.scopes, |scope| {
         let binding = scope.binding_context()?;
         if let UnifiedPlan::Command(command) = logical_plan {
-            if let crate::plan::CommandPlan::Call { name, args } = command.as_ref() {
+            if let crate::plan::CommandPlan::Call {
+                name,
+                args,
+                model: None,
+            } = command.as_ref()
+            {
                 let params = super::analysis_parameters(parameter_types);
                 return crate::routines::call::ProcedureCallAnalysis::new(args)?.result_schema(
                     name,
