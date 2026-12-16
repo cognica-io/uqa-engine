@@ -185,6 +185,7 @@ impl Statement {
             | Self::TextSearch(_)
             | Self::Collation(_)
             | Self::Statistics(_)
+            | Self::Extension(_)
             | Self::Publication(_)
             | Self::Subscription(_)
             | Self::EventTrigger(_)

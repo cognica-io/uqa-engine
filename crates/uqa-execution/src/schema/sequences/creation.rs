@@ -107,6 +107,7 @@ pub(super) fn create_sequence_with(
     let (mut state, name, persistence) = if if_not_exists {
         let (name, persistence) = resolve()?;
         if occupied(&name)? {
+            context.creation.skip_existing_relation(&name)?;
             return Ok(false);
         }
         (initial()?, name, persistence)

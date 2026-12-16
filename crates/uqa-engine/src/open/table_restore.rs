@@ -52,12 +52,47 @@ impl Engine {
         Ok(())
     }
 
+    pub(super) fn restore_extensions(
+        &self,
+        catalog: &dyn CatalogFacade,
+    ) -> StorageBackendResult<()> {
+        let installed = uqa_execution::catalog::extensions::persistence::restore(
+            catalog,
+            self.durable.installed_extensions.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.bind_installed_extensions(installed)?;
+        let privileges = uqa_execution::catalog::extensions::privileges::restore(
+            catalog,
+            self.durable.initial_privileges.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .initial_privileges
+            .write()
+            .replace_durable(privileges);
+        Ok(())
+    }
+
+    pub(super) fn bind_installed_extensions(
+        &self,
+        installed: uqa_sql::catalog::extensions::InstalledExtensions,
+    ) -> StorageBackendResult<()> {
+        uqa_execution::catalog::extensions::admit(&self.extensions.packages, &installed)?;
+        self.durable
+            .installed_extensions
+            .write()
+            .replace_durable(installed);
+        Ok(())
+    }
+
     pub(super) fn restore_from_catalog(
         &mut self,
         catalog: &dyn CatalogFacade,
         backend: &Arc<dyn PersistentStorageBackend>,
         mode: super::CatalogRestoreMode,
     ) -> StorageBackendResult<()> {
+        self.restore_extensions(catalog)?;
         if !mode.allows_migration() {
             uqa_execution::schema::constraints::restoration::validate_constraint_catalog(catalog)?;
         }

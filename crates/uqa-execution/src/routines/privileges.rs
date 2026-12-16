@@ -55,8 +55,18 @@ pub(crate) use ownership::change_routine_owner;
 pub fn grant_sql_routine(
     context: &RoutinePrivilegeContext<'_>,
     stmt: &GrantRoutineStmt,
+    grants: &mut crate::catalog::extensions::privileges::GrantTargets,
 ) -> Result<(), SQLError> {
     let targets = targets::bind(context, stmt)?;
+    for target in &targets {
+        if let RoutineTarget::User(routine) = target {
+            let oid = crate::catalog::projection::user_routine_catalog_oid(routine)?;
+            grants.object(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::PROCEDURE_CLASS,
+                u32::try_from(oid).map_err(|err| SQLError::Internal(err.to_string()))?,
+            ));
+        }
+    }
     let mut command_roles = ACLCommandRoles::default();
     let RoleDependencyCandidate {
         roles,

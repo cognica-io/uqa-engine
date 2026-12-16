@@ -33,6 +33,7 @@ pub struct CatalogRemovalContext<'a> {
     pub event_triggers: &'a dyn crate::catalog::event_triggers::EventTriggerPublication,
     pub text_search: &'a dyn crate::catalog::text_search::TextSearchPublication,
     pub statistics: &'a dyn crate::catalog::statistics::StatisticsPublication,
+    pub extensions: &'a dyn crate::catalog::extensions::ExtensionPublication,
     pub publications: &'a dyn crate::catalog::publications::PublicationRegistry,
     pub subscriptions: &'a dyn crate::catalog::subscriptions::SubscriptionTransactions,
     pub collations: &'a dyn crate::catalog::collations::CollationPublication,
@@ -126,7 +127,12 @@ fn delete_objects<T: AsRef<[ObjectAddress]>>(
             _ => None,
         };
         let describe = |object| dependencies.describe(&context.catalog, object);
-        let targets = DeletionTargets::collect(dependencies.graph(), originals, &describe)?;
+        let targets = DeletionTargets::collect_in_script(
+            dependencies.graph(),
+            originals,
+            &describe,
+            context.extensions.script_state().current(),
+        )?;
         if locks.lock_objects(
             context,
             targets.targets().iter().map(|target| target.object),
@@ -141,6 +147,11 @@ fn delete_objects<T: AsRef<[ObjectAddress]>>(
         let notice = targets.report(cascade, original, &describe)?;
         crate::catalog::security_labels::remove_objects(
             context.security_labels,
+            context.shared_locks,
+            targets.targets().iter().map(|target| target.object),
+        )?;
+        crate::catalog::extensions::privileges::remove(
+            context.extensions,
             context.shared_locks,
             targets.targets().iter().map(|target| target.object),
         )?;
@@ -179,11 +190,24 @@ pub fn drop_table_on_commit(
 
 /// The dependencies of the catalog as other sessions last committed it, with relation names bound as the catalog stores them: `findDependentObjects` scans `pg_depend` with a fresh catalog snapshot, so a search after a lock wait sees the definitions changed while it waited, not a query's retained snapshot.
 pub fn catalog_dependencies(context: &CatalogContext<'_>) -> Result<CatalogDependencies, SQLError> {
+    let (catalog, resolution) = dependency_inputs(context)?;
+    CatalogDependencies::build(context, &catalog, &resolution)
+}
+
+pub(crate) fn dependency_inputs(
+    context: &CatalogContext<'_>,
+) -> Result<
+    (
+        crate::catalog::CatalogReadView,
+        crate::catalog::RelationNameResolution,
+    ),
+    SQLError,
+> {
     context.catalog.refresh_catalog()?;
     let catalog = context.catalog.current_catalog_snapshot();
     let mut resolution = context.session_execution_view().relation_name_resolution();
     resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Bound);
-    CatalogDependencies::build(context, &catalog, &resolution)
+    Ok((catalog, resolution))
 }
 
 /// The address of an object a statement names, which the dependencies must know.

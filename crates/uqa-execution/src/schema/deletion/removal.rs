@@ -117,6 +117,9 @@ fn remove_object(
                 cascade: false,
             })?;
         }
+        CatalogObject::Extension(oid) => {
+            crate::catalog::extensions::remove(context.extensions, *oid)?;
+        }
         CatalogObject::Publication { oid, member } => crate::catalog::publications::remove(
             context.publications,
             *oid,

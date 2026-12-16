@@ -17,6 +17,7 @@ mod enum_functions;
 mod enums;
 mod events;
 mod expressions;
+mod extensions;
 mod foreign_wrappers;
 mod from;
 mod function_binding;

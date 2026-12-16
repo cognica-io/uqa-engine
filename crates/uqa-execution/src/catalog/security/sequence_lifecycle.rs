@@ -65,14 +65,23 @@ struct SequencePrivilegeCandidate<'a> {
 }
 
 impl SequencePrivilegeContext<'_> {
-    pub fn grant_sequence_privileges(&self, statement: &GrantSequenceStmt) -> Result<(), SQLError> {
-        self.grant_sequence_privileges_with_roles(statement, &mut ACLCommandRoles::default())
+    pub fn grant_sequence_privileges(
+        &self,
+        statement: &GrantSequenceStmt,
+        grants: &mut crate::catalog::extensions::privileges::GrantTargets,
+    ) -> Result<(), SQLError> {
+        self.grant_sequence_privileges_with_roles(
+            statement,
+            &mut ACLCommandRoles::default(),
+            grants,
+        )
     }
 
     pub(crate) fn grant_sequence_privileges_with_roles(
         &self,
         statement: &GrantSequenceStmt,
         command_roles: &mut ACLCommandRoles,
+        grants: &mut crate::catalog::extensions::privileges::GrantTargets,
     ) -> Result<(), SQLError> {
         let targets = self.resolve_sequence_grant_targets(&statement.target)?;
         let RoleDependencyCandidate {
@@ -94,6 +103,9 @@ impl SequencePrivilegeContext<'_> {
             || self.publication.prepare_writer(),
             || self.prepare_privileges(statement, &targets, command_roles),
         )?;
+        for target in &targets {
+            grants.relation(&target.relation, None);
+        }
         for (name, relation, security) in &updates {
             self.persist_sequence_security_record(&candidate, name, relation, security)?;
         }

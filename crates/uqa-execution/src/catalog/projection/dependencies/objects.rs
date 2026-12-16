@@ -114,6 +114,7 @@ pub(super) struct CatalogObjects {
     pub(super) collations: uqa_core::memory::RetainedValue<
         uqa_sql::catalog::collations::registry::CollationDefinitions,
     >,
+    pub(super) extensions: BTreeMap<u32, String>,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
     pub(super) text_search_definitions:
         uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
@@ -129,7 +130,7 @@ pub(super) struct CatalogObjects {
             [u8; 16],
         ),
     >,
-    unpinned: BTreeSet<(u32, u32)>,
+    pub(super) unpinned: BTreeSet<(u32, u32)>,
 }
 
 impl CatalogObjects {
@@ -144,6 +145,7 @@ impl CatalogObjects {
             ..Self::default()
         };
         objects.collect_namespaces(catalog);
+        objects.collect_collations(catalog);
         for (name, row) in catalog.snapshot().definitions.statistics_objects.iter() {
             objects.statistics.insert(row.oid.get(), name.clone());
             objects.unpin(ObjectAddress::whole(
@@ -231,11 +233,34 @@ impl CatalogObjects {
             catalog_oid(uqa_sql::catalog::DATABASE_OID)?,
         ));
         objects.unpin(ObjectAddress::whole(LANGUAGE_CLASS, PLPGSQL_LANGUAGE));
-        objects.unpin(ObjectAddress::whole(
-            EXTENSION_CLASS,
-            uqa_sql::catalog::languages::PLPGSQL_EXTENSION,
-        ));
+        objects.collect_extensions(catalog);
         Ok(objects)
+    }
+
+    fn collect_collations(&mut self, catalog: &CatalogReadView) {
+        use uqa_sql::catalog::{
+            collations::{builtin_collation, registry::CollationChange},
+            dependencies::COLLATION_CLASS,
+        };
+        for (&oid, change) in catalog.snapshot().definitions.collation_definitions.iter() {
+            if matches!(change, CollationChange::Defined(_))
+                && builtin_collation(i64::from(oid)).is_none()
+            {
+                self.unpin(ObjectAddress::whole(COLLATION_CLASS, oid));
+            }
+        }
+    }
+
+    fn collect_extensions(&mut self, catalog: &CatalogReadView) {
+        for (name, record) in catalog.snapshot().definitions.installed_extensions.iter() {
+            self.extensions.insert(record.oid.get(), name.clone());
+            self.unpin(ObjectAddress::whole(EXTENSION_CLASS, record.oid.get()));
+        }
+        for (installed, definition) in catalog.snapshot().definitions.packages.bootstrap() {
+            self.extensions
+                .insert(installed.oid, definition.name.clone());
+            self.unpin(ObjectAddress::whole(EXTENSION_CLASS, installed.oid));
+        }
     }
 
     fn collect_namespaces(&mut self, catalog: &CatalogReadView) {
@@ -395,6 +420,16 @@ impl CatalogObjects {
             );
         }
         for definition in catalog.ranges() {
+            if let Some(cast) = definition.cast() {
+                self.add_member(
+                    uqa_sql::catalog::dependencies::CAST_CLASS,
+                    cast.oid,
+                    MemberObject::RangeCast {
+                        source: cast.source,
+                        target: cast.target,
+                    },
+                );
+            }
             for (oid, array) in [
                 (definition.oid, definition.array_oid),
                 (definition.multirange.oid, definition.multirange.array_oid),
@@ -582,11 +617,6 @@ impl CatalogObjects {
 
     /// Whether a dependency on `object` would be recorded.
     pub(super) fn is_unpinned(&self, object: ObjectAddress) -> bool {
-        if object.class_id == uqa_sql::catalog::dependencies::COLLATION_CLASS {
-            return uqa_sql::catalog::collations::builtin_collation(i64::from(object.object_id))
-                .is_none()
-                && self.collations.collation(object.object_id).is_some();
-        }
         self.unpinned.contains(&(object.class_id, object.object_id))
     }
 }

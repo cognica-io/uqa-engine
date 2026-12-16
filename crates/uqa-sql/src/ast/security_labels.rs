@@ -33,6 +33,7 @@ pub enum CatalogObjectTarget {
     LargeObject(String),
     Schema(String),
     EventTrigger(String),
+    Extension(String),
     Publication(String),
     Subscription(String),
     Database(String),
@@ -41,6 +42,10 @@ pub enum CatalogObjectTarget {
     Unsupported,
     Collation(Vec<String>),
     Statistics(Vec<String>),
+    ForeignWrapper(String),
+    ForeignServer(String),
+    TextSearchConfiguration(Vec<String>),
+    Transform(super::TransformTarget),
 }
 
 impl CatalogObjectTarget {

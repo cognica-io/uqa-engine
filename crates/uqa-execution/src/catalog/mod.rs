@@ -27,6 +27,7 @@ pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
 pub use named_tuples::NamedTupleStorage;
+pub mod extensions;
 pub mod object_annotation;
 pub mod publications;
 pub mod range_type;
@@ -184,6 +185,7 @@ pub use uqa_sql::catalog::resolution::RelationResolution;
 /// Shared immutable definition maps captured from one catalog generation.
 #[derive(Clone)]
 pub struct CatalogDefinitionSnapshot {
+    pub packages: uqa_sql::catalog::extensions::ExtensionRegistry,
     pub builtin_routine_security:
         RetainedValue<uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities>,
     pub foreign_tables: Arc<foreign::ForeignTables>,
@@ -212,6 +214,8 @@ pub struct CatalogDefinitionSnapshot {
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
+    pub installed_extensions: RetainedValue<uqa_sql::catalog::extensions::InstalledExtensions>,
+    pub initial_privileges: RetainedValue<uqa_sql::catalog::extensions::InitialPrivileges>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
     pub subscriptions: RetainedValue<uqa_sql::catalog::subscriptions::Subscriptions>,
     pub replication_origins:

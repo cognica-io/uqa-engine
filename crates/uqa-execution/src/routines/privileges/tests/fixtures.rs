@@ -123,7 +123,11 @@ impl Fixture {
         let uqa_sql::Statement::GrantRoutine(stmt) = uqa_sql::compile(sql)?.remove(0) else {
             panic!("grant");
         };
-        grant_sql_routine(&self.context(), &stmt)
+        grant_sql_routine(
+            &self.context(),
+            &stmt,
+            &mut crate::catalog::extensions::privileges::GrantTargets::default(),
+        )
     }
     pub fn allowed(&self, name: &str) -> bool {
         let registry = self.registry.borrow();

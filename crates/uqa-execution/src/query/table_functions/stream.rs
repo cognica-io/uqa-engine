@@ -325,7 +325,6 @@ fn record_function_rows(
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
-    use uqa_sql::catalog::operators::OperandType;
     use uqa_sql::catalog::server_configuration::ConfigurationView;
     // Strictness applies to the declared array. A NULL supplied by an expanded
     // call is one element of a non-NULL array.
@@ -382,6 +381,17 @@ fn record_function_rows(
             uqa_sql::catalog::shared_memory::SharedMemoryView::NUMA,
             control,
         ),
+        (
+            CatalogRecord::AvailableExtensions
+            | CatalogRecord::AvailableExtensionVersions
+            | CatalogRecord::ExtensionUpdatePaths,
+            _,
+        ) => crate::catalog::projection::extension_rows(
+            &context.session.extension_catalog(),
+            operation,
+            arguments,
+            control,
+        ),
         (CatalogRecord::PublicationTables, _) => {
             context.session.publication_table_rows(arguments, control)
         }
@@ -389,27 +399,7 @@ fn record_function_rows(
             context.session.prepared_transaction_rows(control)
         }
         (CatalogRecord::Locks, []) => context.session.lock_status_rows(),
-        (CatalogRecord::Activity, [(_, Value::Null)]) => {
-            context.session.backend_activity_rows(None)
-        }
-        (CatalogRecord::Activity, [(_, value)]) => {
-            let pid = uqa_sql::expr::cast_value_from_with_control(
-                value,
-                OperandType::Int4.catalog_name(),
-                None,
-                control,
-            )?;
-            let Value::Int(pid) = *pid else {
-                return Err(SQLError::Internal(
-                    "backend PID did not resolve to integer".into(),
-                ));
-            };
-            let pid =
-                i32::try_from(pid).map_err(|_| SQLError::Internal("invalid integer PID".into()))?;
-            context
-                .session
-                .backend_activity_rows((pid != -1).then_some(pid))
-        }
+        (CatalogRecord::Activity, [(_, value)]) => activity_rows(context, value, control),
         (CatalogRecord::WaitEvents, []) => Ok(crate::catalog::projection::wait_events::stream()),
         (CatalogRecord::Progress, [(_, Value::Str(command))]) => {
             context.session.backend_progress_rows(
@@ -427,6 +417,32 @@ fn record_function_rows(
             arguments,
         )),
     }
+}
+
+fn activity_rows(
+    context: &TableFunctionContext<'_>,
+    value: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    use uqa_sql::catalog::operators::OperandType;
+    if matches!(value, Value::Null) {
+        return context.session.backend_activity_rows(None);
+    }
+    let pid = uqa_sql::expr::cast_value_from_with_control(
+        value,
+        OperandType::Int4.catalog_name(),
+        None,
+        control,
+    )?;
+    let Value::Int(pid) = *pid else {
+        return Err(SQLError::Internal(
+            "backend PID did not resolve to integer".into(),
+        ));
+    };
+    let pid = i32::try_from(pid).map_err(|_| SQLError::Internal("invalid integer PID".into()))?;
+    context
+        .session
+        .backend_activity_rows((pid != -1).then_some(pid))
 }
 
 /// Output functions can consult the statement catalog only while the call

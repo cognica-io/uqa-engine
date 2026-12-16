@@ -59,6 +59,7 @@ enum Scheduled {
     Types,
     Transforms,
     DatabaseEventTriggers,
+    Extensions,
     LogicalReplication,
     StatisticsObjects,
     TextSearchDefinitions,
@@ -80,6 +81,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
     Predicate::Scheduled(Scheduled::DatabaseEventTriggers),
+    Predicate::Scheduled(Scheduled::Extensions),
     Predicate::Scheduled(Scheduled::LogicalReplication),
     Predicate::Scheduled(Scheduled::StatisticsObjects),
     Predicate::Scheduled(Scheduled::TextSearchDefinitions),
@@ -330,6 +332,10 @@ impl Scheduled {
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
             Self::DatabaseEventTriggers => !snapshot.definitions.event_triggers.is_empty(),
+            Self::Extensions => {
+                !snapshot.definitions.installed_extensions.is_empty()
+                    || !snapshot.definitions.initial_privileges.is_empty()
+            }
             Self::LogicalReplication => {
                 !snapshot.definitions.publications.is_empty()
                     || !snapshot.definitions.subscriptions.is_empty()
@@ -417,6 +423,9 @@ impl Scheduled {
             Self::DatabaseEventTriggers => {
                 reader!(input => super::database_event_triggers::with_work(&catalog, input.memory, &original, input))
             }
+            Self::Extensions => {
+                reader!(input => super::extensions::with_work(&catalog, input.memory, &original, input))
+            }
             Self::LogicalReplication => {
                 reader!(input => super::publications::with_work(&catalog, input.memory, &original, input))
             }
@@ -487,6 +496,7 @@ impl Scheduled {
             Self::DatabaseEventTriggers => {
                 super::database_event_triggers::validate(catalog, memory, cancellation)
             }
+            Self::Extensions => super::extensions::validate(catalog, memory, cancellation),
             Self::LogicalReplication => {
                 super::publications::validate(catalog, memory, cancellation)
             }

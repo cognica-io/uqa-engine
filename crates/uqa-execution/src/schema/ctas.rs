@@ -231,6 +231,9 @@ fn existing_target<S: Clone>(
     if !context.namespace.relation_exists(name)? {
         return Ok(false);
     }
+    if if_not_exists {
+        context.creation.skip_existing_relation(name)?;
+    }
     context
         .notices
         .push(uqa_sql::schema::table_creation::existing_create_as_target(

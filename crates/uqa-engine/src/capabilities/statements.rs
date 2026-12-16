@@ -43,6 +43,7 @@ impl Engine {
                 transforms: self,
                 event_triggers: self,
                 statistics_objects: self,
+                extensions: self,
                 publications: self,
                 subscriptions: self,
                 text_search: self,

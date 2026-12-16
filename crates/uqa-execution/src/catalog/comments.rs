@@ -256,7 +256,7 @@ pub(crate) fn remove_role(
     let object = ObjectAddress::whole(ROLE_CLASS, oid);
     let address = CommentAddress::from(object);
     if publication.comments().get(&address).is_some() {
-        let tuple = CatalogTupleKey::description(address.relation(), object);
+        let tuple = CatalogTupleKey::object_address(address.relation(), object);
         locks
             .acquire_shared_catalog(tuple.lock(), RelationLockMode::AccessExclusive)?
             .retain();

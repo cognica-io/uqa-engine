@@ -98,6 +98,7 @@ impl ForeignCreationContext<'_> {
             .is_some()
         {
             if if_not_exists {
+                self.creation.skip_existing_relation(&name)?;
                 self.notices.push(
                     uqa_sql::SQLNotice::notice(format!(
                         "relation \"{}\" already exists, skipping",

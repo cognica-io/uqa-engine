@@ -157,6 +157,7 @@ fn replacement_display(
     context: &RoutineRegistrationContext<'_>,
     name: &str,
     signature: &[String],
+    replace: bool,
 ) -> Result<Option<([u8; 16], u32, String)>, SQLError> {
     let snapshot = context.catalog.registry.routine_snapshot();
     let Some(function) = snapshot.get(name).and_then(|overloads| {
@@ -174,6 +175,14 @@ fn replacement_display(
     let oid = function.def.catalog_oid.ok_or_else(|| {
         SQLError::Internal(format!("existing routine `{name}` has no catalog OID"))
     })?;
+    if replace {
+        if let Some(script) = context.namespace.runtime.script_objects() {
+            script.replace(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::PROCEDURE_CLASS,
+                oid,
+            ))?;
+        }
+    }
     Ok(Some((
         object_id,
         oid,
@@ -278,7 +287,7 @@ fn register(
                 .is_some_and(|role| role.has(RoleAttribute::Superuser));
             let memberships = context.catalog.roles.role_memberships();
             analysis::validate_routine_security_attributes(&def, current_user_is_superuser)?;
-            let replacement = replacement_display(context, &name, &signature)?;
+            let replacement = replacement_display(context, &name, &signature, def.or_replace)?;
             let registry = context.catalog.registry.routines_write();
             let mut next = registry.clone();
             let mut def = def.clone();

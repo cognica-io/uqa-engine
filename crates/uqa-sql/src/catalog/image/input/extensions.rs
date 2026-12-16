@@ -1,0 +1,170 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Read an installed extension as a bounded native catalog entry.
+
+use super::{continuation, expressions::payload, invalid, metadata::Identities, Fields};
+use crate::{
+    catalog::{
+        dependencies::ObjectAddress,
+        extensions::{
+            ExtensionConfiguration, ExtensionPrivileges, InitialPrivileges, InstalledExtensions,
+            StoredExtension,
+        },
+    },
+    SQLError,
+};
+use std::num::NonZeroU32;
+use uqa_core::{
+    memory::{Budgeted, BudgetedVec, MemoryBudget},
+    CancellationToken,
+};
+
+impl InstalledExtensions {
+    pub fn image_input(
+        memory: &MemoryBudget,
+        mutations: &MemoryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<super::CatalogImageInput<Self>, SQLError> {
+        continuation::registry(memory, mutations, cancellation)
+    }
+}
+
+async fn oid(input: &mut Fields<'_>) -> Result<NonZeroU32, SQLError> {
+    NonZeroU32::new(input.catalog_oid().await?).ok_or_else(|| invalid("extension object identity"))
+}
+
+impl continuation::CatalogEntries for InstalledExtensions {
+    type Scratch = Identities;
+    const MAGIC: [u8; 8] = super::super::EXTENSIONS;
+
+    fn create(memory: &MemoryBudget) -> (Self, Self::Scratch) {
+        (Self::with_budget(memory), Identities::new(memory))
+    }
+
+    async fn read_entry(
+        input: &mut Fields<'_>,
+        registry: &mut Self,
+        claims: &mut Self::Scratch,
+    ) -> Result<(), SQLError> {
+        let name = input.ordered_name(registry.last_durable_key()).await?;
+        if !StoredExtension::valid_name(&name) {
+            return Err(invalid("extension name"));
+        }
+        let identity = oid(input).await?;
+        claims.oid(identity.get())?;
+        let owner = input.identity().await?;
+        let namespace = oid(input).await?;
+        let relocatable = input.flag().await?;
+        let mut memory = input.binary.memory.empty_reservation();
+        let version = payload(input.text_without_nul().await?, &mut memory);
+        let package = payload(input.text_without_nul().await?, &mut memory);
+        let contract = payload(input.text_without_nul().await?, &mut memory);
+        let prerequisite_count = input.binary.count().await?;
+        let member_count = input.binary.count().await?;
+        let config_count = input.binary.count().await?;
+        let mut prerequisites = BudgetedVec::new(input.binary.memory);
+        prerequisites.reserve(prerequisite_count)?;
+        for _ in 0..prerequisite_count {
+            prerequisites.push(oid(input).await?)?;
+        }
+        let mut members = BudgetedVec::new(input.binary.memory);
+        members.reserve(member_count)?;
+        for _ in 0..member_count {
+            members.push(ObjectAddress::whole(
+                oid(input).await?.get(),
+                oid(input).await?.get(),
+            ))?;
+        }
+        let mut configuration = BudgetedVec::new(input.binary.memory);
+        configuration.reserve(config_count)?;
+        for _ in 0..config_count {
+            configuration.push(ExtensionConfiguration {
+                relation: oid(input).await?,
+                condition: payload(input.text_without_nul().await?, &mut memory),
+            })?;
+        }
+        let (prerequisites, allowance) = prerequisites.into_parts();
+        memory.absorb(allowance);
+        let (members, allowance) = members.into_parts();
+        memory.absorb(allowance);
+        let (configuration, allowance) = configuration.into_parts();
+        memory.absorb(allowance);
+        let row = StoredExtension {
+            oid: identity,
+            owner,
+            namespace,
+            relocatable,
+            version,
+            package,
+            contract,
+            prerequisites,
+            members,
+            configuration,
+        };
+        if !row.valid_definition() {
+            return Err(invalid("extension record"));
+        }
+        registry.insert_image_entry(name, Budgeted::new(row, memory))
+    }
+
+    fn finish(self, mutations: &MemoryBudget) -> Self {
+        self.into_mutation_budget(mutations)
+    }
+}
+
+impl InitialPrivileges {
+    pub fn image_input(
+        memory: &MemoryBudget,
+        mutations: &MemoryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<super::CatalogImageInput<Self>, SQLError> {
+        continuation::registry(memory, mutations, cancellation)
+    }
+}
+
+impl continuation::CatalogEntries for InitialPrivileges {
+    type Scratch = ();
+    const MAGIC: [u8; 8] = super::super::INITIAL_PRIVILEGES;
+    fn create(memory: &MemoryBudget) -> (Self, ()) {
+        (Self::with_budget(memory), ())
+    }
+    async fn read_entry(
+        input: &mut Fields<'_>,
+        registry: &mut Self,
+        (): &mut (),
+    ) -> Result<(), SQLError> {
+        let object = ObjectAddress {
+            class_id: oid(input).await?.get(),
+            object_id: oid(input).await?.get(),
+            sub_id: i32::from_le_bytes(input.binary.array().await?),
+        };
+        if registry
+            .last_durable_key()
+            .is_some_and(|prior| *prior >= object)
+        {
+            return Err(invalid("initial privileges key"));
+        }
+        let mut entries = BudgetedVec::new(input.binary.memory);
+        let count = input.binary.count().await?;
+        entries.reserve(count)?;
+        for _ in 0..count {
+            entries.push(input.rights_entry(None).await?)?;
+        }
+        let (acl, allowance) = entries.into_parts();
+        let row = ExtensionPrivileges { acl };
+        if !row.valid(object) {
+            return Err(invalid("initial privileges"));
+        }
+        registry.insert_image_entry(
+            Budgeted::new(object, input.binary.memory.empty_reservation()),
+            Budgeted::new(row, allowance),
+        )
+    }
+    fn finish(self, mutations: &MemoryBudget) -> Self {
+        self.into_mutation_budget(mutations)
+    }
+}

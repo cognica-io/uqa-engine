@@ -15,9 +15,8 @@ use super::{
 use uqa_core::{RelationIdentity, Value};
 use uqa_sql::{
     ast::RelationPersistence,
-    catalog::sequence_functions::{
-        serial_sequence_owner, strict_sequence_oid, strict_sequence_regclass_oid,
-    },
+    catalog::resolution::strict_regclass_oid,
+    catalog::sequence_functions::{serial_sequence_owner, strict_sequence_oid},
     schema::sequences::ownership::SequenceOwnerCatalog,
     SQLError,
 };
@@ -112,8 +111,7 @@ impl SequenceIntrospectionContext<'_> {
     }
 
     pub fn pg_get_sequence_data_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
-        let Some(oid) = self.strict_sequence_regclass_oid("pg_get_sequence_data", arguments)?
-        else {
+        let Some(oid) = self.strict_regclass_oid("pg_get_sequence_data", arguments)? else {
             return Ok(Value::Null);
         };
         let Some(sequence) = read_sequence(self.snapshots, oid)? else {
@@ -137,8 +135,7 @@ impl SequenceIntrospectionContext<'_> {
     }
 
     pub fn pg_sequence_last_value_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
-        let Some(oid) = self.strict_sequence_regclass_oid("pg_sequence_last_value", arguments)?
-        else {
+        let Some(oid) = self.strict_regclass_oid("pg_sequence_last_value", arguments)? else {
             return Ok(Value::Null);
         };
         let Some(sequence) = read_sequence(self.snapshots, oid)? else {
@@ -169,12 +166,12 @@ impl SequenceIntrospectionContext<'_> {
         })
     }
 
-    fn strict_sequence_regclass_oid(
+    fn strict_regclass_oid(
         &self,
         function: &str,
         arguments: &[Value],
     ) -> Result<Option<i64>, SQLError> {
-        strict_sequence_regclass_oid(function, arguments, &mut |name| {
+        strict_regclass_oid(function, arguments, &mut |name| {
             resolve_regclass_oid(&self.catalog, name)
         })
     }

@@ -194,6 +194,9 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
 fn compile_alter_object_schema_statement(
     statement: &pg_query::protobuf::AlterObjectSchemaStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectExtension {
+        return super::extensions::move_schema(statement).map(Statement::Extension);
+    }
     if statement.object_type() == ObjectType::ObjectStatisticExt {
         return super::statistics::alter(
             statement.object.as_deref(),
@@ -255,27 +258,6 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
     match inner {
         NodeEnum::CreateStmt(stmt) => compile_create_table_statement(stmt),
         NodeEnum::IndexStmt(stmt) => compile_create_index(stmt).map(Statement::CreateIndex),
-        NodeEnum::CreateSubscriptionStmt(stmt) => {
-            super::subscriptions::create(stmt).map(Statement::Subscription)
-        }
-        NodeEnum::AlterSubscriptionStmt(stmt) => {
-            super::subscriptions::alter(stmt).map(Statement::Subscription)
-        }
-        NodeEnum::DropSubscriptionStmt(stmt) => Ok(Statement::Subscription(
-            super::subscriptions::drop_subscription(stmt),
-        )),
-        NodeEnum::CreatePublicationStmt(stmt) => {
-            super::publications::create(stmt).map(Statement::Publication)
-        }
-        NodeEnum::AlterPublicationStmt(stmt) => {
-            super::publications::alter(stmt).map(Statement::Publication)
-        }
-        NodeEnum::CreateStatsStmt(stmt) => {
-            super::statistics::create(stmt).map(Statement::Statistics)
-        }
-        NodeEnum::AlterStatsStmt(stmt) => {
-            super::statistics::target(stmt).map(Statement::Statistics)
-        }
         NodeEnum::InsertStmt(stmt) => compile_insert(stmt).map(Statement::Insert),
         NodeEnum::SelectStmt(stmt) => compile_select_statement(stmt),
         NodeEnum::UpdateStmt(stmt) => compile_update(stmt).map(Statement::Update),
@@ -344,6 +326,42 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         | NodeEnum::AlterEnumStmt(_) => type_lifecycle::compile_type_statement(inner),
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
+        }
+        other => compile_catalog_statement(other),
+    }
+}
+
+fn compile_catalog_statement(node: &NodeEnum) -> Result<Statement> {
+    match node {
+        NodeEnum::CreateSubscriptionStmt(stmt) => {
+            super::subscriptions::create(stmt).map(Statement::Subscription)
+        }
+        NodeEnum::AlterSubscriptionStmt(stmt) => {
+            super::subscriptions::alter(stmt).map(Statement::Subscription)
+        }
+        NodeEnum::DropSubscriptionStmt(stmt) => Ok(Statement::Subscription(
+            super::subscriptions::drop_subscription(stmt),
+        )),
+        NodeEnum::CreateExtensionStmt(stmt) => {
+            super::extensions::create(stmt).map(Statement::Extension)
+        }
+        NodeEnum::AlterExtensionStmt(stmt) => {
+            super::extensions::update(stmt).map(Statement::Extension)
+        }
+        NodeEnum::AlterExtensionContentsStmt(stmt) => {
+            super::extensions::member(stmt).map(Statement::Extension)
+        }
+        NodeEnum::CreatePublicationStmt(stmt) => {
+            super::publications::create(stmt).map(Statement::Publication)
+        }
+        NodeEnum::AlterPublicationStmt(stmt) => {
+            super::publications::alter(stmt).map(Statement::Publication)
+        }
+        NodeEnum::CreateStatsStmt(stmt) => {
+            super::statistics::create(stmt).map(Statement::Statistics)
+        }
+        NodeEnum::AlterStatsStmt(stmt) => {
+            super::statistics::target(stmt).map(Statement::Statistics)
         }
         other => compile_object_or_session_statement(other),
     }

@@ -208,7 +208,10 @@ fn final_foreign_persistence_failure_rolls_back_prior_writes_without_publishing_
                 context.roles = &authorization;
                 context.shared_locks = &authorization;
                 context.acls = &publication;
-                context.grant_table_privileges(&statement)
+                context.grant_table_privileges(
+                    &statement,
+                    &mut uqa_execution::catalog::extensions::privileges::GrantTargets::default(),
+                )
             })
             .unwrap_err();
         assert!(error
@@ -273,7 +276,10 @@ fn mixed_table_sequence_grant_releases_authorization_guards_before_sequence_warn
             context.roles = &authorization;
             context.shared_locks = &authorization;
             context.notices = &authorization;
-            context.grant_table_privileges(&statement)
+            context.grant_table_privileges(
+                &statement,
+                &mut uqa_execution::catalog::extensions::privileges::GrantTargets::default(),
+            )
         })
         .unwrap();
     let calls = authorization.calls.borrow();

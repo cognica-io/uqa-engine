@@ -46,6 +46,9 @@ pub enum CatalogRecord {
     WAL,
     BackendIO,
     BackendWAL,
+    AvailableExtensions,
+    AvailableExtensionVersions,
+    ExtensionUpdatePaths,
     PublicationTables,
     ReplicationOriginStatus,
     SubscriptionWorkers,
@@ -142,6 +145,9 @@ impl CatalogRecord {
         Self::WaitEvents,
         Self::MultiXactMembers,
         Self::MCVListItems,
+        Self::AvailableExtensions,
+        Self::AvailableExtensionVersions,
+        Self::ExtensionUpdatePaths,
         Self::PublicationTables,
         Self::ReplicationOriginStatus,
         Self::Activity,
@@ -203,6 +209,9 @@ impl CatalogRecord {
             Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.routine,
             Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.routine,
             Self::Activity => backend_activity::ROUTINE,
+            Self::AvailableExtensions => fields::AVAILABLE_EXTENSIONS.routine,
+            Self::AvailableExtensionVersions => fields::AVAILABLE_VERSIONS.routine,
+            Self::ExtensionUpdatePaths => fields::UPDATE_PATHS.routine,
             Self::PublicationTables => BuiltinRoutineIdentity {
                 oid: 6119,
                 name: "pg_get_publication_tables",
@@ -261,6 +270,9 @@ impl CatalogRecord {
             Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.names,
             Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.names,
             Self::Activity => backend_activity::ALL_NAMES,
+            Self::AvailableExtensions => fields::AVAILABLE_EXTENSIONS.names,
+            Self::AvailableExtensionVersions => fields::AVAILABLE_VERSIONS.names,
+            Self::ExtensionUpdatePaths => fields::UPDATE_PATHS.names,
             Self::PublicationTables => &["pubname", "pubid", "relid", "attrs", "qual"],
             Self::Progress => backend_progress::NAMES,
             Self::ActiveIO => fields::ACTIVE_IO.names,
@@ -311,6 +323,9 @@ impl CatalogRecord {
             Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.oids,
             Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.oids,
             Self::Activity => backend_activity::ALL_OIDS,
+            Self::AvailableExtensions => fields::AVAILABLE_EXTENSIONS.oids,
+            Self::AvailableExtensionVersions => fields::AVAILABLE_VERSIONS.oids,
+            Self::ExtensionUpdatePaths => fields::UPDATE_PATHS.oids,
             Self::PublicationTables => PUBLICATION_OIDS,
             Self::Progress => backend_progress::OIDS,
             Self::ActiveIO => fields::ACTIVE_IO.oids,
@@ -354,6 +369,9 @@ impl CatalogRecord {
             Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.modes,
             Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.modes,
             Self::Activity => backend_activity::MODES,
+            Self::AvailableExtensions => fields::AVAILABLE_EXTENSIONS.modes,
+            Self::AvailableExtensionVersions => fields::AVAILABLE_VERSIONS.modes,
+            Self::ExtensionUpdatePaths => fields::UPDATE_PATHS.modes,
             Self::PublicationTables => &["v", "o", "o", "o", "o"],
             Self::Progress => backend_progress::MODES,
             Self::ActiveIO => fields::ACTIVE_IO.modes,
@@ -403,6 +421,9 @@ impl CatalogRecord {
             Self::CopyLogicalSlotTemporary => slots::COPY_LOGICAL_TEMPORARY.types,
             Self::CopyLogicalSlotPlugin => slots::COPY_LOGICAL_PLUGIN.types,
             Self::Activity => backend_activity::OUTPUT_TYPES,
+            Self::AvailableExtensions => fields::AVAILABLE_EXTENSIONS.types,
+            Self::AvailableExtensionVersions => (fields::AVAILABLE_VERSIONS.types)(),
+            Self::ExtensionUpdatePaths => fields::UPDATE_PATHS.types,
             Self::PublicationTables => &*PUBLICATION_TYPES,
             Self::Progress => &*backend_progress::OUTPUT_TYPES,
             Self::ActiveIO => fields::ACTIVE_IO.types,
@@ -480,6 +501,9 @@ impl CatalogRecord {
                     | Self::Progress
                     | Self::Config
                     | Self::MCVListItems
+                    | Self::AvailableExtensions
+                    | Self::AvailableExtensionVersions
+                    | Self::ExtensionUpdatePaths
                     | Self::PublicationTables
                     | Self::Archiver
                     | Self::WAL
@@ -567,7 +591,10 @@ impl CatalogRecord {
             | Self::BackendMemoryContexts
             | Self::ActiveIO
             | Self::ReplicationOriginStatus => 100.0,
-            Self::SLRU => 100.0,
+            Self::AvailableExtensions
+            | Self::AvailableExtensionVersions
+            | Self::ExtensionUpdatePaths
+            | Self::SLRU => 100.0,
             Self::RecoveryPrefetch => 1.0,
             Self::Archiver => 0.0,
             Self::IO => 30.0,
@@ -602,7 +629,10 @@ impl CatalogRecord {
 
     pub const fn cost(self) -> f64 {
         match self {
-            Self::WaitEvents => 10.0,
+            Self::AvailableExtensions
+            | Self::AvailableExtensionVersions
+            | Self::ExtensionUpdatePaths
+            | Self::WaitEvents => 10.0,
             Self::SLRU
             | Self::RecoveryPrefetch
             | Self::Archiver

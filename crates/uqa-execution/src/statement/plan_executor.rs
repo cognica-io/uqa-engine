@@ -456,25 +456,33 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantRoutine(statement) => {
-                crate::routines::privileges::grant_sql_routine(
-                    &self.context.routines.inputs.privilege_context(),
-                    statement,
-                )?;
+                self.context.schemas.extensions.grant(|grants| {
+                    crate::routines::privileges::grant_sql_routine(
+                        &self.context.routines.inputs.privilege_context(),
+                        statement,
+                        grants,
+                    )
+                })?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantTable(statement) => {
-                crate::catalog::security::table_grants::grant_table_privileges(
-                    self.context.table_privileges,
-                    statement,
-                )?;
+                self.context.schemas.extensions.grant(|grants| {
+                    crate::catalog::security::table_grants::grant_table_privileges(
+                        self.context.table_privileges,
+                        statement,
+                        grants,
+                    )
+                })?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantSequence(statement) => {
-                self.context
-                    .schemas
-                    .inputs
-                    .sequence_privilege_context()
-                    .grant_sequence_privileges(statement)?;
+                self.context.schemas.extensions.grant(|grants| {
+                    self.context
+                        .schemas
+                        .inputs
+                        .sequence_privilege_context()
+                        .grant_sequence_privileges(statement, grants)
+                })?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantDatabase(statement) => {
@@ -485,10 +493,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantSchema(statement) => {
-                crate::schema::namespaces::privileges::grant_schema_privileges(
-                    &self.context.schemas.inputs.schema_privilege_context(),
-                    statement,
-                )?;
+                self.context.schemas.extensions.grant(|grants| {
+                    crate::schema::namespaces::privileges::grant_schema_privileges(
+                        &self.context.schemas.inputs.schema_privilege_context(),
+                        statement,
+                        grants,
+                    )
+                })?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantRole(statement) => {
@@ -575,6 +586,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     statement,
                     self.nested_statement || self.context.portals.state.in_transaction_block(),
                 )?;
+                Ok(SQLResult::empty())
+            }
+            CommandPlan::Extension(statement) => {
+                self.context
+                    .schemas
+                    .extensions
+                    .execute_extension(statement)?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::Publication(statement) => {
@@ -966,11 +984,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 Ok(SQLResult::empty())
             }
             CommandPlan::GrantForeignUsage(statement) => {
-                self.context
-                    .foreign
-                    .with_foreign_catalog_write(Box::new(|context| {
-                        context.grant_foreign_usage(statement)
-                    }))?;
+                self.context.schemas.extensions.grant(|grants| {
+                    self.context
+                        .foreign
+                        .with_foreign_catalog_write(Box::new(|context| {
+                            context.grant_foreign_usage(statement, grants)
+                        }))
+                })?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::UserMapping(statement) => {

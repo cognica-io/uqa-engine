@@ -29,32 +29,7 @@ pub fn strict_sequence_oid(function: &str, arguments: &[Value]) -> Result<Option
     }
 }
 
-pub fn strict_sequence_regclass_oid(
-    function: &str,
-    arguments: &[Value],
-    resolve: &mut dyn FnMut(&str) -> Result<Option<i64>, SQLError>,
-) -> Result<Option<i64>, SQLError> {
-    let [argument] = arguments else {
-        return Err(SQLError::BadArity {
-            name: function.into(),
-            expected: "1".into(),
-            actual: arguments.len(),
-        });
-    };
-    match argument {
-        Value::Null => Ok(None),
-        Value::Int(oid) => Ok(Some(*oid)),
-        Value::Str(name) | Value::FixedChar(name) => {
-            resolve(name)?.map(Some).ok_or_else(|| SQLError::Routine {
-                sqlstate: "42P01".into(),
-                message: format!("relation \"{name}\" does not exist"),
-            })
-        }
-        value => Err(SQLError::TypeMismatch(format!(
-            "{function} requires regclass, got {value:?}"
-        ))),
-    }
-}
+pub use super::resolution::strict_regclass_oid as strict_sequence_regclass_oid;
 
 pub fn serial_sequence_owner(
     catalog: &dyn SequenceOwnerCatalog,

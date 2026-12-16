@@ -12,33 +12,28 @@ use uqa_core::{
     catalog_sequence::SequencePrivileges,
 };
 
-impl DefaultRights {
-    pub(super) fn table(self) -> TablePrivileges {
-        TablePrivileges {
-            select: self.contains(Privilege::Select),
-            insert: self.contains(Privilege::Insert),
-            update: self.contains(Privilege::Update),
-            delete: self.contains(Privilege::Delete),
-            truncate: self.contains(Privilege::Truncate),
-            references: self.contains(Privilege::References),
-            trigger: self.contains(Privilege::Trigger),
-            maintain: self.contains(Privilege::Maintain),
+// A grant's mode and the stored privilege flags have one bidirectional mapping.
+macro_rules! privilege_flags {
+    ($method:ident, $flags:ident, $($field:ident => $right:ident),+ $(,)?) => {
+        impl DefaultRights {
+            pub(super) fn $method(self) -> $flags {
+                $flags { $($field: self.contains(Privilege::$right)),+ }
+            }
         }
-    }
-    pub(super) fn sequence(self) -> SequencePrivileges {
-        SequencePrivileges {
-            select: self.contains(Privilege::Select),
-            update: self.contains(Privilege::Update),
-            usage: self.contains(Privilege::Usage),
-        }
-    }
-    pub(super) fn schema(self) -> SchemaPrivileges {
-        SchemaPrivileges {
-            create: self.contains(Privilege::Create),
-            usage: self.contains(Privilege::Usage),
+        impl From<$flags> for DefaultRights {
+            fn from(value:$flags)->Self {
+                Self::default()$(.with(Privilege::$right, value.$field))+
+            }
         }
     }
 }
+
+privilege_flags!(table,TablePrivileges,
+    insert=>Insert,select=>Select,update=>Update,delete=>Delete,
+    truncate=>Truncate,references=>References,trigger=>Trigger,maintain=>Maintain,
+);
+privilege_flags!(sequence,SequencePrivileges,select=>Select,update=>Update,usage=>Usage);
+privilege_flags!(schema,SchemaPrivileges,usage=>Usage,create=>Create);
 
 impl From<super::super::large_objects::LargeObjectPrivileges> for DefaultRights {
     fn from(value: super::super::large_objects::LargeObjectPrivileges) -> Self {

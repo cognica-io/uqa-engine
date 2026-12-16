@@ -26,6 +26,9 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn extension_catalog(&self) -> uqa_execution::catalog::CatalogReadView {
+        self.catalog_execution().catalog_read_view()
+    }
     fn statistics_view(&self) -> Option<uqa_execution::cumulative::StatisticsView<'_>> {
         uqa_execution::catalog::services::CatalogSession::statistics(self)
     }

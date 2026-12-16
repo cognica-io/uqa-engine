@@ -32,6 +32,7 @@ mod targets;
 pub enum AnnotationCommand {
     Comment,
     SecurityLabel,
+    Extension,
 }
 
 impl AnnotationCommand {
@@ -39,6 +40,7 @@ impl AnnotationCommand {
         match self {
             Self::Comment => "COMMENT",
             Self::SecurityLabel => "SECURITY LABEL",
+            Self::Extension => "ALTER EXTENSION",
         }
     }
 }

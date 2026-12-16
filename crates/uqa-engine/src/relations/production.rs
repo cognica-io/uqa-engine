@@ -126,7 +126,7 @@ impl Engine {
             .graph_overlay
             .as_ref()
             .map(|overlay| overlay.names.clone());
-        let definitions = Self::catalog_definition_snapshot(&durable);
+        let definitions = self.catalog_definition_snapshot(&durable);
         let tables = self.storage.tables.read();
         let names = uqa_execution::catalog::relation_names::RelationNameCatalog::new(
             &*tables,

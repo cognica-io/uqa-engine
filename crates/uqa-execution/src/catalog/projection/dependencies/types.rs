@@ -139,14 +139,6 @@ impl DependencyBuilder<'_> {
             }
         }
         if let Some(cast) = definition.cast() {
-            self.objects.add_member(
-                CAST_CLASS,
-                cast.oid,
-                MemberObject::RangeCast {
-                    source: cast.source,
-                    target: cast.target,
-                },
-            );
             let address = ObjectAddress::whole(CAST_CLASS, cast.oid);
             for dependency in [
                 range,

@@ -20,6 +20,8 @@ use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
     collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     events::{CapturedEventTriggers, EventTriggers, RuleCatalog, StoredTrigger, TriggerCatalog},
+    extensions::{CapturedExtensions, InstalledExtensions},
+    extensions::{CapturedInitialPrivileges, InitialPrivileges},
     publications::{CapturedPublications, Publications},
     replication_origins::{CapturedReplicationOrigins, ReplicationOrigins},
     statistics::{CapturedStatisticsObjects, StatisticsObjects},
@@ -247,6 +249,8 @@ pub(super) struct DurableCatalogState {
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) event_triggers: CatalogCell<EventTriggers, CapturedEventTriggers>,
     pub(super) statistics_objects: CatalogCell<StatisticsObjects, CapturedStatisticsObjects>,
+    pub(super) installed_extensions: CatalogCell<InstalledExtensions, CapturedExtensions>,
+    pub(super) initial_privileges: CatalogCell<InitialPrivileges, CapturedInitialPrivileges>,
     pub(super) publications: CatalogCell<Publications, CapturedPublications>,
     pub(super) subscriptions: CatalogCell<Subscriptions, CapturedSubscriptions>,
     pub(super) replication_origins: CatalogCell<ReplicationOrigins, CapturedReplicationOrigins>,
@@ -346,6 +350,8 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) event_triggers: CatalogGeneration<EventTriggers>,
     pub(super) statistics_objects: CatalogGeneration<StatisticsObjects>,
+    pub(super) installed_extensions: CatalogGeneration<InstalledExtensions>,
+    pub(super) initial_privileges: CatalogGeneration<InitialPrivileges>,
     pub(super) publications: CatalogGeneration<Publications>,
     pub(super) subscriptions: CatalogGeneration<Subscriptions>,
     pub(super) replication_origins: CatalogGeneration<ReplicationOrigins>,
@@ -406,6 +412,8 @@ impl DurableCatalogState {
             transforms: CatalogCell::new(Transforms::new()),
             event_triggers: CatalogCell::new(EventTriggers::new()),
             statistics_objects: CatalogCell::new(StatisticsObjects::new()),
+            installed_extensions: CatalogCell::new(InstalledExtensions::new()),
+            initial_privileges: CatalogCell::new(InitialPrivileges::new()),
             publications: CatalogCell::new(Publications::new()),
             subscriptions: CatalogCell::new(Subscriptions::new()),
             replication_origins: CatalogCell::new(ReplicationOrigins::new()),
@@ -489,6 +497,10 @@ impl DurableCatalogState {
         self.event_triggers.track_view_revision(&self.view_revision);
         self.statistics_objects
             .track_view_revision(&self.view_revision);
+        self.installed_extensions
+            .track_view_revision(&self.view_revision);
+        self.initial_privileges
+            .track_view_revision(&self.view_revision);
         self.publications.track_view_revision(&self.view_revision);
         self.subscriptions.track_view_revision(&self.view_revision);
         self.replication_origins
@@ -534,6 +546,8 @@ impl DurableCatalogState {
             transforms: self.transforms.snapshot(),
             event_triggers: self.event_triggers.snapshot(),
             statistics_objects: self.statistics_objects.snapshot(),
+            installed_extensions: self.installed_extensions.snapshot(),
+            initial_privileges: self.initial_privileges.snapshot(),
             publications: self.publications.snapshot(),
             subscriptions: self.subscriptions.snapshot(),
             replication_origins: self.replication_origins.snapshot(),
@@ -585,6 +599,10 @@ impl DurableCatalogState {
         self.event_triggers.restore(&snapshot.event_triggers);
         self.statistics_objects
             .restore(&snapshot.statistics_objects);
+        self.installed_extensions
+            .restore(&snapshot.installed_extensions);
+        self.initial_privileges
+            .restore(&snapshot.initial_privileges);
         self.publications.restore(&snapshot.publications);
         self.subscriptions.restore(&snapshot.subscriptions);
         self.replication_origins
@@ -628,6 +646,7 @@ impl DurableCatalogState {
 }
 
 pub(super) struct SessionContext {
+    pub(super) extension_script: uqa_execution::catalog::extensions::ScriptState,
     pub(super) backend_started_at_micros: i64,
     pub(super) command_activity: Mutex<uqa_execution::catalog::activity::BackendCommand>,
     pub(super) activity_wait: Mutex<Option<uqa_sql::catalog::wait_events::BackendWait>>,
@@ -744,6 +763,7 @@ impl SessionContext {
             backend_started_at_micros,
             activity_wait: Mutex::new(None),
             activity_connection: RwLock::new(None),
+            extension_script: uqa_execution::catalog::extensions::ScriptState::default(),
             command_activity: Mutex::new(
                 uqa_execution::catalog::activity::BackendCommand::connected(
                     backend_started_at_micros,
@@ -806,6 +826,7 @@ impl SessionContext {
 }
 
 pub(super) struct RuntimeExtensions {
+    pub(super) packages: crate::extensions::ExtensionRegistry,
     pub(super) subscription_publisher: Arc<RwLock<Option<Arc<dyn crate::SubscriptionPublisher>>>>,
     pub(super) configuration: Arc<RwLock<crate::ServerConfiguration>>,
     pub(super) parallel: uqa_execution::parallel::ParallelExecutor,
@@ -818,6 +839,7 @@ pub(super) struct RuntimeExtensions {
 impl RuntimeExtensions {
     pub(super) fn new(session: &Arc<SessionContext>, gate: &Arc<StatementGate>) -> Self {
         Self {
+            packages: crate::extensions::ExtensionRegistry::default(),
             configuration: Arc::default(),
             subscription_publisher: Arc::default(),
             parallel: uqa_execution::parallel::ParallelExecutor::default(),
@@ -829,6 +851,7 @@ impl RuntimeExtensions {
 
     pub(super) fn shared_from(source: &Self) -> Self {
         Self {
+            packages: source.packages.clone(),
             configuration: Arc::clone(&source.configuration),
             subscription_publisher: Arc::clone(&source.subscription_publisher),
             parallel: source.parallel.clone(),

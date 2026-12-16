@@ -95,6 +95,9 @@ fn skip_existing_materialized_view(
         .map_err(|error| SQLError::Internal(format!("resolve relation `{resolved}`: {error}")))?
         .is_some()
     {
+        if if_not_exists {
+            context.namespace.skip_existing_relation(&resolved)?;
+        }
         context
             .notices
             .push(existing_create_as_target(name, if_not_exists)?);

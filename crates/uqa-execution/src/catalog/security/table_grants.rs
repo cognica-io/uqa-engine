@@ -32,13 +32,18 @@ use uqa_sql::{
 pub fn grant_table_privileges(
     inputs: &dyn TableGrantInputs,
     statement: &GrantTableStmt,
+    grants: &mut crate::catalog::extensions::privileges::GrantTargets,
 ) -> Result<(), SQLError> {
     inputs
         .table_grant_context()
-        .grant_table_privileges(statement)
+        .grant_table_privileges(statement, grants)
 }
 impl TableGrantContext<'_> {
-    pub fn grant_table_privileges(&self, statement: &GrantTableStmt) -> Result<(), SQLError> {
+    pub fn grant_table_privileges(
+        &self,
+        statement: &GrantTableStmt,
+        grants: &mut crate::catalog::extensions::privileges::GrantTargets,
+    ) -> Result<(), SQLError> {
         use uqa_sql::{
             ast::GrantTableTarget,
             catalog::security::table_grants::targets::bind_named_table_grants,
@@ -75,10 +80,18 @@ impl TableGrantContext<'_> {
             || self.writer.prepare_writer(),
             || prepared::prepare(self, statement, &targets, &mut command_roles),
         )?;
+        for update in &value.acl_updates {
+            grants.relation(&update.relation, update.column.as_deref());
+        }
         let (changed, notices) = self.publish_acl_updates(value)?;
         drop(memberships);
         drop(roles);
-        self.grant_table_syntax_sequence_privileges(statement, &targets, &mut command_roles)?;
+        self.grant_table_syntax_sequence_privileges(
+            statement,
+            &targets,
+            &mut command_roles,
+            grants,
+        )?;
         for notice in notices {
             self.notices.notice(notice);
         }
@@ -158,6 +171,7 @@ impl TableGrantContext<'_> {
         statement: &GrantTableStmt,
         targets: &[ResolvedTableGrantTarget],
         command_roles: &mut ACLCommandRoles,
+        grants: &mut crate::catalog::extensions::privileges::GrantTargets,
     ) -> Result<(), SQLError> {
         let sequence_names = targets
             .iter()
@@ -202,6 +216,7 @@ impl TableGrantContext<'_> {
                         },
                     },
                     command_roles,
+                    grants,
                 )?;
             }
         }

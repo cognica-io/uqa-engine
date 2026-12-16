@@ -24,6 +24,7 @@ pub enum CatalogScalar {
     Rule,
     Trigger,
     View,
+    ExtensionConfigDump,
     SerialSequence,
     CollationActualVersion,
     SequenceData,

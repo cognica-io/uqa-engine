@@ -30,7 +30,11 @@ impl MemoryState {
         retention: MemoryBudget,
         control: &StorageReadControl,
     ) -> BackupResult<Engine> {
-        let engine = std::sync::Arc::new(self.assemble(retention, control)?);
+        let engine = std::sync::Arc::new(self.assemble(
+            retention,
+            crate::extensions::ExtensionRegistry::default(),
+            control,
+        )?);
         let mut validation = Some(crate::backup::validation::CatalogValidation::begin(
             &engine, control,
         )?);

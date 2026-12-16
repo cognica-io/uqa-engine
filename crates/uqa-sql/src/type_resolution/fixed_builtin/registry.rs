@@ -423,6 +423,7 @@ declarations! { static LOCAL;
         "pg_notification_queue_usage" => {
             &[Signature::new(&[], ColumnType::DoublePrecision)]
         },
+        "pg_extension_config_dump" => &[Signature::new(const { &[ColumnType::Regclass, ColumnType::Text] },ColumnType::Void)],
         "pg_get_serial_sequence" => &[Signature::new(const { &[ColumnType::Text, ColumnType::Text] },
             ColumnType::Text,
         )],

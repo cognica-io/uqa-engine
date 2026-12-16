@@ -513,6 +513,22 @@ catalog_routines! {
     LASTVAL,
     SETVAL,
     SETVAL_CALLED,
+    @ExtensionConfigDump
+    BuiltinRoutineCatalogEntry {
+        oid: 3086,
+        name: "pg_extension_config_dump",
+        kind: "f",
+        strict: true,
+        volatility: "v",
+        parallel: "u",
+        leakproof: false,
+        return_type: 2278,
+        argument_types: &[2205, 25],
+        argument_names: &[],
+        default_arguments: 0,
+        argument_defaults: None,
+        source: "pg_extension_config_dump",
+    },
     @SerialSequence
     BuiltinRoutineCatalogEntry {
         oid: 1665,

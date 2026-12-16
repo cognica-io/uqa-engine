@@ -18,6 +18,8 @@ pub use relationships::{validate as validate_relationships, RelationshipValidati
 mod type_dependencies;
 pub use type_dependencies::validate as validate_types;
 mod database_event_triggers;
+mod extensions;
+pub use extensions::validate as validate_extensions;
 mod publications;
 pub use publications::validate as validate_logical_replication;
 mod extended_statistics;

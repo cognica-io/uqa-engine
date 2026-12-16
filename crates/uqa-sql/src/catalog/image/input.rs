@@ -28,6 +28,7 @@ mod continuation;
 mod domains;
 mod event_triggers;
 mod expressions;
+mod extensions;
 mod fields;
 mod foreign_servers;
 mod foreign_wrappers;

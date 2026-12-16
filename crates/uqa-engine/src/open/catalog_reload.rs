@@ -89,7 +89,8 @@ impl Engine {
         previous: Option<&uqa_storage::key_value::KeyValueReadRevision>,
     ) -> StorageBackendResult<()> {
         let reload = CatalogReload::begin(self)?;
-        if registry_epoch.is_some() && self.storage.catalog.is_some() {
+        if let (Some(_), Some(catalog)) = (registry_epoch, &self.storage.catalog) {
+            self.restore_extensions(catalog.as_ref())?;
             self.clear_persistent_table_bindings_for_catalog_reload();
         }
         if let Some(epoch) = table_epoch {

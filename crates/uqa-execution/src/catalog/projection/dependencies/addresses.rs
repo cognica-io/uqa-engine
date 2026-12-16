@@ -17,6 +17,7 @@ use uqa_sql::catalog::dependencies::{
 /// A user object of the catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogObject {
+    Extension(u32),
     EventTrigger {
         name: String,
         oid: u32,
@@ -120,6 +121,10 @@ impl CatalogObjects {
     /// The object `address` names; `None` for one that does not exist or is not a user object.
     pub(super) fn catalog_object(&self, address: ObjectAddress) -> Option<CatalogObject> {
         match address.class_id {
+            uqa_sql::catalog::dependencies::EXTENSION_CLASS if address.sub_id == 0 => self
+                .extensions
+                .get(&address.object_id)
+                .map(|_| CatalogObject::Extension(address.object_id)),
             uqa_sql::catalog::dependencies::STATISTIC_EXT_CLASS
                 if address.sub_id == 0 && self.is_unpinned(address) =>
             {

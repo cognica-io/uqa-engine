@@ -1,0 +1,3 @@
+default_version='first'
+superuser=false
+relocatable=true

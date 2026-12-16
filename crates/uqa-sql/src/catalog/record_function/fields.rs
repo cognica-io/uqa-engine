@@ -130,3 +130,47 @@ macro_rules! report {
 }
 
 pub(in crate::catalog) use report;
+
+pub(super) const AVAILABLE_EXTENSIONS: Fields = record!(3082,"pg_available_extensions";
+    "name"=>Name(Name),"default_version"=>Text(Text),"comment"=>Text(Text),
+);
+
+pub(super) const AVAILABLE_VERSIONS: Fields<fn() -> &'static [ColumnType]> = {
+    use crate::catalog::operators::OperandType;
+    const OIDS: [i64; 8] = [
+        OperandType::Name as i64,
+        OperandType::Text as i64,
+        OperandType::Bool as i64,
+        OperandType::Bool as i64,
+        OperandType::Bool as i64,
+        OperandType::Name as i64,
+        crate::catalog::type_metadata::NAME_ARRAY_OID,
+        OperandType::Text as i64,
+    ];
+    static TYPES: std::sync::LazyLock<[ColumnType; OIDS.len()]> =
+        std::sync::LazyLock::new(|| column_types(OIDS));
+    Fields {
+        routine: BuiltinRoutineIdentity {
+            oid: 3083,
+            name: "pg_available_extension_versions",
+            kind: 'f',
+            argument_types: &[],
+        },
+        names: &[
+            "name",
+            "version",
+            "superuser",
+            "trusted",
+            "relocatable",
+            "schema",
+            "requires",
+            "comment",
+        ],
+        types: || &*TYPES,
+        oids: &OIDS,
+        modes: &["o"; OIDS.len()],
+    }
+};
+
+report!(@fields UPDATE_PATHS,3084,"pg_extension_update_paths",["name"=>Name],
+    [Source=>"source":Text(Text),Target=>"target":Text(Text),Path=>"path":Text(Text)]);

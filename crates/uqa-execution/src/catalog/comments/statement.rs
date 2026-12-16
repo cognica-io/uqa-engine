@@ -42,7 +42,7 @@ impl ObjectCommentContext<'_> {
         let catalog = self.objects.catalog.catalog_read_view();
         bound.require_owner(&catalog, &self.objects.catalog.current_role())?;
         let relation = CommentAddress::from(bound.address).relation();
-        let tuple = CatalogTupleKey::description(relation, bound.address);
+        let tuple = CatalogTupleKey::object_address(relation, bound.address);
         let mode = if statement
             .description
             .as_deref()

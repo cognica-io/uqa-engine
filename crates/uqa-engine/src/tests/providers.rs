@@ -67,8 +67,20 @@ impl Provider {
     }
 
     pub(crate) fn open_with_startup(self, path: &Path, startup: crate::DatabaseStartup) -> Engine {
+        self.try_with_startup(path, startup).unwrap()
+    }
+
+    pub(crate) fn try_with_startup(
+        self,
+        path: &Path,
+        startup: crate::DatabaseStartup,
+    ) -> uqa_storage::StorageBackendResult<Engine> {
         let storage: Arc<dyn uqa_storage::PersistentStorageProvider> = match self {
-            Self::Memory => return startup.in_memory().unwrap(),
+            Self::Memory => {
+                return startup.in_memory().map_err(|error| {
+                    uqa_storage::StorageBackendError::backend("open memory database", error)
+                })
+            }
             Self::SQLiteNative => Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
                 uqa_storage_sqlite::ManagedConnection::open(path).unwrap(),
             )),
@@ -77,9 +89,7 @@ impl Provider {
             }
             Self::Redb => Arc::new(uqa_storage_redb::RedbStorage::open(path).unwrap()),
         };
-        startup
-            .from_persistent_provider(storage, None, &[])
-            .unwrap()
+        startup.from_persistent_provider(storage, None, &[])
     }
 }
 

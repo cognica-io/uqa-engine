@@ -36,6 +36,15 @@ pub(super) fn drop_target(statement: &DropStmt) -> Result<DropTransform> {
     let [object] = statement.objects.as_slice() else {
         return Err(malformed());
     };
+    Ok(DropTransform {
+        target: transform_target(object)?,
+        if_exists: statement.missing_ok,
+        cascade: statement.behavior() == DropBehavior::DropCascade,
+    })
+}
+
+pub(super) fn transform_target(object: &pg_query::protobuf::Node) -> Result<TransformTarget> {
+    let malformed = || SQLError::Internal("transform requires a type and a language".into());
     let Some(NodeEnum::List(target)) = object.node.as_ref() else {
         return Err(malformed());
     };
@@ -45,12 +54,8 @@ pub(super) fn drop_target(statement: &DropStmt) -> Result<DropTransform> {
     let Some(NodeEnum::TypeName(ty)) = ty.node.as_ref() else {
         return Err(malformed());
     };
-    Ok(DropTransform {
-        target: TransformTarget {
-            data_type: compile_transform_type(ty)?,
-            language: extract_string(language)?,
-        },
-        if_exists: statement.missing_ok,
-        cascade: statement.behavior() == DropBehavior::DropCascade,
+    Ok(TransformTarget {
+        data_type: compile_transform_type(ty)?,
+        language: extract_string(language)?,
     })
 }

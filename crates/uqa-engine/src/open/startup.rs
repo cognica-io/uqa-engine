@@ -19,12 +19,66 @@ use uqa_sql::{
     SQLError,
 };
 
-#[derive(Default, Clone, Copy, Debug)]
+#[derive(Default, Clone, Debug)]
 pub struct DatabaseStartup {
+    pub(crate) packages: crate::extensions::ExtensionRegistry,
     pub(crate) prepared_capacity: Option<usize>,
 }
 
 impl DatabaseStartup {
+    /// Pin an immutable set of available packages for this database and its sessions.
+    #[must_use]
+    pub fn with_extensions(mut self, packages: crate::extensions::ExtensionRegistry) -> Self {
+        self.packages = packages;
+        self
+    }
+
+    /// Use a preconfigured `SQLite` connection, including encrypted and compressed containers.
+    pub fn open_with_connection(
+        self,
+        connection: super::ManagedConnection,
+    ) -> Result<Engine, super::SQLiteError> {
+        self.from_persistent_provider(
+            Arc::new(super::SQLiteStorageProvider::new(connection)),
+            None,
+            &[],
+        )
+        .map_err(Engine::sqlite_open_error)
+    }
+
+    /// Open the `SQLite` format selected by the database header.
+    pub fn open_auto(
+        self,
+        path: &std::path::Path,
+        key: Option<&str>,
+    ) -> Result<Engine, super::SQLiteError> {
+        self.open_with_connection(super::ManagedConnection::open_auto(path, key)?)
+    }
+
+    /// Start a session source without an initial client login.
+    pub fn client_sessions(
+        self,
+        provider: Arc<dyn PersistentStorageProvider>,
+        resources: Option<uqa_analysis::AnalyzerResources>,
+    ) -> StorageBackendResult<super::ClientSessionSource> {
+        Engine::open_provider(
+            provider,
+            resources,
+            self,
+            super::lifecycle::ClientStartup::SessionSource,
+        )
+        .map(|engine| super::ClientSessionSource(Arc::new(engine)))
+    }
+
+    /// Pair the catalog with the same transaction owner as the supplied backend.
+    pub fn from_persistent_backends(
+        self,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        backend: Arc<dyn super::PersistentStorageBackend>,
+    ) -> StorageBackendResult<Engine> {
+        Engine::open_backends(catalog, backend, self)
+    }
+
     /// Set the database's concurrent prepared transaction limit. SQL and client
     /// startup parameters cannot change this server setting.
     pub fn with_max_prepared_transactions(mut self, limit: u32) -> Result<Self, SQLError> {
@@ -36,7 +90,7 @@ impl DatabaseStartup {
     }
 
     pub fn in_memory(self) -> Result<Engine, SQLError> {
-        let engine = Engine::new();
+        let engine = Engine::memory_with_packages(self.packages);
         engine.install_transaction_settings(self.prepared_capacity)?;
         Ok(engine)
     }
@@ -50,7 +104,8 @@ impl DatabaseStartup {
         Engine::open_provider(
             provider,
             resources,
-            super::lifecycle::ClientStartup::Connect(parameters, self),
+            self,
+            super::lifecycle::ClientStartup::Connect(parameters),
         )
     }
 }
@@ -60,6 +115,7 @@ impl Engine {
     #[must_use]
     pub fn database_startup(&self) -> DatabaseStartup {
         DatabaseStartup {
+            packages: self.extensions.packages.clone(),
             prepared_capacity: self.row_locks.prepared_capacity(),
         }
     }

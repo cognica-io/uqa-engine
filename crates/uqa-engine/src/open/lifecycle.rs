@@ -15,10 +15,10 @@ use uqa_storage::catalog::RelationCatalogPositions;
 
 #[derive(Clone, Copy)]
 pub(super) enum ClientStartup<'a> {
-    Connect(&'a [(&'a str, &'a str)], super::DatabaseStartup),
+    Connect(&'a [(&'a str, &'a str)]),
     SessionSource,
     #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-    Restore(super::DatabaseStartup),
+    Restore,
 }
 
 impl super::ClientSessionSource {
@@ -33,8 +33,7 @@ impl super::ClientSessionSource {
         provider: Arc<dyn PersistentStorageProvider>,
         resources: Option<uqa_analysis::AnalyzerResources>,
     ) -> StorageBackendResult<Self> {
-        Engine::open_provider(provider, resources, ClientStartup::SessionSource)
-            .map(|engine| Self(Arc::new(engine)))
+        super::DatabaseStartup::default().client_sessions(provider, resources)
     }
 }
 
@@ -74,12 +73,27 @@ impl Default for Engine {
 impl Engine {
     /// In-memory engine. State lives only as long as this `Engine`.
     pub fn new() -> Self {
-        Self::in_memory_with_retention(uqa_core::memory::MemoryBudget::new(
-            uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
-        ))
+        Self::memory_with_packages(crate::extensions::ExtensionRegistry::default())
     }
 
+    pub(super) fn memory_with_packages(packages: crate::extensions::ExtensionRegistry) -> Self {
+        Self::new_memory_state(
+            uqa_core::memory::MemoryBudget::new(
+                uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,
+            ),
+            packages,
+        )
+    }
+
+    #[cfg(test)]
     pub(crate) fn in_memory_with_retention(memory: uqa_core::memory::MemoryBudget) -> Self {
+        Self::new_memory_state(memory, crate::extensions::ExtensionRegistry::default())
+    }
+
+    fn new_memory_state(
+        memory: uqa_core::memory::MemoryBudget,
+        packages: crate::extensions::ExtensionRegistry,
+    ) -> Self {
         let storage = super::StorageContext::memory();
         let durable = super::DurableCatalogState::memory(
             storage
@@ -95,6 +109,7 @@ impl Engine {
             None,
             RelationCatalogPositions::default(),
             memory,
+            packages,
         )
     }
 
@@ -105,6 +120,7 @@ impl Engine {
         namespace_end: Option<uqa_core::TupleLocation>,
         relation_ends: RelationCatalogPositions,
         memory: uqa_core::memory::MemoryBudget,
+        packages: crate::extensions::ExtensionRegistry,
     ) -> Self {
         let row_locks = Arc::new(crate::row_locks::RowLockManager::with_relation_positions(
             catalog_oids,
@@ -135,7 +151,10 @@ impl Engine {
         let engine = Self {
             storage,
             durable: durable.into_shared(),
-            extensions: super::RuntimeExtensions::new(&session, &runtime.statement_gate),
+            extensions: super::RuntimeExtensions {
+                packages,
+                ..super::RuntimeExtensions::new(&session, &runtime.statement_gate)
+            },
             session,
             epochs: Arc::new(super::EpochCoordinator::new()),
             runtime,
@@ -157,7 +176,7 @@ impl Engine {
 
     pub fn open(path: &Path) -> Result<Self, SQLiteError> {
         let conn = ManagedConnection::open(path)?;
-        Self::open_with_connection(&conn)
+        super::DatabaseStartup::default().open_with_connection(conn)
     }
 
     /// Classify the on-disk format of `path` without opening it: plain
@@ -191,8 +210,7 @@ impl Engine {
     /// [`Engine::open_compressed_encrypted`] to choose compression for
     /// a new database.
     pub fn open_auto(path: &Path, key: Option<&str>) -> Result<Self, SQLiteError> {
-        let connection = ManagedConnection::open_auto(path, key)?;
-        Self::open_with_connection(&connection)
+        super::DatabaseStartup::default().open_auto(path, key)
     }
 
     /// SQLCipher-backed engine. Applies `key` before any catalog
@@ -200,7 +218,7 @@ impl Engine {
     /// registry from the encrypted catalog.
     pub fn open_encrypted(path: &Path, key: &str) -> Result<Self, SQLiteError> {
         let conn = ManagedConnection::open_encrypted(path, key)?;
-        Self::open_with_connection(&conn)
+        super::DatabaseStartup::default().open_with_connection(conn)
     }
 
     /// Compressed SQLite-backed engine. The compression VFS is
@@ -211,7 +229,7 @@ impl Engine {
         compression: SQLiteCompressionOptions,
     ) -> Result<Self, SQLiteError> {
         let conn = ManagedConnection::open_compressed(path, compression)?;
-        Self::open_with_connection(&conn)
+        super::DatabaseStartup::default().open_with_connection(conn)
     }
 
     /// Compressed and encrypted SQLite-backed engine. Chunk payloads
@@ -227,7 +245,7 @@ impl Engine {
         compression: SQLiteCompressionOptions,
     ) -> Result<Self, SQLiteError> {
         let conn = ManagedConnection::open_compressed_encrypted(path, key, compression)?;
-        Self::open_with_connection(&conn)
+        super::DatabaseStartup::default().open_with_connection(conn)
     }
 
     /// Open an encrypted compressed database and reject a different file or
@@ -245,7 +263,7 @@ impl Engine {
             compression,
             trusted_anchor,
         )?;
-        Self::open_with_connection(&conn)
+        super::DatabaseStartup::default().open_with_connection(conn)
     }
 
     /// Authenticate and return the anchor to persist in a trusted store after
@@ -255,12 +273,6 @@ impl Engine {
         key: &str,
     ) -> Result<SQLiteCompressedContainerAnchor, SQLiteError> {
         Ok(uqa_storage_sqlite::read_authenticated_anchor(path, key)?)
-    }
-
-    fn open_with_connection(conn: &ManagedConnection) -> Result<Self, SQLiteError> {
-        let provider: Arc<dyn PersistentStorageProvider> =
-            Arc::new(SQLiteStorageProvider::new(conn.clone()));
-        Self::from_persistent_provider(provider).map_err(Self::sqlite_open_error)
     }
 
     /// Create an independent SQL session over this engine's durable database.
@@ -431,40 +443,37 @@ impl Engine {
     pub(super) fn open_provider(
         provider: Arc<dyn PersistentStorageProvider>,
         resources: Option<uqa_analysis::AnalyzerResources>,
+        settings: super::DatabaseStartup,
         startup: ClientStartup<'_>,
     ) -> StorageBackendResult<Self> {
         let session = provider.open_initial_session()?;
         let mut engine = Self::build_persistent_session(session, Some(provider), true, |engine| {
+            engine.extensions.packages = settings.packages;
             engine.extensions.analyzer_resources = resources;
         })?;
-        engine.activate_persistent_provider(startup)?;
+        engine.activate_persistent_provider(startup, settings.prepared_capacity)?;
         Ok(engine)
     }
 
     pub(super) fn activate_persistent_provider(
         &mut self,
         startup: ClientStartup<'_>,
+        requested: Option<usize>,
     ) -> StorageBackendResult<()> {
         let provider = self.storage.provider.as_ref().expect("persistent provider");
         let identity = provider.storage_identity()?;
         let row_locks = crate::row_locks::shared_provider_manager(identity.clone(), provider);
         let notification_hub =
             crate::notifications::shared_provider_notification_hub(identity, provider);
-        let requested = match startup {
-            ClientStartup::Connect(_, settings) => settings.prepared_capacity,
-            #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            ClientStartup::Restore(settings) => settings.prepared_capacity,
-            _ => None,
-        };
         self.install_database_services_with_settings(row_locks, notification_hub, requested)?;
         let connection = crate::ClientConnection::default();
         match startup {
             ClientStartup::SessionSource => {}
-            ClientStartup::Connect(parameters, _) => self
+            ClientStartup::Connect(parameters) => self
                 .complete_client_login(connection, parameters.iter().copied())
                 .map_err(|error| StorageBackendError::backend("client login", error))?,
             #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-            ClientStartup::Restore(_) => self.initialize_client_session(connection),
+            ClientStartup::Restore => self.initialize_client_session(connection),
         }
         self.start_automatic_statistics();
         Ok(())
@@ -475,6 +484,14 @@ impl Engine {
         catalog: Arc<dyn uqa_storage::CatalogFacade>,
         backend: Arc<dyn PersistentStorageBackend>,
     ) -> StorageBackendResult<Self> {
+        super::DatabaseStartup::default().from_persistent_backends(catalog, backend)
+    }
+
+    pub(super) fn open_backends(
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        backend: Arc<dyn PersistentStorageBackend>,
+        settings: super::DatabaseStartup,
+    ) -> StorageBackendResult<Self> {
         let identity = backend.storage_identity()?;
         let row_locks = crate::row_locks::shared_backend_manager(identity.clone(), &backend);
         let notification_hub =
@@ -482,11 +499,17 @@ impl Engine {
         let provider: Arc<dyn PersistentStorageProvider> = Arc::new(BackendSessionProvider {
             backend: Arc::clone(&backend),
         });
-        let mut engine = Self::from_persistent_session(
+        let mut engine = Self::build_persistent_session(
             PersistentStorageSession::new(catalog, backend),
             Some(provider),
+            true,
+            |engine| engine.extensions.packages = settings.packages,
         )?;
-        engine.install_database_services(row_locks, notification_hub)?;
+        engine.install_database_services_with_settings(
+            row_locks,
+            notification_hub,
+            settings.prepared_capacity,
+        )?;
         engine
             .complete_client_login(
                 crate::ClientConnection::default(),
@@ -541,13 +564,6 @@ impl Engine {
         self.notification_hub = notification_hub;
         self.install_transaction_settings(requested)
             .map_err(|error| StorageBackendError::backend("database startup", error))
-    }
-
-    fn from_persistent_session(
-        storage_session: PersistentStorageSession,
-        provider: Option<Arc<dyn PersistentStorageProvider>>,
-    ) -> StorageBackendResult<Self> {
-        Self::build_persistent_session(storage_session, provider, true, |_| {})
     }
 
     pub(crate) fn from_initialized_persistent_session(
@@ -786,7 +802,7 @@ impl Engine {
         Ok(engine)
     }
 
-    fn sqlite_open_error(err: StorageBackendError) -> SQLiteError {
+    pub(super) fn sqlite_open_error(err: StorageBackendError) -> SQLiteError {
         SQLiteError::from(err)
     }
 }

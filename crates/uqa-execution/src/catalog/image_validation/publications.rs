@@ -7,8 +7,7 @@
 //! Validate publication, membership and subscription identities in the same restored snapshot.
 
 use crate::catalog::{
-    publications::{membership::publishable, schema_oid},
-    selection_work::inline,
+    namespaces::schema_oid, publications::membership::publishable, selection_work::inline,
     CatalogReadView, CatalogTableSnapshot,
 };
 use uqa_core::{

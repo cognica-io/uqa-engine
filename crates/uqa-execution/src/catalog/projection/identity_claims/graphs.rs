@@ -72,6 +72,7 @@ fn class_oids(
         | CatalogOidClass::EnumLabel
         | CatalogOidClass::Policy
         | CatalogOidClass::Statistics
+        | CatalogOidClass::Extension
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace

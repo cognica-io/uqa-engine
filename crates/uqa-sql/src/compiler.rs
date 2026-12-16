@@ -31,6 +31,7 @@ mod drop_alter;
 mod enums;
 mod event_triggers;
 mod events;
+mod extensions;
 mod foreign_servers;
 mod foreign_tables;
 mod foreign_wrappers;

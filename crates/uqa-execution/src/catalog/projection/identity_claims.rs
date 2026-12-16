@@ -18,6 +18,37 @@ mod graphs;
 mod relations;
 pub(crate) use relations::{legacy_relation_claims, relation_claims};
 
+fn constraint_oid_in_use(
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    oid: i64,
+) -> Result<bool, SQLError> {
+    let snapshot = catalog.snapshot();
+    for (relation, table) in &snapshot.tables {
+        if claims::has_constraint_oid(
+            relation,
+            &table.columns,
+            &table.checks,
+            &table.keys,
+            &table.foreign_keys,
+            oid,
+        ) {
+            return Ok(true);
+        }
+    }
+    for (relation, table) in snapshot.definitions.foreign_tables.iter() {
+        if claims::has_constraint_oid(relation, &table.columns, &table.checks, &[], &[], oid) {
+            return Ok(true);
+        }
+    }
+    if snapshot.definitions.domains.values().any(|domain| {
+        uqa_sql::schema::domains::constraints::identities(&domain.definition)
+            .any(|identity| identity.oid == oid)
+    }) {
+        return Ok(true);
+    }
+    trigger_address_in_use(catalog, resolution, oid)
+}
 pub fn catalog_oid_in_use(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
@@ -31,40 +62,7 @@ pub fn catalog_oid_in_use(
         CatalogOidClass::Relation => Ok(relation_claims(catalog, resolution)?
             .iter()
             .any(|claim| claim.oid == oid)),
-        CatalogOidClass::Constraint => {
-            let snapshot = catalog.snapshot();
-            for (relation, table) in &snapshot.tables {
-                if claims::has_constraint_oid(
-                    relation,
-                    &table.columns,
-                    &table.checks,
-                    &table.keys,
-                    &table.foreign_keys,
-                    oid,
-                ) {
-                    return Ok(true);
-                }
-            }
-            for (relation, table) in snapshot.definitions.foreign_tables.iter() {
-                if claims::has_constraint_oid(
-                    relation,
-                    &table.columns,
-                    &table.checks,
-                    &[],
-                    &[],
-                    oid,
-                ) {
-                    return Ok(true);
-                }
-            }
-            if snapshot.definitions.domains.values().any(|domain| {
-                uqa_sql::schema::domains::constraints::identities(&domain.definition)
-                    .any(|identity| identity.oid == oid)
-            }) {
-                return Ok(true);
-            }
-            trigger_address_in_use(catalog, resolution, oid)
-        }
+        CatalogOidClass::Constraint => constraint_oid_in_use(catalog, resolution, oid),
         CatalogOidClass::Cast => Ok(catalog
             .ranges()
             .any(|range| range.cast_oid.is_some_and(|id| i64::from(id) == oid))
@@ -79,6 +77,18 @@ pub fn catalog_oid_in_use(
             .statistics_objects
             .values()
             .any(|row| i64::from(row.oid.get()) == oid)),
+        CatalogOidClass::Extension => Ok(catalog
+            .snapshot()
+            .definitions
+            .installed_extensions
+            .values()
+            .any(|row| i64::from(row.oid.get()) == oid)
+            || catalog
+                .snapshot()
+                .definitions
+                .packages
+                .bootstrap()
+                .any(|(installed, _)| i64::from(installed.oid) == oid)),
         CatalogOidClass::ReplicationOrigin => Ok(catalog
             .snapshot()
             .definitions
@@ -122,20 +132,8 @@ pub fn catalog_oid_in_use(
     }
 }
 
-/// The largest OID a user object holds, past which a database's OID counter starts. Objects created before OIDs were recorded hold the OIDs their identities or names derive, which the catalog projections report.
-pub fn largest_catalog_oid(
-    catalog: &CatalogReadView,
-    resolution: &RelationNameResolution,
-) -> Result<Option<u32>, SQLError> {
+fn append_relation_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
     let snapshot = catalog.snapshot();
-    let mut oids = relation_claims(catalog, resolution)?
-        .into_iter()
-        .filter(|claim| {
-            uqa_sql::catalog::SystemRelation::at(&claim.relation.schema, &claim.relation.name)
-                .is_none()
-        })
-        .map(|claim| claim.oid)
-        .collect::<Vec<_>>();
     for relation_oids in snapshot
         .tables
         .values()
@@ -157,6 +155,23 @@ pub fn largest_catalog_oid(
     {
         oids.extend(relation_oids.claimed().map(i64::from));
     }
+}
+
+/// The largest OID a user object holds, past which a database's OID counter starts. Objects created before OIDs were recorded hold the OIDs their identities or names derive, which the catalog projections report.
+pub fn largest_catalog_oid(
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+) -> Result<Option<u32>, SQLError> {
+    let snapshot = catalog.snapshot();
+    let mut oids = relation_claims(catalog, resolution)?
+        .into_iter()
+        .filter(|claim| {
+            uqa_sql::catalog::SystemRelation::at(&claim.relation.schema, &claim.relation.name)
+                .is_none()
+        })
+        .map(|claim| claim.oid)
+        .collect::<Vec<_>>();
+    append_relation_oids(catalog, &mut oids);
     append_user_type_oids(catalog, &mut oids);
     oids.extend(snapshot.tables.values().flat_map(|table| {
         table
@@ -199,6 +214,13 @@ pub fn largest_catalog_oid(
     oids.extend(row_oids(super::pg_catalog::build_pg_authid(catalog)));
     oids.extend(row_oids(super::pg_catalog::build_pg_auth_members(catalog)?));
     oids.extend(super::events::rewrite_catalog_oids(catalog));
+    oids.extend(
+        snapshot
+            .definitions
+            .installed_extensions
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
     oids.extend(replication_oids(catalog).map(|(_, oid)| oid));
     // The origin catalog assigns local numbers independently of the database OID counter.
     oids.extend(
@@ -393,6 +415,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::AttributeDefault
         | CatalogOidClass::Policy
         | CatalogOidClass::Statistics
+        | CatalogOidClass::Extension
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace

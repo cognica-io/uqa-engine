@@ -8,13 +8,17 @@
 
 use super::{DependencyBuilder, MemberObject};
 use std::collections::BTreeSet;
-use uqa_core::catalog_role::RoleIdentity;
+use uqa_core::catalog_role::{BoundACLEntry, RoleIdentity};
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, SharedDependency, SharedDependencyKind, DATABASE_CLASS, EVENT_TRIGGER_CLASS,
     FOREIGN_SERVER_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS,
     ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, TYPE_CLASS,
 };
 use uqa_sql::SQLError;
+use uqa_sql::{
+    ast::ObjectACLEntry,
+    catalog::security::rights::{ObjectRights, Privilege},
+};
 
 impl DependencyBuilder<'_> {
     pub(super) fn record_shared(&mut self) -> Result<(), SQLError> {
@@ -23,6 +27,20 @@ impl DependencyBuilder<'_> {
         self.record_shared_relations(database)?;
         self.record_policies(database);
         self.record_owners_without_acl(database);
+        for (&object, initial) in self
+            .catalog
+            .snapshot()
+            .definitions
+            .initial_privileges
+            .iter()
+        {
+            self.record_grant_dependencies(
+                (database, object),
+                None,
+                initial.acl.iter().map(|entry| (entry.role, entry.grantor)),
+                SharedDependencyKind::InitialACL,
+            );
+        }
         self.record_shared_objects(database)?;
         self.record_shared_memberships()
     }
@@ -114,14 +132,11 @@ impl DependencyBuilder<'_> {
             let Some(oid) = self.objects.namespace_oid(name) else {
                 continue;
             };
-            self.record_owned(
-                (database, ObjectAddress::whole(NAMESPACE_CLASS, oid)),
+            self.record_bound_acl(
+                database,
+                ObjectAddress::whole(NAMESPACE_CLASS, oid),
                 security.role_owner,
-                security
-                    .acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                security.acl.as_deref(),
             );
         }
     }
@@ -151,12 +166,6 @@ impl DependencyBuilder<'_> {
             let Some(oid) = self.objects.relation_oid(identity) else {
                 continue;
             };
-            self.record_role(
-                database,
-                ObjectAddress::whole(RELATION_CLASS, oid),
-                security.role_owner.oid,
-                SharedDependencyKind::Owner,
-            );
             let columns = self
                 .objects
                 .relation(oid)
@@ -195,14 +204,11 @@ impl DependencyBuilder<'_> {
         security: &uqa_sql::catalog::security::BoundTableSecurity,
         columns: &[(i16, String)],
     ) {
-        self.record_privileges(
-            (database, ObjectAddress::whole(RELATION_CLASS, oid)),
-            Some(security.role_owner),
-            security
-                .acl
-                .iter()
-                .flatten()
-                .map(|entry| (entry.role, entry.grantor)),
+        self.record_bound_acl(
+            database,
+            ObjectAddress::whole(RELATION_CLASS, oid),
+            security.role_owner,
+            security.acl.as_deref(),
         );
         for (column, acl) in &security.column_acls {
             let Some(number) = columns
@@ -212,10 +218,11 @@ impl DependencyBuilder<'_> {
             else {
                 continue;
             };
-            self.record_privileges(
-                (database, ObjectAddress::column(oid, number)),
-                Some(security.role_owner),
-                acl.iter().map(|entry| (entry.role, entry.grantor)),
+            self.record_bound_acl(
+                database,
+                ObjectAddress::column(oid, number),
+                security.role_owner,
+                Some(acl),
             );
         }
     }
@@ -231,7 +238,14 @@ impl DependencyBuilder<'_> {
             .event_triggers
             .values()
             .map(|t| (EVENT_TRIGGER_CLASS, t.oid, t.owner));
-        for (class, oid, owner) in publications.chain(triggers) {
+        let extensions = definitions.installed_extensions.values().map(|e| {
+            (
+                uqa_sql::catalog::dependencies::EXTENSION_CLASS,
+                e.oid,
+                e.owner,
+            )
+        });
+        for (class, oid, owner) in publications.chain(triggers).chain(extensions) {
             self.record_owned(
                 (database, ObjectAddress::whole(class, oid.get())),
                 owner,
@@ -247,14 +261,11 @@ impl DependencyBuilder<'_> {
             let Some(oid) = self.objects.relation_oid(identity) else {
                 continue;
             };
-            self.record_owned(
-                (database, ObjectAddress::whole(RELATION_CLASS, oid)),
+            self.record_bound_acl(
+                database,
+                ObjectAddress::whole(RELATION_CLASS, oid),
                 security.role_owner,
-                security
-                    .acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                security.acl.as_deref(),
             );
         }
         self.record_shared_types(database);
@@ -269,35 +280,24 @@ impl DependencyBuilder<'_> {
             );
         }
         for server in snapshot.definitions.foreign_servers.values() {
-            self.record_owned(
-                (
-                    database,
-                    ObjectAddress::whole(FOREIGN_SERVER_CLASS, server.metadata.oid),
-                ),
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(FOREIGN_SERVER_CLASS, server.metadata.oid),
                 server.metadata.owner,
-                server
-                    .metadata
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                Privilege::Usage,
+                server.metadata.usage_acl.as_deref(),
             );
         }
         for wrapper in snapshot.definitions.foreign_wrappers.values() {
-            self.record_owned(
-                (
-                    database,
-                    ObjectAddress::whole(
-                        uqa_sql::catalog::dependencies::FOREIGN_WRAPPER_CLASS,
-                        wrapper.identity.oid,
-                    ),
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::FOREIGN_WRAPPER_CLASS,
+                    wrapper.identity.oid,
                 ),
                 wrapper.owner,
-                wrapper
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                Privilege::Usage,
+                wrapper.usage_acl.as_deref(),
             );
         }
         for (key, mapping) in snapshot.definitions.user_mappings.iter() {
@@ -316,15 +316,12 @@ impl DependencyBuilder<'_> {
         for function in catalog.all_sql_functions() {
             let oid = super::catalog_oid(super::super::user_routine_catalog_oid(&function)?)?;
             let owner = uqa_sql::routines::security::bound_routine_owner(&function.def)?;
-            self.record_owned(
-                (database, ObjectAddress::whole(PROCEDURE_CLASS, oid)),
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(PROCEDURE_CLASS, oid),
                 owner,
-                function
-                    .def
-                    .execute_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                Privilege::Execute,
+                function.def.execute_acl.as_deref(),
             );
         }
         Ok(())
@@ -334,58 +331,119 @@ impl DependencyBuilder<'_> {
     fn record_shared_types(&mut self, database: u32) {
         let catalog = self.catalog;
         for definition in catalog.shells() {
-            self.record_owned(
-                (database, ObjectAddress::whole(TYPE_CLASS, definition.oid)),
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(TYPE_CLASS, definition.oid),
                 definition.owner,
-                definition
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                Privilege::Usage,
+                definition.usage_acl.as_deref(),
             );
         }
         for definition in catalog.enums() {
-            self.record_owned(
-                (database, ObjectAddress::whole(TYPE_CLASS, definition.oid)),
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(TYPE_CLASS, definition.oid),
                 definition.owner,
-                definition
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                Privilege::Usage,
+                definition.usage_acl.as_deref(),
             );
         }
         for definition in catalog.ranges() {
-            self.record_owned(
-                (database, ObjectAddress::whole(TYPE_CLASS, definition.oid)),
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(TYPE_CLASS, definition.oid),
                 definition.owner,
-                definition
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+                Privilege::Usage,
+                definition.usage_acl.as_deref(),
             );
         }
-        for domain in catalog.domains() {
-            self.record_owned(
-                (database, ObjectAddress::whole(TYPE_CLASS, domain.oid)),
-                domain.owner,
-                domain
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+        for definition in catalog.domains() {
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(TYPE_CLASS, definition.oid),
+                definition.owner,
+                Privilege::Usage,
+                definition.usage_acl.as_deref(),
             );
         }
-        for composite in catalog.composites() {
-            self.record_owned(
-                (database, ObjectAddress::whole(TYPE_CLASS, composite.oid)),
-                composite.owner,
-                composite
-                    .usage_acl
-                    .iter()
-                    .flatten()
-                    .map(|entry| (entry.role, entry.grantor)),
+        for definition in catalog.composites() {
+            self.record_single_acl(
+                database,
+                ObjectAddress::whole(TYPE_CLASS, definition.oid),
+                definition.owner,
+                Privilege::Usage,
+                definition.usage_acl.as_deref(),
+            );
+        }
+    }
+
+    fn record_single_acl(
+        &mut self,
+        database: u32,
+        object: ObjectAddress,
+        owner: RoleIdentity,
+        right: Privilege,
+        acl: Option<&[ObjectACLEntry]>,
+    ) {
+        self.record_owned(
+            (database, object),
+            owner,
+            acl.into_iter()
+                .flatten()
+                .map(|grant| (grant.role, grant.grantor)),
+        );
+        if let Some(output) = &mut self.captured_acls {
+            output.owners.insert(object, owner);
+            let Some(acl) = acl else { return };
+            let privileges = ObjectRights::of(&[right]);
+            output.entries.insert(
+                object,
+                acl.iter()
+                    .map(|entry| BoundACLEntry {
+                        role: entry.role,
+                        grantor: entry.grantor,
+                        privileges,
+                        grant_options: if entry.grant_option {
+                            privileges
+                        } else {
+                            ObjectRights::default()
+                        },
+                    })
+                    .collect(),
+            );
+        }
+    }
+
+    fn record_bound_acl<P: Copy + Into<ObjectRights>>(
+        &mut self,
+        database: u32,
+        object: ObjectAddress,
+        owner: RoleIdentity,
+        acl: Option<&[BoundACLEntry<P>]>,
+    ) {
+        if object.sub_id == 0 {
+            self.record_role(database, object, owner.oid, SharedDependencyKind::Owner);
+            if let Some(output) = &mut self.captured_acls {
+                output.owners.insert(object, owner);
+            }
+        }
+        let Some(acl) = acl else { return };
+        self.record_privileges(
+            (database, object),
+            Some(owner),
+            acl.iter().map(|entry| (entry.role, entry.grantor)),
+        );
+        if let Some(output) = &mut self.captured_acls {
+            output.entries.insert(
+                object,
+                acl.iter()
+                    .map(|entry| BoundACLEntry {
+                        role: entry.role,
+                        grantor: entry.grantor,
+                        privileges: entry.privileges.into(),
+                        grant_options: entry.grant_options.into(),
+                    })
+                    .collect(),
             );
         }
     }
@@ -431,6 +489,16 @@ impl DependencyBuilder<'_> {
         owner: Option<RoleIdentity>,
         acl: impl IntoIterator<Item = (Option<RoleIdentity>, RoleIdentity)>,
     ) {
+        self.record_grant_dependencies((database, object), owner, acl, SharedDependencyKind::ACL);
+    }
+
+    fn record_grant_dependencies(
+        &mut self,
+        (database, object): (u32, ObjectAddress),
+        owner: Option<RoleIdentity>,
+        acl: impl IntoIterator<Item = (Option<RoleIdentity>, RoleIdentity)>,
+        kind: SharedDependencyKind,
+    ) {
         let mut roles = BTreeSet::new();
         for (grantee, grantor) in acl {
             roles.extend(grantee.map(|grantee| grantee.oid));
@@ -440,7 +508,7 @@ impl DependencyBuilder<'_> {
             roles.remove(&owner.oid);
         }
         for role in roles {
-            self.record_role(database, object, role, SharedDependencyKind::ACL);
+            self.record_role(database, object, role, kind);
         }
     }
 

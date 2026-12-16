@@ -224,6 +224,9 @@ impl<G: std::ops::Deref<Target = uqa_execution::catalog::composite_type::Composi
     }
 }
 impl RelationCreationRuntime for Engine {
+    fn script_objects(&self) -> Option<uqa_execution::catalog::extensions::ScriptObjects<'_>> {
+        uqa_execution::catalog::extensions::ScriptObjects::active(self, || self.catalog_execution())
+    }
     fn placement_defaults(
         &self,
     ) -> uqa_sql::schema::table_creation::placement::RelationPlacementDefaults {

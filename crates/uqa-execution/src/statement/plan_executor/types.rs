@@ -14,16 +14,17 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         &self,
         command: &CommandPlan,
     ) -> Result<SQLResult, SQLError> {
+        let inputs = self.context.schemas.inputs;
         match command {
             CommandPlan::CreateDomain(statement) => {
                 crate::schema::domains::create_domain(
-                    &self.context.schemas.inputs.domain_creation_context(),
+                    &inputs.domain_creation_context(),
                     statement.clone(),
                 )?;
             }
             CommandPlan::AlterDomain(statement) => {
                 crate::schema::domains::alteration::alter_domain(
-                    &self.context.schemas.inputs.domain_alter_context(),
+                    &inputs.domain_alter_context(),
                     statement.clone(),
                 )?;
             }
@@ -40,70 +41,56 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     .with_transform_write(Box::new(|context| context.drop(statement)))?;
             }
             CommandPlan::CreateRange(statement) => {
-                crate::schema::ranges::create_range(
-                    &self.context.schemas.inputs.range_creation_context(),
-                    statement,
-                )?;
+                crate::schema::ranges::create_range(&inputs.range_creation_context(), statement)?;
             }
             CommandPlan::CreateEnum(statement) => {
-                crate::schema::enums::create_enum(
-                    &self.context.schemas.inputs.enum_type_context(),
-                    statement.clone(),
-                )?;
+                crate::schema::enums::create_enum(&inputs.enum_type_context(), statement.clone())?;
             }
             CommandPlan::CommentType(statement) => {
                 crate::schema::types::comments::comment(
-                    &self.context.schemas.inputs.type_lifecycle_context(),
+                    &inputs.type_lifecycle_context(),
                     statement.kind,
                     &statement.name,
                     statement.description.as_deref(),
                 )?;
             }
             CommandPlan::CreateShellType(name) => {
-                crate::schema::shell_types::create_shell(
-                    &self.context.schemas.inputs.shell_type_context(),
-                    name,
-                )?;
+                crate::schema::shell_types::create_shell(&inputs.shell_type_context(), name)?;
             }
             CommandPlan::CreateCompositeType(statement) => {
                 crate::schema::composites::create_composite_type(
-                    &self.context.schemas.inputs.composite_type_context(),
+                    &inputs.composite_type_context(),
                     statement.clone(),
                 )?;
             }
             CommandPlan::AlterEnum(statement) => {
-                crate::schema::enums::alter_enum(
-                    &self.context.schemas.inputs.enum_type_context(),
-                    statement.clone(),
-                )?;
+                crate::schema::enums::alter_enum(&inputs.enum_type_context(), statement.clone())?;
             }
             CommandPlan::AlterTypeObject(statement) => {
                 if let uqa_sql::ast::AlterTypeObjectAction::RenameAttribute { from, to } =
                     &statement.action
                 {
                     return crate::schema::composites::renaming::rename_attribute(
-                        &self
-                            .context
-                            .schemas
-                            .inputs
-                            .type_lifecycle_context()
-                            .composite_attributes,
-                        &self.context.schemas.inputs.table_alter_entry_context(),
+                        &inputs.type_lifecycle_context().composite_attributes,
+                        &inputs.table_alter_entry_context(),
                         &statement.name,
                         from,
                         to,
                     );
                 }
                 crate::schema::types::alter_type_object(
-                    &self.context.schemas.inputs.type_lifecycle_context(),
+                    &inputs.type_lifecycle_context(),
                     statement.clone(),
                 )?;
             }
             CommandPlan::GrantType(statement) => {
-                crate::schema::types::grant_type(
-                    &self.context.schemas.inputs.type_lifecycle_context(),
-                    statement,
-                )?;
+                self.context.schemas.extensions.grant(|grants| {
+                    crate::schema::types::grant_type(
+                        &inputs.type_lifecycle_context(),
+                        statement,
+                        grants,
+                    )
+                })?;
             }
             _ => {
                 return Err(SQLError::Internal(

@@ -18,7 +18,7 @@ use uqa_sql::catalog::dependencies::{
     ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, STATISTIC_EXT_CLASS, TRIGGER_CLASS, TYPE_CLASS,
     USER_MAPPING_CLASS,
 };
-use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
+use uqa_sql::catalog::languages::language_name;
 use uqa_sql::SQLError;
 
 /// Recognized catalog classes without a member in this catalog snapshot.
@@ -87,9 +87,10 @@ pub(super) fn describe(
         DATABASE_CLASS => (i64::from(object.object_id) == uqa_sql::catalog::DATABASE_OID)
             .then(|| format!("database {}", uqa_sql::catalog::DATABASE_NAME)),
         LANGUAGE_CLASS => language_name(object.object_id).map(|name| format!("language {name}")),
-        EXTENSION_CLASS => (object.object_id == PLPGSQL_EXTENSION)
-            .then(|| language_name(PLPGSQL_LANGUAGE).map(|name| format!("extension {name}")))
-            .flatten(),
+        EXTENSION_CLASS => objects
+            .extensions
+            .get(&object.object_id)
+            .map(|name| format!("extension {name}")),
         uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS
         | uqa_sql::catalog::dependencies::TEXT_SEARCH_DICTIONARY_CLASS
         | uqa_sql::catalog::dependencies::TEXT_SEARCH_PARSER_CLASS

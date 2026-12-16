@@ -19,7 +19,7 @@ use uqa_sql::{
 use uqa_storage::{catalog::relation_acl::RelationACLTuple, StorageBackendResult};
 
 pub(super) struct RelationPrivilegeUpdate {
-    relation: RelationIdentity,
+    pub(super) relation: RelationIdentity,
     pub(super) column: Option<String>,
     persistence: RelationPersistence,
     entry: RelationACLTuple,

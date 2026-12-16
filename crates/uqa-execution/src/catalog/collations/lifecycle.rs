@@ -238,18 +238,26 @@ impl CollationContext<'_> {
             {
                 continue;
             }
-            let lock = NamespacedObject::Collation.lock_oid(
-                self.creation.locks,
-                oid,
-                RelationLockMode::AccessExclusive,
-            )?;
-            let definitions = self.publication.collation_definitions();
-            if let Some(row) = definitions.collation(oid).filter(|row| row.schema == old) {
-                lock.retain();
-                self.publish_row(CollationRef { schema: new, ..row })?;
-            }
+            self.relocate_member(oid, old, new)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn relocate_member(&self, oid: u32, old: &str, new: &str) -> Result<bool, SQLError> {
+        let lock = NamespacedObject::Collation.lock_oid(
+            self.creation.locks,
+            oid,
+            RelationLockMode::AccessExclusive,
+        )?;
+        let definitions = self.publication.collation_definitions();
+        let Some(row) = definitions.collation(oid).filter(|row| row.schema == old) else {
+            return Ok(false);
+        };
+        lock.retain();
+        let control =
+            ProductionControl::new(definitions.budget(), self.cancellation, self.cancellation);
+        self.rename(row, new, row.name, &control)?;
+        Ok(true)
     }
 
     fn drop_objects(

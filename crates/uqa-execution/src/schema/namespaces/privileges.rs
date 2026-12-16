@@ -63,6 +63,7 @@ pub struct SchemaPrivilegeContext<'a> {
 pub fn grant_schema_privileges(
     context: &SchemaPrivilegeContext<'_>,
     statement: &GrantSchemaStmt,
+    grants: &mut crate::catalog::extensions::privileges::GrantTargets,
 ) -> Result<(), SQLError> {
     context
         .refresh
@@ -102,6 +103,10 @@ pub fn grant_schema_privileges(
         )?;
         drop(memberships);
         drop(roles);
+        grants.object(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+            uqa_sql::catalog::dependencies::NAMESPACE_CLASS,
+            u32::try_from(value.before.oid).map_err(|err| SQLError::Internal(err.to_string()))?,
+        ));
         publish(context, name, value.before, value.security)?;
         if let Some(notice) = value.notice {
             context.notices.schema_privilege_notice(notice);

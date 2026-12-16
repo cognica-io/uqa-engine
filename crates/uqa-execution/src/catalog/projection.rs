@@ -350,12 +350,12 @@ fn project_pg_metadata_rows(
         }
         VirtualRelation::PgAggregate => pg_catalog::aggregates::rows(),
         VirtualRelation::PgLanguage => build_pg_language(),
-        VirtualRelation::PgExtension => pg_catalog::build_pg_extension(catalog),
+        VirtualRelation::PgExtension => pg_catalog::build_pg_extension(catalog)?,
         VirtualRelation::PgAvailableExtensions => {
             pg_catalog::build_pg_available_extensions(catalog)
         }
         VirtualRelation::PgAvailableExtensionVersions => {
-            pg_catalog::build_pg_available_extension_versions(catalog)
+            pg_catalog::build_pg_available_extension_versions(catalog)?
         }
         VirtualRelation::PgForeignDataWrapper => pg_catalog::foreign::wrappers(catalog)?,
         VirtualRelation::PgForeignServer => pg_catalog::foreign::servers(catalog)?,
@@ -438,6 +438,7 @@ mod cursors;
 mod dependencies;
 mod timezones;
 pub(super) use dependencies::DependencyCatalogCache;
+pub(crate) use dependencies::ExtensionSnapshot;
 pub use dependencies::{
     pg_describe_object_value, role_dependency_detail, CatalogDependencies, CatalogObject,
     RelationKind,
@@ -476,6 +477,7 @@ pub use output::CatalogOutput;
 mod partitioning;
 mod pg_catalog;
 pub(crate) use pg_catalog::extended_statistics::statistics_value;
+pub(crate) use pg_catalog::extensions::extension_rows;
 pub use pg_catalog::publications::publication_table_rows;
 pub(crate) use pg_catalog::publications::relation_publishable;
 pub use pg_catalog::statistics::expression_statistic;

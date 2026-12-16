@@ -1,0 +1,10 @@
+CREATE TABLE protected(id int, label text);
+CREATE TABLE unprotected(id int);
+CREATE FUNCTION protected_count() RETURNS int LANGUAGE SQL AS 'SELECT 0';
+CREATE SEQUENCE serial_num;
+CREATE TYPE mood AS ENUM ('calm');
+GRANT SELECT ON protected TO PUBLIC;
+GRANT INSERT(label) ON protected TO guest;
+GRANT USAGE ON serial_num TO guest;
+REVOKE EXECUTE ON FUNCTION protected_count() FROM PUBLIC;
+GRANT USAGE ON TYPE mood TO guest;

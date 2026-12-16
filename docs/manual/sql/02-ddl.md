@@ -6,6 +6,38 @@ Tables, indexes, sequences, views, materialized views and foreign tables share s
 
 CHECK, NOT NULL, foreign-key, key and constraint-trigger names share a namespace within their owning table. Additions and constraint renames reserve a destination through transaction and savepoint completion, including key renames requested with `ALTER INDEX`. A competing commit produces `23505`; rollback lets the waiter continue. Pre-existing constraint names produce the statement's normal duplicate diagnostic (`42710` for ordinary additions and renames, `23505` when creating a constraint trigger with another constraint's name). Automatic table, key, domain and foreign-table constraint names skip visible constraints throughout their schema, including constraint triggers and domain constraints. Explicit names remain local to their owning table or domain, and the same explicit name can be used by another owner. Key constraints also avoid occupied index relation names. Generated constraint and index names reserve their label and numeric collision suffix within PostgreSQL's 63-byte identifier limit, balancing the table/domain and column components before clipping at UTF-8 boundaries. Unnamed indexes retain quoted identifier spelling, including case, spaces and punctuation. Recursive ALTER chooses a generated CHECK or NOT NULL name at the parent and propagates it; a child that directly declares NOT NULL keeps its own local name. A DDL command that waits retains another session's committed index renames instead of restoring names copied before the wait. New key constraints reserve their index relation name before their constraint name. `CREATE TABLE` and `ADD COLUMN` preserve every CHECK on a column, with each constraint's name, enforcement and inheritance attributes. `ADD COLUMN` retains explicit PRIMARY KEY and UNIQUE names and their NULL semantics; On an ordinary table, `IF NOT EXISTS` skips the whole declaration when the column already exists.
 
+## SQL extensions
+
+Install an extension from the [packages registered at startup](../internals/08-extension-points.md#sql-package-registration). The extension name is unique within a database. The target schema determines where the script creates unqualified objects. The extension itself has a database-wide name.
+
+```text
+CREATE EXTENSION [ IF NOT EXISTS ] name
+    [ [ WITH ] [ SCHEMA schema_name ] [ VERSION 'version' ] [ CASCADE ] ]
+ALTER EXTENSION name UPDATE [ TO 'version' ]
+ALTER EXTENSION name SET SCHEMA new_schema
+ALTER EXTENSION name ADD member_object
+ALTER EXTENSION name DROP member_object
+DROP EXTENSION [ IF EXISTS ] name [, ...] [ CASCADE | RESTRICT ]
+```
+
+For example, after registering the `readings` package, run `CREATE EXTENSION readings` to create its table. To move that table and its types together, run `CREATE SCHEMA instruments` followed by `ALTER EXTENSION readings SET SCHEMA instruments`. Query `instruments.readings` in the new schema. Each command returns a completion tag. A rollback undoes the catalog changes and the script's transactional writes together.
+
+The default version comes from the package. A version is an exact string. `CREATE EXTENSION` chooses a direct installation when available and otherwise follows a shortest path from an installable version. `UPDATE` starts at the installed version. It follows directed edges and can select an earlier version if the package supplies a path. Use `SELECT source, target, path FROM pg_extension_update_paths('readings')` to inspect the paths. A row with a null path denotes an unreachable target. There is no row for a version paired with itself.
+
+A fixed target schema in the control metadata takes precedence. Otherwise the target is the named schema or the current creation schema. A required extension must already be installed unless `CASCADE` installs it first. A script searches the installation schema and the required extensions' schemas, with `pg_temp` last. Superuser-only scripts require a superuser. For a trusted extension a caller with database `CREATE` can install with the bootstrap role executing the script. The calling role owns the extension.
+
+Use an object kind and its identity for `member_object`, for example `ALTER EXTENSION readings ADD TABLE instruments.calibration`. The caller must own the extension and the object. Adding a table also attaches its row and array types. `ALTER EXTENSION readings DROP TABLE instruments.calibration` detaches the table and those types. The table and its rows survive. A member can belong to only one extension. Drop the extension to remove all remaining members. The default `RESTRICT` rejects a drop with outside dependents. `CASCADE` removes those dependents too.
+
+Adding an existing range attaches its multirange and both array types. A script that creates a range also creates the constructor functions and cast as members. A schema move follows the selected objects, including individual routine overloads.
+
+Inspect installations in `pg_extension`. The `extowner` and `extnamespace` columns reference the owning role and installation schema. In `pg_depend`, an extension member has an `e` edge to its extension. A prerequisite has an incoming `n` edge from the dependent extension. The `pg_available_extensions` and `pg_available_extension_versions` views combine package information with the current database's installations. The corresponding functions return package metadata alone.
+
+Use `SELECT classoid, objoid, objsubid, initprivs FROM pg_init_privs WHERE privtype = 'e'` to inspect initial privileges. A package script records the privileges of each object or column targeted by `GRANT` or `REVOKE`. A later grant outside the script changes the live privileges only. Adding an existing object records its explicit privileges. Detaching the object removes these records. A grant on an object outside the extension survives removal of the extension. Dropping the object or column removes its record. Initial privileges refer to roles by identity, so a role rename changes the displayed name. Use `DROP OWNED BY` to remove a role's remaining grants before dropping the role.
+
+Inside a package script, `pg_extension_config_dump(relation regclass, condition text)` records a member table's OID and its dump condition in matching positions in `extconfig` and `extcondition`. A second call for the same table replaces its condition. For example, `SELECT pg_extension_config_dump('readings', 'WHERE n > 0')` records a condition and returns `void`. Physical full and incremental backups preserve the database snapshot, including every row and the configuration metadata. On reopen or restore, supply the same deployed package for each installed extension. The engine checks the package identity without replaying the scripts.
+
+An unavailable package raises `0A000`, an unreachable version raises `22023`, a missing prerequisite raises `42704` and a duplicate installation raises `42710`. `IF NOT EXISTS` keeps the existing installation and emits a notice. A direct attempt to drop a member raises `2BP01`. An unsupported relocation or transaction control in a script raises `0A000`. A script error aborts the operation.
+
 ## Database privileges
 
 ```sql

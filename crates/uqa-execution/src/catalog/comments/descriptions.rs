@@ -27,6 +27,11 @@ impl CommentAddress {
     }
 
     pub(super) fn bootstrap_description(self) -> Option<&'static str> {
+        if self.class_id == uqa_sql::catalog::dependencies::EXTENSION_CLASS {
+            return uqa_sql::catalog::extensions::ExtensionRegistry::bootstrap_descriptions()
+                .find(|(object, _)| Self::from(*object) == self)
+                .map(|(_, text)| text);
+        }
         if self.class_id != DATABASE_CLASS || self.sub_id != 0 {
             return None;
         }
@@ -62,14 +67,17 @@ fn row(object: CommentAddress, text: &str) -> ResultRow {
 }
 
 pub fn rows(catalog: &CatalogReadView) -> Vec<ResultRow> {
-    catalog
-        .snapshot()
-        .definitions
-        .comments
+    let comments = &catalog.snapshot().definitions.comments;
+    let overrides = comments
         .iter()
-        .filter(|(address, _)| !address.shared())
-        .map(|(address, text)| row(*address, text))
-        .collect()
+        .filter(|(address, text)| !address.shared() && !text.is_empty())
+        .map(|(address, text)| row(*address, text));
+    let bootstrap = uqa_sql::catalog::extensions::ExtensionRegistry::bootstrap_descriptions()
+        .filter_map(|(object, text)| {
+            let address = CommentAddress::from(object);
+            comments.get(&address).is_none().then(|| row(address, text))
+        });
+    overrides.chain(bootstrap).collect()
 }
 
 pub fn shared_rows(catalog: &CatalogReadView) -> Vec<ResultRow> {
@@ -219,6 +227,11 @@ fn lookup(catalog: &CatalogReadView, arguments: &[Value], shared: bool) -> Resul
             .range(first..=last)
             .find(|(address, _)| !address.shared())
             .map(|(_, value)| value.as_str())
+            .or_else(|| {
+                uqa_sql::catalog::extensions::ExtensionRegistry::bootstrap_descriptions()
+                    .find(|(address, _)| address.object_id == object_id)
+                    .map(|(_, text)| text)
+            })
             .filter(|value| !value.is_empty())
     };
     Ok(text.map_or(Value::Null, |value| Value::Str(value.into())))
