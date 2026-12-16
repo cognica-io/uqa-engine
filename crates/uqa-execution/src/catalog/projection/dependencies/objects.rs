@@ -114,6 +114,7 @@ pub(super) struct CatalogObjects {
     pub(super) collations: uqa_core::memory::RetainedValue<
         uqa_sql::catalog::collations::registry::CollationDefinitions,
     >,
+    pub(super) extensions: BTreeMap<u32, String>,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
     pub(super) text_search_definitions:
         uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
@@ -231,10 +232,12 @@ impl CatalogObjects {
             catalog_oid(uqa_sql::catalog::DATABASE_OID)?,
         ));
         objects.unpin(ObjectAddress::whole(LANGUAGE_CLASS, PLPGSQL_LANGUAGE));
-        objects.unpin(ObjectAddress::whole(
-            EXTENSION_CLASS,
-            uqa_sql::catalog::languages::PLPGSQL_EXTENSION,
-        ));
+        for (installed, definition) in catalog.snapshot().definitions.packages.bootstrap() {
+            objects
+                .extensions
+                .insert(installed.oid, definition.name.clone());
+            objects.unpin(ObjectAddress::whole(EXTENSION_CLASS, installed.oid));
+        }
         Ok(objects)
     }
 

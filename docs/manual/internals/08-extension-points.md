@@ -2,6 +2,38 @@
 
 UQA Engine extends through runtime SQL functions, foreign data handlers, model specifications, fluent query construction, protocol codecs, and language bindings. Extensions attach at explicit boundaries instead of modifying the SQL parser for every backend.
 
+## SQL package registration
+
+A host registers SQL packages before opening a database. The sealed registry owns the package scripts for the lifetime of the engine and its derived sessions. Registration neither executes a script nor creates an entry in `pg_extension`. The bundled PL/pgSQL installation remains available with the default startup settings.
+
+```rust
+use uqa_engine::{
+    extensions::{ExtensionRegistryBuilder, PackageManifest, SQLExtension},
+    DatabaseStartup,
+};
+
+let mut extension = SQLExtension::new(
+    "readings", "first", "CREATE TABLE readings (n integer)",
+);
+extension.control.relocatable = true;
+let package = PackageManifest::new("org.example.readings", "1", vec![extension]);
+let registry = ExtensionRegistryBuilder::default().register(package)?.seal()?;
+let db = DatabaseStartup::default().with_extensions(registry).in_memory()?;
+let rows = db.sql(
+    "SELECT default_version, installed_version FROM pg_available_extensions WHERE name = 'readings'",
+    &[],
+)?.rows;
+assert_eq!(rows.len(), 1);
+```
+
+`PackageManifest::new(key, revision, extensions)` selects the current protocol. A key contains at least two dot-separated ASCII components. Each starts with a letter or digit and may continue with letters, digits, underscores or hyphens. The revision identifies the package contract. Extension names are separate database-wide SQL identifiers. Pass the exact stored spelling, including case for quoted identifiers. Versions are opaque strings. An empty installation script is valid. An absent installation script requires a directed path from a directly installable version for that version to appear in the available views.
+
+`SQLExtension::new(name, version, script)` creates a single directly installable version. Add releases to `versions` and directed `UpdateScript { from, to, sql }` entries to `updates`. `ExtensionControl` holds the comment, schema, privilege flags, relocation policy and ordered prerequisites. A version can supply its own complete effective control. A fixed schema excludes relocation. By default installation requires a superuser, is untrusted and does not permit relocation.
+
+`register` takes a manifest. `register_json` accepts UTF-8 JSON and an optional expected SHA-256 digest. `register_verified` applies the same digest check to a Rust manifest. By default the registry admits 16 MiB of canonical descriptors and 4,096 versions and update edges combined. `ExtensionRegistryBuilder::with_limits` accepts a different byte and count budget. Registration rejects malformed identifiers, duplicate exports, unsupported protocols, conflicting controls, unknown update endpoints, an unreachable default or an incorrect digest. `seal` resolves forward references and rejects missing or cyclic prerequisites. Both operations return `PackageError` on failure.
+
+Use `DatabaseStartup::from_persistent_provider` for a persistent store, `open_auto` for SQLite format detection, `open_with_connection` for an existing SQLite connection, `from_persistent_backends` for a paired catalog and data backend or `client_sessions` for authenticated logins. A session retains its host's registry. Supply it again when reopening in a new host. For a full or incremental restore, use `RestoreConfiguration::with_database_startup` or `RestoreOptions::with_runtime`. Backup archives do not distribute scripts.
+
 ## Runtime SQL functions
 
 The engine registries accept scalar, table, and aggregate implementations:

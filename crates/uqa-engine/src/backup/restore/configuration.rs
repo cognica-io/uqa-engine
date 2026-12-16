@@ -124,6 +124,10 @@ impl RestoreBindings {
     pub(crate) fn attach(&self, candidate: &mut Engine) {
         candidate
             .extensions
+            .packages
+            .clone_from(&self.startup.packages);
+        candidate
+            .extensions
             .analyzer_resources
             .clone_from(&self.analyzers);
         if let Some((registry, _)) = &self.registry {

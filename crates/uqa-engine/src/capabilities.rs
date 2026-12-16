@@ -264,9 +264,11 @@ impl Engine {
     }
 
     pub(crate) fn catalog_definition_snapshot(
+        &self,
         durable: &DurableCatalogSnapshot,
     ) -> CatalogDefinitionSnapshot {
         CatalogDefinitionSnapshot {
+            packages: self.extensions.packages.clone(),
             foreign_tables: durable.foreign_catalog.tables_snapshot(),
             foreign_wrappers: durable.foreign_wrappers.clone(),
             foreign_servers: durable.foreign_servers.clone(),
@@ -681,7 +683,7 @@ impl Engine {
         durable: &DurableCatalogSnapshot,
         graph_overlay: Option<uqa_execution::catalog::GraphCatalogOverlay>,
     ) -> uqa_execution::catalog::CatalogReadCapture {
-        uqa_execution::catalog::CatalogReadCapture::new(Self::catalog_definition_snapshot(durable))
+        uqa_execution::catalog::CatalogReadCapture::new(self.catalog_definition_snapshot(durable))
             .with_graph_overlay(graph_overlay)
             .with_temporary_namespace(self.session_id, self.temporary_namespace_oids())
             .with_prepared_catalog(self.storage.catalog.clone())

@@ -315,7 +315,11 @@ impl RestoreJob<'_> {
             }
             State::Decoded(candidate, bindings) => {
                 let (candidate, memory) = candidate.into_parts();
-                let mut engine = candidate.assemble(self.retained.clone(), &self.control)?;
+                let mut engine = candidate.assemble(
+                    self.retained.clone(),
+                    bindings.startup.packages.clone(),
+                    &self.control,
+                )?;
                 bindings.attach(&mut engine);
                 engine
                     .install_transaction_settings(bindings.startup.prepared_capacity)

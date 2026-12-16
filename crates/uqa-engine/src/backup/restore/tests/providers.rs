@@ -137,7 +137,7 @@ pub(super) fn compare_configured_restores<T: std::fmt::Debug + PartialEq, G>(
                 &repository,
                 root.backup(),
                 destination(provider, &path),
-                configuration.clone().with_database_startup(startup),
+                configuration.clone().with_database_startup(startup.clone()),
                 &control,
             )
             .unwrap();

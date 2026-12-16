@@ -40,6 +40,7 @@ impl MemoryState {
     pub(in crate::backup) fn assemble(
         self,
         retention: MemoryBudget,
+        packages: crate::extensions::ExtensionRegistry,
         control: &StorageReadControl,
     ) -> BackupResult<crate::Engine> {
         control.check()?;
@@ -53,6 +54,7 @@ impl MemoryState {
             self.header.namespace_tuple_end,
             self.header.relation_tuple_ends,
             retention,
+            packages,
         ))
     }
 }

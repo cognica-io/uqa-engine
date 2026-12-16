@@ -102,6 +102,7 @@ mod models;
 mod notifications;
 mod open;
 pub use open::{ClientLogin, ClientLoginError, ClientSessionSource, DatabaseStartup};
+pub use uqa_sql::catalog::extensions;
 mod parameters;
 mod prepared;
 pub use prepared::{PreparedStatement, PreparedStatementDescription};

@@ -19,6 +19,7 @@ pub mod conversions;
 pub mod databases;
 pub mod definition_capture;
 pub mod expression_text;
+pub mod extensions;
 pub mod foreign_relations;
 pub mod image;
 pub mod languages;

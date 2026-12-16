@@ -56,7 +56,7 @@ impl PublishedInput {
         let Some(session) = self.input.as_mut().advance(maximum_steps)? else {
             return Ok(None);
         };
-        let engine = session.activate(self.bindings.startup)?;
+        let engine = session.activate(self.bindings.startup.clone())?;
         Ok(Some(RestoredEngine(RetainedValue::with_budget(
             engine,
             self.input.budget(),

@@ -355,7 +355,7 @@ fn project_pg_metadata_rows(
             pg_catalog::build_pg_available_extensions(catalog)
         }
         VirtualRelation::PgAvailableExtensionVersions => {
-            pg_catalog::build_pg_available_extension_versions(catalog)
+            pg_catalog::build_pg_available_extension_versions(catalog)?
         }
         VirtualRelation::PgForeignDataWrapper => pg_catalog::foreign::wrappers(catalog)?,
         VirtualRelation::PgForeignServer => pg_catalog::foreign::servers(catalog)?,

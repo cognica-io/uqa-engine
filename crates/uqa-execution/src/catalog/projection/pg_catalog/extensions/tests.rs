@@ -131,7 +131,7 @@ fn available_extension_views_match_bundled_plpgsql_metadata() {
         ])]
     );
     assert_eq!(
-        build_pg_available_extension_versions(&catalog),
+        build_pg_available_extension_versions(&catalog).unwrap(),
         vec![row([
             ("name", Value::Str("plpgsql".into())),
             ("version", Value::Str("1.0".into())),

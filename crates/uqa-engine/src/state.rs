@@ -806,6 +806,7 @@ impl SessionContext {
 }
 
 pub(super) struct RuntimeExtensions {
+    pub(super) packages: crate::extensions::ExtensionRegistry,
     pub(super) subscription_publisher: Arc<RwLock<Option<Arc<dyn crate::SubscriptionPublisher>>>>,
     pub(super) configuration: Arc<RwLock<crate::ServerConfiguration>>,
     pub(super) parallel: uqa_execution::parallel::ParallelExecutor,
@@ -818,6 +819,7 @@ pub(super) struct RuntimeExtensions {
 impl RuntimeExtensions {
     pub(super) fn new(session: &Arc<SessionContext>, gate: &Arc<StatementGate>) -> Self {
         Self {
+            packages: crate::extensions::ExtensionRegistry::default(),
             configuration: Arc::default(),
             subscription_publisher: Arc::default(),
             parallel: uqa_execution::parallel::ParallelExecutor::default(),
@@ -829,6 +831,7 @@ impl RuntimeExtensions {
 
     pub(super) fn shared_from(source: &Self) -> Self {
         Self {
+            packages: source.packages.clone(),
             configuration: Arc::clone(&source.configuration),
             subscription_publisher: Arc::clone(&source.subscription_publisher),
             parallel: source.parallel.clone(),

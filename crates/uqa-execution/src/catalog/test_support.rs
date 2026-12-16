@@ -52,6 +52,7 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
         tables: uqa_core::memory::OwnedMap::default(),
         graph_overlay: None,
         definitions: CatalogDefinitionSnapshot {
+            packages: uqa_sql::catalog::extensions::ExtensionRegistry::default(),
             builtin_routine_security: uqa_core::memory::RetainedValue::default(),
             foreign_wrappers: uqa_core::memory::RetainedValue::default(),
             foreign_servers: uqa_core::memory::RetainedValue::default(),

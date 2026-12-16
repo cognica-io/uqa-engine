@@ -54,8 +54,8 @@ A unit is complete only when its exit evidence is recorded against the actual so
 | Type object lifecycle | Enum catalog and SQL surface | SQL, Execution | Complete: the 256-statement type lifecycle oracle on every provider and over TCP, the catalog dependency, drop dependency, relation creation namespace and rule and trigger definition oracles, creation-ordered OID tests and the reopen tests below |
 | Composite types | Type object lifecycle | Core, SQL, Execution | In progress: standalone types, record I/O, field selection and assignment, nested composites and arrays, catalog projections, cascaded attribute removal and type renames pass the 191-statement PostgreSQL 18.4 oracle and reopen on every persistent provider; relation row-type catalogs and `regtype` lifecycle pass 107 PostgreSQL 18.4 cases on all four providers plus 33 reopen observations in PR #406; ADD ATTRIBUTE passes the 88-case PostgreSQL reference and persistent restoration in PR #531; DROP ATTRIBUTE passes 153 PostgreSQL cases on four providers and reopen in PR #622; RENAME ATTRIBUTE passes 93 PostgreSQL cases on four providers and legacy/peer lifecycle checks in PR #625; ALTER ATTRIBUTE TYPE is merged in PR #630 and the retained tuple/view follow-up in PR #702; the complete record comparison matrix remains |
 | User-defined ranges and multiranges | Composite types | SQL, Execution | Not started |
-| Package registry and pre-open options | None | Core, SQL, Execution, Engine adapters | Not started |
-| SQL extension lifecycle | Package registry; type object lifecycle | SQL, Execution, Engine adapters | Not started |
+| Package registry and pre-open options | None | Core, SQL, Execution, Engine adapters | SQL registration in progress. See the [live ledger](0018-extension-progress.md). |
+| SQL extension lifecycle | Package registry; type object lifecycle | SQL, Execution, Engine adapters | Available catalogs in progress. See the [live ledger](0018-extension-progress.md). |
 | Extension value envelope and host base types | SQL extension lifecycle | Core, SQL, Execution, Storage | Not started |
 | Operators, casts, operator classes and families | Extension value envelope and host base types | SQL, Execution | Not started |
 | Comparator indexes and semantic uniqueness | Operators, casts, operator classes and families | Storage, Execution, providers | Not started |
@@ -106,6 +106,16 @@ The [range implementation boundaries](0018-user-defined-ranges.md) preserve this
 ### Package registry and pre-open options
 
 Add package manifests with canonical bounded encoding and digest, a sealed registry split into descriptor, optimizer and runtime parts, and Engine options accepted by every constructor that opens or restores storage, including sibling sessions and binding equivalents. A database requiring an unavailable or incompatible implementation fails before decoding. Exit evidence: owner tests for canonical digests and validation, and open/reopen failures before decoder invocation.
+
+#### Registration and path selection
+
+A registry is a finite map from unique SQL names to immutable declarations. A package digest covers its protocol, key, revision, dependencies, controls and script bytes. Encoding uses the declared field order, compact UTF-8 JSON, sorted package prerequisites, extensions, versions, update pairs and relocation exclusions. Mandatory duplicates are rejected before publication. The order of search-path prerequisites and the bytes of each script remain significant. No runtime address participates. Equivalent input permutations give identical canonical bytes. A digest comparison assumes SHA-256 collision resistance and establishes identity only.
+
+The prerequisite graph has one vertex per declared name. Each iteration removes a vertex with no remaining prerequisites and its outgoing references from dependents. A nonempty remainder has an incoming prerequisite at each vertex and therefore a cycle. An empty remainder admits an installation order. The same argument applies to the graph between packages. Sealing publishes the complete maps only after both checks succeed.
+
+Each script edge has unit weight. Multi-source breadth-first traversal starts at directly installable versions. Before a vertex at depth $d$ is dequeued, all predecessors at depth $d-1$ have been considered. The retained candidate therefore minimizes the number of scripts, maximizes the starting label among equal distances, and minimizes the immediate predecessor within that start. Starting from a single installed version applies the same rule for updates. Backtracking strictly decreases distance, even when directed upgrade and downgrade edges form a cycle. With $V$ versions and $E$ edges the traversal costs $O(V+E)$ time and storage. The PostgreSQL 18.4 reference chose `Z--beta` over `A--beta` for installation and `A--a--next` over `A--z--next` for update. The [upstream path selection](https://github.com/postgres/postgres/blob/REL_18_4/src/backend/commands/extension.c#L1515-L1659) defines both tie rules.
+
+A catalog read captures one immutable deployment map. Registering a package changes only the available rows. It cannot alter the installed relation, existing object identities, storage, scores, multiplicities or order. With no registrations the two availability projections reduce to the existing bootstrap declarations. Sharing the map across sessions and supplying it explicitly to either restore mode preserves these observations without archiving host code.
 
 ### SQL extension lifecycle
 

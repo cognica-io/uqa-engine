@@ -407,6 +407,7 @@ mod create_index_progress;
 mod database_event_triggers;
 mod default_privileges;
 mod extended_statistics;
+mod extensions;
 mod external_functions;
 mod foreign_bindings;
 mod foreign_callbacks;
