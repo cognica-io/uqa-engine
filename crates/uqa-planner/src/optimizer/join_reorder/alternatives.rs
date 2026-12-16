@@ -12,6 +12,7 @@ use super::{
     RelationMetadata, SourcePlan,
 };
 use crate::{
+    join_enumerator::MAX_DP_RELATIONS,
     join_order::{JoinPredicateRef, JoinRelationRef},
     optimizer::models::source_access,
     JoinPlan,
@@ -109,20 +110,17 @@ pub(super) fn select(
 ) -> OptimizerResult<(Produced<JoinPlan>, Accesses)> {
     let optimizer = JoinOrderOptimizer::new();
     let mut state = Accesses([0; u64::BITS as usize]);
-    // Each call has its own finite proposal allowance. Keep the combined
-    // search within the smallest participating model's work contract.
-    let mut remaining = atoms
-        .iter()
-        .filter_map(|atom| source_access(atom).map(|(_, choice)| choice.search_steps.get()))
-        .min()
-        .unwrap_or(1);
+    // Proposal limits apply to each invocation, before join planning.
+    // DPccp can visit 2^n subsets for n relations. Bound the
+    // combined search by the subset space of one maximal exact search.
+    // At and above that size, cost the graph with its cheapest leaves.
+    let assignments = 1usize << MAX_DP_RELATIONS.saturating_sub(atoms.len());
     let mut best: Option<(Produced<JoinPlan>, Accesses)> = None;
-    loop {
+    for attempt in 0..assignments {
         control.check().map_err(SQLError::from)?;
-        remaining = remaining.checked_sub(1).ok_or_else(|| SQLError::Routine {
-            sqlstate: "54000".into(),
-            message: "model join search limit exceeded".into(),
-        })?;
+        if attempt > 0 && !state.advance(atoms, control)? {
+            break;
+        }
         let tree = optimizer.select_relations_with_control(
             relations
                 .iter()
@@ -136,9 +134,6 @@ pub(super) fn select(
             .is_none_or(|(prior, _)| tree.cost < prior.cost)
         {
             best = Some((tree, state));
-        }
-        if !state.advance(atoms, control)? {
-            break;
         }
     }
     Ok(best.expect("outer loop always visits a complete assignment"))

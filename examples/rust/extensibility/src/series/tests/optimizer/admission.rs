@@ -24,6 +24,8 @@ enum Hook {
     Repeated,
     Limit,
     Missing,
+    Rescans,
+    Alternatives,
 }
 
 impl ModelOptimizer for Hook {
@@ -61,6 +63,7 @@ impl ModelOptimizer for Hook {
                 }
                 return Ok(());
             }
+            Self::Rescans | Self::Alternatives => return Series.propose(input, emit),
             Self::Duplicate => {
                 emit(complete)?;
                 Series.propose(input, emit)?;
@@ -88,6 +91,29 @@ impl ModelOptimizer for Hook {
         match self {
             Self::ZeroCost => result.startup = 0,
             Self::Rows => result.rows = result.candidates + 1,
+            Self::Rescans | Self::Alternatives => {
+                let (start, repeat, count) = if path.section == layout::SAMPLES {
+                    (1, 1000, 3)
+                } else if path.section == layout::TIMES {
+                    (80, 1, 2)
+                } else {
+                    (100, 100, 1)
+                };
+                result = ModelWork {
+                    startup: start,
+                    rescan_startup: repeat,
+                    candidates: 3,
+                    rows: if matches!(self, Self::Alternatives) {
+                        count
+                    } else {
+                        2
+                    },
+                    decoded_bytes: 0,
+                    comparisons: 0,
+                    memory_bytes: 0,
+                    spill_bytes: 0,
+                };
+            }
             _ => {}
         }
         Ok(result)
@@ -147,4 +173,38 @@ fn identical_proposals_are_coalesced_and_declining_keeps_the_baseline() {
         assert_eq!(rows(&db, WINDOW).len(), 1);
         assert_eq!(trace.trace().selected, [section]);
     }
+}
+
+#[test]
+fn lateral_selection_accounts_for_the_number_of_rescans() {
+    let (db, trace) = instrumented(Hook::Rescans);
+    for (count, section) in [(1, layout::SAMPLES), (4, layout::TIMES)] {
+        let values = vec!["(100::bigint)"; count].join(",");
+        let sql=format!("SELECT r.timestamp_ns FROM (VALUES {values}) b(lo) CROSS JOIN LATERAL uqa_data_model.scan('readings','window',b.lo,200,0::float8,99::float8) r");
+        let plan = access(&db, &sql);
+        assert_eq!(plan["Access ID"], section.0.get(), "{count} {plan}");
+        assert_eq!(rows(&db, &sql).len(), count);
+        assert_eq!(trace.trace().selected.last(), Some(&section));
+    }
+}
+
+#[rstest::rstest]
+fn a_model_proposal_limit_does_not_reject_a_larger_join_search(#[values(4, 7)] sources: usize) {
+    use std::fmt::Write;
+    let (db, _) = instrumented(Hook::Alternatives);
+    let scan = FULL.strip_prefix("SELECT * FROM ").unwrap();
+    let mut sql = format!("SELECT s0.series_id FROM {scan} s0");
+    for i in 1..sources {
+        write!(
+            sql,
+            " JOIN {scan} s{i} ON s{}.series_id=s{i}.series_id",
+            i - 1
+        )
+        .unwrap();
+    }
+    let plan = explain(&db, &sql);
+    let nodes = plan["Physical Plans"].as_array().unwrap();
+    assert_eq!(nodes.len(), sources, "{plan}");
+    assert!(nodes.iter().all(|node| node["Access Alternatives"] == 3));
+    assert!(!rows(&db, &sql).is_empty());
 }

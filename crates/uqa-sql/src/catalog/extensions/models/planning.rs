@@ -187,7 +187,6 @@ pub struct ModelOrder {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct SelectedModelAccess {
-    pub search_steps: NonZeroU32,
     pub generations: ModelGenerations,
     pub package: String,
     pub semantic_revision: String,

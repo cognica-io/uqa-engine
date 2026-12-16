@@ -130,7 +130,6 @@ impl Input<'_> {
         for (expression, literal) in self.arguments.iter().zip(values.iter()) {
             let argument = match literal {
                 Some(value) => ModelArgument::Known(value),
-                None if expression.contains_parameter() => ModelArgument::Parameter,
                 None => {
                     let mut outer = false;
                     expression.try_visit_columns(&mut |_| {
@@ -140,6 +139,8 @@ impl Input<'_> {
                     })?;
                     if outer {
                         ModelArgument::Outer
+                    } else if expression.contains_parameter() {
+                        ModelArgument::Parameter
                     } else {
                         ModelArgument::Expression
                     }
@@ -148,6 +149,9 @@ impl Input<'_> {
             arguments.push_copy(argument)?;
         }
         let order = self.required_order(columns, control)?;
+        // The hook may exploit a prefix, but only the complete ordering
+        // can eliminate the final sort.
+        let required_keys = self.block.map_or(0, |block| block.order_by.len());
         let input = ModelPlanning {
             definition: self.definition,
             arguments: &arguments,
@@ -171,7 +175,8 @@ impl Input<'_> {
                 .ok_or_else(|| invalid("undeclared path"))?;
             let proposal = choice.borrowed();
             let estimate = hook.estimate(&input, path, proposal)?;
-            let selected = costs::estimate(&input, path, proposal, estimate, &properties)?;
+            let selected =
+                costs::estimate(&input, path, proposal, estimate, &properties, required_keys)?;
             alternatives.push_produced(selected)?;
         }
         let (mut alternatives, memory) = alternatives.finish()?.into_parts();

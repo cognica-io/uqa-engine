@@ -332,3 +332,60 @@ fn a_dictionary_point_key_can_be_prepared_or_rebound_on_every_call() {
         }
     }
 }
+
+#[test]
+fn a_partial_order_has_a_residual_sort() {
+    let db = reference();
+    let plan = access(
+        &db,
+        &format!("{TIME} AS m ORDER BY m.timestamp_ns, (m.value+1)"),
+    );
+    assert_eq!(plan["Ordered Prefix"], 1, "{plan}");
+    assert!(plan["Sort Cost"].as_f64().unwrap() > 0., "{plan}");
+    let ordered = access(&db, &format!("{TIME} AS m ORDER BY m.timestamp_ns"));
+    assert_eq!(ordered["Sort Cost"], 0.0, "{ordered}");
+}
+
+#[test]
+fn a_correlated_parameter_expression_depends_on_the_outer_row() {
+    let db = reference();
+    rows(
+        &db,
+        "CREATE TABLE bounds (lo bigint); INSERT INTO bounds VALUES (100),(200)",
+    );
+    rows(&db, "SET plan_cache_mode=force_generic_plan");
+    rows(&db, "PREPARE ranged(bigint,bigint) AS SELECT r.timestamp_ns FROM bounds b CROSS JOIN LATERAL uqa_data_model.scan('readings','window',b.lo+$1,$2,0::float8,99::float8) r");
+    let sql = "EXECUTE ranged(0,300)";
+    let plan = access(&db, sql);
+    assert_eq!(plan["Outer Arguments"], 1, "{plan}");
+    assert_eq!(plan["Unknown Arguments"], 1, "{plan}");
+    assert_eq!(rows(&db, sql).len(), 3);
+}
+
+#[rstest::rstest]
+fn prepared_model_access_follows_another_sessions_committed_statistics(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKV, Provider::Redb)] provider: Provider,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = provider
+        .open(&dir.path().join("publication"), startup().unwrap())
+        .unwrap();
+    initialize(&db);
+    rows(&db, PUT);
+    rows(&db, "SET plan_cache_mode=force_generic_plan");
+    rows(&db, &format!("PREPARE fixed AS {FULL}"));
+    let sql = "EXECUTE fixed";
+    assert_eq!(rows(&db, sql).len(), 2);
+    assert_eq!(access(&db, sql)["Estimated Candidates"], 1_000_000);
+    let writer = db.new_session().unwrap();
+    for (command, expected) in [("ROLLBACK", 1_000_000), ("COMMIT", 2)] {
+        rows(&writer, "BEGIN");
+        rows(&writer, ANALYZE);
+        rows(&writer, command);
+        for _ in 0..2 {
+            assert_eq!(rows(&db, sql), rows(&db, FULL));
+            let plan = access(&db, sql);
+            assert_eq!(plan["Estimated Candidates"], expected, "{command} {plan}");
+        }
+    }
+}

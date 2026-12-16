@@ -49,7 +49,7 @@ fn costs(
     input: &ModelPlanning<'_>,
     path: &AccessPath,
     work: ModelWork,
-    ordered: usize,
+    satisfied: bool,
 ) -> Result<ModelCosts, SQLError> {
     let format = input
         .definition
@@ -82,7 +82,7 @@ fn costs(
     let memory = (work.memory_bytes as f64 + work.decoded_bytes as f64) / width * unit.output;
     let spill = work.spill_bytes as f64 / width * unit.sequential_row;
     let body = visits + residual + transport + work.rows as f64 * unit.output + memory + spill;
-    let sort = if ordered == input.order.len() {
+    let sort = if satisfied {
         0.0
     } else {
         CostEstimator::default()
@@ -104,6 +104,7 @@ pub(super) fn estimate(
     proposal: AccessProposal<'_>,
     work: ModelWork,
     properties: &super::properties::Key<'_>,
+    required_keys: usize,
 ) -> Result<Produced<SelectedModelAccess>, SQLError> {
     let (order, order_memory) = super::order::derive(input, path)?.into_parts();
     let ordered = input
@@ -116,7 +117,7 @@ pub(super) fn estimate(
                 && (!b.nullable || a.nulls_first == b.key.nulls_first)
         })
         .count();
-    let costs = costs(input, path, work, ordered)?;
+    let costs = costs(input, path, work, ordered == required_keys)?;
     let control = input.control;
     let definition = input.definition;
     let (package, package_memory) = control.copy_text(definition.package)?.into_parts();
@@ -146,7 +147,6 @@ pub(super) fn estimate(
     }
     Ok(control.finish(
         SelectedModelAccess {
-            search_steps: definition.model.limits.steps,
             unique_key,
             unique_column,
             maximum_rows: path.maximum_rows,

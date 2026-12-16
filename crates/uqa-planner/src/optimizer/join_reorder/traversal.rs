@@ -255,6 +255,16 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
                 source = source.try_map_child(SourceChildSlot::Right, self.storage, |source| {
                     self.source(source, &[], None)
                 })?;
+                if let Some((target, choice)) =
+                    crate::plan_cost::PlanCostEstimator::new(self.statistics)
+                        .lateral_model_access(&source, self.work)?
+                {
+                    source =
+                        source.map_child(SourceChildSlot::Right, self.storage, |mut right| {
+                            right.select_model_access(None, target, choice, self.storage)?;
+                            Ok(right)
+                        })?;
+                }
             }
             SourcePlan::Subquery { .. } => {
                 source = source.try_map_query(self.storage, |query| self.query(query))?;
