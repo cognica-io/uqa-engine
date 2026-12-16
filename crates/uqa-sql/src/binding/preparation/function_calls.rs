@@ -286,7 +286,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         {
             (None, None)
         } else if let Some(selected) =
-            call.resolve_variadic_scalar(name, binding, Some(self.routines), &self.scope.control())?
+            call.resolve_catalog_scalar(name, binding, Some(self.routines), &self.scope.control())?
         {
             (Some(selected), None)
         } else if let Some(fixed) = crate::type_resolution::resolve_fixed_builtin_call_with_control(

@@ -337,7 +337,7 @@ fn select_overload(
         )?
         .map(|resolved| resolved.selected)
     } else if let Some(selected) =
-        signature.resolve_variadic_scalar(name, binding, Some(resolver), control)?
+        signature.resolve_catalog_scalar(name, binding, Some(resolver), control)?
     {
         Some(selected)
     } else if let Some(array) = crate::type_resolution::resolve_array_transform_call_with_control(

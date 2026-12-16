@@ -74,7 +74,7 @@ macro_rules! output_routines {
         ];
 
         impl ValueOutput {
-            pub(super) const fn by_oid(oid: i64) -> Option<Self> {
+            pub(crate) const fn by_oid(oid: i64) -> Option<Self> {
                 match oid {
                     $($oid => Some($op),)+
                     _ => None,
@@ -110,6 +110,10 @@ output_routines! {
 }
 
 impl ValueOutput {
+    pub(crate) fn declared(oid: i64) -> Option<Self> {
+        Self::by_oid(oid).or_else(|| super::TextOutputFunction::by_oid(oid).map(|_| Self::Text))
+    }
+
     pub(crate) fn native(local: &str) -> Option<Self> {
         super::bootstrap_routines_named(local)
             .iter()
@@ -183,27 +187,15 @@ impl ValueOutput {
                 _ => {}
             }
         }
-        super::identities::operation_for_call(
-            name,
-            binding,
-            |oid| {
-                Self::by_oid(oid)
-                    .or_else(|| super::TextOutputFunction::by_oid(oid).map(|_| Self::Text))
-            },
-            |name| {
-                super::lookup_catalog_name(name, |local| {
-                    if local == "concat_op" {
-                        return Some(Self::Concatenate);
-                    }
-                    super::bootstrap_routines_named(local)
-                        .iter()
-                        .find_map(|entry| {
-                            Self::by_oid(entry.oid).or_else(|| {
-                                super::TextOutputFunction::by_oid(entry.oid).map(|_| Self::Text)
-                            })
-                        })
-                })
-            },
-        )
+        super::identities::operation_for_call(name, binding, Self::declared, |name| {
+            super::lookup_catalog_name(name, |local| {
+                if local == "concat_op" {
+                    return Some(Self::Concatenate);
+                }
+                super::bootstrap_routines_named(local)
+                    .iter()
+                    .find_map(|entry| Self::declared(entry.oid))
+            })
+        })
     }
 }
