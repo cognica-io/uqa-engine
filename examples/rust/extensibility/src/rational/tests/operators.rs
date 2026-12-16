@@ -75,3 +75,55 @@ fn a_mixed_signature_competes_with_builtin_arithmetic() {
     fail(&db, "SELECT 5+'9/6'::rational", "42883");
     db.close().unwrap();
 }
+
+/// The reference package uses its native `PostgreSQL` I/O functions and
+/// the same SQL comparator. Stored frame order differs from fraction order.
+#[test]
+fn declared_rational_order_controls_unique_keys_and_clustering() {
+    let db = database();
+    run(&db, include_str!("../../../postgresql/order.sql"));
+    run(&db, "CREATE TABLE fractions (v rational)");
+    run(
+        &db,
+        "INSERT INTO fractions VALUES ('1/2'), ('10/11'), ('-3/2'), (NULL), ('1/3')",
+    );
+    run(&db, "CREATE UNIQUE INDEX fractions_value ON fractions(v)");
+    fail(&db, "INSERT INTO fractions VALUES ('-2/-4')", "23505");
+    run(
+        &db,
+        "INSERT INTO fractions VALUES ('9/27') ON CONFLICT(v rational_ops) DO NOTHING",
+    );
+    run(
+        &db,
+        "UPDATE fractions SET v='3/2' WHERE v = '10/11'::rational",
+    );
+    run(&db, "CLUSTER fractions USING fractions_value");
+    check(
+        &db,
+        "SELECT pg_get_indexdef('fractions_value'::regclass) AS v",
+        &Value::Str(
+            "CREATE UNIQUE INDEX fractions_value ON public.fractions USING btree (v)".into(),
+        ),
+    );
+    let result = db
+        .sql(
+            "SELECT v::text AS printed FROM fractions ORDER BY ctid",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        result
+            .rows
+            .iter()
+            .map(|row| row["printed"].clone())
+            .collect::<Vec<_>>(),
+        vec![
+            Value::Str("-3/2".into()),
+            Value::Str("1/3".into()),
+            Value::Str("1/2".into()),
+            Value::Str("3/2".into()),
+            Value::Null
+        ]
+    );
+    db.close().unwrap();
+}
