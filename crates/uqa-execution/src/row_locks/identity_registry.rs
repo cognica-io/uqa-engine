@@ -35,6 +35,7 @@ impl Default for IdentityRegistry {
 pub(super) struct Retained {
     pub(super) table: u64,
     registry: Weak<Mutex<State>>,
+    comparison: std::sync::OnceLock<super::comparison::Lease>,
 }
 
 /// Keeps a complete key identity available while requests are built. Successful acquisitions retain their own handle through native release. Numeric keys obtained from this handle must not outlive their owner unless promoted through the permanent-key API.
@@ -51,6 +52,10 @@ impl std::fmt::Debug for KeyReservationIdentity {
 }
 
 impl KeyReservationIdentity {
+    pub(super) fn keep_comparison(&self, lease: super::comparison::Lease) {
+        // Concurrent local users share one pin until their final grant or waiter retires.
+        self.0.comparison.get_or_init(|| lease);
+    }
     #[must_use]
     pub fn table_key(&self) -> u64 {
         self.0.table
@@ -141,6 +146,7 @@ impl IdentityRegistry {
         let retained = Arc::new(Retained {
             table,
             registry: Arc::downgrade(&self.0),
+            comparison: std::sync::OnceLock::new(),
         });
         state
             .by_id

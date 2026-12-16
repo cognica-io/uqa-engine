@@ -110,6 +110,7 @@ pub trait MutationIndexRead {
     ) -> Result<bool, SQLError>;
 }
 pub trait ConstraintTransactions {
+    fn reservation_manager(&self) -> &crate::row_locks::RowLockManager;
     fn foreign_key_is_deferred(&self, table: &str, key: &ForeignKey) -> Result<bool, SQLError>;
     /// Whether the checks that a change to a referenced row fires are deferred, under the constraint `derived` names when the foreign key derives one on the firing partition.
     fn referenced_key_is_deferred(

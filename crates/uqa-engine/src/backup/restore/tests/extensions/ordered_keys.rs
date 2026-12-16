@@ -28,7 +28,7 @@ fn definition(db: &Engine) -> String {
     let Value::Str(text) = &rows[0]["def"] else {
         panic!("missing index definition")
     };
-    text.to_string()
+    text.clone()
 }
 
 fn selected(db: &Engine) -> Vec<ResultRow> {
@@ -371,5 +371,77 @@ fn speculative_insertion_requires_the_family_equality_operator() {
             .contains("missing operator 3(23,23) in opfamily"),
         "{error:?}"
     );
+    db.close().unwrap();
+}
+
+#[test]
+fn memory_savepoint_retires_only_the_rolled_back_equivalent_key() {
+    let db = DatabaseStartup::default().in_memory().unwrap();
+    magnitudes(&db);
+    execute(&db, MAGNITUDE);
+    execute(
+        &db,
+        "BEGIN; INSERT INTO magnitudes VALUES(3); SAVEPOINT s; INSERT INTO magnitudes VALUES(5)",
+    );
+    execute(
+        &db,
+        "ROLLBACK TO s; INSERT INTO magnitudes VALUES(-5); COMMIT",
+    );
+    fails(&db, "INSERT INTO magnitudes VALUES(-3)", "23505");
+    fails(&db, "INSERT INTO magnitudes VALUES(5)", "23505");
+    let rows = execute(&db, "SELECT n FROM magnitudes ORDER BY n");
+    assert_eq!(
+        rows.iter().map(|row| row["n"].clone()).collect::<Vec<_>>(),
+        vec![Value::Int(-5), Value::Int(3)]
+    );
+    db.close().unwrap();
+}
+
+#[rstest::rstest]
+fn equivalent_writers_follow_index_reservations_across_savepoint_and_commit(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+) {
+    use crate::tests::waits::LockWait;
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("claims"));
+    magnitudes(&db);
+    execute(&db, MAGNITUDE);
+    let observer = db.new_session().unwrap();
+    let other = db.new_session().unwrap();
+    execute(&other, "SET lock_timeout='60s'");
+    let waiter = db.new_session().unwrap();
+    execute(&waiter, "SET lock_timeout='60s'");
+    execute(
+        &db,
+        "BEGIN; INSERT INTO magnitudes VALUES(3); SAVEPOINT s; INSERT INTO magnitudes VALUES(5)",
+    );
+    execute(&other, "INSERT INTO magnitudes VALUES(-4)");
+    let wait = LockWait::between(&observer, &waiter, &db);
+    let worker = std::thread::spawn(move || {
+        let result = waiter.sql("INSERT INTO magnitudes VALUES(-5)", &[]);
+        (waiter, result)
+    });
+    let observed = wait.observed(&worker);
+    execute(&db, "ROLLBACK TO s");
+    let (waiter, result) = worker.join().unwrap();
+    result.unwrap();
+    assert!(
+        observed,
+        "a peer did not wait for the uncommitted equivalent of -5"
+    );
+    let wait = LockWait::between(&observer, &waiter, &db);
+    let worker = std::thread::spawn(move || waiter.sql("INSERT INTO magnitudes VALUES(-3)", &[]));
+    let observed = wait.observed(&worker);
+    execute(&db, "COMMIT");
+    let error = worker.join().unwrap().unwrap_err();
+    assert_eq!(error.sqlstate(), Some("23505"), "{error:?}");
+    assert!(observed, "rollback to a savepoint released an earlier key");
+    let rows = execute(&db, "SELECT n FROM magnitudes ORDER BY n");
+    assert_eq!(
+        rows.iter().map(|row| row["n"].clone()).collect::<Vec<_>>(),
+        vec![Value::Int(-5), Value::Int(-4), Value::Int(3)]
+    );
+    other.close().unwrap();
+    observer.close().unwrap();
     db.close().unwrap();
 }

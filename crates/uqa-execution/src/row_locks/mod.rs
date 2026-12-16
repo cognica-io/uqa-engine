@@ -34,6 +34,7 @@ mod change_gate;
 mod change_resolution;
 mod changes;
 mod cleanup;
+mod comparison;
 mod cross_process;
 mod deadlock;
 mod fastpath;
@@ -138,6 +139,7 @@ pub struct RowLockManager {
     namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap,
     relation_heaps: crate::catalog::identity::tuple_heap::RelationCatalogHeaps,
     identities: identity_registry::IdentityRegistry,
+    comparison_keys: std::sync::OnceLock<Arc<comparison::Directory>>,
     next_acquisition: AtomicU64,
     change_gate: RwLock<()>,
     change_preparation: RwLock<()>,

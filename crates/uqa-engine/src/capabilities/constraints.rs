@@ -249,6 +249,9 @@ impl MutationIndexRead for Engine {
     }
 }
 impl ConstraintTransactions for Engine {
+    fn reservation_manager(&self) -> &crate::row_locks::RowLockManager {
+        &self.row_locks
+    }
     fn foreign_key_is_deferred(&self, table: &str, key: &ForeignKey) -> Result<bool, SQLError> {
         Engine::foreign_key_is_deferred(self, table, key)
     }

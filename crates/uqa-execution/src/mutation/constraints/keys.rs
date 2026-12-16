@@ -150,7 +150,21 @@ pub fn lock_document_key_dependencies(
         .enforced_keys(&canonical_table)
         .map_err(|error| dml_storage_error("key-lock constraint lookup", error))?;
     let mut lock_keys = std::collections::BTreeSet::new();
+    let mut representatives = Vec::new();
     for constraint in constraints {
+        if crate::catalog::index::ordered::comparison_order(&constraint.key_order) {
+            let incoming = constraint.values(context, table, document)?;
+            let previous = old_document
+                .map(|old| constraint.values(context, table, old))
+                .transpose()?
+                .flatten();
+            for values in previous.into_iter().chain(incoming) {
+                let (key, identity) = reserve_comparison_key(context, &constraint, values)?;
+                lock_keys.insert(key);
+                representatives.push(identity);
+            }
+            continue;
+        }
         let Some(values) = constraint.values(context, table, document)? else {
             continue;
         };
@@ -220,11 +234,44 @@ pub fn lock_document_key_dependencies(
             acquisitions.extend(key_acquisition(result)?);
         }
     }
+    // Each granted row lock now owns the pin through commit or rollback.
+    drop(representatives);
     if has_reservations {
         // A competing writer can publish and release this reservation after our initial snapshot but immediately before acquisition. That grant does not report a wait, so every reservation boundary must refresh the READ COMMITTED snapshot before conflict lookup.
         context.transactions.refresh_explicit_statement_snapshot()?;
     }
     Ok(acquisitions)
+}
+
+fn reserve_comparison_key(
+    context: ConstraintContext<'_>,
+    constraint: &uqa_sql::catalog::index::EnforcedKey,
+    values: Vec<Value>,
+) -> Result<([u8; 32], crate::row_locks::KeyReservationIdentity), SQLError> {
+    let index = constraint.index_catalog.as_ref().ok_or_else(|| {
+        SQLError::Internal("comparison reservation requires an index identity".into())
+    })?;
+    let control = uqa_storage::read_control::StorageReadControl::new(
+        &uqa_core::memory::MemoryBudget::new(context.memory.work_mem_bytes()?),
+        context.cancellation,
+    );
+    let comparison = crate::catalog::index::ordered::IndexEquality::for_key(
+        constraint,
+        context.values,
+        control.production_control(),
+    )?;
+    let key = Value::Row(values.into());
+    context
+        .transactions
+        .reservation_manager()
+        .comparison_identity(index.identity.object_id, &key, &control, |stored| {
+            let (Value::Row(left), Value::Row(right)) = (&key, stored) else {
+                return Err(SQLError::Internal(
+                    "invalid comparison reservation key".into(),
+                ));
+            };
+            comparison.equal(left.values(), right.values())
+        })
 }
 
 fn key_acquisition(
