@@ -50,20 +50,16 @@ impl<'a> Interpreter<'a> {
         let source = if let Some(declared) = declared {
             declared
         } else {
+            let infer = |value: &Value| {
+                uqa_sql::routines::invocation::record_column_type_in(target.catalog, value)
+            };
             inferred = match value {
-                Value::Row(row) => row
-                    .iter()
-                    .map(uqa_sql::routines::invocation::runtime_record_column_type)
-                    .collect(),
+                Value::Row(row) => row.iter().map(infer).collect::<Result<Vec<_>, _>>()?,
                 Value::Record(fields) => fields
                     .iter()
-                    .map(|(_, value)| {
-                        uqa_sql::routines::invocation::runtime_record_column_type(value)
-                    })
-                    .collect(),
-                _ => vec![uqa_sql::routines::invocation::runtime_record_column_type(
-                    value,
-                )],
+                    .map(|(_, value)| infer(value))
+                    .collect::<Result<Vec<_>, _>>()?,
+                _ => vec![infer(value)?],
             };
             &inferred
         };
@@ -213,12 +209,13 @@ pub fn shape_trigger_outcome(
             Value::Row(row) => row.into_values(),
             _ => return Err(trigger_shape_error()),
         };
-        let types = outcome.anonymous_record_column_types.unwrap_or_else(|| {
-            values
+        let types = match outcome.anonymous_record_column_types {
+            Some(types) => types,
+            None => values
                 .iter()
-                .map(uqa_sql::routines::invocation::runtime_record_column_type)
-                .collect()
-        });
+                .map(|value| uqa_sql::routines::invocation::record_column_type_in(catalog, value))
+                .collect::<Result<Vec<_>, _>>()?,
+        };
         if values.len() != types.len() {
             return Err(trigger_shape_error());
         }

@@ -227,29 +227,41 @@ fn analyze(
             && order_by.is_empty()
             && !uqa_sql::semantics::is_builtin_aggregate(expression) =>
         {
-            if let Some(operation) = binding
-                .dispatch
-                .and_then(uqa_sql::ast::FunctionDispatch::cast_operation)
-            {
-                let eligible = operation.volatility() == FunctionVolatility::Immutable
-                    && all_constant(args, constant)?;
-                if eligible {
-                    *evaluation = ConstantEvaluation::Catalog;
-                }
-                return Ok(eligible);
+            let Some(mode) = builtin_evaluation(name, binding, args.len(), control)? else {
+                return Ok(false);
+            };
+            let eligible = all_constant(args, constant)?;
+            if eligible && matches!(mode, ConstantEvaluation::Catalog) {
+                *evaluation = mode;
             }
-            let normalized = normalized_name(name, control)?;
-            let name = uqa_sql::semantics::builtin_function_dispatch_name(&normalized);
-            !uqa_sql::semantics::sets::validation::builtin_returns_set(&name)
-                && uqa_sql::semantics::volatility::builtin_function_volatility(
-                    &normalized,
-                    Some(binding),
-                    args.len(),
-                ) == FunctionVolatility::Immutable
-                && all_constant(args, constant)?
+            eligible
         }
         _ => false,
     })
+}
+
+fn builtin_evaluation(
+    name: &str,
+    binding: &uqa_sql::ast::FunctionBinding,
+    arity: usize,
+    control: &ProductionControl<'_>,
+) -> Result<Option<ConstantEvaluation>, SQLError> {
+    if let Some(operation) = binding
+        .dispatch
+        .and_then(uqa_sql::ast::FunctionDispatch::cast_operation)
+    {
+        return Ok((operation.volatility() == FunctionVolatility::Immutable)
+            .then_some(ConstantEvaluation::Catalog));
+    }
+    let normalized = normalized_name(name, control)?;
+    let name = uqa_sql::semantics::builtin_function_dispatch_name(&normalized);
+    let immutable = !uqa_sql::semantics::sets::validation::builtin_returns_set(&name)
+        && uqa_sql::semantics::volatility::builtin_function_volatility(
+            &normalized,
+            Some(binding),
+            arity,
+        ) == FunctionVolatility::Immutable;
+    Ok(immutable.then_some(ConstantEvaluation::Scalar))
 }
 
 fn immutable_cast(

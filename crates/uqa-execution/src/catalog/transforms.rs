@@ -56,45 +56,31 @@ impl TypeSupportContext<'_> {
             find_language(&target.language).ok_or_else(|| missing_language(&target.language))?;
         let key = TransformKey::new(ty.oid(), language)
             .ok_or_else(|| SQLError::Internal("zero transform target identity".into()))?;
+        let bind = |function: &uqa_sql::ast::RoutineTarget, direction| {
+            type_support::routine(
+                self,
+                function,
+                type_support::Usage::Transform,
+                |routine, catalog, _| {
+                    crate::catalog::selection_work::inline(routine.validate_transform(
+                        catalog,
+                        direction,
+                        key.type_oid,
+                        &uqa_core::memory::ProductionControl::uncontrolled(),
+                        &mut (),
+                    ))
+                },
+            )
+        };
         let from = statement
             .from_sql
             .as_ref()
-            .map(|function| {
-                type_support::routine(
-                    self,
-                    function,
-                    type_support::Usage::Transform,
-                    |routine, catalog, _| {
-                        crate::catalog::selection_work::inline(routine.validate_transform(
-                            catalog,
-                            TransformDirection::FromSQL,
-                            key.type_oid,
-                            &uqa_core::memory::ProductionControl::uncontrolled(),
-                            &mut (),
-                        ))
-                    },
-                )
-            })
+            .map(|function| bind(function, TransformDirection::FromSQL))
             .transpose()?;
         let to = statement
             .to_sql
             .as_ref()
-            .map(|function| {
-                type_support::routine(
-                    self,
-                    function,
-                    type_support::Usage::Transform,
-                    |routine, catalog, _| {
-                        crate::catalog::selection_work::inline(routine.validate_transform(
-                            catalog,
-                            TransformDirection::ToSQL,
-                            key.type_oid,
-                            &uqa_core::memory::ProductionControl::uncontrolled(),
-                            &mut (),
-                        ))
-                    },
-                )
-            })
+            .map(|function| bind(function, TransformDirection::ToSQL))
             .transpose()?;
         let routines =
             TransformRoutines::from_oids(from.map_or(0, |r| r.oid), to.map_or(0, |r| r.oid))

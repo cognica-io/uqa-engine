@@ -33,6 +33,7 @@ pub(crate) use common::{function_arguments_have_runtime_types_with_control, runt
 pub(crate) use common::{parameter_type_matches, parameter_type_with_control};
 pub(crate) mod concatenation;
 pub(crate) use common::literal_input_type_with_control;
+pub(crate) use common::runtime_value_type_from;
 pub use common::runtime_value_type_with_control;
 pub(crate) use common::value_type;
 pub(crate) use common::value_type_with_control;

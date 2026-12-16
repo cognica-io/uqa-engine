@@ -12,7 +12,7 @@ use crate::catalog::projection::{CatalogObject, RelationKind};
 use crate::schema::domains::dependencies::{remove_domain_constraint, remove_types};
 use std::collections::BTreeSet;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
-use uqa_sql::ast::{DropRule, DropTrigger, FunctionBinding};
+use uqa_sql::ast::FunctionBinding;
 use uqa_sql::routines::lifecycle::RoutineDropTarget;
 use uqa_sql::SQLError;
 use uqa_storage::StorageBackendError;
@@ -102,20 +102,18 @@ fn remove_object(
         } => remove_column_default(context, relation, *kind, column)?,
         CatalogObject::Routine { .. } => remove_routine(context, routines.next())?,
         CatalogObject::Rule { relation, name, .. } => {
-            context.tables.events.drop_rule(&DropRule {
-                name: name.clone(),
-                table: relation.qualified_name(),
-                if_exists: false,
-                cascade: false,
-            })?;
+            context.tables.events.remove_dependent_rule(
+                relation.qualified_name(),
+                name.clone(),
+                false,
+            )?;
         }
         CatalogObject::Trigger { relation, name, .. } => {
-            context.tables.events.drop_trigger(&DropTrigger {
-                name: name.clone(),
-                table: relation.qualified_name(),
-                if_exists: false,
-                cascade: false,
-            })?;
+            context.tables.events.remove_dependent_trigger(
+                relation.qualified_name(),
+                name.clone(),
+                false,
+            )?;
         }
         CatalogObject::Extension(oid) => {
             crate::catalog::extensions::remove(context.extensions, *oid)?;

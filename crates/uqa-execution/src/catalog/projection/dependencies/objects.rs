@@ -161,20 +161,7 @@ impl CatalogObjects {
                 oid,
             ));
         }
-        for (&key, row) in catalog.snapshot().definitions.casts.iter() {
-            objects.add_member(
-                uqa_sql::catalog::dependencies::CAST_CLASS,
-                row.oid.get(),
-                MemberObject::Cast(key),
-            );
-        }
-        for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
-            objects.transforms.insert(row.oid.get(), key);
-            objects.unpin(ObjectAddress::whole(
-                uqa_sql::catalog::dependencies::TRANSFORM_CLASS,
-                row.oid.get(),
-            ));
-        }
+        objects.collect_type_support(catalog);
         for (&key, row) in catalog.snapshot().definitions.default_acls.iter() {
             objects.default_acls.insert(row.oid, key);
             objects.unpin(ObjectAddress::whole(
@@ -243,6 +230,23 @@ impl CatalogObjects {
         objects.unpin(ObjectAddress::whole(LANGUAGE_CLASS, PLPGSQL_LANGUAGE));
         objects.collect_extensions(catalog);
         Ok(objects)
+    }
+
+    fn collect_type_support(&mut self, catalog: &CatalogReadView) {
+        for (&key, row) in catalog.snapshot().definitions.casts.iter() {
+            self.add_member(
+                uqa_sql::catalog::dependencies::CAST_CLASS,
+                row.oid.get(),
+                MemberObject::Cast(key),
+            );
+        }
+        for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
+            self.transforms.insert(row.oid.get(), key);
+            self.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::TRANSFORM_CLASS,
+                row.oid.get(),
+            ));
+        }
     }
 
     fn collect_collations(&mut self, catalog: &CatalogReadView) {

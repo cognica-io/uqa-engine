@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! One bounded pg_cast record per pair of type OIDs in the caller's catalog transaction.
+//! One bounded `pg_cast` record per pair of type OIDs in the caller's catalog transaction.
 
 use uqa_sql::catalog::casts::{CastKey, Casts, StoredCast};
 

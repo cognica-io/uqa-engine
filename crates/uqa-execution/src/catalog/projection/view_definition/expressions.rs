@@ -542,6 +542,17 @@ impl Deparser<'_> {
                 )));
             }
         }
+        self.function_call(name, binding, args, scope, subqueries)
+    }
+
+    fn function_call(
+        &self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
         let name = self.function_name(name, binding)?;
         if binding.is_some_and(FunctionBinding::has_packed_json_path) {
             return self.json_path_call(&name, args, scope, subqueries);

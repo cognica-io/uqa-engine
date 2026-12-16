@@ -76,9 +76,9 @@ impl CatalogReadView {
                 builtin, control,
             )?));
         }
-        let function = self.sql_function_by_oid(oid)?.ok_or_else(|| {
-            SQLError::Internal(format!("cache lookup failed for function {}", oid))
-        })?;
+        let function = self
+            .sql_function_by_oid(oid)?
+            .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for function {oid}")))?;
         function.catalog_binding(None, control).map(Some)
     }
 

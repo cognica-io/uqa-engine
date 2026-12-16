@@ -28,12 +28,12 @@ fn run(db: &uqa_engine::Engine, query: &str) {
         .unwrap_or_else(|error| panic!("{query} {error:?}"));
 }
 
-fn check(db: &uqa_engine::Engine, query: &str, expected: Value) {
+fn check(db: &uqa_engine::Engine, query: &str, expected: &Value) {
     let result = db
         .sql(query, &[])
         .unwrap_or_else(|error| panic!("{query} {error:?}"));
     assert_eq!(result.rows.len(), 1, "{query}");
-    assert_eq!(result.rows[0]["v"], expected, "{query}");
+    assert_eq!(&result.rows[0]["v"], expected, "{query}");
 }
 
 #[test]
@@ -51,9 +51,9 @@ fn declared_procedure_survives_a_rename_and_controls_removal() {
         &db,
         "CREATE CAST (rational AS integer) WITH FUNCTION conversions.part(rational)",
     );
-    check(&db, query, Value::Int(3));
-    check(&db,"SELECT castfunc='conversions.part(rational)'::regprocedure AND castcontext='e' AND castmethod='f' AS v FROM pg_catalog.pg_cast WHERE castsource='rational'::regtype AND casttarget='integer'::regtype",Value::Bool(true));
-    check(&db,"SELECT pg_describe_object('pg_cast'::regclass,oid,0) AS v FROM pg_cast WHERE castsource='rational'::regtype",Value::Str("cast from rational to integer".into()));
+    check(&db, query, &Value::Int(3));
+    check(&db,"SELECT castfunc='conversions.part(rational)'::regprocedure AND castcontext='e' AND castmethod='f' AS v FROM pg_catalog.pg_cast WHERE castsource='rational'::regtype AND casttarget='integer'::regtype",&Value::Bool(true));
+    check(&db,"SELECT pg_describe_object('pg_cast'::regclass,oid,0) AS v FROM pg_cast WHERE castsource='rational'::regtype",&Value::Str("cast from rational to integer".into()));
     run(
         &db,
         "ALTER FUNCTION conversions.part(rational) RENAME TO numeral",
@@ -62,7 +62,7 @@ fn declared_procedure_survives_a_rename_and_controls_removal() {
         &db,
         "CREATE FUNCTION conversions.part(rational) RETURNS integer LANGUAGE SQL AS $$ SELECT 2 $$",
     );
-    check(&db, query, Value::Int(3));
+    check(&db, query, &Value::Int(3));
     fail(&db, "DROP FUNCTION conversions.numeral(rational)", "2BP01");
     run(&db, "DROP FUNCTION conversions.numeral(rational) CASCADE");
     fail(&db, query, "42846");
@@ -84,8 +84,8 @@ fn assignment_and_explicit_syntax_pass_distinct_third_arguments() {
     run(&db, "DROP CAST (rational AS integer)");
     run(&db,"CREATE CAST (rational AS integer) WITH FUNCTION assigned(rational,integer,boolean) AS ASSIGNMENT");
     run(&db, insert);
-    check(&db, "SELECT v FROM destinations", Value::Int(1));
-    check(&db, "SELECT '1/2'::rational::integer AS v", Value::Int(2));
+    check(&db, "SELECT v FROM destinations", &Value::Int(1));
+    check(&db, "SELECT '1/2'::rational::integer AS v", &Value::Int(2));
     fail(&db, "SELECT 1+'1/2'::rational", "42883");
     db.close().unwrap();
 }
@@ -102,11 +102,11 @@ fn implicit_cast_participates_in_overload_resolution() {
         &db,
         "CREATE CAST (rational AS integer) WITH FUNCTION unit(rational) AS IMPLICIT",
     );
-    check(&db, "SELECT 9+'1/2'::rational AS v", Value::Int(10));
+    check(&db, "SELECT 9+'1/2'::rational AS v", &Value::Int(10));
     check(
         &db,
         "SELECT offset_by('1/2'::rational) AS v",
-        Value::Int(10),
+        &Value::Int(10),
     );
     run(
         &db,
@@ -115,7 +115,7 @@ fn implicit_cast_participates_in_overload_resolution() {
     check(
         &db,
         "SELECT offset_by('1/2'::rational) AS v",
-        Value::Int(42),
+        &Value::Int(42),
     );
     db.close().unwrap();
 }
@@ -127,7 +127,7 @@ fn inout_uses_the_bound_source_output_and_destination_input() {
     check(
         &db,
         "SELECT 5::rational::text AS v",
-        Value::Str("5/1".into()),
+        &Value::Str("5/1".into()),
     );
     run(&db, "CREATE CAST (rational AS integer) WITH INOUT");
     fail(&db, "SELECT '1/2'::rational::integer", "22P02");
@@ -186,7 +186,7 @@ fn invalid_casts_fail_before_publishing_a_catalog_tuple() {
     check(
         &db,
         "SELECT count(*) AS v FROM pg_cast WHERE castsource='rational'::regtype",
-        Value::Int(0),
+        &Value::Int(0),
     );
     db.close().unwrap();
 }
@@ -199,30 +199,34 @@ fn binary_casts_decode_the_same_storage_with_the_destination_type() {
     check(
         &db,
         "SELECT 1::date::text AS v",
-        Value::Str("2000-01-02".into()),
+        &Value::Str("2000-01-02".into()),
     );
-    check(&db, "SELECT DATE '2000-01-03'::integer AS v", Value::Int(2));
+    check(
+        &db,
+        "SELECT DATE '2000-01-03'::integer AS v",
+        &Value::Int(2),
+    );
     run(&db, "CREATE CAST (bytea AS text) WITHOUT FUNCTION");
     run(&db, "CREATE CAST (text AS bytea) WITHOUT FUNCTION");
     check(
         &db,
         "SELECT 'hello'::text::bytea AS v",
-        Value::Bytes(b"hello".to_vec()),
+        &Value::Bytes(b"hello".to_vec()),
     );
     check(
         &db,
         r"SELECT '\x4869'::bytea::text AS v",
-        Value::Str("Hi".into()),
+        &Value::Str("Hi".into()),
     );
     check(
         &db,
         "SELECT 'Hi'::text::bytea::text AS v",
-        Value::Str("Hi".into()),
+        &Value::Str("Hi".into()),
     );
     check(
         &db,
         "SELECT decode('4869','hex')::text AS v",
-        Value::Str("Hi".into()),
+        &Value::Str("Hi".into()),
     );
     run(&db, "CREATE TABLE bytes_to_read(b bytea)");
     run(
@@ -232,23 +236,23 @@ fn binary_casts_decode_the_same_storage_with_the_destination_type() {
     check(
         &db,
         "SELECT count(*) AS v FROM bytes_to_read WHERE b::text = 'Hi'",
-        Value::Int(1),
+        &Value::Int(1),
     );
     check(
         &db,
         "SELECT b::text AS v FROM bytes_to_read WHERE b::text = 'Hi'",
-        Value::Str("Hi".into()),
+        &Value::Str("Hi".into()),
     );
     check(
         &db,
         r"SELECT b::text AS v FROM (VALUES ('\x4869'::bytea)) x(b)",
-        Value::Str("Hi".into()),
+        &Value::Str("Hi".into()),
     );
     run(&db, "CREATE CAST (bigint AS timestamp) WITHOUT FUNCTION");
     check(
         &db,
         "SELECT 1::bigint::timestamp::text AS v",
-        Value::Str("2000-01-01 00:00:00.000001".into()),
+        &Value::Str("2000-01-01 00:00:00.000001".into()),
     );
 }
 
@@ -269,7 +273,7 @@ fn binary_casts_use_the_actual_payload_without_the_database_local_envelope() {
     check(
         &db,
         "SELECT original::bytea::rational::text AS v FROM corpus",
-        Value::Str("3/2".into()),
+        &Value::Str("3/2".into()),
     );
     fail(&db, r"SELECT '\x00'::bytea::rational", "22P02");
 }
