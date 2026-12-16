@@ -11,7 +11,7 @@ use super::{ExtensionRegistry, TypeError, TypeRequest, TypeRuntime};
 use crate::catalog::CatalogReadView;
 use uqa_core::{
     catalog_identity::DatabaseId,
-    extensions::{ExtensionTypeIdentity, ExtensionValue},
+    extensions::{ExtensionTypeIdentity, ExtensionValue, StorageIdentity},
     memory::{Produced, ProductionControl},
     Value,
 };
@@ -113,6 +113,27 @@ impl TypeIOContext<'_> {
         uqa_sql::expr::datums::store_extension(reference, &value, control)
     }
 
+    /// Reconstitute a typed binding parameter in its original readable format.
+    pub fn decode_extension(
+        &self,
+        identity: StorageIdentity,
+        payload: &[u8],
+        control: &ProductionControl<'_>,
+    ) -> Result<ExtensionValue, SQLError> {
+        let ty = self
+            .catalog
+            .extension_type_by_identity(self.database, identity.ty, control)?;
+        let base = ty
+            .definition
+            .as_ref()
+            .ok_or_else(uqa_sql::expr::missing_type_output)?;
+        let operation = TypeFunction::Input;
+        let runtime = self.selected(ty.object_id, base.metadata.io.input, operation)?;
+        runtime
+            .decode_payload(self.request, identity.format, payload)
+            .map_err(|error| error.into_sql(operation))
+    }
+
     pub fn output(
         &self,
         value: &ExtensionValue,
@@ -185,7 +206,15 @@ impl CatalogReadView {
         value: &ExtensionValue,
         control: &ProductionControl<'_>,
     ) -> Result<&uqa_sql::catalog::shell_type::StoredShellType, SQLError> {
-        let identity = value.identity().ty;
+        self.extension_type_by_identity(database, value.identity().ty, control)
+    }
+
+    fn extension_type_by_identity(
+        &self,
+        database: DatabaseId,
+        identity: ExtensionTypeIdentity,
+        control: &ProductionControl<'_>,
+    ) -> Result<&uqa_sql::catalog::shell_type::StoredShellType, SQLError> {
         if identity.database() == database {
             for ty in self.shells() {
                 control.check()?;

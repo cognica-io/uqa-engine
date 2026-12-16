@@ -5,7 +5,7 @@
 # Copyright (c) 2023-2026 Cognica, Inc.
 #
 
-"""Package the existing portable notification modules as a browser ES module."""
+"""Package portable JavaScript modules for the browser."""
 
 from __future__ import annotations
 
@@ -42,8 +42,8 @@ EXPORTS = {
 }
 
 
-def bundle() -> str:
-    sources = {name: (ROOT / "crates/uqa-node" / name).read_text() for name in MODULES}
+def bundle(modules=MODULES, exports=EXPORTS) -> str:
+    sources = {name: (ROOT / "crates/uqa-node" / name).read_text() for name in modules}
     for name, source in sources.items():
         dependencies = re.findall(r'\brequire\("([^"]+)"\)', source)
         if any(not dependency.startswith("./") or dependency[2:] not in sources
@@ -65,9 +65,18 @@ def bundle() -> str:
         digest = hashlib.sha256(source.encode()).hexdigest()
         parts.append(f'\n// {name} sha256:{digest}\n')
         parts.append(f'factories["./{name}"] = (module, require) => {{\n{source}\n}};\n')
-    for name, names in EXPORTS.items():
+    for name, names in exports.items():
         parts.append(f'\nconst {{ {names} }} = require("./{name}");\nexport {{ {names} }};\n')
     return "".join(parts)
+
+
+def extension_bundle() -> str:
+    module = "extensions.js"
+    source = (ROOT / "crates/uqa-node" / module).read_text()
+    exports = re.findall(r"^module\.exports = \{ ([\w, ]+) \};$", source, flags=re.MULTILINE)
+    if len(exports) != 1:
+        raise ValueError("Expected one portable extension export declaration")
+    return bundle((module,), {module: exports[0]})
 
 
 def main() -> None:
@@ -78,6 +87,9 @@ def main() -> None:
     output = bundle()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(output)
+    args.output.with_name("extension-core.mjs").write_text(extension_bundle())
+    args.output.with_name("extensions.d.ts").write_bytes(
+        (ROOT / "crates/uqa-node/extensions.d.ts").read_bytes())
     args.output.with_name("notifications.d.ts").write_bytes(
         (ROOT / "crates/uqa-node/notifications.d.ts").read_bytes())
     for name in ("notification-fetch.mjs", "notification-wasm.mjs"):

@@ -43,11 +43,14 @@ impl PyEngine {
         Ok(())
     }
 
-    fn close(&mut self) -> PyResult<()> {
+    fn close(&mut self, py: Python<'_>) -> PyResult<()> {
+        crate::extensions::admit()?;
         let Some(inner) = self.inner.take() else {
             return Ok(());
         };
-        if let Err(error) = inner.close() {
+        // Closing the last session joins maintenance. The worker can be
+        // waiting for this interpreter to validate a stored type or model.
+        if let Err(error) = py.detach(|| inner.close()) {
             self.inner = Some(inner);
             return Err(PyRuntimeError::new_err(format!("close engine: {error}")));
         }
@@ -62,5 +65,15 @@ impl PyEngine {
             "Engine(tables={:?})",
             inner.table_names().map_err(runtime_error)?
         ))
+    }
+}
+
+impl Drop for PyEngine {
+    fn drop(&mut self) {
+        if let Some(inner) = self.inner.take() {
+            // Dropping a live handle also closes the last session. When
+            // Python is gone, try_attach drops its closure without entering.
+            Python::try_attach(move |py| py.detach(move || drop(inner)));
+        }
     }
 }

@@ -11,7 +11,9 @@ mod driver;
 mod effects;
 mod page;
 mod records;
+mod types;
 pub use records::{EvaluatedBatch, RecordSource, RecordTarget};
+pub use types::ModelOutputType;
 
 pub use driver::{ModelCursor, ModelHost, ModelStep, OutputBatch};
 pub use effects::{Change, Effect, HostResponse, Read, Selection};
@@ -50,6 +52,10 @@ pub enum ModelError {
     Protocol(&'static str),
     #[error("model limit exceeded: {0}")]
     Limit(&'static str),
+    #[error(transparent)]
+    Codec(#[from] super::TypeError),
+    #[error("model callback failed: {0}")]
+    Callback(String),
     #[error("model callback panicked")]
     Panic,
 }
@@ -69,10 +75,13 @@ impl From<ModelError> for SQLError {
         let state = match error {
             ModelError::Memory(error) => return error.into(),
             ModelError::Cancelled(error) => return error.into(),
+            ModelError::Codec(error) => {
+                return error.into_sql(uqa_sql::catalog::extensions::TypeFunction::Output)
+            }
             ModelError::Invalid(_) => "22023",
             ModelError::Corrupt(_) => "XX001",
             ModelError::Limit(_) => "54000",
-            ModelError::Panic | ModelError::Protocol(_) => "XX000",
+            ModelError::Panic | ModelError::Protocol(_) | ModelError::Callback(_) => "XX000",
         };
         Self::Routine {
             sqlstate: state.into(),
@@ -86,6 +95,7 @@ fn size(n: u32) -> ModelResult<usize> {
 }
 
 pub struct ModelControl {
+    outputs: uqa_core::memory::BudgetedVec<ModelOutputType>,
     memory: MemoryBudget,
     cancellation: CancellationToken,
     limits: ModelLimits,
@@ -98,14 +108,19 @@ impl ModelControl {
         limits: ModelLimits,
     ) -> ModelResult<Self> {
         cancellation.check()?;
+        let memory = memory.child(size(limits.invocation_bytes.get())?);
         Ok(Self {
-            memory: memory.child(size(limits.invocation_bytes.get())?),
+            outputs: uqa_core::memory::BudgetedVec::new(&memory),
+            memory,
             cancellation: cancellation.clone(),
             limits,
         })
     }
     pub fn memory(&self) -> &MemoryBudget {
         &self.memory
+    }
+    pub(super) fn cancellation(&self) -> &CancellationToken {
+        &self.cancellation
     }
     pub fn limits(&self) -> ModelLimits {
         self.limits

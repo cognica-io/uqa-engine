@@ -5,7 +5,7 @@
 # Copyright (c) 2023-2026 Cognica, Inc.
 #
 
-"""Run all browser examples and verify DiskANN after a fresh IndexedDB page load."""
+"""Run all browser examples and restore DiskANN and an extension after a fresh page load."""
 
 from __future__ import annotations
 
@@ -39,10 +39,12 @@ def digest(path: pathlib.Path) -> str:
 def verify_report(report: dict) -> None:
     if report.get("schema_version") != 1 or report.get("error"):
         raise RuntimeError(f"Invalid browser example report: {report}")
-    if report.get("status") != "Passed: five examples and fresh-page DiskANN restore":
+    if report.get("status") != "Passed all examples and restored DiskANN and the extension after reload":
         raise RuntimeError(f"Browser examples failed: {report.get('status')}")
     if report.get("completed_examples") != EXAMPLES or report.get("restored_diskann") is not True:
         raise RuntimeError("The browser omitted an example or the restored DiskANN assertion")
+    if report.get("restored_extensions") is not True:
+        raise RuntimeError("The browser omitted the restored extension type, model or index")
     if len(report.get("pages", [])) != 2 or len(set(report["pages"])) != 2:
         raise RuntimeError("DiskANN restore did not use two fresh page/module instances")
     if "/uqa" not in report.get("checkpoint_databases", []):
@@ -75,7 +77,7 @@ def run_browser(url: str, workdir: pathlib.Path) -> dict:
                 try {
                   const report = JSON.parse(document.querySelector('#report').textContent);
                   return report.status === 'Failed' || (report.pages.length === expectedPage &&
-                    (report.status === 'Awaiting page reload' || report.status.startsWith('Passed:')));
+                    (report.status === 'Awaiting page reload' || report.status.startsWith('Passed ')));
                 } catch { return false; }
               }, PAGE_NUMBER, { timeout: 180000 });
               return { browser_version: page.context().browser().version(),
@@ -121,10 +123,14 @@ def main() -> int:
         pathlib.Path(__file__), ROOT / "scripts/serve-wasm-tests.py",
         ROOT / "tests/wasm/browser_examples.html",
         ROOT / "tests/wasm/browser_examples.mjs",
+        ROOT / "tests/parity/extensions.mjs",
+        ROOT / "examples/extensions/ticks/package.json",
+        ROOT / "examples/extensions/ticks/ticks.mjs",
         *sorted((ROOT / "examples/javascript").glob("*.mjs")),
         *sorted((ROOT / "examples/browser").glob("*.mjs")),
     )
-    artifact_paths = (bundle, bundle.with_name("uqa.js"), bundle.with_name("uqa.wasm"))
+    artifact_paths = (bundle, bundle.with_name("uqa.js"), bundle.with_name("uqa.wasm"),
+                      bundle.with_name("extension-core.mjs"))
     identities = {str(path.relative_to(ROOT)): digest(path) for path in (*source_paths, *artifact_paths)}
     spec = importlib.util.spec_from_file_location("serve_wasm_tests", ROOT / "scripts/serve-wasm-tests.py")
     server_module = importlib.util.module_from_spec(spec)

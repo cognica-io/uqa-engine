@@ -8,7 +8,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -338,14 +338,17 @@ test("installed npm package loads both entry points and runs HTTP without native
   const npm = [
     resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js"),
     resolve(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"),
+    // Some distributions link the npm entry point next to the Node executable.
+    resolve(dirname(process.execPath), "npm"),
   ].find(existsSync);
   assert.notEqual(npm, undefined, "the Node.js distribution must include npm");
+  const npmEntry = realpathSync(npm);
   const options = { env: { ...process.env, npm_config_cache: join(directory, "npm-cache") }, maxBuffer: 2 * 1024 * 1024 };
   let archive = process.env.UQA_NPM_RELEASE_ARCHIVE;
   const publishedVersion = process.env.UQA_NPM_PUBLISHED_VERSION;
   assert.ok(archive === undefined || publishedVersion === undefined, "select one package source");
   if (archive === undefined && publishedVersion === undefined) {
-    await exec(process.execPath, [npm, "pack", "--json", "--ignore-scripts", "--pack-destination", directory], { ...options, cwd: packagePath });
+    await exec(process.execPath, [npmEntry, "pack", "--json", "--ignore-scripts", "--pack-destination", directory], { ...options, cwd: packagePath });
     const archives = readdirSync(directory).filter((name) => name.endsWith(".tgz"));
     assert.equal(archives.length, 1);
     archive = join(directory, archives[0]);
@@ -357,7 +360,7 @@ test("installed npm package loads both entry points and runs HTTP without native
   const install = join(directory, "installed");
   mkdirSync(install);
   writeFileSync(join(install, "package.json"), '{"private":true}');
-  await exec(process.execPath, [npm, "install", ...(publishedVersion === undefined ? ["--offline"] : []), "--ignore-scripts", "--omit=optional", "--no-audit", "--no-fund", archive], { ...options, cwd: install });
+  await exec(process.execPath, [npmEntry, "install", ...(publishedVersion === undefined ? ["--offline"] : []), "--ignore-scripts", "--omit=optional", "--no-audit", "--no-fund", archive], { ...options, cwd: install });
   const script = join(install, "smoke.mjs");
   writeFileSync(script, [
     'import { HttpEngine, SQLParam, HttpNotificationSubscription, NotificationError } from "@cognica-io/uqa";',

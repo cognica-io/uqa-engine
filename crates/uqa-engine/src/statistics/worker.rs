@@ -62,15 +62,17 @@ pub(super) fn run(
             let Some(hub) = notification_hub.upgrade() else {
                 return;
             };
-            match provider.open_session().and_then(|storage| {
-                Engine::from_maintenance_session(
-                    storage,
-                    Arc::clone(&provider),
-                    extensions,
-                    Arc::clone(&manager),
-                    hub,
-                )
-            }) {
+            match provider
+                .open_session_with_cancellation(cancellation)
+                .and_then(|storage| {
+                    Engine::from_maintenance_session(
+                        storage,
+                        Arc::clone(&provider),
+                        extensions,
+                        Arc::clone(&manager),
+                        hub,
+                    )
+                }) {
                 Ok(mut engine) => {
                     engine.runtime.cancellation = cancellation.clone();
                     session = Some(engine);

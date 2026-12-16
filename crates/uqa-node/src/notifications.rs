@@ -12,10 +12,11 @@ mod options;
 mod promise;
 mod state;
 
+use crate::promise::TaskPromise;
 use std::sync::Arc;
 
 use crate::Engine;
-use napi::bindgen_prelude::{Array, AsyncTask, Env, Error, Result};
+use napi::bindgen_prelude::{Array, Env, Error, Result};
 use napi_derive::napi;
 use uqa_core::notifications::NotificationFailureKind;
 
@@ -57,9 +58,9 @@ impl Engine {
 #[napi]
 impl NativeNotificationHandle {
     #[napi(ts_return_type = "Promise<NativeNotificationIdentity>")]
-    pub fn run(&self) -> Result<AsyncTask<RegistrationTask>> {
+    pub fn run(&self) -> Result<TaskPromise<RegistrationTask>> {
         self.state.submit()?;
-        Ok(AsyncTask::new(RegistrationTask(Arc::clone(&self.state))))
+        Ok(TaskPromise::new(RegistrationTask(Arc::clone(&self.state))))
     }
 
     #[napi(ts_return_type = "Promise<NativeNotificationEvent | null>")]

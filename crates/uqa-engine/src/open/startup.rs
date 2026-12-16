@@ -7,7 +7,10 @@
 //! Database-level resource limits, installed before the initial client login.
 //! Sessions opened against an active database inherit its established limits.
 
-use super::{Engine, PersistentStorageProvider, StorageBackendResult};
+use super::{
+    Engine, ManagedConnection, Path, PersistentStorageProvider, SQLiteCompressionOptions,
+    SQLiteError, StorageBackendResult,
+};
 use std::sync::Arc;
 use uqa_sql::{
     semantics::parameters::{
@@ -36,6 +39,35 @@ impl DatabaseStartup {
     pub fn with_extensions(mut self, packages: crate::extensions::ExtensionRegistry) -> Self {
         self.packages = packages;
         self
+    }
+
+    pub fn open(self, path: &Path) -> Result<Engine, SQLiteError> {
+        self.open_with_connection(ManagedConnection::open(path)?)
+    }
+
+    pub fn open_encrypted(self, path: &Path, key: &str) -> Result<Engine, SQLiteError> {
+        self.open_with_connection(ManagedConnection::open_encrypted(path, key)?)
+    }
+
+    pub fn open_compressed(
+        self,
+        path: &Path,
+        compression: SQLiteCompressionOptions,
+    ) -> Result<Engine, SQLiteError> {
+        self.open_with_connection(ManagedConnection::open_compressed(path, compression)?)
+    }
+
+    pub fn open_compressed_encrypted(
+        self,
+        path: &Path,
+        key: &str,
+        compression: SQLiteCompressionOptions,
+    ) -> Result<Engine, SQLiteError> {
+        self.open_with_connection(ManagedConnection::open_compressed_encrypted(
+            path,
+            key,
+            compression,
+        )?)
     }
 
     /// Use a preconfigured `SQLite` connection, including encrypted and compressed containers.

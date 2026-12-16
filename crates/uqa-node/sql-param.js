@@ -10,6 +10,16 @@ const parameters = new WeakMap();
 const MIN_INT64 = -(1n << 63n);
 const MAX_INT64 = (1n << 63n) - 1n;
 
+let extensionValue;
+
+function registerExtensionValue(constructor) {
+  extensionValue = constructor;
+}
+
+function isExtension(value) {
+  return extensionValue !== undefined && value instanceof extensionValue;
+}
+
 function cloneScalar(value, ancestors = new Set()) {
   if (value === null || value === undefined) return null;
   if (typeof value === "string" || typeof value === "boolean") return value;
@@ -24,6 +34,7 @@ function cloneScalar(value, ancestors = new Set()) {
     return value;
   }
   if (typeof value !== "object") throw new TypeError("unsupported JavaScript SQL value type");
+  if (isExtension(value)) throw new TypeError("extension values require a local scalar parameter");
   if (value instanceof Date) throw new TypeError("Date values are not supported; pass an ISO 8601 string instead");
   if (Buffer.isBuffer(value)) return Buffer.from(value);
   if (value instanceof Uint8Array) return new Uint8Array(value);
@@ -54,7 +65,7 @@ function vectorValues(values) {
 
 class SQLParam {
   constructor() { throw new TypeError("use SQLParam.scalar, SQLParam.vector, or SQLParam.tensor"); }
-  static scalar(value) { return parameter("scalar", cloneScalar(value)); }
+  static scalar(value) { return parameter("scalar", isExtension(value) ? value : cloneScalar(value)); }
   static vector(values) { return parameter("vector", vectorValues(values)); }
   static tensor(values) {
     if (!Array.isArray(values)) throw new TypeError("SQL tensor parameter requires an array of rows");
@@ -69,12 +80,15 @@ function parameter(kind, value) {
 }
 
 function parameterValue(value) {
-  return parameters.get(value);
+  const result = parameters.get(value);
+  if (isExtension(result?.value)) throw new TypeError("extension values require a local scalar parameter");
+  return result;
 }
 
 function nativeParameter(value, binding) {
-  const parameter = parameterValue(value);
+  const parameter = parameters.get(value);
+  if (isExtension(parameter?.value)) return parameter.value;
   return parameter === undefined ? value : binding.SQLParam[parameter.kind](parameter.value);
 }
 
-module.exports = { SQLParam, cloneScalar, parameterValue, nativeParameter, MIN_INT64, MAX_INT64 };
+module.exports = { registerExtensionValue, SQLParam, cloneScalar, parameterValue, nativeParameter, MIN_INT64, MAX_INT64 };

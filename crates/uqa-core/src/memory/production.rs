@@ -59,6 +59,19 @@ impl<'a> ProductionControl<'a> {
         }
     }
 
+    /// Bound one nested producer without losing either cancellation owner.
+    /// Retained child results continue to charge their enclosing allowance.
+    pub fn with_limit<T>(&self, bytes: usize, run: impl FnOnce(ProductionControl<'_>) -> T) -> T {
+        let budget = self
+            .budget
+            .map_or_else(|| MemoryBudget::new(bytes), |parent| parent.child(bytes));
+        run(ProductionControl {
+            budget: Some(&budget),
+            original: self.original,
+            invoking: self.invoking,
+        })
+    }
+
     pub fn budget(&self) -> Option<&'a MemoryBudget> {
         self.budget
     }

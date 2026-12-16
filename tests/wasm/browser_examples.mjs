@@ -6,6 +6,8 @@
 
 import { assertEqual } from "../../examples/javascript/common.mjs";
 import { verifyVectorKNNReopen } from "../../examples/javascript/vector-knn.mjs";
+import { ticks } from "../../examples/extensions/ticks/ticks.mjs";
+import { exercise, verify } from "../parity/extensions.mjs";
 
 const examples = ["unified-search", "vector-knn", "graph-cypher", "storage-transactions", "extensibility"];
 const parameters = new URLSearchParams(location.search);
@@ -27,6 +29,16 @@ async function run() {
   report.pages.push(crypto.randomUUID());
   const runtime = await import(parameters.get("bundle") ?? "../../crates/uqa-wasm/js/index.mjs");
   const { Engine, UQA } = runtime;
+  const root = new URL("../../examples/extensions/ticks/", import.meta.url);
+  const source = await fetch(new URL("ticks.mjs", root));
+  const manifest = await fetch(new URL("package.json", root));
+  const calls = [], plans = [];
+  const registry = new runtime.ExtensionRegistry([
+    ticks(runtime, await manifest.text(), new Uint8Array(await source.arrayBuffer()), {
+      plan: plan => plans.push(plan), observe: call => calls.push(call),
+    }),
+  ]);
+  const path = UQA.persistDir + "/clock.db";
   if (report.pages.length === 1) {
     for (const name of examples) {
       document.querySelector("#status").textContent = name;
@@ -37,6 +49,12 @@ async function run() {
       }
       report.completed_examples.push(name);
     }
+    const clock = await Engine.open(path, registry);
+    try {
+      await exercise(runtime, clock, calls, plans);
+    } finally {
+      await clock.close();
+    }
     await UQA.persist();
     report.checkpoint_databases = (await indexedDB.databases()).map(({ name }) => name);
     assertEqual(report.checkpoint_databases.includes(UQA.persistDir), true, "closed files were checkpointed");
@@ -46,6 +64,13 @@ async function run() {
   }
   assertEqual(report.status, "Awaiting page reload", "completed first-page checkpoint");
   assertEqual(report.completed_examples, examples, "all five examples ran through this artifact");
+  const clock = await Engine.openAuto(path, registry);
+  try {
+    await verify(clock);
+    report.restored_extensions = true;
+  } finally {
+    await clock.close();
+  }
   const engine = await Engine.open(report.diskann.path);
   try {
     const rows = await verifyVectorKNNReopen(engine, runtime.vector, report.diskann.expected);
@@ -55,7 +80,7 @@ async function run() {
   } finally {
     await engine.close();
   }
-  publish("Passed: five examples and fresh-page DiskANN restore");
+  publish("Passed all examples and restored DiskANN and the extension after reload");
 }
 
 run().catch((error) => {

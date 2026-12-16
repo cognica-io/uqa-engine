@@ -6,7 +6,7 @@
 
 //! JavaScript and core-value conversion.
 
-use napi::bindgen_prelude::{Array, Env};
+use napi::bindgen_prelude::{Array, Env, JavaScriptClassExt};
 
 use super::{
     sys, BTreeMap, BigInt, Buffer, Error, Float32Array, Float64Array, FromNapiValue, JsValue, Null,
@@ -85,9 +85,9 @@ pub(super) unsafe fn value_to_napi(env: sys::napi_env, value: Value) -> Result<s
             ),
             Value::Temporal(value) => String::to_napi_value(env, value.to_sql_string()),
             // Result conversion renders enum columns through the engine catalog before reaching this context-free converter.
-            Value::Extension(_) => Err(Error::from_reason(
-                uqa_sql::expr::missing_type_output().to_string(),
-            )),
+            Value::Extension(inner) => {
+                super::ExtensionValue::to_napi_value(env, super::ExtensionValue { inner })
+            }
             Value::Enum(value) => Err(Error::from_reason(
                 uqa_sql::expr::catalog_output_required(&value).to_string(),
             )),
@@ -259,6 +259,11 @@ pub(super) fn value_from_unknown(value: &Unknown<'_>) -> Result<Value> {
             if value.is_date()? {
                 return Err(Error::from_reason(
                     "Date values are not supported; pass an ISO 8601 string instead",
+                ));
+            }
+            if super::ExtensionValue::instance_of(&Env::from_raw(value.value().env), value)? {
+                return Err(Error::from_reason(
+                    "extension values require a local scalar parameter",
                 ));
             }
             let object = unsafe { value.cast::<Object>() }?;

@@ -11,6 +11,7 @@
 // database into IndexedDB and `UQA.load()` restores them on startup.
 
 import createUQAModule from "./uqa.js";
+export * from "./extension-core.mjs";
 import { httpLimit, limitMessage, subscribe, subscribeDirect, HttpNotificationSubscription, NotificationSubscription, NotificationError } from "./notification-core.mjs";
 import { fetchRuntime } from "./notification-fetch.mjs";
 import { WASMNotificationHandle } from "./notification-wasm.mjs";
@@ -46,11 +47,19 @@ async function loadModule() {
 }
 
 function installCallbackBridge(module) {
-  module.uqaInvokeCallback = (callbackId, requestText) => {
+  module.uqaInvokeCallback = (callbackId, requestText, maximum) => {
     try {
       const entry = sqlCallbacks.get(callbackId);
       if (entry === undefined) {
         throw new Error(`unknown JavaScript SQL callback ID ${callbackId}`);
+      }
+      if (entry.kind === "extension") {
+        sqlCallbackDepth += 1;
+        try {
+          return entry.callback(requestText, maximum);
+        } finally {
+          sqlCallbackDepth -= 1;
+        }
       }
       const request = JSON.parse(requestText);
       const result = invokeSQLCallback(entry, request);
@@ -216,6 +225,10 @@ function registerSQLCallback(group, kind, name, callback, registerNative) {
   if (normalizedName.length === 0) {
     throw new TypeError("SQL function name cannot be empty");
   }
+  bindCallback(group, kind, normalizedName, callback, registerNative);
+}
+
+function bindCallback(group, kind, slot, callback, registerNative) {
   if (nextSQLCallbackId > 0xffffffff) {
     throw new Error("JavaScript SQL callback ID space is exhausted");
   }
@@ -232,12 +245,56 @@ function registerSQLCallback(group, kind, name, callback, registerNative) {
     sqlCallbacks.delete(callbackId);
     throw error;
   }
-  const key = `${kind}:${normalizedName}`;
+  const key = `${kind}:${slot}`;
   const previous = group.registrations.get(key);
   group.registrations.set(key, callbackId);
   if (previous !== undefined) {
     sqlCallbacks.delete(previous);
   }
+}
+
+const packages = new WeakMap();
+const envelopes = new WeakMap();
+
+export class ExtensionRegistry {
+  constructor(implementations) {
+    assertEngineCallAllowed();
+    // Capture all hooks before the asynchronous load can return control.
+    packages.set(this, Array.from(implementations, pkg => pkg.deployment()));
+  }
+}
+
+export class ExtensionValue {
+  constructor() { throw new TypeError("extension values are returned by the engine"); }
+  get database() { return Uint8Array.from(envelopes.get(this).database); }
+  get objectId() { return Uint8Array.from(envelopes.get(this).objectId); }
+  get format() { return envelopes.get(this).format; }
+  get payload() { return base64ToBytes(envelopes.get(this).payload); }
+}
+
+function openEngine(method, args, registry) {
+  assertEngineCallAllowed();
+  return loadModule().then(module => {
+    const group = createCallbackGroup();
+    try {
+      if (registry != null) {
+        const deployments = packages.get(registry);
+        if (!deployments) throw new TypeError("expected an ExtensionRegistry from this module");
+        const protocol = rawCall(module, 0, "extensionProtocol", {});
+        args.extensions = deployments.map(({registration, artifact, dispatch}, index) => {
+          const entry = JSON.parse(registration);
+          entry.manifest = {protocol, ...entry.manifest};
+          const packet = {registration: JSON.stringify(entry), artifact: bytesToBase64(artifact)};
+          bindCallback(group, "extension", index, dispatch, id => { packet.callbackId = id; });
+          return packet;
+        });
+      }
+      return new Engine(module, rawCall(module, 0, method, args), group);
+    } catch (error) {
+      releaseCallbackGroup(group);
+      throw error;
+    }
+  });
 }
 
 function syncFS(module, populate) {
@@ -279,12 +336,19 @@ function decodeValue(value) {
   }
   if (value !== null && typeof value === "object") {
     const keys = Object.keys(value);
+    if (keys.length === 1 && keys[0] === "$extension") {
+      const result = Object.create(ExtensionValue.prototype);
+      envelopes.set(result, value.$extension);
+      return result;
+    }
+    if (keys.length === 1 && keys[0] === "$i64") return BigInt(value.$i64);
+    if (keys.length === 1 && keys[0] === "$json") return value.$json;
     if (keys.length === 1 && keys[0] === "$bytes") {
       return base64ToBytes(value.$bytes);
     }
     const out = {};
     for (const key of keys) {
-      defineOwnValue(out, key, decodeValue(value[key]));
+      defineOwnValue(out, key.startsWith("$$") ? key.slice(1) : key, decodeValue(value[key]));
     }
     return out;
   }
@@ -292,6 +356,7 @@ function decodeValue(value) {
 }
 
 function encodeValue(value) {
+  if (envelopes.has(value)) throw new TypeError("extension values require a local scalar parameter");
   if (value === undefined) {
     return null;
   }
@@ -313,19 +378,14 @@ function encodeValue(value) {
   if (value instanceof Float32Array || value instanceof Float64Array) {
     return Array.from(value);
   }
-  if (typeof value === "bigint") {
-    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < -BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new Error("BigInt values beyond Number.MAX_SAFE_INTEGER are not supported in the browser binding");
-    }
-    return Number(value);
-  }
+  if (typeof value === "bigint") return { $i64: String(value) };
   if (Array.isArray(value)) {
     return value.map(encodeValue);
   }
   if (value !== null && typeof value === "object") {
     const out = {};
     for (const key of Object.keys(value)) {
-      defineOwnValue(out, key, encodeValue(value[key]));
+      defineOwnValue(out, key.startsWith("$") ? "$" + key : key, encodeValue(value[key]));
     }
     return out;
   }
@@ -349,6 +409,11 @@ function base64ToBytes(encoded) {
   return bytes;
 }
 
+function encodeScalar(value) {
+  if (envelopes.has(value)) return { $extension: envelopes.get(value) };
+  return encodeValue(value);
+}
+
 function encodeParams(params) {
   if (params === undefined || params === null) {
     return undefined;
@@ -357,7 +422,7 @@ function encodeParams(params) {
     if (param instanceof SQLParam) {
       return param.payload;
     }
-    return encodeValue(param);
+    return encodeScalar(param);
   });
 }
 
@@ -430,12 +495,13 @@ function encodeHTTPParameter(parameter) {
         value: parameter.payload.$tensor.map(finiteHTTPVector),
       };
     }
-    return encodeHTTPScalar(parameter.payload);
+    return encodeHTTPScalar(decodeValue(parameter.payload));
   }
   return encodeHTTPScalar(parameter);
 }
 
 function encodeHTTPScalar(value) {
+  if (envelopes.has(value)) throw new HttpEngineError("extension values require a local scalar parameter");
   if (value === undefined || value === null) {
     return { type: "null" };
   }
@@ -1254,6 +1320,7 @@ export class SQLParam {
 
   static scalar(value) {
     const bytes = value instanceof Uint8Array || value instanceof ArrayBuffer;
+    if (envelopes.has(value) || typeof value === "bigint") return new SQLParam(encodeScalar(value), "typed");
     return new SQLParam(encodeValue(value), bytes ? "bytes" : "scalar");
   }
 
@@ -1307,24 +1374,20 @@ export class Engine {
     this.closed = false;
   }
 
-  static async inMemory() {
-    const module = await loadModule();
-    return new Engine(module, rawCall(module, 0, "new", {}));
+  static inMemory(extensions) {
+    return openEngine("new", {}, extensions);
   }
 
-  static async open(path) {
-    const module = await loadModule();
-    return new Engine(module, rawCall(module, 0, "open", { path }));
+  static open(path, extensions) {
+    return openEngine("open", {path}, extensions);
   }
 
-  static async openAuto(path) {
-    const module = await loadModule();
-    return new Engine(module, rawCall(module, 0, "openAuto", { path }));
+  static openAuto(path, extensions) {
+    return openEngine("openAuto", {path}, extensions);
   }
 
-  static async openCompressed(path, options) {
-    const module = await loadModule();
-    return new Engine(module, rawCall(module, 0, "openCompressed", { path, ...options }));
+  static openCompressed(path, options, extensions) {
+    return openEngine("openCompressed", {path, ...options}, extensions);
   }
 
   call(method, args = {}) {

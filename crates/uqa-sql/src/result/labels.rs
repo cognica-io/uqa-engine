@@ -7,7 +7,9 @@
 //! Host-facing results observe deferred physical datums and carry enums as their current labels, through SQL's type-output owners.
 
 use super::SQLResult;
-use crate::expr::enums::{needs_catalog_output, render_enum_labels, EnumLabelCatalog};
+use crate::expr::enums::{
+    needs_catalog_output, render_catalog_values, EnumLabelCatalog, ExtensionOutput,
+};
 use crate::expr::observations::output_carriers;
 use crate::SQLError;
 use uqa_core::Value;
@@ -20,14 +22,31 @@ pub fn render_result_enum_labels(
     catalog: Option<&dyn EnumLabelCatalog>,
     result: &mut SQLResult,
 ) -> Result<(), SQLError> {
+    render_result(catalog, result, ExtensionOutput::Text)
+}
+
+/// Observe deferred fields and enum labels, keeping validated extension
+/// values in their typed form for callers that support the envelope.
+pub fn render_binding_values(
+    catalog: &dyn EnumLabelCatalog,
+    result: &mut SQLResult,
+) -> Result<(), SQLError> {
+    render_result(Some(catalog), result, ExtensionOutput::Typed)
+}
+
+fn render_result(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    result: &mut SQLResult,
+    extensions: ExtensionOutput,
+) -> Result<(), SQLError> {
     for row in &mut result.rows {
         for value in row.values_mut() {
-            render_value(catalog, value)?;
+            render_output(catalog, value, extensions)?;
         }
     }
     for row in result.positional_rows.iter_mut().flatten() {
         for value in row {
-            render_value(catalog, value)?;
+            render_output(catalog, value, extensions)?;
         }
     }
     Ok(())
@@ -37,6 +56,14 @@ pub(crate) fn render_value(
     catalog: Option<&dyn EnumLabelCatalog>,
     value: &mut Value,
 ) -> Result<(), SQLError> {
+    render_output(catalog, value, ExtensionOutput::Text)
+}
+
+fn render_output(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    value: &mut Value,
+    extensions: ExtensionOutput,
+) -> Result<(), SQLError> {
     let carriers = output_carriers(value);
     if carriers.datum {
         *value = read_datums(value, catalog)?;
@@ -45,7 +72,14 @@ pub(crate) fn render_value(
     // phase before any enum-label lookup, including its first-error boundary.
     if carriers.enumeration || carriers.extension || (carriers.datum && needs_catalog_output(value))
     {
-        *value = render_enum_labels(catalog, value)?;
+        *value = render_catalog_values(
+            catalog,
+            value,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+            extensions,
+        )?
+        .into_uncontrolled()
+        .expect("ordinary catalog output");
     }
     Ok(())
 }

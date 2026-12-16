@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Python, Node.js and browser WASM applications can register extension packages before opening a database. Packages can implement SQL types, transactional data models and optimizer callbacks. The ticks example opens the same database from Python and Node.js.
 - Rust data models can propose access paths and report keys, work and row estimates to the SQL planner. EXPLAIN shows the selected access, candidate predicates and costs. The examples cover indexed time-series windows and dictionary lookups.
 - SQL can create, rename, move and drop data model instances, transfer ownership and grant or revoke individual operations. A command can apply a JSONB batch atomically. A declared migration can replace the instance format and configuration. Both operations participate in transactions and incremental backups. The instance and operation catalogs are available as SQL table functions. Typed model scans support prepared parameters, LATERAL joins, views and operation grants. Instance owners can collect per-section record counts and byte totals with `uqa_data_model.analyze_instance`.
 - The Rust extensibility example includes a time-series package with compound keys, time and value indexes, transactional counts and an explicit upgrade that adds sample quality.

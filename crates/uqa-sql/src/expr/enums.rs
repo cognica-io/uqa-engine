@@ -23,6 +23,7 @@ use crate::{
 
 mod functions;
 mod output;
+pub(crate) use output::{render_catalog_values, ExtensionOutput};
 mod physical;
 pub(crate) use output::label_text_with_control as enum_label_text_with_control;
 pub(crate) use output::render_with_control as render_enum_labels_with_control;

@@ -21,7 +21,8 @@ use super::{value_from_json, wire::WireValues};
 
 #[cfg(target_os = "emscripten")]
 unsafe extern "C" {
-    fn uqa_invoke_callback(callback_id: u32, request: *const c_char) -> *mut c_char;
+    fn uqa_invoke_callback(callback_id: u32, request: *const c_char, maximum: usize)
+        -> *mut c_char;
     fn uqa_free_callback_result(ptr: *mut c_char);
 }
 
@@ -73,10 +74,18 @@ struct CallbackArguments<'a> {
     state_id: Option<u32>,
 }
 
-fn invoke_text(callback_id: u32, request: String) -> Result<JSON, String> {
+pub(super) fn dispatch(
+    callback_id: u32,
+    request: String,
+    maximum: usize,
+) -> Result<String, String> {
     let request = CString::new(request)
         .map_err(|_| "SQL callback request contains an interior NUL".to_string())?;
-    let text = invoke_raw(callback_id, request.as_ptr())?;
+    invoke_raw(callback_id, request.as_ptr(), maximum)
+}
+
+fn invoke_text(callback_id: u32, request: String) -> Result<JSON, String> {
+    let text = dispatch(callback_id, request, usize::MAX)?;
     let mut response: JSON = serde_json::from_str(&text)
         .map_err(|error| format!("SQL callback returned invalid JSON: {error}"))?;
     if let Some(error) = response.get("error") {
@@ -91,8 +100,8 @@ fn invoke_text(callback_id: u32, request: String) -> Result<JSON, String> {
 }
 
 #[cfg(target_os = "emscripten")]
-fn invoke_raw(callback_id: u32, request: *const c_char) -> Result<String, String> {
-    let response = unsafe { uqa_invoke_callback(callback_id, request) };
+fn invoke_raw(callback_id: u32, request: *const c_char, maximum: usize) -> Result<String, String> {
+    let response = unsafe { uqa_invoke_callback(callback_id, request, maximum) };
     if response.is_null() {
         return Err("JavaScript SQL callback bridge returned a null response".to_string());
     }
@@ -105,7 +114,11 @@ fn invoke_raw(callback_id: u32, request: *const c_char) -> Result<String, String
 }
 
 #[cfg(not(target_os = "emscripten"))]
-fn invoke_raw(_callback_id: u32, _request: *const c_char) -> Result<String, String> {
+fn invoke_raw(
+    _callback_id: u32,
+    _request: *const c_char,
+    _maximum: usize,
+) -> Result<String, String> {
     Err("JavaScript SQL callbacks require an emscripten build".to_string())
 }
 

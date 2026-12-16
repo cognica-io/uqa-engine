@@ -7,7 +7,7 @@
 //! Bind enum DDL and catalog-dependent SQL value observations to the session and its retained catalog.
 
 use crate::Engine;
-use uqa_core::memory::{Produced, ProductionControl, RetainedValue};
+use uqa_core::memory::{ProductionControl, RetainedValue};
 use uqa_execution::catalog::enum_type::{EnumRegistry, EnumRegistryPublication, EnumRegistryRead};
 use uqa_execution::schema::enums::{EnumLabelVisibility, EnumTypeContext};
 use uqa_execution::{
@@ -79,8 +79,8 @@ impl Engine {
         &self,
         catalog: &CatalogReadView,
         control: &ProductionControl<'_>,
-        action: impl FnOnce(&TypeIOContext<'_>) -> Result<Produced<T>, SQLError>,
-    ) -> Result<Produced<T>, SQLError> {
+        action: impl FnOnce(&TypeIOContext<'_>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
         control.check()?;
         let owner;
         let memory = if let Some(memory) = control.budget() {
@@ -98,6 +98,30 @@ impl Engine {
                 typmod: None,
             },
         })
+    }
+
+    /// Revalidate a binding parameter against this database and the installed codec.
+    /// The returned immutable payload retains its allocation.
+    ///
+    /// # Errors
+    ///
+    /// Rejects stale identities, unsupported formats and invalid payloads.
+    pub fn decode_extension(
+        &self,
+        identity: uqa_core::extensions::StorageIdentity,
+        payload: &[u8],
+    ) -> Result<uqa_core::extensions::ExtensionValue, SQLError> {
+        let owner = self.query_retention_control()?;
+        let control = owner.production_control();
+        self.with_type_io(&self.catalog_read_view(), &control, |io| {
+            io.decode_extension(identity, payload, &control)
+        })
+    }
+
+    /// Read physical fields and enum labels while preserving the database
+    /// and type identity of every extension value returned to a binding.
+    pub fn render_binding_values(&self, result: &mut uqa_sql::SQLResult) -> Result<(), SQLError> {
+        uqa_sql::result::render_binding_values(self, result)
     }
 
     /// Resolve deferred fields, enum labels and registered type output in a query result. Declared column types retain their identities.

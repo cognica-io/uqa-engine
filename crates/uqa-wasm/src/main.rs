@@ -36,6 +36,7 @@ use uqa_storage_sqlite::SQLiteCompressionOptions;
 
 mod arguments;
 mod callbacks;
+mod extensions;
 mod notifications;
 mod wire;
 
@@ -152,22 +153,36 @@ fn dispatch_static(method: &str, args: &JSON) -> Result<String, String> {
         "notificationNext" | "notificationStop" | "notificationClose" | "notificationStatus" => {
             wire::success(notifications::dispatch(method, args)?)
         }
-        "new" => register(Engine::new()),
+        "extensionProtocol" => wire::success(uqa_engine::extensions::PACKAGE_PROTOCOL),
+        "new" => register(
+            extensions::startup(args)?
+                .in_memory()
+                .map_err(|err| err.to_string())?,
+        ),
         "open" => {
             let path = req_str(args, "path")?;
-            register(Engine::open(Path::new(path)).map_err(|err| err.to_string())?)
+            register(
+                extensions::startup(args)?
+                    .open(Path::new(path))
+                    .map_err(|err| err.to_string())?,
+            )
         }
         "openAuto" => {
             if args.get("key").is_some_and(|key| !key.is_null()) {
                 return Err(ENCRYPTION_UNAVAILABLE.to_string());
             }
             let path = req_str(args, "path")?;
-            register(Engine::open_auto(Path::new(path), None).map_err(|err| err.to_string())?)
+            register(
+                extensions::startup(args)?
+                    .open_auto(Path::new(path), None)
+                    .map_err(|err| err.to_string())?,
+            )
         }
         "openCompressed" => {
             let path = req_str(args, "path")?;
             register(
-                Engine::open_compressed(Path::new(path), compression_options(args)?)
+                extensions::startup(args)?
+                    .open_compressed(Path::new(path), compression_options(args)?)
                     .map_err(|err| err.to_string())?,
             )
         }
@@ -187,10 +202,10 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
     match method {
         "sql" => {
             let query = req_str(args, "query")?;
-            let params = params_from_json(args.get("params"))?;
+            let params = params_from_json(engine, args.get("params"))?;
             let mut result = engine.sql(query, &params).map_err(|err| err.to_string())?;
             engine
-                .render_enum_labels(&mut result)
+                .render_binding_values(&mut result)
                 .map_err(|err| err.to_string())?;
             wire::success(wire::WireResult::from(&result))
         }
@@ -206,11 +221,11 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
                     .filter(|pair| pair.len() == 2)
                     .ok_or("each statement must be a [sql, params] pair")?;
                 let sql = pair[0].as_str().ok_or("statement sql must be a string")?;
-                owned.push((sql, params_from_json(Some(&pair[1]))?));
+                owned.push((sql, params_from_json(engine, Some(&pair[1]))?));
             }
             let borrowed = uqa_sql::params::borrow_sql_batch(&owned);
             let results = engine
-                .sql_batch_with_labels(&borrowed)
+                .sql_batch_for_binding(&borrowed)
                 .map_err(|err| err.to_string())?;
             wire::success(wire::WireBatch(&results))
         }
@@ -540,7 +555,7 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             {
                 out.insert(name, parse_scoring_params(&json)?);
             }
-            wire::success(out)
+            wire::success(wire::WireFields(out))
         }
         "dropScoringParams" => wire::success(
             engine
@@ -620,6 +635,14 @@ fn value_from_json(value: &JSON) -> Result<Value, String> {
         )),
         JSON::Object(map) => {
             if map.len() == 1 {
+                if let Some(integer) = map.get("$i64") {
+                    return integer
+                        .as_str()
+                        .ok_or("expected a signed decimal integer")?
+                        .parse::<i64>()
+                        .map(Value::Int)
+                        .map_err(|err| err.to_string());
+                }
                 if let Some(encoded) = map.get("$bytes") {
                     let encoded = encoded
                         .as_str()
@@ -636,11 +659,7 @@ fn value_from_json(value: &JSON) -> Result<Value, String> {
                         .ok_or_else(|| format!("invalid $decimal value {text}"));
                 }
             }
-            let mut out = BTreeMap::new();
-            for (key, value) in map {
-                out.insert(key.clone(), value_from_json(value)?);
-            }
-            Ok(Value::Map(out))
+            document_from_json(value).map(Value::Map)
         }
     }
 }
@@ -649,7 +668,7 @@ fn document_from_json(document: &JSON) -> Result<BTreeMap<String, Value>, String
     let map = document.as_object().ok_or("expected a JSON object")?;
     let mut out = BTreeMap::new();
     for (key, value) in map {
-        out.insert(key.clone(), value_from_json(value)?);
+        out.insert(wire::original_name(key).to_owned(), value_from_json(value)?);
     }
     Ok(out)
 }
@@ -669,12 +688,12 @@ fn vector_values_from_json(vectors: &JSON) -> Result<BTreeMap<String, Vec<Vec<f3
         } else {
             vec![f32_list(value, field)?]
         };
-        out.insert(field.clone(), rows);
+        out.insert(wire::original_name(field).to_owned(), rows);
     }
     Ok(out)
 }
 
-fn params_from_json(params: Option<&JSON>) -> Result<Vec<SQLParam>, String> {
+fn params_from_json(engine: &Engine, params: Option<&JSON>) -> Result<Vec<SQLParam>, String> {
     let Some(params) = params else {
         return Ok(Vec::new());
     };
@@ -685,13 +704,18 @@ fn params_from_json(params: Option<&JSON>) -> Result<Vec<SQLParam>, String> {
         .as_array()
         .ok_or("params must be an array")?
         .iter()
-        .map(param_from_json)
+        .map(|param| param_from_json(engine, param))
         .collect()
 }
 
-fn param_from_json(param: &JSON) -> Result<SQLParam, String> {
+fn param_from_json(engine: &Engine, param: &JSON) -> Result<SQLParam, String> {
     if let Some(map) = param.as_object() {
         if map.len() == 1 {
+            if let Some(envelope) = map.get("$extension") {
+                return Ok(SQLParam::scalar(Value::Extension(
+                    extensions::Envelope::decode(engine, envelope)?,
+                )));
+            }
             if let Some(vector) = map.get("$vector") {
                 return Ok(SQLParam::vector(f32_list(vector, "$vector")?));
             }
@@ -710,14 +734,14 @@ fn param_from_json(param: &JSON) -> Result<SQLParam, String> {
     Ok(SQLParam::scalar(value_from_json(param)?))
 }
 
-fn checked_scoring_params(params: BTreeMap<String, f64>) -> Result<BTreeMap<String, f64>, String> {
+fn checked_scoring_params(params: BTreeMap<String, f64>) -> Result<wire::WireFields<f64>, String> {
     for (key, value) in &params {
         finite_number(*value, format_args!("scoring parameter `{key}`"))?;
     }
-    Ok(params)
+    Ok(wire::WireFields(params))
 }
 
-fn parse_scoring_params(json: &str) -> Result<BTreeMap<String, f64>, String> {
+fn parse_scoring_params(json: &str) -> Result<wire::WireFields<f64>, String> {
     let params = serde_json::from_str(json)
         .map_err(|err| format!("scoring params are not a map of floats: {err}"))?;
     checked_scoring_params(params)
@@ -735,15 +759,6 @@ fn safe_u64(value: u64, context: &str) -> Result<u64, String> {
     if value > JS_MAX_SAFE_INTEGER {
         return Err(format!(
             "{context} exceeds JavaScript's maximum safe integer ({JS_MAX_SAFE_INTEGER}): {value}"
-        ));
-    }
-    Ok(value)
-}
-
-fn safe_i64(value: i64, context: &str) -> Result<i64, String> {
-    if value.unsigned_abs() > JS_MAX_SAFE_INTEGER {
-        return Err(format!(
-            "{context} exceeds JavaScript's safe integer range: {value}"
         ));
     }
     Ok(value)
@@ -810,7 +825,16 @@ mod tests {
     fn json_bridge_rejects_values_it_cannot_represent_losslessly() {
         assert!(wire::success(wire::WireValue(&Value::Float(f64::NAN))).is_err());
         assert!(safe_u64(JS_MAX_SAFE_INTEGER + 1, "test integer").is_err());
-        assert!(safe_i64(-(JS_MAX_SAFE_INTEGER as i64) - 1, "test integer").is_err());
+    }
+
+    #[test]
+    fn tagged_integers_round_trip_at_both_boundaries() {
+        for integer in [i64::MIN, i64::MAX] {
+            let wire = serde_json::to_value(wire::WireValue(&Value::Int(integer))).unwrap();
+            assert_eq!(wire, json!({"$i64": integer.to_string()}));
+            assert_eq!(value_from_json(&wire).unwrap(), Value::Int(integer));
+        }
+        assert!(value_from_json(&json!({"$i64":u64::MAX.to_string()})).is_err());
     }
 
     #[test]
@@ -823,9 +847,9 @@ mod tests {
     fn malformed_optional_and_tagged_values_are_not_defaulted() {
         assert!(opt_str(&json!({ "scoring": 7 }), "scoring").is_err());
         assert!(value_from_json(&json!({ "$bytes": 7 })).is_err());
-        assert!(param_from_json(&json!({ "$tensor": "not-a-tensor" })).is_err());
-
         let engine = Engine::new();
+        assert!(param_from_json(&engine, &json!({ "$tensor": "not-a-tensor" })).is_err());
+        assert!(param_from_json(&engine, &json!({ "$extension": {} })).is_err());
         let args = json!({ "table": "docs", "docId": 1 });
         assert!(dispatch_engine(&engine, "addDocument", &args).is_err());
     }

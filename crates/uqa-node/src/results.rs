@@ -200,7 +200,9 @@ pub struct SQLParam {
 #[napi]
 impl SQLParam {
     #[napi(factory)]
-    pub fn scalar(value: Unknown<'_>) -> Result<SQLParam> {
+    pub fn scalar(
+        #[napi(ts_arg_type = "JSInputValue | ExtensionValue")] value: Unknown<'_>,
+    ) -> Result<SQLParam> {
         Ok(Self {
             inner: CoreSQLParam::scalar(value_from_unknown(&value)?),
         })

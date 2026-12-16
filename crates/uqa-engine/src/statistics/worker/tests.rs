@@ -62,6 +62,31 @@ fn private_maintenance_keeps_registered_declarations_without_holding_application
 }
 
 #[test]
+fn a_maintenance_callback_can_release_the_last_client() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = persistent(0, &directory.path().join("release.db"));
+    engine.release_automatic_statistics_client();
+    let (client, receive_client) = mpsc::sync_channel::<Engine>(0);
+    let (requests, received) = mpsc::sync_channel(1);
+    let (done, stopped) = mpsc::sync_channel(0);
+    let cancellation = uqa_core::CancellationToken::new();
+    let worker = std::thread::spawn(move || {
+        drop(receive_client.recv().unwrap());
+        assert!(received.try_recv().is_ok());
+        done.send(()).unwrap();
+    });
+    *engine.statistics.automatic_statistics.control.lock() = Some(super::super::StatisticsWorker {
+        sender: requests,
+        cancellation: cancellation.clone(),
+        thread: worker,
+    });
+    engine.start_automatic_statistics();
+    client.send(engine).unwrap();
+    stopped.recv().unwrap();
+    assert!(cancellation.is_cancelled());
+}
+
+#[test]
 fn session_admission_commits_and_policy_changes_do_not_signal_an_existing_worker() {
     let directory = tempfile::tempdir().unwrap();
     let engine = persistent(0, &directory.path().join("admission.db"));

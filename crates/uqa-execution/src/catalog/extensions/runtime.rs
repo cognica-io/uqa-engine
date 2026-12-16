@@ -7,6 +7,7 @@
 //! Process-local deployment. Catalog snapshots pin callbacks for their whole
 //! lifetime. The immutable descriptor view alone is passed to SQL binding.
 
+pub mod bridge;
 mod codec;
 mod declared;
 mod functions;

@@ -88,7 +88,7 @@ pub fn convert_value_to_column_type_with_control(
         ColumnType::Base(reference) => match &*value {
             Value::Datum(datum) if datum.type_oid() == reference.oid => Ok(value),
             Value::Extension(typed) if typed.identity().ty.object() == reference.object_id => {
-                Ok(value)
+                crate::expr::datums::store_extension(reference, typed, control)
             }
             _ => Err(SQLError::Routine {
                 sqlstate: "42804".into(),

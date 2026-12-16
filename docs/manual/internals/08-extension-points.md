@@ -306,15 +306,99 @@ The current bare `DeepModel` JSON is a legacy unversioned format. A replacement 
 
 ## Language bindings
 
-Python, Node.js, and Emscripten WASM wrap the engine rather than reimplement SQL semantics. Binding conversion code owns language-native values, errors, async scheduling, and lifecycle.
+Python, Node.js and Emscripten WASM use the same SQL engine. Each binding handles native values, errors, asynchronous calls and resource lifetimes.
 
 | Binding | Special boundary |
 | --- | --- |
-| Python | pyo3 value conversion, interpreter lock release, and Python callbacks |
+| Python | PyO3 value conversion, interpreter lock release, and Python callbacks |
 | Node.js | Node-API promises, synchronous variants, buffers, typed arrays, cancellation, and thread-safe JavaScript callback dispatch |
 | WASM | Emscripten request and reverse-callback dispatch, browser async lifecycle, callback-state ownership, and IndexedDB synchronization |
 
 When adding an engine method, decide explicitly whether each binding can support its storage, threading, native-library, callback, and security requirements. Absence from a binding should be deliberate and documented.
+
+### Authoring a package in Python or JavaScript
+
+The [ticks example](../../../examples/extensions/ticks/package.json) declares one signed 64-bit type, one model with two storage formats and a migration. Its [Python](../../../examples/extensions/ticks/ticks.py) and [JavaScript](../../../examples/extensions/ticks/ticks.mjs) implementations share a manifest. Each host supplies its own executable code when it opens the database. The first connection installs the SQL objects with `CREATE EXTENSION`. Reopening only requires the registry.
+
+Run this Python example in the directory containing `ticks.py` and `package.json`. Start with an empty database.
+
+```python
+import ticks
+import uqa
+
+db = uqa.open("clock.db", extensions=ticks.registry())
+try:
+    db.sql("CREATE EXTENSION ticks")
+    db.sql("CALL uqa_data_model.create_instance('readings','ticks.clock','{}')")
+    db.sql("CALL uqa_data_model.apply('readings','edit',$1::jsonb)",
+           ['{"item":"5","value":"-19"}'])
+    value = db.sql("SELECT reading FROM uqa_data_model.scan('readings','find',5)").rows[0]["reading"]
+    assert db.sql("SELECT $1::text AS v", [value]).rows[0]["v"] == "-19"
+finally:
+    db.close()
+```
+
+Open the same file in Node.js from the same directory. The two implementations agree on the export identifiers, storage formats, ordering and semantic revision. They can have different artifact bytes.
+
+```javascript
+import { readFileSync } from "node:fs";
+import uqa from "@cognica-io/uqa";
+import { ticks } from "./ticks.mjs";
+
+const pkg = ticks(uqa, readFileSync("package.json", "utf8"), readFileSync("ticks.mjs"));
+const registry = new uqa.ExtensionRegistry([pkg]);
+const db = uqa.open("clock.db", registry);
+try {
+  const query = "SELECT reading::text AS v FROM uqa_data_model.scan('readings','find',$1::bigint)";
+  console.log((await db.sql(query, [5n])).rows[0].v);
+} finally {
+  await db.close();
+}
+```
+
+In a browser, use the WASM SDK for both the package and the registry. Serve the two example files alongside this module. The database below belongs to the page's origin. On a fresh page, construct the registry again and call `Engine.openAuto(path, registry)` to read it.
+
+```javascript
+import * as uqa from "@cognica-io/uqa-wasm";
+import { ticks } from "./ticks.mjs";
+
+const manifest = await fetch(new URL("package.json", import.meta.url));
+const source = await fetch(new URL("ticks.mjs", import.meta.url));
+const pkg = ticks(uqa, await manifest.text(), new Uint8Array(await source.arrayBuffer()));
+const registry = new uqa.ExtensionRegistry([pkg]);
+await uqa.UQA.load();
+const path = uqa.UQA.persistDir + "/clock.db";
+const db = await uqa.Engine.open(path, registry);
+try {
+  await db.sql("CREATE EXTENSION IF NOT EXISTS ticks");
+  console.log((await db.sql("SELECT '-19'::tick::text AS v")).rows[0].v);
+} finally {
+  await db.close();
+}
+await uqa.UQA.persist();
+```
+
+### Package callbacks
+
+Use `ExtensionPackage.create` to build a single-version package from a script and descriptors, or construct `ExtensionPackage` from a manifest. Supply the implementation artifact as bytes. To check a manifest against a known contract, provide the canonical digest as `expected_digest` in Python or `expectedDigest` in JavaScript. Register every declared export before constructing the registry. Opening a database checks its installed contracts before invoking user codecs.
+
+| Contract | Python | Node.js and browser WASM |
+| --- | --- | --- |
+| Type implementation | `bind_type(id, TypeCodec(...))` | `bindType(id, codec)` |
+| Model and optional optimizer | `bind_model(id, model, optimizer)` | `bindModel(id, model, optimizer)` |
+| In-memory database | `uqa.Engine(extensions=registry)` | `new uqa.Engine(registry)` in Node.js or `await uqa.Engine.inMemory(registry)` in a browser |
+| Storage bytes | `bytes` | `Uint8Array` |
+| Exact 64-bit integers | `int` | `bigint` |
+
+A codec validates stored bytes and implements text input and output. Declare binary receive and send hooks separately. A query returns an `ExtensionValue` with a database and type identity, format and payload. Bind that value to another statement on the same database. Pass it as a direct SQL parameter. Node.js and browser applications can also wrap it with `SQLParam.scalar(value)`. Embedding the handle in a list, a map or a document raises an error. During model execution use `Payload` for a value of a declared type export.
+
+Implement the model's configuration and record checks as synchronous functions. Its `begin` callback returns a synchronous generator. Yield `Read` to request a bounded page and inspect the returned records and continuation flag. Yield `Stage` with `Replace` or `Counter` changes to write through the transaction. Yield `Rows` in declared column order or `Documents` for a declared projection. A command returns its declared result. The migration callback can read the original definition and stage the new generation. If a later step raises an exception, the statement rolls back the staged changes.
+
+Optimizer callbacks inspect the arguments, requested order, generations and available statistics. Use `Unknown` to distinguish an unbound argument from SQL NULL. Propose only declared paths, and provide work counts for the planner to price. The generator receives the selected access for the invocation. Callbacks must complete synchronously and must not reenter the engine.
+
+In Node.js, await pending operations before making a synchronous call or closing the engine. This applies across sessions created by `newSession()` on the same database. A write can hold the shared writer while waiting for the event loop to run a callback. Asynchronous calls and cancellation remain available during that wait.
+
+Python and Node.js backup and restore jobs use the engine's registry. Supply the matching packages on the engine that starts a restore, including for incremental backups. A browser saves the virtual filesystem with `UQA.persist()` after closing the database.
 
 ## Adding an extension
 

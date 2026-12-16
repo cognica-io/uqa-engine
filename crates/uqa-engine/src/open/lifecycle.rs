@@ -175,8 +175,7 @@ impl Engine {
     }
 
     pub fn open(path: &Path) -> Result<Self, SQLiteError> {
-        let conn = ManagedConnection::open(path)?;
-        super::DatabaseStartup::default().open_with_connection(conn)
+        super::DatabaseStartup::default().open(path)
     }
 
     /// Classify the on-disk format of `path` without opening it: plain
@@ -217,8 +216,7 @@ impl Engine {
     /// access, runs migrations, and rebuilds the in-memory table
     /// registry from the encrypted catalog.
     pub fn open_encrypted(path: &Path, key: &str) -> Result<Self, SQLiteError> {
-        let conn = ManagedConnection::open_encrypted(path, key)?;
-        super::DatabaseStartup::default().open_with_connection(conn)
+        super::DatabaseStartup::default().open_encrypted(path, key)
     }
 
     /// Compressed SQLite-backed engine. The compression VFS is
@@ -228,8 +226,7 @@ impl Engine {
         path: &Path,
         compression: SQLiteCompressionOptions,
     ) -> Result<Self, SQLiteError> {
-        let conn = ManagedConnection::open_compressed(path, compression)?;
-        super::DatabaseStartup::default().open_with_connection(conn)
+        super::DatabaseStartup::default().open_compressed(path, compression)
     }
 
     /// Compressed and encrypted SQLite-backed engine. Chunk payloads
@@ -244,8 +241,7 @@ impl Engine {
         key: &str,
         compression: SQLiteCompressionOptions,
     ) -> Result<Self, SQLiteError> {
-        let conn = ManagedConnection::open_compressed_encrypted(path, key, compression)?;
-        super::DatabaseStartup::default().open_with_connection(conn)
+        super::DatabaseStartup::default().open_compressed_encrypted(path, key, compression)
     }
 
     /// Open an encrypted compressed database and reject a different file or
