@@ -25,14 +25,32 @@ pub(crate) fn label_text_with_control(
     Ok(control.copy_text(&label.label)?)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExtensionOutput {
+    Text,
+    Typed,
+}
+
 pub(crate) fn render_with_control(
     catalog: Option<&dyn EnumLabelCatalog>,
     value: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
+    render_catalog_values(catalog, value, control, ExtensionOutput::Text)
+}
+
+pub(crate) fn render_catalog_values(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    value: &Value,
+    control: &ProductionControl<'_>,
+    extensions: ExtensionOutput,
+) -> Result<Produced<Value>> {
     map_with_control(value, control, &mut |value| {
         let text = match value {
             Value::Enum(value) => label_text_with_control(catalog, value, control)?,
+            Value::Extension(_) if extensions == ExtensionOutput::Typed => {
+                return Ok(control.copy_value(value)?);
+            }
             Value::Extension(value) => catalog
                 .ok_or_else(crate::expr::missing_type_output)?
                 .extension_output(value, control)?,

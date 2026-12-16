@@ -44,6 +44,8 @@ pub enum TypeError {
     DivisionByZero,
     #[error("numeric value out of range")]
     NumericOutOfRange,
+    #[error("extension type callback failed: {0}")]
+    Callback(String),
     #[error("extension type callback panicked")]
     Panic,
 }
@@ -68,7 +70,7 @@ impl TypeError {
             Self::NumericOutOfRange => "22003",
             Self::Output(OutputError::Size(_)) => "54000",
             Self::Missing(_) => "42883",
-            Self::Panic => "XX000",
+            Self::Panic | Self::Callback(_) => "XX000",
         };
         SQLError::Routine {
             sqlstate: state.into(),
@@ -329,9 +331,27 @@ impl<'a> TypeRuntime<'a> {
         request: TypeRequest<'_>,
         write: impl FnOnce(&TypeContext<'_>, &mut ByteOutput) -> TypeResult<()>,
     ) -> TypeResult<ExtensionValue> {
+        self.encode_format(request, self.descriptor.writable, write)
+    }
+
+    pub(super) fn decode_payload(
+        &self,
+        request: TypeRequest<'_>,
+        format: NonZeroU32,
+        bytes: &[u8],
+    ) -> TypeResult<ExtensionValue> {
+        self.encode_format(request, format, |_, output| output.write(bytes))
+    }
+
+    fn encode_format(
+        &self,
+        request: TypeRequest<'_>,
+        format: NonZeroU32,
+        write: impl FnOnce(&TypeContext<'_>, &mut ByteOutput) -> TypeResult<()>,
+    ) -> TypeResult<ExtensionValue> {
         let target = StorageIdentity {
             ty: self.ty,
-            format: self.descriptor.writable,
+            format,
         };
         self.invoke(request, target, |ctx, layout| {
             let mut output = ByteOutput::new(ctx.memory, layout.maximum_bytes);

@@ -119,6 +119,16 @@ impl CatalogReadView {
             }
             FieldDomain::Export(key) => key,
         };
+        let shell = self.model_field_type(package, key, control)?;
+        Ok(shell.column_type_with_control(control)?)
+    }
+
+    pub(super) fn model_field_type(
+        &self,
+        package: &str,
+        key: uqa_sql::catalog::extensions::TypeExportKey,
+        control: &ProductionControl<'_>,
+    ) -> Result<&uqa_sql::catalog::shell_type::StoredShellType, SQLError> {
         let mut selected = None;
         for shell in self.shells() {
             control.check()?;
@@ -136,9 +146,7 @@ impl CatalogReadView {
                 ));
             }
         }
-        let shell = selected
-            .ok_or_else(|| error("42704", "model field export has no installed SQL type"))?;
-        Ok(shell.column_type_with_control(control)?)
+        selected.ok_or_else(|| error("42704", "model field export has no installed SQL type"))
     }
 }
 

@@ -11,7 +11,7 @@ pub use uqa_core::extensions::{
     StorageLayout,
 };
 pub use uqa_execution::catalog::extensions::runtime::{
-    ArtifactIdentity, ByteOutput, Deployment, ExtensionRegistry, ExtensionRegistryBuilder,
+    bridge, ArtifactIdentity, ByteOutput, Deployment, ExtensionRegistry, ExtensionRegistryBuilder,
     OutputError, TextOutput, TypeCodec, TypeContext, TypeError, TypeImplementation, TypeRequest,
     TypeResult, TypeRuntime,
 };

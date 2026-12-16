@@ -8,7 +8,8 @@
 //! transaction. A memory root replaces the current root only at completion.
 
 use super::super::runtime::models::{
-    EvaluatedBatch, ModelControl, ModelHost, PageWriter, Read, RecordSource, RecordTarget,
+    EvaluatedBatch, ModelControl, ModelHost, ModelOutputType, PageWriter, Read, RecordSource,
+    RecordTarget,
 };
 use super::{error, ExtensionPublication, StoredModelInstance};
 use crate::{catalog::CatalogReadView, storage_errors::storage_error};
@@ -115,6 +116,26 @@ pub(super) struct Host<'a> {
 }
 
 impl ModelHost for Host<'_> {
+    fn output_type(
+        &self,
+        key: uqa_sql::catalog::extensions::TypeExportKey,
+        control: &ModelControl,
+    ) -> Result<ModelOutputType, SQLError> {
+        let production = control.production();
+        let shell = self
+            .catalog
+            .model_field_type(self.package, key, &production)?;
+        let identity =
+            uqa_core::extensions::ExtensionTypeIdentity::new(self.database, shell.object_id)
+                .map_err(|_| error("XX001", "invalid model result type identity"))?;
+        Ok(ModelOutputType {
+            registry: self.catalog.snapshot().definitions.packages.clone(),
+            package: production.copy_text(self.package)?,
+            key,
+            identity,
+        })
+    }
+
     fn check_value(
         &self,
         field: &ModelField,

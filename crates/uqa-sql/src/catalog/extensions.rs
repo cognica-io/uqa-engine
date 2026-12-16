@@ -222,6 +222,10 @@ pub struct ExtensionRegistryBuilder {
 }
 
 impl ExtensionRegistryBuilder {
+    pub fn remaining_limits(&self) -> RegistryLimits {
+        self.remaining
+    }
+
     pub fn with_limits(limits: RegistryLimits) -> Self {
         Self {
             remaining: limits,
@@ -245,10 +249,20 @@ impl ExtensionRegistryBuilder {
     }
 
     pub fn register_verified(
+        self,
+        package: PackageManifest,
+        expected: Option<[u8; 32]>,
+    ) -> Result<Self, PackageError> {
+        self.register_package(package, expected)
+            .map(|(registry, _)| registry)
+    }
+
+    /// Bind executable exports to the exact identity admitted by this builder.
+    pub fn register_package(
         mut self,
         mut package: PackageManifest,
         expected: Option<[u8; 32]>,
-    ) -> Result<Self, PackageError> {
+    ) -> Result<(Self, Arc<PackageIdentity>), PackageError> {
         let digest = package.prepare(&mut self.remaining)?;
         if expected.is_some_and(|expected| digest != expected) {
             return Err(PackageError::Digest(package.key));
@@ -282,7 +296,7 @@ impl ExtensionRegistryBuilder {
                 },
             );
         }
-        Ok(self)
+        Ok((self, identity))
     }
 
     /// Resolve forward references only after all packages are present.

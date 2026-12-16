@@ -25,6 +25,14 @@ type Result<T> = std::result::Result<T, SQLError>;
 /// Read and stage use the same participant and snapshot throughout. The
 /// host's drop boundary releases unpublished writes and retains read evidence.
 pub trait ModelHost {
+    fn output_type(
+        &self,
+        _key: uqa_sql::catalog::extensions::TypeExportKey,
+        _control: &ModelControl,
+    ) -> Result<super::ModelOutputType> {
+        Err(ModelError::Protocol("model host cannot resolve output types").into())
+    }
+
     fn check_value(&self, field: &ModelField, value: &Value, control: &ModelControl) -> Result<()>;
     fn read(&mut self, request: Read<'_>, page: &mut PageWriter<'_>) -> Result<()>;
     fn stage(&mut self, batch: super::EvaluatedBatch<'_>) -> Result<()>;
@@ -187,10 +195,11 @@ impl<'a> ModelRuntime<'a> {
         memory: &MemoryBudget,
         cancellation: &CancellationToken,
     ) -> Result<ModelCursor<'a, H>> {
-        let control = ModelControl::new(memory, cancellation, self.descriptor.limits)?;
+        let mut control = ModelControl::new(memory, cancellation, self.descriptor.limits)?;
         let definition = self.definition(format, configuration, &control)?;
         let call = self.select(definition, request, &host, &control)?;
         let action = call.action;
+        control.bind_outputs(action, &host)?;
         let invocation = control.invoke(|| self.implementation.begin(call, &control))?;
         Ok(ModelCursor {
             invocation,

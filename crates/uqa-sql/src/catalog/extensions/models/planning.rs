@@ -14,13 +14,14 @@ use super::{
     OrderedColumn,
 };
 use crate::SQLError;
+use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
 use uqa_core::{
     memory::{AllocationObserver, ObserveAllocations, ProductionControl},
     Value, ValueRetentionError,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct ModelGenerations {
     pub contract: [u8; 32],
     pub artifact: [u8; 32],
@@ -50,7 +51,7 @@ pub enum ModelArgument<'a> {
     Expression,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub struct ModelCostUnits {
     pub sequential_row: f64,
     pub indexed_row: f64,
@@ -70,7 +71,8 @@ pub struct ModelPlanning<'a> {
 
 /// Typed restrictions on a declared index's leading output slot. Each
 /// position refers to an argument evaluated at the original call site.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum CandidateCondition {
     Equal { argument: u32 },
     HalfOpen { start: u32, end: u32 },
@@ -78,14 +80,15 @@ pub enum CandidateCondition {
 
 /// A rule can reduce the candidate set without dropping a residual.
 /// The complete scan predicate is always checked by the model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CandidatePredicate {
     pub rule: NonZeroU32,
     pub column: u32,
     pub condition: CandidateCondition,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct AccessProposal<'a> {
     pub path: AccessPathID,
     pub predicate: Option<CandidatePredicate>,
@@ -109,7 +112,7 @@ pub type ModelSourceVisitor<'a> =
 
 /// Counts in physical units. Work and output cardinality are separate so
 /// that a residual can reject most rows without hiding the traversal cost.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ModelWork {
     pub startup: u64,
     pub candidates: u64,

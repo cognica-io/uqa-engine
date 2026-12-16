@@ -19,8 +19,8 @@ mod production;
 mod serialization;
 mod text;
 pub use binary::format_postgres_binary_with_catalog_and_control;
-pub use labels::render_result_enum_labels;
 pub(crate) use labels::render_value;
+pub use labels::{render_binding_values, render_result_enum_labels};
 pub use serialization::{encode_postgres_row_with_control, ResultFormat};
 pub use text::format_postgres_text_with_catalog_and_control;
 pub use text::{
