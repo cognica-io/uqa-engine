@@ -17,6 +17,8 @@
     "index.mjs",
     "index.d.ts",
     "notification-core.mjs",
+    "extension-core.mjs",
+    "extensions.d.ts",
     "notification-fetch.mjs",
     "notification-wasm.mjs",
     "notifications.d.ts",

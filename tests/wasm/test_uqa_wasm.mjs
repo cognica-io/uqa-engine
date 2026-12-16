@@ -21,6 +21,12 @@ import { registerHTTPLimitTests } from "../parity/http_limits.mjs";
 import { registerHTTPTemporalTests } from "../parity/http_temporal.mjs";
 import { runBitStringBinding } from "../parity/bit_strings.core.mjs";
 
+import { ticks } from "../../examples/extensions/ticks/ticks.mjs";
+import { exercise, initialize, read, large, verify, install } from "../parity/extensions.mjs";
+
+const sdk = await import(process.env.UQA_TEST_PACKAGE
+  ? pathToFileURL(resolve(process.env.UQA_TEST_PACKAGE)).href
+  : "../../crates/uqa-wasm/js/index.mjs");
 const {
   Engine,
   NotificationSubscription,
@@ -31,12 +37,76 @@ const {
   UQA,
   vector,
   tensor,
-} = await import(process.env.UQA_TEST_PACKAGE
-  ? pathToFileURL(resolve(process.env.UQA_TEST_PACKAGE)).href
-  : "../../crates/uqa-wasm/js/index.mjs");
+} = sdk;
 registerHTTPLimitTests("Browser", HttpEngine, HttpEngineError);
 registerHTTPTemporalTests("Browser", HttpEngine, { browser: true });
 const concurrentWriterOracle = JSON.parse(readFileSync(new URL("../parity/pg18/concurrent_writes.expected.json", import.meta.url), "utf8"));
+
+function registry(options) {
+  const root = new URL("../../examples/extensions/ticks/", import.meta.url);
+  const manifest = readFileSync(new URL("package.json", root), "utf8");
+  const artifact = readFileSync(new URL("ticks.mjs", root));
+  return new sdk.ExtensionRegistry([ticks(sdk, manifest, artifact, options)]);
+}
+
+test("SQL field names and JSON data cannot be confused with value tags", async () => {
+  const db = await Engine.inMemory();
+  try {
+    for (const key of ["$i64", "$bytes", "$json", "$extension", "$$i64"]) {
+      const query = 'SELECT $1 AS "' + key + '"';
+      for (const n of [-(1n << 63n), (1n << 63n) - 1n]) {
+        assert.deepEqual((await db.sql(query, [n])).rows, [{[key]: n}]);
+        assert.deepEqual((await db.sql(query, [SQLParam.scalar(n)])).rows, [{[key]: n}]);
+      }
+      const object = { [key]: "application data" };
+      const json = await db.sql("SELECT $1::jsonb AS v", [JSON.stringify(object)]);
+      assert.deepEqual(json.rows, [{v: object}]);
+      for (const param of [object, SQLParam.scalar(object)]) {
+        const result = await db.sql("SELECT $1 AS v", [param]);
+        assert.deepEqual(result.rows, [{v: object}]);
+      }
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+test("extension SDK validates identity, optimizer arguments and migration through WASM", async () => {
+  const path = UQA.persistDir + "/clock.db";
+  const plans = [], calls = [];
+  const db = await Engine.open(path, registry({plan: p => plans.push(p), observe: c => calls.push(c)}));
+  const value = await exercise(sdk, db, calls, plans);
+  await assert.rejects(db.sql("INSERT INTO baseline VALUES ('003')"));
+  const session = await db.newSession();
+  await db.close();
+  assert.equal(await read(session, large), -large);
+  await session.close();
+  await assert.rejects(Engine.open(path));
+  const other = await Engine.inMemory(registry());
+  await other.sql(install);
+  await assert.rejects(other.sql("SELECT $1::text", [value]));
+  await other.close();
+  const reopened = await Engine.openAuto(path, registry());
+  await verify(reopened, value);
+  await reopened.close();
+});
+
+test("extension SDK isolates callback failures and restores the module after a failed open", async () => {
+  await assert.rejects(Engine.inMemory(registry({expectedDigest: new Uint8Array(32)})), /digest/);
+  const db = await Engine.inMemory(registry({codec: {
+    input(context, text) {
+      if (text === "async") return Promise.resolve(new Uint8Array(8));
+      if (text === "reopen") return Engine.inMemory();
+      return db.sql("SELECT 2");
+    },
+  }}));
+  await initialize(db);
+  await assert.rejects(db.sql("SELECT 'async'::tick"), /synchronous/);
+  await assert.rejects(db.sql("SELECT 'reopen'::tick"), /cannot be called/);
+  await assert.rejects(db.sql("SELECT 'nested'::tick"), /cannot be called/);
+  assert.equal(await read(db, 1), null);
+  await db.close();
+});
 
 test("packed bit values survive WASM conversion and reopen", async () => {
   const fixture = JSON.parse(readFileSync(new URL("../parity/bit_strings.json", import.meta.url), "utf8"));

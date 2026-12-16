@@ -85,9 +85,9 @@ pub(super) unsafe fn value_to_napi(env: sys::napi_env, value: Value) -> Result<s
             ),
             Value::Temporal(value) => String::to_napi_value(env, value.to_sql_string()),
             // Result conversion renders enum columns through the engine catalog before reaching this context-free converter.
-            Value::Extension(_) => Err(Error::from_reason(
-                uqa_sql::expr::missing_type_output().to_string(),
-            )),
+            Value::Extension(inner) => {
+                super::ExtensionValue::to_napi_value(env, super::ExtensionValue { inner })
+            }
             Value::Enum(value) => Err(Error::from_reason(
                 uqa_sql::expr::catalog_output_required(&value).to_string(),
             )),

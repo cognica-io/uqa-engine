@@ -7,7 +7,8 @@
 "use strict";
 
 const { HttpEngine, HttpEngineError, HttpSQLStream, HttpNotificationSubscription, NotificationError } = require("./http.js");
-const { SQLParam, nativeParameter } = require("./sql-param.js");
+const { SQLParam, nativeParameter, registerExtensionValue } = require("./sql-param.js");
+const extensions = require("./extensions.js");
 const { installNotifications, NotificationSubscription } = require("./notification-native.js");
 
 let binding;
@@ -15,6 +16,7 @@ let binding;
 function loadNativeBinding() {
   if (binding === undefined) {
     const candidate = require("./index.js");
+    registerExtensionValue(candidate.ExtensionValue);
     installNotifications(candidate.Engine);
     guardEngineMethods(candidate.Engine, candidate);
     installRegistrationWrappers(candidate.Engine);
@@ -27,6 +29,7 @@ function loadNativeBinding() {
 // CommonJS-to-ESM namespace creation can inspect every export without loading an addon.
 const Engine = new Proxy(function Engine(...args) {
   if (new.target === undefined) throw new TypeError("Engine requires new");
+  assertEngineCallAllowed();
   const native = loadNativeBinding().Engine;
   return Reflect.construct(native, args, new.target === Engine ? native : new.target);
 }, {
@@ -34,17 +37,23 @@ const Engine = new Proxy(function Engine(...args) {
     if (key === Symbol.hasInstance) {
       return (value) => binding !== undefined && value instanceof binding.Engine;
     }
-    if (["prototype", "open", "openAuto", "openEncrypted", "openCompressed",
+    if (key === "prototype") return loadNativeBinding().Engine.prototype;
+    if (["open", "openAuto", "openEncrypted", "openCompressed",
       "openCompressedEncrypted", "detectDatabaseFile"].includes(key)) {
-      return Reflect.get(loadNativeBinding().Engine, key);
+      return (...args) => engineFunction(loadNativeBinding().Engine, key, args);
     }
     return Reflect.get(target, key, receiver);
   },
 });
 
-function nativeHandle(name) {
+function engineFunction(receiver, key, args) {
+  assertEngineCallAllowed();
+  return Reflect.apply(receiver[key], receiver, args);
+}
+
+function nativeHandle(name, source = "its backup or restore operation") {
   return new Proxy(function () {
-    throw new TypeError(`${name} is created by its backup or restore operation`);
+    throw new TypeError(`${name} is created by ${source}`);
   }, {
     get(target, key, receiver) {
       if (key === Symbol.hasInstance) {
@@ -182,12 +191,41 @@ function installRegistrationWrappers(engineClass) {
 
 guardEngineMethods(HttpEngine);
 
+class ExtensionRegistry {
+  constructor(packages) {
+    assertEngineCallAllowed();
+    const native = loadNativeBinding();
+    return new native.ExtensionRegistry(packages.map(pkg => {
+      const {registration, artifact, dispatch} = pkg.deployment(native.PACKAGE_PROTOCOL);
+      return {registration, artifact, dispatch: (...args) => runSQLCallback(dispatch, undefined, args)};
+    }));
+  }
+
+  static [Symbol.hasInstance](value) {
+    return binding !== undefined && value instanceof binding.ExtensionRegistry;
+  }
+}
+
+module.exports.ExtensionValue = nativeHandle("ExtensionValue", "the engine");
+module.exports.ExtensionRegistry = ExtensionRegistry;
+Object.defineProperty(module.exports, "PACKAGE_PROTOCOL", { get: () => loadNativeBinding().PACKAGE_PROTOCOL });
+module.exports.Access = extensions.Access;
+module.exports.Counter = extensions.Counter;
+module.exports.Documents = extensions.Documents;
+module.exports.ExtensionPackage = extensions.ExtensionPackage;
+module.exports.InvalidInput = extensions.InvalidInput;
+module.exports.Payload = extensions.Payload;
+module.exports.Read = extensions.Read;
+module.exports.Replace = extensions.Replace;
+module.exports.Rows = extensions.Rows;
+module.exports.Stage = extensions.Stage;
+module.exports.Unknown = extensions.Unknown;
 module.exports.BackupJob = nativeHandle("BackupJob");
 module.exports.BackupListing = nativeHandle("BackupListing");
 module.exports.BackupRepository = nativeHandle("BackupRepository");
 module.exports.RestoreJob = nativeHandle("RestoreJob");
-module.exports.createBackupRepository = (...args) => loadNativeBinding().createBackupRepository(...args);
-module.exports.openBackupRepository = (...args) => loadNativeBinding().openBackupRepository(...args);
+module.exports.createBackupRepository = (...args) => engineFunction(loadNativeBinding(), "createBackupRepository", args);
+module.exports.openBackupRepository = (...args) => engineFunction(loadNativeBinding(), "openBackupRepository", args);
 module.exports.Engine = Engine;
 module.exports.HttpEngine = HttpEngine;
 module.exports.HttpEngineError = HttpEngineError;
@@ -196,13 +234,13 @@ module.exports.HttpNotificationSubscription = HttpNotificationSubscription;
 module.exports.NotificationError = NotificationError;
 module.exports.NotificationSubscription = NotificationSubscription;
 module.exports.SQLParam = SQLParam;
-module.exports.detectDatabaseFile = (...args) => loadNativeBinding().detectDatabaseFile(...args);
+module.exports.detectDatabaseFile = (...args) => engineFunction(loadNativeBinding(), "detectDatabaseFile", args);
 module.exports.JSFunctionVolatility = Object.freeze({ Volatile: "volatile", Stable: "stable", Immutable: "immutable" });
-module.exports.migratePythonDB = (...args) => loadNativeBinding().migratePythonDB(...args);
-module.exports.open = (...args) => loadNativeBinding().open(...args);
-module.exports.openAuto = (...args) => loadNativeBinding().openAuto(...args);
-module.exports.openCompressed = (...args) => loadNativeBinding().openCompressed(...args);
-module.exports.openCompressedEncrypted = (...args) => loadNativeBinding().openCompressedEncrypted(...args);
-module.exports.openEncrypted = (...args) => loadNativeBinding().openEncrypted(...args);
+module.exports.migratePythonDB = (...args) => engineFunction(loadNativeBinding(), "migratePythonDB", args);
+module.exports.open = (...args) => engineFunction(loadNativeBinding(), "open", args);
+module.exports.openAuto = (...args) => engineFunction(loadNativeBinding(), "openAuto", args);
+module.exports.openCompressed = (...args) => engineFunction(loadNativeBinding(), "openCompressed", args);
+module.exports.openCompressedEncrypted = (...args) => engineFunction(loadNativeBinding(), "openCompressedEncrypted", args);
+module.exports.openEncrypted = (...args) => engineFunction(loadNativeBinding(), "openEncrypted", args);
 module.exports.tensor = SQLParam.tensor;
 module.exports.vector = SQLParam.vector;

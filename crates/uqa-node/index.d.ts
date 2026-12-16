@@ -1,6 +1,6 @@
-export type JSValue = null | boolean | number | bigint | string | Buffer | Uint8Array | Float32Array | Float64Array | Array<JSValue> | { [key: string]: JSValue }
+export type JSValue = null | boolean | number | bigint | string | ExtensionValue | Buffer | Uint8Array | Float32Array | Float64Array | Array<JSValue> | { [key: string]: JSValue }
 export type RestorePhase = "reading" | "validating" | "prepared" | "publishing" | "complete" | "cancelled" | "failed"
-export type ParamInput = SQLParam | JSValue
+export type ParamInput = SQLParam | ExtensionValue | JSValue
 export type SQLTableFunctionRows = JSValue[][] | Array<Record<string, JSValue>>
 export type SQLTableFunctionResult = { columns: string[]; rows: SQLTableFunctionRows } | [string[], SQLTableFunctionRows]
 export type SQLAggregateState = ({ observe(...args: JSValue[]): unknown } | { step(...args: JSValue[]): unknown }) & ({ finish(): JSValue } | { finalize(): JSValue })
@@ -55,14 +55,14 @@ export declare class Engine {
   beginRestore(repository: BackupRepository, backup: Buffer, destination: RestoreDestination, options?: RestoreOptions | undefined | null): Promise<RestoreJob>
   resumeRestore(repository: BackupRepository, id: Buffer, destination: RestoreDestination, options?: RestoreOptions | undefined | null): Promise<RestoreJob>
   /** Create an in-memory engine. */
-  constructor()
-  static open(path: string): Engine
+  constructor(extensions?: ExtensionRegistry | undefined | null)
+  static open(path: string, extensions?: ExtensionRegistry | undefined | null): Engine
   /** Create an independent SQL session over this persistent database. */
   newSession(): Engine
-  static openEncrypted(path: string, key: string): Engine
-  static openAuto(path: string, key?: string | undefined | null): Engine
-  static openCompressed(path: string, options?: CompressionOptions | undefined | null): Engine
-  static openCompressedEncrypted(path: string, key: string, options?: CompressionOptions | undefined | null): Engine
+  static openEncrypted(path: string, key: string, extensions?: ExtensionRegistry | undefined | null): Engine
+  static openAuto(path: string, key?: string | undefined | null, extensions?: ExtensionRegistry | undefined | null): Engine
+  static openCompressed(path: string, options?: CompressionOptions | undefined | null, extensions?: ExtensionRegistry | undefined | null): Engine
+  static openCompressedEncrypted(path: string, key: string, options?: CompressionOptions | undefined | null, extensions?: ExtensionRegistry | undefined | null): Engine
   static detectDatabaseFile(path: string): string
   sql(query: string, params?: Array<ParamInput> | undefined | null): Promise<SQLResult>
   sqlSync(query: string, params?: Array<ParamInput> | undefined | null): SQLResult
@@ -88,8 +88,8 @@ export declare class Engine {
   hybridSearch(table: string, textField: string, textQuery: string, vectorField: string, queryVector: Float32Array | Array<number>, topK?: number | undefined | null, knnPool?: number | undefined | null, expectedRelevant?: number | undefined | null): Promise<Array<SearchHit>>
   robustHybridSearch(table: string, textField: string, textQuery: string, vectorField: string, queryVector: Float32Array | Array<number>, topK?: number | undefined | null, knnPool?: number | undefined | null, alpha?: number | undefined | null, expectedRelevant?: number | undefined | null): Promise<Array<SearchHit>>
   estimateScoringParams(table: string, field: string, nSamples?: number | undefined | null, tokensPerQuery?: number | undefined | null, seed?: number | undefined | null): Promise<Record<string, number>>
-  learnScoringParamsMany(table: string, field: string, judgments: Record<string, Record<string, number>>): Promise<Record<string, number>>
   learnScoringParams(table: string, field: string, query: string, labels: Array<number>): Promise<Record<string, number>>
+  learnScoringParamsMany(table: string, field: string, judgments: Record<string, Record<string, number>>): Promise<Record<string, number>>
   updateScoringParams(table: string, field: string, score: number, label: number): void
   calibrationReport(table: string, field: string, query: string, labels: Array<number>, expectedRelevant?: number | undefined | null): Promise<CalibrationReport>
   saveScoringParams(name: string, params: Record<string, number>): void
@@ -115,6 +115,17 @@ export declare class Engine {
   cancel(): void
   close(): void
 
+}
+
+export declare class ExtensionRegistry {
+  constructor(packages: Array<Deployment>)
+}
+
+export declare class ExtensionValue {
+  get database(): Buffer
+  get objectId(): Buffer
+  get format(): number
+  get payload(): Buffer
 }
 
 export declare class HttpEngine {
@@ -244,6 +255,12 @@ export interface CompressionOptions {
 
 export declare function createBackupRepository(path: string, options?: BackupRepositoryOptions | undefined | null): Promise<BackupRepository>
 
+export interface Deployment {
+  registration: string
+  artifact: Uint8Array
+  dispatch: (request: string, maximum: number) => string
+}
+
 export declare function detectDatabaseFile(path: string): string
 
 export interface HttpEngineCloudOptions {
@@ -330,17 +347,19 @@ export interface NativeNotificationOptions {
   maxRegistryEntriesPerPoll: number
 }
 
-export declare function open(path: string): Engine
+export declare function open(path: string, extensions?: ExtensionRegistry | undefined | null): Engine
 
-export declare function openAuto(path: string, key?: string | undefined | null): Engine
+export declare function openAuto(path: string, key?: string | undefined | null, extensions?: ExtensionRegistry | undefined | null): Engine
 
 export declare function openBackupRepository(path: string, options?: BackupRepositoryOptions | undefined | null): Promise<BackupRepository>
 
-export declare function openCompressed(path: string, options?: CompressionOptions | undefined | null): Engine
+export declare function openCompressed(path: string, options?: CompressionOptions | undefined | null, extensions?: ExtensionRegistry | undefined | null): Engine
 
-export declare function openCompressedEncrypted(path: string, key: string, options?: CompressionOptions | undefined | null): Engine
+export declare function openCompressedEncrypted(path: string, key: string, options?: CompressionOptions | undefined | null, extensions?: ExtensionRegistry | undefined | null): Engine
 
-export declare function openEncrypted(path: string, key: string): Engine
+export declare function openEncrypted(path: string, key: string, extensions?: ExtensionRegistry | undefined | null): Engine
+
+export const PACKAGE_PROTOCOL: number
 
 export interface ReliabilityBin {
   avgPredicted: number

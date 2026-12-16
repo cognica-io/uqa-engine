@@ -17,7 +17,7 @@ fn records_check_each_declared_value_and_write_the_last_value_for_each_name() {
     ]);
     assert_eq!(
         success(WireValue(&value)).unwrap(),
-        r#"{"ok":{"a":{"$bytes":"AP8="},"z":{"v":[true,null]}}}"#
+        r#"{"ok":{"a":{"$bytes":"AP8="},"z":{"$json":{"v":[true,null]}}}}"#
     );
     let invalid = record(vec![
         ("z".into(), Value::Float(f64::INFINITY)),
@@ -32,9 +32,16 @@ fn records_check_each_declared_value_and_write_the_last_value_for_each_name() {
 #[test]
 fn row_conversion_preserves_safe_integers_and_error_precedence() {
     let count = crate::JS_MAX_SAFE_INTEGER + 1;
-    let mut row = BTreeMap::new();
-    row.insert("n".into(), Value::Int(i64::MAX));
-    let rows = [row];
+    for name in ["$i64", "$json", "$extension", "$bytes", "$$i64"] {
+        let row = BTreeMap::from([(name.to_owned(), Value::Int(i64::MAX))]);
+        let encoded = serde_json::to_value(WireRow(&row)).unwrap();
+        assert_eq!(encoded[format!("${name}")]["$i64"], i64::MAX.to_string());
+        assert_eq!(crate::value_from_json(&encoded).unwrap(), Value::Map(row));
+    }
+    let rows = [BTreeMap::from([(
+        "n".to_owned(),
+        Value::Float(f64::INFINITY),
+    )])];
     let result = WireResult {
         affected_rows: count,
         columns: &[],
@@ -42,10 +49,7 @@ fn row_conversion_preserves_safe_integers_and_error_precedence() {
     };
     assert_eq!(
         success(result).unwrap_err(),
-        format!(
-            "SQL integer exceeds JavaScript's safe integer range: {}",
-            i64::MAX
-        )
+        "SQL float is not a finite JSON number: inf"
     );
     let result = WireResult {
         affected_rows: count,

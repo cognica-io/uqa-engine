@@ -6,16 +6,20 @@
 
 //! JavaScript adapters for the engine SQL callback contracts.
 
-use std::sync::mpsc;
-use std::thread::{self, ThreadId};
+mod environment;
+use environment::Environment;
+use std::{
+    sync::Arc,
+    thread::{self, ThreadId},
+};
 
 use napi::bindgen_prelude::{
     Env, FromNapiValue, Function, FunctionRef, JsValue, JsValuesTupleIntoVec, Object, Result,
-    Status, TypeName, Unknown, ValidateNapiValue, ValueType,
+    TypeName, Unknown, ValidateNapiValue, ValueType,
 };
-use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::{sys, Error};
 use napi_derive::napi;
+use uqa_core::memory::ProductionControl;
 use uqa_core::Value;
 use uqa_engine::{
     SQLAggregateFunction, SQLAggregateState, SQLFunctionOptions, SQLFunctionVolatility,
@@ -88,64 +92,48 @@ impl FromNapiValue for SynchronousJSValue {
     }
 }
 
-type CallbackThreadsafeFunction<Return> =
-    ThreadsafeFunction<Vec<Value>, Return, CallbackArguments, Status, false, true, 0>;
-
-struct JSFunction<Return>
+pub(super) struct JSFunction<Return>
 where
     Return: FromNapiValue + Send + 'static,
 {
     owner_thread: ThreadId,
     env: usize,
-    function: FunctionRef<CallbackArguments, Return>,
-    threadsafe: CallbackThreadsafeFunction<Return>,
+    function: Arc<FunctionRef<CallbackArguments, Return>>,
+    environment: Arc<Environment>,
 }
 
 impl<Return> JSFunction<Return>
 where
     Return: FromNapiValue + Send + 'static,
 {
-    fn new(function: Function<'_, CallbackArguments, Return>) -> Result<Self> {
+    pub(super) fn new(function: Function<'_, CallbackArguments, Return>) -> Result<Self> {
         let env = function.value().env;
-        let reference = function.create_ref()?;
-        let threadsafe = function
-            .build_threadsafe_function::<Vec<Value>>()
-            .weak::<true>()
-            .build_callback(|context| Ok(CallbackArguments(context.value)))?;
         Ok(Self {
+            environment: Environment::acquire(env)?,
             owner_thread: thread::current().id(),
             env: env.cast::<()>() as usize,
-            function: reference,
-            threadsafe,
+            function: Arc::new(function.create_ref()?),
         })
     }
 
     fn call(&self, args: &[Value]) -> std::result::Result<Return, String> {
-        if thread::current().id() == self.owner_thread {
-            let env = Env::from_raw(self.env as sys::napi_env);
-            let function = self.function.borrow_back(&env).map_err(napi_error)?;
-            return function
-                .call(CallbackArguments(args.to_vec()))
-                .map_err(napi_error);
-        }
+        self.call_owned(args.to_vec(), ProductionControl::uncontrolled())
+    }
 
-        let (sender, receiver) = mpsc::sync_channel(1);
-        let status = self.threadsafe.call_with_return_value(
-            args.to_vec(),
-            ThreadsafeFunctionCallMode::Blocking,
-            move |result, _env| {
-                let result = result.map_err(napi_error);
-                sender
-                    .send(result)
-                    .map_err(|_| Error::from_reason("SQL callback result receiver was dropped"))
-            },
-        );
-        if status != Status::Ok {
-            return Err(format!("could not schedule JavaScript callback: {status}"));
+    pub(super) fn call_owned(
+        &self,
+        args: Vec<Value>,
+        control: ProductionControl<'_>,
+    ) -> std::result::Result<Return, String> {
+        let reference = Arc::clone(&self.function);
+        let invoke = move |env: &Env| {
+            let function = reference.borrow_back(env).map_err(napi_error)?;
+            function.call(CallbackArguments(args)).map_err(napi_error)
+        };
+        if thread::current().id() == self.owner_thread {
+            return invoke(&Env::from_raw(self.env as sys::napi_env));
         }
-        receiver
-            .recv()
-            .map_err(|_| "JavaScript callback result channel closed unexpectedly".to_string())?
+        self.environment.wait(control, invoke)
     }
 }
 

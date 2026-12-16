@@ -6,6 +6,7 @@
 
 //! Serialize borrowed engine results into the browser's JSON protocol.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use base64::Engine as _;
@@ -15,7 +16,7 @@ use serde_json::Value as JSON;
 use uqa_core::Value;
 use uqa_engine::SQLResult;
 
-use super::{finite_number, safe_i64, safe_u64, BASE64};
+use super::{extensions::Envelope, finite_number, safe_u64, BASE64, JS_MAX_SAFE_INTEGER};
 
 pub(super) mod retrieval;
 
@@ -25,6 +26,24 @@ pub(super) fn success<T: Serialize>(value: T) -> Result<String, String> {
         ok: T,
     }
     serde_json::to_string(&Success { ok: value }).map_err(|error| error.to_string())
+}
+
+// Protocol tags occupy single-dollar keys. Escape every leading dollar
+// in a user field name once, including in records with shadowed fields.
+fn field_name(name: &str) -> Cow<'_, str> {
+    if name.starts_with('$') {
+        Cow::Owned(format!("${name}"))
+    } else {
+        Cow::Borrowed(name)
+    }
+}
+
+pub(super) fn original_name(name: &str) -> &str {
+    if name.starts_with("$$") {
+        &name[1..]
+    } else {
+        name
+    }
 }
 
 pub(super) struct WireValue<'a>(pub(super) &'a Value);
@@ -39,9 +58,10 @@ impl Serialize for WireValue<'_> {
             Value::Null => serializer.serialize_none(),
             Value::Void => serializer.serialize_str(""),
             Value::Bool(value) => serializer.serialize_bool(*value),
-            Value::Int(value) => safe_i64(*value, "SQL integer")
-                .map_err(S::Error::custom)?
-                .serialize(serializer),
+            Value::Int(value) if value.unsigned_abs() > JS_MAX_SAFE_INTEGER => {
+                serializer.collect_map([("$i64", value.to_string())])
+            }
+            Value::Int(value) => serializer.serialize_i64(*value),
             Value::Float(value) => finite_number(*value, "SQL float")
                 .map_err(S::Error::custom)?
                 .serialize(serializer),
@@ -51,7 +71,7 @@ impl Serialize for WireValue<'_> {
                 let value = serde_json::from_str::<JSON>(text).map_err(|err| {
                     S::Error::custom(format_args!("invalid SQL JSON value: {err}"))
                 })?;
-                value.serialize(serializer)
+                serializer.collect_map([("$json", value)])
             }
             Value::Bytes(value) => {
                 let mut map = serializer.serialize_map(Some(1))?;
@@ -63,7 +83,9 @@ impl Serialize for WireValue<'_> {
             | Value::LogSequenceNumber(_)) => serializer
                 .serialize_str(&uqa_sql::expr::value_to_string(value).map_err(S::Error::custom)?),
             Value::Temporal(value) => serializer.serialize_str(&value.to_sql_string()),
-            Value::Extension(_) => Err(S::Error::custom(uqa_sql::expr::missing_type_output())),
+            Value::Extension(value) => {
+                serializer.collect_map([("$extension", Envelope::from(value))])
+            }
             Value::Enum(value) => Err(S::Error::custom(uqa_sql::expr::catalog_output_required(
                 value,
             ))),
@@ -74,14 +96,17 @@ impl Serialize for WireValue<'_> {
             Value::Record(record) => {
                 let names = record.descriptor().field_names();
                 if names.windows(2).all(|pair| pair[0] < pair[1]) {
-                    return serializer
-                        .collect_map(record.iter().map(|(name, value)| (name, WireValue(value))));
+                    return serializer.collect_map(
+                        record
+                            .iter()
+                            .map(|(name, value)| (field_name(name), WireValue(value))),
+                    );
                 }
                 // Convert fields in declaration order, including shadowed values, then emit the last value for each name in key order.
                 let mut fields = BTreeMap::new();
                 for (name, value) in record {
                     fields.insert(
-                        name,
+                        field_name(name),
                         serde_json::value::to_raw_value(&WireValue(value))
                             .map_err(S::Error::custom)?,
                     );
@@ -105,7 +130,11 @@ pub(super) struct WireRow<'a>(pub(super) &'a BTreeMap<String, Value>);
 
 impl Serialize for WireRow<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_map(self.0.iter().map(|(name, value)| (name, WireValue(value))))
+        serializer.collect_map(
+            self.0
+                .iter()
+                .map(|(name, value)| (field_name(name), WireValue(value))),
+        )
     }
 }
 

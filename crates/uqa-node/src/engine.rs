@@ -6,6 +6,9 @@
 
 //! Node-API Engine class and synchronous/asynchronous methods.
 
+use super::extensions::{startup, ExtensionRegistry};
+use crate::promise::TaskPromise;
+use std::sync::Arc;
 use uqa_core::memory::RetainedValue;
 
 use super::callbacks::{
@@ -26,9 +29,7 @@ use super::tasks::{
     SearchTask, VectorSimilarityTask,
 };
 use super::value::{document_from_js, JSRow, JSValue};
-use super::{
-    napi, AsyncTask, BTreeMap, CoreEngine, Either, Error, Float32Array, Function, Path, Result,
-};
+use super::{napi, BTreeMap, CoreEngine, Either, Error, Float32Array, Function, Path, Result};
 
 // ---------------------------------------------------------------------
 // Engine
@@ -36,17 +37,30 @@ use super::{
 
 #[napi]
 pub struct Engine {
-    inner: Option<RetainedValue<CoreEngine>>,
+    // Each submitted worker owns a share until completion. Only the event
+    // loop can acquire a share. A synchronous entry must never park that
+    // loop waiting for a worker that may itself need to call JavaScript.
+    inner: Option<Arc<RetainedValue<CoreEngine>>>,
 }
 
 impl Engine {
     pub(super) fn from_restored(runtime: uqa_engine::backup::RestoredEngine) -> Self {
         Self {
-            inner: Some(runtime.into_retained()),
+            inner: Some(Arc::new(runtime.into_retained())),
         }
     }
 
     pub(super) fn inner(&self) -> Result<&RetainedValue<CoreEngine>> {
+        let session = self.session()?;
+        if Arc::strong_count(session) != 1 {
+            return Err(Error::from_reason(
+                "a synchronous Engine operation cannot wait for a pending task",
+            ));
+        }
+        Ok(session)
+    }
+
+    fn session(&self) -> Result<&Arc<RetainedValue<CoreEngine>>> {
         self.inner
             .as_ref()
             .ok_or_else(|| Error::from_reason("engine is closed"))
@@ -57,19 +71,22 @@ impl Engine {
 impl Engine {
     /// Create an in-memory engine.
     #[napi(constructor)]
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> Self {
-        Self {
-            inner: Some(RetainedValue::new(CoreEngine::new())),
-        }
+    pub fn new(extensions: Option<&ExtensionRegistry>) -> Result<Self> {
+        Ok(Self {
+            inner: Some(Arc::new(RetainedValue::new(
+                startup(extensions).in_memory().map_err(runtime_error)?,
+            ))),
+        })
     }
 
     #[napi(factory)]
-    pub fn open(path: String) -> Result<Engine> {
+    pub fn open(path: String, extensions: Option<&ExtensionRegistry>) -> Result<Engine> {
         Ok(Engine {
-            inner: Some(RetainedValue::new(
-                CoreEngine::open(Path::new(&path)).map_err(runtime_error)?,
-            )),
+            inner: Some(Arc::new(RetainedValue::new(
+                startup(extensions)
+                    .open(Path::new(&path))
+                    .map_err(runtime_error)?,
+            ))),
         })
     }
 
@@ -77,37 +94,54 @@ impl Engine {
     #[napi]
     pub fn new_session(&self) -> Result<Engine> {
         Ok(Engine {
-            inner: Some(RetainedValue::new(
+            inner: Some(Arc::new(RetainedValue::new(
                 self.inner()?.new_session().map_err(runtime_error)?,
-            )),
+            ))),
         })
     }
 
     #[napi(factory)]
-    pub fn open_encrypted(path: String, key: String) -> Result<Engine> {
+    pub fn open_encrypted(
+        path: String,
+        key: String,
+        extensions: Option<&ExtensionRegistry>,
+    ) -> Result<Engine> {
         Ok(Engine {
-            inner: Some(RetainedValue::new(
-                CoreEngine::open_encrypted(Path::new(&path), &key).map_err(runtime_error)?,
-            )),
-        })
-    }
-
-    #[napi(factory)]
-    pub fn open_auto(path: String, key: Option<String>) -> Result<Engine> {
-        Ok(Engine {
-            inner: Some(RetainedValue::new(
-                CoreEngine::open_auto(Path::new(&path), key.as_deref()).map_err(runtime_error)?,
-            )),
-        })
-    }
-
-    #[napi(factory)]
-    pub fn open_compressed(path: String, options: Option<CompressionOptions>) -> Result<Engine> {
-        Ok(Engine {
-            inner: Some(RetainedValue::new(
-                CoreEngine::open_compressed(Path::new(&path), compression_options(options)?)
+            inner: Some(Arc::new(RetainedValue::new(
+                startup(extensions)
+                    .open_encrypted(Path::new(&path), &key)
                     .map_err(runtime_error)?,
-            )),
+            ))),
+        })
+    }
+
+    #[napi(factory)]
+    pub fn open_auto(
+        path: String,
+        key: Option<String>,
+        extensions: Option<&ExtensionRegistry>,
+    ) -> Result<Engine> {
+        Ok(Engine {
+            inner: Some(Arc::new(RetainedValue::new(
+                startup(extensions)
+                    .open_auto(Path::new(&path), key.as_deref())
+                    .map_err(runtime_error)?,
+            ))),
+        })
+    }
+
+    #[napi(factory)]
+    pub fn open_compressed(
+        path: String,
+        options: Option<CompressionOptions>,
+        extensions: Option<&ExtensionRegistry>,
+    ) -> Result<Engine> {
+        Ok(Engine {
+            inner: Some(Arc::new(RetainedValue::new(
+                startup(extensions)
+                    .open_compressed(Path::new(&path), compression_options(options)?)
+                    .map_err(runtime_error)?,
+            ))),
         })
     }
 
@@ -116,16 +150,18 @@ impl Engine {
         path: String,
         key: String,
         options: Option<CompressionOptions>,
+        extensions: Option<&ExtensionRegistry>,
     ) -> Result<Engine> {
         Ok(Engine {
-            inner: Some(RetainedValue::new(
-                CoreEngine::open_compressed_encrypted(
-                    Path::new(&path),
-                    &key,
-                    compression_options(options)?,
-                )
-                .map_err(runtime_error)?,
-            )),
+            inner: Some(Arc::new(RetainedValue::new(
+                startup(extensions)
+                    .open_compressed_encrypted(
+                        Path::new(&path),
+                        &key,
+                        compression_options(options)?,
+                    )
+                    .map_err(runtime_error)?,
+            ))),
         })
     }
 
@@ -141,9 +177,9 @@ impl Engine {
         &self,
         query: String,
         params: Option<Vec<ParamInput>>,
-    ) -> Result<AsyncTask<SQLTask>> {
-        Ok(AsyncTask::new(SQLTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<SQLTask>> {
+        Ok(TaskPromise::new(SQLTask {
+            engine: Arc::clone(self.session()?),
             query,
             params: params_from_input(params)?,
         }))
@@ -155,7 +191,7 @@ impl Engine {
         let engine = self.inner()?;
         let mut result = engine.sql(&query, &params).map_err(runtime_error)?;
         engine
-            .render_enum_labels(&mut result)
+            .render_binding_values(&mut result)
             .map_err(runtime_error)?;
         result.try_into()
     }
@@ -164,9 +200,9 @@ impl Engine {
     pub fn sql_batch(
         &self,
         statements: Vec<(String, Vec<ParamInput>)>,
-    ) -> Result<AsyncTask<SQLBatchTask>> {
-        Ok(AsyncTask::new(SQLBatchTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<SQLBatchTask>> {
+        Ok(TaskPromise::new(SQLBatchTask {
+            engine: Arc::clone(self.session()?),
             statements: batch_from_input(statements)?,
         }))
     }
@@ -179,7 +215,7 @@ impl Engine {
         let statements = batch_from_input(statements)?;
         let borrowed = uqa_sql::params::borrow_sql_batch(&statements);
         self.inner()?
-            .sql_batch_with_labels(&borrowed)
+            .sql_batch_for_binding(&borrowed)
             .map_err(runtime_error)?
             .into_iter()
             .map(SQLResult::try_from)
@@ -371,9 +407,9 @@ impl Engine {
         top_k: Option<u32>,
         scoring: Option<String>,
         expected_relevant: Option<f64>,
-    ) -> Result<AsyncTask<SearchTask>> {
-        Ok(AsyncTask::new(SearchTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<SearchTask>> {
+        Ok(TaskPromise::new(SearchTask {
+            engine: Arc::clone(self.session()?),
             table,
             field,
             query,
@@ -415,9 +451,9 @@ impl Engine {
         field: String,
         vector: Either<Float32Array, Vec<f64>>,
         top_k: Option<u32>,
-    ) -> Result<AsyncTask<KNNSearchTask>> {
-        Ok(AsyncTask::new(KNNSearchTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<KNNSearchTask>> {
+        Ok(TaskPromise::new(KNNSearchTask {
+            engine: Arc::clone(self.session()?),
             table,
             field,
             vector: vector_from_input(vector, "KNN query vector")?,
@@ -452,9 +488,9 @@ impl Engine {
         field: String,
         vector: Either<Float32Array, Vec<f64>>,
         threshold: f64,
-    ) -> Result<AsyncTask<VectorSimilarityTask>> {
-        Ok(AsyncTask::new(VectorSimilarityTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<VectorSimilarityTask>> {
+        Ok(TaskPromise::new(VectorSimilarityTask {
+            engine: Arc::clone(self.session()?),
             table,
             field,
             vector: vector_from_input(vector, "vector-similarity query vector")?,
@@ -475,7 +511,7 @@ impl Engine {
         top_k: Option<u32>,
         knn_pool: Option<u32>,
         expected_relevant: Option<f64>,
-    ) -> Result<AsyncTask<HybridSearchTask>> {
+    ) -> Result<TaskPromise<HybridSearchTask>> {
         let top_k = usize_from_u32(top_k.unwrap_or(10), "topK")?;
         let knn_pool = match knn_pool {
             Some(pool) => usize_from_u32(pool, "knnPool")?,
@@ -483,8 +519,8 @@ impl Engine {
                 Error::from_reason("default knnPool overflows the platform usize range")
             })?,
         };
-        Ok(AsyncTask::new(HybridSearchTask {
-            engine: self.inner()?.clone(),
+        Ok(TaskPromise::new(HybridSearchTask {
+            engine: Arc::clone(self.session()?),
             table,
             text_field,
             text_query,
@@ -510,7 +546,7 @@ impl Engine {
         knn_pool: Option<u32>,
         alpha: Option<f64>,
         expected_relevant: Option<f64>,
-    ) -> Result<AsyncTask<RobustHybridSearchTask>> {
+    ) -> Result<TaskPromise<RobustHybridSearchTask>> {
         let top_k = usize_from_u32(top_k.unwrap_or(10), "topK")?;
         let knn_pool = match knn_pool {
             Some(pool) => usize_from_u32(pool, "knnPool")?,
@@ -522,8 +558,8 @@ impl Engine {
         if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
             return Err(Error::from_reason("alpha must be finite and in [0, 1]"));
         }
-        Ok(AsyncTask::new(RobustHybridSearchTask {
-            engine: self.inner()?.clone(),
+        Ok(TaskPromise::new(RobustHybridSearchTask {
+            engine: Arc::clone(self.session()?),
             table,
             text_field,
             text_query,
@@ -544,9 +580,9 @@ impl Engine {
         n_samples: Option<u32>,
         tokens_per_query: Option<u32>,
         seed: Option<i64>,
-    ) -> Result<AsyncTask<EstimateScoringParamsTask>> {
-        Ok(AsyncTask::new(EstimateScoringParamsTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<EstimateScoringParamsTask>> {
+        Ok(TaskPromise::new(EstimateScoringParamsTask {
+            engine: Arc::clone(self.session()?),
             table,
             field,
             n_samples: usize_from_u32(n_samples.unwrap_or(50), "nSamples")?,
@@ -562,9 +598,9 @@ impl Engine {
         field: String,
         query: String,
         labels: Vec<u32>,
-    ) -> Result<AsyncTask<LearnScoringParamsTask>> {
-        Ok(AsyncTask::new(LearnScoringParamsTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<LearnScoringParamsTask>> {
+        Ok(TaskPromise::new(LearnScoringParamsTask {
+            engine: Arc::clone(self.session()?),
             table,
             field,
             judgments: super::tasks::ScoringJudgments::Ordered(query, labels_from_input(labels)?),
@@ -577,7 +613,7 @@ impl Engine {
         table: String,
         field: String,
         judgments: BTreeMap<String, BTreeMap<String, u32>>,
-    ) -> Result<AsyncTask<LearnScoringParamsTask>> {
+    ) -> Result<TaskPromise<LearnScoringParamsTask>> {
         let judged = judgments
             .into_iter()
             .map(|(query, rows)| {
@@ -595,8 +631,8 @@ impl Engine {
                 Ok((query, rows))
             })
             .collect::<Result<BTreeMap<_, _>>>()?;
-        Ok(AsyncTask::new(LearnScoringParamsTask {
-            engine: self.inner()?.clone(),
+        Ok(TaskPromise::new(LearnScoringParamsTask {
+            engine: Arc::clone(self.session()?),
             table,
             field,
             judgments: super::tasks::ScoringJudgments::ByDocument(judged),
@@ -625,10 +661,10 @@ impl Engine {
         query: String,
         labels: Vec<u32>,
         expected_relevant: Option<f64>,
-    ) -> Result<AsyncTask<CalibrationReportTask>> {
-        Ok(AsyncTask::new(CalibrationReportTask {
+    ) -> Result<TaskPromise<CalibrationReportTask>> {
+        Ok(TaskPromise::new(CalibrationReportTask {
             expected_relevant,
-            engine: self.inner()?.clone(),
+            engine: Arc::clone(self.session()?),
             table,
             field,
             query,
@@ -680,9 +716,9 @@ impl Engine {
         graph: String,
         query: String,
         params: Option<BTreeMap<String, JSValue>>,
-    ) -> Result<AsyncTask<RunCypherTask>> {
-        Ok(AsyncTask::new(RunCypherTask {
-            engine: self.inner()?.clone(),
+    ) -> Result<TaskPromise<RunCypherTask>> {
+        Ok(TaskPromise::new(RunCypherTask {
+            engine: Arc::clone(self.session()?),
             graph,
             query,
             params: params.map(document_from_js).unwrap_or_default(),
@@ -793,18 +829,17 @@ impl Engine {
 
     #[napi]
     pub fn cancel(&self) -> Result<()> {
-        self.inner()?.cancel();
+        self.session()?.cancel();
         Ok(())
     }
 
     #[napi]
     pub fn close(&mut self) -> Result<()> {
-        let Some(inner) = self.inner.take() else {
-            return Ok(());
-        };
-        if let Err(error) = inner.close() {
-            self.inner = Some(inner);
-            return Err(Error::from_reason(format!("close engine: {error}")));
+        if self.inner.is_some() {
+            self.inner()?
+                .close()
+                .map_err(|error| Error::from_reason(format!("close engine: {error}")))?;
+            self.inner = None;
         }
         Ok(())
     }

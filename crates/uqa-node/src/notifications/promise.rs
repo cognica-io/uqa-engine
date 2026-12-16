@@ -109,14 +109,7 @@ where
     F: Future<Output = Result<T>> + Send + 'static,
 {
     let name = env.create_string("UQA notification result")?;
-    let mut deferred = ptr::null_mut();
-    let mut promise = ptr::null_mut();
-    // SAFETY: both output pointers belong to this call on the owning JS thread.
-    let status =
-        unsafe { sys::napi_create_promise(env.raw(), &raw mut deferred, &raw mut promise) };
-    if status != sys::Status::napi_ok {
-        return Err(failure(Kind::Capacity));
-    }
+    let (deferred, promise) = crate::promise::create(&env).map_err(|_| failure(Kind::Capacity))?;
     let mut threadsafe = ptr::null_mut();
     let delivery = Arc::new(Delivery::default());
     let finalizer = Arc::into_raw(Arc::clone(&delivery)).cast_mut().cast();
@@ -170,38 +163,8 @@ unsafe extern "C" fn deliver<T: ToNapiValue>(
     if env.is_null() {
         return;
     }
-    // SAFETY: only a live owning env reaches conversion; no JS handles crossed
-    // threads inside result. Every value type here owns only native data.
-    match result.and_then(|value| unsafe { T::to_napi_value(env, value) }) {
-        Ok(value) => {
-            // SAFETY: context is the deferred created in this same environment.
-            unsafe {
-                sys::napi_resolve_deferred(env, context.cast(), value);
-            }
-        }
-        Err(error) => {
-            let Ok(length) = isize::try_from(error.reason.len()) else {
-                return;
-            };
-            let mut message = ptr::null_mut();
-            let mut value = ptr::null_mut();
-            // SAFETY: the string is borrowed only for this call; each following
-            // operation is conditional on the previous valid Node handle.
-            unsafe {
-                if sys::napi_create_string_utf8(
-                    env,
-                    error.reason.as_ptr().cast(),
-                    length,
-                    &raw mut message,
-                ) == sys::Status::napi_ok
-                    && sys::napi_create_error(env, ptr::null_mut(), message, &raw mut value)
-                        == sys::Status::napi_ok
-                {
-                    sys::napi_reject_deferred(env, context.cast(), value);
-                }
-            }
-        }
-    }
+    // SAFETY: only a live owner delivers the result for this deferred.
+    unsafe { crate::promise::settle(env, context.cast(), result) };
 }
 
 #[cfg(test)]

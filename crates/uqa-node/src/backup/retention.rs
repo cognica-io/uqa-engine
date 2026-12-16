@@ -4,7 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use napi::bindgen_prelude::{AsyncTask, BigInt, Buffer};
+use crate::promise::TaskPromise;
+use napi::bindgen_prelude::{BigInt, Buffer};
 use napi::{Error, Result};
 use napi_derive::napi;
 use uqa_engine::backup::StorageReadControl;
@@ -36,7 +37,7 @@ impl BackupRepository {
         &self,
         maximum_files: f64,
         maximum_workspace_bytes: Option<f64>,
-    ) -> Result<AsyncTask<BackupTask<BackupCollectionReport>>> {
+    ) -> Result<TaskPromise<BackupTask<BackupCollectionReport>>> {
         let files = positive(maximum_files, "maximumFiles")?;
         let workspace = optional_workspace(maximum_workspace_bytes)?;
         let repo = self.owner()?;
@@ -68,7 +69,7 @@ impl BackupRepository {
         id: Buffer,
         destination: &BackupRepository,
         options: Option<BackupOptions>,
-    ) -> Result<AsyncTask<BackupTask<BackupRoot>>> {
+    ) -> Result<TaskPromise<BackupTask<BackupRoot>>> {
         let id = backup_id(&id)?;
         let options = options.unwrap_or_default();
         if options.parent.is_some() {
@@ -99,7 +100,7 @@ impl BackupRepository {
         &self,
         id: Buffer,
         maximum_workspace_bytes: Option<f64>,
-    ) -> Result<AsyncTask<BackupTask<BackupRoot>>> {
+    ) -> Result<TaskPromise<BackupTask<BackupRoot>>> {
         let id = backup_id(&id)?;
         let workspace = optional_workspace(maximum_workspace_bytes)?;
         let repo = self.owner()?;

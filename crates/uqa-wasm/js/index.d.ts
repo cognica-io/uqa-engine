@@ -7,7 +7,21 @@
 export { HttpNotificationSubscription, NotificationSubscription, NotificationError } from "./notifications";
 export type { NotificationEvent, NotificationFailureCode, NotificationRetryOptions, HttpNotificationOptions, NotificationSubscriptionOptions } from "./notifications";
 
+export * from "./extensions";
+export class ExtensionRegistry {
+  constructor(packages: readonly import("./extensions").ExtensionPackage[]);
+}
+export class ExtensionValue {
+  private constructor();
+  readonly database: Uint8Array;
+  readonly objectId: Uint8Array;
+  readonly payload: Uint8Array;
+  readonly format: number;
+}
+
 export type JSValue =
+  | ExtensionValue
+  | bigint
   | null
   | boolean
   | number
@@ -148,15 +162,15 @@ export declare const UQA: {
 export declare class Engine {
   subscribeNotifications(channels: readonly string[], options: import("./notifications").NotificationSubscriptionOptions): Promise<import("./notifications").NotificationSubscription>;
   /** Create an in-memory engine. */
-  static inMemory(): Promise<Engine>;
+  static inMemory(extensions?: ExtensionRegistry): Promise<Engine>;
   /**
    * Open a persistent database on the virtual filesystem. Place it
    * under `UQA.persistDir` and call `UQA.persist()` to survive page
    * reloads. Encryption is not available in browser builds.
    */
-  static open(path: string): Promise<Engine>;
-  static openAuto(path: string): Promise<Engine>;
-  static openCompressed(path: string, options?: CompressionOptions): Promise<Engine>;
+  static open(path: string, extensions?: ExtensionRegistry): Promise<Engine>;
+  static openAuto(path: string, extensions?: ExtensionRegistry): Promise<Engine>;
+  static openCompressed(path: string, options?: CompressionOptions, extensions?: ExtensionRegistry): Promise<Engine>;
 
   /** Create an independent SQL session over the same persistent database. */
   newSession(): Promise<Engine>;
