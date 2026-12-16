@@ -638,16 +638,18 @@ impl RankedFunctionMatch for StaticFunctionMatch {
     }
 }
 
+fn support_signature(entry: &crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry) -> bool {
+    use crate::catalog::type_metadata::INTERNAL_OID;
+    entry.argument_types == [INTERNAL_OID] && entry.return_type == INTERNAL_OID
+}
+
 pub fn builtin_routine_support_oid(name: &str) -> Option<i64> {
-    Some(match name.strip_prefix("pg_catalog.").unwrap_or(name) {
-        "textlike_support" => 1023,
-        "texticregexeq_support" => 1024,
-        "texticlike_support" => 1025,
-        "network_subset_support" => 1173,
-        "textregexeq_support" => 1364,
-        "varchar_support" => 3097,
-        "numeric_support" => 3157,
-        _ => return None,
+    use crate::catalog::builtin_routines::{bootstrap_routines_named, lookup_catalog_name};
+    lookup_catalog_name(name, |local| {
+        bootstrap_routines_named(local)
+            .iter()
+            .find(|entry| support_signature(entry))
+            .map(|entry| entry.oid)
     })
 }
 

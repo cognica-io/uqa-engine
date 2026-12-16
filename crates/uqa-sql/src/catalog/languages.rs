@@ -28,6 +28,15 @@ pub enum RoutineLanguage {
 }
 
 impl RoutineLanguage {
+    /// The planner cost assigned by `CREATE FUNCTION` when COST is omitted.
+    #[must_use]
+    pub const fn default_cost(&self) -> f32 {
+        match self {
+            Self::C | Self::Internal => 1.0,
+            _ => 100.0,
+        }
+    }
+
     const KNOWN: [(u32, &'static str, Self); 4] = [
         (INTERNAL_LANGUAGE, "internal", Self::Internal),
         (C_LANGUAGE, "c", Self::C),

@@ -253,3 +253,5 @@ fn install_and_update_substitute_the_selected_control_module_literally() {
         assert_eq!(row["module"], uqa_core::Value::Str(expected.into()));
     }
 }
+
+mod functions;

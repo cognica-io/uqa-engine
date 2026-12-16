@@ -12,6 +12,7 @@ pub(super) mod publication;
 pub(super) mod revision;
 mod values;
 use uqa_sql::catalog::roles::RoleDefinitions;
+pub(crate) use values::complete_shell_signatures;
 pub use values::rewrite_composite_constants;
 
 use std::ops::DerefMut;

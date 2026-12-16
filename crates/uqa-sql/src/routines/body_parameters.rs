@@ -49,7 +49,7 @@ pub fn sql_body_parameter_names(def: &CreateFunction) -> Vec<String> {
             .sql_body_parameters()
             .map(|parameter| parameter.name.to_string())
             .collect(),
-        FunctionBody::Source(_) => sql_body_parameters(def)
+        FunctionBody::Source(_) | FunctionBody::External(_) => sql_body_parameters(def)
             .map(|parameter| parameter.name.clone())
             .collect(),
     }

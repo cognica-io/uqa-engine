@@ -114,6 +114,9 @@ pub fn catalog_routine_type_oid_with_control(
     let canonical =
         uqa_sql::type_resolution::canonical_routine_type_name_with_control(type_name, control)?;
     if let Some(identity) = uqa_sql::ast::UserTypeIdentity::parse(&canonical) {
+        if identity.dimensions == 0 {
+            return Ok(i64::from(identity.oid));
+        }
         if let Some(ty) = catalog_user_type_identity_with_control(catalog, identity, control)? {
             return Ok(pg_type_oid(&ty));
         }

@@ -182,6 +182,79 @@ impl std::str::FromStr for FunctionVolatility {
     }
 }
 
+/// A planner support function has one internal argument and an internal result.
+/// Unresolved text is retained only to preserve declaration diagnostic order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoutineSupport {
+    Unresolved(String),
+    Builtin(u32),
+}
+
+impl RoutineSupport {
+    pub fn unresolved(&self) -> Option<&str> {
+        match self {
+            Self::Unresolved(name) => Some(name),
+            Self::Builtin(_) => None,
+        }
+    }
+
+    pub(crate) fn unresolved_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Unresolved(name) => Some(name),
+            Self::Builtin(_) => None,
+        }
+    }
+}
+
+impl From<String> for RoutineSupport {
+    fn from(name: String) -> Self {
+        crate::routines::builtin_routine_support_oid(&name)
+            .and_then(|oid| u32::try_from(oid).ok())
+            .map_or(Self::Unresolved(name), Self::Builtin)
+    }
+}
+
+impl From<&str> for RoutineSupport {
+    fn from(name: &str) -> Self {
+        Self::from(name.to_owned())
+    }
+}
+
+/// A host-exported implementation. The module and symbol are retained for
+/// catalog display. Execution uses only the selection made at registration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalFunction {
+    pub module: String,
+    pub symbol: String,
+    pub binding: Option<BoundTypeFunction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoundTypeFunction {
+    pub contract: String,
+    pub export: u32,
+    pub operation: crate::catalog::extensions::TypeFunction,
+}
+
+impl FunctionBody {
+    pub fn source(&self) -> Option<&str> {
+        match self {
+            Self::Source(text) => Some(text),
+            Self::External(function) => Some(&function.symbol),
+            Self::Statements(_) => None,
+        }
+    }
+    pub fn library(&self) -> Option<&str> {
+        if let Self::External(function) = self {
+            Some(&function.module)
+        } else {
+            None
+        }
+    }
+}
+
 /// Body of a user-defined routine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FunctionBody {
@@ -191,6 +264,8 @@ pub enum FunctionBody {
     /// SQL-standard body (`BEGIN ATOMIC ... END` / `RETURN expr`)
     /// compiled straight to statements.
     Statements(Vec<Statement>),
+    /// A module selected from the host's sealed registry.
+    External(ExternalFunction),
 }
 
 /// How a SQL-standard body was written; `pg_get_function_sqlbody` reproduces it.
@@ -255,7 +330,7 @@ pub struct CreateFunction {
     pub parallel: FunctionParallel,
     /// Optional planner support routine identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub support: Option<String>,
+    pub support: Option<RoutineSupport>,
     /// `COST`, the estimated execution cost in units of `cpu_operator_cost` that `pg_proc.procost` reports, a `float4` as `PostgreSQL` stores it; without one the language's default applies.
     #[serde(
         default,
@@ -288,6 +363,32 @@ pub struct CreateFunction {
 }
 
 impl CreateFunction {
+    pub const DEFAULT_SET_ROWS: f32 = 1000.0;
+
+    pub fn planner_support_oid(&self) -> Result<i64, crate::SQLError> {
+        match self.support {
+            None => Ok(0),
+            Some(RoutineSupport::Builtin(oid)) => Ok(i64::from(oid)),
+            Some(RoutineSupport::Unresolved(_)) => Err(crate::SQLError::Internal(
+                "unresolved stored planner support function".into(),
+            )),
+        }
+    }
+
+    #[must_use]
+    pub fn execution_cost(&self) -> f32 {
+        self.cost.unwrap_or_else(|| self.language.default_cost())
+    }
+
+    #[must_use]
+    pub fn estimated_rows(&self) -> f32 {
+        if self.returns_set() {
+            self.rows.unwrap_or(Self::DEFAULT_SET_ROWS)
+        } else {
+            0.0
+        }
+    }
+
     /// Parameters that define routine identity: `IN` + `INOUT` + `VARIADIC`, in declaration order.
     pub fn identity_params(&self) -> impl DoubleEndedIterator<Item = &FunctionParam> + Clone {
         self.params

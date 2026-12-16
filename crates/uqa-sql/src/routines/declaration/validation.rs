@@ -7,11 +7,11 @@
 //! Routine declaration checks preserve language-specific precedence across admitted type-name work.
 
 use super::{
-    routine_definition_error, CreateFunction, FunctionReturns, SQLError, POLYMORPHIC_PSEUDO_TYPES,
-    ROUTINE_PARAMETER_PSEUDO_TYPES, ROUTINE_RESULT_PSEUDO_TYPES,
+    routine_definition_error, CreateFunction, FunctionReturns, RoutinePseudoType, SQLError,
 };
 use crate::ast::{FunctionBody, FunctionParamMode};
 use crate::catalog::languages::RoutineLanguage;
+use crate::type_resolution::RoutinePolymorphicFamily;
 use std::future::Future;
 use uqa_core::{
     image_io::AsyncImageInput,
@@ -166,8 +166,11 @@ async fn inspect_parameter_types<'a, W: Work>(
                 OutputType::Single(_) | OutputType::Record => OutputType::Record,
             };
         }
-        inputs.internal |= is_input && type_name == "internal";
-        if let Some(family) = polymorphic_family(type_name) {
+        let Some(kind) = RoutinePseudoType::resolve(type_name) else {
+            continue;
+        };
+        inputs.internal |= is_input && kind == RoutinePseudoType::Internal;
+        if let Some(family) = kind.family() {
             if is_input {
                 match family {
                     RoutinePolymorphicFamily::Simple => inputs.simple = true,
@@ -176,20 +179,12 @@ async fn inspect_parameter_types<'a, W: Work>(
             }
             continue;
         }
-        if let Some(pseudo_type) = ROUTINE_PARAMETER_PSEUDO_TYPES
-            .iter()
-            .copied()
-            .find(|&name| name == type_name)
-        {
-            let supported = match type_name {
-                "record" => !is_input || def.language == RoutineLanguage::PLpgSQL,
-                "refcursor" => true,
-                _ => false,
-            };
-            if !supported && (is_input || def.language == RoutineLanguage::PLpgSQL) {
-                // Preserve the first argument error until return-signature and return-type validation complete.
-                inputs.unsupported.get_or_insert(pseudo_type);
-            }
+        let supported = def.language == RoutineLanguage::C
+            || (kind == RoutinePseudoType::Record
+                && (!is_input || def.language == RoutineLanguage::PLpgSQL));
+        if !supported && (is_input || def.language == RoutineLanguage::PLpgSQL) {
+            // Result diagnostics have precedence over the first unsupported input.
+            inputs.unsupported.get_or_insert(kind.name());
         }
     }
     Ok(inputs)
@@ -228,15 +223,18 @@ async fn validate_routine_output_types<W: Work>(
         let canonical = work.canonical(result_type, control).await?;
         let type_name = canonical.as_str();
         validate_result_signature(inputs, type_name)?;
-        let trigger_handler = crate::ast::ExpressionPseudoType::from_name(type_name)
-            .is_some_and(crate::ast::ExpressionPseudoType::is_trigger_handler)
-            && def.language == RoutineLanguage::PLpgSQL;
-        unsupported_result = ROUTINE_RESULT_PSEUDO_TYPES.iter().copied().find(|&name| {
-            name == type_name
-                && polymorphic_family(name).is_none()
-                && !matches!(name, "record" | "refcursor" | "void")
-                && !trigger_handler
-        });
+        if let Some(kind) = RoutinePseudoType::resolve(type_name) {
+            let permitted = match kind {
+                RoutinePseudoType::Record | RoutinePseudoType::Void => true,
+                RoutinePseudoType::Expression(p) if p.is_trigger_handler() => {
+                    def.language == RoutineLanguage::PLpgSQL
+                }
+                _ => kind.family().is_some(),
+            };
+            if !permitted && def.language != RoutineLanguage::C {
+                unsupported_result = Some(kind.name());
+            }
+        }
     }
     for parameter in &def.params {
         checkpoint(control, work).await?;
@@ -252,7 +250,8 @@ async fn validate_routine_output_types<W: Work>(
 }
 
 fn validate_result_signature(inputs: &ParameterTypes<'_>, type_name: &str) -> Result<(), SQLError> {
-    match polymorphic_family(type_name) {
+    let kind = RoutinePseudoType::resolve(type_name);
+    match kind.and_then(RoutinePseudoType::family) {
         Some(RoutinePolymorphicFamily::Simple) if !inputs.simple => {
             return Err(polymorphic_result_error(
                 type_name,
@@ -267,7 +266,7 @@ fn validate_result_signature(inputs: &ParameterTypes<'_>, type_name: &str) -> Re
         }
         Some(_) | None => {}
     }
-    if type_name == "internal" && !inputs.internal {
+    if kind == Some(RoutinePseudoType::Internal) && !inputs.internal {
         return Err(SQLError::Diagnostic {
             sqlstate: "42P13".into(),
             message: "unsafe use of pseudo-type \"internal\"".into(),
@@ -301,23 +300,6 @@ fn pseudo_type_error(def: &CreateFunction, sql: String, plpgsql: String) -> SQLE
     } else {
         routine_definition_error(format!("SQL functions {sql}"))
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RoutinePolymorphicFamily {
-    Simple,
-    Compatible,
-}
-
-fn polymorphic_family(type_name: &str) -> Option<RoutinePolymorphicFamily> {
-    if !POLYMORPHIC_PSEUDO_TYPES.contains(&type_name) {
-        return None;
-    }
-    Some(if type_name.starts_with("anycompatible") {
-        RoutinePolymorphicFamily::Compatible
-    } else {
-        RoutinePolymorphicFamily::Simple
-    })
 }
 
 #[cfg(test)]

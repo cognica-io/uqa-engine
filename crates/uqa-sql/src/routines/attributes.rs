@@ -93,7 +93,7 @@ pub fn validate_parallel(clauses: &RoutineAttributeClauses) -> Result<(), SQLErr
     Ok(())
 }
 
-/// The language `CreateFunction` looks up: a routine without one reports `no language specified`, and only SQL and PL/pgSQL exist.
+/// The language `CreateFunction` looks up: a routine without one reports `no language specified`, and external functions use the registered C language.
 pub fn validate_routine_language(def: &CreateFunction) -> Result<(), SQLError> {
     crate::catalog::work::inline(validate_routine_language_with_work(
         def,
@@ -112,7 +112,7 @@ pub(super) async fn validate_routine_language_with_work(
     }
     if !matches!(
         def.language,
-        RoutineLanguage::PLpgSQL | RoutineLanguage::SQL
+        RoutineLanguage::PLpgSQL | RoutineLanguage::SQL | RoutineLanguage::C
     ) {
         let message = crate::catalog::work::text_parts(
             work,
@@ -185,7 +185,7 @@ pub fn validate_transforms(
     bind_transform_types(catalog, def, clauses).map(drop)
 }
 
-/// The body `interpret_AS_clause` accepts: exactly one of an AS body and a SQL-standard body, a SQL-standard body only for SQL, and one AS item for the languages here.
+/// The body `interpret_AS_clause` accepts: exactly one of an AS body and a SQL-standard body, a SQL-standard body only for SQL, and a second AS item only for a C symbol.
 pub fn validate_body_form(
     def: &CreateFunction,
     clauses: &RoutineAttributeClauses,
@@ -209,6 +209,9 @@ pub fn validate_body_form(
             "only one AS item needed for language \"{}\"",
             def.language
         )));
+    }
+    if matches!(def.body, FunctionBody::External(_)) != (def.language == RoutineLanguage::C) {
+        return Err(definition_error("invalid external function body"));
     }
     Ok(())
 }

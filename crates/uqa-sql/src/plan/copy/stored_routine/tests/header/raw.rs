@@ -25,7 +25,7 @@ fn raw_definition() -> CreateFunction {
     ));
     d.return_written_type = Some(text.clone());
     d.language = text.clone().into();
-    d.support = Some(text.clone());
+    d.support = Some(crate::ast::RoutineSupport::Unresolved(text.clone()));
     d.config_actions = vec![
         RoutineConfigAction::ResetAll,
         RoutineConfigAction::FromCurrent { name: text.clone() },
@@ -65,7 +65,7 @@ fn fields(d: &CreateFunction) -> [&str; 13] {
         &reference.column,
         d.return_written_type.as_deref().unwrap(),
         d.language.as_str(),
-        d.support.as_deref().unwrap(),
+        d.support.as_ref().unwrap().unresolved().unwrap(),
         current,
         setting.0,
         setting.1,

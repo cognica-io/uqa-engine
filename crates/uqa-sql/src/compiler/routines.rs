@@ -347,7 +347,9 @@ pub(super) fn compile_create_function(
                 Ok(value) => parallel = value,
                 Err(value) => attribute_clauses.invalid_parallel = Some(value),
             },
-            RoutineAttributeClause::Support => support = Some(compile_support_name(elem, keyword)?),
+            RoutineAttributeClause::Support => {
+                support = Some(compile_support_name(elem, keyword)?.into())
+            }
             RoutineAttributeClause::Set => {
                 config_actions.push(compile_routine_config_action(elem, keyword)?);
             }
@@ -376,6 +378,26 @@ pub(super) fn compile_create_function(
     }
 
     let (body, sql_body_form) = match (as_items, stmt.sql_body.as_deref()) {
+        (Some(items), None) if language == RoutineLanguage::C && matches!(items.len(), 1 | 2) => {
+            let mut items = items.into_iter();
+            let module = items.next().expect("one or two AS items");
+            let symbol = match items.next() {
+                Some(symbol) if symbol != "-" => symbol,
+                _ => extract_string(
+                    stmt.funcname
+                        .last()
+                        .ok_or_else(|| SQLError::Internal("function name is empty".into()))?,
+                )?,
+            };
+            (
+                FunctionBody::External(crate::ast::ExternalFunction {
+                    module,
+                    symbol,
+                    binding: None,
+                }),
+                None,
+            )
+        }
         (Some(items), None) => {
             if items.len() != 1 {
                 attribute_clauses.body_error = Some(crate::ast::RoutineBodyError::ExtraAsItems);

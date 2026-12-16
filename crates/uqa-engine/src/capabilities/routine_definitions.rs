@@ -219,6 +219,7 @@ use uqa_execution::routines::{
 impl Engine {
     pub(crate) fn routine_definition_context(&self) -> RoutineDefinitionContext<'_> {
         RoutineDefinitionContext {
+            packages: &self.extensions.packages,
             compilation: self.stored_routine_compilation_context(),
             sources: self,
             overloads: self,
@@ -327,6 +328,7 @@ impl Engine {
     }
     pub(crate) fn routine_registration_context(&self) -> RoutineRegistrationContext<'_> {
         RoutineRegistrationContext {
+            shells: self.shell_type_context(),
             catalog: self.routine_mutation_context(),
             namespace: self.relation_creation_context(),
             definition: self.routine_definition_context(),

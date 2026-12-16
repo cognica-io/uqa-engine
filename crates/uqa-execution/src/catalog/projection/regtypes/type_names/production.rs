@@ -52,6 +52,7 @@ pub fn catalog_user_type_identity_with_control(
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
     let selected = match identity.kind {
+        UserTypeKind::Shell => None,
         UserTypeKind::Range => find_checked(
             catalog.ranges(),
             |definition| definition.oid == identity.oid,

@@ -107,6 +107,7 @@ fn retained_routine_canonicalization_transfers_original_parameter_and_body_alloc
         let argument = value.params[0].type_name.as_ptr();
         let body = match &value.body {
             FunctionBody::Source(text) => text.as_ptr() as usize,
+            FunctionBody::External(function) => function.symbol.as_ptr() as usize,
             FunctionBody::Statements(values) => values.as_ptr() as usize,
         };
         let original_bytes = value.reserved_bytes();
@@ -125,6 +126,7 @@ fn retained_routine_canonicalization_transfers_original_parameter_and_body_alloc
         assert_eq!(
             match &value.body {
                 FunctionBody::Source(text) => text.as_ptr() as usize,
+                FunctionBody::External(function) => function.symbol.as_ptr() as usize,
                 FunctionBody::Statements(values) => values.as_ptr() as usize,
             },
             body

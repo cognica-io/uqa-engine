@@ -71,7 +71,7 @@ impl RoutinePolymorphicType {
         })
     }
 
-    const fn family(self) -> RoutinePolymorphicFamily {
+    pub(crate) const fn family(self) -> RoutinePolymorphicFamily {
         match self {
             Self::AnyElement
             | Self::AnyArray

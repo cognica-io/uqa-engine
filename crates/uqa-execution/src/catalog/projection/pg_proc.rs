@@ -20,7 +20,7 @@ use crate::catalog::CatalogReadView;
 use uqa_core::Value;
 use uqa_sql::catalog::security::rights::Privilege;
 use uqa_sql::registry::registered_names;
-use uqa_sql::routines::{builtin_routine_support_oid, SQLUserFunction};
+use uqa_sql::routines::SQLUserFunction;
 use uqa_sql::{ResultRow, SQLError};
 
 /// The routine's public OID: the recorded one, or for a routine created before OIDs were recorded, the one its identity derives.
@@ -272,10 +272,7 @@ pub(super) fn build_requested_pg_proc(
         if !request.matches_name("proname", &routine_name) {
             continue;
         }
-        let source = match &def.body {
-            uqa_sql::ast::FunctionBody::Source(source) => source.clone(),
-            uqa_sql::ast::FunctionBody::Statements(_) => String::new(),
-        };
+        let source = def.body.source().unwrap_or_default().to_owned();
         let volatile = def.volatility.catalog_code();
         let input_params = def.identity_params();
         let defaults = input_params
@@ -389,23 +386,10 @@ pub(super) fn build_requested_pg_proc(
                 int_value(uqa_sql::routines::security::bound_routine_owner(def)?.oid),
             ),
             ("prolang", int_value(i64::from(language))),
-            // `CreateFunction`'s defaults for SQL and PL/pgSQL routines without COST or ROWS.
-            ("procost", Value::Float(def.cost.map_or(100.0, f64::from))),
-            (
-                "prorows",
-                Value::Float(
-                    def.rows
-                        .map_or_else(|| if def.returns_set() { 1000.0 } else { 0.0 }, f64::from),
-                ),
-            ),
+            ("procost", Value::Float(f64::from(def.execution_cost()))),
+            ("prorows", Value::Float(f64::from(def.estimated_rows()))),
             ("provariadic", int_value(variadic_type_oid)),
-            (
-                "prosupport",
-                int_value(def.support.as_deref().map_or(0, |support| {
-                    builtin_routine_support_oid(support)
-                        .unwrap_or_else(|| stable_oid("proc", support))
-                })),
-            ),
+            ("prosupport", int_value(def.planner_support_oid()?)),
             (
                 "prokind",
                 str_value(if def.is_procedure { "p" } else { "f" }),
@@ -458,7 +442,7 @@ pub(super) fn build_requested_pg_proc(
                 },
             ),
             ("prosrc", str_value(source)),
-            ("probin", Value::Null),
+            ("probin", def.body.library().map_or(Value::Null, str_value)),
             ("prosqlbody", Value::Null),
             ("proconfig", routine_config_catalog_value(def)?),
             ("proacl", routine_acl_catalog_value(catalog, def)?),

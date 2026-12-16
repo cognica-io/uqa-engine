@@ -24,7 +24,7 @@ fn routine(sql: &str, id: u8) -> SQLRoutine {
     definition.attribute_clauses = crate::ast::RoutineAttributeClauses::default();
     definition.owner = Some(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP);
     let body = match &definition.body {
-        FunctionBody::Source(_) => RoutineBody::Source,
+        FunctionBody::Source(_) | FunctionBody::External(_) => RoutineBody::Source,
         FunctionBody::Statements(statements) => RoutineBody::Bound(
             CompiledFunctionBody::SQL(statements.iter().cloned().map(UnifiedPlan::lower).collect())
                 .shared(),
@@ -242,4 +242,45 @@ fn native_routine_input_keeps_original_overloads_after_destination_edits() {
     assert_eq!(input.used(), occupied.bytes());
     drop(occupied);
     assert_eq!(input.used(), 0);
+}
+
+#[test]
+fn external_declarations_retain_the_bound_operation_and_support_oid() {
+    use crate::{ast::BoundTypeFunction, catalog::extensions::TypeFunction};
+    let mut group = Vec::new();
+    for (id, operation) in (1_u8..).zip([
+        TypeFunction::Input,
+        TypeFunction::Output,
+        TypeFunction::Receive,
+        TypeFunction::Send,
+    ]) {
+        let definition = routine(&format!("CREATE FUNCTION schema_name.\"Original\"(cstring) RETURNS text LANGUAGE C AS 'org.example.fixture', '-' SUPPORT pg_catalog.array_subscript_handler_support COST {id}"), id);
+        let mut def = definition.def.clone();
+        assert_eq!(def.planner_support_oid().unwrap(), 6380);
+        let FunctionBody::External(external) = &mut def.body else {
+            panic!("expected external function")
+        };
+        assert_eq!(external.symbol, "Original");
+        external.binding = Some(BoundTypeFunction {
+            contract: "def123".into(),
+            operation,
+            export: u32::from(id),
+        });
+        group.push(SQLUserFunction::new(def, RoutineBody::Source).shared());
+    }
+    let registry = RoutineRegistry::try_from_iter([("public.f".into(), group)]).unwrap();
+    let image = encode(&registry);
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let restored = RoutineRegistry::read_image(&mut image.as_slice(), &budget, &token).unwrap();
+    for (expected, got) in registry["public.f"].iter().zip(&restored["public.f"]) {
+        assert_eq!(got.def.planner_support_oid().unwrap(), 6380);
+        assert_eq!(
+            serde_json::to_value(&got.def.body).unwrap(),
+            serde_json::to_value(&expected.def.body).unwrap()
+        );
+    }
+    assert_eq!(encode(&restored), image);
+    drop(restored);
+    assert_eq!(budget.used(), 0);
 }

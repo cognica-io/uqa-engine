@@ -126,7 +126,9 @@ pub fn create_composite_type(
         },
     )?;
     composite_type::publish(context.publication, &before, registry)?;
-    context.shells.complete(shell.as_ref())?;
+    context
+        .shells
+        .complete(shell.as_ref(), uqa_sql::ast::UserTypeKind::Composite)?;
     context.changes.catalog_registry_changed();
     Ok(())
 }

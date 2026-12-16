@@ -167,7 +167,7 @@ fn native_stored_relations_validate_bound_routines_but_keep_source_bodies_lazy()
             panic!("function");
         };
         let body = match &definition.body {
-            FunctionBody::Source(_) => RoutineBody::Source,
+            FunctionBody::Source(_) | FunctionBody::External(_) => RoutineBody::Source,
             FunctionBody::Statements(statements) => RoutineBody::Bound(
                 CompiledFunctionBody::SQL(
                     statements.iter().cloned().map(UnifiedPlan::lower).collect(),

@@ -317,7 +317,9 @@ pub fn create_range(
             identity: multi,
         },
     };
-    context.shells.complete(shell.as_ref())?;
+    context
+        .shells
+        .complete(shell.as_ref(), uqa_sql::ast::UserTypeKind::Range)?;
     let publication = types.registries.ranges;
     definition.constructor_oids = Some(crate::routines::registration::register_range_constructors(
         &context.routines,

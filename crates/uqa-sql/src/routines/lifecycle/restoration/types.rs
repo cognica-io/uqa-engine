@@ -42,6 +42,20 @@ impl<E: std::error::Error + Send + Sync + 'static> From<uqa_core::image_io::Imag
 }
 
 impl CreateFunction {
+    /// Exactly the declarations stored in the routine signature, including OUT arguments.
+    pub fn signature_type_names(&self) -> impl Iterator<Item = &str> {
+        let returned = match &self.returns {
+            FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name } => {
+                Some(type_name.as_str())
+            }
+            _ => None,
+        };
+        self.params
+            .iter()
+            .map(|parameter| parameter.type_name.as_str())
+            .chain(returned)
+    }
+
     /// Catalog restoration binds every parameter declaration, including OUT/TABLE, and a scalar or SETOF return declaration in original order. A TABLE result's separate declaration keeps the original restoration behavior.
     pub fn signature_type_names_mut(&mut self) -> impl Iterator<Item = &mut String> {
         let returned = match &mut self.returns {

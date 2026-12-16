@@ -7,6 +7,7 @@
 //! Identities of the planner support functions admitted by routine declarations.
 
 use super::BuiltinRoutineCatalogEntry;
+use crate::catalog::type_metadata::INTERNAL_OID;
 
 const fn routine(oid: i64, name: &'static str) -> BuiltinRoutineCatalogEntry {
     BuiltinRoutineCatalogEntry {
@@ -17,8 +18,8 @@ const fn routine(oid: i64, name: &'static str) -> BuiltinRoutineCatalogEntry {
         volatility: "i",
         parallel: "s",
         leakproof: false,
-        return_type: 2281,
-        argument_types: &[2281],
+        return_type: INTERNAL_OID,
+        argument_types: &[INTERNAL_OID],
         argument_names: &[],
         default_arguments: 0,
         argument_defaults: None,

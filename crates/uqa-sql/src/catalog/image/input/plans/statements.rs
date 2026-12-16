@@ -56,7 +56,8 @@ syntax_nodes! {
     Address: crate::catalog::dependencies::ObjectAddress, Addresses: Vec<crate::catalog::dependencies::ObjectAddress>,
     PolicyPredicate: crate::catalog::row_security::StoredPolicyPredicate, PolicyRange: crate::catalog::row_security::PolicyRange, PolicyRanges: Vec<crate::catalog::row_security::PolicyRange>,
     PolicyRoles: crate::catalog::row_security::PolicyRoles, Routine: crate::ast::CreateFunction, RoutineParam: crate::ast::FunctionParam,
-    RoutineBody: crate::ast::FunctionBody, RoutineParams: Vec<crate::ast::FunctionParam>, Statements: Vec<Statement>,
+    RoutineBody: crate::ast::FunctionBody, ExternalFunction: crate::ast::ExternalFunction,
+    RoutineSupport: crate::ast::RoutineSupport, BoundTypeFunction: crate::ast::BoundTypeFunction, RoutineParams: Vec<crate::ast::FunctionParam>, Statements: Vec<Statement>,
 }
 
 syntax_members! {
@@ -72,6 +73,7 @@ syntax_members! {
     Vec<WindowDefinition>, Vec<(AssignmentTargets, Expr)>, Vec<AssignmentTarget>,
     Vec<AssignmentStep<Expr>>, Vec<MergeWhen>,
     crate::ast::CreateRule, crate::ast::CreateFunction, crate::ast::FunctionParam, crate::ast::FunctionBody,
+    crate::ast::ExternalFunction, crate::ast::BoundTypeFunction, crate::ast::RoutineSupport,
     Vec<crate::ast::FunctionParam>, Vec<Statement>,
 }
 

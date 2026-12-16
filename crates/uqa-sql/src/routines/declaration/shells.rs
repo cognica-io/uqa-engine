@@ -24,6 +24,10 @@ pub struct RoutineShellTypes {
     outputs: usize,
 }
 
+pub(super) fn identity(oid: u32) -> String {
+    crate::ast::UserTypeIdentity::scalar_name(crate::ast::UserTypeKind::Shell, oid)
+}
+
 impl RoutineShellTypes {
     pub(super) fn argument(
         &mut self,
@@ -60,7 +64,7 @@ impl RoutineShellTypes {
         language: &RoutineLanguage,
         name: &str,
         reference: Option<&RoutineColumnTypeReference>,
-    ) -> Result<bool, SQLError> {
+    ) -> Result<Option<u32>, SQLError> {
         self.result = resolve(
             context.types,
             context.parsers,
@@ -69,7 +73,43 @@ impl RoutineShellTypes {
             reference,
             true,
         )?;
-        Ok(self.result.is_some())
+        Ok(self.result)
+    }
+
+    pub(super) fn create_result(
+        &mut self,
+        context: &RoutineCompilationContext<'_>,
+        name: &str,
+        written: Option<&str>,
+        create: impl FnOnce(&str) -> Result<u32, SQLError>,
+    ) -> Result<String, SQLError> {
+        let skip = || super::MissingRoutineType::Result(written).error(name);
+        let parsed = crate::parse_regtype_name(name)?.ok_or_else(skip)?;
+        if parsed.has_type_modifiers {
+            return Err(SQLError::Routine {
+                sqlstate: "42601".into(),
+                message: format!(
+                    "type modifier cannot be specified for shell type \"{}\"",
+                    parsed.names.join(".")
+                ),
+            });
+        }
+        context.parsers.parser_notice(
+            SQLNotice::notice(format!(
+                "type \"{}\" is not yet defined",
+                written.unwrap_or(name)
+            ))
+            .with_sqlstate("42704")
+            .with_detail("Creating a shell type definition."),
+        );
+        let mut scalar = name;
+        for _ in 0..parsed.array_dimensions {
+            scalar = scalar.trim_end().strip_suffix("[]").ok_or_else(skip)?;
+        }
+        let oid = create(scalar)?;
+        context.types.require_type_oid_usage(oid)?;
+        self.result = Some(oid);
+        Ok(identity(oid))
     }
 
     /// PL/pgSQL validates return and argument pseudotypes even with `check_function_bodies` disabled.
@@ -92,6 +132,9 @@ impl RoutineShellTypes {
             }
         }
         super::validate_routine_declaration(def)?;
+        if def.language == RoutineLanguage::C {
+            return Ok(());
+        }
         let result = self.result.or_else(|| {
             (matches!(def.returns, FunctionReturns::None | FunctionReturns::Table)
                 && self.outputs == 1)

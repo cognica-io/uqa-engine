@@ -201,7 +201,19 @@ image_struct!(ObjectACLEntry {
     grantor,
     grant_option
 });
-image_enum!(FunctionBody { 0 => Source(value), 1 => Statements(value) });
+image_struct!(crate::ast::ExternalFunction {
+    module,
+    symbol,
+    binding
+});
+image_enum!(crate::ast::RoutineSupport { 0 => Unresolved(name), 1 => Builtin(oid) });
+image_struct!(crate::ast::BoundTypeFunction {
+    contract,
+    export,
+    operation
+});
+image_enum!(crate::catalog::extensions::TypeFunction { 0 => Input, 1 => Output, 2 => Receive, 3 => Send });
+image_enum!(FunctionBody { 0 => Source(value), 1 => Statements(value),2=>External(value) });
 image_enum!(FunctionParamMode { 0 => In, 1 => Out, 2 => InOut, 3 => Variadic, 4 => Table });
 image_enum!(FunctionReturns { 0 => None, 1 => Scalar { type_name }, 2 => SetOf { type_name }, 3 => Table });
 image_enum!(FunctionVolatility { 0 => Immutable, 1 => Stable, 2 => Volatile });

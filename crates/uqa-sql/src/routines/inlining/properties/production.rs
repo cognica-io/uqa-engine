@@ -197,7 +197,7 @@ fn inspect_call(
     if let Some(function) = function {
         properties.nonstrict |= !function.def.strict;
         properties.set_returning |= function.def.returns_set();
-        properties.cost += f64::from(function.def.cost.unwrap_or(100.0));
+        properties.cost += f64::from(function.def.execution_cost());
         return Ok(function.def.volatility);
     }
     let volatility = match super::super::operators::concatenation_volatility_with_control(

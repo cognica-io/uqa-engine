@@ -11,6 +11,7 @@ mod input;
 mod production;
 pub use input::TypeIdentityInputError;
 
+const SHELL_PREFIX: &str = "shell#";
 const ENUM_PREFIX: &str = "enum#";
 const DOMAIN_PREFIX: &str = "domain#";
 const COMPOSITE_PREFIX: &str = "composite#";
@@ -32,6 +33,8 @@ pub(super) fn write_identity(ty: &ColumnType, f: &mut std::fmt::Formatter<'_>) -
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserTypeKind {
+    /// A forward declaration used by a type support function before completion.
+    Shell,
     Enum,
     Domain,
     Composite,
@@ -42,6 +45,7 @@ pub enum UserTypeKind {
 impl UserTypeKind {
     const fn prefix(self) -> &'static str {
         match self {
+            Self::Shell => SHELL_PREFIX,
             Self::Enum => ENUM_PREFIX,
             Self::Domain => DOMAIN_PREFIX,
             Self::Composite => COMPOSITE_PREFIX,
@@ -60,6 +64,12 @@ pub struct UserTypeIdentity {
 }
 
 impl UserTypeIdentity {
+    /// A routine signature references a scalar catalog object before it owns any array.
+    #[must_use]
+    pub fn scalar_name(kind: UserTypeKind, oid: u32) -> String {
+        format!("{}{oid}", kind.prefix())
+    }
+
     /// Parse `enum#<oid>`, `domain#<oid>` or `composite#<oid>` with any number of `[]` suffixes.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {

@@ -139,10 +139,7 @@ pub fn build_info_routines(
         };
         // `prosrc` of a SQL-standard body is empty; its parsed statements are `prosqlbody`.
         let definition = if owner_usage {
-            match &def.body {
-                uqa_sql::ast::FunctionBody::Source(source) => str_value(source.clone()),
-                uqa_sql::ast::FunctionBody::Statements(_) => str_value(""),
-            }
+            str_value(def.body.source().unwrap_or_default())
         } else {
             Value::Null
         };

@@ -26,6 +26,7 @@ use uqa_sql::{
 };
 
 pub struct RoutineDefinitionContext<'a> {
+    pub packages: &'a crate::catalog::extensions::runtime::ExtensionRegistry,
     pub compilation: StoredRoutineCompilationContext<'a>,
     pub sources: &'a dyn StoredSourceCatalog,
     pub overloads: &'a dyn uqa_sql::routines::resolution::RoutineOverloadCatalog,
@@ -68,6 +69,9 @@ pub fn compile_catalog_bound_routine(
     bodies: RoutineBodyCompilation,
 ) -> Result<BoundRoutine, SQLError> {
     if matches!(bodies.mode(), RoutineCompilationMode::Definition) {
+        if let FunctionBody::External(function) = &mut def.body {
+            context.packages.bind_external(function)?;
+        }
         if matches!(def.body, FunctionBody::Statements(_))
             || def
                 .params
@@ -340,7 +344,13 @@ impl CatalogRoutineBinding {
             }
             Stage::Compile => {
                 let def = def.declaration();
-                if matches!(def.body, FunctionBody::Statements(_)) {
+                if let FunctionBody::External(function) = &def.body {
+                    if stored {
+                        context.packages.selected_external(function)?;
+                    }
+                    self.compiled = Some(RoutineBody::Source);
+                    self.compiled_stage();
+                } else if matches!(def.body, FunctionBody::Statements(_)) {
                     self.stage = Stage::Statements(SQLStandardBodyCompilation::new(
                         analysis, def, stored, control,
                     )?);

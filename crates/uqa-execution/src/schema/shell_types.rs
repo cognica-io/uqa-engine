@@ -21,6 +21,7 @@ use uqa_sql::{
 
 /// Existing shells are completed under their type-object lock. Lookup and owner checks use current catalog generations after any wait.
 pub struct ShellCompletionContext<'a> {
+    pub routines: crate::routines::catalog::RoutineMutationContext<'a>,
     pub publication: &'a dyn ShellRegistryPublication,
     pub locks: &'a dyn crate::row_locks::shared_objects::SharedObjectLockSession,
 }
@@ -61,7 +62,11 @@ impl ShellCompletionContext<'_> {
     }
 
     /// Removal of the shell record and publication of its completed definition share the caller's statement transaction and rollback snapshot.
-    pub fn complete(&self, shell: Option<&StoredShellType>) -> Result<(), SQLError> {
+    pub fn complete(
+        &self,
+        shell: Option<&StoredShellType>,
+        kind: uqa_sql::ast::UserTypeKind,
+    ) -> Result<(), SQLError> {
         let Some(shell) = shell else { return Ok(()) };
         let before = self.publication.shell_registry().clone();
         let mut registry = before.clone();
@@ -76,7 +81,8 @@ impl ShellCompletionContext<'_> {
             });
         }
         registry.remove(&name)?;
-        shell_type::publish(self.publication, &before, registry)
+        shell_type::publish(self.publication, &before, registry)?;
+        crate::routines::catalog::complete_shell_signatures(&self.routines, shell.oid, kind)
     }
 }
 
@@ -91,6 +97,10 @@ pub struct ShellTypeContext<'a> {
 }
 
 pub fn create_shell(context: &ShellTypeContext<'_>, name: &str) -> Result<(), SQLError> {
+    declare_shell(context, name).map(drop)
+}
+
+pub(crate) fn declare_shell(context: &ShellTypeContext<'_>, name: &str) -> Result<u32, SQLError> {
     let owner = context.creation.bind_owner()?;
     // DefineType checks superuser authority before resolving the target namespace, even for an undefined type.
     if !role_is_superuser(&context.creation.roles.role_definitions(), &owner) {
@@ -130,5 +140,5 @@ pub fn create_shell(context: &ShellTypeContext<'_>, name: &str) -> Result<(), SQ
     )?;
     shell_type::publish(context.publication, &before, registry)?;
     context.changes.catalog_registry_changed();
-    Ok(())
+    Ok(oid)
 }

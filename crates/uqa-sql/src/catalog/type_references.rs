@@ -135,7 +135,7 @@ impl<'a> TypeReferences<'a> {
             }
         }
         for definition in input.shells.values() {
-            let mut shell = Claim::new(None, 0);
+            let mut shell = Claim::new(Some(UserTypeKind::Shell), 0);
             shell.defined = false;
             result.insert(definition.oid, shell, work).await?;
         }
@@ -230,6 +230,9 @@ impl<'a> TypeReferences<'a> {
         else {
             return Ok(());
         };
+        if identity.kind == UserTypeKind::Shell && identity.dimensions != 0 {
+            return Err(invalid("array of an undefined type"));
+        }
         if identity.kind == UserTypeKind::Domain
             && super::system_catalog_domain_with_control(identity.oid, &control)?.is_some()
         {
