@@ -294,8 +294,11 @@ fn model_rows(
         .skip(uqa_sql::catalog::extensions::ModelSignature::SELECTORS.len())
     {
         let input = control.retain_external_value(value)?;
-        let value = uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
-            input, ty, control,
+        let value = uqa_sql::assignment::conversion::convert_value_to_argument_with_control(
+            input,
+            ty,
+            context.eval_hook,
+            control,
         )?;
         values.push_produced(value)?;
     }
