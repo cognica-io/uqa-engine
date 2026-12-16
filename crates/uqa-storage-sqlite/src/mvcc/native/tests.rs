@@ -20,6 +20,7 @@ mod graph_lookup;
 mod key_matching;
 pub(super) mod materialization;
 mod migration;
+mod model_records;
 mod namespace;
 pub(super) mod namespace_upgrade;
 mod occurrence_guards;

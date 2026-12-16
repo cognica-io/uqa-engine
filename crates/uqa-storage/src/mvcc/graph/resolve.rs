@@ -109,6 +109,7 @@ fn stage_initial_writes(
             write.kind(),
             RecordWriteKind::Marker
                 | RecordWriteKind::StatisticsMaintenance
+                | RecordWriteKind::ModelCounter
                 | RecordWriteKind::IdempotentDelete
         ) || (mode == ResolutionMode::Command
             && matches!(

@@ -242,6 +242,18 @@ impl KeyValueRead for RecordRead<'_> {
             .map_err(VersionError::into_storage_error)
     }
 
+    fn visit_prefix_while(
+        &self,
+        prefix: &[u8],
+        after: Option<&[u8]>,
+        limit: usize,
+        control: &StorageReadControl,
+        visit: &mut crate::read_control::KeyValueWhileVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        visit_live_while(self.view, prefix, after, limit, control, visit)
+            .map_err(VersionError::into_storage_error)
+    }
+
     fn visit_prefix_after(
         &self,
         prefix: &[u8],
@@ -303,6 +315,20 @@ pub(super) fn visit_live(
     control: &StorageReadControl,
     visit: &mut KeyValueReadVisitor<'_>,
 ) -> VersionResult<()> {
+    visit_live_while(view, prefix, after, limit, control, &mut |key, value| {
+        visit(key, value)?;
+        Ok(true)
+    })
+}
+
+fn visit_live_while(
+    view: &MergedRecordSnapshot,
+    prefix: &[u8],
+    after: Option<&[u8]>,
+    limit: usize,
+    control: &StorageReadControl,
+    visit: &mut crate::read_control::KeyValueWhileVisitor<'_>,
+) -> VersionResult<()> {
     control.cancellation().check()?;
     if limit == 0 {
         return Ok(());
@@ -310,7 +336,9 @@ pub(super) fn visit_live(
     let mut count = 0;
     view.visit_prefix(prefix, after, usize::MAX, control, &mut |key, record| {
         if let Some(value) = record.value {
-            visit(key, value)?;
+            if !visit(key, value)? {
+                return Ok(false);
+            }
             count += 1;
         }
         Ok(count < limit)
@@ -441,6 +469,18 @@ impl KeyValueRead for RetainedRecordRead {
         self.read()
             .visit_value_bounded(key, max_bytes, control, visit)
     }
+    fn visit_prefix_while(
+        &self,
+        prefix: &[u8],
+        after: Option<&[u8]>,
+        limit: usize,
+        control: &StorageReadControl,
+        visit: &mut crate::read_control::KeyValueWhileVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        self.read()
+            .visit_prefix_while(prefix, after, limit, control, visit)
+    }
+
     fn visit_prefix_after(
         &self,
         prefix: &[u8],

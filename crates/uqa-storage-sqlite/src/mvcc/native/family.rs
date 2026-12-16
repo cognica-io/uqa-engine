@@ -21,6 +21,7 @@ const LAYOUT_GROUPS: &[&[NativeRecordLayout]] = &[
         super::foreign_servers::LAYOUT,
         super::tuple_marks::LAYOUT,
         super::multixact::LAYOUT,
+        super::model_records::LAYOUT,
     ],
 ];
 
@@ -102,6 +103,7 @@ pub enum NativeRecordFamily {
     ForeignServerMetadata = 63,
     TupleMarks = 64,
     MultiXacts = 65,
+    ModelRecords = 66,
 }
 
 impl NativeRecordFamily {

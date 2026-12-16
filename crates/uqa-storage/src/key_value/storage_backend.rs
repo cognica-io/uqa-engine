@@ -157,6 +157,10 @@ impl PersistentStorageBackend for KeyValueStorageBackend {
         self.store.identifier_allocator()
     }
 
+    fn model_store(&self) -> Option<&dyn crate::model_records::ModelStore> {
+        self.transaction_model().is_versioned().then_some(self)
+    }
+
     fn tuple_version_marks(&self) -> Option<&dyn crate::mvcc::TupleVersionMarks> {
         self.store.tuple_version_marks()
     }

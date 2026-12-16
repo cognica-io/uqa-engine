@@ -38,6 +38,7 @@ pub mod ivf_index;
 pub mod key_value;
 pub mod large_object;
 pub mod memory_capture;
+pub mod model_records;
 pub mod mvcc;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 #[allow(unsafe_code)]

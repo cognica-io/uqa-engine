@@ -10,11 +10,14 @@
 mod codec;
 mod declared;
 mod functions;
+pub mod models;
 pub use codec::{
     ByteOutput, OutputError, TextOutput, TypeCodec, TypeContext, TypeError, TypeImplementation,
     TypeRequest, TypeResult, TypeRuntime,
 };
 pub use declared::TypeIOContext;
+use models::{ModelImplementation, ModelRuntime};
+use uqa_sql::catalog::extensions::models::ModelExportKey;
 
 use std::{collections::BTreeMap, ops::Deref, sync::Arc};
 use uqa_core::extensions::ExtensionTypeIdentity;
@@ -48,6 +51,7 @@ pub struct Deployment {
     package: String,
     identity: ArtifactIdentity,
     types: BTreeMap<TypeExportKey, TypeImplementation>,
+    models: BTreeMap<ModelExportKey, Arc<dyn ModelImplementation>>,
 }
 
 impl Deployment {
@@ -56,6 +60,7 @@ impl Deployment {
             package: package.into(),
             identity,
             types: BTreeMap::new(),
+            models: BTreeMap::new(),
         }
     }
 
@@ -73,8 +78,29 @@ impl Deployment {
         Ok(self)
     }
 
+    pub fn with_model(
+        mut self,
+        key: ModelExportKey,
+        implementation: impl ModelImplementation + 'static,
+    ) -> Result<Self, PackageError> {
+        if self.models.insert(key, Arc::new(implementation)).is_some() {
+            return Err(PackageError::Duplicate(
+                "model implementation",
+                key.0.to_string(),
+            ));
+        }
+        Ok(self)
+    }
+
+    fn check_contract(&self, extension: &sql::RegisteredExtension) -> Result<(), PackageError> {
+        if self.identity.contract != extension.package().digest {
+            return Err(PackageError::Digest(self.package.clone()));
+        }
+        Ok(())
+    }
+
     fn validate(&self, registry: &sql::ExtensionRegistry) -> Result<(), PackageError> {
-        if self.types.is_empty() {
+        if self.types.is_empty() && self.models.is_empty() {
             return Err(PackageError::Invalid(
                 "empty deployment",
                 self.package.clone(),
@@ -84,10 +110,14 @@ impl Deployment {
             let export = registry.type_export(&self.package, *id).ok_or_else(|| {
                 PackageError::Missing("type export", format!("{}:{}", self.package, id.0))
             })?;
-            if self.identity.contract != export.extension.package().digest {
-                return Err(PackageError::Digest(self.package.clone()));
-            }
+            self.check_contract(export.extension)?;
             implementation.validate(export.descriptor)?;
+        }
+        for id in self.models.keys() {
+            let export = registry.model_export(&self.package, *id).ok_or_else(|| {
+                PackageError::Missing("model export", format!("{}:{}", self.package, id.0))
+            })?;
+            self.check_contract(export.extension)?;
         }
         Ok(())
     }
@@ -111,6 +141,28 @@ impl Deref for ExtensionRegistry {
 impl ExtensionRegistry {
     pub fn artifact(&self, package: &str) -> Option<ArtifactIdentity> {
         self.deployments.get(package).map(|entry| entry.identity)
+    }
+
+    pub fn model_runtime(
+        &self,
+        package: &str,
+        key: ModelExportKey,
+    ) -> Result<ModelRuntime<'_>, PackageError> {
+        let export = self
+            .descriptors
+            .model_export(package, key)
+            .ok_or_else(|| PackageError::Missing("model export", format!("{package}:{}", key.0)))?;
+        let implementation = self
+            .deployments
+            .get(package)
+            .and_then(|d| d.models.get(&key))
+            .ok_or_else(|| {
+                PackageError::Missing("model implementation", format!("{package}:{}", key.0))
+            })?;
+        Ok(ModelRuntime::new(
+            export.descriptor,
+            implementation.as_ref(),
+        ))
     }
 
     pub fn type_runtime(
@@ -182,13 +234,17 @@ impl ExtensionRegistryBuilder {
         for deployment in self.deployments.values() {
             deployment.validate(&descriptors)?;
         }
-        for export in descriptors.type_exports() {
+        let registry = ExtensionRegistry {
+            descriptors,
+            deployments: Arc::new(self.deployments),
+        };
+        for export in registry.type_exports() {
             let package = &export.extension.package().key;
             let key = export.descriptor.id;
-            if !self
+            if !registry
                 .deployments
                 .get(package)
-                .is_some_and(|deployment| deployment.types.contains_key(&key))
+                .is_some_and(|d| d.types.contains_key(&key))
             {
                 return Err(PackageError::Missing(
                     "type implementation",
@@ -196,10 +252,10 @@ impl ExtensionRegistryBuilder {
                 ));
             }
         }
-        Ok(ExtensionRegistry {
-            descriptors,
-            deployments: Arc::new(self.deployments),
-        })
+        for export in registry.model_exports() {
+            registry.model_runtime(&export.extension.package().key, export.descriptor.id)?;
+        }
+        Ok(registry)
     }
 }
 

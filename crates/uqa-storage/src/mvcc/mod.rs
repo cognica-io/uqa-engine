@@ -146,4 +146,4 @@ pub use view::{
 };
 
 mod maintenance;
-pub use maintenance::MaintenanceRecordLayout;
+pub use maintenance::{RecordDeltaLayout, RecordDeltaLayout as MaintenanceRecordLayout};

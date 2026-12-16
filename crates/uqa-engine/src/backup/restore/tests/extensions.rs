@@ -831,5 +831,6 @@ fn installing_a_range_also_owns_the_generated_constructors_and_cast() {
 
 mod deployment;
 mod index_support;
+mod model_records;
 mod operators;
 mod ordered_keys;

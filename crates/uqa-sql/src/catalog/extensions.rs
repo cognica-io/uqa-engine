@@ -14,6 +14,7 @@ pub use installed::{
     CapturedExtensions, ExtensionConfiguration, InstalledExtensions, StoredExtension,
 };
 mod manifest;
+pub mod models;
 mod paths;
 mod types;
 mod validation;
@@ -125,7 +126,7 @@ pub struct AvailableVersion<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct ExtensionRegistry {
     registered: Arc<BTreeMap<String, RegisteredExtension>>,
-    type_index: Arc<BTreeMap<String, types::TypeIndex>>,
+    export_index: Arc<BTreeMap<String, types::ExportIndex>>,
 }
 
 impl ExtensionRegistry {
@@ -276,7 +277,7 @@ impl ExtensionRegistryBuilder {
     pub fn seal(self) -> Result<ExtensionRegistry, PackageError> {
         validation::dependencies(&self.packages, &self.registered)?;
         Ok(ExtensionRegistry {
-            type_index: Arc::new(types::TypeIndex::build(self.registered.values())),
+            export_index: Arc::new(types::ExportIndex::build(self.registered.values())),
             registered: Arc::new(self.registered),
         })
     }

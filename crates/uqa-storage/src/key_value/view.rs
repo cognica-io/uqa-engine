@@ -238,6 +238,21 @@ pub trait KeyValueRead {
         ))
     }
 
+    /// As in `visit_prefix_after`, with early termination for value and byte boundaries.
+    fn visit_prefix_while(
+        &self,
+        _prefix: &[u8],
+        _after: Option<&[u8]>,
+        _limit: usize,
+        control: &StorageReadControl,
+        _visit: &mut crate::read_control::KeyValueWhileVisitor<'_>,
+    ) -> StorageBackendResult<()> {
+        control.check()?;
+        Err(super::codec::other_error(
+            "stoppable prefix reads are not supported",
+        ))
+    }
+
     /// Visit at most `limit` values in key order, strictly after `after`, without advancing this read boundary.
     fn visit_prefix_after(
         &self,
