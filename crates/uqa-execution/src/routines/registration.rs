@@ -153,13 +153,36 @@ fn new_routine_oid(
         .map_err(|_| SQLError::Internal(format!("invalid routine OID {oid}")))
 }
 
+struct Replacement {
+    procedure: uqa_sql::catalog::base_type::TypeProcedure,
+    display: String,
+    supplies_type_io: bool,
+}
+
+impl Replacement {
+    fn validate_body(&self, existing: &FunctionBody, next: &FunctionBody) -> Result<(), SQLError> {
+        if !self.supplies_type_io {
+            return Ok(());
+        }
+        if let (FunctionBody::External(old), FunctionBody::External(new)) = (existing, next) {
+            if old.module == new.module && old.binding == new.binding {
+                return Ok(());
+            }
+        }
+        Err(SQLError::Routine {
+            sqlstate: "2BP01".into(),
+            message: format!("cannot change the type I/O implementation of function {} because a type depends on it", self.display),
+        })
+    }
+}
+
 /// Capture the existing routine's display before holding its registry for publication: catalog output reads that registry. The selected incarnation is checked again after acquiring the write guard.
-fn replacement_display(
+fn replacement_target(
     context: &RoutineRegistrationContext<'_>,
     name: &str,
     signature: &[String],
     replace: bool,
-) -> Result<Option<([u8; 16], u32, String)>, SQLError> {
+) -> Result<Option<Replacement>, SQLError> {
     let snapshot = context.catalog.registry.routine_snapshot();
     let Some(function) = snapshot.get(name).and_then(|overloads| {
         overloads
@@ -184,22 +207,38 @@ fn replacement_display(
             ))?;
         }
     }
-    Ok(Some((
-        object_id,
-        oid,
-        context.catalog.names.routine_identity_display(oid)?,
-    )))
+    let procedure = uqa_sql::catalog::base_type::TypeProcedure { oid, object_id };
+    let supplies_type_io = replace
+        && matches!(&function.def.body, FunctionBody::External(_))
+        && context
+            .shells
+            .registries
+            .shells
+            .shell_registry()
+            .values()
+            .filter_map(|shell| shell.definition.as_ref())
+            .any(|base| {
+                base.metadata
+                    .io
+                    .procedures()
+                    .any(|(_, selected)| selected == procedure)
+            });
+    Ok(Some(Replacement {
+        procedure,
+        display: context.catalog.names.routine_identity_display(oid)?,
+        supplies_type_io,
+    }))
 }
 
-fn checked_replacement_display<'a>(
-    display: Option<&'a ([u8; 16], u32, String)>,
+fn checked_replacement<'a>(
+    target: Option<&'a Replacement>,
     existing: &CreateFunction,
-) -> Result<&'a str, SQLError> {
-    display
-        .filter(|(object_id, oid, _)| {
-            existing.object_id == Some(*object_id) && existing.catalog_oid == Some(*oid)
+) -> Result<&'a Replacement, SQLError> {
+    target
+        .filter(|selected| {
+            existing.object_id == Some(selected.procedure.object_id)
+                && existing.catalog_oid == Some(selected.procedure.oid)
         })
-        .map(|(_, _, label)| label.as_str())
         .ok_or_else(|| SQLError::Routine {
             sqlstate: "40001".into(),
             message: format!("routine `{}` changed during replacement", existing.name),
@@ -291,7 +330,7 @@ fn register(
                 .is_some_and(|role| role.has(RoleAttribute::Superuser));
             let memberships = context.catalog.roles.role_memberships();
             analysis::validate_routine_security_attributes(&def, current_user_is_superuser)?;
-            let replacement = replacement_display(context, &name, &signature, def.or_replace)?;
+            let replacement = replacement_target(context, &name, &signature, def.or_replace)?;
             let registry = context.catalog.registry.routines_write();
             let mut next = registry.clone();
             let mut def = def.clone();
@@ -303,14 +342,16 @@ fn register(
                 .position(|function| routine_signature_types(&function.def) == signature)
             {
                 let existing = &overloads[pos].def;
+                let target = checked_replacement(replacement.as_ref(), existing)?;
                 analysis::prepare_routine_replacement(
                     existing,
                     &mut def,
                     &current_user,
                     &roles,
                     &memberships,
-                    checked_replacement_display(replacement.as_ref(), existing)?,
+                    &target.display,
                 )?;
+                target.validate_body(&existing.body, &def.body)?;
                 let published = super::catalog::revision::replacement(def, bound.body.clone())?;
                 overloads[pos] = Arc::clone(&published);
                 published

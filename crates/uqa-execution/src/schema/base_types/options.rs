@@ -171,13 +171,13 @@ impl<'a> Options<'a> {
         layout.validate()?;
         Ok(Declaration {
             layout,
+            hooks,
             io,
             category,
             preferred,
             delimiter,
             default,
             collation_oid,
-            hooks,
         })
     }
 }

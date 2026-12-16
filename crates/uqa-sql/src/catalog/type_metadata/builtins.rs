@@ -228,6 +228,8 @@ pub fn pg_type_name(ty: &ColumnType) -> String {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Domain { name, .. } => name.clone(),
+        ColumnType::Base(reference) => reference.name.clone(),
+        ColumnType::Shell(reference) => reference.name.clone(),
         ColumnType::Enum(reference) => reference.name.clone(),
         ColumnType::Composite(reference) => reference.name.clone(),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

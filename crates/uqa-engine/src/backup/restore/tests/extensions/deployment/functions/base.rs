@@ -160,3 +160,72 @@ fn definition_and_host_selection_survive_every_backup_cut(
         assert_eq!(after[1]["typname"], Value::Str("changed".into()));
     }
 }
+
+#[test]
+fn selected_implementation_survives_replacement_and_shadowing() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, "CREATE SCHEMA x");
+    execute(
+        &db,
+        "CREATE FUNCTION public.read_text(int) RETURNS int LANGUAGE SQL AS 'SELECT $1'",
+    );
+    let other = |schema: &str| {
+        format!("CREATE OR REPLACE FUNCTION {schema}.read_text(cstring) RETURNS public.item LANGUAGE c AS '{}', 'other_input'", super::PACKAGE)
+    };
+    execute(&db, &other("x"));
+    execute(&db, "SET search_path = x, public");
+    fails(
+        &db,
+        "CREATE TYPE public.item (input=read_text, output=show_item)",
+        "42P17",
+    );
+    execute(&db, COMPLETE);
+    let before = metadata(&db);
+    fails(&db, &other("public"), "2BP01");
+    execute(&db,&format!("CREATE OR REPLACE FUNCTION public.read_text(cstring) RETURNS public.item LANGUAGE c AS '{}', 'read_text' STRICT STABLE", super::PACKAGE));
+    assert_eq!(metadata(&db), before);
+    execute(&db, "RESET search_path");
+    fails(&db, "SELECT show_item(read_text('hello'))", "42725");
+    assert_eq!(
+        execute(
+            &db,
+            "SELECT show_item(read_text('hello'::cstring)) AS rendered"
+        )[0]["rendered"],
+        Value::Str("hello".into())
+    );
+    assert_eq!(
+        execute(&db, "SELECT read_text(9) AS n")[0]["n"],
+        Value::Int(9)
+    );
+}
+
+#[test]
+fn generated_array_and_dependent_procedures_follow_the_element() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, "CREATE ROLE ordinary");
+    execute(&db, "SET ROLE ordinary");
+    fails(&db, COMPLETE, "42501");
+    execute(&db, "RESET ROLE");
+    execute(&db, COMPLETE);
+    fails(&db, "DROP TYPE _item", "2BP01");
+    fails(&db, "ALTER TYPE _item RENAME TO relocated", "42809");
+    fails(&db, "DROP FUNCTION read_text(cstring)", "2BP01");
+    fails(&db, "DROP TYPE item", "2BP01");
+    let before = metadata(&db);
+    execute(&db, "CREATE TYPE _item AS ENUM ('abc')");
+    execute(&db, "CREATE SCHEMA s");
+    execute(&db, "ALTER TYPE item SET SCHEMA s");
+    let moved=execute(&db,"SELECT typname,oid FROM pg_type WHERE typnamespace = 's'::regnamespace AND typname IN ('__item','item') ORDER BY typname");
+    assert_eq!(moved.len(), 2);
+    assert_eq!(moved[0]["oid"], before[0]["oid"]);
+    assert_eq!(moved[1]["oid"], before[1]["oid"]);
+    assert_eq!(execute(&db,"SELECT count(*) AS n FROM pg_depend WHERE classid='pg_type'::regclass AND refclassid='pg_proc'::regclass AND objid='s.item'::regtype AND deptype='n'")[0]["n"],Value::Int(2));
+    external_call(&db);
+    execute(&db, "DROP FUNCTION read_text(cstring) CASCADE");
+    assert!(super::support_functions(&db).is_empty());
+    assert_eq!(metadata(&db).len(), 1);
+}

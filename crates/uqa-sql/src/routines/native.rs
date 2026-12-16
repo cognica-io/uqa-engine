@@ -104,7 +104,6 @@ impl<'a> NativeRoutineReferences<'a> {
         retire_entries(self.trigger_names.into_iter(), &self.control, work).await
     }
 
-    /// Validate a selected function identity and its original declared signature. Display names can be historical after a rename; the ordinary lookup contract selects a concrete identity independently of that spelling.
     /// Match the installed incarnation and SQL declaration without name lookup.
     pub async fn type_io_with_work(
         &self,
@@ -140,6 +139,7 @@ impl<'a> NativeRoutineReferences<'a> {
         Ok(external)
     }
 
+    /// Validate a selected function identity and its original declared signature. Display names can be historical after a rename; the ordinary lookup contract selects a concrete identity independently of that spelling.
     pub fn binding(&self, binding: &FunctionBinding) -> Result<(), SQLError> {
         inline(self.binding_with_work(binding, &mut ()))
     }

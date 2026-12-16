@@ -53,34 +53,7 @@ pub fn displace_array_type(
     registries: UserTypeRegistries<'_>,
     requested: &RelationIdentity,
 ) -> Result<bool, SQLError> {
-    let base_holder = registries
-        .shells
-        .shell_registry()
-        .iter()
-        .find(|(_, definition)| {
-            definition.identity.schema == requested.schema
-                && definition
-                    .definition
-                    .as_ref()
-                    .is_some_and(|base| base.array_name == requested.name)
-        })
-        .map(|(name, _)| name.clone());
-    if let Some(holder) = base_holder {
-        let moved = reserve_array_name(creation, &requested.schema, &requested.name)?;
-        let before = registries.shells.shell_registry().clone();
-        let mut registry = before.clone();
-        let disappeared = || SQLError::Internal("displaced base array holder disappeared".into());
-        registry
-            .edit(&holder, |definition| {
-                definition
-                    .definition
-                    .as_mut()
-                    .ok_or_else(disappeared)?
-                    .array_name = moved;
-                Ok(())
-            })?
-            .ok_or_else(disappeared)?;
-        crate::catalog::shell_type::publish(registries.shells, &before, registry)?;
+    if displace_base_array(creation, registries, requested)? {
         return Ok(true);
     }
     let enum_holder = registries
@@ -156,6 +129,44 @@ pub fn displace_array_type(
         return Ok(true);
     }
     creation.runtime.displace_relation_array(requested)
+}
+
+fn displace_base_array(
+    creation: &RelationCreationContext<'_>,
+    registries: UserTypeRegistries<'_>,
+    requested: &RelationIdentity,
+) -> Result<bool, SQLError> {
+    let base_holder = registries
+        .shells
+        .shell_registry()
+        .iter()
+        .find(|(_, definition)| {
+            definition.identity.schema == requested.schema
+                && definition
+                    .definition
+                    .as_ref()
+                    .is_some_and(|base| base.array_name == requested.name)
+        })
+        .map(|(name, _)| name.clone());
+    if let Some(holder) = base_holder {
+        let moved = reserve_array_name(creation, &requested.schema, &requested.name)?;
+        let before = registries.shells.shell_registry().clone();
+        let mut registry = before.clone();
+        let disappeared = || SQLError::Internal("displaced base array holder disappeared".into());
+        registry
+            .edit(&holder, |definition| {
+                definition
+                    .definition
+                    .as_mut()
+                    .ok_or_else(disappeared)?
+                    .array_name = moved;
+                Ok(())
+            })?
+            .ok_or_else(disappeared)?;
+        crate::catalog::shell_type::publish(registries.shells, &before, registry)?;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 fn displace_range_array(

@@ -120,67 +120,47 @@ pub(super) async fn select<'a>(
             }
         }
     }
-    for definition in catalog.domains() {
-        checkpoint(control, work).await?;
-        if !equal(&definition.identity.schema, schema, control, work).await? {
-            continue;
-        }
-        let array = match &definition.array_name {
-            Some(array) => equal(array, name, control, work).await?,
-            None => uqa_sql::catalog::array_type_names::default_array_type_name_matches(
-                &definition.identity.name,
-                name,
-            ),
-        };
-        let base = equal(&definition.identity.name, name, control, work).await?;
-        if base || array {
-            return Ok(Some(Selected {
-                definition: Definition::Domain(definition),
-                array: !base,
-            }));
-        }
+    let domains = catalog.domains().map(|ty| {
+        Some((
+            &ty.identity,
+            ty.array_name.as_deref(),
+            Definition::Domain(ty),
+        ))
+    });
+    if let Some(selected) = named(domains, schema, name, control, work).await? {
+        return Ok(Some(selected));
     }
-    for definition in catalog.shells() {
-        checkpoint(control, work).await?;
-        let Some(completed) = &definition.definition else {
-            continue;
-        };
-        if !equal(&definition.identity.schema, schema, control, work).await? {
-            continue;
-        }
-        let base = equal(&definition.identity.name, name, control, work).await?;
-        if base || equal(&completed.array_name, name, control, work).await? {
-            return Ok(Some(Selected {
-                definition: Definition::Base(definition),
-                array: !base,
-            }));
-        }
+    let bases = catalog.shells().map(|ty| {
+        ty.definition.as_ref().map(|base| {
+            (
+                &ty.identity,
+                Some(base.array_name.as_str()),
+                Definition::Base(ty),
+            )
+        })
+    });
+    if let Some(selected) = named(bases, schema, name, control, work).await? {
+        return Ok(Some(selected));
     }
-    for definition in catalog.enums() {
-        checkpoint(control, work).await?;
-        if !equal(&definition.identity.schema, schema, control, work).await? {
-            continue;
-        }
-        let base = equal(&definition.identity.name, name, control, work).await?;
-        if base || equal(&definition.array_name, name, control, work).await? {
-            return Ok(Some(Selected {
-                definition: Definition::Enum(definition),
-                array: !base,
-            }));
-        }
+    let enums = catalog.enums().map(|ty| {
+        Some((
+            &ty.identity,
+            Some(ty.array_name.as_str()),
+            Definition::Enum(ty),
+        ))
+    });
+    if let Some(selected) = named(enums, schema, name, control, work).await? {
+        return Ok(Some(selected));
     }
-    for definition in catalog.composites() {
-        checkpoint(control, work).await?;
-        if !equal(&definition.identity.schema, schema, control, work).await? {
-            continue;
-        }
-        let base = equal(&definition.identity.name, name, control, work).await?;
-        if base || equal(&definition.array_name, name, control, work).await? {
-            return Ok(Some(Selected {
-                definition: Definition::Composite(definition),
-                array: !base,
-            }));
-        }
+    let composites = catalog.composites().map(|ty| {
+        Some((
+            &ty.identity,
+            Some(ty.array_name.as_str()),
+            Definition::Composite(ty),
+        ))
+    });
+    if let Some(selected) = named(composites, schema, name, control, work).await? {
+        return Ok(Some(selected));
     }
     Ok(
         relations::select_name_from(catalog, schema, name, control, work)
@@ -190,4 +170,45 @@ pub(super) async fn select<'a>(
                 array: false,
             }),
     )
+}
+
+type Named<'a> = (
+    &'a uqa_core::RelationIdentity,
+    Option<&'a str>,
+    Definition<'a>,
+);
+
+/// A shell still counts as a visited definition. Only completed declarations
+/// supply scalar and array identities.
+async fn named<'a>(
+    candidates: impl Iterator<Item = Option<Named<'a>>>,
+    schema: &str,
+    name: &str,
+    control: &ProductionControl<'_>,
+    work: &mut impl Work,
+) -> Result<Option<Selected<'a>>, SQLError> {
+    for entry in candidates {
+        checkpoint(control, work).await?;
+        let Some((identity, array_name, definition)) = entry else {
+            continue;
+        };
+        if !equal(&identity.schema, schema, control, work).await? {
+            continue;
+        }
+        let base = equal(&identity.name, name, control, work).await?;
+        let array = match array_name {
+            Some(array) => equal(array, name, control, work).await?,
+            None => uqa_sql::catalog::array_type_names::default_array_type_name_matches(
+                &identity.name,
+                name,
+            ),
+        };
+        if base || array {
+            return Ok(Some(Selected {
+                definition,
+                array: !base,
+            }));
+        }
+    }
+    Ok(None)
 }
