@@ -27,7 +27,7 @@ impl PyEngine {
         let result = py
             .detach(|| {
                 let mut result = inner.sql(&query, &params)?;
-                inner.render_enum_labels(&mut result)?;
+                inner.render_binding_values(&mut result)?;
                 Ok::<_, uqa_sql::SQLError>(result)
             })
             .map_err(runtime_error)?;
@@ -53,7 +53,7 @@ impl PyEngine {
         let borrowed = uqa_sql::params::borrow_sql_batch(&statements);
         let inner = self.inner()?;
         let results = py
-            .detach(|| inner.sql_batch_with_labels(&borrowed))
+            .detach(|| inner.sql_batch_for_binding(&borrowed))
             .map_err(runtime_error)?;
         Ok(results.into_iter().map(Into::into).collect())
     }

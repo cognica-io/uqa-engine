@@ -36,6 +36,9 @@ pub(super) fn value_from_py(value: &Bound<'_, PyAny>) -> PyResult<Value> {
     if let Ok(bytes) = value.cast::<PyBytes>() {
         return Ok(Value::Bytes(bytes.as_bytes().to_vec()));
     }
+    if let Ok(extension) = value.cast::<super::extensions::PyExtensionValue>() {
+        return Ok(Value::Extension(extension.get().0.clone()));
+    }
     if let Ok(dict) = value.cast::<PyDict>() {
         let mut out = BTreeMap::new();
         for (key, value) in dict.iter() {
@@ -85,9 +88,9 @@ pub(super) fn value_to_py(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> 
         }
         Value::Temporal(value) => temporal_to_string(value).into_py_any(py),
         // Result conversion renders enum columns through the engine catalog before reaching this context-free converter.
-        Value::Extension(_) => Err(super::errors::runtime_error(
-            uqa_sql::expr::missing_type_output(),
-        )),
+        Value::Extension(value) => {
+            super::extensions::PyExtensionValue(value.clone()).into_py_any(py)
+        }
         Value::Enum(value) => Err(super::errors::runtime_error(
             uqa_sql::expr::catalog_output_required(value),
         )),

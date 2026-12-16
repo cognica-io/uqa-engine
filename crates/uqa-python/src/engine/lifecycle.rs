@@ -10,21 +10,26 @@ use super::{
     compression_options, pyfunction, pymethods, runtime_error, Engine, PathBuf, PyEngine,
     PyIOError, PyResult, RetainedValue,
 };
+use crate::extensions::{startup, PyExtensionRegistry};
 
 #[pymethods]
 impl PyEngine {
     #[new]
-    fn new() -> Self {
-        Self {
-            inner: Some(RetainedValue::new(Engine::new())),
-        }
+    #[pyo3(signature = (*, extensions=None))]
+    fn new(extensions: Option<&PyExtensionRegistry>) -> PyResult<Self> {
+        Ok(Self {
+            inner: Some(RetainedValue::new(
+                startup(extensions)?.in_memory().map_err(runtime_error)?,
+            )),
+        })
     }
 
     #[staticmethod]
-    fn open(path: PathBuf) -> PyResult<Self> {
+    #[pyo3(signature = (path, *, extensions=None))]
+    fn open(path: PathBuf, extensions: Option<&PyExtensionRegistry>) -> PyResult<Self> {
         Ok(Self {
             inner: Some(RetainedValue::new(
-                Engine::open(&path).map_err(runtime_error)?,
+                startup(extensions)?.open(&path).map_err(runtime_error)?,
             )),
         })
     }
@@ -41,20 +46,33 @@ impl PyEngine {
     }
 
     #[staticmethod]
-    fn open_encrypted(path: PathBuf, key: &str) -> PyResult<Self> {
+    #[pyo3(signature = (path, key, *, extensions=None))]
+    fn open_encrypted(
+        path: PathBuf,
+        key: &str,
+        extensions: Option<&PyExtensionRegistry>,
+    ) -> PyResult<Self> {
         Ok(Self {
             inner: Some(RetainedValue::new(
-                Engine::open_encrypted(&path, key).map_err(runtime_error)?,
+                startup(extensions)?
+                    .open_encrypted(&path, key)
+                    .map_err(runtime_error)?,
             )),
         })
     }
 
     #[staticmethod]
-    #[pyo3(signature = (path, key=None))]
-    fn open_auto(path: PathBuf, key: Option<&str>) -> PyResult<Self> {
+    #[pyo3(signature = (path, key=None, *, extensions=None))]
+    fn open_auto(
+        path: PathBuf,
+        key: Option<&str>,
+        extensions: Option<&PyExtensionRegistry>,
+    ) -> PyResult<Self> {
         Ok(Self {
             inner: Some(RetainedValue::new(
-                Engine::open_auto(&path, key).map_err(runtime_error)?,
+                startup(extensions)?
+                    .open_auto(&path, key)
+                    .map_err(runtime_error)?,
             )),
         })
     }
@@ -67,24 +85,27 @@ impl PyEngine {
     }
 
     #[staticmethod]
-    #[pyo3(signature = (path, codec="zstd", page_size=None, chunk_pages=None, level=None))]
+    #[pyo3(signature = (path, codec="zstd", page_size=None, chunk_pages=None, level=None, *, extensions=None))]
     fn open_compressed(
         path: PathBuf,
         codec: &str,
         page_size: Option<u32>,
         chunk_pages: Option<u32>,
         level: Option<i32>,
+        extensions: Option<&PyExtensionRegistry>,
     ) -> PyResult<Self> {
         let compression = compression_options(codec, page_size, chunk_pages, level)?;
         Ok(Self {
             inner: Some(RetainedValue::new(
-                Engine::open_compressed(&path, compression).map_err(runtime_error)?,
+                startup(extensions)?
+                    .open_compressed(&path, compression)
+                    .map_err(runtime_error)?,
             )),
         })
     }
 
     #[staticmethod]
-    #[pyo3(signature = (path, key, codec="zstd", page_size=None, chunk_pages=None, level=None))]
+    #[pyo3(signature = (path, key, codec="zstd", page_size=None, chunk_pages=None, level=None, *, extensions=None))]
     fn open_compressed_encrypted(
         path: PathBuf,
         key: &str,
@@ -92,11 +113,13 @@ impl PyEngine {
         page_size: Option<u32>,
         chunk_pages: Option<u32>,
         level: Option<i32>,
+        extensions: Option<&PyExtensionRegistry>,
     ) -> PyResult<Self> {
         let compression = compression_options(codec, page_size, chunk_pages, level)?;
         Ok(Self {
             inner: Some(RetainedValue::new(
-                Engine::open_compressed_encrypted(&path, key, compression)
+                startup(extensions)?
+                    .open_compressed_encrypted(&path, key, compression)
                     .map_err(runtime_error)?,
             )),
         })
@@ -104,19 +127,29 @@ impl PyEngine {
 }
 
 #[pyfunction]
-pub(crate) fn open(path: PathBuf) -> PyResult<PyEngine> {
-    PyEngine::open(path)
+#[pyo3(signature = (path, *, extensions=None))]
+pub(crate) fn open(path: PathBuf, extensions: Option<&PyExtensionRegistry>) -> PyResult<PyEngine> {
+    PyEngine::open(path, extensions)
 }
 
 #[pyfunction]
-pub(crate) fn open_encrypted(path: PathBuf, key: &str) -> PyResult<PyEngine> {
-    PyEngine::open_encrypted(path, key)
+#[pyo3(signature = (path, key, *, extensions=None))]
+pub(crate) fn open_encrypted(
+    path: PathBuf,
+    key: &str,
+    extensions: Option<&PyExtensionRegistry>,
+) -> PyResult<PyEngine> {
+    PyEngine::open_encrypted(path, key, extensions)
 }
 
 #[pyfunction]
-#[pyo3(signature = (path, key=None))]
-pub(crate) fn open_auto(path: PathBuf, key: Option<&str>) -> PyResult<PyEngine> {
-    PyEngine::open_auto(path, key)
+#[pyo3(signature = (path, key=None, *, extensions=None))]
+pub(crate) fn open_auto(
+    path: PathBuf,
+    key: Option<&str>,
+    extensions: Option<&PyExtensionRegistry>,
+) -> PyResult<PyEngine> {
+    PyEngine::open_auto(path, key, extensions)
 }
 
 #[pyfunction]
@@ -125,19 +158,20 @@ pub(crate) fn detect_database_file(path: PathBuf) -> PyResult<&'static str> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (path, codec="zstd", page_size=None, chunk_pages=None, level=None))]
+#[pyo3(signature = (path, codec="zstd", page_size=None, chunk_pages=None, level=None, *, extensions=None))]
 pub(crate) fn open_compressed(
     path: PathBuf,
     codec: &str,
     page_size: Option<u32>,
     chunk_pages: Option<u32>,
     level: Option<i32>,
+    extensions: Option<&PyExtensionRegistry>,
 ) -> PyResult<PyEngine> {
-    PyEngine::open_compressed(path, codec, page_size, chunk_pages, level)
+    PyEngine::open_compressed(path, codec, page_size, chunk_pages, level, extensions)
 }
 
 #[pyfunction]
-#[pyo3(signature = (path, key, codec="zstd", page_size=None, chunk_pages=None, level=None))]
+#[pyo3(signature = (path, key, codec="zstd", page_size=None, chunk_pages=None, level=None, *, extensions=None))]
 pub(crate) fn open_compressed_encrypted(
     path: PathBuf,
     key: &str,
@@ -145,6 +179,7 @@ pub(crate) fn open_compressed_encrypted(
     page_size: Option<u32>,
     chunk_pages: Option<u32>,
     level: Option<i32>,
+    extensions: Option<&PyExtensionRegistry>,
 ) -> PyResult<PyEngine> {
-    PyEngine::open_compressed_encrypted(path, key, codec, page_size, chunk_pages, level)
+    PyEngine::open_compressed_encrypted(path, key, codec, page_size, chunk_pages, level, extensions)
 }
