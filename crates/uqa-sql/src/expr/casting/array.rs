@@ -49,17 +49,24 @@ pub fn parse_pg_array_literal_with_control(
     text: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ArrayValue>> {
-    parse_pg_array_literal_with_input(text, control, Ok)
+    parse_pg_array_literal_with_input(
+        text,
+        char::from(crate::catalog::type_metadata::DEFAULT_TYPE_DELIMITER),
+        control,
+        Ok,
+    )
 }
 
 /// Convert each completed leaf before reading later tokens, retaining both its value and its admitted owner.
 pub(in crate::expr) fn parse_pg_array_literal_with_input(
     text: &str,
+    delimiter: char,
     control: &ProductionControl<'_>,
     input: impl FnMut(Produced<Value>) -> Result<Produced<Value>>,
 ) -> Result<Produced<ArrayValue>> {
     inline(parse_pg_array_literal_with_work(
         text,
+        delimiter,
         control,
         input,
         &mut (),
@@ -68,11 +75,12 @@ pub(in crate::expr) fn parse_pg_array_literal_with_input(
 
 pub(in crate::expr) async fn parse_pg_array_literal_with_work<W: Work + Send>(
     text: &str,
+    delimiter: char,
     control: &ProductionControl<'_>,
     mut input: impl FnMut(Produced<Value>) -> Result<Produced<Value>>,
     work: &mut W,
 ) -> Result<Produced<ArrayValue>> {
-    let mut parser = literal::ArrayLiteralParser::new(text, *control);
+    let mut parser = literal::ArrayLiteralParser::new(text, delimiter, *control);
     let (declared_dimensions, items) = parser.parse(&mut input, work).await?;
     match array_shape_from(&items, control, work).await {
         Ok(shape) => drop(shape),

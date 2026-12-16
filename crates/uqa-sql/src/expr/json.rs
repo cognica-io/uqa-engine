@@ -152,9 +152,8 @@ pub fn value_to_json_text_with_catalog(
             serde_json::Value::String(super::value_to_string(value)?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),
-        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
-        Value::Enum(value) => {
-            serde_json::Value::String(super::enums::enum_label(catalog, value)?.label).to_string()
+        Value::Extension(_) | Value::Enum(_) => {
+            serde_json::Value::String(scalar_key(value, catalog)?).to_string()
         }
         Value::Datum(datum) => {
             let control = uqa_core::memory::ProductionControl::uncontrolled();
@@ -378,6 +377,10 @@ fn scalar_key(value: &Value, catalog: Option<&dyn super::SQLValueCatalog>) -> Re
             )?;
             scalar_key(&decoded, catalog)
         }
+        Value::Extension(value) => catalog
+            .ok_or_else(super::missing_type_output)?
+            .extension_output(value, &uqa_core::memory::ProductionControl::uncontrolled())
+            .map(|text| text.into_uncontrolled().expect("ordinary JSON type output")),
         Value::Enum(value) => Ok(super::enums::enum_label(catalog, value)?.label),
         _ => super::value_to_string(value),
     }

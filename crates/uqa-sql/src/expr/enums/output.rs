@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Container output admits current label text and all transformed buffers before allocation.
+//! Container output admits catalog-rendered text and all transformed buffers before allocation.
 
 use super::{invalid_internal_value, labels, EnumLabelCatalog, Result, SQLError};
 use uqa_core::{
@@ -31,7 +31,14 @@ pub(crate) fn render_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     map_with_control(value, control, &mut |value| {
-        let (text, memory) = label_text_with_control(catalog, value, control)?.into_parts();
+        let text = match value {
+            Value::Enum(value) => label_text_with_control(catalog, value, control)?,
+            Value::Extension(value) => catalog
+                .ok_or_else(crate::expr::missing_type_output)?
+                .extension_output(value, control)?,
+            _ => unreachable!("only selected catalog carriers reach type output"),
+        };
+        let (text, memory) = text.into_parts();
         Ok(control.finish(Value::Str(text), memory)?)
     })
 }
@@ -39,11 +46,11 @@ pub(crate) fn render_with_control(
 pub(super) fn map_with_control(
     value: &Value,
     control: &ProductionControl<'_>,
-    convert: &mut dyn FnMut(&EnumValue) -> Result<Produced<Value>>,
+    convert: &mut dyn FnMut(&Value) -> Result<Produced<Value>>,
 ) -> Result<Produced<Value>> {
     control.check()?;
     match value {
-        Value::Enum(value) => convert(value),
+        Value::Enum(_) | Value::Extension(_) => convert(value),
         Value::Array(array) => {
             let elements = values(convert, array.elements(), control)?;
             let mut bounds = ProductionVec::new(*control);
@@ -88,7 +95,7 @@ pub(super) fn map_with_control(
 }
 
 fn values(
-    convert: &mut dyn FnMut(&EnumValue) -> Result<Produced<Value>>,
+    convert: &mut dyn FnMut(&Value) -> Result<Produced<Value>>,
     source: &[Value],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<Value>>> {
@@ -101,7 +108,7 @@ fn values(
 }
 
 fn map(
-    convert: &mut dyn FnMut(&EnumValue) -> Result<Produced<Value>>,
+    convert: &mut dyn FnMut(&Value) -> Result<Produced<Value>>,
     source: &std::collections::BTreeMap<String, Value>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {

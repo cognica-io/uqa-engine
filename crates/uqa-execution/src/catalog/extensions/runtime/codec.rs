@@ -289,6 +289,21 @@ impl<'a> TypeRuntime<'a> {
         self.decode(request, frame)
     }
 
+    pub(super) fn read_tuple(
+        &self,
+        request: TypeRequest<'_>,
+        bytes: &[u8],
+    ) -> TypeResult<ExtensionValue> {
+        let frame = ExtensionFrame::from_tuple(
+            bytes,
+            self.ty,
+            |format| self.layout(format),
+            request.memory,
+            request.cancellation,
+        )?;
+        self.decode(request, frame)
+    }
+
     pub fn decode(
         &self,
         request: TypeRequest<'_>,

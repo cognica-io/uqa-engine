@@ -75,6 +75,17 @@ impl uqa_sql::expr::EngineHook for Engine {
         self.push_sql_notice(notice);
     }
 
+    fn read_base_input(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        text: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.input(reference, text, control)
+        })
+    }
+
     fn read_range_input(
         &self,
         oid: u32,

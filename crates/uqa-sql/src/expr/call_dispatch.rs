@@ -96,7 +96,7 @@ fn eval_function_call_inner(
     let call_args = if super::enums::call_applies_output_functions(lower, &call_args)
         && call_args
             .iter()
-            .any(|(_, value)| super::enums::contains_enum_carrier(value))
+            .any(|(_, value)| super::enums::needs_catalog_output(value))
     {
         super::enums::render_call_arguments(
             ctx.engine.and_then(super::EngineHook::enum_labels),

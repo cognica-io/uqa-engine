@@ -181,12 +181,17 @@ fn input_uses_abbreviation(
         return reads(text);
     }
     let mut used = false;
-    super::array::parse_pg_array_literal_with_input(text, control, |element| {
-        if let Value::Str(token) = &*element {
-            used = used || reads(token)?;
-        }
-        Ok(element)
-    })?;
+    super::array::parse_pg_array_literal_with_input(
+        text,
+        char::from(crate::catalog::type_metadata::DEFAULT_TYPE_DELIMITER),
+        control,
+        |element| {
+            if let Value::Str(token) = &*element {
+                used = used || reads(token)?;
+            }
+            Ok(element)
+        },
+    )?;
     Ok(used)
 }
 

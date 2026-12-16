@@ -9,7 +9,7 @@
 
 use super::context::RoutineInvocationContext;
 use crate::catalog::extensions::runtime::{ExtensionRegistry, TypeError, TypeRequest};
-use uqa_core::{extensions::ExtensionTypeIdentity, Value};
+use uqa_core::Value;
 use uqa_sql::{
     ast::{CreateFunction, ExternalFunction},
     catalog::extensions::TypeFunction,
@@ -25,7 +25,7 @@ pub(super) fn call(
     let resources = context.runtime.planning_resources()?;
     let control = resources.control();
     control.check()?;
-    let (export, operation) = ExtensionRegistry::external_operation(external)?;
+    let (_, operation) = ExtensionRegistry::external_operation(external)?;
     let declared = operation.declared_type(definition, &control)?;
     let ty = context
         .types
@@ -40,15 +40,12 @@ pub(super) fn call(
             })
         }
     };
-    let identity = ExtensionTypeIdentity::new(context.session.database_identity()?, object_id)
-        .map_err(|error| TypeError::from(error).into_sql(operation))?;
-    let runtime = context
-        .packages
-        .type_runtime(&external.module, export, identity)
-        .map_err(|error| SQLError::Routine {
-            sqlstate: "58P01".into(),
-            message: error.to_string(),
-        })?;
+    let runtime = context.packages.bound_type_runtime(
+        external,
+        context.session.database_identity()?,
+        object_id,
+        operation,
+    )?;
     let memory = control
         .budget()
         .ok_or_else(|| SQLError::Internal("type I/O requires a statement memory budget".into()))?;
@@ -65,7 +62,19 @@ pub(super) fn call(
         cancellation: context.runtime.runtime.cancellation,
         typmod,
     };
-    let value = match (operation, args.first()) {
+    let decoded;
+    let argument = match args.first() {
+        Some(Value::Datum(datum)) => {
+            decoded = uqa_sql::expr::datums::read_with_catalog_and_control(
+                datum,
+                Some(context.runtime.expressions),
+                &control,
+            )?;
+            Some(&*decoded)
+        }
+        other => other,
+    };
+    let value = match (operation, argument) {
         (_, Some(Value::Null)) => return Ok(Value::Null),
         (TypeFunction::Input, Some(Value::Str(text))) => {
             runtime.input(request, text).map(Value::Extension)
@@ -83,6 +92,13 @@ pub(super) fn call(
     }
     .map_err(|error| error.into_sql(operation))?;
     control.check()?;
+    if let (Value::Extension(typed), Some(ColumnType::Base(reference))) = (&value, ty.as_deref()) {
+        return Ok(
+            uqa_sql::expr::datums::store_extension(reference, typed, &control)?
+                .into_parts()
+                .0,
+        );
+    }
     Ok(value)
 }
 

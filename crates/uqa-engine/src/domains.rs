@@ -14,10 +14,6 @@ use crate::{Engine, SQLError, StorageBackendResult};
 pub(crate) use uqa_sql::catalog::domain::StoredDomain;
 
 impl Engine {
-    pub(crate) fn domain_default_expression(&self, ty: &ColumnType) -> Option<uqa_sql::ast::Expr> {
-        uqa_sql::catalog::domain::domain_default_expression(self, ty)
-    }
-
     pub(crate) fn try_column_insert_default_expr(
         &self,
         table: &str,
@@ -30,10 +26,12 @@ impl Engine {
         let Some(column) = columns.iter().find(|definition| definition.name == column) else {
             return Ok(None);
         };
-        Ok(self.domain_default_expression(&column.ty).or_else(|| {
-            matches!(column.ty, ColumnType::Domain { .. })
-                .then_some(uqa_sql::ast::Expr::Literal(uqa_core::Value::Null))
-        }))
+        Ok(
+            uqa_sql::catalog::domain::type_default_expression(self, &column.ty).or_else(|| {
+                matches!(column.ty, ColumnType::Domain { .. })
+                    .then_some(uqa_sql::ast::Expr::Literal(uqa_core::Value::Null))
+            }),
+        )
     }
     pub(crate) fn domain_by_oid(&self, oid: u32) -> Option<StoredDomain> {
         self.durable
@@ -76,6 +74,13 @@ impl Engine {
 }
 
 impl uqa_sql::catalog::domain::DomainCatalog for Engine {
+    fn base_type_default(&self, reference: &uqa_sql::ast::BaseTypeReference) -> Option<String> {
+        self.catalog_read_view()
+            .shells()
+            .find(|ty| ty.oid == reference.oid && ty.object_id == reference.object_id)
+            .and_then(|ty| ty.definition.as_ref()?.default.clone())
+    }
+
     fn domain_by_oid_with_control(
         &self,
         oid: u32,

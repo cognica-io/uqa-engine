@@ -60,6 +60,25 @@ impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
 
 /// Type metadata and enum support used to observe already admitted SQL values. Implementations borrow one statement catalog generation and never invoke type input.
 pub trait SQLValueCatalog {
+    /// Validate stored bytes against the bound type's codec. Never call text input on a tuple.
+    fn read_base_payload(
+        &self,
+        _reference: &crate::ast::BaseTypeReference,
+        _bytes: &[u8],
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        Err(super::missing_type_output())
+    }
+
+    /// Call the output procedure selected by the physical value's owning incarnation.
+    fn extension_output(
+        &self,
+        _value: &uqa_core::extensions::ExtensionValue,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>> {
+        Err(super::missing_type_output())
+    }
+
     /// Retain the statement's collation declarations while an operator uses a database-local OID.
     fn value_collations(
         &self,
@@ -196,6 +215,29 @@ pub trait SQLValueCatalog {
 pub struct EngineValueCatalog<'a>(pub &'a dyn super::EngineHook);
 
 impl SQLValueCatalog for EngineValueCatalog<'_> {
+    fn read_base_payload(
+        &self,
+        reference: &crate::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .read_base_payload(reference, bytes, control)
+    }
+
+    fn extension_output(
+        &self,
+        value: &uqa_core::extensions::ExtensionValue,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .extension_output(value, control)
+    }
+
     fn value_collations(
         &self,
     ) -> Option<

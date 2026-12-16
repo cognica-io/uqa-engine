@@ -24,7 +24,6 @@ pub(super) fn rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError
                 .expect("uncontrolled catalog row");
             let metadata = base.metadata;
             let category = char::from(metadata.category).to_string();
-            let delimiter = char::from(metadata.delimiter).to_string();
             let mut row =
                 pg_type_catalog_row(&ty, namespace, "b", &category, metadata.preferred, 0, -1);
             let mut array = pg_type_catalog_row(
@@ -38,8 +37,6 @@ pub(super) fn rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError
             );
             array.insert("typname".into(), str_value(base.array_name.clone()));
             array.insert("typowner".into(), owner.clone());
-            array.insert("typdelim".into(), str_value(delimiter.clone()));
-            row.insert("typdelim".into(), str_value(delimiter));
             if let Some(value) = &base.default {
                 row.insert("typdefault".into(), str_value(value.clone()));
             }

@@ -117,16 +117,39 @@ pub(super) fn copy_payload(
     bytes: &[u8],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    let size = bytes
-        .len()
-        .checked_add(4)
-        .and_then(|size| u32::try_from(size).ok())
-        .and_then(|size| size.checked_mul(4))
-        .ok_or_else(|| corrupt("invalid datum length"))?;
+    copy_parts(oid, &[bytes], control)
+}
+
+/// Move a validated value into the same physical carrier used for table
+/// fields, materialized expressions and external sort runs.
+pub fn store_extension(
+    reference: &crate::ast::BaseTypeReference,
+    value: &uqa_core::extensions::ExtensionValue,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    if value.identity().ty.object() != reference.object_id {
+        return Err(corrupt("extension type identity mismatch"));
+    }
+    value.tuple_parts(|parts| copy_parts(reference.oid, parts, control))
+}
+
+fn copy_parts(
+    oid: u32,
+    parts: &[&[u8]],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
+    let length = parts
+        .iter()
+        .try_fold(0usize, |n, part| n.checked_add(part.len()))
+        .ok_or_else(encoding::invalid)?;
+    let header = encoding::header(length)?;
     let mut output = ProductionVec::new(*control);
-    output.reserve(bytes.len() + 4)?;
-    output.extend_from_slice(&size.to_le_bytes())?;
-    output.extend_from_slice(bytes)?;
+    output.reserve(length + header.len())?;
+    output.extend_from_slice(&header)?;
+    for part in parts {
+        output.extend_from_slice(part)?;
+    }
     let (datum, memory) = DatumValue::with_control(oid, 0, output.finish()?, control)?.into_parts();
     Ok(control.finish(Value::Datum(datum), memory)?)
 }
@@ -215,6 +238,13 @@ pub fn read_with_value_catalog_and_control(
     {
         if let Some(enums) = catalog {
             if let Some(ty) = enums.value_type_by_oid_with_control(datum.type_oid(), control)? {
+                if let crate::ColumnType::Base(reference) = &*ty {
+                    return enums.read_base_payload(
+                        reference,
+                        payload(datum, control)?.bytes(),
+                        control,
+                    );
+                }
                 if let crate::ColumnType::Domain { .. } = &*ty {
                     let mut base = &*ty;
                     while let crate::ColumnType::Domain { base: inner, .. } = base {

@@ -969,6 +969,21 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
     }
 }
 
+/// The default `PostgreSQL` element separator when a type declares none.
+pub const DEFAULT_TYPE_DELIMITER: u8 = b',';
+
+/// Domains and generated arrays inherit the base type's separator.
+#[must_use]
+pub fn pg_type_delimiter(mut ty: &ColumnType) -> char {
+    loop {
+        match ty {
+            ColumnType::Domain { base, .. } | ColumnType::Array(base) => ty = base,
+            ColumnType::Base(reference) => return char::from(reference.metadata.delimiter),
+            _ => return char::from(DEFAULT_TYPE_DELIMITER),
+        }
+    }
+}
+
 pub fn column_type_name(ty: &ColumnType) -> &str {
     match ty {
         ColumnType::Named(name) => name,

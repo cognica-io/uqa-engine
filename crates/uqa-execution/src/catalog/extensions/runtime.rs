@@ -8,11 +8,13 @@
 //! lifetime. The immutable descriptor view alone is passed to SQL binding.
 
 mod codec;
+mod declared;
 mod functions;
 pub use codec::{
     ByteOutput, OutputError, TextOutput, TypeCodec, TypeContext, TypeError, TypeImplementation,
     TypeRequest, TypeResult, TypeRuntime,
 };
+pub use declared::TypeIOContext;
 
 use std::{collections::BTreeMap, ops::Deref, sync::Arc};
 use uqa_core::extensions::ExtensionTypeIdentity;

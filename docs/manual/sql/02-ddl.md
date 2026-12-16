@@ -267,6 +267,18 @@ The input function takes `cstring` and returns the type being defined. It can al
 
 Completion preserves the type OID and publishes the layout, selected procedure OIDs and generated array in `pg_type`. The array has its own OID and follows the element type on rename. Use `pg_depend` to inspect the dependencies in both directions between the type and its I/O functions. Rolling back the transaction restores the shell and its original function signatures.
 
+After completion, the type can be used in casts and table columns.
+
+```text
+CREATE TABLE inventory (id integer PRIMARY KEY, label item);
+INSERT INTO inventory VALUES (1, 'sample'), (2, NULL);
+SELECT id, label::text FROM inventory ORDER BY id;
+```
+
+A string literal uses the declared input procedure. Casting a value to `text` invokes its output procedure. SQL NULL bypasses both. The `DELIMITER` option sets the separator for array input and output. The type's `DEFAULT` is input text and applies when a column has no default of its own.
+
+Open a database or restore a backup with the package that defines the stored type. A stored field retains its type identity and format. Dropping and recreating a type under the same name gives it a different identity.
+
 A missing shell raises `42710`. A repeated option raises `42601`. A missing required I/O option, a mismatched return type or an incompatible storage layout raises `42P17`. A failed completion leaves an existing shell available for a corrected declaration.
 
 ## Enum types

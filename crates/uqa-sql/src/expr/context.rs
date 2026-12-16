@@ -137,6 +137,16 @@ pub trait EngineHook {
         None
     }
 
+    /// Read text through the installed input procedure of a completed type.
+    fn read_base_input(
+        &self,
+        _reference: &crate::ast::BaseTypeReference,
+        _text: &str,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        Err(super::shell_input_error())
+    }
+
     /// Invoke the retained declaration's input and optional canonical support. Read-only value catalogs never execute these effects.
     fn read_range_input(
         &self,

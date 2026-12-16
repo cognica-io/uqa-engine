@@ -229,3 +229,214 @@ fn generated_array_and_dependent_procedures_follow_the_element() {
     assert!(super::support_functions(&db).is_empty());
     assert_eq!(metadata(&db).len(), 1);
 }
+
+fn presented(db: &Engine, sql: &str) -> Vec<ResultRow> {
+    let mut result = db
+        .sql(sql, &[])
+        .unwrap_or_else(|err| panic!("{sql}: {err:?}"));
+    db.render_enum_labels(&mut result)
+        .unwrap_or_else(|err| panic!("{sql}: {err:?}"));
+    result.rows
+}
+
+#[rstest::rstest]
+#[case::literal("SELECT 'sample'::item AS v", "sample")]
+#[case::qualified("SELECT 'sample'::public.item AS v", "sample")]
+#[case::function("SELECT read_text('typed') AS v", "typed")]
+#[case::output("SELECT 'sample'::item::text AS v", "sample")]
+#[case::width("SELECT 'sample'::item::varchar(3) AS v", "sam")]
+#[case::explicit("SELECT ('explicit'::text)::item AS v", "explicit")]
+#[case::nested("SELECT show_item('nested'::item) AS v", "nested")]
+#[case::formatted("SELECT format('[%s]', 'format'::item) AS v", "[format]")]
+#[case::json("SELECT to_json('json'::item)::text AS v", "\"json\"")]
+#[case::coerce("SELECT show_item('coerce') AS v", "coerce")]
+#[case::identity("SELECT ('value'::item)::item AS v", "value")]
+#[case::array("SELECT ARRAY['one'::item,'two'::item]::text AS v", "{one|two}")]
+fn implicit_io_uses_the_bound_type(#[case] sql: &str, #[case] expected: &str) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, COMPLETE);
+    assert_eq!(
+        presented(&db, sql)[0]["v"],
+        Value::Str(expected.into()),
+        "{sql}"
+    );
+}
+
+#[test]
+fn constant_input_precedes_execution_and_output_requires_a_row() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, COMPLETE);
+    let excess = "a".repeat(257);
+    fails(&db, &format!("SELECT '{excess}'::item LIMIT 0"), "54000");
+    assert!(execute(&db, "SELECT 'input'::item LIMIT 0").is_empty());
+    let count = calls.load(super::Ordering::Relaxed);
+    assert!(count > 0);
+    assert_eq!(execute(&db, "SELECT NULL::item AS n")[0]["n"], Value::Null);
+    assert_eq!(calls.load(super::Ordering::Relaxed), count);
+    fails(&db, "SELECT 'abc'::item = 'abc'::item", "42883");
+}
+
+#[test]
+fn array_input_output_and_domain_delimiters_share_the_type_declaration() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, COMPLETE);
+    execute(&db, "CREATE DOMAIN d AS item");
+    for ty in ["item", "d"] {
+        let array = format!("SELECT '{{\"a|b\"|c,d|NULL}}'::{ty}[]::text AS v");
+        assert_eq!(
+            execute(&db, &array)[0]["v"],
+            Value::Str("{\"a|b\"|c,d|NULL}".into())
+        );
+        for invalid in [r#"{"a","b"}"#, "{a||b}", "{|a}"] {
+            fails(&db, &format!("SELECT '{invalid}'::{ty}[]"), "22P02");
+        }
+    }
+    let types = execute(
+        &db,
+        "SELECT typdelim FROM pg_type WHERE typname IN ('item','_item','d','_d')",
+    );
+    assert_eq!(types.len(), 4);
+    assert!(types
+        .iter()
+        .all(|t| t["typdelim"] == Value::Str("|".into())));
+}
+
+#[rstest::rstest]
+fn stored_values_follow_changes_in_every_backup(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (before, after) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open_with_startup(path, startup("1", b"test", &calls));
+            install(&db);
+            execute(&db, COMPLETE);
+            execute(
+                &db,
+                "CREATE TABLE inventory (id integer PRIMARY KEY, label item)",
+            );
+            execute(
+                &db,
+                "INSERT INTO inventory VALUES (1,'first'),(2,'second'),(3,'third'),(4,NULL)",
+            );
+            (db, ())
+        },
+        |db| {
+            execute(db, "BEGIN");
+            execute(db, "UPDATE inventory SET label='discard'");
+            execute(db, "ROLLBACK");
+            execute(db, "UPDATE inventory SET label='changed' WHERE id=2");
+            execute(db, "DELETE FROM inventory WHERE id=3");
+            execute(
+                db,
+                "INSERT INTO inventory VALUES (5,read_text('new')), (6,DEFAULT)",
+            );
+            execute(db, "ALTER TYPE item RENAME TO changed");
+        },
+        |db, _| {
+            let result = presented(db, "SELECT id,label,show_item(label) AS rendered,pg_typeof(label)::text AS kind FROM inventory ORDER BY id");
+            for row in &result {
+                assert_eq!(row["label"], row["rendered"]);
+            }
+            result
+        },
+    );
+    assert_eq!(before.len(), 4);
+    assert_eq!(after.len(), 5);
+    for (row, expected) in after.iter().zip([
+        Some("first"),
+        Some("changed"),
+        None,
+        Some("new"),
+        Some("a/b"),
+    ]) {
+        assert_eq!(row["kind"], Value::Str("changed".into()));
+        assert_eq!(
+            row["label"],
+            expected.map_or(Value::Null, |text| Value::Str(text.into()))
+        );
+    }
+}
+
+#[test]
+fn raw_type_defaults_are_inherited_once_and_column_defaults_take_precedence() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, COMPLETE);
+    execute(&db, "CREATE DOMAIN child AS item");
+    let defaults = execute(
+        &db,
+        "SELECT typdefault, typdefaultbin FROM pg_type WHERE typname IN ('child','item')",
+    );
+    assert_eq!(defaults.len(), 2);
+    for row in defaults {
+        assert_eq!(row["typdefault"], Value::Str("a/b".into()));
+        assert_eq!(row["typdefaultbin"], Value::Null);
+    }
+    execute(
+        &db,
+        "CREATE TABLE samples(id integer, v item, d child, x item DEFAULT 'column')",
+    );
+    execute(&db, "INSERT INTO samples(id) VALUES(1)");
+    execute(&db, "ALTER DOMAIN child DROP DEFAULT");
+    execute(
+        &db,
+        "PREPARE add_sample AS INSERT INTO samples (id,v,d) VALUES (2,DEFAULT,DEFAULT)",
+    );
+    execute(&db, "ALTER TYPE item RENAME TO renamed");
+    execute(&db, "EXECUTE add_sample");
+    execute(&db, "ALTER TABLE samples ADD COLUMN later renamed");
+    let rows = presented(&db, "SELECT v, d, x, later FROM samples ORDER BY id");
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert_eq!(row["v"], Value::Str("a/b".into()));
+        assert_eq!(row["later"], row["v"]);
+        assert_eq!(row["x"], Value::Str("column".into()));
+    }
+    assert_eq!(rows[0]["d"], rows[0]["v"]);
+    assert_eq!(rows[1]["d"], Value::Null);
+}
+
+#[test]
+fn an_old_result_cannot_use_a_replacement_types_codec() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, COMPLETE);
+    let mut result = db.sql("SELECT 'old'::item AS value", &[]).unwrap();
+    let Value::Datum(datum) = &result.rows[0]["value"] else {
+        panic!("physical base type")
+    };
+    let decoded = uqa_sql::expr::datums::read_with_value_catalog_and_control(
+        datum,
+        Some(&db),
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .unwrap();
+    let Value::Extension(typed) = &*decoded else {
+        panic!("validated payload")
+    };
+    assert_eq!(typed.payload(), b"old");
+    execute(&db, "DROP TYPE item CASCADE");
+    install(&db);
+    execute(&db, COMPLETE);
+    assert!(db.render_enum_labels(&mut result).is_err());
+    assert_eq!(
+        presented(&db, "SELECT 'new'::item AS v")[0]["v"],
+        Value::Str("new".into())
+    );
+}

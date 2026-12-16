@@ -256,6 +256,11 @@ fn build_pg_type_rows(
                 with_defaults && request.matches_name("typname", &domain.identity.name)
             }),
         ) {
+            (_, Some(uqa_sql::ast::Expr::Literal(Value::Str(text))))
+                if matches!(scalar, ColumnType::Base(_)) =>
+            {
+                (str_value(text.clone()), Value::Null)
+            }
             (Some(context), Some(expression)) => {
                 let node = uqa_sql::catalog::node_tree::Field::Node(
                     super::super::expression_nodes::default_node(
@@ -456,7 +461,7 @@ pub(super) fn pg_type_catalog_row(
         kind,
         category,
         preferred,
-        delimiter: ",",
+        delimiter: &uqa_sql::catalog::type_metadata::pg_type_delimiter(ty).to_string(),
         relation_oid: 0,
         subscript: pg_type_subscript_handler(ty),
         element_oid: pg_type_element_oid(ty),

@@ -119,7 +119,7 @@ impl<'a> Options<'a> {
                 .copied()
                 .unwrap_or_default()
         } else {
-            b','
+            uqa_sql::catalog::type_metadata::DEFAULT_TYPE_DELIMITER
         };
         let element = self
             .name(Key::Element)?
