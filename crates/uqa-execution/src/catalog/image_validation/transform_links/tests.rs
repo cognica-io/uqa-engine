@@ -143,3 +143,49 @@ fn restored_casts_require_declared_types_and_valid_procedures() {
         assert_rejected(&CatalogReadView::new(image), diagnostic);
     }
 }
+
+#[test]
+fn declared_casts_cannot_shadow_generated_cast_keys_or_identities() {
+    use std::num::NonZeroU32;
+    use uqa_sql::{
+        ast::CastContext,
+        catalog::{
+            casts::{CastKey, StoredCast},
+            operators::OperandType,
+        },
+    };
+
+    let types = crate::catalog::test_support::type_names::catalog();
+    let mut range = types.ranges().next().unwrap().clone();
+    let generated = 82_010;
+    range.constructor_oids = Some([82_001, 82_002, 82_003, 82_004, 82_005]);
+    range.cast_oid = Some(generated);
+    for (source, target, oid) in [
+        (range.oid, range.multirange.oid, generated + 1),
+        (
+            OperandType::Text as u32,
+            OperandType::Int4 as u32,
+            generated,
+        ),
+    ] {
+        let mut image = snapshot();
+        RetainedValue::make_mut(&mut image.definitions.ranges)
+            .insert("public.r".into(), range.clone())
+            .unwrap();
+        RetainedValue::make_mut(&mut image.definitions.casts)
+            .insert(
+                CastKey::new(source, target).unwrap(),
+                StoredCast {
+                    oid: NonZeroU32::new(oid).unwrap(),
+                    conversion: CastConversion::InputOutput,
+                    context: CastContext::Explicit,
+                    temporary: false,
+                },
+            )
+            .unwrap();
+        assert_rejected(
+            &CatalogReadView::new(image),
+            "stored cast conflicts with range cast",
+        );
+    }
+}

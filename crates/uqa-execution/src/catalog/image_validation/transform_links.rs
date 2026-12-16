@@ -109,20 +109,26 @@ pub(super) async fn validate_targets(
     Ok(())
 }
 
-pub(super) async fn validate_support(
+/// Generated range casts occupy the same (source, target) and OID indexes as declared casts.
+async fn check_cast_identities(
     catalog: &CatalogReadView,
+    control: &ProductionControl<'_>,
     memory: &MemoryBudget,
-    cancellation: &CancellationToken,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    let d = &catalog.snapshot().definitions;
-    let control = ProductionControl::new(memory, cancellation, cancellation);
-    let mut functions = BudgetedMap::new(memory);
-    for (key, row) in d.casts.iter() {
+    let casts = &catalog.snapshot().definitions.casts;
+    if casts.is_empty() {
+        return Ok(());
+    }
+    let mut identities = BudgetedMap::new(memory);
+    for (key, row) in casts.iter() {
         control.check()?;
         work.checkpoint().await?;
-        if let Some(oid) = row.conversion.function_oid() {
-            functions.insert(oid.get(), None)?;
+        if identities.insert(row.oid.get(), ())?.is_some() {
+            return Err(SQLError::Internal(format!(
+                "duplicate stored cast identity {}",
+                row.oid
+            )));
         }
         if uqa_sql::type_resolution::builtin_casts().any(|builtin| {
             builtin.oid == row.oid.get()
@@ -132,6 +138,44 @@ pub(super) async fn validate_support(
                 "stored cast {} conflicts with a built-in cast",
                 row.oid
             )));
+        }
+    }
+    for range in catalog.ranges() {
+        control.check()?;
+        work.checkpoint().await?;
+        if let Some(oid) = range.cast_oid {
+            if identities.contains_key(&oid)
+                || uqa_sql::catalog::casts::CastKey::new(range.oid, range.multirange.oid)
+                    .is_some_and(|key| casts.contains_key(&key))
+            {
+                return Err(SQLError::Internal(format!(
+                    "stored cast conflicts with range cast {oid}"
+                )));
+            }
+        }
+    }
+    for _ in identities.into_entries() {
+        control.check()?;
+        work.checkpoint().await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn validate_support(
+    catalog: &CatalogReadView,
+    memory: &MemoryBudget,
+    cancellation: &CancellationToken,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let d = &catalog.snapshot().definitions;
+    let control = ProductionControl::new(memory, cancellation, cancellation);
+    check_cast_identities(catalog, &control, memory, work).await?;
+    let mut functions = BudgetedMap::new(memory);
+    for row in d.casts.values() {
+        control.check()?;
+        work.checkpoint().await?;
+        if let Some(oid) = row.conversion.function_oid() {
+            functions.insert(oid.get(), None)?;
         }
     }
     for row in d.transforms.values() {

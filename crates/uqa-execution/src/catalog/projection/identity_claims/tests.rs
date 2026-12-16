@@ -75,3 +75,60 @@ fn type_occupancy_reads_identities_without_building_type_rows() {
     }
     assert_eq!(TYPE_PROJECTION_BUILDS.get() - before, 0);
 }
+
+#[test]
+fn type_support_rows_occupy_their_oids_after_reopen() {
+    use std::num::NonZeroU32;
+    use uqa_core::memory::RetainedValue;
+    use uqa_sql::{
+        ast::CastContext,
+        catalog::{
+            casts::{CastConversion, CastKey, StoredCast},
+            operators::OperandType,
+            transforms::{Transform, TransformKey, TransformRoutines},
+        },
+    };
+
+    let mut image = empty_catalog().snapshot().clone();
+    let text = OperandType::Text as u32;
+    let cast_oid = NonZeroU32::new(81_012).unwrap();
+    RetainedValue::make_mut(&mut image.definitions.casts)
+        .insert(
+            CastKey::new(text, OperandType::Int4 as u32).unwrap(),
+            StoredCast {
+                oid: cast_oid,
+                conversion: CastConversion::InputOutput,
+                context: CastContext::Explicit,
+                temporary: false,
+            },
+        )
+        .unwrap();
+    let view = CatalogReadView::new(image.clone());
+    let names = resolution();
+    assert!(catalog_oid_in_use(
+        &view,
+        &names,
+        CatalogOidClass::Cast,
+        i64::from(cast_oid.get())
+    )
+    .unwrap());
+    assert_eq!(
+        largest_catalog_oid(&view, &names).unwrap(),
+        Some(cast_oid.get())
+    );
+    let transform_oid = NonZeroU32::new(cast_oid.get() + 1).unwrap();
+    RetainedValue::make_mut(&mut image.definitions.transforms)
+        .insert(
+            TransformKey::new(text, 14).unwrap(),
+            Transform {
+                oid: transform_oid,
+                routines: TransformRoutines::from_oids(81_011, 0).unwrap(),
+                temporary: false,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        largest_catalog_oid(&CatalogReadView::new(image), &names).unwrap(),
+        Some(transform_oid.get())
+    );
+}

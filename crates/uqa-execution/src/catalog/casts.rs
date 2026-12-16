@@ -95,15 +95,16 @@ impl CatalogReadView {
             })
     }
 
-    fn cast_oid_in_use(&self, oid: i64) -> bool {
+    pub(super) fn cast_oid_in_use(&self, oid: i64) -> bool {
         self.snapshot()
             .definitions
             .casts
             .values()
             .any(|row| i64::from(row.oid.get()) == oid)
-            || builtin_casts()
-                .chain(self.ranges().filter_map(StoredRange::cast))
-                .any(|cast| i64::from(cast.oid) == oid)
+            || self
+                .ranges()
+                .any(|range| range.cast_oid.map(i64::from) == Some(oid))
+            || builtin_casts().any(|cast| i64::from(cast.oid) == oid)
     }
 }
 

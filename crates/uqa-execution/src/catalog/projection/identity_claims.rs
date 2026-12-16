@@ -63,10 +63,7 @@ pub fn catalog_oid_in_use(
             .iter()
             .any(|claim| claim.oid == oid)),
         CatalogOidClass::Constraint => constraint_oid_in_use(catalog, resolution, oid),
-        CatalogOidClass::Cast => Ok(catalog
-            .ranges()
-            .any(|range| range.cast_oid.is_some_and(|id| i64::from(id) == oid))
-            || uqa_sql::type_resolution::builtin_casts().any(|cast| i64::from(cast.oid) == oid)),
+        CatalogOidClass::Cast => Ok(catalog.cast_oid_in_use(oid)),
         CatalogOidClass::Type => Ok(type_oid_in_use(catalog, oid)),
         CatalogOidClass::EnumLabel => Ok(catalog
             .enums()
@@ -278,6 +275,19 @@ fn replication_oids(
 
 fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
     // Built-in, registered and extension catalog objects are not user objects: only user-defined types, routines and schemas are counted.
+    let definitions = &catalog.snapshot().definitions;
+    oids.extend(
+        definitions
+            .casts
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
+    oids.extend(
+        definitions
+            .transforms
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
     for definition in catalog.enums() {
         oids.extend(
             [definition.oid, definition.array_oid]
