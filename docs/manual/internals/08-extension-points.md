@@ -163,6 +163,28 @@ The caller needs permission to execute the selected operation. The engine checks
 
 An owner can use `CALL uqa_data_model.upgrade_instance('telemetry.readings', 2, '{"interval":4}'::jsonb)` if the package declares a migration from the installed format to format 2. The migration reads the original records and stages a replacement in a new storage generation. A successful upgrade preserves the instance identity, ownership and grants. The configuration, index and storage generations change together. A failure or rollback leaves the old generation active. Existing scans retain their schema generation when their argument and result declarations are preserved. An incompatible change requires removing dependent views first. Each granted operation must keep its identity, argument and result declarations.
 
+### Exact measurements in a time series
+
+The [Rust example](../../../examples/rust/extensibility/src/series.rs) registers a package that exports both the SQL type `rational` and the model `samples`. Start the database with [the rational registry](../../../examples/rust/extensibility/src/rational.rs). After installing the extension, an instance starts with a `double precision` value column. Upgrade an empty instance before appending the first measurement to store exact fractions from the start.
+
+```sql
+CREATE EXTENSION rational;
+CALL uqa_data_model.create_instance('gauges', 'rational.samples', '{}'::jsonb);
+CALL uqa_data_model.upgrade_instance('gauges', 3, '{}'::jsonb);
+CALL uqa_data_model.apply('gauges', 'append',
+    '[{"series_id":7,"timestamp_ns":100,"sequence":0,"value":"-14/-6"},
+      {"series_id":7,"timestamp_ns":101,"sequence":0,"value":"3","quality":8}]'::jsonb);
+
+SELECT timestamp_ns, value::text AS reading
+FROM uqa_data_model.scan('gauges', 'by_value', 7, 100, 200, '2'::rational, '3'::rational);
+```
+
+Both intervals include their lower bound and exclude their upper bound. The query returns one row with timestamp 100 and reading `7/3`. Each reading is a JSON string containing an integer or a fraction. The package reduces fractions, makes the denominator positive and rejects a zero denominator. A bad row rolls back the entire append. A measurement is identified by the series, timestamp and sequence, so equal values at the same time can have distinct identities.
+
+The model uses an [ordered byte key](../../../examples/rust/extensibility/src/rational/order.rs) for its value index. For SQL comparisons and `ORDER BY value`, also run [order.sql](../../../examples/rust/extensibility/postgresql/order.sql) after `CREATE EXTENSION rational`. It defines the operators and default B-tree class. The column and bounds have the installed type, so a prepared query can take two `rational` parameters and a lateral scan can read them from a table.
+
+Upgrading an existing instance from format 1 or 2 preserves the exact stored binary64 value and rebuilds the indexes. For example, a binary64 measurement entered as `0.1` becomes `3602879701896397/36028797018963968`. Enter `"1/10"` after the upgrade to store exactly one tenth. Format 2 quality values survive the upgrade. Format 1 rows receive a null quality. A rollback restores the preceding type, records and access paths. Supply the same compatible package when reopening a database or restoring a full or incremental backup.
+
 ### Model records
 
 The host selects the instance and storage generation. Extensions supply only the section ID and the binary suffix of a key. Within a section, keys follow unsigned byte order. Empty keys and embedded zero bytes are valid. Renaming an instance preserves the storage address. Replacing its generation selects a separate set of records.

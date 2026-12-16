@@ -804,6 +804,14 @@ $$
 
 Equality-class and collation conditions must be stated explicitly. These properties establish that replacing semantic comparisons with those keys preserves index membership and order. Without the corresponding proof, the comparator/equality implementation remains authoritative.
 
+#### Order of the rational sample index
+
+The [sample index](../../examples/rust/extensibility/src/rational/order.rs) encodes the sign followed by the finite simple continued fraction of the absolute value. The Euclidean algorithm on the reduced numerator and positive denominator terminates because each nonzero remainder is smaller than the preceding divisor. Its canonical expansion has a nonnegative first coefficient, positive later coefficients and a final coefficient greater than one whenever a reciprocal occurred. Zero has just one sign and one coefficient. This excludes the alternative expansion obtained by replacing the last coefficient $a$ by $a-1,1$.
+
+The encoding of a coefficient contains a big-endian digit count, the canonical decimal digits and a marker that distinguishes termination from another coefficient. Within one depth, a larger digit count increases an integer and equal-length digit strings compare in numeric order. When the coefficients agree and just one expansion terminates, the terminating value has zero fractional part and the other has a strictly positive fractional part. Its terminal marker therefore sorts first. Each common preceding reciprocal reverses the comparison because $1/x$ decreases on the positive reals. The encoder complements every byte of a term, including its marker, at odd depth and reverses this choice for negative inputs. The initial sign byte orders all negatives before the nonnegative values.
+
+Thus the first differing term decides the same order as exact cross multiplication. A terminal marker cannot prefix a continuing term. Equal keys consequently encode equal reduced fractions and the appended entity key breaks ties only among equal measurements. The [tests](../../examples/rust/extensibility/src/series/tests/exact.rs) compare these bytes against integer products and independently compare indexed reads with the [SQL comparator](../../examples/rust/extensibility/postgresql/order.sql).
+
 ### Relational bags and document projections
 
 Model row output is a finite bag $B \in \mathbb N^{(\mathrm{Row}_\Gamma)}$, where $\Gamma$ is its bound row schema. A declared projection $p : \mathrm{Row}_\Gamma \to \mathrm{Row}_\Delta$ induces
