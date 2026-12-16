@@ -67,6 +67,7 @@ pub(super) enum MemberObject {
         publication: u32,
         target: ObjectAddress,
     },
+    Operator,
     Cast(uqa_sql::catalog::casts::CastKey),
     RangeCast {
         source: u32,
@@ -233,6 +234,13 @@ impl CatalogObjects {
     }
 
     fn collect_type_support(&mut self, catalog: &CatalogReadView) {
+        for (&oid, _) in catalog.snapshot().definitions.operators.iter() {
+            self.add_member(
+                uqa_sql::catalog::dependencies::OPERATOR_CLASS,
+                oid,
+                MemberObject::Operator,
+            );
+        }
         for (&key, row) in catalog.snapshot().definitions.casts.iter() {
             self.add_member(
                 uqa_sql::catalog::dependencies::CAST_CLASS,

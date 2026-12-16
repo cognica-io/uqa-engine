@@ -13,6 +13,31 @@ use super::{
 };
 use uqa_core::memory::ProductionVec;
 
+pub(super) fn negation_type_with_control(
+    inner: &ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    // The negations of the numeric types and of interval all accept an `unknown` operand, so `-'1'` selects none of them, as `oper_select_candidate` reports.
+    if matches!(inner, ScalarExpr::Literal(uqa_core::Value::Str(_))) {
+        return Err(crate::type_resolution::ambiguous_prefix_operator(
+            crate::ast::BinaryOp::Subtract.sql(),
+            "unknown",
+        ));
+    }
+    let ty = scalar_type_inner_with_control(inner, schema, params, resolver, control)?;
+    if let Some(selected) = operators::BinaryOperatorInput::from(crate::ast::BinaryOp::Subtract)
+        .select_call(&[ty.as_deref()], resolver, control)?
+    {
+        return Ok(Some(selected.output));
+    }
+    ty.map_or(Ok(None), |ty| {
+        operators::unary_minus_result_type_with_control(&ty, control).map(Some)
+    })
+}
+
 pub(super) fn collated_type_with_control(
     expression: &ScalarExpr,
     schema: &dyn ScalarTypeSchema,

@@ -83,6 +83,38 @@ pub struct NumericOperatorTypes {
 }
 
 impl NumericOperatorTypes {
+    /// A retained operator keeps the signature that won in the defining search path.
+    /// A later shadow may require the namespace to re-create the same expression.
+    pub(crate) fn retain_operator(
+        &self,
+        operator: OperatorCall,
+        binding: &mut crate::ast::FunctionBinding,
+        memory: &mut Option<uqa_core::memory::MemoryReservation>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        use crate::ast::FunctionValueBinding;
+        let dispatch = operator.dispatch(self, control)?;
+        let (names, extra) = self.argument_names(control)?.into_parts();
+        let oid = u32::try_from(self.oid)
+            .ok()
+            .and_then(std::num::NonZeroU32::new)
+            .ok_or_else(|| SQLError::Internal("invalid operator identity".into()))?;
+        let value = FunctionValueBinding::Operator(oid);
+        if let Some(slot) = binding.value_binding.as_mut() {
+            **slot = value;
+        } else {
+            let lease = control.reserve(size_of::<FunctionValueBinding>())?;
+            binding.value_binding = Some(Box::new(value));
+            *memory = control.combine(memory.take(), lease);
+        }
+        *memory = control.combine(memory.take(), extra);
+        if let Some(dispatch) = dispatch {
+            binding.dispatch = Some(dispatch);
+        }
+        binding.argument_types = names;
+        Ok(())
+    }
+
     pub(crate) fn argument_names(
         &self,
         control: &ProductionControl<'_>,
@@ -142,6 +174,7 @@ pub(in crate::type_resolution) use owned::bind_owned_call;
 
 mod production;
 pub use production::numeric_operator_types_with_control;
+pub(super) use production::{append_prefix, binary_selection, prefix_operator_types};
 
 /// Select a built-in operator using its operands, without consulting the SQL routine namespace.
 pub fn numeric_operator_types(

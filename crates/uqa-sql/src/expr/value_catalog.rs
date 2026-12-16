@@ -98,6 +98,22 @@ pub trait SQLValueCatalog {
         None
     }
 
+    fn value_operators(
+        &self,
+        _search: crate::catalog::operators::declared::OperatorSearch<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<crate::catalog::operators::declared::StoredOperator>>> {
+        Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_operator_procedure(
+        &self,
+        _oid: u32,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ast::FunctionBinding>> {
+        Err(super::missing_type_output())
+    }
+
     /// The cast stored under these type identities. Generated range casts are supplied separately.
     fn value_cast(
         &self,
@@ -107,6 +123,10 @@ pub trait SQLValueCatalog {
     }
 
     fn value_has_casts(&self) -> bool {
+        false
+    }
+
+    fn value_has_operators(&self) -> bool {
         false
     }
 
@@ -312,6 +332,28 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             .range_bound_equality_key(range_oid, value, control)
     }
 
+    fn value_operators(
+        &self,
+        search: crate::catalog::operators::declared::OperatorSearch<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<crate::catalog::operators::declared::StoredOperator>>> {
+        if let Some(catalog) = self.0.enum_labels() {
+            return catalog.value_operators(search, control);
+        }
+        Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_operator_procedure(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ast::FunctionBinding>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_operator_procedure(oid, control)
+    }
+
     fn value_cast(
         &self,
         key: crate::catalog::casts::CastKey,
@@ -323,6 +365,12 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
         self.0
             .enum_labels()
             .is_some_and(|catalog| catalog.value_has_casts())
+    }
+
+    fn value_has_operators(&self) -> bool {
+        self.0
+            .enum_labels()
+            .is_some_and(|catalog| catalog.value_has_operators())
     }
 
     fn value_cast_binding(

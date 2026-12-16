@@ -286,8 +286,47 @@ pub(in crate::type_resolution) fn resolve_local_builtin_overload_with_control(
     )
 }
 
+fn resolve_bootstrap_scalar(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    call: RoutineCallDescriptor<'_>,
+    resolver: Option<&dyn crate::FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
+    let entries = crate::catalog::builtin_routines::bootstrap_candidates(name, binding, control)?;
+    if !entries.iter().any(|entry| {
+        crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
+            || crate::catalog::operators::procedure_oid(entry.oid).is_some()
+    }) || binding.is_none()
+        && resolver
+            .map(|resolver| resolver.has_untyped_function_with_control(name, control))
+            .transpose()?
+            .unwrap_or(false)
+    {
+        return Ok(None);
+    }
+    let mut candidates = ProductionVec::new(*control);
+    for entry in entries {
+        if let Some(candidate) =
+            BuiltinFunctionOverload::from_catalog_entry(entry, call.argument_types.len(), control)?
+        {
+            candidates.push_produced(candidate)?;
+        }
+    }
+    let candidates = candidates.finish()?;
+    // Older name-only observations still need overload selection to acquire an invocation contract.
+    let binding = binding.filter(|entry| {
+        !entry.builtin
+            || entry.builtin_oid.is_some()
+            || entry.dispatch.is_some()
+            || !entry.argument_types.is_empty()
+    });
+    call.resolve_with_declarations(name, binding, &candidates, resolver, control)
+        .map(Some)
+}
+
 impl RoutineCallDescriptor<'_> {
-    /// Select a catalog output or JSON path scalar together with visible user overloads.
+    /// Rank bootstrap procedure declarations and JSON path scalars with visible user overloads.
     pub(crate) fn resolve_catalog_scalar(
         self,
         name: &str,
@@ -295,9 +334,7 @@ impl RoutineCallDescriptor<'_> {
         resolver: Option<&dyn crate::FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
-        if let Some(selected) =
-            super::super::text_output::resolve_call(name, binding, self, resolver, control)?
-        {
+        if let Some(selected) = resolve_bootstrap_scalar(name, binding, self, resolver, control)? {
             return Ok(Some(selected));
         }
         super::super::json_path::resolve_call(name, binding, self, resolver, control)

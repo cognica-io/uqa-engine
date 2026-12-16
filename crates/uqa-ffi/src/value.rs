@@ -227,6 +227,8 @@ impl UQAValue {
                     | ColumnType::CommandId
                     | ColumnType::Regproc
                     | ColumnType::Regprocedure
+                    | ColumnType::Regoper
+                    | ColumnType::Regoperator
                     | ColumnType::Regclass
                     | ColumnType::Regnamespace
                     | ColumnType::Regcollation
@@ -245,6 +247,8 @@ impl UQAValue {
                 ColumnType::Oid
                     | ColumnType::Regproc
                     | ColumnType::Regprocedure
+                    | ColumnType::Regoper
+                    | ColumnType::Regoperator
                     | ColumnType::Regclass
                     | ColumnType::Regnamespace
                     | ColumnType::Regcollation

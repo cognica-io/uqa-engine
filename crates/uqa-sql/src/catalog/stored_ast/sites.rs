@@ -199,6 +199,27 @@ fn mismatch(what: &str) -> SQLError {
     ))
 }
 
+fn operator_inputs(
+    node: &mut Expr,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<Expr>>, SQLError> {
+    let mut args = uqa_core::memory::ProductionVec::new(*control);
+    let mut append = |value| -> Result<(), SQLError> {
+        args.push_produced(control.finish(value, control.empty_reservation())?)?;
+        Ok(())
+    };
+    let take = |expr: &mut Expr| std::mem::replace(expr, Expr::Star);
+    match node {
+        Expr::Binary { lhs, rhs, .. } => {
+            append(take(lhs))?;
+            append(take(rhs))?;
+        }
+        Expr::UnaryMinus(inner) => append(take(inner))?,
+        _ => return Err(mismatch("operator")),
+    }
+    Ok(args.finish()?)
+}
+
 fn take_type_call_input(node: &mut Expr) -> Result<Expr, SQLError> {
     let Expr::Func {
         args,
@@ -239,6 +260,13 @@ impl Selected<'_> {
                 }
                 changed = true;
                 continue;
+            }
+            if let Some(ValueSite::Operator(name)) = self.values.peek() {
+                let name = crate::catalog::work::Work::text(work, name, control).await?;
+                let args = operator_inputs(node, control)?;
+                *node = operator_call(self.take(name, control), self.take(args, control));
+                self.values.next();
+                return Ok(true);
             }
             if let Some(ValueSite::RowDistinct) = self.values.peek() {
                 self.values.next();
@@ -497,4 +525,16 @@ pub(crate) async fn fold_assigned_stored_literal_from<'a, W: crate::catalog::wor
         ty: name,
     };
     Ok(control.finish(true, control.combine(name_memory, value_memory))?)
+}
+
+fn operator_call(name: String, args: Vec<Expr>) -> Expr {
+    Expr::Func {
+        name,
+        args,
+        binding: None,
+        order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+        distinct: false,
+        order_by: Vec::new(),
+        filter: None,
+    }
 }

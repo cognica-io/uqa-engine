@@ -129,6 +129,20 @@ impl TypeReferences<'_> {
         Ok(())
     }
 
+    pub fn operator_types(
+        &self,
+        operator: &crate::catalog::operators::declared::StoredOperator,
+    ) -> Result<(), SQLError> {
+        for oid in operator
+            .arguments
+            .inputs()
+            .chain(operator.implementation.map(|op| op.result))
+        {
+            self.type_oid(oid.get())?;
+        }
+        Ok(())
+    }
+
     fn type_oid(&self, oid: u32) -> Result<(), SQLError> {
         self.cancellation.check()?;
         if self.claims.contains_key(&oid)

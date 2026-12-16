@@ -6,6 +6,23 @@
 
 //! Native numeric input shared by regobject execution and stored-reference validation.
 
+/// REGOPER and REGOPERATOR leave a dash available as the minus operator.
+/// Their invalid OID has the same decimal representation as an unknown OID.
+pub const fn zero_spelling(ty: &crate::ColumnType) -> Option<&'static str> {
+    use crate::ColumnType;
+    match ty {
+        ColumnType::Regoper | ColumnType::Regoperator => Some("0"),
+        ColumnType::Regproc
+        | ColumnType::Regprocedure
+        | ColumnType::Regtype
+        | ColumnType::Regrole
+        | ColumnType::Regnamespace
+        | ColumnType::Regcollation
+        | ColumnType::Regclass => Some("-"),
+        _ => None,
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum NumericRegobjectOid {
     NotNumeric,

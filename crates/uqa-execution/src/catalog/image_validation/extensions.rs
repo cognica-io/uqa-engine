@@ -43,7 +43,10 @@ pub(super) async fn with_work(
 ) -> Result<(), SQLError> {
     let definitions = &catalog.snapshot().definitions;
     let installed = &definitions.installed_extensions;
-    if installed.is_empty() && definitions.initial_privileges.is_empty() {
+    if installed.is_empty()
+        && definitions.initial_privileges.is_empty()
+        && definitions.operators.is_empty()
+    {
         return Ok(());
     }
     let owners =
@@ -52,6 +55,11 @@ pub(super) async fn with_work(
     let mut members = BudgetedMap::new(memory);
     let mut namespaces = BudgetedMap::new(memory);
     let mut configurations = BudgetedMap::new(memory);
+    for row in definitions.operators.values() {
+        owners.checkpoint(work).await?;
+        owners.role(row.owner)?;
+        namespaces.insert(row.namespace, false)?;
+    }
     for (builtin, _) in definitions.packages.bootstrap() {
         identities.insert(builtin.oid, ())?;
         for member in builtin.members {
@@ -121,7 +129,18 @@ pub(super) async fn with_work(
             owners.role(grant.grantor)?;
         }
     }
-    for schema in definitions.schemas.keys() {
+    validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
+    owners.retire(work).await?;
+    Ok(())
+}
+
+async fn validate_namespaces(
+    catalog: &CatalogReadView,
+    owners: &AuthorityCatalog<'_>,
+    namespaces: &mut BudgetedMap<std::num::NonZeroU32, bool>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    for schema in catalog.snapshot().definitions.schemas.keys() {
         owners.checkpoint(work).await?;
         if let Some(present) = namespaces.get_mut(&schema_oid(catalog, schema)?) {
             if *present {
@@ -136,9 +155,9 @@ pub(super) async fn with_work(
             return Err(invalid("schema"));
         }
     }
-    owners.retire(work).await?;
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

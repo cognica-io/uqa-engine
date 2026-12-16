@@ -178,6 +178,9 @@ pub(crate) fn fixed_procedure_dispatch(oid: i64) -> Option<FunctionDispatch> {
             (oid == crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.oid)
                 .then_some(FunctionDispatch::IndexBuildPhaseName)
         })
+        .or_else(|| {
+            crate::catalog::operators::procedure_oid(oid).map(FunctionDispatch::OperatorProcedure)
+        })
 }
 
 impl super::BuiltinRoutineCatalogEntry {

@@ -202,6 +202,17 @@ impl<'a> CatalogImageReader<'a> {
         }
     }
 
+    fn role_settings(
+        &mut self,
+        key: &crate::catalog::roles::settings::RoleSettingKey,
+        settings: &'a crate::catalog::roles::settings::RoleSettingValues,
+    ) {
+        self.fields.scalar(key.database.to_le_bytes());
+        self.fields.optional_role(key.role);
+        self.fields.count(settings.0.len());
+        self.tail = Tail::TextPairs(settings.0.iter());
+    }
+
     pub(super) fn next_metadata(&mut self) -> Option<()> {
         match &mut self.entries {
             Entries::FunctionBinding(entry) => {
@@ -214,10 +225,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::RoleSettings(entries) => {
                 let (key, settings) = entries.next()?;
-                self.fields.scalar(key.database.to_le_bytes());
-                self.fields.optional_role(key.role);
-                self.fields.count(settings.0.len());
-                self.tail = Tail::TextPairs(settings.0.iter());
+                self.role_settings(key, settings);
             }
             Entries::TextSearchDefinitions(entries) => {
                 let (&key, change) = entries.next()?;
@@ -231,6 +239,10 @@ impl<'a> CatalogImageReader<'a> {
             Entries::EventTriggers(entries) => {
                 let (name, row) = entries.next()?;
                 self.event_trigger(name, row);
+            }
+            Entries::Operators(entries) => {
+                let (&oid, row) = entries.next()?;
+                self.fields.fixed_record(row.fields(oid));
             }
             Entries::Casts(entries) => {
                 let (&key, row) = entries.next()?;

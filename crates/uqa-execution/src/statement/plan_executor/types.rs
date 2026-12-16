@@ -15,7 +15,6 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         command: &CommandPlan,
     ) -> Result<SQLResult, SQLError> {
         let inputs = self.context.schemas.inputs;
-        let support = self.context.schemas.type_support;
         match command {
             CommandPlan::CreateDomain(statement) => {
                 crate::schema::domains::create_domain(
@@ -29,24 +28,13 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     statement.clone(),
                 )?;
             }
-            CommandPlan::CreateCast(statement) => {
-                support
-                    .with_type_support_write(Box::new(|context| context.create_cast(statement)))?;
-            }
-            CommandPlan::DropCast(statement) => {
-                support
-                    .with_type_support_write(Box::new(|context| context.drop_cast(statement)))?;
-            }
-            CommandPlan::CreateTransform(statement) => {
-                support.with_type_support_write(Box::new(|context| {
-                    context.create_transform(statement)
-                }))?;
-            }
-            CommandPlan::DropTransform(statement) => {
-                support.with_type_support_write(Box::new(|context| {
-                    context.drop_transform(statement)
-                }))?;
-            }
+            CommandPlan::CreateOperator(_)
+            | CommandPlan::AlterOperator(_)
+            | CommandPlan::DropOperator(_)
+            | CommandPlan::CreateCast(_)
+            | CommandPlan::DropCast(_)
+            | CommandPlan::CreateTransform(_)
+            | CommandPlan::DropTransform(_) => self.execute_type_support(command)?,
             CommandPlan::CreateBaseType(statement) => {
                 crate::schema::base_types::create_base_type(
                     &inputs.type_declaration_context(),
@@ -112,5 +100,21 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
             }
         }
         Ok(SQLResult::empty())
+    }
+
+    fn execute_type_support(&self, command: &CommandPlan) -> Result<(), SQLError> {
+        self.context
+            .schemas
+            .type_support
+            .with_type_support_write(Box::new(|context| match command {
+                CommandPlan::CreateOperator(statement) => context.create_operator(statement),
+                CommandPlan::AlterOperator(statement) => context.alter_operator(statement),
+                CommandPlan::DropOperator(statement) => context.drop_operator(statement),
+                CommandPlan::CreateCast(statement) => context.create_cast(statement),
+                CommandPlan::DropCast(statement) => context.drop_cast(statement),
+                CommandPlan::CreateTransform(statement) => context.create_transform(statement),
+                CommandPlan::DropTransform(statement) => context.drop_transform(statement),
+                _ => unreachable!("type support declaration"),
+            }))
     }
 }

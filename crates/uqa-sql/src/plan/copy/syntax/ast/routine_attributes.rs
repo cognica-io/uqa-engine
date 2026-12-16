@@ -43,6 +43,15 @@ syntax_enum!(observe crate::ast::CastContext { Explicit, Assignment, Implicit })
 syntax_struct!(observe crate::ast::CreateCast { types, implementation, context });
 syntax_struct!(observe crate::ast::DropCast { types, if_exists, cascade });
 
+syntax_struct!(observe crate::ast::OperatorName { schema, symbol });
+syntax_struct!(observe crate::ast::OperatorTarget { name, left, right });
+syntax_struct!(observe crate::ast::CreateOperator {
+    target, function, commutator, negator, restriction, join, hashes, merges, unrecognized
+});
+syntax_struct!(observe crate::ast::AlterOperator {target, action});
+syntax_enum!(observe crate::ast::AlterOperatorAction { SetSchema(value0), OwnerTo(value0), Set(value0) });
+syntax_enum!(observe crate::ast::OperatorAttribute { Commutator(value0), Negator(value0), Restriction(value0), Join(value0), Hashes(value0), Merges(value0) });
+syntax_struct!(observe crate::ast::DropOperator { operators, if_exists, cascade });
 syntax_struct!(observe crate::ast::TransformTarget {
     data_type,
     language

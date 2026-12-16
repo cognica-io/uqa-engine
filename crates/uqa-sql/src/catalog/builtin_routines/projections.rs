@@ -56,6 +56,16 @@ pub enum CatalogScalar {
     StatisticsExpressions,
     StatisticsVisible,
     RelationPublishable,
+    OperatorVisible,
+    ToRegproc,
+    ToRegprocedure,
+    ToRegoper,
+    ToRegoperator,
+    ToRegclass,
+    ToRegcollation,
+    ToRegnamespace,
+    ToRegrole,
+    ToRegtype,
 }
 
 const GROUPS: &[&[(i64, CatalogScalar)]] = &[
@@ -69,6 +79,22 @@ const GROUPS: &[&[(i64, CatalogScalar)]] = &[
 ];
 
 impl CatalogScalar {
+    pub const fn regobject_type(self) -> Option<crate::ColumnType> {
+        use crate::ColumnType;
+        Some(match self {
+            Self::ToRegproc => ColumnType::Regproc,
+            Self::ToRegprocedure => ColumnType::Regprocedure,
+            Self::ToRegoper => ColumnType::Regoper,
+            Self::ToRegoperator => ColumnType::Regoperator,
+            Self::ToRegclass => ColumnType::Regclass,
+            Self::ToRegcollation => ColumnType::Regcollation,
+            Self::ToRegnamespace => ColumnType::Regnamespace,
+            Self::ToRegrole => ColumnType::Regrole,
+            Self::ToRegtype => ColumnType::Regtype,
+            _ => return None,
+        })
+    }
+
     pub fn by_oid(oid: i64) -> Option<Self> {
         static OPERATIONS: std::sync::LazyLock<
             [(i64, CatalogScalar); super::declaration_count(GROUPS)],

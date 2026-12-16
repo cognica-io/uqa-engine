@@ -742,6 +742,11 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             calls.record_observer(expression, selected)?;
         }
         if !selected.builtin
+            || selected.operator_oid().is_some()
+            || selected
+                .dispatch
+                .and_then(crate::ast::FunctionDispatch::fixed_procedure_oid)
+                .is_some()
             || crate::fixed_builtin_return_type_with_control(selected, &control)?.is_some()
             || matches!(
                 selected.dispatch,

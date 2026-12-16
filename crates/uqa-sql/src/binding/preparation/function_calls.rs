@@ -271,19 +271,23 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut kind = None;
         let mut observation = None;
         let mut fixed_parameters = None;
-        let (overload, positions) = if matches!(
-            binding.and_then(|binding| binding.dispatch),
-            Some(
-                crate::ast::FunctionDispatch::NumericOperator(_)
-                    | crate::ast::FunctionDispatch::CatalogBinary
-                    | crate::ast::FunctionDispatch::BinaryCast(_)
-                    | crate::ast::FunctionDispatch::InputOutputCast(_)
-                    | crate::ast::FunctionDispatch::Pattern { .. }
-                    | crate::ast::FunctionDispatch::PatternEscape { .. }
+        let (overload, positions) = if binding
+            .is_some_and(|b| b.operator_oid().is_some() || b.scalar_operator().is_some())
+            || matches!(
+                binding.and_then(|binding| binding.dispatch),
+                Some(
+                    crate::ast::FunctionDispatch::NumericOperator(_)
+                        | crate::ast::FunctionDispatch::JsonExtract { .. }
+                        | crate::ast::FunctionDispatch::CatalogBinary
+                        | crate::ast::FunctionDispatch::BinaryCast(_)
+                        | crate::ast::FunctionDispatch::InputOutputCast(_)
+                        | crate::ast::FunctionDispatch::Pattern { .. }
+                        | crate::ast::FunctionDispatch::PatternEscape { .. }
+                )
             )
-        ) || binding
-            .and_then(|binding| binding.dispatch)
-            .is_some_and(crate::ast::FunctionDispatch::is_concatenation)
+            || binding
+                .and_then(|binding| binding.dispatch)
+                .is_some_and(crate::ast::FunctionDispatch::is_concatenation)
             || binding.is_some_and(FunctionBinding::is_polymorphic_builtin_syntax)
         {
             (None, None)
@@ -439,6 +443,49 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         unreachable!("only native pattern dispatches enter pattern argument coercion")
     }
 
+    pub(super) fn operator_selection<const N: usize>(
+        &mut self,
+        operator: crate::type_resolution::BinaryOperatorInput<'_>,
+        inputs: &mut [&mut ExpressionType; N],
+    ) -> Result<Option<(AnalysisType, Produced<FunctionBinding>)>, SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let types = inputs.each_ref().map(|input| input.ty.as_deref());
+        let Some(selected) = operator.select_call(&types, Some(self.routines), &control)? else {
+            return Ok(None);
+        };
+        self.scope.record_routine_dependency(&selected.binding)?;
+        for (value, ty) in inputs.iter_mut().zip(selected.arguments.iter()) {
+            self.parameters.coerce_unknown(value, ty)?;
+        }
+        let result = AnalysisType::from_produced(selected.output, &control)?;
+        Ok(Some((result, selected.binding)))
+    }
+
+    fn coerce_distinct(
+        &mut self,
+        dispatch: crate::ast::FunctionDispatch,
+        original_args: &[ScalarExpr],
+        arguments: &mut ObservedFunctionArguments,
+    ) -> Result<FunctionResult, SQLError> {
+        use crate::ast::FunctionDispatch;
+        let [left, right] = &mut arguments.values[..] else {
+            return Err(SQLError::Internal(
+                "DISTINCT analysis requires two operands".into(),
+            ));
+        };
+        if dispatch == FunctionDispatch::IsDistinct
+            && matches!(original_args, [ScalarExpr::Row(_), ScalarExpr::Row(_)])
+        {
+            self.coerce_row_comparison(BinaryOp::Equal.into(), left, right, true, None)?;
+        } else {
+            self.binary(BinaryOp::Equal, left, right)?;
+        }
+        Ok(FunctionResult::Selected(Some(AnalysisType::Inline(
+            ColumnType::Boolean,
+        ))))
+    }
+
     pub(super) fn coerce_function_arguments(
         &mut self,
         name: &str,
@@ -449,6 +496,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<FunctionResult, SQLError> {
         use crate::ast::FunctionDispatch;
 
+        if let Some(input) = crate::type_resolution::BinaryOperatorInput::call(name, binding) {
+            let selection = match &mut arguments.values[..] {
+                [argument] => self.operator_selection(input, &mut [argument])?,
+                [left, right] => self.operator_selection(input, &mut [left, right])?,
+                _ => None,
+            };
+            if let Some((ty, binding)) = selection {
+                return Ok(FunctionResult::Bound(ty, binding));
+            }
+        }
         // Record the routine only after a competing type conversion has
         // been ruled out. All call forms consume their chosen signature here.
         if let Some(selected) = &selection.overload {
@@ -460,21 +517,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if let Some(dispatch @ (FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct)) =
             binding.and_then(|binding| binding.dispatch)
         {
-            let [left, right] = &mut arguments.values[..] else {
-                return Err(SQLError::Internal(
-                    "DISTINCT analysis requires two operands".into(),
-                ));
-            };
-            if dispatch == FunctionDispatch::IsDistinct
-                && matches!(original_args, [ScalarExpr::Row(_), ScalarExpr::Row(_)])
-            {
-                self.coerce_row_comparison(BinaryOp::Equal.into(), left, right, true, None)?;
-            } else {
-                self.binary(BinaryOp::Equal, left, right)?;
-            }
-            return Ok(FunctionResult::Selected(Some(AnalysisType::Inline(
-                ColumnType::Boolean,
-            ))));
+            return self.coerce_distinct(dispatch, original_args, arguments);
         }
         if let Some(
             dispatch @ (crate::ast::FunctionDispatch::Pattern { .. }

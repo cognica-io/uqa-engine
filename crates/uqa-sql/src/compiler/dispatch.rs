@@ -194,6 +194,9 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
 fn compile_alter_object_schema_statement(
     statement: &pg_query::protobuf::AlterObjectSchemaStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectOperator {
+        return super::operator_declarations::move_schema(statement).map(Statement::AlterOperator);
+    }
     if statement.object_type() == ObjectType::ObjectExtension {
         return super::extensions::move_schema(statement).map(Statement::Extension);
     }
@@ -222,6 +225,9 @@ fn compile_alter_owner_statement(
 ) -> Result<Statement> {
     if statement.object_type() == ObjectType::ObjectStatisticExt {
         return super::statistics::owner(statement).map(Statement::Statistics);
+    }
+    if statement.object_type() == ObjectType::ObjectOperator {
+        return super::operator_declarations::owner(statement).map(Statement::AlterOperator);
     }
     if statement.object_type() == ObjectType::ObjectPublication {
         return super::publications::owner(statement).map(Statement::Publication);
@@ -304,6 +310,9 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::CreateForeignTableStmt(stmt) => compile_create_foreign_table_statement(stmt),
         NodeEnum::MergeStmt(stmt) => compile_merge(stmt).map(Statement::Merge),
+        NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectOperator => {
+            super::operator_declarations::create(stmt).map(Statement::CreateOperator)
+        }
         NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectCollation => {
             super::collations::create(stmt).map(Statement::Collation)
         }
@@ -386,6 +395,9 @@ fn compile_object_or_session_statement(node: &NodeEnum) -> Result<Statement> {
             compile_alter_routine(stmt).map(Statement::AlterRoutine)
         }
         NodeEnum::AlterOwnerStmt(stmt) => compile_alter_owner_statement(stmt),
+        NodeEnum::AlterOperatorStmt(stmt) => {
+            super::operator_declarations::alter(stmt).map(Statement::AlterOperator)
+        }
         NodeEnum::GrantStmt(stmt) => compile_grant_statement(stmt),
         other => compile_utility_statement(other),
     }

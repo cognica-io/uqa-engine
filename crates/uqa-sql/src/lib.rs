@@ -64,7 +64,8 @@ pub mod xml;
 pub use ast::{ColumnType, Statement};
 pub use async_sql_engine::AsyncSQLEngine;
 pub use compiler::{
-    compile, parse_regobject_name, parse_regobject_name_with_control, parse_regprocedure_name,
+    compile, parse_regobject_name, parse_regobject_name_with_control,
+    parse_regoperator_signature_with_control, parse_regprocedure_name,
     parse_regprocedure_name_with_control, parse_regprocedure_signature_with_control,
     parse_regtype_name, parse_regtype_name_from_input, parse_regtype_name_with_control,
     parse_statements, plan_only_for_test, resolve_deferred_create_foreign_table,

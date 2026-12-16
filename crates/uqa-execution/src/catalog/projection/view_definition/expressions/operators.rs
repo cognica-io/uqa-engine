@@ -7,6 +7,69 @@
 use super::{numeric_operator_precedence, Deparser, QueryPlan, SQLError, ScalarExpr, Scope};
 
 impl Deparser<'_> {
+    pub(super) fn selected_operator(
+        &self,
+        binding: Option<&uqa_sql::ast::FunctionBinding>,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<Option<String>, SQLError> {
+        use crate::catalog::namespaces;
+        use uqa_sql::ast::FunctionDispatch;
+        let Some(binding) = binding else {
+            return Ok(None);
+        };
+        let oid = binding.operator_oid().or_else(|| match binding.dispatch {
+            Some(FunctionDispatch::Pattern { oid, .. }) => oid,
+            Some(FunctionDispatch::Concat { oid }) => oid.and_then(std::num::NonZeroU32::new),
+            _ => None,
+        });
+        let Some(oid) = oid else { return Ok(None) };
+        let row = self
+            .catalog
+            .operator_by_oid(oid.get())
+            .ok_or_else(|| SQLError::Internal(format!("missing operator {oid}")))?;
+        let path = namespaces::current_schema_names(
+            self.catalog,
+            &self.dynamic,
+            &self.dynamic.current_user,
+            true,
+        );
+        let qualified;
+        let token = if self.catalog.operator_visible(row, &path) {
+            // Native syntax keeps its ordinary precedence when no qualification is necessary.
+            if matches!(
+                binding.dispatch,
+                Some(
+                    FunctionDispatch::NumericOperator(_)
+                        | FunctionDispatch::Pattern { .. }
+                        | FunctionDispatch::Concat { .. }
+                )
+            ) {
+                return Ok(None);
+            }
+            row.name
+        } else {
+            let schema = u32::try_from(row.namespace)
+                .ok()
+                .and_then(std::num::NonZeroU32::new)
+                .ok_or_else(|| SQLError::Internal("invalid operator schema".into()))?;
+            let name = namespaces::schema_name(self.catalog, schema)?;
+            qualified = format!(
+                "OPERATOR({}.{})",
+                uqa_sql::expr::quote_ident(&name),
+                row.name
+            );
+            &qualified
+        };
+        let operand = |input| self.operand(input, 80, false, scope, subqueries);
+        Ok(Some(self.parenthesize(match args {
+            [right] => format!("{token} {}", operand(right)?),
+            [left, right] => format!("{} {token} {}", operand(left)?, operand(right)?),
+            _ => return Err(SQLError::Internal("invalid operator operands".into())),
+        })))
+    }
+
     pub(super) fn distinct_operator(
         &self,
         args: &[ScalarExpr],

@@ -108,7 +108,27 @@ impl OwnedBinder<'_> {
 
     // Constructor-specific temporaries belong to their selected operation, not to every recursive dispatch frame.
     fn bind_node(&self, expression: OwnedScalarExpr) -> Result<OwnedScalarExpr, SQLError> {
+        if let Some(selected) = self.context.selected_operator(&expression)? {
+            let control = &self.context.control;
+            let expression = expression.map_children(control, |index, argument| {
+                self.common_cast(self.bind(argument)?, &selected.arguments[index])
+            })?;
+            let name = match &*expression {
+                ScalarExpr::Func { name, .. } => name.as_str(),
+                _ => &selected.binding.name,
+            };
+            return Ok(OwnedScalarExpr::call(
+                control.copy_text(name)?,
+                Some(selected.binding),
+                expression.into_children(),
+                control,
+            )?);
+        }
         match &*expression {
+            ScalarExpr::Func {
+                binding: Some(binding),
+                ..
+            } if binding.operator_oid().is_some() => self.bind_children(expression),
             ScalarExpr::Func { .. } => self.bind_call(expression),
             ScalarExpr::Array(_) => self.bind_array(expression),
             ScalarExpr::CompositeRow { .. } => self.bind_composite(expression),

@@ -68,8 +68,8 @@ impl<'a> BinaryOperatorInput<'a> {
                 };
                 FunctionBinding::dispatched_with_control(dispatch, control)?
             }
-            OperatorLowering::Call(name) => {
-                FunctionBinding::builtin_by_name_with_control(name, collation, control)?
+            OperatorLowering::Call(operator) => {
+                FunctionBinding::builtin_by_name_with_control(operator.label(), collation, control)?
             }
             OperatorLowering::Catalog(name) => {
                 return Err(SQLError::Unsupported(format!("operator `{name}`")))
@@ -124,23 +124,22 @@ impl<'a> BinaryOperatorInput<'a> {
         resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+        if let Some(row) = self.declared(&[left, right], resolver, control)? {
+            let catalog = resolver.and_then(|r| r.enum_labels());
+            let ty = |oid: std::num::NonZeroU32| {
+                crate::expr::type_by_oid_with_control(oid.get(), catalog, control)
+            };
+            let left = ty(row.arguments.left.expect("binary operator"))?;
+            let right = ty(row.arguments.right)?;
+            let result = ty(row.implementation.expect("selected implementation").result)?;
+            return super::resolution::finish_types(left, right, result, control);
+        }
         let catalog = resolver
             .and_then(|r| r.enum_labels())
             .filter(|c| c.value_has_casts());
         if let Self::Intrinsic(op) = self {
             if catalog.is_none() || super::embedding_operand(left, right).is_some() {
                 return binary_operator_types_with_control(op, left, right, control);
-            }
-        }
-        if let Some(schema) = self.schema() {
-            if let Some(resolver) = resolver {
-                resolver.require_namespace_usage_with_control(schema, control)?;
-            }
-            if schema != crate::catalog::VirtualRelation::PgOperator.namespace() {
-                let name = format!("{}.{}", crate::expr::quote_ident(schema), self.name());
-                return Err(crate::type_resolution::undefined_binary_operator(
-                    left, &name, right,
-                ));
             }
         }
         if catalog.is_some() {

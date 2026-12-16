@@ -279,7 +279,13 @@ pub fn is_semantic_field_argument(
         FunctionKind::TextMatch | FunctionKind::BayesianMatch | FunctionKind::KNNMatch => {
             argument_index == 0
         }
-        FunctionKind::FTSMatch => argument_index == 0 && !fts_query_is_jsonpath(args.get(1)),
+        FunctionKind::FTSMatch => {
+            argument_index == 0
+                && args
+                    .first()
+                    .is_some_and(super::text_indexes::is_all_fields_reference)
+                && !fts_query_is_jsonpath(args.get(1))
+        }
         FunctionKind::BayesianMatchWithPrior => matches!(argument_index, 0 | 2),
         FunctionKind::CalibratedVectorMatch => argument_index == 0,
         FunctionKind::MultiFieldMatch => match multi_field_match_shape(args)? {

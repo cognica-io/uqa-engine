@@ -248,6 +248,9 @@ impl Copying<'_> {
             Statement::CreateCast(value) => {
                 CommandPlan::CreateCast(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::CreateOperator(value) => CommandPlan::CreateOperator(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::CreateTransform(value) => CommandPlan::CreateTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
@@ -275,6 +278,12 @@ impl Copying<'_> {
             Statement::DropCast(value) => {
                 CommandPlan::DropCast(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::AlterOperator(value) => CommandPlan::AlterOperator(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
+            Statement::DropOperator(value) => CommandPlan::DropOperator(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::DropTransform(value) => CommandPlan::DropTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),

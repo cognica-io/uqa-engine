@@ -24,20 +24,18 @@ use uqa_sql::SQLError;
 /// Recognized catalog classes without a member in this catalog snapshot.
 fn has_no_members(class: u32) -> bool {
     use uqa_sql::catalog::{
-        dependencies::{OPCLASS_CLASS, OPERATOR_CLASS, OPFAMILY_CLASS, TABLESPACE_CLASS},
+        dependencies::{OPCLASS_CLASS, OPFAMILY_CLASS, TABLESPACE_CLASS},
         VirtualRelation,
     };
-    matches!(
-        class,
-        TABLESPACE_CLASS | OPCLASS_CLASS | OPERATOR_CLASS | OPFAMILY_CLASS
-    ) || [
-        VirtualRelation::PgAm,
-        VirtualRelation::PgAmop,
-        VirtualRelation::PgAmproc,
-        VirtualRelation::PgConversion,
-    ]
-    .iter()
-    .any(|relation| relation.oid() == i64::from(class))
+    matches!(class, TABLESPACE_CLASS | OPCLASS_CLASS | OPFAMILY_CLASS)
+        || [
+            VirtualRelation::PgAm,
+            VirtualRelation::PgAmop,
+            VirtualRelation::PgAmproc,
+            VirtualRelation::PgConversion,
+        ]
+        .iter()
+        .any(|relation| relation.oid() == i64::from(class))
 }
 
 pub(super) fn describe(
@@ -98,12 +96,10 @@ pub(super) fn describe(
             super::text_search::describe(context, objects, object)?
         }
         uqa_sql::catalog::dependencies::TRANSFORM_CLASS => {
-            let Some(key) = objects.transforms.get(&object.object_id) else {
-                return Ok(None);
-            };
-            type_name(context, objects, key.type_oid.get())?
-                .zip(language_name(key.language_oid.get()))
-                .map(|(ty, language)| format!("transform for {ty} language {language}"))
+            transform_description(context, objects, object)?
+        }
+        uqa_sql::catalog::dependencies::OPERATOR_CLASS => {
+            operator_description(context, objects, object)?
         }
         uqa_sql::catalog::dependencies::CAST_CLASS => cast_description(context, objects, object)?,
         CONSTRAINT_CLASS
@@ -165,6 +161,48 @@ fn statistics_description(
         name.qualified_name()
     };
     Ok(Some(format!("statistics object {display}")))
+}
+
+fn transform_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    let Some(key) = objects.transforms.get(&object.object_id) else {
+        return Ok(None);
+    };
+    Ok(type_name(context, objects, key.type_oid.get())?
+        .zip(language_name(key.language_oid.get()))
+        .map(|(ty, language)| format!("transform for {ty} language {language}")))
+}
+
+fn operator_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    let view = context.catalog_read_view();
+    let Some(row) = view.operator_by_oid(object.object_id) else {
+        return Ok(None);
+    };
+    let operand = |oid: u32| -> Result<String, SQLError> {
+        if oid == 0 {
+            return Ok("NONE".into());
+        }
+        Ok(type_name(context, objects, oid)?.unwrap_or_else(|| oid.to_string()))
+    };
+    let Some(namespace) = u32::try_from(row.namespace)
+        .ok()
+        .and_then(|oid| objects.namespace_name(oid))
+    else {
+        return Ok(None);
+    };
+    let name = context.display_operator(&view, row, namespace)?;
+    Ok(Some(format!(
+        "operator {name}({},{})",
+        operand(row.left)?,
+        operand(row.right)?
+    )))
 }
 
 fn cast_description(
@@ -276,7 +314,7 @@ fn member_description(
             subject.map(|s| format!("publication of {s} in publication {name}"))
         }
         MemberObject::EventTrigger(name) => Some(format!("event trigger {name}")),
-        MemberObject::Cast(_) | MemberObject::RangeCast { .. } => None,
+        MemberObject::Operator | MemberObject::Cast(_) | MemberObject::RangeCast { .. } => None,
         MemberObject::Membership { member, role } => objects
             .role_name(*member)
             .zip(objects.role_name(*role))

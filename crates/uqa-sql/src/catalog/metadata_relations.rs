@@ -301,6 +301,8 @@ pub fn pg_type_supports_scalar_histogram(mut ty: &ColumnType) -> bool {
             | ColumnType::Uuid
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regtype
             | ColumnType::Regnamespace

@@ -83,6 +83,7 @@ async fn validate_with_work(
     super::transform_links::validate_targets(
         &d.transforms,
         &d.casts,
+        &d.operators,
         &types,
         &uqa_core::memory::ProductionControl::new(memory, cancellation, cancellation),
         work,

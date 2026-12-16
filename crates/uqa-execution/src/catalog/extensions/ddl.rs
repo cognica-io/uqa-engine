@@ -6,7 +6,7 @@
 
 use super::{error, named_tuples, ExtensionContext, StoredExtension};
 use crate::{
-    catalog::namespaces::{lock_schema, schema_oid},
+    catalog::namespaces::{lock_schema, schema_name},
     row_locks::{shared_objects::SharedCatalogLock, RelationLockMode},
 };
 use std::num::NonZeroU32;
@@ -50,14 +50,7 @@ struct Installation<'a> {
 impl ExtensionContext<'_> {
     pub(super) fn namespace(&self, oid: NonZeroU32) -> Result<String, SQLError> {
         let view = self.objects.catalog.catalog_read_view();
-        for name in view.all_schema_names() {
-            if schema_oid(&view, &name)? == oid {
-                return Ok(name);
-            }
-        }
-        Err(SQLError::Internal(format!(
-            "missing extension namespace {oid}"
-        )))
+        schema_name(&view, oid)
     }
 
     fn destination(

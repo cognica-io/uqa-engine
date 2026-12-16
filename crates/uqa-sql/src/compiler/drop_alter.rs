@@ -111,6 +111,9 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectTsconfiguration => return text_search(Configuration),
         ObjectType::ObjectTsdictionary => return text_search(Dictionary),
         ObjectType::ObjectCast => return super::casts::drop_target(stmt).map(Statement::DropCast),
+        ObjectType::ObjectOperator => {
+            return super::operator_declarations::drop(stmt).map(Statement::DropOperator)
+        }
         ObjectType::ObjectTransform => {
             return super::transforms::drop_target(stmt).map(Statement::DropTransform)
         }

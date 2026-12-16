@@ -28,6 +28,8 @@ pub enum ValueSite {
     DiscardCollation,
     /// Selected input collation on a stored binary comparison.
     Comparison(crate::ast::BinaryOp),
+    /// Syntax lowered as a primitive expression and resolved to a catalog operator.
+    Operator(String),
     /// The catalog operators selected for a quantified subquery.
     Quantified(Box<crate::ir::BoundSubqueryTest>),
     /// A ROW DISTINCT predicate expanded into its selected field comparisons.
@@ -596,6 +598,35 @@ where
             };
             self.text(ty, ValueSite::Relabel).await?;
             bound = expr;
+        }
+        if let ScalarExpr::Func {
+            name,
+            binding: Some(binding),
+            args,
+            ..
+        } = bound
+        {
+            if binding.operator_oid().is_some() {
+                let inputs = match lowered {
+                    ScalarExpr::Binary { lhs, rhs, .. } => Some((Some(lhs.as_ref()), rhs.as_ref())),
+                    ScalarExpr::UnaryMinus(inner) => Some((None, inner.as_ref())),
+                    _ => None,
+                };
+                if let Some((left, right)) = inputs {
+                    self.text(name, ValueSite::Operator).await?;
+                    if args.len() != usize::from(left.is_some()) + 1 {
+                        return Err(shape_error("operator arity"));
+                    }
+                    for (source, input) in left.into_iter().chain([right]).zip(args) {
+                        crate::catalog::work::nested!(
+                            W::MAY_SUSPEND,
+                            self.control,
+                            self.scalar(source, input, subqueries)
+                        )?;
+                    }
+                    return self.routine(name, Some(binding)).await;
+                }
+            }
         }
         if let (
             ScalarExpr::Func { args, .. },

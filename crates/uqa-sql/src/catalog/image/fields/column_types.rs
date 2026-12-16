@@ -46,6 +46,8 @@ impl<'a> Fields<'a> {
             ColumnType::InternalChar => self.scalar([TypeTag::InternalChar as u8]),
             ColumnType::Regproc => self.scalar([TypeTag::Regproc as u8]),
             ColumnType::Regprocedure => self.scalar([TypeTag::Regprocedure as u8]),
+            ColumnType::Regoper => self.scalar([TypeTag::Regoper as u8]),
+            ColumnType::Regoperator => self.scalar([TypeTag::Regoperator as u8]),
             ColumnType::Regclass => self.scalar([TypeTag::Regclass as u8]),
             ColumnType::Regnamespace => self.scalar([TypeTag::Regnamespace as u8]),
             ColumnType::Regcollation => self.scalar([TypeTag::Regcollation as u8]),

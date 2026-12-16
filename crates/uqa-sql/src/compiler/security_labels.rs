@@ -66,6 +66,7 @@ pub(super) fn parse_target(
             }
         }
         O::ObjectType => Target::Type(type_name()?),
+        O::ObjectOperator => Target::Operator(super::operator_declarations::target(node)?),
         O::ObjectCast => Target::Cast(super::casts::cast_target(node)?),
         O::ObjectTransform => Target::Transform(super::transforms::transform_target(node)?),
         O::ObjectDomain => Target::Domain(type_name()?),

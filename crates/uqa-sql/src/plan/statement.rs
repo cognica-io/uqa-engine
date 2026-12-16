@@ -419,10 +419,19 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::EventTrigger(value)))
             }
             Statement::CreateCast(value) => Self::Command(Box::new(CommandPlan::CreateCast(value))),
+            Statement::CreateOperator(value) => {
+                Self::Command(Box::new(CommandPlan::CreateOperator(value)))
+            }
             Statement::CreateTransform(value) => {
                 Self::Command(Box::new(CommandPlan::CreateTransform(value)))
             }
             Statement::DropCast(value) => Self::Command(Box::new(CommandPlan::DropCast(value))),
+            Statement::AlterOperator(value) => {
+                Self::Command(Box::new(CommandPlan::AlterOperator(value)))
+            }
+            Statement::DropOperator(value) => {
+                Self::Command(Box::new(CommandPlan::DropOperator(value)))
+            }
             Statement::DropTransform(value) => {
                 Self::Command(Box::new(CommandPlan::DropTransform(value)))
             }

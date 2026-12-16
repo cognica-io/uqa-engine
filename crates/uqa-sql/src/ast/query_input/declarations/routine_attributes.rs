@@ -68,6 +68,41 @@ stored_struct!(DropCast {
     cascade: required
 });
 
+use crate::ast::{
+    AlterOperator, AlterOperatorAction, CreateOperator, DropOperator, OperatorAttribute,
+    OperatorName, OperatorTarget,
+};
+stored_struct!(OperatorName {
+    schema: required,
+    symbol: required
+});
+stored_struct!(OperatorTarget {
+    name: required,
+    left: required,
+    right: required
+});
+stored_struct!(CreateOperator {
+    target: required,
+    function: required,
+    commutator: required,
+    negator: required,
+    restriction: required,
+    join: required,
+    hashes: required,
+    merges: required,
+    unrecognized: required
+});
+stored_struct!(AlterOperator {
+    target: required,
+    action: required
+});
+stored_enum!(AlterOperatorAction { SetSchema(value), OwnerTo(value), Set(value), });
+stored_enum!(OperatorAttribute { Commutator(value), Negator(value), Restriction(value), Join(value), Hashes(value), Merges(value), });
+stored_struct!(DropOperator {
+    operators: required,
+    if_exists: required,
+    cascade: required
+});
 stored_struct!(TransformTarget {
     data_type: required,
     language: required,

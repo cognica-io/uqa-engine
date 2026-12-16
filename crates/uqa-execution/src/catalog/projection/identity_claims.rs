@@ -274,8 +274,14 @@ fn replication_oids(
 }
 
 fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
-    // Built-in, registered and extension catalog objects are not user objects: only user-defined types, routines and schemas are counted.
+    // Include all type support objects allocated from the shared catalog counter.
     let definitions = &catalog.snapshot().definitions;
+    oids.extend(
+        definitions
+            .operators
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
     oids.extend(
         definitions
             .casts

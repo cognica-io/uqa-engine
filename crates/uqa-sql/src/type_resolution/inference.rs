@@ -9,7 +9,6 @@
 use super::{cast_compatibility, common, operators, qualified_column, FunctionTypeResolver};
 use crate::{ast::ColumnType, schema::ScalarTypeSchema, SQLError, SQLParam, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
-use uqa_core::Value;
 
 mod nodes;
 
@@ -113,14 +112,7 @@ pub(super) fn scalar_type_inner_with_control(
             nodes::binary_type_with_control(expression, schema, params, resolver, control)
         }
         ScalarExpr::UnaryMinus(inner) => {
-            // The negations of the numeric types and of interval all accept an `unknown` operand, so `-'1'` selects none of them, as `oper_select_candidate` reports.
-            if matches!(inner.as_ref(), ScalarExpr::Literal(Value::Str(_))) {
-                return Err(super::ambiguous_prefix_operator("-", "unknown"));
-            }
-            scalar_type_inner_with_control(inner, schema, params, resolver, control)?
-                .map_or(Ok(None), |ty| {
-                    operators::unary_minus_result_type_with_control(&ty, control).map(Some)
-                })
+            nodes::negation_type_with_control(inner, schema, params, resolver, control)
         }
         ScalarExpr::Not(inner) | ScalarExpr::IsNull { expr: inner, .. } => {
             scalar_type_inner_with_control(inner, schema, params, resolver, control)?;

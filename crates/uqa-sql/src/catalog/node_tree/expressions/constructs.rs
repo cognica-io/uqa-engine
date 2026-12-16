@@ -123,9 +123,18 @@ impl Encoder<'_> {
             return Ok(None);
         }
         use crate::catalog::operators::CollectionOperator;
-        let symbol = CollectionOperator::from_label(name)
+        use crate::catalog::operators::ScalarOperator;
+        let symbol = CollectionOperator::from_call(name, binding)
             .map(CollectionOperator::symbol)
-            .or_else(|| (name == "range_adjacent").then_some("-|-"));
+            .or_else(|| {
+                let adjacent = ScalarOperator::Adjacent;
+                binding
+                    .map_or_else(
+                        || name == adjacent.label(),
+                        |bound| bound.scalar_operator() == Some(adjacent),
+                    )
+                    .then(|| adjacent.symbol())
+            });
         if let Some(symbol) = symbol {
             return self.named_binary_operator(symbol, args).map(Some);
         }

@@ -14,6 +14,7 @@ use uqa_sql::{ColumnType, SQLError};
 pub(in crate::catalog::projection) mod relations;
 pub use relations::resolved_relation_dependency_with_control;
 pub(in crate::catalog::projection) mod namespaced;
+mod operators;
 mod routines;
 mod types;
 
@@ -24,12 +25,15 @@ pub fn resolve_oid_alias_input_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Option<i64>, SQLError> {
     control.check()?;
-    if let Some(oid) = numeric(name, control)? {
+    if let Some(oid) = numeric(ty, name, control)? {
         return Ok(Some(oid));
     }
     match ty {
         ColumnType::Regclass => relations::resolve(context, name, control).map(Some),
         ColumnType::Regtype => types::resolve(context, name, control),
+        ColumnType::Regoper | ColumnType::Regoperator => {
+            operators::resolve(context, name, ty, control).map(Some)
+        }
         ColumnType::Regproc => routines::resolve(context, name, false, control).map(Some),
         ColumnType::Regprocedure => routines::resolve(context, name, true, control).map(Some),
         ColumnType::Regcollation => {
@@ -77,8 +81,15 @@ pub fn resolve_oid_alias_input_with_control(
     }
 }
 
-fn numeric(input: &str, control: &ProductionControl<'_>) -> Result<Option<i64>, SQLError> {
+fn numeric(
+    ty: &ColumnType,
+    input: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<i64>, SQLError> {
     control.check()?;
+    if input == "-" && uqa_sql::catalog::regobject::zero_spelling(ty) != Some(input) {
+        return Ok(None);
+    }
     let value = super::numeric_regobject_oid(input);
     control.check()?;
     match value {
@@ -138,6 +149,9 @@ fn object_name<'a>(
     match names {
         [local] => Ok((None, local)),
         [schema, local] => Ok((Some(schema), local)),
+        [database, schema, local] if database == uqa_sql::catalog::DATABASE_NAME => {
+            Ok((Some(schema), local))
+        }
         [_, _, _] => Err(formatted(
             format_args!(
                 "cross-database references are not implemented: {}",

@@ -104,11 +104,21 @@ fn select_binding(
             }) => Some(subtype),
             _ => None,
         });
-    if binding.is_some() && previous.is_none() {
+    let syntax = binding.and_then(FunctionBinding::scalar_operator);
+    if binding.is_some() && previous.is_none() && syntax.is_none() {
         return Ok(None);
     }
-    let containment = containment_name(name, binding);
-    let Some(operation) = function_operation(containment.unwrap_or(name)) else {
+    let containment = crate::catalog::operators::CollectionOperator::from_call(name, binding);
+    let operation = if let Some(collection) = containment {
+        collection.range()
+    } else if let Some(syntax) = syntax {
+        if syntax != crate::catalog::operators::ScalarOperator::Adjacent {
+            return Ok(None);
+        }
+        RangeFunctionOperation::Adjacent
+    } else if let Some(operation) = function_operation(name) {
+        operation
+    } else {
         return Ok(None);
     };
     let Some(first) = args.first() else {
@@ -142,41 +152,6 @@ fn select_binding(
     Ok(Some(FunctionBinding::dispatched_with_control(
         dispatch, control,
     )?))
-}
-
-/// Retained compiler bindings keep their structural operator identity even when their diagnostic label is not a SQL call name.
-pub(super) fn containment_name<'a>(
-    name: &'a str,
-    binding: Option<&FunctionBinding>,
-) -> Option<&'a str> {
-    if super::containment::is_operator(name) {
-        return Some(name);
-    }
-    match binding.and_then(|binding| binding.dispatch) {
-        Some(FunctionDispatch::Range { operation, .. }) => match operation {
-            RangeFunctionOperation::Contains | RangeFunctionOperation::ContainsElement => {
-                Some(crate::catalog::operators::CollectionOperator::Contains.label())
-            }
-            RangeFunctionOperation::ContainedBy | RangeFunctionOperation::ElementContainedBy => {
-                Some(crate::catalog::operators::CollectionOperator::ContainedBy.label())
-            }
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Select the polymorphic signature before text carriers erase operand identity.
-pub(super) fn containment_dispatch_with_control(
-    name: &str,
-    left: &ColumnType,
-    right: &ColumnType,
-    control: &ProductionControl<'_>,
-) -> Result<Option<FunctionDispatch>, SQLError> {
-    let Some(operation) = function_operation(name) else {
-        return Ok(None);
-    };
-    typed_dispatch(operation, left, Some(right), control)
 }
 
 pub(super) fn typed_dispatch(
@@ -258,7 +233,10 @@ pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
         ("upper_inf", RangeFunctionOperation::UpperInfinite),
         ("range_merge", RangeFunctionOperation::Merge),
         ("multirange", RangeFunctionOperation::Multirange),
-        ("range_adjacent", RangeFunctionOperation::Adjacent),
+        (
+            crate::catalog::operators::ScalarOperator::Adjacent.label(),
+            RangeFunctionOperation::Adjacent,
+        ),
     ]
     .into_iter()
     .find_map(|(candidate, operation)| local.eq_ignore_ascii_case(candidate).then_some(operation))
@@ -294,7 +272,7 @@ pub(super) fn function_type(
             | RangeFunctionOperation::DoesNotExtendLeft => ColumnType::Boolean,
         });
     }
-    let local = name.strip_prefix("pg_catalog.").unwrap_or(name);
+    let local = crate::semantics::native_routine_candidate(name);
     if let Some(subtype) = subtype_for_constructor(local) {
         return Some(if local.eq_ignore_ascii_case(subtype.range_name()) {
             ColumnType::Range(subtype)

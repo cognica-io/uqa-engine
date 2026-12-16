@@ -40,6 +40,8 @@ projected_enum!(ColumnType {
     InternalChar,
     Regproc,
     Regprocedure,
+    Regoper,
+    Regoperator,
     Regclass,
     Regnamespace,
     Regcollation,

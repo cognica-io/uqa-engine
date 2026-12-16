@@ -24,6 +24,7 @@ impl<'a> Input<'a, '_> {
                 | "ObjectPrivilege"
                 | "LockObservation"
                 | "Backend"
+                | "OperatorProcedure"
                 | "BooleanTest"
                 | "Conditional"
                 | "ArraySlicesWithBounds"
@@ -65,6 +66,7 @@ impl<'a> Input<'a, '_> {
     ) -> Result<FunctionDispatch, InputError> {
         use FunctionDispatch as D;
         match tag {
+            "OperatorProcedure" => number(token).map(D::OperatorProcedure),
             "TextOutput" => Ok(D::TextOutput(unit(&self.unit_tag(token)?)?)),
             "NumericOperator" => Ok(D::NumericOperator(unit(&self.unit_tag(token)?)?)),
             "ObjectPrivilege" => Ok(D::ObjectPrivilege(unit(&self.unit_tag(token)?)?)),

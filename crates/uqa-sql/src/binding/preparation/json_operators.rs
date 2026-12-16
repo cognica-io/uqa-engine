@@ -15,6 +15,7 @@ use uqa_core::Value;
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn json_extraction(
         &mut self,
+        expression: &ScalarExpr,
         symbol: &str,
         arguments: &[ScalarExpr],
         input: &RowSchema,
@@ -31,6 +32,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         ];
         if values.iter().any(ExpressionType::is_deferred) {
             return Ok(ExpressionType::combined(None, &values));
+        }
+        let [left, right] = &mut values;
+        if let Some((ty, binding)) = self.operator_selection(
+            crate::type_resolution::BinaryOperatorInput::from_token(symbol),
+            &mut [left, right],
+        )? {
+            self.parameters.retain_call(expression, &binding)?;
+            return Ok(ExpressionType::combined_owned(Some(ty), &values));
         }
         let owner = self.scope.control().capture();
         let control = owner.control();

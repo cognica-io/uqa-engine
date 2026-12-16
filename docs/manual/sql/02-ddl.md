@@ -310,6 +310,45 @@ A conversion function takes the source value. Its optional second argument is th
 
 Use `DROP CAST [IF EXISTS] (source AS target) [RESTRICT | CASCADE]` to remove a cast. Dropping a referenced function or type requires resolving its dependent casts. A cast can belong to an extension through its installation script or through `ALTER EXTENSION name ADD CAST (source AS target)`. Use `ALTER EXTENSION name DROP CAST (source AS target)` to detach it before dropping it separately.
 
+## Operators
+
+An operator gives an existing function a prefix or infix spelling. The operator name, its schema and its input types identify one overload. The function supplies the result type and the behavior on null input. The role creating the operator needs `CREATE` on the schema, `USAGE` on the types and `EXECUTE` on the function.
+
+```sql
+CREATE SCHEMA arithmetic;
+CREATE FUNCTION arithmetic.blend(integer, integer) RETURNS integer
+    LANGUAGE SQL IMMUTABLE STRICT AS $$ SELECT $1 * 10 + $2 $$;
+CREATE OPERATOR arithmetic.+# (
+    LEFTARG = integer, RIGHTARG = integer,
+    FUNCTION = arithmetic.blend,
+    COMMUTATOR = OPERATOR(arithmetic.#+)
+);
+CREATE FUNCTION arithmetic.reverse_blend(integer, integer) RETURNS integer
+    LANGUAGE SQL IMMUTABLE STRICT AS $$ SELECT arithmetic.blend($2, $1) $$;
+CREATE OPERATOR arithmetic.#+ (
+    LEFTARG = integer, RIGHTARG = integer,
+    FUNCTION = arithmetic.reverse_blend
+);
+CREATE OPERATOR arithmetic.!! (
+    RIGHTARG = integer, FUNCTION = pg_catalog.int4um
+);
+SELECT 4 OPERATOR(arithmetic.+#) 2 AS blended,
+       OPERATOR(arithmetic.!!) 7 AS negated;
+SELECT 'arithmetic.!!(NONE,integer)'::regoperator::text;
+DROP OPERATOR arithmetic.!! (NONE, integer);
+DROP OPERATOR arithmetic.#+ (integer, integer);
+DROP OPERATOR arithmetic.+# (integer, integer);
+DROP FUNCTION arithmetic.reverse_blend(integer, integer);
+DROP FUNCTION arithmetic.blend(integer, integer);
+DROP SCHEMA arithmetic;
+```
+
+The first query returns `42` and `-7`. Use `OPERATOR(schema.symbol)` to select a namespace explicitly. Unqualified syntax searches the operator search path. A matching signature in an earlier schema hides that signature in later schemas. Other overloads remain eligible. The database checks `EXECUTE` on the implementation at invocation.
+
+A prefix operator declares only `RIGHTARG`. Use `NONE` in the left operand position when identifying it. A forward reference from `COMMUTATOR` or `NEGATOR` creates a shell operator when the peer is missing. Completing the shell retains its OID. An attempt to invoke an incomplete operator reports `42883`. The implementation of the commutator must give the same result with the inputs reversed. A negator must invert the boolean result on the same inputs.
+
+Use `ALTER OPERATOR schema.symbol (left_type, right_type)` with `OWNER TO`, `SET SCHEMA` or `SET (...)` to change the owner, namespace or supported properties. `pg_operator` records the selected function, links, restriction and join estimators and the hash and merge flags. Views and SQL-standard function bodies depend on the selected operator. Renaming its function preserves those references. `DROP OPERATOR` rejects a drop with dependents unless `CASCADE` is specified.
+
 ## Enum types
 
 ```sql

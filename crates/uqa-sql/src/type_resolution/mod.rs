@@ -68,8 +68,8 @@ pub(crate) use inference::quantified_row_casts;
 mod production;
 use inference::scalar_type_inner_with_control;
 mod introspection;
-pub(crate) use introspection::bind_stored_inputs_owned;
 pub(crate) use introspection::common_input_keeps_type;
+pub(crate) use introspection::{bind_stored_inputs_owned, bind_stored_operator};
 pub(crate) mod json_path;
 mod json_strip;
 mod length;
@@ -90,6 +90,7 @@ pub use operators::comparison::{
     comparison_key_is_constant, equality_types_share_hash_key, type_supports_hashing,
     type_supports_ordering, ComparisonKeySupport,
 };
+pub(crate) use operators::declared::SelectedOperator;
 pub(crate) use operators::numeric::OperatorCall;
 mod overload_resolution;
 pub(crate) use overload_resolution::resolve_local_builtin_call_with_control;
@@ -588,6 +589,8 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
     match ty {
         ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
         | ColumnType::Regnamespace

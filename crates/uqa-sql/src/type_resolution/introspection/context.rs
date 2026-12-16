@@ -366,3 +366,60 @@ impl BinderContext<'_> {
             .map(Some)
     }
 }
+
+impl BinderContext<'_> {
+    /// Read operator syntax before any operand is replaced by a cast. Both scalar owners make the same selection.
+    pub(super) fn selected_operator(
+        &self,
+        expression: &ScalarExpr,
+    ) -> Result<Option<crate::type_resolution::SelectedOperator>, SQLError> {
+        let Some(resolver) = self.resolver else {
+            return Ok(None);
+        };
+        let catalog_call = matches!(expression, ScalarExpr::Func { binding: Some(binding), .. } if binding.dispatch == Some(crate::ast::FunctionDispatch::CatalogBinary));
+        if !catalog_call
+            && !resolver
+                .enum_labels()
+                .is_some_and(|catalog| catalog.value_has_operators())
+        {
+            return Ok(None);
+        }
+        let (operator, left, right) = match expression {
+            ScalarExpr::Binary { op, lhs, rhs } if lhs.row_subquery_operands(rhs).is_none() => (
+                BinaryOperatorInput::from(op.uncollated()),
+                Some(lhs.as_ref()),
+                rhs.as_ref(),
+            ),
+            ScalarExpr::UnaryMinus(argument) => {
+                (BinaryOp::Subtract.into(), None, argument.as_ref())
+            }
+            ScalarExpr::Func {
+                name,
+                binding,
+                args,
+                ..
+            } => {
+                let Some(operator) = BinaryOperatorInput::call(name, binding.as_ref()) else {
+                    return Ok(None);
+                };
+                match args.as_slice() {
+                    [one] => (operator, None, one),
+                    [one, two] => (operator, Some(one), two),
+                    _ => return Ok(None),
+                }
+            }
+            _ => return Ok(None),
+        };
+        let lhs = left
+            .map(|input| self.common_context(input))
+            .transpose()?
+            .flatten();
+        let rhs = self.common_context(right)?;
+        let types = [lhs.as_deref(), rhs.as_deref()];
+        operator.select_call(
+            &types[usize::from(left.is_none())..],
+            self.resolver,
+            &self.control,
+        )
+    }
+}

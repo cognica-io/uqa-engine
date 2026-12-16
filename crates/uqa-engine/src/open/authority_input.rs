@@ -13,6 +13,7 @@ use uqa_execution::{
     catalog::{
         casts::persistence::CastCatalogInput, collations::CollationCatalogInput,
         domain::DomainRestoreState, event_triggers::persistence::EventTriggerCatalogInput,
+        operators::persistence::OperatorCatalogInput,
         publications::persistence::PublicationCatalogInput,
         replication_origins::persistence::ReplicationOriginCatalogInput,
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
@@ -63,6 +64,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     SecurityLabels {
         input: SecurityLabelInput,
+        domains: DomainRestoreState,
+    },
+    Operators {
+        input: OperatorCatalogInput,
         domains: DomainRestoreState,
     },
     Casts {
@@ -118,6 +123,38 @@ pub(super) enum PersistentAuthorityInput {
 pub(super) enum AuthorityProgress {
     Pending(PersistentAuthorityInput),
     Complete(RestoredAuthorities),
+}
+
+// One input window per advance. Only a complete registry can
+// replace the durable generation and start the following catalog.
+macro_rules! advance_definitions {
+    (install $durable:ident, $field:ident, $rows:ident, roles) => {
+        *$durable.$field.write() = $rows
+    };
+    (install $durable:ident, $field:ident, $rows:ident) => {
+        $durable.$field.write().replace_durable($rows)
+    };
+    ($catalog:ident, $durable:ident, $limits:ident, $control:ident; $input:ident,$domains:ident,$stage:ident,$field:ident => $next:ident,$next_field:ident,$reader:ident $(, $roles:ident)?) => {
+        match $input.advance(1)? {
+            None => Self::$stage {
+                input: $input,
+                domains: $domains,
+            },
+            Some(rows) => {
+                advance_definitions!(install $durable, $field, rows $(, $roles)?);
+                Self::$next {
+                    input: $reader::new(
+                        Arc::clone($catalog),
+                        $($durable.$roles.read().clone(),)?
+                        $limits,
+                        $durable.$next_field.read().budget(),
+                        $control,
+                    )?,
+                    domains: $domains,
+                }
+            }
+        }
+    };
 }
 
 impl PersistentAuthorityInput {
@@ -355,44 +392,13 @@ impl PersistentAuthorityInput {
         control.check()?;
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let durable = &engine.durable;
-        // One input window per advance. Only a complete registry can
-        // replace the durable generation and start the following catalog.
-        macro_rules! advance_definitions {
-            (install $field:ident, $rows:ident, roles) => {
-                *durable.$field.write() = $rows
-            };
-            (install $field:ident, $rows:ident) => {
-                durable.$field.write().replace_durable($rows)
-            };
-            ($input:ident,$domains:ident,$stage:ident,$field:ident => $next:ident,$next_field:ident,$reader:ident $(, $roles:ident)?) => {
-                match $input.advance(1)? {
-                    None => Self::$stage {
-                        input: $input,
-                        domains: $domains,
-                    },
-                    Some(rows) => {
-                        advance_definitions!(install $field, rows $(, $roles)?);
-                        Self::$next {
-                            input: $reader::new(
-                                Arc::clone(catalog),
-                                $(durable.$roles.read().clone(),)?
-                                limits,
-                                durable.$next_field.read().budget(),
-                                control,
-                            )?,
-                            domains: $domains,
-                        }
-                    }
-                }
-            };
-        }
         Ok(AuthorityProgress::Pending(match self {
             Self::Begin(domains) => Self::begin_system_authority(engine, domains, limits, control)?,
             Self::System { mut input, domains } => {
-                advance_definitions!(input, domains, System, system_relation_security => Database, database_security, DatabaseCatalogInput, roles)
+                advance_definitions!(catalog, durable, limits, control; input, domains, System, system_relation_security => Database, database_security, DatabaseCatalogInput, roles)
             }
             Self::Database { mut input, domains } => {
-                advance_definitions!(input, domains, Database, database_security => DefaultACLs, default_acls, DefaultACLInput, roles)
+                advance_definitions!(catalog, durable, limits, control; input, domains, Database, database_security => DefaultACLs, default_acls, DefaultACLInput, roles)
             }
             Self::DefaultACLs { input, domains } => {
                 Self::read_default_acls(input, domains, engine, limits, control)?
@@ -407,25 +413,28 @@ impl PersistentAuthorityInput {
                 Self::read_security_labels(input, domains, engine, limits, control)?
             }
             Self::Transforms { mut input, domains } => {
-                advance_definitions!(input,domains,Transforms,transforms => Casts,casts,CastCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,Transforms,transforms => Casts,casts,CastCatalogInput)
             }
             Self::Casts { mut input, domains } => {
-                advance_definitions!(input,domains,Casts,casts => EventTriggers,event_triggers,EventTriggerCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,Casts,casts => Operators,operators,OperatorCatalogInput)
+            }
+            Self::Operators { mut input, domains } => {
+                advance_definitions!(catalog, durable, limits, control; input,domains,Operators,operators => EventTriggers,event_triggers,EventTriggerCatalogInput)
             }
             Self::EventTriggers { mut input, domains } => {
-                advance_definitions!(input,domains,EventTriggers,event_triggers => StatisticsObjects,statistics_objects,StatisticsCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,EventTriggers,event_triggers => StatisticsObjects,statistics_objects,StatisticsCatalogInput)
             }
             Self::StatisticsObjects { mut input, domains } => {
-                advance_definitions!(input,domains,StatisticsObjects,statistics_objects => Publications,publications,PublicationCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,StatisticsObjects,statistics_objects => Publications,publications,PublicationCatalogInput)
             }
             Self::Publications { mut input, domains } => {
-                advance_definitions!(input,domains,Publications,publications => Subscriptions,subscriptions,SubscriptionCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,Publications,publications => Subscriptions,subscriptions,SubscriptionCatalogInput)
             }
             Self::Subscriptions { mut input, domains } => {
-                advance_definitions!(input,domains,Subscriptions,subscriptions => ReplicationOrigins,replication_origins,ReplicationOriginCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,Subscriptions,subscriptions => ReplicationOrigins,replication_origins,ReplicationOriginCatalogInput)
             }
             Self::ReplicationOrigins { mut input, domains } => {
-                advance_definitions!(input,domains,ReplicationOrigins,replication_origins => TextSearchDefinitions,text_search_definitions,TextSearchCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,ReplicationOrigins,replication_origins => TextSearchDefinitions,text_search_definitions,TextSearchCatalogInput)
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?

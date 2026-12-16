@@ -121,6 +121,24 @@ impl Fields<'_> {
                 memory.absorb(reservation);
                 FunctionValueBinding::OutputTypes(types)
             }
+            4 => FunctionValueBinding::Operator(
+                std::num::NonZeroU32::new(u32::from_le_bytes(self.binary.array().await?))
+                    .ok_or_else(|| invalid("operator OID"))?,
+            ),
+            5 => FunctionValueBinding::OperatorSyntax(
+                crate::catalog::operators::ScalarOperator::from_tag(
+                    self.binary.array::<1>().await?[0],
+                )
+                .ok_or_else(|| invalid("scalar operator syntax"))?,
+            ),
+            6 => {
+                let oid = std::num::NonZeroU32::new(u32::from_le_bytes(self.binary.array().await?))
+                    .filter(|oid| {
+                        *oid == crate::ast::FunctionBinding::bootstrap_operator_namespace()
+                    })
+                    .ok_or_else(|| invalid("operator namespace"))?;
+                FunctionValueBinding::OperatorNamespace(oid)
+            }
             _ => return Err(invalid("function value binding tag")),
         };
         Ok(Budgeted::new(Some(Box::new(value)), memory))

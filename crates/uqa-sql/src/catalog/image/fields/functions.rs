@@ -18,6 +18,11 @@ impl<'a> Fields<'a> {
         self.dispatch_payload(value);
     }
 
+    fn fixed_procedure(&mut self, value: FunctionDispatch) {
+        let oid = value.fixed_procedure_oid().expect("fixed procedure");
+        self.scalar(oid.get().to_le_bytes());
+    }
+
     fn dispatch_payload(&mut self, value: FunctionDispatch) {
         use FunctionDispatch as D;
         match value {
@@ -30,14 +35,11 @@ impl<'a> Fields<'a> {
             D::BooleanTest(test) => self.scalar([test.image_tag()]),
             D::Conditional(kind) => self.scalar([kind.image_tag()]),
             D::ObjectPrivilege(function) => self.scalar([function.image_tag()]),
-            D::CatalogRecord(_) | D::Backend(_) | D::IndexBuildPhaseName => {
-                self.scalar(
-                    value
-                        .fixed_procedure_oid()
-                        .expect("fixed procedure")
-                        .get()
-                        .to_le_bytes(),
-                );
+            D::CatalogRecord(_)
+            | D::Backend(_)
+            | D::IndexBuildPhaseName
+            | D::OperatorProcedure(_) => {
+                self.fixed_procedure(value);
             }
             D::Collate { oid } | D::Concat { oid } => self.optional_u32(oid),
             D::CollationFor {

@@ -17,7 +17,7 @@ pub fn parse_regprocedure_name_with_control(
     input: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ParsedRegprocedureName>>, SQLError> {
-    parse(input, control, |_, name| name)
+    parse(input, control, parse_regtype_name_with_control)
 }
 
 /// A routine argument keeps the original type declaration until the catalog selects its modifier input.
@@ -32,16 +32,46 @@ pub fn parse_regprocedure_signature_with_control<'a>(
     input: &'a str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ParsedRegprocedureName<RegprocedureArgument<'a>>>>, SQLError> {
-    parse(input, control, |source, name| RegprocedureArgument {
-        name,
-        source,
+    parse(input, control, |source, control| {
+        parse_argument(source, control, |argument| argument)
     })
 }
+
+/// Operator signatures use NONE for an absent operand. Quoted names are ordinary types.
+pub fn parse_regoperator_signature_with_control<'a>(
+    input: &'a str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ParsedRegprocedureName<Option<RegprocedureArgument<'a>>>>>, SQLError> {
+    parse(input, control, |source, control| {
+        if source.eq_ignore_ascii_case("none") {
+            return Ok(Some(control.finish(None, control.empty_reservation())?));
+        }
+        parse_argument(source, control, Some)
+    })
+}
+
+fn parse_argument<'a, T>(
+    source: &'a str,
+    control: &ProductionControl<'_>,
+    project: fn(RegprocedureArgument<'a>) -> T,
+) -> Result<Option<Produced<T>>, SQLError> {
+    let Some(ty) = parse_regtype_name_with_control(source, control)? else {
+        return Ok(None);
+    };
+    let (name, memory) = ty.into_parts();
+    Ok(Some(control.finish(
+        project(RegprocedureArgument { name, source }),
+        memory,
+    )?))
+}
+
+type ArgumentParser<'a, T> =
+    fn(&'a str, &ProductionControl<'_>) -> Result<Option<Produced<T>>, SQLError>;
 
 fn parse<'a, T>(
     input: &'a str,
     control: &ProductionControl<'_>,
-    project: fn(&'a str, ParsedRegtypeName) -> T,
+    parse_argument: ArgumentParser<'a, T>,
 ) -> Result<Option<Produced<ParsedRegprocedureName<T>>>, SQLError> {
     control.check()?;
     let mut in_quote = false;
@@ -97,7 +127,7 @@ fn parse<'a, T>(
         input,
         &input[left_parenthesis + 1..end - 1],
         control,
-        project,
+        parse_argument,
     )?;
     let (names, names_memory) = names.into_parts();
     let (arguments, arguments_memory) = arguments.into_parts();
@@ -114,7 +144,7 @@ fn argument_types<'a, T>(
     input: &str,
     arguments: &'a str,
     control: &ProductionControl<'_>,
-    project: fn(&'a str, ParsedRegtypeName) -> T,
+    parse_argument: ArgumentParser<'a, T>,
 ) -> Result<Produced<Vec<T>>, SQLError> {
     let bytes = arguments.as_bytes();
     let mut types = ProductionVec::new(*control);
@@ -172,7 +202,7 @@ fn argument_types<'a, T>(
             type_end -= 1;
         }
         let declaration = &arguments[start..type_end];
-        let Some(ty) = parse_regtype_name_with_control(declaration, control)? else {
+        let Some(argument) = parse_argument(declaration, control)? else {
             return Err(
                 match control.format(format_args!(
                     "invalid type name in routine identity \"{input}\""
@@ -189,8 +219,7 @@ fn argument_types<'a, T>(
                 control,
             ));
         }
-        let (name, memory) = ty.into_parts();
-        types.push_produced(control.finish(project(declaration, name), memory)?)?;
+        types.push_produced(argument)?;
         had_comma = bytes.get(offset) == Some(&b',');
         if had_comma {
             offset += 1;

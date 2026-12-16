@@ -30,8 +30,8 @@ pub(super) use declarations::{preserve_column_type, preserve_type_reference};
 pub use object_names::parse_regobject_name;
 pub use object_names::parse_regobject_name_with_control;
 pub use routine_names::{
-    parse_regprocedure_name_with_control, parse_regprocedure_signature_with_control,
-    RegprocedureArgument,
+    parse_regoperator_signature_with_control, parse_regprocedure_name_with_control,
+    parse_regprocedure_signature_with_control, RegprocedureArgument,
 };
 
 /// Parser-normalized type identity used by `PostgreSQL`'s `regtype` and `regprocedure` input functions. Components retain the parser's distinction between aliases such as unquoted `integer` (normalized to `pg_catalog.int4`) and a quoted type named `"integer"`. Modifier values do not participate in OID lookup; their presence is retained for declaration validation.

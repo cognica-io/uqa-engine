@@ -17,7 +17,10 @@ use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 projected_enum!(FunctionValueBinding {
     CompositeField as "composite_field"(value),
     Assignment as "assignment"(value),
-    OutputTypes as "output_types"(value)
+    OutputTypes as "output_types"(value),
+    Operator as "operator"(value),
+    OperatorSyntax as "operator_syntax"(value),
+    OperatorNamespace as "operator_namespace"(value)
 });
 
 projected_struct!(CompositeFieldBinding {
@@ -55,6 +58,7 @@ projected_enum!(FunctionDispatch {
     CatalogRecord as "LockObservation"(value),
     Backend(value),
     IndexBuildPhaseName,
+    OperatorProcedure(value),
     TextOutput(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
@@ -225,6 +229,19 @@ projected_enum!(RangeFunctionOperation {
     DoesNotExtendLeft
 });
 
+use crate::catalog::operators::ScalarOperator;
+projected_enum!(ScalarOperator {
+    Overlap,
+    Contains,
+    ContainedBy,
+    Match,
+    PathExists,
+    Adjacent,
+    DeletePath,
+    HasKey,
+    HasAnyKey,
+    HasAllKeys
+});
 projected_enum!(NumericOperator {
     Modulo,
     Power,

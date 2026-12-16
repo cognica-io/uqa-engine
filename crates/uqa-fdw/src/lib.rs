@@ -94,6 +94,8 @@ pub enum ColumnType {
     InternalChar,
     Regproc,
     Regprocedure,
+    Regoper,
+    Regoperator,
     Regclass,
     Regnamespace,
     /// `PostgreSQL` collation object identifier (`pg_catalog.regcollation`).

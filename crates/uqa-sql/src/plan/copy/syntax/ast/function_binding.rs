@@ -61,6 +61,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     CatalogRecord(value0),
     Backend(value0),
     IndexBuildPhaseName,
+    OperatorProcedure(value0),
     TextOutput(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
@@ -188,9 +189,24 @@ syntax_enum!(crate::ast::FunctionResolutionError {
 syntax_enum!(crate::ast::FunctionValueBinding {
     CompositeField(value0),
     Assignment(value0),
-    OutputTypes(value0)
+    OutputTypes(value0),
+    Operator(value0),
+    OperatorSyntax(value0),
+    OperatorNamespace(value0)
 });
 
+syntax_enum!(crate::catalog::operators::ScalarOperator {
+    Overlap,
+    Contains,
+    ContainedBy,
+    Match,
+    PathExists,
+    Adjacent,
+    DeletePath,
+    HasKey,
+    HasAnyKey,
+    HasAllKeys
+});
 syntax_enum!(crate::ast::NumericOperator {
     Modulo,
     Power,

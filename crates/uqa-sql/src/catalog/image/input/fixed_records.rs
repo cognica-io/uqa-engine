@@ -10,6 +10,7 @@ use super::{continuation, invalid, Fields};
 use crate::{
     catalog::{
         casts::{Casts, StoredCast},
+        operators::declared::{Operators, StoredOperator},
         transforms::{Transform, Transforms},
     },
     SQLError,
@@ -98,4 +99,13 @@ fixed_records!(
     StoredCast::WIDTH,
     CASTS,
     "cast"
+);
+fixed_records!(
+    operators,
+    Operators,
+    StoredOperator,
+    from_fields,
+    StoredOperator::WIDTH,
+    OPERATORS,
+    "operator"
 );

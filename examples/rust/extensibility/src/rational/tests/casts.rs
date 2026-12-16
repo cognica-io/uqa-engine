@@ -5,36 +5,6 @@
 //
 
 use super::*;
-use uqa_core::Value;
-
-fn database() -> uqa_engine::Engine {
-    let db = DatabaseStartup::default()
-        .with_extensions(registry().unwrap())
-        .in_memory()
-        .unwrap();
-    db.sql("CREATE EXTENSION rational", &[]).unwrap();
-    db
-}
-
-fn fail(db: &uqa_engine::Engine, query: &str, expected: &str) {
-    match db.sql(query, &[]) {
-        Err(error) => assert_eq!(error.sqlstate(), Some(expected), "{query} {error:?}"),
-        Ok(_) => panic!("unexpected success for {query}"),
-    }
-}
-
-fn run(db: &uqa_engine::Engine, query: &str) {
-    db.sql(query, &[])
-        .unwrap_or_else(|error| panic!("{query} {error:?}"));
-}
-
-fn check(db: &uqa_engine::Engine, query: &str, expected: &Value) {
-    let result = db
-        .sql(query, &[])
-        .unwrap_or_else(|error| panic!("{query} {error:?}"));
-    assert_eq!(result.rows.len(), 1, "{query}");
-    assert_eq!(&result.rows[0]["v"], expected, "{query}");
-}
 
 #[test]
 fn declared_procedure_survives_a_rename_and_controls_removal() {

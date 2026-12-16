@@ -21,6 +21,7 @@ use crate::{
         foreign_wrapper::ForeignWrapperDefinition,
         graph_oids::GraphCatalogOids,
         named_definitions::CapturedDefinitionIter,
+        operators::declared::StoredOperator,
         range_type::StoredRange,
         roles::{RoleDefinition, RoleMembership, RoleMembershipKey},
         security::{
@@ -70,6 +71,7 @@ pub(super) enum Entries<'a> {
     DefaultACLs(CapturedDefinitionIter<'a, DefaultACLKey, DefaultACLRow>),
     ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
+    Operators(CapturedDefinitionIter<'a, u32, StoredOperator>),
     Casts(CapturedDefinitionIter<'a, CastKey, StoredCast>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
     EventTriggers(CapturedDefinitionIter<'a, String, crate::catalog::events::StoredEventTrigger>),
@@ -482,6 +484,7 @@ impl<'a> CatalogImageReader<'a> {
             Entries::FunctionBinding(_)
             | Entries::RoleSettings(_)
             | Entries::SecurityLabels(_)
+            | Entries::Operators(_)
             | Entries::Casts(_)
             | Entries::Transforms(_)
             | Entries::EventTriggers(_)

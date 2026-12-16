@@ -58,6 +58,12 @@ pub enum FunctionValueBinding {
     Assignment(super::AssignmentBinding),
     /// Actual argument type OIDs for routines that invoke `PostgreSQL` type output functions.
     OutputTypes(Vec<u32>),
+    /// The operator owns the expression dependency even when another operator uses the same procedure.
+    Operator(std::num::NonZeroU32),
+    /// Parser operation retained until the operand types select a particular operator.
+    OperatorSyntax(crate::catalog::operators::ScalarOperator),
+    /// Explicit namespace for operator syntax with a native dispatch.
+    OperatorNamespace(std::num::NonZeroU32),
 }
 
 impl FunctionBinding {
@@ -66,6 +72,32 @@ impl FunctionBinding {
     pub fn has_packed_json_path(&self) -> bool {
         matches!(self.dispatch, Some(FunctionDispatch::JsonPath { .. }))
             && self.invocation.is_none()
+    }
+
+    pub(crate) fn bootstrap_operator_namespace() -> std::num::NonZeroU32 {
+        let oid = crate::catalog::oids::schema_oid(crate::catalog::PG_CATALOG_SCHEMA);
+        u32::try_from(oid)
+            .ok()
+            .and_then(std::num::NonZeroU32::new)
+            .expect("bootstrap namespace OID")
+    }
+
+    pub fn is_qualified_builtin_operator(&self) -> bool {
+        matches!(self.value_binding.as_deref(), Some(FunctionValueBinding::OperatorNamespace(oid)) if *oid == Self::bootstrap_operator_namespace())
+    }
+
+    pub fn scalar_operator(&self) -> Option<crate::catalog::operators::ScalarOperator> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::OperatorSyntax(op)) => Some(*op),
+            _ => None,
+        }
+    }
+
+    pub fn operator_oid(&self) -> Option<std::num::NonZeroU32> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::Operator(oid)) => Some(*oid),
+            _ => None,
+        }
     }
 
     pub fn output_types(&self) -> Option<&[u32]> {
@@ -198,6 +230,7 @@ pub enum FunctionDispatch {
     Backend(crate::catalog::builtin_routines::BackendFunction),
     /// The build subphase declared by an index access method.
     IndexBuildPhaseName,
+    OperatorProcedure(std::num::NonZeroU32),
     /// Read the selected object's ACL in the statement's catalog snapshot.
     ObjectPrivilege(crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction),
     /// SQL pattern syntax, retaining its selected binary operator after escape processing.
@@ -478,6 +511,7 @@ impl FunctionDispatch {
         match self {
             Self::CatalogRecord(operation) => Some(operation.identity().nonzero_oid()),
             Self::Backend(operation) => Some(operation.entry().identity().nonzero_oid()),
+            Self::OperatorProcedure(oid) => Some(oid),
             Self::IndexBuildPhaseName => Some(
                 crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME
                     .identity()
@@ -530,6 +564,7 @@ impl FunctionDispatch {
             Self::MergeAction => "merge_action",
             Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
+            Self::OperatorProcedure(_) => "operator procedure",
             Self::CatalogBinary => "binary operator",
             Self::BinaryCast(_) | Self::InputOutputCast(_) => "CAST",
             Self::TypeSupport { .. } => "type support function",
@@ -877,6 +912,17 @@ impl FunctionBinding {
         if selected.input_collation.is_none() {
             selected.input_collation = binding.as_ref().and_then(|binding| binding.input_collation);
         }
+        // Resolving the procedure's invocation contract must keep the operator that selected it.
+        if let Some(previous) = binding {
+            if previous.operator_oid().is_some()
+                && selected.value_binding.is_none()
+                && ((previous.object_id.is_some() && previous.object_id == selected.object_id)
+                    || (previous.builtin_oid.is_some()
+                        && previous.builtin_oid == selected.builtin_oid))
+            {
+                selected.value_binding = previous.value_binding.take();
+            }
+        }
         *binding = Some(selected);
     }
 
@@ -891,6 +937,15 @@ impl FunctionBinding {
             crate::catalog::builtin_routines::named_routine_oid(name),
             input_collation,
         )
+    }
+
+    /// Preserve the selected built-in identity while the resolver decorates its invocation.
+    pub fn catalog_procedure(
+        builtin: crate::catalog::builtin_routines::BuiltinRoutineIdentity,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Self>, crate::SQLError> {
+        let binding = Self::builtin_with_oid(builtin.name, Some(builtin.nonzero_oid()), None);
+        Ok(binding.clone_with_control(control)?)
     }
 
     pub(crate) fn builtin_with_oid(
@@ -971,16 +1026,15 @@ impl FunctionBinding {
             }
         }
         if let Some(oid) = self.builtin_oid {
+            let canonical =
+                crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(oid.get()));
             if !self.builtin
                 || self.object_id.is_some()
                 || self.resolution_error.is_some()
                 || crate::catalog::builtin_routines::builtin_routine_identity(oid.get()).is_none()
                 || (self.dispatch.is_some()
-                    && fixed_oid.is_none()
-                    && crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(
-                        oid.get(),
-                    ))
-                    .is_some())
+                    && (fixed_oid.is_some() || canonical.is_some())
+                    && self.dispatch != canonical)
             {
                 return Err(super::stored_input::InputError::Invalid);
             }

@@ -83,6 +83,8 @@ impl Fields<'_> {
             TypeTag::InternalChar => ColumnType::InternalChar,
             TypeTag::Regproc => ColumnType::Regproc,
             TypeTag::Regprocedure => ColumnType::Regprocedure,
+            TypeTag::Regoper => ColumnType::Regoper,
+            TypeTag::Regoperator => ColumnType::Regoperator,
             TypeTag::Regclass => ColumnType::Regclass,
             TypeTag::Regnamespace => ColumnType::Regnamespace,
             TypeTag::Regcollation => ColumnType::Regcollation,

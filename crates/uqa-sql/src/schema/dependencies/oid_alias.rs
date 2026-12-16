@@ -50,19 +50,12 @@ impl<T: EngineHook + ?Sized> OidAliasInput for T {
         ty: &ColumnType,
         name: &str,
     ) -> Result<Option<i64>, SQLError> {
-        match ty {
-            ColumnType::Regclass => EngineHook::resolve_regclass_input(self, name),
-            ColumnType::Regtype => EngineHook::resolve_regtype_input(self, name),
-            ColumnType::Regproc => EngineHook::resolve_regproc(self, name),
-            ColumnType::Regprocedure => EngineHook::resolve_regprocedure_input(self, name),
-            ColumnType::Regnamespace => EngineHook::resolve_regnamespace(self, name),
-            ColumnType::Regcollation => EngineHook::resolve_regcollation(self, name),
-            ColumnType::Regrole => EngineHook::resolve_regrole(self, name),
-            other => Err(SQLError::Internal(format!(
-                "{} is not an OID alias type read at analysis",
-                other.sql_name()
-            ))),
-        }
+        EngineHook::resolve_oid_alias_input_with_control(
+            self,
+            ty,
+            name,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
     }
 }
 
@@ -74,6 +67,8 @@ fn is_alias(ty: &ColumnType) -> bool {
             | ColumnType::Regtype
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regcollation
             | ColumnType::Regnamespace
     )

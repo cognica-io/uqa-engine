@@ -142,6 +142,8 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::InternalChar => 18,
         ColumnType::Regproc => 24,
         ColumnType::Regprocedure => 2202,
+        ColumnType::Regoper => 2203,
+        ColumnType::Regoperator => 2204,
         ColumnType::Regclass => 2205,
         ColumnType::Regcollation => 4191,
         ColumnType::Regnamespace => 4089,
@@ -440,6 +442,8 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::CommandId
         | ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
@@ -489,6 +493,8 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
             | ColumnType::InternalChar
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
             | ColumnType::Regnamespace
@@ -635,6 +641,8 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::InternalChar => 1002,
         ColumnType::Regproc => 1008,
         ColumnType::Regprocedure => 2207,
+        ColumnType::Regoper => 2208,
+        ColumnType::Regoperator => 2209,
         ColumnType::Regclass => 2210,
         ColumnType::Regcollation => 4192,
         ColumnType::Regnamespace => 4090,
@@ -868,10 +876,7 @@ impl PgTypeRoutineOids {
 
 pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
     match ty {
-        ColumnType::Array(element) => PgTypeRoutineOids::for_array(
-            (!matches!(element.as_ref(), ColumnType::Domain { .. }))
-                .then(|| pg_type_routine_oids(element)),
-        ),
+        ColumnType::Array(element) => array_routine_oids(element),
         ColumnType::Domain { base, .. } => {
             let base = pg_type_routine_oids(base);
             PgTypeRoutineOids::new(2597, base.output, 2598, base.send)
@@ -902,6 +907,8 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Integer => PgTypeRoutineOids::new(42, 43, 2406, 2407),
         ColumnType::Regproc => PgTypeRoutineOids::new(44, 45, 2444, 2445),
         ColumnType::Regprocedure => PgTypeRoutineOids::new(2212, 2213, 2446, 2447),
+        ColumnType::Regoper => PgTypeRoutineOids::new(2214, 2215, 2448, 2449),
+        ColumnType::Regoperator => PgTypeRoutineOids::new(2216, 2217, 2450, 2451),
         ColumnType::Regclass => PgTypeRoutineOids::new(2218, 2219, 2452, 2453),
         ColumnType::Regcollation => PgTypeRoutineOids::new(4193, 4194, 4196, 4197),
         ColumnType::Regnamespace => PgTypeRoutineOids::new(4084, 4085, 4087, 4088),
@@ -1025,6 +1032,8 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::InternalChar => "\"char\"",
         ColumnType::Regproc => "regproc",
         ColumnType::Regprocedure => "regprocedure",
+        ColumnType::Regoper => "regoper",
+        ColumnType::Regoperator => "regoperator",
         ColumnType::Regclass => "regclass",
         ColumnType::Regcollation => "regcollation",
         ColumnType::Regnamespace => "regnamespace",
@@ -1051,4 +1060,10 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Tensor(_) => "tensor",
         ColumnType::Domain { name, .. } => name,
     }
+}
+
+fn array_routine_oids(element: &ColumnType) -> PgTypeRoutineOids {
+    PgTypeRoutineOids::for_array(
+        (!matches!(element, ColumnType::Domain { .. })).then(|| pg_type_routine_oids(element)),
+    )
 }

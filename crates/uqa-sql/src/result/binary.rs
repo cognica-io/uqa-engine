@@ -105,6 +105,8 @@ impl Encoder<'_, '_> {
                 | ColumnType::CommandId
                 | ColumnType::Regproc
                 | ColumnType::Regprocedure
+                | ColumnType::Regoper
+                | ColumnType::Regoperator
                 | ColumnType::Regclass
                 | ColumnType::Regnamespace
                 | ColumnType::Regcollation

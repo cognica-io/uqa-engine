@@ -944,8 +944,11 @@ pub enum CommandPlan {
     /// An empty prepared input, with neither rows nor a command completion tag.
     Empty,
     CreateCast(crate::ast::CreateCast),
+    CreateOperator(crate::ast::CreateOperator),
     CreateTransform(crate::ast::CreateTransform),
     DropCast(crate::ast::DropCast),
+    AlterOperator(crate::ast::AlterOperator),
+    DropOperator(crate::ast::DropOperator),
     DropTransform(crate::ast::DropTransform),
     SecurityLabel(crate::ast::SecurityLabelStmt),
     CommentObject(crate::ast::ObjectComment),

@@ -566,7 +566,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .and_then(|dispatch| dispatch.json_extraction_symbol())
         {
             return self
-                .json_extraction(symbol, args, input, subqueries)
+                .json_extraction(expression, symbol, args, input, subqueries)
                 .map(Some);
         }
         if let Some(access) = binding.dispatch.and_then(|dispatch| {

@@ -324,6 +324,50 @@ fn configuration(
     )
 }
 
+fn operator(
+    context: &ObjectAnnotationContext<'_>,
+    target: &uqa_sql::ast::OperatorTarget,
+) -> Result<AnnotatedObject, SQLError> {
+    use std::num::NonZeroU32;
+    use uqa_sql::catalog::{dependencies::OPERATOR_CLASS, operators::declared::OperatorArguments};
+    let input = |ty: &uqa_sql::ast::WrittenType| {
+        let ty = type_object(context.catalog, &ty.type_name, false)?;
+        NonZeroU32::new(ty.address.object_id)
+            .ok_or_else(|| SQLError::Internal("missing operator argument type".into()))
+    };
+    let arguments = OperatorArguments {
+        left: target.left.as_ref().map(input).transpose()?,
+        right: target
+            .right
+            .as_ref()
+            .map(input)
+            .transpose()?
+            .ok_or_else(|| super::super::operators::missing(target))?,
+    };
+    let view = context.catalog.catalog_read_view();
+    let row = context
+        .catalog
+        .lookup_operator(&view, &target.name, arguments)?
+        .ok_or_else(|| super::super::operators::missing(target))?;
+    let mut object = AnnotatedObject::new(
+        OPERATOR_CLASS,
+        i64::from(row.oid),
+        "operator",
+        row.name,
+        row.owner.oid,
+    )?;
+    if view
+        .snapshot()
+        .definitions
+        .operators
+        .get(&row.oid)
+        .is_some_and(|row| row.temporary)
+    {
+        object.persistence = uqa_sql::ast::RelationPersistence::Temporary;
+    }
+    Ok(object)
+}
+
 fn cast(
     context: &ObjectAnnotationContext<'_>,
     target: &uqa_sql::ast::CastTarget,
@@ -389,6 +433,7 @@ pub(super) fn object(
         Target::ForeignWrapper(name) => foreign_wrapper(context.catalog, name),
         Target::ForeignServer(name) => foreign_server(context.catalog, name),
         Target::TextSearchConfiguration(name) => configuration(context.catalog, name),
+        Target::Operator(target) => operator(context, target),
         Target::Cast(target) => cast(context, target),
         Target::Transform(target) => transform(context, target),
         Target::Language(name) => {

@@ -8,7 +8,11 @@
 
 use super::plan::DeletionPlan;
 use super::CatalogRemovalContext;
-use crate::catalog::projection::{CatalogObject, RelationKind};
+use crate::catalog::{
+    casts, operators,
+    projection::{CatalogObject, RelationKind},
+    transforms,
+};
 use crate::schema::domains::dependencies::{remove_domain_constraint, remove_types};
 use std::collections::BTreeSet;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
@@ -140,12 +144,9 @@ fn remove_object(
         CatalogObject::TextSearch(address) => {
             crate::catalog::text_search::remove(context.text_search, *address)?;
         }
-        CatalogObject::Cast(key) => {
-            crate::catalog::casts::remove(context.type_support, *key)?;
-        }
-        CatalogObject::Transform(key) => {
-            crate::catalog::transforms::remove(context.type_support, *key)?;
-        }
+        CatalogObject::Operator(oid) => operators::remove(context.type_support, *oid)?,
+        CatalogObject::Cast(key) => casts::remove(context.type_support, *key)?,
+        CatalogObject::Transform(key) => transforms::remove(context.type_support, *key)?,
         CatalogObject::EventTrigger { name, oid } => {
             crate::catalog::event_triggers::remove(context.event_triggers, name, *oid)?;
         }

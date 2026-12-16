@@ -114,6 +114,8 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::TsVector => crate::abi::UQA_TYPE_TSVECTOR,
         ColumnType::Regproc => UQA_TYPE_REGPROC,
         ColumnType::Regprocedure => UQA_TYPE_REGPROCEDURE,
+        ColumnType::Regoper => crate::abi::UQA_TYPE_REGOPER,
+        ColumnType::Regoperator => crate::abi::UQA_TYPE_REGOPERATOR,
         ColumnType::Regclass => UQA_TYPE_REGCLASS,
         ColumnType::Regnamespace => UQA_TYPE_REGNAMESPACE,
         ColumnType::Regcollation => UQA_TYPE_REGCOLLATION,

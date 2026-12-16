@@ -333,10 +333,12 @@ impl Scheduled {
             Self::TypeSupport => {
                 !snapshot.definitions.transforms.is_empty()
                     || !snapshot.definitions.casts.is_empty()
+                    || !snapshot.definitions.operators.is_empty()
             }
             Self::DatabaseEventTriggers => !snapshot.definitions.event_triggers.is_empty(),
             Self::Extensions => {
-                !snapshot.definitions.installed_extensions.is_empty()
+                !snapshot.definitions.operators.is_empty()
+                    || !snapshot.definitions.installed_extensions.is_empty()
                     || !snapshot.definitions.initial_privileges.is_empty()
             }
             Self::LogicalReplication => {
