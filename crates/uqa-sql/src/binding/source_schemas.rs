@@ -14,7 +14,7 @@ use crate::plan::QueryPlan;
 use crate::routines::RoutineResolution;
 use crate::semantics::{
     alias_join_schema_with_control, join_using_output_schema_with_control,
-    resolve_join_using_with_control,
+    resolve_join_using_with_resolver,
 };
 use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
 
@@ -116,8 +116,14 @@ impl SchemaScope {
                 )?;
             }
         }
-        let resolved =
-            resolve_join_using_with_control(using, natural, left, right, &self.control())?;
+        let resolved = resolve_join_using_with_resolver(
+            using,
+            natural,
+            left,
+            right,
+            routines,
+            &self.control(),
+        )?;
         let schema = resolved.map_or_else(
             || {
                 RowSchema::join_with_control(

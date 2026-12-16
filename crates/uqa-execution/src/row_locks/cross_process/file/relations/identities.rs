@@ -293,6 +293,7 @@ impl FileLockCoordinator {
             Err(error) => return Err(format!("attach relation identities: {error}")),
         };
         let opened = self.open_relation_registry(first).and_then(|connection| {
+            crate::row_locks::comparison::initialize(&connection).map_err(sql)?;
             super::super::backends::attach(&connection, state.rows.attachment())?;
             super::super::wait_registry::attach(&connection, state.rows.attachment())?;
             Ok(connection)

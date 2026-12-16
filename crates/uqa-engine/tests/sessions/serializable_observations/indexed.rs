@@ -207,3 +207,32 @@ fn missing_durable_column_postings_keep_repaired_read_dependencies() {
         assert_cycle(&a, &b);
     }
 }
+
+/// An empty comparator search covers its index even when a savepoint
+/// discards the speculative tuple. The two inserts then form an SSI cycle.
+#[rstest::rstest]
+fn comparison_index_gap_survives_savepoint_rollback(#[values(0, 1, 2)] provider: usize) {
+    let (_directory, seed) = fixture(provider);
+    seed.sql("CREATE FUNCTION compare_desc(a int,b int) RETURNS int LANGUAGE SQL IMMUTABLE STRICT AS $$ SELECT pg_catalog.btint4cmp(b,a) $$");
+    seed.sql("CREATE OPERATOR CLASS descending_ops FOR TYPE int USING btree AS OPERATOR 1 >, OPERATOR 3 =, FUNCTION 1 compare_desc(int,int)");
+    for table in ["left_t", "right_t"] {
+        seed.sql(&format!(
+            "CREATE UNIQUE INDEX {table}_desc ON {table}(v descending_ops)"
+        ));
+    }
+    let a = seed.sibling();
+    let b = seed.sibling();
+    a.begin();
+    b.begin();
+    for (session, table) in [(&a, "left_t"), (&b, "right_t")] {
+        session.sql("SAVEPOINT probe");
+        let inserted = session.sql(&format!(
+            "INSERT INTO {table} VALUES(2, 99) ON CONFLICT(v descending_ops) DO NOTHING RETURNING v"
+        ));
+        assert_eq!(inserted.rows.len(), 1);
+        session.sql("ROLLBACK TO probe");
+    }
+    a.sql("INSERT INTO right_t VALUES (3, 99)");
+    b.sql("INSERT INTO left_t VALUES (3, 99)");
+    assert_cycle(&a, &b);
+}

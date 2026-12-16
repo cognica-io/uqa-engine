@@ -517,22 +517,7 @@ impl Deparser<'_> {
             }
             // A `ScalarArrayOpExpr`: the operator, then `ANY` or `ALL` over the parenthesized array.
             Some(dispatch @ (FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)) => {
-                let [left, right, ScalarExpr::Literal(Value::Str(operator))] = args else {
-                    return Err(SQLError::Internal(
-                        "invalid quantified operator operands".into(),
-                    ));
-                };
-                // The array stands inside the parentheses `ANY` and `ALL` write, so it needs none of its own.
-                return Ok(self.parenthesize(format!(
-                    "{} {operator} {} ({})",
-                    self.operand(left, 80, false, scope, subqueries)?,
-                    if dispatch == FunctionDispatch::AnyOperator {
-                        "ANY"
-                    } else {
-                        "ALL"
-                    },
-                    self.expression(right, scope, subqueries)?
-                )));
+                return self.quantified_operator(dispatch, args, None, scope, subqueries);
             }
             _ => {}
         }

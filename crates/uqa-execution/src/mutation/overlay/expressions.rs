@@ -15,6 +15,15 @@ use crate::catalog::index::physical::PhysicalIndexDefinitions;
 use crate::mutation::constraints::index_keys::IndexExpressionContext;
 
 impl CommandStoredDocument {
+    pub(crate) fn evaluated_index_key(&self, physical_key: &str) -> Result<&Value, SQLError> {
+        KeyKind::Expressions
+            .document(self)?
+            .get(physical_key)
+            .ok_or_else(|| {
+                SQLError::Internal("missing evaluated index tuple in command row".into())
+            })
+    }
+
     /// The expressions run before the caller locks its frame stack, so callbacks can read the original command view.
     pub fn indexed(
         fields: Arc<Document>,

@@ -123,9 +123,10 @@ mod temporal_input;
 mod text_output;
 mod value_catalog;
 pub mod variadic_any;
-pub(crate) use value_catalog::ValueCompositeCatalog;
+pub(crate) use value_catalog::{invoke_binary_support, invoke_support, ValueCompositeCatalog};
 pub use value_catalog::{
-    type_by_oid_with_control, EngineValueCatalog, SQLRecordFields, SQLRecordView, SQLValueCatalog,
+    invoke_comparison, type_by_oid_with_control, EngineValueCatalog, SQLRecordFields,
+    SQLRecordView, SQLValueCatalog,
 };
 
 #[cfg(test)]

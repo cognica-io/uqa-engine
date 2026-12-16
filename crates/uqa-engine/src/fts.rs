@@ -408,6 +408,10 @@ impl Engine {
             old_indexed.as_ref(),
             persistent_indexed.as_ref().or(new_indexed.as_ref()),
         )?;
+        let ordered = new_indexed
+            .as_ref()
+            .map(|new| self.prepare_value_index_change(&table_name, &t, doc_id, Some(new)))
+            .transpose()?;
         if index_fts {
             let text_fields = self.prepared_document_text_fields(table, &document)?;
             self.publish_prepared_document_text(&table_name, &t, doc_id, text_fields, known_new)?;
@@ -443,9 +447,7 @@ impl Engine {
         if let Some(new) = persistent_indexed.as_ref() {
             self.persist_value_indexes_apply_write(&table_name, doc_id, Some(new), unused)?;
         }
-        if let Some(new) = new_indexed.as_ref() {
-            self.value_indexes_apply_write(&t, doc_id, Some(new))?;
-        }
+        self.publish_value_index_change(&t, ordered)?;
         drop(store);
         let documents = if existed {
             crate::table_storage::DocumentCountChange::Unchanged

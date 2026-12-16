@@ -177,6 +177,18 @@ impl CompositeTypeDescriptor {
 
 /// Catalog access for composite values, supplied by the statement's execution context and by catalog-aware binding.
 pub trait CompositeTypeCatalog {
+    /// Default search operators for a declared type in this catalog snapshot.
+    fn default_btree_operators(
+        &self,
+        _ty: &crate::ColumnType,
+        _control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> std::result::Result<
+        Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>,
+        crate::SQLError,
+    > {
+        Ok(None)
+    }
+
     /// Resolve a polymorphic array field using the element OID carried by
     /// the value. Catalog-free producers can resolve built-in elements.
     fn array_element_type_with_control(

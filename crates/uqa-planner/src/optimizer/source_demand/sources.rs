@@ -159,7 +159,7 @@ impl<'catalog> Context<'_, 'catalog> {
         if let Some(on) = on {
             references::References::join(left, right, &mut demand)?.expression(on, subqueries)?;
         }
-        if let Some(using) = uqa_sql::semantics::resolve_join_using_with_control(
+        if let Some(using) = uqa_sql::semantics::join_using_shape_with_control(
             using.as_ref(),
             *natural,
             left,

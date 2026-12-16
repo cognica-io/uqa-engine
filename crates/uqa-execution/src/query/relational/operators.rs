@@ -360,7 +360,11 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         &input_schema,
                         &control,
                     )? {
-                        crate::require_equality_operator(&ty)?;
+                        uqa_sql::type_resolution::require_equality_operator_with_resolver(
+                            &ty,
+                            type_resolver.as_ref(),
+                            &control,
+                        )?;
                     }
                 }
                 let work_mem_bytes = physical_work_mem_bytes(runtime)?;

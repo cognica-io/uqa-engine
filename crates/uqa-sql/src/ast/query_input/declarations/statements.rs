@@ -81,6 +81,7 @@ stored_struct!(CreateIndex {
     options: required,
     option_namespaces: defaulted,
     key_collations: defaulted,
+    key_operator_classes: defaulted,
     attribute_names: defaulted,
 });
 
@@ -163,6 +164,7 @@ impl<'a> Input<'a, '_> {
                 "nulls_first",
                 "collation_oid",
                 "overrides_collation",
+                "operator_class_oid",
             ],
             0b0011,
             0b0011,
@@ -171,7 +173,8 @@ impl<'a> Input<'a, '_> {
                     0 => value.descending = boolean(token)?,
                     1 => value.nulls_first = boolean(token)?,
                     2 => value.collation_oid = optional(token)?,
-                    _ => value.overrides_collation = boolean(token)?,
+                    3 => value.overrides_collation = boolean(token)?,
+                    _ => value.operator_class_oid = optional(token)?,
                 }
                 Ok(())
             },
@@ -195,6 +198,7 @@ projected_struct!(IndexColumnOrder {
     nulls_first: required,
     collation_oid: defaulted,
     overrides_collation: defaulted,
+    operator_class_oid: defaulted,
 });
 
 stored_struct!(SetConstraintName {

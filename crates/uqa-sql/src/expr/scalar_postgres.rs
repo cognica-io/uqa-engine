@@ -166,6 +166,7 @@ pub(super) fn eval_dispatched_postgres_function_with_control(
         args,
         control,
         &super::EvalContext::new(None, &[]),
+        None,
         crate::catalog::collations::CollationSelection::from_oid(collation),
     )
 }

@@ -9,6 +9,10 @@
 use std::sync::LazyLock;
 
 use super::BinaryOperatorCatalogEntry;
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+
+const NOT_EQUAL: i16 = (pg_query::protobuf::CompareType::CompareNe as i16)
+    - (pg_query::protobuf::CompareType::CompareInvalid as i16);
 use crate::catalog::{
     access_methods::BTREE,
     index::operator_families::{FamilyOperator, BTREE_EQUAL_STRATEGY, FAMILY_OPERATORS},
@@ -63,7 +67,7 @@ static MEMBERS: LazyLock<[Interpretation; MEMBER_COUNT]> = LazyLock::new(|| {
                 *next.next().expect("B-tree equality negator") = Interpretation {
                     operator: negator,
                     family: member.family,
-                    strategy: 6,
+                    strategy: NOT_EQUAL,
                 };
             }
         }
@@ -81,5 +85,42 @@ impl BinaryOperatorCatalogEntry {
             .iter()
             .take_while(move |entry| i64::from(entry.operator) == self.oid)
             .map(|entry| (i64::from(entry.strategy), i64::from(entry.family)))
+    }
+}
+
+impl crate::catalog::index::operator_families::declared::IndexSupport {
+    /// Search strategies for a resolved operator, including an equality
+    /// member's negator, in family OID order.
+    pub fn row_comparison_strategies(
+        &self,
+        oid: u32,
+        operators: &crate::catalog::operators::declared::Operators,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<(i64, i64)>>, crate::SQLError> {
+        let negator = operators
+            .get(&oid)
+            .and_then(|op| op.links.negator)
+            .map(std::num::NonZeroU32::get);
+        let mut options = ProductionVec::new(*control);
+        for member in self.family_operators() {
+            control.check()?;
+            if member.method != BTREE.oid.0 || member.sort_family != 0 {
+                continue;
+            }
+            let strategy = if member.operator == oid {
+                member.strategy
+            } else if member.strategy == BTREE_EQUAL_STRATEGY && Some(member.operator) == negator {
+                NOT_EQUAL
+            } else {
+                continue;
+            };
+            options.push_produced(control.finish(
+                (i64::from(strategy), i64::from(member.family)),
+                control.empty_reservation(),
+            )?)?;
+        }
+        let (mut options, memory) = options.finish()?.into_parts();
+        options.sort_unstable_by_key(|(_, family)| *family);
+        Ok(control.finish(options, memory)?)
     }
 }

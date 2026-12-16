@@ -89,6 +89,17 @@ pub(super) fn quantified(
                 ));
             };
             let left = eval_scalar_inner(item, context, control)?;
+            if binding.operator_oid().is_some() {
+                let engine = context
+                    .function_hook()
+                    .ok_or_else(|| SQLError::Internal("missing subquery operator engine".into()))?;
+                return uqa_sql::expr::invoke_comparison(
+                    engine,
+                    binding,
+                    (&left, row.positional_column(0).unwrap_or(&Value::Null)),
+                    control,
+                );
+            }
             let right = control.copy_value(row.positional_column(0).unwrap_or(&Value::Null))?;
             let mut args = uqa_core::memory::ProductionVec::new(*control);
             for value in [left, right] {

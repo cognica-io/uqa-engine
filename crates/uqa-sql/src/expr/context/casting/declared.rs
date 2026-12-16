@@ -45,19 +45,7 @@ pub(crate) fn convert(
                     .push_produced(control.finish((None, extra), control.empty_reservation())?)?;
             }
             let inputs = inputs.finish()?;
-            if binding.builtin {
-                crate::expr::eval_builtin_function_call_with_control(
-                    &binding.name,
-                    Some(&binding),
-                    inputs,
-                    control,
-                    &crate::expr::EvalContext::new(None, &[]).with_engine(engine),
-                )?
-            } else {
-                engine
-                    .call_bound_user_function_with_control(&binding, &inputs, control)
-                    .ok_or_else(|| SQLError::Internal("missing bound cast invocation".into()))??
-            }
+            crate::expr::invoke_support(engine, &binding, inputs, control)?
         }
         conversion => {
             let operation = CastKey::for_types(source, target)

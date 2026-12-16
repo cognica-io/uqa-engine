@@ -6,7 +6,12 @@
 
 //! Bootstrap operator procedures share the kernels chosen by operator syntax.
 
-use super::{BuiltinOperator, OperatorKind, OPERATORS};
+use super::{BuiltinOperator, OperandType, OperatorKind, OPERATORS};
+use crate::catalog::{
+    access_methods::BTREE,
+    builtin_routines::{bootstrap_routine_by_oid, BuiltinRoutineCatalogEntry},
+    index::operator_families::{slots, OPERATOR_FAMILIES, SUPPORT_PROCEDURES},
+};
 use crate::{
     ast::{BinaryOp, FunctionDispatch, NumericOperator},
     compiler::OperatorLowering,
@@ -52,9 +57,31 @@ impl Kernel {
     }
 }
 
-pub(crate) struct Procedure {
-    pub(crate) operator: &'static BuiltinOperator,
-    pub(crate) kernel: Kernel,
+pub(crate) enum Procedure {
+    Operator {
+        operator: &'static BuiltinOperator,
+        kernel: Kernel,
+    },
+    IntegerComparison {
+        entry: &'static BuiltinRoutineCatalogEntry,
+        difference: bool,
+    },
+}
+
+impl Procedure {
+    pub(crate) fn entry(&self) -> &'static BuiltinRoutineCatalogEntry {
+        match self {
+            Self::Operator { operator, .. } => operator.procedure(),
+            Self::IntegerComparison { entry, .. } => entry,
+        }
+    }
+}
+
+fn integer(oid: u32) -> Option<OperandType> {
+    match OperandType::from_oid(oid)? {
+        ty @ (OperandType::Int2 | OperandType::Int4 | OperandType::Int8) => Some(ty),
+        _ => None,
+    }
 }
 
 // Several operator signatures may name a single procedure. All such rows must select the same implementation.
@@ -65,13 +92,32 @@ static PROCEDURES: LazyLock<BTreeMap<NonZeroU32, Procedure>> = LazyLock::new(|| 
             let oid = NonZeroU32::new(row.function).expect("operator procedure OID");
             let old = entries.insert(
                 oid,
-                Procedure {
+                Procedure::Operator {
                     operator: row,
                     kernel,
                 },
             );
-            debug_assert!(old.is_none_or(|other| other.kernel == kernel));
+            debug_assert!(old.is_none_or(|other| matches!(other, Procedure::Operator{kernel:previous,..} if previous == kernel)));
         }
+    }
+    for proc in SUPPORT_PROCEDURES {
+        if proc.number != slots::COMPARISON
+            || !OPERATOR_FAMILIES
+                .iter()
+                .any(|family| family.oid == proc.family && family.method == BTREE.oid.0)
+        {
+            continue;
+        }
+        let (Some(left), Some(right)) = (integer(proc.left_type), integer(proc.right_type)) else {
+            continue;
+        };
+        let entry = bootstrap_routine_by_oid(i64::from(proc.function))
+            .expect("B-tree comparison procedure");
+        let oid = NonZeroU32::new(proc.function).expect("B-tree procedure OID");
+        // PostgreSQL can subtract two int2 inputs in the int4 result without overflow.
+        let difference = left == OperandType::Int2 && left == right;
+        let old = entries.insert(oid, Procedure::IntegerComparison { entry, difference });
+        debug_assert!(old.is_none());
     }
     entries
 });

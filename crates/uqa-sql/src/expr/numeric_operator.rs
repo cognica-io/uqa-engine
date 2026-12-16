@@ -143,16 +143,31 @@ pub(super) fn eval_procedure(
     context: &EvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    use crate::catalog::operators::{procedure, Kernel};
+    use crate::catalog::operators::{procedure, Kernel, Procedure};
     let selected =
         procedure(oid).ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
-    let op = selected.operator;
+    let (op, kernel) = match *selected {
+        Procedure::Operator { operator, kernel } => (operator, kernel),
+        Procedure::IntegerComparison { difference, .. } => {
+            let [Value::Int(left), Value::Int(right)] = arguments else {
+                return Err(SQLError::Internal(
+                    "invalid integer comparison inputs".into(),
+                ));
+            };
+            let result = if difference {
+                left - right
+            } else {
+                left.cmp(right) as i64
+            };
+            return Ok(control.finish(Value::Int(result), control.empty_reservation())?);
+        }
+    };
     let result = crate::catalog::type_metadata::builtin_routine_type_with_control(
         op.result as u32,
         control,
     )?
     .ok_or_else(|| SQLError::Internal("missing operator result type".into()))?;
-    match (selected.kernel, arguments) {
+    match (kernel, arguments) {
         (Kernel::Binary(binary), [left, right]) => super::binary::eval_binary_values_with_engine(
             binary.with_input_collation(binding.input_collation),
             left,

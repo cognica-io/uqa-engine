@@ -16,7 +16,7 @@ impl ComparisonSupport {
     pub(super) fn error(self, sqlstate: &str, type_name: String) -> SQLError {
         let capability = match self {
             Self::Equality => "an equality operator",
-            Self::Ordering => "a comparison function",
+            Self::Ordering | Self::Descending => "a comparison function",
             Self::Hashing => "a hash function",
         };
         SQLError::Routine {
@@ -95,4 +95,37 @@ pub(super) fn comparison_type_name(
         format!("type with OID {oid}")
     };
     Ok(name)
+}
+
+/// A declared type has no bytewise SQL fallback. Its default class
+/// supplies the same comparator as an index on the field.
+pub(super) fn compare_extension(
+    left: &uqa_core::extensions::ExtensionValue,
+    right: &uqa_core::extensions::ExtensionValue,
+    catalog: Option<&dyn SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+    purpose: ComparisonSupport,
+) -> Result<std::cmp::Ordering, SQLError> {
+    use crate::catalog::index::operator_classes::BTreeComparator;
+    use crate::expr::datums::store_extension;
+    let catalog = catalog.ok_or_else(crate::expr::missing_type_output)?;
+    let ty = catalog.value_extension_type(left, control)?;
+    let missing = || purpose.error("42883", ty.display_name());
+    if left.identity().ty != right.identity().ty {
+        return Err(missing());
+    }
+    let crate::ColumnType::Base(reference) = &*ty else {
+        return Err(crate::expr::missing_type_output());
+    };
+    let operators = catalog
+        .value_btree_operators(&ty, control)?
+        .ok_or_else(missing)?;
+    let BTreeComparator::Procedure(binding) =
+        catalog.value_btree_comparator(operators.class, control)?
+    else {
+        return Err(missing());
+    };
+    let left = store_extension(reference, left, control)?;
+    let right = store_extension(reference, right, control)?;
+    catalog.invoke_btree_comparator(&binding, (&left, &right), control)
 }

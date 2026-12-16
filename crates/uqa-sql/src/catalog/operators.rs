@@ -8,7 +8,7 @@
 
 pub mod declared;
 mod procedures;
-pub(crate) use procedures::{procedure, procedure_oid, Kernel};
+pub(crate) use procedures::{procedure, procedure_oid, Kernel, Procedure};
 mod row;
 pub use row::OperatorRow;
 

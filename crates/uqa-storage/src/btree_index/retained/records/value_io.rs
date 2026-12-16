@@ -19,7 +19,7 @@ use uqa_core::{
 };
 
 pub(super) fn read(
-    records: &Records<'_>,
+    records: &super::ReadAccess,
     view: &PrivateRecordSnapshot,
     id: DocId,
     bytes: u64,
@@ -64,7 +64,7 @@ pub(super) fn read(
 }
 
 struct Input<'a, 'b> {
-    records: &'a Records<'a>,
+    records: &'a super::ReadAccess,
     cursor: PrivateRecordCursor<'b>,
     id: DocId,
     expected: u64,
@@ -133,7 +133,7 @@ impl Read for Input<'_, '_> {
 }
 
 pub(super) fn write(records: &Records<'_>, id: DocId, value: &Value) -> StorageBackendResult<u64> {
-    records.payload.check()?;
+    records.read.payload.check()?;
     let mut output = Output {
         records,
         id,
@@ -145,15 +145,15 @@ pub(super) fn write(records: &Records<'_>, id: DocId, value: &Value) -> StorageB
     let result = write_value_image(
         value,
         &mut output,
-        records.payload.memory(),
-        records.payload.cancellation(),
+        records.read.payload.memory(),
+        records.read.payload.cancellation(),
     );
     if let Some(error) = output.error.take() {
         return Err(error);
     }
     let bytes = result.map_err(value_error)?;
     output.publish()?;
-    records.payload.check()?;
+    records.read.payload.check()?;
     Ok(bytes)
 }
 
@@ -168,7 +168,7 @@ struct Output<'a> {
 
 impl Output<'_> {
     fn publish(&mut self) -> StorageBackendResult<()> {
-        self.records.payload.check()?;
+        self.records.read.payload.check()?;
         if self.used != 0 {
             self.records.write(
                 &chunk_key(self.id, self.ordinal),

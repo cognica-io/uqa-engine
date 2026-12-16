@@ -92,6 +92,7 @@ impl RowLockManager {
                 namespace_end,
             ),
             identities: super::identity_registry::IdentityRegistry::default(),
+            comparison_keys: std::sync::OnceLock::new(),
             next_acquisition: AtomicU64::new(1),
             change_gate: RwLock::new(()),
             change_preparation: RwLock::new(()),

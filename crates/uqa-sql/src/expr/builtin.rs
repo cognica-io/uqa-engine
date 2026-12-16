@@ -234,8 +234,9 @@ pub fn bound_scalar_function_strictness(
         return match dispatch {
             FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
-            FunctionDispatch::OperatorProcedure(oid) => crate::catalog::operators::procedure(oid)
-                .map(|selected| selected.operator.procedure().strict),
+            FunctionDispatch::OperatorProcedure(oid) => {
+                crate::catalog::operators::procedure(oid).map(|selected| selected.entry().strict)
+            }
             FunctionDispatch::IndexBuildPhaseName => {
                 Some(crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.strict)
             }
@@ -325,13 +326,6 @@ pub(super) fn eval_dispatched_builtin_with_control(
         return result;
     }
     match dispatch {
-        FunctionDispatch::Conditional(kind) => super::scalar_core::selection_with_context(
-            kind,
-            evaluated,
-            control,
-            context,
-            binding.input_collation,
-        ),
         FunctionDispatch::MergeAction => {
             crate::semantics::runtime_scalars::merge_action_value_with_control(
                 evaluated.len(),
@@ -420,6 +414,14 @@ fn eval_bound_value_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>>> {
     match dispatch {
+        FunctionDispatch::Conditional(kind) => Some(super::scalar_core::selection_with_context(
+            kind,
+            evaluated,
+            control,
+            context,
+            binding.operator_oid(),
+            binding.input_collation,
+        )),
         FunctionDispatch::OperatorProcedure(oid) => Some(super::numeric_operator::eval_procedure(
             oid, binding, evaluated, context, control,
         )),

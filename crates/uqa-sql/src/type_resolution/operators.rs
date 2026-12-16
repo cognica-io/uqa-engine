@@ -131,9 +131,37 @@ pub fn require_equality_operator(ty: &ColumnType) -> Result<(), SQLError> {
     comparison::ComparisonSupport::Equality.require(ty, None, &ProductionControl::uncontrolled())
 }
 
+/// Resolve grouping equality in the same statement snapshot as the key's type.
+pub fn require_equality_operator_with_resolver(
+    ty: &ColumnType,
+    resolver: &dyn crate::FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    comparison::ComparisonSupport::Equality.require(ty, Some(resolver), control)
+}
+
 /// Require the ordering semantics used by ORDER BY and window ordering.
 pub fn require_ordering_operator(ty: &ColumnType) -> Result<(), SQLError> {
     comparison::ComparisonSupport::Ordering.require(ty, None, &ProductionControl::uncontrolled())
+}
+
+/// A resjunk key may be resolved during execution. Select its strategy from
+/// the same value catalog that evaluates the key.
+pub fn require_ordering_operator_with_catalog(
+    ty: &ColumnType,
+    descending: bool,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    let support = comparison::ComparisonSupport::ordering(descending);
+    let Some(catalog) = catalog else {
+        return support.require(ty, None, control);
+    };
+    let types = crate::expr::ValueCompositeCatalog(Some(catalog));
+    if support.available_for_type(ty, Some(&types), control)? {
+        return Ok(());
+    }
+    support.unavailable(ty, &ty.sql_name())
 }
 
 fn equality_operator_available(ty: &ColumnType) -> bool {

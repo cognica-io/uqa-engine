@@ -147,9 +147,9 @@ pub(super) fn compile(
             let operator = match binding.dispatch {
                 Some(uqa_sql::ast::FunctionDispatch::Pattern { operator, .. }) => operator,
                 Some(
-                    dispatch @ (uqa_sql::ast::FunctionDispatch::AnyOperator
-                    | uqa_sql::ast::FunctionDispatch::AllOperator),
-                ) => return compiled_array_membership(dispatch, args, schema, params, control),
+                    uqa_sql::ast::FunctionDispatch::AnyOperator
+                    | uqa_sql::ast::FunctionDispatch::AllOperator,
+                ) => return compiled_array_membership(binding, args, schema, params, control),
                 _ => return Ok(None),
             };
             if !operator.is_like() {
@@ -229,14 +229,14 @@ pub(super) fn compile(
 
 /// `x = ANY (array)` and `x <> ALL (array)` over a literal array are `IN` and `NOT IN` over its elements: the same equality and the same NULL result when no element decides. Only non-empty one-dimensional arrays of builtin, catalog-independent elements are compiled; an empty array keeps the canonical evaluator, whose ANY is false even for a NULL operand.
 fn compiled_array_membership(
-    dispatch: uqa_sql::ast::FunctionDispatch,
+    binding: &uqa_sql::ast::FunctionBinding,
     args: &[ScalarExpr],
     schema: &RowSchema,
     params: &[SQLParam],
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ProjectedExpr>>, SQLError> {
     use uqa_sql::ast::{ComparisonOperator, Quantifier};
-    let Some(comparison) = uqa_sql::ir::ArrayComparison::from_call(dispatch, args) else {
+    let Some(comparison) = uqa_sql::ir::ArrayComparison::native(binding, args) else {
         return Ok(None);
     };
     let expression = comparison.operand;

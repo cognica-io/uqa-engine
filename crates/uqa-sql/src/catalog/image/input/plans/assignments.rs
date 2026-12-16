@@ -135,6 +135,14 @@ macro_rules! input_fields {
                     2 => crate::ast::ConflictTargetConstraint::Collations(plan_scalar_list!($read, self, memory, |input, memory| {
                         Ok(Pending::new($read!(input.plan_optional_text(memory))?))
                     })?.take()),
+                    3 => crate::ast::ConflictTargetConstraint::Qualified {
+                        collations: plan_scalar_list!($read, self, memory, |input, memory| {
+                            Ok(Pending::new($read!(input.plan_optional_text(memory))?))
+                        })?.take(),
+                        classes: plan_scalar_list!($read, self, memory, |input, memory| {
+                            Ok(Pending::new($read!(input.plan_optional_text(memory))?))
+                        })?.take(),
+                    },
                     _ => return Err(invalid("query inference constraint")),
                 };
                 let conflict_columns = $read!(self.plan_texts(memory))?;

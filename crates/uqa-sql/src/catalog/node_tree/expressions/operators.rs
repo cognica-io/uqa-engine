@@ -172,9 +172,50 @@ impl Encoder<'_> {
         })
     }
 
+    fn array_signature(
+        &self,
+        token: &str,
+        selected: Option<std::num::NonZeroU32>,
+        left: Option<&ColumnType>,
+        element: &ColumnType,
+    ) -> Result<ScalarArrayOperator, SQLError> {
+        use crate::type_resolution::BinaryOperatorInput;
+        let resolver = self.context.types;
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let signature = if let Some(oid) = selected {
+            let row = resolver
+                .and_then(|resolver| resolver.enum_labels())
+                .and_then(|catalog| catalog.value_operator(oid.get()))
+                .ok_or_else(|| {
+                    SQLError::Internal(format!("cache lookup failed for operator {oid}"))
+                })?;
+            BinaryOperatorInput::declared_signature(row, resolver, &control)?
+        } else {
+            BinaryOperatorInput::quantified(token, left, Some(element), resolver, &control)?
+        };
+        let [left, element, _] = signature
+            .types
+            .into_uncontrolled()
+            .expect("node tree operands");
+        let (operator, procedure) = if let Some((oid, function)) = signature.declared {
+            (i64::from(oid.get()), i64::from(function.get()))
+        } else {
+            let entry = BinaryOperatorInput::from_token(token)
+                .catalog_entry([&left, &element], &control)?;
+            (entry.oid, entry.function_oid)
+        };
+        Ok(ScalarArrayOperator {
+            operator,
+            procedure,
+            left,
+            element,
+        })
+    }
+
     pub(super) fn scalar_array(
         &self,
-        op: BinaryOp,
+        token: &str,
+        selected: Option<std::num::NonZeroU32>,
         lhs: &Expr,
         rhs: &Expr,
         use_or: bool,
@@ -186,10 +227,10 @@ impl Encoder<'_> {
                 "op ANY/ALL (array) requires array on right side".into(),
             ));
         };
-        let [left, element, _] = binary_operator_types(op, left.as_ref(), Some(element))?;
-        let lhs = self.encode(lhs, Some(&left))?;
-        let rhs = self.encode(rhs, Some(&ColumnType::Array(Box::new(element.clone()))))?;
-        scalar_array_node(op, lhs, rhs, &element, use_or)
+        let op = self.array_signature(token, selected, left.as_ref(), element)?;
+        let lhs = self.encode(lhs, Some(&op.left))?;
+        let rhs = self.encode(rhs, Some(&ColumnType::Array(Box::new(op.element.clone()))))?;
+        Ok(op.node(lhs, rhs, use_or))
     }
 
     pub(super) fn in_list(
@@ -223,11 +264,15 @@ impl Encoder<'_> {
             }
             let element = element.unwrap_or(ColumnType::Text);
             let values = plain.into_iter().cloned().collect::<Vec<_>>();
-            let array = self.array_typed(&values, &element)?;
-            let [left, right, _] =
-                binary_operator_types(op, self.expression_type(lhs)?.as_ref(), Some(&element))?;
-            let lhs = self.encode(lhs, Some(&left))?;
-            conditions.push(scalar_array_node(op, lhs, array, &right, !negated)?);
+            let op = self.array_signature(
+                op.sql(),
+                None,
+                self.expression_type(lhs)?.as_ref(),
+                &element,
+            )?;
+            let array = self.array_typed(&values, &op.element)?;
+            let lhs = self.encode(lhs, Some(&op.left))?;
+            conditions.push(op.node(lhs, array, !negated));
         } else {
             remaining.splice(0..0, plain);
         }
@@ -284,28 +329,30 @@ impl Encoder<'_> {
     }
 }
 
-fn scalar_array_node(
-    op: BinaryOp,
-    lhs: TypedNode,
-    rhs: TypedNode,
-    element: &ColumnType,
-    use_or: bool,
-) -> Result<TypedNode, SQLError> {
-    let operator = binary_operator_catalog_entry(op, [lhs.type_ref()?, element])?;
-    Ok(TypedNode {
-        node: Node::new(
-            "SCALARARRAYOPEXPR",
-            [
-                ("opno", operator.oid.into()),
-                ("opfuncid", operator.function_oid.into()),
-                ("hashfuncid", 0.into()),
-                ("negfuncid", 0.into()),
-                ("useOr", use_or.into()),
-                ("inputcollid", 0.into()),
-                ("args", Field::List(vec![lhs.node.into(), rhs.node.into()])),
-                ("location", (-1).into()),
-            ],
-        ),
-        ty: Some(ColumnType::Boolean),
-    })
+struct ScalarArrayOperator {
+    operator: i64,
+    procedure: i64,
+    left: ColumnType,
+    element: ColumnType,
+}
+
+impl ScalarArrayOperator {
+    fn node(self, lhs: TypedNode, rhs: TypedNode, use_or: bool) -> TypedNode {
+        TypedNode {
+            node: Node::new(
+                "SCALARARRAYOPEXPR",
+                [
+                    ("opno", self.operator.into()),
+                    ("opfuncid", self.procedure.into()),
+                    ("hashfuncid", 0.into()),
+                    ("negfuncid", 0.into()),
+                    ("useOr", use_or.into()),
+                    ("inputcollid", 0.into()),
+                    ("args", Field::List(vec![lhs.node.into(), rhs.node.into()])),
+                    ("location", (-1).into()),
+                ],
+            ),
+            ty: Some(ColumnType::Boolean),
+        }
+    }
 }

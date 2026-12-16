@@ -143,7 +143,7 @@ pub(super) fn source_scope_in_namespace(
                         copy_names(right.columns.ordered.iter().map(String::as_str), control)?,
                         control,
                     )?;
-                    let resolved = crate::semantics::resolve_join_using_with_control(
+                    let resolved = crate::semantics::join_using_shape_with_control(
                         using.as_ref(),
                         *natural,
                         &left_schema,

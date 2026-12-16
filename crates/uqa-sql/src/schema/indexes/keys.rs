@@ -8,7 +8,7 @@
 
 use crate::ast::{Expr, GeneratedColumnKind, IndexKey};
 use crate::catalog::access_methods::{resolve_index_method, AccessMethod, BTREE};
-use crate::catalog::index::operator_classes::require_default_key_class;
+use crate::catalog::index::operator_classes::ClassSelection;
 use crate::schema::SchemaBindingContext;
 use crate::{ast::CreateIndex, ColumnType, SQLError};
 
@@ -186,7 +186,6 @@ fn finish_index_keys(
                 )?;
                 order.overrides_collation = selected != natural;
                 order.collation_oid = order.overrides_collation.then_some(selected);
-                require_default_key_class(&column.ty, method)?;
                 types.push(column.ty.clone());
             }
             IndexKey::Expression(expression) => {
@@ -220,14 +219,29 @@ fn finish_index_keys(
                 )?;
                 order.overrides_collation = natural != selected;
                 order.collation_oid = Some(selected);
-                require_default_key_class(&ty, method)?;
                 if let Some(name) = expression_column(expression, &ty, &definitions) {
                     *key = IndexKey::Column(name);
                 }
                 types.push(ty);
             }
         }
+        let selection = if let Some(oid) = order.operator_class_oid {
+            ClassSelection::Stored(oid)
+        } else if let Some(name) = statement
+            .key_operator_classes
+            .get(position)
+            .and_then(Option::as_deref)
+        {
+            ClassSelection::Named(name)
+        } else {
+            ClassSelection::Default
+        };
+        order.operator_class_oid =
+            context
+                .catalog
+                .bind_index_class(method, &types[position], selection)?;
     }
+    statement.key_operator_classes.clear();
     validate_index_attributes(statement, &definitions)?;
     Ok(types)
 }

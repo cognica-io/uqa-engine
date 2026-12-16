@@ -674,7 +674,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 let selected = crate::catalog::operators::procedure(oid)
                     .ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
                 return crate::catalog::type_metadata::builtin_routine_type_with_control(
-                    selected.operator.result as u32,
+                    u32::try_from(selected.entry().return_type).expect("bootstrap type OID"),
                     control,
                 );
             }
@@ -702,7 +702,17 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return match crate::type_resolution::CommonTypeContext::conditional(kind) {
                     Some(context) => common_argument_type(context, args, &argument_types, control),
                     None => {
-                        nullif::result_type(first(), &call_arguments, &effective_types, control)
+                        if binding.and_then(FunctionBinding::operator_oid).is_some() {
+                            copy(first(), control)
+                        } else {
+                            nullif::result_type(
+                                first(),
+                                &call_arguments,
+                                &effective_types,
+                                resolver,
+                                control,
+                            )
+                        }
                     }
                 };
             }
@@ -802,18 +812,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return copy(first(), control)
             }
             FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator => {
-                let operator = match args.get(2) {
-                    Some(ScalarExpr::Literal(Value::Str(operator))) => match operator.as_str() {
-                        "=" => Some(BinaryOp::Equal),
-                        "<>" | "!=" => Some(BinaryOp::NotEqual),
-                        "<" => Some(BinaryOp::Less),
-                        "<=" => Some(BinaryOp::LessEqual),
-                        ">" => Some(BinaryOp::Greater),
-                        ">=" => Some(BinaryOp::GreaterEqual),
-                        _ => None,
-                    },
-                    _ => None,
-                };
                 // The operator compares with the array's element type; an `unknown` array literal stays unknown until the operator selects its type.
                 let element = match effective(1).map(base_type) {
                     None => None,
@@ -827,13 +825,16 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                         })
                     }
                 };
-                if let Some(operator) = operator {
-                    super::super::operators::binary_result_type_with_control(
-                        operator,
-                        effective(0),
-                        element,
-                        control,
-                    )?;
+                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                    if let Some(ScalarExpr::Literal(Value::Str(token))) = args.get(2) {
+                        crate::type_resolution::BinaryOperatorInput::quantified(
+                            token,
+                            effective(0),
+                            element,
+                            resolver,
+                            control,
+                        )?;
+                    }
                 }
                 return inline(ColumnType::Boolean, control);
             }
@@ -845,12 +846,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
-                super::super::operators::binary_result_type_with_control(
-                    BinaryOp::Equal,
-                    effective(0),
-                    effective(1),
-                    control,
-                )?;
+                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                    crate::type_resolution::BinaryOperatorInput::from(BinaryOp::Equal).types(
+                        effective(0),
+                        effective(1),
+                        resolver,
+                        control,
+                    )?;
+                }
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::BetweenSymmetric => {

@@ -134,7 +134,7 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
             ))
         }
         AExprKind::AexprOpAny | AExprKind::AexprOpAll => {
-            let op_name = extract_strings(&a.name)?.join("");
+            let op_name = extract_strings(&a.name)?.join(".");
             let lhs = a
                 .lexpr
                 .as_ref()
@@ -349,10 +349,17 @@ fn compile_operator(a: &pg_query::protobuf::AExpr) -> Result<Expr> {
         .ok_or_else(|| SQLError::Internal("AExpr missing rhs".into()))?;
     let left = compile_expr(lhs)?;
     let right = compile_expr(rhs)?;
-    if let Some(OperatorLowering::Dispatched(dispatch)) =
-        qualified.and_then(OperatorLowering::from_syntax)
-    {
-        return Ok(qualified_dispatch(dispatch, vec![left, right]));
+    match qualified.and_then(OperatorLowering::from_syntax) {
+        Some(OperatorLowering::Dispatched(dispatch)) => {
+            return Ok(qualified_dispatch(dispatch, vec![left, right]));
+        }
+        Some(OperatorLowering::Catalog(token)) => {
+            return Ok(qualified_operator(catalog_operator(
+                token,
+                vec![left, right],
+            )));
+        }
+        _ => {}
     }
     Ok(
         if let Some(target) = OperatorLowering::from_syntax(&op_name) {
@@ -364,7 +371,10 @@ fn compile_operator(a: &pg_query::protobuf::AExpr) -> Result<Expr> {
 }
 
 fn qualified_dispatch(dispatch: FunctionDispatch, args: Vec<Expr>) -> Expr {
-    let mut expression = dispatched_call(dispatch, args);
+    qualified_operator(dispatched_call(dispatch, args))
+}
+
+fn qualified_operator(mut expression: Expr) -> Expr {
     let Expr::Func {
         binding: Some(binding),
         ..

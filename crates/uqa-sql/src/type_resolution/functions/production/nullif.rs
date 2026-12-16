@@ -8,14 +8,13 @@
 
 use super::{copy, BinaryOp, ColumnType, Produced, ProductionControl, SQLError};
 use crate::ir::ScalarCallArgument;
-use crate::type_resolution::{
-    common::unknown_input, operators::binary_operator_types_with_control,
-};
+use crate::type_resolution::{common::unknown_input, BinaryOperatorInput, FunctionTypeResolver};
 
 pub(super) fn result_type(
     first: Option<&ColumnType>,
     arguments: &[ScalarCallArgument<'_>],
     effective_types: &[Option<&ColumnType>],
+    resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     if arguments
@@ -26,8 +25,12 @@ pub(super) fn result_type(
         return copy(first, control);
     }
     let effective = |position: usize| effective_types.get(position).copied().flatten();
-    let selected =
-        binary_operator_types_with_control(BinaryOp::Equal, effective(0), effective(1), control)?;
+    let selected = BinaryOperatorInput::from(BinaryOp::Equal).types(
+        effective(0),
+        effective(1),
+        resolver,
+        control,
+    )?;
     if matches!(selected[0], ColumnType::Record) && first.is_some() {
         copy(first, control)
     } else {

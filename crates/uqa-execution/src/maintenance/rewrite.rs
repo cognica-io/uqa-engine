@@ -169,12 +169,13 @@ pub fn rewrite_heap(
         report(Progress::Phase(Phase::SortTuples));
         let mut sort = || -> Result<_, uqa_sql::SQLError> {
             let mut keys = IndexBuildKeys::for_index(
-                expressions.catalog,
+                expressions,
+                &index.relation.name,
                 name,
                 index.keys.iter().map(uqa_sql::ast::IndexKey::column),
                 &index.definition.key_types,
                 &index.definition.column_order,
-                reads.memory().limit(),
+                reads,
             )?;
             for row in &documents {
                 expressions.control.check()?;

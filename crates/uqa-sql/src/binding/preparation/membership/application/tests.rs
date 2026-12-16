@@ -148,10 +148,32 @@ fn observe(output: &ScalarExpr, negated: bool) {
         _ => panic!("ordered membership comparisons"),
     };
     assert_eq!(parts.len(), 2);
-    let ScalarExpr::Func { args, name, .. } = &parts[0] else {
+    let ScalarExpr::Func {
+        args,
+        name,
+        binding: Some(binding),
+        ..
+    } = &parts[0]
+    else {
         panic!()
     };
-    assert_eq!(name, if negated { "__all_op" } else { "__any_op" });
+    let expected = if negated {
+        crate::ast::FunctionDispatch::AllOperator
+    } else {
+        crate::ast::FunctionDispatch::AnyOperator
+    };
+    assert_eq!(binding.dispatch, Some(expected));
+    assert_eq!(name, expected.label());
+    let comparison =
+        crate::ir::ArrayComparison::native(binding, args).expect("native array comparison");
+    assert_eq!(
+        comparison.operator.binary(),
+        if negated {
+            BinaryOp::NotEqual
+        } else {
+            BinaryOp::Equal
+        }
+    );
     assert_eq!(args[0], ScalarExpr::Literal(Value::Int(30)));
     let ScalarExpr::Array(items) = &args[1] else {
         panic!()

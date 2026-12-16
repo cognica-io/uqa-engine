@@ -25,6 +25,17 @@ pub use types::type_by_oid_with_control;
 pub(crate) struct ValueCompositeCatalog<'a>(pub(crate) Option<&'a dyn SQLValueCatalog>);
 
 impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
+    fn default_btree_operators(
+        &self,
+        ty: &crate::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>> {
+        self.0
+            .map(|catalog| catalog.value_btree_operators(ty, control))
+            .transpose()
+            .map(Option::flatten)
+    }
+
     fn array_element_type_with_control(
         &self,
         oid: u32,
@@ -58,8 +69,124 @@ impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
     }
 }
 
+/// The comparison procedure has already been selected and its arguments evaluated.
+pub fn invoke_comparison(
+    engine: &dyn super::EngineHook,
+    binding: &crate::ast::FunctionBinding,
+    values: (&Value, &Value),
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>> {
+    let result = invoke_binary_support(engine, binding, values, control)?;
+    match &*result {
+        Value::Null => Ok(None),
+        Value::Bool(b) => Ok(Some(*b)),
+        _ => Err(crate::SQLError::Internal(
+            "comparison returned a non-boolean value".into(),
+        )),
+    }
+}
+
+pub(super) struct DeclaredComparison<'a> {
+    engine: &'a dyn super::EngineHook,
+    binding: Produced<crate::ast::FunctionBinding>,
+}
+
+impl<'a> DeclaredComparison<'a> {
+    pub(super) fn select(
+        oid: std::num::NonZeroU32,
+        context: &super::EvalContext<'a>,
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
+        let engine = context
+            .engine
+            .ok_or_else(|| crate::SQLError::Internal("missing comparison engine".into()))?;
+        let catalog = engine
+            .enum_labels()
+            .ok_or_else(|| crate::SQLError::Internal("missing comparison catalog".into()))?;
+        let signature = catalog
+            .value_operator(oid.get())
+            .and_then(|row| row.implementation)
+            .ok_or_else(|| {
+                crate::SQLError::Internal(format!("cache lookup failed for operator {oid}"))
+            })?;
+        let (mut binding, memory) = catalog
+            .value_operator_procedure(signature.function.get(), control)?
+            .into_parts();
+        binding.input_collation = collation;
+        Ok(Self {
+            engine,
+            binding: control.finish(binding, memory)?,
+        })
+    }
+
+    pub(super) fn evaluate(
+        &self,
+        left: &Value,
+        right: &Value,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<bool>> {
+        invoke_comparison(self.engine, &self.binding, (left, right), control)
+    }
+}
+
+pub(crate) fn invoke_binary_support(
+    engine: &dyn super::EngineHook,
+    binding: &crate::ast::FunctionBinding,
+    values: (&Value, &Value),
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let mut inputs = uqa_core::memory::ProductionVec::new(*control);
+    for value in [values.0, values.1] {
+        let (value, memory) = control.copy_value(value)?.into_parts();
+        inputs.push_produced(control.finish((None, value), memory)?)?;
+    }
+    let result = invoke_support(engine, binding, inputs.finish()?, control)?;
+    control.check()?;
+    Ok(result)
+}
+
+/// Invoke the procedure selected during binding. A stored SQL function
+/// cannot be shadowed by a same-named dynamic callback.
+pub(crate) fn invoke_support(
+    engine: &dyn super::EngineHook,
+    binding: &crate::ast::FunctionBinding,
+    inputs: Produced<Vec<(Option<String>, Value)>>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if binding.builtin {
+        super::eval_builtin_function_call_with_control(
+            &binding.name,
+            Some(binding),
+            inputs,
+            control,
+            &super::EvalContext::new(None, &[]).with_engine(engine),
+        )
+    } else {
+        engine
+            .call_bound_user_function_with_control(binding, &inputs, control)
+            .ok_or_else(|| crate::SQLError::Internal("missing bound support invocation".into()))?
+    }
+}
+
 /// Type metadata and enum support used to observe already admitted SQL values. Implementations borrow one statement catalog generation and never invoke type input.
 pub trait SQLValueCatalog {
+    fn value_btree_operators(
+        &self,
+        _ty: &crate::ColumnType,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>> {
+        Ok(None)
+    }
+
+    fn value_extension_type(
+        &self,
+        _value: &uqa_core::extensions::ExtensionValue,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ColumnType>> {
+        Err(super::missing_type_output())
+    }
+
     /// Validate stored bytes against the bound type's codec. Never call text input on a tuple.
     fn read_base_payload(
         &self,
@@ -104,6 +231,45 @@ pub trait SQLValueCatalog {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Vec<crate::catalog::operators::declared::StoredOperator>>> {
         Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_btree_comparator(
+        &self,
+        _oid: u32,
+        _control: &ProductionControl<'_>,
+    ) -> Result<crate::catalog::index::operator_classes::BTreeComparator> {
+        Err(crate::SQLError::Internal(
+            "missing B-tree comparator".into(),
+        ))
+    }
+
+    fn invoke_btree_comparator(
+        &self,
+        _binding: &crate::ast::FunctionBinding,
+        _values: (&Value, &Value),
+        _control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering> {
+        Err(crate::SQLError::Internal(
+            "missing B-tree invocation".into(),
+        ))
+    }
+
+    fn value_row_strategies(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<(i64, i64)>>> {
+        control.check()?;
+        Err(crate::SQLError::Internal(format!(
+            "cache lookup failed for operator {oid}"
+        )))
+    }
+
+    fn value_operator(
+        &self,
+        _oid: u32,
+    ) -> Option<crate::catalog::operators::declared::StoredOperator> {
+        None
     }
 
     fn value_operator_procedure(
@@ -282,6 +448,29 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             .admit_base_payload(reference, bytes, control)
     }
 
+    fn value_btree_operators(
+        &self,
+        ty: &crate::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>> {
+        self.0
+            .enum_labels()
+            .map(|catalog| catalog.value_btree_operators(ty, control))
+            .transpose()
+            .map(Option::flatten)
+    }
+
+    fn value_extension_type(
+        &self,
+        value: &uqa_core::extensions::ExtensionValue,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ColumnType>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_extension_type(value, control)
+    }
+
     fn extension_output(
         &self,
         value: &uqa_core::extensions::ExtensionValue,
@@ -341,6 +530,44 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             return catalog.value_operators(search, control);
         }
         Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_btree_comparator(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<crate::catalog::index::operator_classes::BTreeComparator> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_btree_comparator(oid, control)
+    }
+
+    fn invoke_btree_comparator(
+        &self,
+        binding: &crate::ast::FunctionBinding,
+        values: (&Value, &Value),
+        control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering> {
+        crate::catalog::index::operator_classes::compare_procedure(self.0, binding, values, control)
+    }
+
+    fn value_row_strategies(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<(i64, i64)>>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_row_strategies(oid, control)
+    }
+
+    fn value_operator(
+        &self,
+        oid: u32,
+    ) -> Option<crate::catalog::operators::declared::StoredOperator> {
+        self.0.enum_labels()?.value_operator(oid)
     }
 
     fn value_operator_procedure(

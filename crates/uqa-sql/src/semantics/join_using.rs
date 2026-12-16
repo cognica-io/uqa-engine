@@ -11,7 +11,8 @@ use uqa_core::memory::ProductionControl;
 mod production;
 pub use production::{
     join_using_column_names_with_control, join_using_predicate_owned,
-    resolve_join_using_with_control,
+    join_using_shape_with_control, resolve_join_using_with_control,
+    resolve_join_using_with_resolver,
 };
 
 use crate::ast::{ColumnType, JoinKind, JoinUsing};
@@ -36,7 +37,14 @@ struct ResolvedJoinColumn {
     left: usize,
     right: usize,
     comparison_type: Option<ColumnType>,
+    operator: Option<Box<JoinOperator>>,
     output_type: Option<ColumnType>,
+}
+
+#[derive(Debug, Clone)]
+struct JoinOperator {
+    procedure: crate::ast::FunctionBinding,
+    arguments: Vec<ColumnType>,
 }
 
 #[derive(Clone, Copy)]
@@ -108,6 +116,27 @@ impl ResolvedJoinUsing {
         self.columns
             .iter()
             .map(|col| (col.name.as_str(), col.left, col.right))
+    }
+
+    pub(crate) fn comparison_inputs(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            usize,
+            usize,
+            Option<(&crate::ast::FunctionBinding, &[ColumnType])>,
+        ),
+    > {
+        self.columns.iter().map(|column| {
+            (
+                column.left,
+                column.right,
+                column
+                    .operator
+                    .as_ref()
+                    .map(|op| (&op.procedure, op.arguments.as_slice())),
+            )
+        })
     }
 
     /// Visit the original input positions in the same order as the merged SQL output.

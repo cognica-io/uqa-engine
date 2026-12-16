@@ -57,6 +57,10 @@ pub(super) fn insert_sql(statement: &InsertStmt) -> Result<String, SQLError> {
                         key.push_str(" COLLATE ");
                         key.push_str(name);
                     }
+                    if let Some(name) = conflict.constraint.operator_class(i) {
+                        key.push(' ');
+                        key.push_str(name);
+                    }
                     Ok(key)
                 }))
                 .collect::<Result<Vec<_>, SQLError>>()?;

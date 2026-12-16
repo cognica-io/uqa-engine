@@ -129,27 +129,44 @@ impl TypeIOContext<'_> {
         value: &ExtensionValue,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<String>, SQLError> {
+        let ty = self
+            .catalog
+            .extension_owner(self.database, value, control)?;
+        let base = ty
+            .definition
+            .as_ref()
+            .ok_or_else(uqa_sql::expr::missing_type_output)?;
+        let operation = TypeFunction::Output;
+        let runtime = self.selected(ty.object_id, base.metadata.io.output, operation)?;
+        let text = runtime
+            .output(self.request, value)
+            .map_err(|error| error.into_sql(operation))?;
+        // Callback allocations belong to the bounded child. Transfer ordinary
+        // output directly or admit the destination in the caller's owner.
+        if control.budget().is_some() {
+            return Ok(control.copy_text(&text)?);
+        }
+        Ok(control.finish(text.into_parts().0, None)?)
+    }
+}
+
+impl CatalogReadView {
+    /// Resolve a payload by its non-reusable type incarnation, including
+    /// database identity. SQL names can be reused after a drop.
+    pub fn extension_owner(
+        &self,
+        database: DatabaseId,
+        value: &ExtensionValue,
+        control: &ProductionControl<'_>,
+    ) -> Result<&uqa_sql::catalog::shell_type::StoredShellType, SQLError> {
         let identity = value.identity().ty;
-        for ty in self.catalog.shells() {
-            control.check()?;
-            if ty.object_id != identity.object() {
-                continue;
+        if identity.database() == database {
+            for ty in self.shells() {
+                control.check()?;
+                if ty.object_id == identity.object() {
+                    return Ok(ty);
+                }
             }
-            let base = ty
-                .definition
-                .as_ref()
-                .ok_or_else(uqa_sql::expr::missing_type_output)?;
-            let operation = TypeFunction::Output;
-            let runtime = self.selected(ty.object_id, base.metadata.io.output, operation)?;
-            let text = runtime
-                .output(self.request, value)
-                .map_err(|error| error.into_sql(operation))?;
-            // Callback allocations belong to the bounded child. Transfer ordinary
-            // output directly or admit the destination in the caller's owner.
-            if control.budget().is_some() {
-                return Ok(control.copy_text(&text)?);
-            }
-            return Ok(control.finish(text.into_parts().0, None)?);
         }
         Err(uqa_sql::expr::missing_type_output())
     }

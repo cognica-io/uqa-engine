@@ -17,7 +17,7 @@ use crate::physical::construction::OperatorBuild;
 use crate::{OwnedPhysicalRow, PhysicalRow, SQLRowSource, SQLRowStream};
 use uqa_core::memory::Produced;
 use uqa_sql::semantics::from_qualifier_set;
-use uqa_sql::semantics::{join_using_predicate_owned, resolve_join_using_with_control};
+use uqa_sql::semantics::{join_using_predicate_owned, resolve_join_using_with_resolver};
 
 #[cfg(test)]
 mod tests;
@@ -102,11 +102,12 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                 params,
                 ctes,
             )?;
-            let resolved_using = resolve_join_using_with_control(
+            let resolved_using = resolve_join_using_with_resolver(
                 using.as_ref(),
                 *natural,
                 &left_schema,
                 &right_schema,
+                context.types,
                 &control,
             )?;
             let effective_on = resolved_using

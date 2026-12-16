@@ -21,18 +21,36 @@ pub fn join_using_predicate_owned(
     control.check()?;
     let mut predicates = Buffer::new(control);
     for column in &using.columns {
+        let target = |index| {
+            column.operator.as_deref().map_or_else(
+                || column.comparison_type.as_ref(),
+                |op| op.arguments.get(index),
+            )
+        };
         let lhs = column_expression(
             column.left,
             left.column_type(column.left),
-            column.comparison_type.as_ref(),
+            target(0),
             control,
         )?;
         let rhs = column_expression(
             left.len() + column.right,
             right.column_type(column.right),
-            column.comparison_type.as_ref(),
+            target(1),
             control,
         )?;
+        if let Some(operator) = &column.operator {
+            predicates.push(
+                OwnedScalarExpr::call(
+                    control.copy_text(&operator.procedure.name)?,
+                    Some(operator.procedure.clone_with_control(control)?),
+                    [lhs, rhs].into_iter(),
+                    control,
+                )?,
+                control,
+            )?;
+            continue;
+        }
         let derivation = |schema: &RowSchema, position| {
             crate::catalog::collations::derivation::Derivation::column(
                 schema.column_collation(position).unwrap_or(0),

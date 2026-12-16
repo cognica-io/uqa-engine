@@ -20,6 +20,30 @@ impl OwnedScalarExpr {
         control: &ProductionControl<'_>,
     ) -> Result<Self> {
         self.assert_owner(control);
+        // IN and equality ANY share an input node. Once resolution chooses a procedure, execute the quantified test instead of a native hash membership probe.
+        if let ScalarExpr::InSubquery { negated, .. } = &self.expression {
+            let (op, quantifier) = crate::ast::Quantifier::membership(*negated);
+            let mut name = uqa_core::memory::ProductionVec::new(*control);
+            name.push_produced(control.copy_text(op.sql())?)?;
+            let (operator, memory) = name.finish()?.into_parts();
+            let ScalarExpr::InSubquery { expr, subquery, .. } =
+                std::mem::replace(&mut self.expression, ScalarExpr::Star)
+            else {
+                unreachable!()
+            };
+            self.expression = ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                quantifier,
+                test: None,
+            };
+            if let Some(owner) = &mut self.memory {
+                owner
+                    .direct
+                    .absorb(memory.expect("admitted subquery operator"));
+            }
+        }
         let ScalarExpr::QuantifiedSubquery { test, .. } = &mut self.expression else {
             unreachable!("quantified test belongs to its comparison expression");
         };

@@ -567,6 +567,11 @@ impl PrivateRecordChanges {
             .transpose()
     }
 
+    /// Inspect the root identity without sealing its memory tier or opening a spill run.
+    pub(crate) fn current_revision(&self) -> Option<PrivateRecordRevision> {
+        self.owner.state.lock().revision
+    }
+
     pub fn snapshot(&self) -> VersionResult<PrivateRecordSnapshot> {
         let mut state = self.owner.state.lock();
         state.retain_root()?;

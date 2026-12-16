@@ -14,6 +14,7 @@ use uqa_core::memory::ProductionControl;
 pub(crate) enum ComparisonSupport {
     Equality,
     Ordering,
+    Descending,
     Hashing,
 }
 
@@ -159,6 +160,14 @@ pub fn equality_types_share_hash_key(left: &ColumnType, right: &ColumnType) -> b
 }
 
 impl ComparisonSupport {
+    pub(crate) fn ordering(descending: bool) -> Self {
+        if descending {
+            Self::Descending
+        } else {
+            Self::Ordering
+        }
+    }
+
     pub(crate) fn available_for_type(
         self,
         ty: &ColumnType,
@@ -169,6 +178,18 @@ impl ComparisonSupport {
         match ty {
             ColumnType::Domain { base, .. } | ColumnType::Array(base) => {
                 self.available_for_type(base, catalog, control)
+            }
+            ColumnType::Base(_) if !matches!(self, Self::Hashing) => {
+                let operators = catalog
+                    .map(|view| view.default_btree_operators(ty, control))
+                    .transpose()?
+                    .flatten();
+                Ok(match (operators, self) {
+                    (Some(ops), Self::Equality) => ops.equality.is_some(),
+                    (Some(ops), Self::Ordering) => ops.ascending.is_some(),
+                    (Some(ops), Self::Descending) => ops.descending.is_some(),
+                    _ => self.available_without_catalog(ty),
+                })
             }
             ColumnType::Composite(reference) => {
                 let fields = descriptor_with_control(catalog, reference.oid, control)?;
@@ -187,7 +208,7 @@ impl ComparisonSupport {
     fn available_without_catalog(self, ty: &ColumnType) -> bool {
         match self {
             Self::Equality => super::equality_operator_available(ty),
-            Self::Ordering => super::ordering_operator_available(ty),
+            Self::Ordering | Self::Descending => super::ordering_operator_available(ty),
             Self::Hashing if matches!(ty, ColumnType::Base(_)) => {
                 crate::catalog::index::operator_classes::has_default_hash_operator_class(ty)
             }
@@ -216,6 +237,10 @@ impl ComparisonSupport {
             Some(resolver) => resolver.format_type_name(ty)?,
             None => ty.sql_name(),
         };
+        self.unavailable(ty, &name)
+    }
+
+    pub(super) fn unavailable(self, ty: &ColumnType, name: &str) -> Result<(), SQLError> {
         if matches!(ty, ColumnType::Shell(_)) {
             return Err(SQLError::Routine {
                 sqlstate: "42704".into(),
@@ -224,14 +249,14 @@ impl ComparisonSupport {
         }
         let capability = match self {
             Self::Equality => "equality",
-            Self::Ordering => "ordering",
+            Self::Ordering | Self::Descending => "ordering",
             Self::Hashing => "hashing",
         };
         Err(SQLError::Diagnostic {
             sqlstate: "42883".into(),
             message: format!("could not identify an {capability} operator for type {name}"),
             detail: None,
-            hint: matches!(self, Self::Ordering)
+            hint: matches!(self, Self::Ordering | Self::Descending)
                 .then(|| "Use an explicit ordering operator or modify the query.".into()),
         })
     }

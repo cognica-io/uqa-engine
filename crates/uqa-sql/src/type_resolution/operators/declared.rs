@@ -323,17 +323,46 @@ impl<'a> BinaryOperatorInput<'a> {
             }
             return Ok(None);
         };
-        let selected = bind_procedure(identity, &arguments, resolver, control)?;
-        let (mut binding, memory) = selected.into_parts();
-        let charge = control.reserve(size_of::<FunctionValueBinding>())?;
-        binding.value_binding = Some(Box::new(FunctionValueBinding::Operator(oid)));
-        let binding = control.finish(binding, control.combine(memory, charge))?;
+        let binding = bind_operator(oid, identity, &arguments, resolver, control)?;
         Ok(Some(SelectedOperator {
             binding,
             arguments,
             output,
         }))
     }
+}
+
+impl super::reference::OperatorSignature {
+    /// Only database-local operators require a procedure binding. A qualified
+    /// bootstrap operator retains its own lowering and input collation.
+    pub(crate) fn declared_binding(
+        &self,
+        resolver: &dyn FunctionTypeResolver,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<FunctionBinding>>, SQLError> {
+        let Some((oid, procedure)) = self.declared else {
+            return Ok(None);
+        };
+        let catalog = resolver
+            .enum_labels()
+            .ok_or_else(|| SQLError::Internal("missing operator catalog".into()))?;
+        let identity = catalog.value_operator_procedure(procedure.get(), control)?;
+        bind_operator(oid, identity, &self.types[..2], resolver, control).map(Some)
+    }
+}
+
+fn bind_operator(
+    oid: std::num::NonZeroU32,
+    identity: Produced<FunctionBinding>,
+    arguments: &[ColumnType],
+    resolver: &dyn FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<FunctionBinding>, SQLError> {
+    let selected = bind_procedure(identity, arguments, resolver, control)?;
+    let (mut binding, memory) = selected.into_parts();
+    let charge = control.reserve(size_of::<FunctionValueBinding>())?;
+    binding.value_binding = Some(Box::new(FunctionValueBinding::Operator(oid)));
+    Ok(control.finish(binding, control.combine(memory, charge))?)
 }
 
 fn bind_procedure(

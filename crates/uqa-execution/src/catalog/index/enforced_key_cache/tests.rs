@@ -28,6 +28,7 @@ fn key(constraint: TableKeyConstraint, ancestors: Vec<[u8; 16]>) -> EnforcedKey 
     EnforcedKey {
         constraint,
         keys: Vec::new(),
+        key_types: Vec::new(),
         key_order: Vec::new(),
         equality_collations: uqa_sql::catalog::collations::KeyCollations::default(),
         index: None,

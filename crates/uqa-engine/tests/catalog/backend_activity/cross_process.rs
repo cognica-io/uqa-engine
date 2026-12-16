@@ -19,6 +19,8 @@ mod active_io;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 #[path = "cross_process/base_backup.rs"]
 mod base_backup;
+#[path = "cross_process/comparison.rs"]
+mod comparison;
 #[path = "cross_process/copy_progress.rs"]
 mod copy_progress;
 #[path = "cross_process/prepared_transactions.rs"]
@@ -67,6 +69,10 @@ fn activity_client_process() {
     std::fs::rename(started, ready).unwrap();
     while let Some(command) = next_command() {
         match command.as_str() {
+            "reserve_magnitude" => comparison::reserve(&peer, &database),
+            "commit_magnitude" => {
+                peer.sql("COMMIT", &[]).unwrap();
+            }
             "wal" => wal_activity::observe(&owner, &database),
             "read" => active_io::read_in_peer(&peer, &database),
             "copy" => copy_progress::copy_in_peer(&peer, &database),
