@@ -64,7 +64,7 @@ syntax_struct!(MergeStmt {
     returning_aliases
 });
 syntax_enum!(crate::ast::ConflictTargetConstraint, crate::ast::ConflictTargetConstraint::Unqualified;
-    0 => Unqualified, 1 => Named(name), 2 => Collations(names),
+    0 => Unqualified, 1 => Named(name), 2 => Collations(names), 3 => Qualified{collations,classes},
 );
 syntax_struct!(OnConflict {
     predicate,

@@ -30,15 +30,7 @@ impl BuiltinBTreeOperatorClass {
         control: &ProductionControl<'_>,
     ) -> Result<BoundBTreeOperatorClass<'a>, SQLError> {
         if !accepts_input(self.input_type_oid, declared_type, control)? {
-            let diagnostic_type = declared_type.without_type_modifiers_with_control(control)?;
-            return Err(SQLError::Routine {
-                sqlstate: "42804".into(),
-                message: format!(
-                    "operator class \"{}\" does not accept data type {}",
-                    selected_name,
-                    diagnostic_type.display_name()
-                ),
-            });
+            return Err(input_error(declared_type, selected_name, control)?);
         }
         Ok(BoundBTreeOperatorClass {
             class: self,
@@ -69,7 +61,23 @@ impl<'a> BoundBTreeOperatorClass<'a> {
     }
 }
 
-fn accepts_input(
+pub(in crate::catalog::index::operator_classes) fn input_error(
+    declared_type: &ColumnType,
+    selected_name: &str,
+    control: &ProductionControl<'_>,
+) -> Result<SQLError, SQLError> {
+    let diagnostic_type = declared_type.without_type_modifiers_with_control(control)?;
+    Ok(SQLError::Routine {
+        sqlstate: "42804".into(),
+        message: format!(
+            "operator class \"{}\" does not accept data type {}",
+            selected_name,
+            diagnostic_type.display_name()
+        ),
+    })
+}
+
+pub(in crate::catalog::index::operator_classes) fn accepts_input(
     input_oid: u32,
     mut source: &ColumnType,
     control: &ProductionControl<'_>,

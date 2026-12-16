@@ -11,7 +11,7 @@ pub(crate) use alteration::relocate_member;
 mod changes;
 mod creation;
 mod lookup;
-pub(crate) use lookup::{annotation, description, visible};
+pub(crate) use lookup::{annotation, description, index_class_name, visible};
 mod members;
 pub mod persistence;
 

@@ -164,6 +164,17 @@ pub(crate) struct SortComparison<'a> {
     pub(crate) cancellation: Option<&'a uqa_core::CancellationToken>,
 }
 
+/// NULL position is independent of the direction of a non-null comparison.
+pub(crate) fn null_order(left: &Value, right: &Value, first: bool) -> Option<std::cmp::Ordering> {
+    let left_null = matches!(left, Value::Null);
+    let right_null = matches!(right, Value::Null);
+    if !left_null && !right_null {
+        return None;
+    }
+    let order = left_null.cmp(&right_null);
+    Some(if first { order.reverse() } else { order })
+}
+
 impl SortComparison<'_> {
     pub(crate) fn compare_by<'v>(
         &self,
@@ -182,23 +193,7 @@ impl SortComparison<'_> {
                 }
                 continue;
             }
-            let a_null = matches!(a, Value::Null);
-            let b_null = matches!(b, Value::Null);
-            let nulls_first = k.nulls_first.unwrap_or(k.descending);
-            if a_null || b_null {
-                let null_cmp = if a_null == b_null {
-                    Ordering::Equal
-                } else if a_null {
-                    if nulls_first {
-                        Ordering::Less
-                    } else {
-                        Ordering::Greater
-                    }
-                } else if nulls_first {
-                    Ordering::Greater
-                } else {
-                    Ordering::Less
-                };
+            if let Some(null_cmp) = null_order(a, b, k.nulls_first.unwrap_or(k.descending)) {
                 if null_cmp != Ordering::Equal {
                     return Ok(null_cmp);
                 }

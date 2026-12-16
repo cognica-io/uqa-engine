@@ -97,12 +97,16 @@ impl UniqueIndexBuild<'_> {
         mut capture: impl FnMut(uqa_core::DocId, Option<&[Value]>) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
         let mut keys = IndexBuildKeys::for_index(
-            context.expressions.catalog,
+            context.expressions,
+            self.name,
             self.table,
             self.keys.iter().map(IndexKey::column),
             self.key_types,
             self.order,
-            context.memory.work_mem_bytes()?,
+            &uqa_storage::read_control::StorageReadControl::new(
+                &uqa_core::memory::MemoryBudget::new(context.memory.work_mem_bytes()?),
+                context.cancellation,
+            ),
         )?;
         for table in tables {
             keys.read_table(context, table, self, progress, &mut capture)?;

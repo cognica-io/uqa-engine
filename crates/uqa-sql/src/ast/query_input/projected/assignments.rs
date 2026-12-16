@@ -79,6 +79,14 @@ impl Projected for crate::ast::ConflictTargetConstraint {
                 Self::Unqualified
             } else if input.value.as_str().is_some() {
                 Self::Named(parts.take(input.read(work).await?))
+            } else if input.value.kind() == uqa_core::json::JsonValueKind::Object {
+                Self::from(
+                    parts.take(
+                        input
+                            .read::<crate::ast::query_input::mutations::InferenceQualifiers>(work)
+                            .await?,
+                    ),
+                )
             } else {
                 Self::Collations(parts.take(untagged(
                     input.read(work).await,

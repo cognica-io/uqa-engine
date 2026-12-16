@@ -205,6 +205,10 @@ impl Retire for crate::ast::ConflictTargetConstraint {
             Self::Unqualified => true,
             Self::Named(name) => name.retire_step(positions, scalar),
             Self::Collations(names) => names.retire_step(positions, scalar),
+            Self::Qualified {
+                collations,
+                classes,
+            } => fields!(positions,scalar;collations,classes),
         }
     }
 }

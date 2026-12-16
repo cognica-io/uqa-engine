@@ -203,6 +203,29 @@ impl EnumLabelCatalog for Engine {
         catalog.operator_candidates(search, &resolution, control)
     }
 
+    fn value_btree_comparator(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_sql::catalog::index::operator_classes::BTreeComparator, SQLError> {
+        let view = self.catalog_read_view();
+        view.snapshot()
+            .definitions
+            .index_support
+            .comparison_for_class(oid, control, |function| {
+                view.support_binding(function, control)
+            })
+    }
+
+    fn invoke_btree_comparator(
+        &self,
+        binding: &uqa_sql::ast::FunctionBinding,
+        values: (&uqa_core::Value, &uqa_core::Value),
+        control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering, SQLError> {
+        uqa_sql::catalog::index::operator_classes::compare_procedure(self, binding, values, control)
+    }
+
     fn value_operator_procedure(
         &self,
         oid: u32,

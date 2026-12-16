@@ -20,6 +20,57 @@ use uqa_sql::{
     SQLError,
 };
 
+impl CatalogContext<'_> {
+    pub fn arbiter_class(
+        &self,
+        reference: uqa_sql::semantics::conflict::ArbiterReference<'_>,
+    ) -> Result<uqa_sql::semantics::conflict::ArbiterClass, SQLError> {
+        use uqa_sql::semantics::conflict::{ArbiterClass, ArbiterReference};
+        let view = self.catalog_read_view();
+        let oid = match reference {
+            ArbiterReference::Named(name) => {
+                Lookup::new(Kind::Class, &access_methods::BTREE, name)?
+                    .resolve(self, &view)?
+                    .oid
+            }
+            ArbiterReference::Stored(id) | ArbiterReference::Speculative(id) => id,
+        };
+        let support = &view.snapshot().definitions.index_support;
+        let class = support
+            .classes()
+            .find(|row| row.identity.oid == oid)
+            .map(|row| ArbiterClass {
+                family: row.family,
+                input: row.input,
+            })
+            .ok_or_else(|| SQLError::Internal(format!("missing arbiter class {oid}")))?;
+        if matches!(reference, ArbiterReference::Speculative(_)) {
+            class.equality_operator(support)?;
+        }
+        Ok(class)
+    }
+    pub fn bind_index_class(
+        &self,
+        method: AccessMethod,
+        ty: &uqa_sql::ColumnType,
+        selection: uqa_sql::catalog::index::operator_classes::ClassSelection<'_>,
+    ) -> Result<Option<u32>, SQLError> {
+        let view = self.catalog_read_view();
+        let definitions = &view.snapshot().definitions;
+        definitions.index_support.bind_key_class(
+            method,
+            ty,
+            selection,
+            &definitions.casts,
+            |name| {
+                Ok(Lookup::new(Kind::Class, &method, name)?
+                    .resolve(self, &view)?
+                    .oid)
+            },
+        )
+    }
+}
+
 pub(super) fn label(kind: Kind) -> &'static str {
     match kind {
         Kind::Class => "operator class",
@@ -196,9 +247,19 @@ fn in_path(
     let resolution = context
         .session
         .relation_name_resolution_with_control(control)?;
+    visible_with_resolution(view, &resolution, kind, row, control)
+}
+
+fn visible_with_resolution(
+    view: &CatalogReadView,
+    resolution: &crate::catalog::RelationNameResolution,
+    kind: Kind,
+    row: SupportIdentity<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
     let schemas = crate::catalog::namespaces::current_schema_names_with_control(
         view,
-        &resolution,
+        resolution,
         &resolution.current_user,
         true,
         control,
@@ -220,6 +281,39 @@ fn in_path(
         }
     }
     Ok(false)
+}
+
+/// The class is fixed by identity. Only the spelling is affected by visibility.
+pub(crate) fn index_class_name(
+    view: &CatalogReadView,
+    resolution: &crate::catalog::RelationNameResolution,
+    id: u32,
+) -> Result<Option<String>, SQLError> {
+    use uqa_sql::expr::quote_ident;
+    let row = view
+        .snapshot()
+        .definitions
+        .index_support
+        .classes()
+        .find(|row| row.identity.oid == id)
+        .ok_or_else(|| SQLError::Internal(format!("missing operator class {id}")))?;
+    if row.default {
+        return Ok(None);
+    }
+    let class = row.identity;
+    let name = quote_ident(class.name);
+    if visible_with_resolution(
+        view,
+        resolution,
+        Kind::Class,
+        class,
+        &ProductionControl::uncontrolled(),
+    )? {
+        Ok(Some(name))
+    } else {
+        let schema = crate::catalog::namespaces::schema_name(view, oid(class.namespace)?)?;
+        Ok(Some(format!("{}.{name}", quote_ident(&schema))))
+    }
 }
 
 pub(crate) fn visible(

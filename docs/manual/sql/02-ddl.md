@@ -371,6 +371,11 @@ FROM pg_opclass AS c
 JOIN pg_opfamily AS f ON f.oid = c.opcfamily
 JOIN pg_am AS a ON a.oid = c.opcmethod
 WHERE c.opcnamespace = 'ordering'::regnamespace;
+CREATE TABLE ordering.items (n integer);
+CREATE UNIQUE INDEX item_number ON ordering.items (n ordering.whole);
+INSERT INTO ordering.items VALUES (2), (2)
+    ON CONFLICT (n ordering.whole) DO NOTHING;
+DROP TABLE ordering.items;
 DROP OPERATOR CLASS ordering.whole USING btree;
 SELECT m.amopopr::regoperator
 FROM pg_amop AS m JOIN pg_opfamily AS f ON f.oid = m.amopfamily
@@ -381,7 +386,7 @@ DROP OPERATOR FAMILY ordering.numbers USING btree;
 DROP SCHEMA ordering;
 ```
 
-The first query returns `whole`, `numbers`, `btree` and `integer`. Dropping the class removes its same-type operators and comparison procedure. The second query still finds `<(integer,bigint)` because the cross-type entry belongs to the family. The last three statements remove the cross-type entries, the family and the schema.
+The first query returns `whole`, `numbers`, `btree` and `integer`. Write the operator class after the column or parenthesized expression in each index key. The unique index keeps one copy of `2`. A class specified in the conflict target selects indexes with the same operator family and input type. Renaming a class changes its spelling in `pg_get_indexdef` while the index keeps the same class OID. Dropping the class removes its same-type operators and comparison procedure. The second query still finds `<(integer,bigint)` because the cross-type entry belongs to the family. The last three statements remove the cross-type entries, the family and the schema.
 
 Creating a class or family and changing a family's members requires superuser privileges. Omitting `FAMILY` selects or creates a family of the same name in the class's schema. A type can have one `DEFAULT` class per access method. The access method determines the valid strategy numbers, support procedures and storage types. Search operators must return boolean.
 

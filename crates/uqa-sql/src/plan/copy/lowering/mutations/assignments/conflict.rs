@@ -38,19 +38,17 @@ pub(in crate::plan::copy::lowering::mutations) async fn construct_conflict<
             )
         }
         crate::ast::ConflictTargetConstraint::Collations(names) => {
-            let mut values = uqa_core::memory::ProductionVec::new(field.control);
-            for name in names {
-                input.checkpoint().await?;
-                let (name, memory) = if let Some(name) = name {
-                    let (value, memory) = input.text(name, field.control).await?.into_parts();
-                    (Some(value), memory)
-                } else {
-                    (None, field.control.empty_reservation())
-                };
-                values.push_produced(field.control.finish(name, memory)?)?;
-            }
-            crate::ast::ConflictTargetConstraint::Collations(field.take(values.finish()?))
+            crate::ast::ConflictTargetConstraint::Collations(
+                copy_names(names, &mut field, input).await?,
+            )
         }
+        crate::ast::ConflictTargetConstraint::Qualified {
+            collations,
+            classes,
+        } => crate::ast::ConflictTargetConstraint::Qualified {
+            collations: copy_names(collations, &mut field, input).await?,
+            classes: copy_names(classes, &mut field, input).await?,
+        },
     };
     copying.finish_input_field("constraint", field);
     let mut field = copying.begin_input_field()?;
@@ -97,4 +95,23 @@ async fn construct_action<'s, I: ScalarInput<&'s Expr> + TextInput<&'s str>>(
             }))
         }
     }
+}
+
+async fn copy_names<'s, I: ScalarInput<&'s Expr> + TextInput<&'s str>>(
+    names: &'s [Option<String>],
+    field: &mut Copying<'_>,
+    input: &mut I,
+) -> Result<Vec<Option<String>>> {
+    let mut values = uqa_core::memory::ProductionVec::new(field.control);
+    for name in names {
+        input.checkpoint().await?;
+        let (name, memory) = if let Some(name) = name {
+            let (value, memory) = input.text(name, field.control).await?.into_parts();
+            (Some(value), memory)
+        } else {
+            (None, field.control.empty_reservation())
+        };
+        values.push_produced(field.control.finish(name, memory)?)?;
+    }
+    Ok(field.take(values.finish()?))
 }

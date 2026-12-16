@@ -289,6 +289,12 @@ impl MutationNamespace for Engine {
 }
 
 impl uqa_sql::semantics::conflict::ConflictCatalog for Engine {
+    fn arbiter_class(
+        &self,
+        reference: uqa_sql::semantics::conflict::ArbiterReference<'_>,
+    ) -> Result<uqa_sql::semantics::conflict::ArbiterClass, SQLError> {
+        self.catalog_execution().arbiter_class(reference)
+    }
     fn index_key_columns(
         &self,
         table: &str,

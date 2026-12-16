@@ -604,22 +604,21 @@ pub(in crate::compiler) fn compile_create_index(
     let mut columns = Vec::new();
     let mut column_order = Vec::new();
     let mut key_collations = Vec::new();
+    let mut key_operator_classes = Vec::new();
     let mut labels = Vec::with_capacity(stmt.index_params.len());
     for elt in &stmt.index_params {
-        let inner = elt
-            .node
-            .as_ref()
-            .ok_or_else(|| SQLError::Internal("CREATE INDEX contains an empty key".into()))?;
-        let NodeEnum::IndexElem(idx) = inner else {
-            return Err(SQLError::Internal(format!(
-                "CREATE INDEX expected IndexElem, got {inner:?}"
-            )));
-        };
+        let idx = index_element(elt)?;
         let key = compile_index_key(idx)?;
         labels.push(index_attribute_name(idx));
         if !idx.collation.is_empty() {
             key_collations.resize(columns.len(), None);
             key_collations.push(Some(super::compile_collation_name(&idx.collation)?));
+        }
+        if !idx.opclass.is_empty() {
+            key_operator_classes.resize(columns.len(), None);
+            key_operator_classes.push(Some(crate::compiler::domains::qualified_name(
+                &idx.opclass,
+            )?));
         }
         column_order.push(index_column_order(idx));
         columns.push(key);
@@ -673,6 +672,7 @@ pub(in crate::compiler) fn compile_create_index(
         mode: stmt.concurrent.into(),
         attribute_names,
         key_collations,
+        key_operator_classes,
         included_columns,
         column_order,
         predicate: stmt
@@ -707,6 +707,19 @@ fn index_attribute_name(index: &pg_query::protobuf::IndexElem) -> String {
     }
 }
 
+fn index_element(elt: &pg_query::protobuf::Node) -> Result<&pg_query::protobuf::IndexElem> {
+    let inner = elt
+        .node
+        .as_ref()
+        .ok_or_else(|| SQLError::Internal("CREATE INDEX contains an empty key".into()))?;
+    let NodeEnum::IndexElem(idx) = inner else {
+        return Err(SQLError::Internal(format!(
+            "CREATE INDEX expected IndexElem, got {inner:?}"
+        )));
+    };
+    Ok(idx)
+}
+
 fn index_column_order(index: &pg_query::protobuf::IndexElem) -> crate::ast::IndexColumnOrder {
     let descending = index.ordering() == pg_query::protobuf::SortByDir::SortbyDesc;
     let nulls_first = match index.nulls_ordering() {
@@ -716,6 +729,7 @@ fn index_column_order(index: &pg_query::protobuf::IndexElem) -> crate::ast::Inde
     };
     crate::ast::IndexColumnOrder {
         overrides_collation: false,
+        operator_class_oid: None,
         collation_oid: None,
         descending,
         nulls_first,

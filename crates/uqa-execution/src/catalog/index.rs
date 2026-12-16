@@ -48,6 +48,7 @@ pub fn index_references_column(
 
 mod enforced_key_cache;
 mod enforcement;
+pub(crate) mod ordered;
 pub use enforced_key_cache::EnforcedKeyCache;
 pub use enforcement::{enforced_keys, enforced_keys_for_columns};
 pub mod diskann;

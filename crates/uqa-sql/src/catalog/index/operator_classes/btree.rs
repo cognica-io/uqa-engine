@@ -8,7 +8,7 @@
 
 use crate::ColumnType;
 
-mod binding;
+pub(super) mod binding;
 pub use binding::BoundBTreeOperatorClass;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

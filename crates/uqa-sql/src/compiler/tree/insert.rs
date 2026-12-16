@@ -141,9 +141,10 @@ pub(in crate::compiler) fn compile_on_conflict(
     let mut expressions = Vec::new();
     let mut constraint = ConflictTargetConstraint::Unqualified;
     if let Some(infer) = &clause.infer {
-        let collated = infer.index_elems.iter().any(|elem| {
-            matches!(elem.node.as_ref(), Some(NodeEnum::IndexElem(index)) if !index.collation.is_empty())
+        let qualified=infer.index_elems.iter().any(|elem|{
+            matches!(elem.node.as_ref(),Some(NodeEnum::IndexElem(index)) if !index.collation.is_empty() || !index.opclass.is_empty())
         });
+        let mut classes = Vec::new();
         let mut collations = Vec::new();
         for elem in &infer.index_elems {
             let Some(NodeEnum::IndexElem(index)) = elem.node.as_ref() else {
@@ -158,7 +159,13 @@ pub(in crate::compiler) fn compile_on_conflict(
                     "empty ON CONFLICT inference element".into(),
                 ));
             };
-            if collated {
+            if qualified {
+                if !index.opclass.is_empty() {
+                    classes.resize(expressions.len(), None);
+                    classes.push(Some(crate::compiler::domains::qualified_name(
+                        &index.opclass,
+                    )?));
+                }
                 collations.push(
                     (!index.collation.is_empty())
                         .then(|| super::compile_collation_name(&index.collation))
@@ -171,7 +178,12 @@ pub(in crate::compiler) fn compile_on_conflict(
                 expressions.push(expression);
             }
         }
-        if collated {
+        if !classes.is_empty() {
+            constraint = ConflictTargetConstraint::Qualified {
+                collations,
+                classes,
+            };
+        } else if qualified {
             constraint = ConflictTargetConstraint::Collations(collations);
         } else if !infer.conname.is_empty() {
             constraint = ConflictTargetConstraint::Named(infer.conname.clone());

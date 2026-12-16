@@ -33,12 +33,16 @@ pub fn validate_key_constraint_rows(
             continue;
         }
         let mut keys = IndexBuildKeys::for_index(
-            context.constraints.catalog,
+            context.constraints.index_expressions(),
+            index_name(&constraint)?,
             table,
             constraint.columns.iter().map(|name| Some(name.as_str())),
             &[],
             &[],
-            context.constraints.memory.work_mem_bytes()?,
+            &uqa_storage::read_control::StorageReadControl::new(
+                &uqa_core::memory::MemoryBudget::new(context.constraints.memory.work_mem_bytes()?),
+                context.constraints.cancellation,
+            ),
         )?;
         for position in 0..rows.len() {
             let document = rows.get(position)?.document;

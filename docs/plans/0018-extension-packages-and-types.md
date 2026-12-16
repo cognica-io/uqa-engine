@@ -58,7 +58,7 @@ A unit is complete only when its exit evidence is recorded against the actual so
 | SQL extension lifecycle | Package registry; type object lifecycle | SQL, Execution, Engine adapters | Installation, updates, schema changes, membership, privileges, dump configuration and removal merged in #1661. See [record 67](0018-extension-progress.md) for verification. |
 | Extension value envelope and host base types | SQL extension lifecycle | Core, SQL, Execution, Storage | #1662 supplies checked storage frames, codec deployment and the rational reference. External routine binding merged in #1663. PR #1664 adds catalog completion, array declarations and physical fields. Consumer checks and differential tests are tracked in [record 68](0018-extension-progress.md). |
 | Operators, casts, operator classes and families | Extension value envelope and host base types | SQL, Execution | PR #1665 covers declared casts, coercion and retained procedure identities. The operator catalog tracks overloads, shell links, privileges and retained references. PR #1667 links operators to their retained signatures. [Record 69](0018-extension-progress.md) also covers classes, families, strategy operators and support procedures. |
-| Comparator indexes and semantic uniqueness | Operators, casts, operator classes and families | Storage, Execution, providers | Not started |
+| Comparator indexes and semantic uniqueness | Operators, casts, operator classes and families | Storage, Execution, providers | Comparison trees, class selection and uniqueness checks are in progress. See [record 70](0018-extension-progress.md). |
 | Generic data models | SQL extension lifecycle; comparator indexes | SQL, Execution, Operators, Storage | Not started |
 | Optimizer extensibility | Generic data models | Planner, SQL, Execution | Not started |
 | Language SDKs and host bridges | Optimizer extensibility | Python, Node.js, WASM bindings | Not started |
@@ -234,7 +234,9 @@ Each durable record has a stable key and a fixed set of fields shared by the mem
 
 ### Comparator indexes and semantic uniqueness
 
-Implement the Storage-owned resumable comparison-based ordered index and semantic uniqueness reservations with SSI coverage and independent writers. Exit evidence: the deterministic schedules in the design's concurrency section on every persistent provider.
+Storage retains typed keys and row identities in a versioned search tree. A comparison request borrows the search value and one decoded pivot. Execution invokes the bound comparison procedure with the selected collation after the storage call returns. Equal keys retain their input order in a build. Traversal ranks both endpoints and decodes only the entries requested by the consumer.
+
+A structural edit starts from a private fork of the selected root. Publication checks its lineage and revision. On an unrelated edit the stored input can be applied to a fresh fork. If the target row changed, its captured revision no longer identifies the same mutation. Publication, transaction reservations and serializable observations must also satisfy the deterministic schedules in the design on every persistent provider.
 
 ### Generic data models
 

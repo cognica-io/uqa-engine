@@ -58,6 +58,29 @@ impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
     }
 }
 
+/// Invoke the procedure selected during binding. A stored SQL function
+/// cannot be shadowed by a same-named dynamic callback.
+pub(crate) fn invoke_support(
+    engine: &dyn super::EngineHook,
+    binding: &crate::ast::FunctionBinding,
+    inputs: Produced<Vec<(Option<String>, Value)>>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if binding.builtin {
+        super::eval_builtin_function_call_with_control(
+            &binding.name,
+            Some(binding),
+            inputs,
+            control,
+            &super::EvalContext::new(None, &[]).with_engine(engine),
+        )
+    } else {
+        engine
+            .call_bound_user_function_with_control(binding, &inputs, control)
+            .ok_or_else(|| crate::SQLError::Internal("missing bound support invocation".into()))?
+    }
+}
+
 /// Type metadata and enum support used to observe already admitted SQL values. Implementations borrow one statement catalog generation and never invoke type input.
 pub trait SQLValueCatalog {
     /// Validate stored bytes against the bound type's codec. Never call text input on a tuple.
@@ -104,6 +127,27 @@ pub trait SQLValueCatalog {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Vec<crate::catalog::operators::declared::StoredOperator>>> {
         Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_btree_comparator(
+        &self,
+        _oid: u32,
+        _control: &ProductionControl<'_>,
+    ) -> Result<crate::catalog::index::operator_classes::BTreeComparator> {
+        Err(crate::SQLError::Internal(
+            "missing B-tree comparator".into(),
+        ))
+    }
+
+    fn invoke_btree_comparator(
+        &self,
+        _binding: &crate::ast::FunctionBinding,
+        _values: (&Value, &Value),
+        _control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering> {
+        Err(crate::SQLError::Internal(
+            "missing B-tree invocation".into(),
+        ))
     }
 
     fn value_operator_procedure(
@@ -341,6 +385,26 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             return catalog.value_operators(search, control);
         }
         Ok(control.finish(Vec::new(), control.empty_reservation())?)
+    }
+
+    fn value_btree_comparator(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<crate::catalog::index::operator_classes::BTreeComparator> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_btree_comparator(oid, control)
+    }
+
+    fn invoke_btree_comparator(
+        &self,
+        binding: &crate::ast::FunctionBinding,
+        values: (&Value, &Value),
+        control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering> {
+        crate::catalog::index::operator_classes::compare_procedure(self.0, binding, values, control)
     }
 
     fn value_operator_procedure(

@@ -35,6 +35,7 @@ pub fn column_value<'a>(document: &'a Document, column: &str) -> &'a Value {
 }
 
 struct PreparedIndex {
+    name: String,
     table: String,
     method: Option<AccessMethodOID>,
     keys: Vec<IndexKey>,
@@ -237,6 +238,7 @@ impl PhysicalIndexDefinitions {
                 .insert(
                     (row.table_name.clone(), identity.physical_key.clone()),
                     PreparedIndex {
+                        name: row.relation.name.clone(),
                         table: row.table_name.clone(),
                         method: stored_index_method(&row.index_type).map(|method| method.oid),
                         keys: IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(

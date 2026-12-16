@@ -7,9 +7,10 @@
 //! Validate B-tree key comparisons before publishing a candidate row.
 
 use super::{index_key_values, index_predicate_accepts, PhysicalIndexDefinitions};
+use crate::catalog::index::ordered::{comparison_order, IndexEquality};
 use crate::mutation::candidate_ids::{CandidateIds, CapturedCandidateIds};
 use crate::mutation::constraints::{
-    index_keys::{capture_index_candidates, changes_error, key_values_equal_with_collations},
+    index_keys::{capture_index_candidates, changes_error},
     ConstraintContext,
 };
 use uqa_core::{DocId, Predicate, Value};
@@ -26,13 +27,15 @@ impl PhysicalIndexDefinitions {
     ) -> Result<(), SQLError> {
         let mut columns = None;
         for ((_, physical_key), index) in &self.indexes {
+            let declared = comparison_order(&index.definition.column_order);
             if index.table != table
                 || index.method != Some(super::BTREE.oid)
-                || !index
-                    .definition
-                    .key_types
-                    .iter()
-                    .any(uqa_sql::expr::type_comparison_can_fail)
+                || !(declared
+                    || index
+                        .definition
+                        .key_types
+                        .iter()
+                        .any(uqa_sql::expr::type_comparison_can_fail))
             {
                 continue;
             }
@@ -46,22 +49,18 @@ impl PhysicalIndexDefinitions {
             let values = index_key_values(expressions, table, &index.keys, document)?;
             let collations = index.bound_collations(expressions, &mut columns)?;
             // A raw posting can omit an equivalent leading key. Its suffix still needs to run any fallible SQL comparison.
-            let probe = if !collations.is_empty() {
+            let equality = IndexEquality::new(
+                Some(&index.name),
+                &index.definition.key_types,
+                &index.definition.column_order,
+                &collations,
+                context.values,
+                control,
+            )?;
+            let probe = if declared || !collations.is_empty() {
                 None
-            } else if index.keys.iter().any(|key| key.column().is_none()) {
-                Some((
-                    ValueIndexKey::Index(physical_key.clone()),
-                    Predicate::Equals(Value::Row(values.clone().into())),
-                ))
             } else {
-                let Some(IndexKey::Column(first)) = index.keys.first() else {
-                    continue;
-                };
-                let probe = match &values[0] {
-                    Value::Null => Predicate::IsNull,
-                    value => Predicate::Equals(value.clone()),
-                };
-                Some((ValueIndexKey::Column(first.clone()), probe))
+                raw_probe(physical_key, &index.keys, &values)
             };
             let candidates = comparison_candidates(context, table, probe, ignored_doc_id)?;
             let changes = context
@@ -114,12 +113,9 @@ impl PhysicalIndexDefinitions {
                     continue;
                 };
                 if index_predicate_accepts(expressions, table, predicate, &stored)? {
-                    key_values_equal_with_collations(
+                    equality.equal(
                         &index_key_values(expressions, table, &index.keys, &stored)?,
                         &values,
-                        &collations,
-                        context.values,
-                        &control,
                     )?;
                 }
             }
@@ -149,4 +145,23 @@ fn comparison_candidates(
                 .live_table_doc_id_page(table, after, limit, control)
         },
     )
+}
+
+fn raw_probe(
+    physical_key: &str,
+    keys: &[IndexKey],
+    values: &[Value],
+) -> Option<(ValueIndexKey, Predicate)> {
+    if keys.iter().any(|key| key.column().is_none()) {
+        return Some((
+            ValueIndexKey::Index(physical_key.to_owned()),
+            Predicate::Equals(Value::Row(values.to_vec().into())),
+        ));
+    }
+    let first = keys.first()?.column()?;
+    let probe = match values.first()? {
+        Value::Null => Predicate::IsNull,
+        value => Predicate::Equals(value.clone()),
+    };
+    Some((ValueIndexKey::Column(first.to_owned()), probe))
 }

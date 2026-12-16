@@ -13,6 +13,7 @@ use crate::mutation::{
 };
 use uqa_sql::catalog::{collations::KeyCollations, index::EnforcedKey};
 
+use crate::catalog::index::ordered::{comparison_order, IndexEquality};
 use uqa_core::{DocId, Value};
 use uqa_sql::{ast::Expr, SQLError};
 use uqa_storage::document_store::Document;
@@ -176,10 +177,10 @@ impl EnforcedKeyExecution for EnforcedKey {
         values: &[Value],
         ignored: Option<DocId>,
     ) -> Result<Option<DocId>, SQLError> {
-        if let Some(ignored) =
-            ignored.filter(|_| values.iter().any(uqa_sql::expr::value_comparison_can_fail))
+        if comparison_order(&self.key_order)
+            || (ignored.is_some() && values.iter().any(uqa_sql::expr::value_comparison_can_fail))
         {
-            return find_conflict_by_comparison(self, context, table, values, Some(ignored));
+            return find_conflict_by_comparison(self, context, table, values, ignored);
         }
         // A catalog-backed composite key has its complete tuple in both the stored index and the command cache. Column-only probes would repeatedly read every row sharing a prefix. Descriptors not yet attached to an index retain the evaluated column path.
         if self.keys.iter().any(|key| key.column().is_none())
@@ -335,6 +336,7 @@ fn find_conflict_by_comparison(
 ) -> Result<Option<DocId>, SQLError> {
     // A probe would compare the excluded row with its own key before applying its identity filter. Only other visible rows participate in this uniqueness check; rewrite validation separately compares any retained old index entry.
     let production = context.indexes.index_key_control()?;
+    let equality = IndexEquality::for_key(key, context.values, production.control())?;
     let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
         context.memory.work_mem_bytes()?,
         context.cancellation,
@@ -353,13 +355,7 @@ fn find_conflict_by_comparison(
             continue;
         };
         if let Some(actual) = key.values(context, table, &document)? {
-            if key_values_equal_with_collations(
-                &actual,
-                values,
-                &key.equality_collations,
-                context.values,
-                &production.control(),
-            )? {
+            if equality.equal(&actual, values)? {
                 return Ok(Some(id));
             }
         }

@@ -65,6 +65,7 @@ syntax_struct!(observe crate::ast::CreateIndex {
     options,
     option_namespaces,
     key_collations,
+    key_operator_classes,
     attribute_names,
 });
 
@@ -151,6 +152,7 @@ syntax_struct!(observe crate::ast::IndexColumnOrder {
     nulls_first,
     collation_oid,
     overrides_collation,
+    operator_class_oid,
 });
 
 native_struct!(observe crate::ast::InsertStmt {
@@ -213,7 +215,7 @@ native_enum!(observe crate::ast::MergeWhen {
     NothingNotMatchedBySource { condition }
 });
 
-native_enum!(crate::ast::ConflictTargetConstraint { Unqualified, Named(value0), Collations(value0) });
+native_enum!(crate::ast::ConflictTargetConstraint { Unqualified, Named(value0), Collations(value0),Qualified{collations,classes} });
 native_struct!(observe crate::ast::OnConflict {
     predicate,
     constraint,

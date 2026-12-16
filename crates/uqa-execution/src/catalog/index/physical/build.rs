@@ -47,6 +47,7 @@ impl PhysicalIndexDefinitions {
         let index = selected.index;
         let definition = &index.definition;
         if !(definition.unique
+            || crate::catalog::index::ordered::comparison_order(&definition.column_order)
             || definition
                 .key_types
                 .iter()

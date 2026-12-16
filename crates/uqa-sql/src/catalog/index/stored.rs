@@ -24,6 +24,7 @@ pub fn declaration(
     Ok(CreateIndex {
         mode: crate::ast::IndexBuildMode::Ordinary,
         key_collations: Vec::new(),
+        key_operator_classes: Vec::new(),
         attribute_names: definition.key_names,
         name: Some(row.relation.name.clone()),
         table: row.table_name.clone(),

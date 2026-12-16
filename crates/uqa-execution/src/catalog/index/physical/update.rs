@@ -133,6 +133,7 @@ mod tests {
             indexes: BTreeMap::from([(
                 ("t".into(), "key".into()),
                 PreparedIndex {
+                    name: "key".into(),
                     table: "t".into(),
                     method: Some(uqa_sql::catalog::access_methods::BTREE.oid),
                     keys: vec![IndexKey::Expression(Box::new(Expr::Column(
