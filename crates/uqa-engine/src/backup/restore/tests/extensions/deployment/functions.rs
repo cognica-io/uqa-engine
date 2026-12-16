@@ -159,6 +159,22 @@ fn a_qualified_user_type_named_like_a_pseudo_type_is_ordinary() {
 }
 
 #[test]
+fn a_qualified_user_type_with_an_integer_name_has_no_integer_operator() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = Provider::Memory.open(&directory.path().join("db"));
+    execute(&db, "CREATE SCHEMA app");
+    execute(&db, "CREATE TYPE app.int2 AS ENUM ('e')");
+    fails(&db, "SELECT 'e'::app.int2 + 'e'::app.int2", "42883");
+    assert_eq!(
+        execute(
+            &db,
+            "SELECT '1'::pg_catalog.int2 + '1'::pg_catalog.int2 AS n"
+        )[0]["n"],
+        Value::Int(2)
+    );
+}
+
+#[test]
 fn support_is_selected_by_its_catalog_signature() {
     let directory = tempfile::tempdir().unwrap();
     let db = Provider::Memory.open(&directory.path().join("db"));
@@ -213,11 +229,56 @@ fn shell_output_is_selected_only_for_an_observed_row() {
         execute(&db, "SELECT pg_typeof(read_text('abc'))::text AS name")[0]["name"],
         Value::Str("item".into())
     );
-    fails(&db, "SELECT show_item(NULL)", "0A000");
-    fails(&db, "SELECT read_text('abc')::text", "42704");
-    fails(&db, "SELECT read_text('abc') = read_text('abc')", "42883");
-    fails(&db, "SELECT DISTINCT read_text('abc')", "42704");
-    fails(&db, "SELECT read_text('abc') ORDER BY 1", "42704");
+}
+
+#[rstest::rstest]
+#[case::null("SELECT show_item(NULL)", "0A000")]
+#[case::cast("SELECT read_text('abc')::text", "42704")]
+#[case::comparison("SELECT read_text('abc') = read_text('abc')", "42883")]
+#[case::distinct("SELECT DISTINCT read_text('abc')", "42704")]
+#[case::sort("SELECT read_text('abc') ORDER BY 1", "42704")]
+fn shell_diagnostics_follow_the_selected_operation(#[case] query: &str, #[case] state: &str) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    fails(&db, query, state);
+}
+
+#[test]
+fn output_selection_is_part_of_statement_execution() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    let query = "SELECT read_text(NULL)";
+    let mut delivered = false;
+    let error = db
+        .sql_simple_query(query, &[], |_| {
+            delivered = true;
+            Ok(())
+        })
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42704"));
+    assert!(!delivered);
+    let prepared = db.prepare_statement(query, &[]).unwrap();
+    let error = db.execute_prepared_statement(&prepared, &[]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42704"));
+    db.finalize_prepared_statement(&prepared);
+    let Err(error) = db.sql_cursor(query, &[]) else {
+        panic!("cursor delivered an undefined type")
+    };
+    assert_eq!(error.sqlstate(), Some("42704"));
+    execute(&db, "CREATE TABLE output_log(n int)");
+    fails(
+        &db,
+        "INSERT INTO output_log VALUES (1) RETURNING read_text(NULL)",
+        "42704",
+    );
+    assert!(execute(&db, "SELECT n FROM output_log").is_empty());
+    execute(&db, "BEGIN");
+    fails(&db, query, "42704");
+    fails(&db, "SELECT 1", "25P02");
+    execute(&db, "ROLLBACK");
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
 
 #[test]

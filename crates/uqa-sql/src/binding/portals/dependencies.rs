@@ -31,11 +31,20 @@ fn literal_large_object_oid(argument: &crate::ScalarExpr) -> Option<u32> {
             value: Value::Int(number),
             ty,
             parameter_index: None,
+            bound_type,
             ..
-        } => match integer_width_for_type(ty) {
-            Some(width) => width.cast_to_oid(*number).ok(),
-            None => u32::try_from(*number).ok(),
-        },
+        } => {
+            let width = match bound_type {
+                Some(selected) => crate::expr::IntegerWidth::for_scalar(
+                    crate::type_resolution::base_type(selected),
+                ),
+                None => integer_width_for_type(ty),
+            };
+            match width {
+                Some(width) => width.cast_to_oid(*number).ok(),
+                None => u32::try_from(*number).ok(),
+            }
+        }
         _ => None,
     }
 }

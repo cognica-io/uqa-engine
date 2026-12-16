@@ -20,23 +20,6 @@ pub fn render_result_enum_labels(
     catalog: Option<&dyn EnumLabelCatalog>,
     result: &mut SQLResult,
 ) -> Result<(), SQLError> {
-    // PostgreSQL chooses the output procedure when it delivers the first
-    // tuple, even when a particular output column is null.
-    if !result.rows.is_empty()
-        || result
-            .positional_rows
-            .as_ref()
-            .is_some_and(|rows| !rows.is_empty())
-    {
-        for ty in result.column_types.iter().flatten() {
-            if let crate::ColumnType::Shell(_) = ty {
-                return Err(SQLError::Routine {
-                    sqlstate: "42704".into(),
-                    message: format!("type {} is only a shell", ty.display_name()),
-                });
-            }
-        }
-    }
     for row in &mut result.rows {
         for value in row.values_mut() {
             render_value(catalog, value)?;

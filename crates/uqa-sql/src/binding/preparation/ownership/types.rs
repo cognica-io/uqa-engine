@@ -36,16 +36,11 @@ impl AnalysisType {
         ty: Produced<ColumnType>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        if matches!(
-            &*ty,
-            ColumnType::Named(_)
-                | ColumnType::Array(_)
-                | ColumnType::Domain { .. }
-                | ColumnType::Enum(_)
-                | ColumnType::Composite(_)
-                | ColumnType::DeclaredRange(_)
-                | ColumnType::DeclaredMultirange(_)
-        ) {
+        // Arrays and unresolved names own heap storage. Catalog scalars also
+        // own their qualified names, including a type under construction.
+        if matches!(&*ty, ColumnType::Named(_) | ColumnType::Array(_))
+            || crate::ast::UserTypeIdentity::scalar(&ty).is_some()
+        {
             Ok(Self::Shared(ty.into_shared(control)?))
         } else {
             assert_eq!(
@@ -136,5 +131,37 @@ impl Eq for AnalysisType {}
 impl PartialEq<ColumnType> for AnalysisType {
     fn eq(&self, other: &ColumnType) -> bool {
         **self == *other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::ShellTypeReference;
+    use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+    #[test]
+    fn shell_names_stay_admitted_until_the_last_analysis_observation_retires() {
+        let memory = MemoryBudget::new(8192);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&memory, &token, &token);
+        let ty = ColumnType::Shell(ShellTypeReference {
+            schema: "s".into(),
+            name: "forward".into(),
+            oid: 20_001,
+            object_id: [7; 16],
+        });
+        let selected = ty.clone_with_control(&control).unwrap();
+        let payload = selected.reserved_bytes();
+        assert!(payload > 0);
+        let shared = AnalysisType::from_produced(selected, &control).unwrap();
+        let admitted = memory.used();
+        assert!(admitted >= payload);
+        let retained = shared.clone();
+        drop(shared);
+        assert_eq!(memory.used(), admitted);
+        assert_eq!(*retained, ty);
+        drop(retained);
+        assert_eq!(memory.used(), 0);
     }
 }

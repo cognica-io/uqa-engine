@@ -112,16 +112,16 @@ fn execute_plan<S: Clone + Send + Sync + 'static>(
     consumer: &mut Option<ResultConsumer<'_>>,
     prepared: Option<&str>,
 ) -> Result<SQLResult, SQLError> {
-    if let Some(name) = prepared {
-        return executor.execute_host_prepared(name);
-    }
-    if let Some(ResultConsumer::WithinStatement(consume)) = consumer {
-        consume(executor.execute_for_output(plan)?)?;
+    let result = if let Some(name) = prepared {
+        executor.execute_host_prepared(name)?
+    } else if let Some(ResultConsumer::WithinStatement(consume)) = consumer {
+        consume(executor.execute_for_output(plan)?.into_client_output()?)?;
         // This entry point hands off the result and returns no public row vector.
-        Ok(SQLResult::empty())
+        return Ok(SQLResult::empty());
     } else {
-        executor.execute(plan)
-    }
+        executor.execute(plan)?
+    };
+    result.into_client_result()
 }
 
 enum StatementInput<'sql> {

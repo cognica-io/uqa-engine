@@ -28,6 +28,26 @@ pub use text::{
 
 pub type ResultRow = BTreeMap<String, Value>;
 
+/// A client destination selects the declared output routines on its first
+/// tuple, before inspecting null flags. Internal relational consumers keep
+/// the typed input and do not require a text or binary output function.
+pub fn select_row_output(
+    columns: &[Option<ColumnType>],
+    has_rows: bool,
+) -> Result<(), crate::SQLError> {
+    if has_rows {
+        for ty in columns.iter().flatten() {
+            if let ColumnType::Shell(_) = ty {
+                return Err(crate::SQLError::Routine {
+                    sqlstate: "42704".into(),
+                    message: format!("type {} is only a shell", ty.display_name()),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether execution produced a row descriptor, independently of its column or row count.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SQLResultKind {
@@ -90,6 +110,19 @@ impl uqa_core::memory::ObserveAllocations for SQLResult {
 }
 
 impl SQLResult {
+    /// Select the output procedures before the producing statement commits.
+    pub fn into_client_result(self) -> Result<Self, crate::SQLError> {
+        select_row_output(
+            &self.column_types,
+            !self.rows.is_empty()
+                || self
+                    .positional_rows
+                    .as_ref()
+                    .is_some_and(|rows| !rows.is_empty()),
+        )?;
+        Ok(self)
+    }
+
     /// Attach the completion chosen by the executing SQL command.
     pub fn with_command_tag(mut self, tag: impl Into<String>) -> Self {
         self.command_tag = Some(tag.into());
