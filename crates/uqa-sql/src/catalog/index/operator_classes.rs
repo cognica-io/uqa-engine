@@ -18,7 +18,7 @@ pub use btree::{
     BoundBTreeOperatorClass, BuiltinBTreeComparison, BuiltinBTreeOperatorClass,
 };
 pub use catalog::{builtin_operator_classes, BuiltinOperatorClass};
-pub use selection::ClassSelection;
+pub use selection::{ClassSelection, DefaultBTreeOperators};
 
 /// Resolve default B-tree capability using the shared class identities. Domains use their base class; generic arrays and records do not require a scalar class for every element or field. UQA vectors and tensors retain their native ordering capability.
 pub fn has_default_btree_operator_class(ty: &ColumnType) -> bool {

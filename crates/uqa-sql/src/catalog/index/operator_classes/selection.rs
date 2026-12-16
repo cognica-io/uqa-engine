@@ -28,7 +28,55 @@ pub enum ClassSelection<'a> {
     Stored(u32),
 }
 
+/// Search members selected by the default class. Each strategy can be
+/// absent independently, even when a support procedure is present.
+#[derive(Debug, Clone, Copy)]
+pub struct DefaultBTreeOperators {
+    pub class: u32,
+    pub equality: Option<u32>,
+    pub ascending: Option<u32>,
+    pub descending: Option<u32>,
+}
+
 impl IndexSupport {
+    pub fn default_btree_operators(
+        &self,
+        ty: &ColumnType,
+        casts: &Casts,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<DefaultBTreeOperators>, SQLError> {
+        use super::{super::operator_families::BTREE_EQUAL_STRATEGY, btree::ordering_strategy};
+        control.check()?;
+        let Some(oid) = self.find_default_class(BTREE, ty, casts, control)? else {
+            return Ok(None);
+        };
+        let row = self
+            .classes()
+            .find(|row| row.identity.oid == oid)
+            .ok_or_else(|| SQLError::Internal(format!("invalid B-tree operator class {oid}")))?;
+        let mut result = DefaultBTreeOperators {
+            class: oid,
+            equality: None,
+            ascending: None,
+            descending: None,
+        };
+        for member in self.family_operators().filter(|member| {
+            member.family == row.family
+                && member.left_type == row.input
+                && member.right_type == row.input
+                && member.sort_family == 0
+        }) {
+            control.check()?;
+            match member.strategy {
+                BTREE_EQUAL_STRATEGY => result.equality = Some(member.operator),
+                n if n == ordering_strategy(false) => result.ascending = Some(member.operator),
+                n if n == ordering_strategy(true) => result.descending = Some(member.operator),
+                _ => {}
+            }
+        }
+        Ok(Some(result))
+    }
+
     /// Namespace resolution belongs to the statement's catalog. Default selection
     /// uses all namespaces, independently of the search path.
     pub fn bind_key_class(
@@ -73,28 +121,46 @@ impl IndexSupport {
         if method != BTREE && method != HASH {
             return Ok(None);
         }
+        let selected =
+            self.find_default_class(method, ty, casts, &ProductionControl::uncontrolled())?;
+        if selected.is_none() {
+            require_default_key_class(ty, method)?;
+        }
+        Ok(selected)
+    }
+
+    fn find_default_class(
+        &self,
+        method: AccessMethod,
+        ty: &ColumnType,
+        casts: &Casts,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<u32>, SQLError> {
         let source = base_type(ty);
         let oid = pg_type_oid(source);
         let candidates = || {
             self.classes()
                 .filter(|row| row.default && row.identity.method == method.oid.0)
         };
-        if let Some(row) = candidates().find(|row| i64::from(row.input) == oid) {
-            return Ok(Some(row.identity.oid));
+        for row in candidates() {
+            control.check()?;
+            if i64::from(row.input) == oid {
+                return Ok(Some(row.identity.oid));
+            }
         }
         // Native aliases and polymorphic families share the built-in selector.
         let builtin = (method == BTREE)
             .then(|| default_btree_operator_class(source))
             .flatten();
         if self.is_empty() && casts.is_empty() {
-            require_default_key_class(ty, method)?;
             return Ok(builtin.map(|class| class.oid));
         }
         let mut matches = Choices::default();
         let mut preferred = Choices::default();
         for row in candidates() {
+            control.check()?;
             if builtin.is_none_or(|class| class.oid != row.identity.oid)
-                && !accepts(row, source, casts, &ProductionControl::uncontrolled())?
+                && !accepts(row, source, casts, control)?
             {
                 continue;
             }
@@ -111,10 +177,7 @@ impl IndexSupport {
         }
         match (preferred, matches) {
             (Choices::One(oid), _) | (Choices::None, Choices::One(oid)) => Ok(Some(oid)),
-            (_, Choices::None) => {
-                require_default_key_class(ty, method)?;
-                Ok(None)
-            }
+            (_, Choices::None) => Ok(None),
             _ => Err(super::missing_operator_class(
                 &ty.display_name(),
                 method.name,

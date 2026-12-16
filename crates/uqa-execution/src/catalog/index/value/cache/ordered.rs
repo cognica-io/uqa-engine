@@ -98,22 +98,15 @@ impl ComparisonSnapshot {
             .as_ref()
             .ok_or_else(|| SQLError::Internal("missing comparison index input".into()))?;
         let mut tree = ComparisonIndex::new(self.limit);
-        let mut failure = None;
-        let result = values.visit(&mut |id, value| {
+        let mut result = Ok(());
+        let scan = values.visit_while(&mut |id, value| {
             if !matches!(value, Value::Null) {
-                if let Err(error) = driver.insert(&mut tree, id, value) {
-                    failure = Some(error);
-                    return Err(uqa_storage::StorageBackendError::Other(
-                        "comparison failed".into(),
-                    ));
-                }
+                result = driver.insert(&mut tree, id, value);
             }
-            Ok(())
+            Ok(result.is_ok())
         });
-        if let Some(error) = failure {
-            return Err(error);
-        }
-        result.map_err(storage)?;
+        result?;
+        scan.map_err(storage)?;
         Ok(self.root.get_or_init(|| tree).clone())
     }
 

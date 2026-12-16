@@ -30,6 +30,16 @@ pub enum BuiltinBTreeComparison {
     RecordImage,
 }
 
+pub(super) fn ordering_strategy(descending: bool) -> i16 {
+    use pg_query::protobuf::CompareType;
+    let direction = if descending {
+        CompareType::CompareGt
+    } else {
+        CompareType::CompareLt
+    };
+    i16::try_from(direction as i32 - 1).expect("B-tree comparison strategy")
+}
+
 impl BuiltinBTreeOperatorClass {
     /// The equality operator the class's family declares for these input types.
     pub(crate) fn equality_operator(&self, left_type: u32, right_type: u32) -> Option<u32> {
@@ -40,13 +50,7 @@ impl BuiltinBTreeOperatorClass {
     /// The default ascending or descending sort operator from this class's B-tree family.
     pub(crate) fn ordering_operator(&self, descending: bool) -> Option<u32> {
         use super::super::operator_families::search_operator;
-        use pg_query::protobuf::CompareType;
-        let direction = if descending {
-            CompareType::CompareGt
-        } else {
-            CompareType::CompareLt
-        };
-        let strategy = i16::try_from(direction as i32 - 1).expect("B-tree comparison strategy");
+        let strategy = ordering_strategy(descending);
         search_operator(
             self.family_oid,
             self.input_type_oid,

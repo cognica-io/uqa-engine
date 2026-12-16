@@ -181,7 +181,8 @@ pub use operators::{
     binary_operator_types_with_control, binary_operator_volatility,
     binary_operator_volatility_with_control, binary_result_type, binary_result_type_with_control,
     numeric_operator_types, numeric_operator_types_with_control, require_equality_operator,
-    require_ordering_operator, unary_minus_catalog_entry, unary_operator_by_oid,
+    require_equality_operator_with_resolver, require_ordering_operator,
+    require_ordering_operator_with_catalog, unary_minus_catalog_entry, unary_operator_by_oid,
     BinaryOperatorCatalogEntry, BinaryOperatorInput, NumericOperatorTypes,
     UnaryOperatorCatalogEntry,
 };

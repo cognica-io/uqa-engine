@@ -203,6 +203,26 @@ impl EnumLabelCatalog for Engine {
         catalog.operator_candidates(search, &resolution, control)
     }
 
+    fn value_btree_operators(
+        &self,
+        ty: &uqa_sql::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<uqa_sql::catalog::index::operator_classes::DefaultBTreeOperators>, SQLError>
+    {
+        uqa_sql::expr::composites::CompositeTypeCatalog::default_btree_operators(self, ty, control)
+    }
+
+    fn value_extension_type(
+        &self,
+        value: &uqa_core::extensions::ExtensionValue,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_sql::ColumnType>, SQLError> {
+        Ok(self
+            .catalog_read_view()
+            .extension_owner(self.database_identity()?, value, control)?
+            .column_type_with_control(control)?)
+    }
+
     fn value_btree_comparator(
         &self,
         oid: u32,

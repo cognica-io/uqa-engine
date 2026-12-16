@@ -127,3 +127,106 @@ fn declared_rational_order_controls_unique_keys_and_clustering() {
     );
     db.close().unwrap();
 }
+
+fn samples() -> uqa_engine::Engine {
+    let db = database();
+    run(&db, include_str!("../../../postgresql/order.sql"));
+    run(&db, "CREATE TABLE samples (v rational); INSERT INTO samples VALUES ('1/2'), ('1/3'), ('-3/2'), ('5/10'), (NULL), ('10/11');");
+    db
+}
+
+#[test]
+fn ordered_scans_and_unique_results_use_the_declared_class() {
+    let db = samples();
+    printed(
+        &db,
+        "SELECT v::text AS printed FROM samples ORDER BY samples.v",
+        &[
+            Value::Str("-3/2".into()),
+            Value::Str("1/3".into()),
+            Value::Str("1/2".into()),
+            Value::Str("1/2".into()),
+            Value::Str("10/11".into()),
+            Value::Null,
+        ],
+    );
+    printed(
+        &db,
+        "SELECT v::text AS printed FROM samples ORDER BY samples.v DESC LIMIT 4",
+        &[
+            Value::Null,
+            Value::Str("10/11".into()),
+            Value::Str("1/2".into()),
+            Value::Str("1/2".into()),
+        ],
+    );
+    printed(
+        &db,
+        "SELECT v::text AS printed FROM (SELECT DISTINCT v FROM samples) s ORDER BY s.v",
+        &[
+            Value::Str("-3/2".into()),
+            Value::Str("1/3".into()),
+            Value::Str("1/2".into()),
+            Value::Str("10/11".into()),
+            Value::Null,
+        ],
+    );
+    db.close().unwrap();
+}
+
+#[test]
+fn group_keys_and_set_operations_use_the_declared_class() {
+    let db = samples();
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM samples GROUP BY v ORDER BY v",
+        &[
+            Value::Int(1),
+            Value::Int(1),
+            Value::Int(2),
+            Value::Int(1),
+            Value::Int(1),
+        ],
+    );
+    printed(
+        &db,
+        "SELECT count(DISTINCT v) AS printed FROM samples",
+        &[Value::Int(4)],
+    );
+    printed(
+        &db,
+        "SELECT count(*) AS printed FROM (SELECT v FROM samples UNION SELECT v FROM samples) s",
+        &[Value::Int(5)],
+    );
+    db.close().unwrap();
+}
+
+fn printed(db: &uqa_engine::Engine, sql: &str, expected: &[Value]) {
+    let result = db
+        .sql(sql, &[])
+        .unwrap_or_else(|error| panic!("{sql} {error:?}"));
+    assert_eq!(result.rows.len(), expected.len(), "{sql}");
+    for (row, value) in result.rows.iter().zip(expected) {
+        assert_eq!(&row["printed"], value, "{sql}");
+    }
+}
+
+#[test]
+fn ascending_and_descending_search_members_are_independent() {
+    let db = samples();
+    run(&db, "DROP OPERATOR CLASS rational_ops USING btree");
+    run(&db, "CREATE OPERATOR CLASS partial_order DEFAULT FOR TYPE rational USING btree AS OPERATOR 1 <, OPERATOR 2 <=, OPERATOR 3 =, FUNCTION 1 rational_cmp(rational,rational)");
+    printed(
+        &db,
+        "SELECT v::text AS printed FROM samples ORDER BY samples.v LIMIT 1",
+        &[Value::Str("-3/2".into())],
+    );
+    for query in [
+        "SELECT v FROM samples ORDER BY v DESC",
+        "SELECT row_number() OVER (ORDER BY v DESC) FROM samples",
+        "SELECT v FROM samples UNION ALL SELECT v FROM samples ORDER BY v DESC",
+    ] {
+        fail(&db, query, "42883");
+    }
+    db.close().unwrap();
+}

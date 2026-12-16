@@ -323,7 +323,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.parameters
                 .coerce_unknown(&mut value, &ColumnType::Text)?;
             if let Some(ty) = &value.ty {
-                crate::type_resolution::ComparisonSupport::Ordering
+                crate::type_resolution::ComparisonSupport::ordering(item.descending)
                     .require_in_catalog(ty, self.routines)?;
             }
             self.parameters

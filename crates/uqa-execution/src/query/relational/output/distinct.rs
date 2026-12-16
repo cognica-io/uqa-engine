@@ -114,8 +114,12 @@ pub(super) fn attach<'a, S: Clone + 'static>(
             )?,
         };
         let ty = if let Some(ty) = ty {
-            crate::require_equality_operator(&ty)?;
-            support.include(&ty, resolver.as_ref())?;
+            uqa_sql::type_resolution::require_equality_operator_with_resolver(
+                &ty,
+                resolver.as_ref(),
+                &control,
+            )?;
+            support.include_with_control(&ty, resolver.as_ref(), &control)?;
             ordered |= uqa_sql::expr::type_comparison_can_fail(&ty);
             let (ty, memory) = ty.into_parts();
             control.finish(Some(ty), memory)?

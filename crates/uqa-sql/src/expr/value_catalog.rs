@@ -25,6 +25,17 @@ pub use types::type_by_oid_with_control;
 pub(crate) struct ValueCompositeCatalog<'a>(pub(crate) Option<&'a dyn SQLValueCatalog>);
 
 impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
+    fn default_btree_operators(
+        &self,
+        ty: &crate::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>> {
+        self.0
+            .map(|catalog| catalog.value_btree_operators(ty, control))
+            .transpose()
+            .map(Option::flatten)
+    }
+
     fn array_element_type_with_control(
         &self,
         oid: u32,
@@ -83,6 +94,22 @@ pub(crate) fn invoke_support(
 
 /// Type metadata and enum support used to observe already admitted SQL values. Implementations borrow one statement catalog generation and never invoke type input.
 pub trait SQLValueCatalog {
+    fn value_btree_operators(
+        &self,
+        _ty: &crate::ColumnType,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>> {
+        Ok(None)
+    }
+
+    fn value_extension_type(
+        &self,
+        _value: &uqa_core::extensions::ExtensionValue,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ColumnType>> {
+        Err(super::missing_type_output())
+    }
+
     /// Validate stored bytes against the bound type's codec. Never call text input on a tuple.
     fn read_base_payload(
         &self,
@@ -324,6 +351,29 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             .enum_labels()
             .ok_or_else(super::missing_type_output)?
             .admit_base_payload(reference, bytes, control)
+    }
+
+    fn value_btree_operators(
+        &self,
+        ty: &crate::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<crate::catalog::index::operator_classes::DefaultBTreeOperators>> {
+        self.0
+            .enum_labels()
+            .map(|catalog| catalog.value_btree_operators(ty, control))
+            .transpose()
+            .map(Option::flatten)
+    }
+
+    fn value_extension_type(
+        &self,
+        value: &uqa_core::extensions::ExtensionValue,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ColumnType>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .value_extension_type(value, control)
     }
 
     fn extension_output(
