@@ -206,6 +206,7 @@ impl Serialize for ControlledValue<'_, '_> {
             | Value::LogSequenceNumber(_)
             | Value::Json(_)
             | Value::JsonB(_)
+            | Value::Extension(_)
             | Value::Enum(_) => self.value.serialize(serializer),
         }
     }

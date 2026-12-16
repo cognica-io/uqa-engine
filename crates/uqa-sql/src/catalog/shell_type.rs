@@ -22,6 +22,25 @@ pub struct StoredShellType {
     pub usage_acl: Option<Vec<ObjectACLEntry>>,
 }
 
+impl StoredShellType {
+    pub fn column_type_with_control(
+        &self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<crate::ColumnType>, uqa_core::ValueRetentionError> {
+        let (schema, left) = control.copy_text(&self.identity.schema)?.into_parts();
+        let (name, right) = control.copy_text(&self.identity.name)?.into_parts();
+        control.finish(
+            crate::ColumnType::Shell(crate::ast::ShellTypeReference {
+                oid: self.oid,
+                object_id: self.object_id,
+                schema,
+                name,
+            }),
+            control.combine(left, right),
+        )
+    }
+}
+
 mod validation;
 pub use validation::{
     validate_shell_registry, validate_shell_registry_from_input,

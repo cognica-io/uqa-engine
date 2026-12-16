@@ -85,7 +85,7 @@ fn routine(sql: &str) -> SQLUserFunction {
         panic!("routine")
     };
     let body = match &definition.body {
-        FunctionBody::Source(_) | FunctionBody::External(_) => RoutineBody::Source,
+        FunctionBody::Source(_) | FunctionBody::External(_) => RoutineBody::uncompiled(&definition),
         FunctionBody::Statements(statements) => RoutineBody::Bound(
             CompiledFunctionBody::SQL(statements.iter().cloned().map(UnifiedPlan::lower).collect())
                 .shared(),
@@ -140,7 +140,7 @@ fn routine_capture_preserves_overload_order_attributes_identities_and_bound_bodi
                 original.definition_version().unwrap()
             );
             match (&value.bound_body, &original.body) {
-                (None, RoutineBody::Source) => {}
+                (None, RoutineBody::Source | RoutineBody::External) => {}
                 (Some(plans), RoutineBody::Bound(body)) => {
                     let CompiledFunctionBody::SQL(old) = &***body else {
                         panic!("SQL")

@@ -169,6 +169,7 @@ impl RoutineInliningContext<'_> {
                 }
                 _ => Ok(None),
             },
+            RoutineBody::External => Ok(None),
             RoutineBody::Source => {
                 let FunctionBody::Source(source) = &function.def.body else {
                     return Err(SQLError::Internal(

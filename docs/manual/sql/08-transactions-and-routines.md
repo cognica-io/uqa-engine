@@ -1100,6 +1100,10 @@ CREATE FUNCTION show_item(item) RETURNS cstring
     AS 'org.example.host', 'write_text' LANGUAGE C IMMUTABLE STRICT;
 ```
 
+A call can pass the result of `read_text` directly to `show_item`. With a UTF-8 codec that preserves its input, `SELECT show_item(read_text('héllo'))` returns `héllo`. Calling either function requires `EXECUTE`. A mismatched host I/O signature raises `42P13` at invocation.
+
+While `item` is a shell, `SELECT read_text('abc')` cannot return a column of that type (`42704`). The error occurs when the first row is delivered, even if the column is null. A query with `LIMIT 0` returns no rows. Passing an untyped literal directly to `show_item` would require input conversion by the shell, which raises `0A000`.
+
 The declarations reserve catalog identities. A shell has no value layout. Its functions depend on the same type OID through completion. `DROP TYPE item` reports `2BP01` while the procedures depend on it. Use `DROP TYPE item CASCADE` to remove the type and those procedures together. The declaration supplies the module in `pg_proc.probin` and the symbol in `pg_proc.prosrc`. `pg_get_functiondef` renders both fields. The default cost for a C function is one unit.
 
 The caller needs schema creation rights and type usage rights. A non-superuser gets `42501`. A missing module reports `58P01` and an unknown symbol in an available module reports `42883`, including with `check_function_bodies` off. If the return type is missing, a C declaration can create the corresponding shell. A type modifier on such a declaration raises `42601`. A failed declaration rolls back the shell.

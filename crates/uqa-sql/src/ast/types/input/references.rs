@@ -15,12 +15,14 @@ impl<'a> Input<'a, '_> {
         token: JsonToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let names: &[&str] = match tag {
+            "Shell" => &["schema", "name", "oid", "object_id"],
             "Enum" => &["schema", "name", "oid", "array_oid"],
             "Composite" => &["schema", "name", "oid", "array_oid", "relation_oid"],
             _ => &["schema", "name", "oid", "array_oid", "alignment"],
         };
         let (mut schema, mut name) = (None, None);
         let (mut oid, mut array_oid, mut relation_oid) = (0, 0, 0);
+        let mut object_id = None;
         let mut alignment = RangeAlignment::Integer;
         self.fields(
             token,
@@ -31,6 +33,7 @@ impl<'a> Input<'a, '_> {
                     0 => schema = Some(input.text(token)?),
                     1 => name = Some(input.text(token)?),
                     2 => oid = number(token)?,
+                    3 if tag == "Shell" => object_id = Some(input.identity(token)?),
                     3 => array_oid = number(token)?,
                     4 if tag == "Composite" => relation_oid = number(token)?,
                     4 => alignment = unit(&input.unit_tag(token)?)?,
@@ -42,6 +45,12 @@ impl<'a> Input<'a, '_> {
         let (schema, schema_memory) = schema.expect("required schema").into_parts();
         let (name, name_memory) = name.expect("required name").into_parts();
         let value = match tag {
+            "Shell" => ColumnType::Shell(super::super::ShellTypeReference {
+                schema,
+                name,
+                oid,
+                object_id: object_id.expect("required object identity"),
+            }),
             "Enum" => ColumnType::Enum(EnumTypeReference {
                 schema,
                 name,

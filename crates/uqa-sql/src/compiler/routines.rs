@@ -348,7 +348,7 @@ pub(super) fn compile_create_function(
                 Err(value) => attribute_clauses.invalid_parallel = Some(value),
             },
             RoutineAttributeClause::Support => {
-                support = Some(compile_support_name(elem, keyword)?.into())
+                support = Some(compile_support_name(elem, keyword)?.into());
             }
             RoutineAttributeClause::Set => {
                 config_actions.push(compile_routine_config_action(elem, keyword)?);

@@ -97,6 +97,18 @@ pub struct RoutineOutcome {
     pub sql_result_kind: Option<uqa_sql::routines::result_check::SQLFunctionResultKind>,
 }
 
+impl RoutineOutcome {
+    fn scalar(value: Value) -> Self {
+        Self {
+            value,
+            out_values: Vec::new(),
+            set_rows: Vec::new(),
+            anonymous_record_column_types: None,
+            sql_result_kind: None,
+        }
+    }
+}
+
 /// Mutable activation record for one PL/pgSQL invocation.
 pub struct Interpreter<'a> {
     preparations: std::sync::Arc<preparation::PLpgSQLPreparations>,

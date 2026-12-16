@@ -739,7 +739,7 @@ fn canonical_cast_source_with_control(
         Value::Json(_) => "json",
         Value::JsonB(_) => "jsonb",
         Value::Array(_) => "anyarray",
-        Value::Enum(_) => "anyenum",
+        Value::Extension(_) | Value::Enum(_) => super::value_type_name(value),
         Value::Datum(value) => super::datums::type_name(value),
         Value::LegacyVector(vector) => vector.kind().type_name(),
         Value::List(_) => "anyarray",

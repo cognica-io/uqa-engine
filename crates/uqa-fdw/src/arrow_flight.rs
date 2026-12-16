@@ -53,6 +53,11 @@ pub fn quote_literal(value: &Value) -> Result<String, ArrowFlightPrepareError> {
                 "encoded SQL datums need physical interpretation before Flight SQL output".into(),
             ));
         }
+        Value::Extension(_) => {
+            return Err(ArrowFlightPrepareError::UnsupportedLiteral(
+                "extension values require a bound type output function".into(),
+            ));
+        }
         Value::Enum(_) => {
             return Err(ArrowFlightPrepareError::UnsupportedLiteral(
                 "enum values have no catalog-independent Flight SQL literal".into(),

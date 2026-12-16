@@ -95,6 +95,9 @@ impl ColumnType {
     ) -> Result<Produced<String>, ValueRetentionError> {
         control.check()?;
         match self {
+            ColumnType::Shell(reference) => {
+                visible_type_name_with_control(&reference.schema, &reference.name, control)
+            }
             ColumnType::Enum(reference) => {
                 visible_type_name_with_control(&reference.schema, &reference.name, control)
             }
@@ -116,7 +119,8 @@ impl ColumnType {
                 }
                 if matches!(
                     leaf,
-                    ColumnType::Enum(_)
+                    ColumnType::Shell(_)
+                        | ColumnType::Enum(_)
                         | ColumnType::Composite(_)
                         | ColumnType::Domain { .. }
                         | ColumnType::DeclaredRange(_)

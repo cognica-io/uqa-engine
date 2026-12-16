@@ -348,7 +348,7 @@ impl CatalogRoutineBinding {
                     if stored {
                         context.packages.selected_external(function)?;
                     }
-                    self.compiled = Some(RoutineBody::Source);
+                    self.compiled = Some(RoutineBody::External);
                     self.compiled_stage();
                 } else if matches!(def.body, FunctionBody::Statements(_)) {
                     self.stage = Stage::Statements(SQLStandardBodyCompilation::new(

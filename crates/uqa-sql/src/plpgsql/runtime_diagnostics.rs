@@ -196,6 +196,7 @@ pub fn raise_text(value: &Value) -> Result<String, SQLError> {
         | Value::BitString(_)
         | Value::TupleIdentifier(_)
         | Value::LogSequenceNumber(_) => crate::expr::value_to_string(value)?,
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => return Err(crate::expr::catalog_output_required(value)),
         Value::Bytes(b) => {
             use std::fmt::Write as _;

@@ -36,6 +36,7 @@ pub fn value_type_name(v: &Value) -> &'static str {
         Value::Row(_) | Value::Record(_) => "record",
         Value::Map(_) => "jsonb",
         // Runtime carriers name their type class, as arrays use `anyarray`; bound expressions report declared names.
+        Value::Extension(_) => "extension",
         Value::Enum(_) => "anyenum",
         Value::Datum(value) => super::datums::type_name(value),
     }

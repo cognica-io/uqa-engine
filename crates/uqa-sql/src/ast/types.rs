@@ -28,10 +28,29 @@ pub use identity::{TypeIdentityInputError, UserTypeIdentity, UserTypeKind};
 
 pub(crate) use modifiers::split_type_modifier_with_control;
 
+/// The immutable selection in an external signature. Names are display metadata.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShellTypeReference {
+    pub schema: String,
+    pub name: String,
+    pub oid: u32,
+    pub object_id: [u8; 16],
+}
+
+impl PartialEq for ShellTypeReference {
+    fn eq(&self, other: &Self) -> bool {
+        self.oid == other.oid && self.object_id == other.object_id
+    }
+}
+
+impl Eq for ShellTypeReference {}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ColumnType {
     /// A declaration awaiting catalog type resolution. This variant is never a stored column type.
     Named(String),
+    /// An undefined catalog type can already occur in external signatures.
+    Shell(ShellTypeReference),
     SmallInteger,
     Integer,
     BigInteger,

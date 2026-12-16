@@ -85,6 +85,9 @@ pub(super) fn value_to_py(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> 
         }
         Value::Temporal(value) => temporal_to_string(value).into_py_any(py),
         // Result conversion renders enum columns through the engine catalog before reaching this context-free converter.
+        Value::Extension(_) => Err(super::errors::runtime_error(
+            uqa_sql::expr::missing_type_output(),
+        )),
         Value::Enum(value) => Err(super::errors::runtime_error(
             uqa_sql::expr::catalog_output_required(value),
         )),

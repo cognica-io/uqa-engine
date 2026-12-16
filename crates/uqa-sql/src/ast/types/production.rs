@@ -179,6 +179,7 @@ impl ColumnType {
             Self::Named(_)
             | Self::Array(_)
             | Self::Domain { .. }
+            | Self::Shell(_)
             | Self::Enum(_)
             | Self::Composite(_)
             | Self::DeclaredRange(_)

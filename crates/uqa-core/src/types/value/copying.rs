@@ -554,6 +554,7 @@ impl<C: FnMut() -> Result<(), ValueRetentionError>, W: Work> Copier<'_, C, W> {
                 self.grow(&mut memory, value.retained_bytes())?;
                 Value::Decimal(value.clone())
             }
+            Value::Extension(value) => Value::Extension(value.clone()),
             Value::Datum(value) => {
                 self.grow(&mut memory, value.retained_bytes())?;
                 Value::Datum(value.clone())

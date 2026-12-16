@@ -141,7 +141,7 @@ impl<'a, I: ExactSizeIterator<Item = (&'a str, &'a Value)>> ValueImageReader<'a,
         header: &mut Header,
     ) -> ValueImageResult<()> {
         super::super::check_depth(depth)?;
-        header.byte(value_tag(value));
+        header.byte(value_tag(value)?);
         match value {
             Value::Null | Value::Void => {}
             Value::Bool(value) => header.byte(u8::from(*value)),
@@ -194,6 +194,11 @@ impl<'a, I: ExactSizeIterator<Item = (&'a str, &'a Value)>> ValueImageReader<'a,
                 header.optional_oid(value.label_oid());
                 self.blob(value.key().as_bytes(), header)?;
             }
+            Value::Extension(_) => {
+                return Err(ValueImageError::Invalid(
+                    "extension value requires its storage contract",
+                ))
+            }
             Value::Datum(value) => {
                 header.bytes(&value.type_oid().to_le_bytes());
                 header.bytes(&value.offset().to_le_bytes());
@@ -211,8 +216,8 @@ impl<'a, I: ExactSizeIterator<Item = (&'a str, &'a Value)>> ValueImageReader<'a,
     }
 }
 
-fn value_tag(value: &Value) -> u8 {
-    match value {
+fn value_tag(value: &Value) -> ValueImageResult<u8> {
+    Ok(match value {
         Value::Null => 0,
         Value::Void => 1,
         Value::Bool(_) => 2,
@@ -236,5 +241,10 @@ fn value_tag(value: &Value) -> u8 {
         Value::BitString(_) => 20,
         Value::TupleIdentifier(_) => super::super::TUPLE_IDENTIFIER_TAG,
         Value::LogSequenceNumber(_) => super::super::LOG_SEQUENCE_NUMBER_TAG,
-    }
+        Value::Extension(_) => {
+            return Err(ValueImageError::Invalid(
+                "extension value requires its storage contract",
+            ))
+        }
+    })
 }

@@ -86,6 +86,6 @@ pub fn persisted_routine_body(
     match def.body {
         FunctionBody::Statements(_) => compile_persisted_sql_function(context, def)
             .map(|body| RoutineBody::Bound(body.shared())),
-        FunctionBody::Source(_) | FunctionBody::External(_) => Ok(RoutineBody::Source),
+        FunctionBody::Source(_) | FunctionBody::External(_) => Ok(RoutineBody::uncompiled(def)),
     }
 }

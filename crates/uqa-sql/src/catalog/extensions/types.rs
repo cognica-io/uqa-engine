@@ -16,6 +16,8 @@ use std::{
 };
 use uqa_core::extensions::{ExtensionTypeIdentity, StorageIdentity, StorageLayout};
 
+mod signature;
+
 /// A stable package-local identity survives SQL renames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

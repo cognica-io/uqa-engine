@@ -39,6 +39,7 @@ pub fn format_type_name_with_control(
     let selected;
     let catalog = context.catalog.refreshed_catalog_snapshot()?;
     let identity = match scalar {
+        ColumnType::Shell(reference) => Some((UserTypeKind::Shell, reference.oid)),
         ColumnType::Enum(reference) => Some((UserTypeKind::Enum, reference.oid)),
         ColumnType::Composite(reference) => Some((UserTypeKind::Composite, reference.oid)),
         ColumnType::Domain { oid, .. } => Some((UserTypeKind::Domain, *oid)),
@@ -69,11 +70,29 @@ pub fn format_type_name_with_control(
     };
     let (schema, name) = type_namespace(scalar);
     // format_type's SQL keyword spellings are independent of namespace shadowing and ignore declaration typmods.
-    let fixed = builtin_display_name(scalar_oid);
-    let output = if let Some(fixed) = fixed {
-        control.copy_text(fixed)?
+    let keyword = matches!(
+        scalar,
+        ColumnType::Boolean
+            | ColumnType::BigInteger
+            | ColumnType::SmallInteger
+            | ColumnType::Integer
+            | ColumnType::Real
+            | ColumnType::DoublePrecision
+            | ColumnType::Bit(_)
+            | ColumnType::Bpchar
+            | ColumnType::Character(_)
+            | ColumnType::Varchar(_)
+            | ColumnType::Numeric { .. }
+            | ColumnType::Time
+            | ColumnType::TimeTz
+            | ColumnType::Timestamp
+            | ColumnType::TimestampTz
+            | ColumnType::Interval
+    );
+    let output = if keyword {
+        scalar.regtype_name_with_control(control)?
     } else {
-        let local = if schema == "pg_catalog" {
+        let local = if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
             scalar.regtype_name_with_control(control)?
         } else {
             uqa_sql::expr::quote_ident_with_control(name, control)?
@@ -95,9 +114,9 @@ pub fn format_type_name_with_control(
                 break;
             }
         }
-        let keyword_alias = if !visible && schema == "pg_catalog" {
+        let keyword_alias = if !visible && schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
             uqa_sql::parse_regtype_name_with_control(&local, control)?
-                .is_some_and(|parsed| parsed.names == ["pg_catalog", name])
+                .is_some_and(|parsed| parsed.names == [uqa_sql::catalog::PG_CATALOG_SCHEMA, name])
         } else {
             false
         };
@@ -124,7 +143,7 @@ fn name_exists(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
-    if schema == "pg_catalog"
+    if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA
         && uqa_sql::catalog::type_metadata::builtin_scalar_type_by_name(name).is_some()
     {
         return Ok(true);
@@ -145,37 +164,17 @@ fn name_exists(
     Ok(catalog_user_type_name_with_control(catalog, schema, name, control)?.is_some())
 }
 
-fn builtin_display_name(oid: i64) -> Option<&'static str> {
-    match oid {
-        16 => Some("boolean"),
-        20 => Some("bigint"),
-        21 => Some("smallint"),
-        23 => Some("integer"),
-        700 => Some("real"),
-        701 => Some("double precision"),
-        1560 => Some("bit"),
-        1042 => Some("character"),
-        1043 => Some("character varying"),
-        1700 => Some("numeric"),
-        1083 => Some("time without time zone"),
-        1266 => Some("time with time zone"),
-        1114 => Some("timestamp without time zone"),
-        1184 => Some("timestamp with time zone"),
-        1186 => Some("interval"),
-        _ => None,
-    }
-}
-
 fn type_namespace(scalar: &ColumnType) -> (&str, &str) {
     match scalar {
         ColumnType::Domain { schema, name, .. } => (schema.as_str(), name.as_str()),
+        ColumnType::Shell(reference) => (reference.schema.as_str(), reference.name.as_str()),
         ColumnType::Enum(reference) => (reference.schema.as_str(), reference.name.as_str()),
         ColumnType::Composite(reference) => (reference.schema.as_str(), reference.name.as_str()),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
             (reference.schema.as_str(), reference.name.as_str())
         }
         _ => (
-            "pg_catalog",
+            uqa_sql::catalog::PG_CATALOG_SCHEMA,
             uqa_sql::catalog::type_metadata::builtin_type_name(scalar)
                 .expect("implemented builtin type"),
         ),

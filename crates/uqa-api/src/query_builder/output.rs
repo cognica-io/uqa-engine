@@ -130,6 +130,7 @@ pub(super) fn infer_arrow_type(column_index: usize, column: &str, result: &SQLRe
             Value::Int(_) => DataType::Int64,
             Value::Float(_) => DataType::Float64,
             Value::Void
+            | Value::Extension(_)
             | Value::Datum(_)
             | Value::Enum(_)
             | Value::Decimal(_)
@@ -313,6 +314,7 @@ fn value_kind(value: &Value) -> &'static str {
         Value::Record(_) => "record",
         Value::Map(_) => "map",
         Value::Enum(_) => "enum",
+        Value::Extension(_) => uqa_sql::expr::value_type_name(value),
     }
 }
 
@@ -334,7 +336,9 @@ fn value_to_arrow_string(value: &Value) -> Result<Option<String>, ArrowError> {
         Value::Bytes(v) => Some(format!("{v:?}")),
         Value::Temporal(v) => Some(v.to_sql_string()),
         Value::List(v) => Some(format!("{v:?}")),
-        Value::Array(_)
+        Value::Extension(_)
+        | Value::Enum(_)
+        | Value::Array(_)
         | Value::Row(_)
         | Value::Record(_)
         | Value::LegacyVector(_)
@@ -354,12 +358,5 @@ fn value_to_arrow_string(value: &Value) -> Result<Option<String>, ArrowError> {
             )
         }
         Value::Map(v) => Some(format!("{v:?}")),
-        Value::Enum(value) => {
-            let error = uqa_sql::expr::catalog_output_required(value);
-            return Err(ArrowError::CastError(format!(
-                "{}: {error}",
-                error.sqlstate().unwrap_or("XX000")
-            )));
-        }
     })
 }

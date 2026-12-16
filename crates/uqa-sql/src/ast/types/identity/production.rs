@@ -26,6 +26,7 @@ impl ColumnType {
             dimensions += 1;
         }
         let (kind, oid) = match leaf {
+            ColumnType::Shell(reference) => (UserTypeKind::Shell, reference.oid),
             ColumnType::Enum(reference) => (UserTypeKind::Enum, reference.oid),
             ColumnType::Composite(reference) => (UserTypeKind::Composite, reference.oid),
             ColumnType::Domain { oid, .. } => (UserTypeKind::Domain, *oid),

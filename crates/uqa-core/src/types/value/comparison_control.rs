@@ -57,6 +57,12 @@ impl Value {
             (Self::BitString(left), Self::BitString(right)) => {
                 left.cmp_with_control(right, control)?
             }
+            (Self::Extension(left), Self::Extension(right)) => {
+                match left.identity().cmp(&right.identity()) {
+                    Ordering::Equal => compare_bytes(left.payload(), right.payload(), control)?,
+                    order => order,
+                }
+            }
             (Self::Datum(left), Self::Datum(right)) => compare_datums(left, right, control)?,
             (Self::Enum(left), Self::Enum(right)) => match left.type_oid().cmp(&right.type_oid()) {
                 Ordering::Equal => {

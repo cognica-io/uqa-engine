@@ -21,6 +21,15 @@ pub fn catalog_output_required(value: &uqa_core::EnumValue) -> SQLError {
     ))
 }
 
+/// A stored host value cannot be displayed without selecting a defined
+/// type and its output routine in the invoking catalog.
+pub fn missing_type_output() -> SQLError {
+    SQLError::Routine {
+        sqlstate: "42704".into(),
+        message: "type has no defined output function".into(),
+    }
+}
+
 /// Produce SQL text, including errors from type output functions.
 pub fn value_to_string(value: &Value) -> Result<String> {
     value_to_string_with_control(value, &ProductionControl::uncontrolled())
@@ -55,6 +64,7 @@ pub fn value_to_string_with_control(
         Value::Record(fields) => {
             composite_value_to_string(fields.iter().map(|(_, value)| value), control)?
         }
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => return Err(catalog_output_required(value)),
         Value::Datum(value) => {
             return value_to_string_with_control(

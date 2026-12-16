@@ -44,6 +44,7 @@ pub fn core_value_to_json(value: &Value) -> crate::error::Result<serde_json::Val
             serde_json::Value::String(super::value_to_string(value)?)
         }
         Value::Temporal(t) => serde_json::Value::String(t.to_sql_string()),
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => return Err(super::catalog_output_required(value)),
         Value::Datum(value) => return core_value_to_json(&super::datums::read(value)?),
         Value::Array(array) => serde_json::Value::Array(
@@ -107,6 +108,7 @@ pub fn value_to_text_with_control(
     control.check()?;
     Ok(match value {
         Value::Null | Value::Void => control.copy_text("")?,
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => return Err(super::catalog_output_required(value)),
         Value::Datum(value) => {
             return value_to_text_with_control(

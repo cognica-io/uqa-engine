@@ -32,7 +32,7 @@ impl SQLUserFunction {
         let output = SyntaxProduction::new(*control);
         let definition = output.capture_stored(&self.def)?;
         let bound_body = match &self.body {
-            RoutineBody::Source => None,
+            RoutineBody::Source | RoutineBody::External => None,
             RoutineBody::Bound(body) => match &***body {
                 CompiledFunctionBody::SQL(plans) => Some(output.capture_stored(plans)?),
                 // SQL-standard bodies cannot use PL/pgSQL; its compiled form belongs to a session.

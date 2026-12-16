@@ -174,6 +174,7 @@ pub fn catalog_type_display_name(
         ColumnType::Array(element) => {
             format!("{}[]", catalog_type_display_name(resolution, element))
         }
+        ColumnType::Shell(reference) => qualified(&reference.schema, &reference.name),
         ColumnType::Enum(reference) => qualified(&reference.schema, &reference.name),
         ColumnType::Composite(reference) => qualified(&reference.schema, &reference.name),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

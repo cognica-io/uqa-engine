@@ -193,7 +193,7 @@ pub fn agtype_type_ordinal(value: &Value) -> u8 {
             Value::Float(_) => 4,
             Value::Bool(_) => 5,
             Value::Array(_) | Value::LegacyVector(_) | Value::List(_) | Value::Row(_) => 9,
-            Value::Record(_) | Value::Map(_) | Value::Enum(_) => 10,
+            Value::Record(_) | Value::Map(_) | Value::Extension(_) | Value::Enum(_) => 10,
             Value::Json(text) | Value::JsonB(text) => json_type_ordinal(text),
             Value::Bytes(_) | Value::Temporal(_) | Value::Datum(_) | Value::BitString(_) => 11,
         },
@@ -219,7 +219,7 @@ pub fn agtype_type_name(value: &Value) -> &'static str {
             Value::Float(_) => "float",
             Value::Decimal(_) => "numeric",
             Value::Array(_) | Value::LegacyVector(_) | Value::List(_) | Value::Row(_) => "list",
-            Value::Record(_) | Value::Map(_) | Value::Enum(_) => "map",
+            Value::Record(_) | Value::Map(_) | Value::Extension(_) | Value::Enum(_) => "map",
             Value::Json(text) | Value::JsonB(text) => json_type_name(text),
             Value::Bytes(_) => "bytea",
             Value::Temporal(_) => "temporal",
@@ -283,6 +283,15 @@ fn render_into(value: &Value, out: &mut String) {
 }
 
 /// Render a value that is not a graph entity envelope.
+fn hex_text(bytes: &[u8]) -> Value {
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write;
+        write!(hex, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    Value::Str(hex)
+}
+
 fn render_plain_into(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
@@ -304,18 +313,32 @@ fn render_plain_into(value: &Value, out: &mut String) {
             &serde_json::to_string(value).expect("canonical bit values serialize as tagged JSON"),
         ),
         Value::Temporal(t) => render_json_string(&t.to_sql_string(), out),
+        Value::Extension(value) => {
+            let identity = value.identity();
+            render_plain_into(
+                &Value::Map(BTreeMap::from([
+                    ("$uqa_type".into(), Value::Str("extension".into())),
+                    (
+                        "database".into(),
+                        hex_text(&identity.ty.database().as_bytes()),
+                    ),
+                    ("object".into(), hex_text(&identity.ty.object())),
+                    (
+                        "format".into(),
+                        Value::Int(i64::from(identity.format.get())),
+                    ),
+                    ("hex".into(), hex_text(value.payload())),
+                ])),
+                out,
+            );
+        }
         Value::Datum(datum) => {
-            let mut hex = String::with_capacity(datum.bytes().len() * 2);
-            for byte in datum.bytes() {
-                use std::fmt::Write;
-                write!(hex, "{byte:02x}").expect("writing to String cannot fail");
-            }
             render_plain_into(
                 &Value::Map(BTreeMap::from([
                     ("$uqa_type".into(), Value::Str("datum".into())),
                     ("type_oid".into(), Value::Int(i64::from(datum.type_oid()))),
                     ("offset".into(), Value::Int(i64::from(datum.offset()))),
-                    ("hex".into(), Value::Str(hex)),
+                    ("hex".into(), hex_text(datum.bytes())),
                 ])),
                 out,
             );
@@ -436,7 +459,7 @@ fn sort_priority(value: &Value) -> u8 {
         Some(EntityKind::Edge) => 1,
         Some(EntityKind::Vertex) => 2,
         None => match value {
-            Value::Record(_) | Value::Map(_) | Value::Enum(_) => 3,
+            Value::Record(_) | Value::Map(_) | Value::Extension(_) | Value::Enum(_) => 3,
             Value::Array(_) | Value::LegacyVector(_) | Value::List(_) | Value::Row(_) => 4,
             Value::Json(text) | Value::JsonB(text) => json_sort_priority(text),
             Value::Void

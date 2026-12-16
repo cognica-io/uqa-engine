@@ -20,6 +20,7 @@ const MULTIRANGE_PREFIX: &str = "multirange#";
 
 pub(super) fn write_identity(ty: &ColumnType, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match ty {
+        ColumnType::Shell(reference) => write!(f, "{SHELL_PREFIX}{}", reference.oid),
         ColumnType::Enum(reference) => write!(f, "{ENUM_PREFIX}{}", reference.oid),
         ColumnType::Composite(reference) => write!(f, "{COMPOSITE_PREFIX}{}", reference.oid),
         ColumnType::DeclaredRange(reference) => write!(f, "{RANGE_PREFIX}{}", reference.oid),
@@ -93,6 +94,7 @@ impl ColumnType {
         matches!(
             ty,
             Self::Named(_)
+                | Self::Shell(_)
                 | Self::Enum(_)
                 | Self::Composite(_)
                 | Self::Domain { .. }

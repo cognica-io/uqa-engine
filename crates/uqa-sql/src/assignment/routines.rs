@@ -62,6 +62,7 @@ enum RoutineValueKind {
     Trigger,
     AnyArray,
     RefCursor,
+    CString,
     Void,
     Catalog(ColumnType),
 }
@@ -88,6 +89,7 @@ impl RoutineValueDescription {
             RoutineValueKind::Trigger => RoutineValueKind::Trigger,
             RoutineValueKind::AnyArray => RoutineValueKind::AnyArray,
             RoutineValueKind::RefCursor => RoutineValueKind::RefCursor,
+            RoutineValueKind::CString => RoutineValueKind::CString,
             RoutineValueKind::Void => RoutineValueKind::Void,
             RoutineValueKind::Catalog(target) => {
                 let (target, memory) = target.clone_with_control(control)?.into_parts();

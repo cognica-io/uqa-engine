@@ -75,6 +75,7 @@ pub(super) enum TypeTag {
     Inet = 63,
     Statistics = 64,
     LogSequenceNumber = 65,
+    Shell = 66,
 }
 impl TypeTag {
     pub(super) fn decode(tag: u8) -> Result<Self, crate::SQLError> {
@@ -145,6 +146,7 @@ impl TypeTag {
             63 => Self::Inet,
             64 => Self::Statistics,
             65 => Self::LogSequenceNumber,
+            66 => Self::Shell,
             _ => return Err(super::invalid("column type tag")),
         })
     }

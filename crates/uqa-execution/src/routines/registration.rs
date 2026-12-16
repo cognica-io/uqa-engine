@@ -396,6 +396,7 @@ fn finish_registration(
     let compiled = match &bound.body {
         RoutineBody::Bound(body) => Some(&***body),
         RoutineBody::Source => bound.validated.as_ref(),
+        RoutineBody::External => None,
     };
     compiled.map_or(Ok(()), |compiled| {
         validate_registered_sql_body(context, def, compiled, checks_bodies)

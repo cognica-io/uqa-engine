@@ -36,13 +36,15 @@ pub fn sql_null_test_with_control(
 pub(crate) struct OutputCarriers {
     pub(crate) datum: bool,
     pub(crate) enumeration: bool,
+    pub(crate) extension: bool,
 }
 
-/// Inspect both carrier kinds without decoding values or querying the catalog.
+/// Inspect output carriers without decoding values or querying the catalog.
 pub(crate) fn output_carriers(value: &Value) -> OutputCarriers {
     let mut found = OutputCarriers::default();
     any_nested_value(value, &mut |value| {
         found.datum |= matches!(value, Value::Datum(_));
+        found.extension |= matches!(value, Value::Extension(_));
         found.enumeration |= matches!(value, Value::Enum(_));
         // Decode the first Datum before inspecting any later value, as the
         // original Datum-presence check did. Decoding may itself fail.

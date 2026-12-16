@@ -44,15 +44,9 @@ pub async fn validate_captured_body_with_work(
     }
     match (&definition.body, &routine.body) {
         (FunctionBody::Source(_), RoutineBody::Source)
-            if definition.language != RoutineLanguage::C =>
-        {
-            ()
-        }
-        (FunctionBody::External(function), RoutineBody::Source)
-            if definition.language == RoutineLanguage::C && function.binding.is_some() =>
-        {
-            ()
-        }
+            if definition.language != RoutineLanguage::C => {}
+        (FunctionBody::External(function), RoutineBody::External)
+            if definition.language == RoutineLanguage::C && function.binding.is_some() => {}
         (FunctionBody::Statements(statements), RoutineBody::Bound(body)) => {
             if definition.language != RoutineLanguage::SQL {
                 return Err(invalid("SQL-standard body language"));

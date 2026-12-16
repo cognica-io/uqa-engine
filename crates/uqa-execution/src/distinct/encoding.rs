@@ -696,6 +696,11 @@ fn encode_leaf(
         }
     }
     match value {
+        Value::Extension(_) => Err(uqa_sql::SQLError::Routine {
+            sqlstate: "42704".into(),
+            message: "type has no defined hash operator".into(),
+        }
+        .into()),
         Value::Datum(datum) => {
             if output.uses_declared_field_types() {
                 output.decoded_physical_value();

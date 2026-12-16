@@ -48,6 +48,7 @@ impl SQLUserFunction {
     ) -> Result<SQLRoutine, SQLError> {
         let (definition, children) = capture_stored_with_footprint(&self.def, control)?;
         let body = match &self.body {
+            RoutineBody::External => RoutineBody::External,
             RoutineBody::Source => RoutineBody::Source,
             RoutineBody::Bound(body) => {
                 let CompiledFunctionBody::SQL(plans) = &***body else {
@@ -99,7 +100,7 @@ impl super::StoredRoutineDefinition {
 
 pub(super) fn retained_bytes(function: &SQLRoutine) -> Result<usize, MemoryError> {
     let body = match &function.body {
-        RoutineBody::Source => 0,
+        RoutineBody::Source | RoutineBody::External => 0,
         RoutineBody::Bound(body) => body.reserved_bytes(),
     };
     function
@@ -112,7 +113,7 @@ pub(super) fn retained_by(function: &SQLRoutine, control: &ProductionControl<'_>
     control.budget().is_some_and(|memory| {
         function.is_retained_by(memory)
             && match &function.body {
-                RoutineBody::Source => true,
+                RoutineBody::Source | RoutineBody::External => true,
                 RoutineBody::Bound(body) => body.is_retained_by(memory),
             }
     })

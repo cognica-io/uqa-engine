@@ -172,6 +172,7 @@ pub(super) fn value_to_display(v: Option<&Value>) -> Result<String, SQLError> {
         Some(Value::Decimal(d)) => d.to_sql_string(),
         Some(Value::Str(s) | Value::FixedChar(s)) => s.clone(),
         // Typed result columns format labels through the engine catalog; an untyped carrier has no label source.
+        Some(Value::Extension(_)) => return Err(uqa_sql::expr::missing_type_output()),
         Some(Value::Enum(value)) => return Err(uqa_sql::expr::catalog_output_required(value)),
         // PostgreSQL bytea hex output form.
         Some(Value::Bytes(b)) => {
@@ -251,6 +252,7 @@ pub(super) fn json_value_display(v: &Value) -> Result<String, SQLError> {
             serde_json::Value::String(value_to_display(Some(v))?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),
+        Value::Extension(_) => return Err(uqa_sql::expr::missing_type_output()),
         Value::Enum(value) => return Err(uqa_sql::expr::catalog_output_required(value)),
         Value::Array(array) => {
             let inner = array

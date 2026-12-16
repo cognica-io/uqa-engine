@@ -79,6 +79,9 @@ pub enum Value {
     Enum(EnumValue),
     /// A retained SQL field that has not been physically interpreted. SQL must read it before value-based operations; NULL tests and type inspection do not read its bytes.
     Datum(DatumValue),
+    /// A validated host value. Core compares only its representation. SQL
+    /// selection, output and persistence require a bound type contract.
+    Extension(crate::extensions::ExtensionValue),
     /// A finite packed bit sequence. SQL's declaration descriptor distinguishes fixed and varying length constraints.
     BitString(BitStringValue),
     /// A SQL tuple identifier with unsigned block and offset components.
@@ -229,6 +232,9 @@ impl Serialize for Value {
             Self::List(value) => value.serialize(serializer),
             Self::Row(values) => values.serialize(serializer),
             Self::Record(fields) => fields.serialize(serializer),
+            Self::Extension(_) => Err(serde::ser::Error::custom(
+                "extension value requires its storage contract",
+            )),
             Self::Datum(value) => TaggedDatum {
                 kind: "datum",
                 type_oid: value.type_oid(),
@@ -539,6 +545,7 @@ impl Ord for Value {
             (Value::Record(a), Value::Record(b)) => compare_postgres_record_values(a, b),
             (Value::Map(a), Value::Map(b)) => a.cmp(b),
             (Value::Enum(a), Value::Enum(b)) => a.cmp(b),
+            (Value::Extension(a), Value::Extension(b)) => a.representation_cmp(b),
             (Value::Datum(a), Value::Datum(b)) => a.cmp(b),
             _ => discriminant(self).cmp(&discriminant(other)),
         }
@@ -567,6 +574,7 @@ fn discriminant(v: &Value) -> u8 {
         Value::BitString(_) => 17,
         Value::TupleIdentifier(_) => 18,
         Value::LogSequenceNumber(_) => 19,
+        Value::Extension(_) => 20,
     }
 }
 

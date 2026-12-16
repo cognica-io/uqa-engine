@@ -6,7 +6,7 @@
 
 use crate::ast::{
     ColumnType, CompositeRowBinding, CompositeRowLayout, CompositeTypeReference, EnumTypeReference,
-    IntervalFields, RangeAlignment, RangeSubtype, RangeTypeReference,
+    IntervalFields, RangeAlignment, RangeSubtype, RangeTypeReference, ShellTypeReference,
 };
 
 projected_enum!(ColumnType {
@@ -73,6 +73,7 @@ projected_enum!(ColumnType {
     Vector(value),
     Tensor(value),
     Domain { schema: required, name: required, oid: required, array_oid: defaulted, collation_oid: defaulted, base: required },
+    Shell(value),
     Enum(value),
     Composite(value),
     Inet
@@ -114,6 +115,13 @@ projected_struct!(RangeTypeReference {
     oid: required,
     array_oid: required,
     alignment: required
+});
+
+projected_struct!(ShellTypeReference {
+    schema: required,
+    name: required,
+    oid: required,
+    object_id: required
 });
 
 projected_struct!(EnumTypeReference {

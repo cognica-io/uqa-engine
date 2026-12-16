@@ -755,6 +755,7 @@ pub fn value_sql(value: &Value) -> Result<String, SQLError> {
         Value::BitString(_) => {
             format!("B{}", string_literal(&crate::expr::value_to_string(value)?))
         }
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => return Err(crate::expr::catalog_output_required(value)),
         Value::FixedChar(value) => format!("{}::character", string_literal(value)),
         Value::Bytes(value) => {

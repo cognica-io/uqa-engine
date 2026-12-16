@@ -16,6 +16,7 @@ impl ColumnType {
             Self::DeclaredRange(reference) | Self::DeclaredMultirange(reference) => {
                 reference.oid == oid
             }
+            Self::Shell(reference) => reference.oid == oid,
             Self::Enum(reference) => reference.oid == oid,
             Self::Composite(reference) => reference.oid == oid,
             Self::Domain {
@@ -34,6 +35,13 @@ impl ColumnType {
             ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference)
                 if reference.oid == oid =>
             {
+                let changed =
+                    reference.schema != identity.schema || reference.name != identity.name;
+                reference.schema.clone_from(&identity.schema);
+                reference.name.clone_from(&identity.name);
+                changed
+            }
+            ColumnType::Shell(reference) if reference.oid == oid => {
                 let changed =
                     reference.schema != identity.schema || reference.name != identity.name;
                 reference.schema.clone_from(&identity.schema);

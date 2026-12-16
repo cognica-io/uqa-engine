@@ -397,6 +397,7 @@ pub fn aggregate_json_key_with_catalog(
         Value::Decimal(d) => d.to_sql_string(),
         Value::Str(s) => s.clone(),
         Value::FixedChar(s) => s.trim_end_matches(' ').to_string(),
+        Value::Extension(_) => return Err(uqa_sql::expr::missing_type_output()),
         Value::Enum(value) => uqa_sql::expr::enums::enum_label_text(catalog, value)?,
         Value::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         Value::Json(text) | Value::JsonB(text) => text.clone(),

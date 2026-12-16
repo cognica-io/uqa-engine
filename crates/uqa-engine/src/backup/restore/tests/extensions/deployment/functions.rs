@@ -182,3 +182,101 @@ fn support_is_selected_by_its_catalog_signature() {
         )[0]["oid"]
     );
 }
+
+#[test]
+fn a_shell_value_can_flow_between_its_input_and_output_functions() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    assert_eq!(
+        execute(&db, "SELECT show_item(read_text('héllo')) AS x")[0]["x"],
+        Value::Str("héllo".into())
+    );
+    assert_ne!(calls.load(Ordering::Relaxed), 0);
+    fails(&db, "SELECT read_text('abc')", "42704");
+    fails(&db, "SELECT show_item('abc')", "0A000");
+}
+
+#[test]
+fn shell_output_is_selected_only_for_an_observed_row() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    fails(&db, "SELECT read_text(NULL)", "42704");
+    assert!(execute(&db, "SELECT read_text('abc') LIMIT 0").is_empty());
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        execute(&db, "SELECT read_text('abc') IS NULL AS empty")[0]["empty"],
+        Value::Bool(false)
+    );
+    assert_eq!(
+        execute(&db, "SELECT pg_typeof(read_text('abc'))::text AS name")[0]["name"],
+        Value::Str("item".into())
+    );
+    fails(&db, "SELECT show_item(NULL)", "0A000");
+    fails(&db, "SELECT read_text('abc')::text", "42704");
+    fails(&db, "SELECT read_text('abc') = read_text('abc')", "42883");
+    fails(&db, "SELECT DISTINCT read_text('abc')", "42704");
+    fails(&db, "SELECT read_text('abc') ORDER BY 1", "42704");
+}
+
+#[test]
+fn invalid_host_signatures_do_not_enter_the_codec() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let db = startup("1", b"test", &calls).in_memory().unwrap();
+    install(&db);
+    execute(&db, &format!("CREATE FUNCTION invalid_input(text) RETURNS item AS '{PACKAGE}', 'read_text' LANGUAGE c"));
+    fails(&db, "SELECT invalid_input('abc') IS NULL", "42P13");
+    execute(&db, "CREATE ROLE guest");
+    execute(
+        &db,
+        "REVOKE EXECUTE ON FUNCTION read_text(cstring) FROM PUBLIC",
+    );
+    execute(&db, "SET ROLE guest");
+    fails(&db, "SELECT read_text('abc') IS NULL", "42501");
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+}
+
+#[rstest::rstest]
+fn restored_bindings_invoke_the_original_operations_after_a_rename(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (before, after) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open_with_startup(path, startup("1", b"test", &calls));
+            install(&db);
+            (db, ())
+        },
+        |db| {
+            fails(db, "ALTER TYPE item RENAME TO moved", "42704");
+            execute(db, "ALTER FUNCTION read_text(cstring) RENAME TO moved");
+            execute(db, "CREATE FUNCTION read_text(text) RETURNS text AS $$ SELECT 'shadow'::text $$ LANGUAGE sql");
+        },
+        |db, _| {
+            let moved = !execute(db, "SELECT oid FROM pg_proc WHERE proname='moved'").is_empty();
+            let function = if moved { "moved" } else { "read_text" };
+            if moved {
+                assert_eq!(
+                    execute(db, "SELECT read_text('x') AS v")[0]["v"],
+                    Value::Str("shadow".into())
+                );
+            }
+            let rows = execute(db, &format!("SELECT show_item({function}('α')) AS data, pg_typeof({function}('β'))::text AS ty"));
+            (moved, rows)
+        },
+    );
+    assert!(!before.0 && after.0);
+    for rows in [before.1, after.1] {
+        assert_eq!(rows[0]["data"], Value::Str("α".into()));
+        assert_eq!(rows[0]["ty"], Value::Str("item".into()));
+    }
+    assert_ne!(calls.load(Ordering::Relaxed), 0);
+}

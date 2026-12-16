@@ -152,6 +152,7 @@ pub fn value_to_json_text_with_catalog(
             serde_json::Value::String(super::value_to_string(value)?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => {
             serde_json::Value::String(super::enums::enum_label(catalog, value)?.label).to_string()
         }
@@ -500,10 +501,9 @@ pub(super) fn value_to_json(v: &Value) -> serde_json::Value {
             }
             serde_json::Value::Object(obj)
         }
-        Value::Enum(value) => panic!(
-            "test JSON has no enum label for type OID {}",
-            value.type_oid()
-        ),
+        Value::Extension(_) | Value::Enum(_) => {
+            panic!("JSON reference conversion requires a catalog for {v:?}")
+        }
     }
 }
 

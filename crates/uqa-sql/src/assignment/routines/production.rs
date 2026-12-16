@@ -35,12 +35,25 @@ impl RoutineValueDescription {
     ) -> Result<Option<Produced<Self>>, SQLError> {
         let canonical =
             crate::type_resolution::canonical_routine_type_name_with_control(name, control)?;
-        let kind = match canonical.as_str() {
-            "record" => RoutineValueKind::Record,
-            "trigger" => RoutineValueKind::Trigger,
-            "anyarray" => RoutineValueKind::AnyArray,
-            "refcursor" => RoutineValueKind::RefCursor,
-            "void" => RoutineValueKind::Void,
+        use crate::ast::ExpressionPseudoType;
+        use crate::catalog::type_metadata::{builtin_scalar_type_by_name, RoutinePseudoType};
+        let kind = match RoutinePseudoType::resolve(&canonical) {
+            Some(RoutinePseudoType::Record) => RoutineValueKind::Record,
+            Some(RoutinePseudoType::Expression(ExpressionPseudoType::Trigger)) => {
+                RoutineValueKind::Trigger
+            }
+            Some(RoutinePseudoType::Expression(ExpressionPseudoType::CString)) => {
+                RoutineValueKind::CString
+            }
+            Some(RoutinePseudoType::AnyArray) => RoutineValueKind::AnyArray,
+            Some(RoutinePseudoType::Void) => RoutineValueKind::Void,
+            None if matches!(
+                builtin_scalar_type_by_name(&canonical),
+                Some(ColumnType::RefCursor)
+            ) =>
+            {
+                RoutineValueKind::RefCursor
+            }
             _ => {
                 let Some(ty) = context.catalog_column_type_with_control(name, control)? else {
                     return Ok(None);
@@ -98,6 +111,10 @@ impl RoutineValueDescription {
                     Ok(value)
                 }
                 _ => Err(type_error("cannot cast non-array value to type anyarray")),
+            },
+            RoutineValueKind::CString => match &*value {
+                Value::Str(_) | Value::Null => Ok(value),
+                _ => Err(type_error("cannot cast value to type cstring")),
             },
             RoutineValueKind::RefCursor => match &*value {
                 Value::Str(_) | Value::Null => Ok(value),

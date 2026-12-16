@@ -74,10 +74,10 @@ impl ForeignLookupContext<'_> {
             .map(super::servers::fdw_definition))
     }
     pub fn foreign_table(&self, name: &str) -> Result<Option<uqa_fdw::ForeignTable>, String> {
-        Ok(self
-            .foreign_table_definition(name)?
+        self.foreign_table_definition(name)?
             .as_ref()
-            .map(StoredForeignTable::fdw_definition))
+            .map(StoredForeignTable::fdw_definition)
+            .transpose()
     }
     /// Select the connection from the same retained catalog as its table and validate the captured server identity before invoking a handler.
     pub fn foreign_table_source(
@@ -135,7 +135,7 @@ impl ForeignLookupContext<'_> {
             ));
         };
         source.fdw_type = native.name().into();
-        Ok((table.fdw_definition(), source))
+        Ok((table.fdw_definition()?, source))
     }
     pub fn list_foreign_servers(&self) -> Result<Vec<String>, String> {
         if let Some(snapshot) = self.state.query_servers() {

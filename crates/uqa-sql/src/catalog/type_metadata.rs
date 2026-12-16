@@ -107,6 +107,7 @@ pub fn catalog_regtype_name(oid: i64) -> Option<&'static str> {
 
 pub fn pg_type_oid(ty: &ColumnType) -> i64 {
     match ty {
+        ColumnType::Shell(reference) => i64::from(reference.oid),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
@@ -442,6 +443,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype
+        | ColumnType::Shell(_)
         | ColumnType::Enum(_) => 4,
         ColumnType::BigInteger | ColumnType::LogSequenceNumber => 8,
         ColumnType::Boolean | ColumnType::InternalChar => 1,
@@ -496,6 +498,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
             | ColumnType::TimestampPrecision(_)
             | ColumnType::TimestampTz
             | ColumnType::TimestampTzPrecision(_)
+            | ColumnType::Shell(_)
             | ColumnType::Enum(_)
     ) || matches!(ty, ColumnType::Domain { base, .. } if pg_type_by_value(base))
 }
@@ -646,6 +649,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Vector(_) => 380_002,
         ColumnType::Tensor(_) => 380_003,
         ColumnType::Domain { oid, array_oid, .. } => pg_domain_array_oid(*oid, *array_oid),
+        ColumnType::Shell(_) => 0,
         ColumnType::Enum(reference) => i64::from(reference.array_oid),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
             i64::from(reference.array_oid)
@@ -814,6 +818,9 @@ pub struct PgTypeRoutineOids {
 }
 
 impl PgTypeRoutineOids {
+    /// `pg_catalog.shell_in` and `pg_catalog.shell_out` on an undefined type.
+    pub const SHELL: Self = Self::new(2398, 2399, 0, 0);
+
     pub const fn new(input: i64, output: i64, receive: i64, send: i64) -> Self {
         Self {
             input,
@@ -857,6 +864,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Boolean => PgTypeRoutineOids::new(1242, 1243, 2436, 2437),
+        ColumnType::Shell(_) => PgTypeRoutineOids::SHELL,
         ColumnType::Enum(_) => PgTypeRoutineOids::new(3506, 3507, 3532, 3533),
         ColumnType::Composite(_) | ColumnType::Record => {
             PgTypeRoutineOids::new(2290, 2291, 2402, 2403)
@@ -947,6 +955,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
 pub fn column_type_name(ty: &ColumnType) -> &str {
     match ty {
         ColumnType::Named(name) => name,
+        ColumnType::Shell(reference) => &reference.name,
         ColumnType::Enum(reference) => &reference.name,
         ColumnType::Composite(reference) => &reference.name,
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

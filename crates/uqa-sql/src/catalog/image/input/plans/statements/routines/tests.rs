@@ -24,7 +24,7 @@ fn routine(sql: &str, id: u8) -> SQLRoutine {
     definition.attribute_clauses = crate::ast::RoutineAttributeClauses::default();
     definition.owner = Some(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP);
     let body = match &definition.body {
-        FunctionBody::Source(_) | FunctionBody::External(_) => RoutineBody::Source,
+        FunctionBody::Source(_) | FunctionBody::External(_) => RoutineBody::uncompiled(&definition),
         FunctionBody::Statements(statements) => RoutineBody::Bound(
             CompiledFunctionBody::SQL(statements.iter().cloned().map(UnifiedPlan::lower).collect())
                 .shared(),
@@ -80,7 +80,8 @@ fn native_routine_images_preserve_source_bound_bodies_and_original_authority() {
             serde_json::to_value(&decoded.def).unwrap()
         );
         match (&original.body, &decoded.body) {
-            (RoutineBody::Source, RoutineBody::Source) => {}
+            (RoutineBody::Source, RoutineBody::Source)
+            | (RoutineBody::External, RoutineBody::External) => {}
             (RoutineBody::Bound(original), RoutineBody::Bound(decoded)) => {
                 let (CompiledFunctionBody::SQL(original), CompiledFunctionBody::SQL(decoded)) =
                     (&***original, &***decoded)
@@ -266,7 +267,7 @@ fn external_declarations_retain_the_bound_operation_and_support_oid() {
             operation,
             export: u32::from(id),
         });
-        group.push(SQLUserFunction::new(def, RoutineBody::Source).shared());
+        group.push(SQLUserFunction::new(def, RoutineBody::External).shared());
     }
     let registry = RoutineRegistry::try_from_iter([("public.f".into(), group)]).unwrap();
     let image = encode(&registry);
@@ -274,6 +275,7 @@ fn external_declarations_retain_the_bound_operation_and_support_oid() {
     let token = CancellationToken::new();
     let restored = RoutineRegistry::read_image(&mut image.as_slice(), &budget, &token).unwrap();
     for (expected, got) in registry["public.f"].iter().zip(&restored["public.f"]) {
+        assert!(matches!(got.body, RoutineBody::External));
         assert_eq!(got.def.planner_support_oid().unwrap(), 6380);
         assert_eq!(
             serde_json::to_value(&got.def.body).unwrap(),

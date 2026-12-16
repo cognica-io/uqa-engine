@@ -29,6 +29,7 @@ pub(super) fn render_value(value: &Value) -> Result<String, SQLError> {
         }
         Value::Temporal(t) => quote_str(&t.to_sql_string()),
         // A filter compares against the label text, which the caller supplies as a string literal.
+        Value::Extension(_) => return Err(uqa_sql::expr::missing_type_output()),
         Value::Enum(value) => return Err(uqa_sql::expr::catalog_output_required(value)),
         Value::Array(_) => quote_str(&uqa_sql::expr::value_to_string(value)?),
         Value::LegacyVector(vector) => uqa_sql::render::legacy_vector_expression(vector)?,

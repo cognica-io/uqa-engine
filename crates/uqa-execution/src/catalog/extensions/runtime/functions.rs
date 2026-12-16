@@ -41,19 +41,25 @@ impl ExtensionRegistry {
         Ok(())
     }
 
+    pub(crate) fn external_operation(
+        &self,
+        function: &ExternalFunction,
+    ) -> Result<(TypeExportKey, TypeFunction), SQLError> {
+        let binding = function
+            .binding
+            .as_ref()
+            .ok_or_else(|| invalid_identity(function))?;
+        let key = NonZeroU32::new(binding.export).ok_or_else(|| invalid_identity(function))?;
+        Ok((TypeExportKey(key), binding.operation))
+    }
+
     pub(crate) fn selected_external(
         &self,
         function: &ExternalFunction,
     ) -> Result<(ResolvedTypeExport<'_>, TypeFunction), SQLError> {
-        let invalid = || SQLError::Routine {
-            sqlstate: "XX001".into(),
-            message: format!(
-                "invalid external function identity in module \"{}\"",
-                function.module
-            ),
-        };
+        let invalid = || invalid_identity(function);
         let binding = function.binding.as_ref().ok_or_else(invalid)?;
-        let key = TypeExportKey(NonZeroU32::new(binding.export).ok_or_else(invalid)?);
+        let (key, operation) = self.external_operation(function)?;
         let selected = self
             .type_export(&function.module, key)
             .ok_or_else(invalid)?;
@@ -66,6 +72,16 @@ impl ExtensionRegistry {
         {
             return Err(invalid());
         }
-        Ok((selected, binding.operation))
+        Ok((selected, operation))
+    }
+}
+
+fn invalid_identity(function: &ExternalFunction) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "XX001".into(),
+        message: format!(
+            "invalid external function identity in module \"{}\"",
+            function.module
+        ),
     }
 }

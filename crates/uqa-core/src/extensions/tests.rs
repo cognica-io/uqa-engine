@@ -245,3 +245,40 @@ fn cancelled_decoder_cannot_resume_at_another_owner() {
     drop(decoder);
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn host_values_keep_their_charge_and_identity_across_routine_arguments() {
+    use crate::{memory::ProductionControl, value_image::write_value_image, Value};
+    let memory = MemoryBudget::new(64 << 10);
+    let invocation = MemoryBudget::new(64 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&invocation, &token, &token);
+    let typed = |bytes| {
+        Value::Extension(
+            frame(&memory, bytes)
+                .unwrap()
+                .validate(&token, accept)
+                .unwrap(),
+        )
+    };
+    let first = typed(b"one");
+    let charge = memory.used();
+    let duplicate = control.copy_value(&first).unwrap();
+    assert!(first.has_same_representation(&duplicate));
+    assert_eq!(memory.used(), charge);
+    assert!(!first.has_same_representation(&typed(b"two")));
+    let other = typed(b"other");
+    assert_eq!(
+        first.cmp_with_control(&other, &control).unwrap(),
+        first.cmp(&other)
+    );
+    drop(other);
+    drop(first);
+    assert_eq!(memory.used(), charge);
+    // A generic serializer cannot select a type's storage codec.
+    assert!(serde_json::to_string(&*duplicate).is_err());
+    assert!(write_value_image(&duplicate, &mut Vec::new(), &invocation, &token).is_err());
+    drop(duplicate);
+    assert_eq!(memory.used(), 0);
+    assert_eq!(invocation.used(), 0);
+}

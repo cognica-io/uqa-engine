@@ -101,7 +101,7 @@ impl Node for SQLUserFunction {
 impl Node for RoutineBody {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
         Ok(match self {
-            Self::Source => variant(position, 0, &[]),
+            Self::Source | Self::External => variant(position, 0, &[]),
             Self::Bound(body) => match &***body {
                 CompiledFunctionBody::SQL(plans) => variant(position, 1, &[plans]),
                 CompiledFunctionBody::PLpgSQL(_) => {

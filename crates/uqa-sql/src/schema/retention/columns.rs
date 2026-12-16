@@ -110,6 +110,10 @@ impl<'a> Walker<'a> {
     pub(super) fn ty(&mut self, ty: &'a ColumnType) -> Result<()> {
         match ty {
             ColumnType::Named(name) => self.text(name),
+            ColumnType::Shell(reference) => {
+                self.text(&reference.schema)?;
+                self.text(&reference.name)
+            }
             ColumnType::Enum(reference) => {
                 self.text(&reference.schema)?;
                 self.text(&reference.name)
