@@ -19,7 +19,7 @@ from threading import Thread
 import unittest
 
 
-INSTALLER = Path(__file__).resolve().parents[2] / ".github/actions/setup-nextest/install.sh"
+INSTALLER = Path(__file__).resolve().parents[2] / ".github/scripts/install-pinned-tool.sh"
 
 
 @contextmanager
@@ -55,13 +55,16 @@ def release_server(payload, *, interrupt=False, ranges=True):
 
 
 @unittest.skipUnless(sys.platform in {"linux", "darwin"}, "nextest action runs on Linux and macOS")
-class NextestInstallerTest(unittest.TestCase):
+class PinnedToolInstallerTest(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        self.make_release("cargo-nextest")
+
+    def make_release(self, member):
         contents = b"#!/bin/sh\nprintf 'nextest fixture\\n'\n"
-        exe = tarfile.TarInfo("cargo-nextest")
+        exe = tarfile.TarInfo(member)
         exe.size = len(contents)
         exe.mode = 0o755
         data = BytesIO()
@@ -69,24 +72,33 @@ class NextestInstallerTest(unittest.TestCase):
             archive.addfile(exe, BytesIO(contents))
         self.payload = data.getvalue()
         self.checksum = sha256(self.payload).hexdigest()
-        self.cache = self.root / "tools" / "cargo-nextest" / (self.checksum + ".tar.gz")
+        self.cache = self.root / "tools" / Path(member).name / (self.checksum + ".tar.gz")
 
-    def install(self, url, *, job="job", expect_success=True):
+    def install(self, url, *, job="job", expect_success=True, member="cargo-nextest"):
         temp = self.root / job
         temp.mkdir()
         path = temp / "github-path"
         env = {**os.environ, "RUNNER_TEMP": str(temp), "RUNNER_TOOL_CACHE": str(self.root / "tools"),
                "GITHUB_PATH": str(path), "no_proxy": "127.0.0.1"}
-        result = subprocess.run(["bash", str(INSTALLER), url, self.checksum], env=env,
+        result = subprocess.run(["bash", str(INSTALLER), url, self.checksum, member], env=env,
                                 capture_output=True, text=True, timeout=20)
         if expect_success:
             self.assertEqual(result.returncode, 0, result.stderr)
-            binary = Path(path.read_text().strip()) / "cargo-nextest"
+            binary = Path(path.read_text().strip()) / Path(member).name
             self.assertEqual(subprocess.check_output([binary], text=True), "nextest fixture\n")
         else:
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(path.exists())
             self.assertIn("SHA-256", result.stderr)
+
+    def test_nested_release_member_has_an_independent_cache_and_executable_directory(self):
+        member = "release/tool"
+        other_cache = self.cache
+        self.make_release(member)
+        with release_server(self.payload) as (url, _):
+            self.install(url, member=member)
+        self.assertEqual(self.cache.read_bytes(), self.payload)
+        self.assertFalse(other_cache.exists())
 
     def test_interrupted_transfer_resumes_and_a_warm_runner_works_offline(self):
         with release_server(self.payload, interrupt=True) as (url, requests):

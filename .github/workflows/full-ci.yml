@@ -238,10 +238,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
-          arguments: --workspace
+      - name: Install the verified cargo-deny release
+        run: bash .github/scripts/install-cargo-deny.sh
+      - run: cargo-deny --log-level warn --manifest-path ./Cargo.toml --workspace check
 
   bench-build:
     name: cargo bench --no-run

@@ -27,6 +27,7 @@ class PerformanceChangeScopeTest(unittest.TestCase):
     def test_product_fixtures_and_execution_configuration_still_select_regressions(self):
         for path in ["crates/uqa-engine/src/queries.rs", "crates/uqa-sql/Cargo.toml",
                      "crates/uqa-sql/src/tests/fixture.md", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
+                     ".github/scripts/install-pinned-tool.sh",
                      ".config/nextest.toml", ".github/actions/setup-nextest/action.yml",
                      ".github/workflows/workspace-tests.yml", ".github/workflows/performance-platform.yml",
                      "scripts/run-performance-checks.py",
@@ -55,6 +56,7 @@ class PerformanceChangeScopeTest(unittest.TestCase):
                      "scripts/emscripten-flags.py", ".github/workflows/regular-expression-checks.yml"]:
             self.assertTrue(requires_regex_build([path]))
         for path in ["crates/uqa-sql/Cargo.toml", "deny.toml",
+                     ".github/scripts/install-cargo-deny.sh", ".github/scripts/install-pinned-tool.sh",
                      ".github/workflows/dependency-checks.yml"]:
             self.assertTrue(requires_dependency_check([path]))
         self.assertFalse(requires_regex_build(["crates/uqa-sql/Cargo.toml"]))
