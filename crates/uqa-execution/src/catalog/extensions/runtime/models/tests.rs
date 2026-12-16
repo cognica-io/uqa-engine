@@ -124,6 +124,7 @@ fn deployment_requires_an_exact_descriptor_and_implementation_pair() {
 
 #[derive(Clone, Copy)]
 enum Script {
+    EmptyBatch,
     Read,
     WrongPath,
     Write,
@@ -200,6 +201,7 @@ impl Invocation for Script {
             (Self::Write, HostResponse::Staged) => Ok(Effect::Complete(Some(&RESULT))),
             (Self::InvalidBatch, _) => Effect::stage(&CHANGES, control),
             (Self::Documents, _) => Ok(Effect::Documents(&[1])),
+            (Self::EmptyBatch, _) => Ok(Effect::Rows(&[])),
             (Self::Null, _) => Ok(Effect::Rows(std::slice::from_ref(&NULL))),
             (Self::Extra, _) => Ok(Effect::Rows(std::slice::from_ref(&RESULT))),
             (Self::Loop, _)
@@ -313,6 +315,7 @@ fn invalid_effects_cannot_reach_the_host_or_return_partial_rows() {
         (Script::Documents, SCAN, 0, "XX000"),
         (Script::WrongPath, SCAN, 0, "XX000"),
         (Script::InvalidBatch, COMMAND, 0, "XX001"),
+        (Script::EmptyBatch, SCAN, 0, "XX000"),
         (Script::Null, SCAN, 0, "22023"),
         (Script::Loop, SCAN, 4, "54000"),
         (Script::Panic, SCAN, 0, "XX000"),

@@ -187,7 +187,6 @@ pub(crate) fn read_procedure_inputs(
     binding: &BindingContext<'_>,
 ) -> Result<(Option<RowSchema>, super::PreparedInputAnalysis), SQLError> {
     use crate::{
-        ir::analyze_expression_call_arguments,
         plan::CommandPlan,
         routines::{call::ProcedureCallAnalysis, invocation::call_output_schema},
     };
@@ -214,7 +213,7 @@ pub(crate) fn read_procedure_inputs(
     };
     analysis.scope.set_placement = crate::semantics::sets::placement::SetPlacement::CallArgument;
     let call = ProcedureCallAnalysis::new(args)?;
-    let (decoded, _) = analyze_expression_call_arguments(args)?;
+    let decoded = call.decoded();
     let mut expressions = decoded
         .iter()
         .map(|argument| analysis.expression(argument.value, &RowSchema::default(), &[]))
@@ -229,7 +228,7 @@ pub(crate) fn read_procedure_inputs(
         })
         .collect::<Vec<_>>();
     let (schema, routine_id) = if let Some(procedure) = model {
-        let targets = procedure.parameters(&decoded, &argument_types)?;
+        let targets = procedure.parameters(decoded, &argument_types)?;
         for (expression, target) in expressions.iter_mut().zip(targets) {
             analysis.parameters.coerce_unknown(expression, target)?;
         }

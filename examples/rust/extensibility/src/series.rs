@@ -6,6 +6,7 @@
 
 //! Register an independent time-series package before opening the database.
 mod codec;
+mod input;
 mod layout;
 mod reads;
 #[cfg(test)]
@@ -42,19 +43,18 @@ fn manifest() -> PackageManifest {
     PackageManifest::new(PACKAGE, "1", vec![extension])
 }
 
+const ARTIFACT: &[u8] = concat!(
+    include_str!("series.rs"),
+    include_str!("series/layout.rs"),
+    include_str!("series/codec.rs"),
+    include_str!("series/input.rs"),
+    include_str!("series/reads.rs"),
+    include_str!("series/writes.rs")
+)
+.as_bytes();
+
 pub(super) fn startup() -> Result<DatabaseStartup, Box<dyn std::error::Error>> {
-    configured(
-        manifest(),
-        Series,
-        concat!(
-            include_str!("series.rs"),
-            include_str!("series/layout.rs"),
-            include_str!("series/codec.rs"),
-            include_str!("series/reads.rs"),
-            include_str!("series/writes.rs")
-        )
-        .as_bytes(),
-    )
+    configured(manifest(), Series, ARTIFACT)
 }
 
 fn configured(
@@ -119,7 +119,7 @@ impl ModelImplementation for Series {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Configuration {}
-        serde_json::from_str::<Configuration>(definition.configuration.get())
+        serde_json::from_str::<input::Object<Configuration>>(definition.configuration.get())
             .map(|_| ())
             .map_err(|_| ModelError::Invalid("expected an empty configuration object"))
     }

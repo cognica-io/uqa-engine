@@ -115,7 +115,7 @@ fn public_package_reopens_and_restores_all_logical_indexes(
         incompatible.extensions[0].models[0]
             .semantic_revision
             .push_str("-changed");
-        let mismatched = configured(incompatible, Series, include_bytes!("restore.rs")).unwrap();
+        let mismatched = configured(incompatible, Series, ARTIFACT).unwrap();
         assert!(provider.open(&path, mismatched).is_err());
         let reopened = provider.open(&path, startup().unwrap()).unwrap();
         assert_eq!(observed(&reopened), changed);

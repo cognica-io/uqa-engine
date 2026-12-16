@@ -217,3 +217,73 @@ fn operation_grants_are_checked_on_each_execute() {
     rows(&db, "SET ROLE analyst");
     fails(&db, "EXECUTE selected", "42501");
 }
+
+#[test]
+fn model_configuration_requires_a_json_object() {
+    let db = database();
+    for bad in ["[]", "[null]", "false", "null", r#"{"bad":0}"#] {
+        fails(
+            &db,
+            &format!("CALL uqa_data_model.create_instance('bad','telemetry.samples','{bad}')"),
+            "22023",
+        );
+        fails(
+            &db,
+            &format!("CALL uqa_data_model.upgrade_instance('readings',2,'{bad}')"),
+            "22023",
+        );
+    }
+    rows(&db, UPGRADE);
+}
+
+#[test]
+fn deletion_rejects_even_null_payload_fields() {
+    let db = database();
+    let before = observed(&db);
+    for field in ["value", "quality"] {
+        let command = REMOVE.replace(
+            "\"sequence\":0",
+            &format!("\"sequence\":0,\"{field}\":null"),
+        );
+        fails(&db, &command, "22023");
+        assert_eq!(observed(&db), before);
+    }
+    rows(&db, REMOVE);
+    assert_eq!(rows(&db, COUNT)[0]["total"], Value::Int(1));
+}
+
+#[test]
+fn decimal_sample_rounds_to_the_nearest_binary64_value() {
+    let db = database();
+    let decimal = "1.0000000000000003";
+    rows(&db, &MORE.replace("20.25", decimal));
+    let expected = decimal.parse::<f64>().unwrap();
+    let stored = rows(
+        &db,
+        "SELECT value FROM uqa_data_model.scan('readings','range',7,100,101) WHERE sequence=1",
+    );
+    assert_eq!(stored[0]["value"], Value::Float(expected));
+    let indexed = rows(&db,"SELECT value FROM uqa_data_model.scan('readings','by_value',7,100,101,1::float8,1.0000000000000004::float8)");
+    assert_eq!(indexed, stored);
+}
+
+#[test]
+fn a_series_range_does_not_spend_steps_on_peers_at_the_same_time() {
+    let mut descriptor = manifest();
+    let steps = NonZeroU32::new(8).unwrap();
+    descriptor.extensions[0].models[0].limits.steps = steps;
+    let db = configured(descriptor, Series, b"bounded series")
+        .unwrap()
+        .in_memory()
+        .unwrap();
+    run(&db).unwrap();
+    for series in 10..10 + steps.get() {
+        rows(
+            &db,
+            &format!(
+                r#"CALL uqa_data_model.apply('readings','append','[{{"series_id":{series},"timestamp_ns":100,"sequence":0,"value":0}}]')"#
+            ),
+        );
+    }
+    assert_eq!(rows(&db, QUERY).len(), 1);
+}

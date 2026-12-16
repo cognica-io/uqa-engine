@@ -16,7 +16,7 @@ uqa-core = { workspace = true }
 uqa-engine = { workspace = true }
 uqa-sql = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
 rstest = { workspace = true }

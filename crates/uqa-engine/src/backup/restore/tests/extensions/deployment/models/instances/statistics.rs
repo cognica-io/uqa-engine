@@ -61,6 +61,7 @@ fn statistics_require_ownership_and_remain_stable_until_replaced() {
 
 #[derive(Debug, Clone, Copy)]
 enum Change {
+    DataOnly,
     First,
     Refresh,
     Upgrade,
@@ -76,9 +77,16 @@ fn statistics_backup(
         Provider::Redb
     )]
     provider: Provider,
-    #[values(Change::First, Change::Refresh, Change::Upgrade, Change::Remove)] change: Change,
+    #[values(
+        Change::DataOnly,
+        Change::First,
+        Change::Refresh,
+        Change::Upgrade,
+        Change::Remove
+    )]
+    change: Change,
 ) {
-    let (before, after) = compare_live_and_restored(
+    let ((before, old_data), (after, new_data)) = compare_live_and_restored(
         provider,
         |path| {
             let db = open(provider, path);
@@ -97,6 +105,7 @@ fn statistics_backup(
             execute(
                 db,
                 match change {
+                    Change::DataOnly => return,
                     Change::First | Change::Refresh => ANALYZE,
                     Change::Upgrade => UPGRADE,
                     Change::Remove => DROP,
@@ -105,8 +114,13 @@ fn statistics_backup(
         },
         |db, _| {
             let rows = execute(db, REPORT);
+            if matches!(change, Change::DataOnly) {
+                let data = execute(db, super::scans::SCAN);
+                return (rows, data);
+            }
+
             assert_eq!(rows, execute(db, "SELECT * FROM sizes"));
-            rows
+            (rows, Vec::new())
         },
     );
     if matches!(change, Change::First) {
@@ -115,10 +129,40 @@ fn statistics_backup(
         assert_eq!(before[0]["record_count"], Value::Int(1));
     }
     match change {
+        Change::DataOnly => {
+            assert_eq!(before, after);
+            assert_ne!(old_data, new_data);
+        }
         Change::First | Change::Refresh => {
             assert_eq!(after[0]["record_count"], Value::Int(2));
             assert_eq!(after[0]["value_bytes"], Value::Int(13));
         }
         Change::Upgrade | Change::Remove => assert!(after.is_empty()),
     }
+}
+
+#[test]
+fn routine_bodies_use_the_selected_model_signature() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open(Provider::Memory, &dir.path().join("db"));
+    for invalid in [
+        "analyze_instance()",
+        "analyze_instance(1)",
+        "analyze_instance('x',false)",
+        "analyze_instance(name => 'x')",
+        "apply('a','b',TRUE)",
+    ] {
+        fails(
+            &db,
+            &format!("CREATE PROCEDURE bad() LANGUAGE SQL AS $$ CALL uqa_data_model.{invalid} $$"),
+            "42883",
+        );
+    }
+    execute(&db, CREATE);
+    execute(&db,"CREATE PROCEDURE measure(label text) LANGUAGE SQL AS $$ CALL uqa_data_model.analyze_instance(label) $$");
+    execute(&db, r#"CALL measure('"Live:sample.v1"')"#);
+    assert_eq!(
+        execute(&db, "SELECT * FROM uqa_data_model.statistics()").len(),
+        1
+    );
 }

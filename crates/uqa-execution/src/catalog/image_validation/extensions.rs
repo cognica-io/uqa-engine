@@ -45,6 +45,7 @@ pub(super) async fn with_work(
     let installed = &definitions.installed_extensions;
     if installed.is_empty()
         && definitions.model_instances.is_empty()
+        && definitions.model_statistics.is_empty()
         && definitions.initial_privileges.is_empty()
         && definitions.operators.is_empty()
         && definitions.index_support.is_empty()
@@ -127,6 +128,18 @@ pub(super) async fn with_work(
         work,
     )
     .await?;
+    validate_initial_privileges(catalog, &owners, work).await?;
+    validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
+    owners.retire(work).await?;
+    Ok(())
+}
+
+async fn validate_initial_privileges(
+    catalog: &CatalogReadView,
+    owners: &AuthorityCatalog<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let definitions = &catalog.snapshot().definitions;
     for (_, privileges) in definitions.initial_privileges.durable_entries() {
         owners.checkpoint(work).await?;
         for grant in &privileges.acl {
@@ -137,8 +150,6 @@ pub(super) async fn with_work(
             owners.role(grant.grantor)?;
         }
     }
-    validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
-    owners.retire(work).await?;
     Ok(())
 }
 

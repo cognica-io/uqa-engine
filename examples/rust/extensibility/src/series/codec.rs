@@ -26,9 +26,12 @@ pub(super) fn payload_width(format: ModelFormatID) -> usize {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Identity {
+    #[serde(rename = "series_id")]
     pub series: i64,
+    #[serde(rename = "timestamp_ns")]
     pub time: i64,
     pub sequence: i64,
 }

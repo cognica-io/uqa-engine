@@ -91,7 +91,11 @@ fn scan(operation: OperationID, name: &str, format: ModelFormatID) -> ModelOpera
         path(TIMES, arguments.len(), &[1, 0, 2]),
         path(VALUES, arguments.len(), &[3, 0, 1, 2]),
     ];
-    let selected = if operation == BY_VALUE { VALUES } else { TIMES };
+    let selected = if operation == BY_VALUE {
+        VALUES
+    } else {
+        SAMPLES
+    };
     ModelOperation {
         id: operation,
         name: name.into(),
