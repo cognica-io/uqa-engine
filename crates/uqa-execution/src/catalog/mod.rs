@@ -224,6 +224,7 @@ pub struct CatalogDefinitionSnapshot {
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
     pub installed_extensions: RetainedValue<uqa_sql::catalog::extensions::InstalledExtensions>,
     pub model_instances: RetainedValue<uqa_sql::catalog::extensions::ModelInstances>,
+    pub model_statistics: RetainedValue<uqa_sql::catalog::extensions::ModelStatistics>,
     pub initial_privileges: RetainedValue<uqa_sql::catalog::extensions::InitialPrivileges>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
     pub subscriptions: RetainedValue<uqa_sql::catalog::subscriptions::Subscriptions>,

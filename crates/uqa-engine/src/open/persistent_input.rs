@@ -23,7 +23,7 @@ use uqa_execution::{
         },
         extensions::{
             instances::ModelInstanceInput, persistence::ExtensionCatalogInput,
-            privileges::InitialPrivilegeInput,
+            privileges::InitialPrivilegeInput, statistics::ModelStatisticsInput,
         },
         security::roles::persistence::input::RoleCatalogInput,
     },
@@ -53,6 +53,7 @@ struct Candidate {
 enum Stage {
     Extensions(ExtensionCatalogInput),
     ModelInstances(ModelInstanceInput),
+    ModelStatistics(ModelStatisticsInput),
     InitialPrivileges(InitialPrivilegeInput),
     Constraints(ConstraintCatalogInput),
     Roles(RoleCatalogInput),
@@ -359,6 +360,9 @@ impl Candidate {
             Stage::ModelInstances(input) => {
                 Stage::advance_model_instances(input, engine, catalog, self.limits, control)?
             }
+            Stage::ModelStatistics(input) => {
+                Stage::advance_model_statistics(input, engine, catalog, self.limits, control)?
+            }
             Stage::Constraints(input) => {
                 Stage::advance_constraints(input, engine, catalog, self.limits, control)?
             }
@@ -516,6 +520,31 @@ impl Stage {
                     .model_instances
                     .write()
                     .replace_durable(instances);
+                Self::ModelStatistics(ModelStatisticsInput::new(
+                    catalog,
+                    limits,
+                    engine.durable.model_statistics.read().budget(),
+                    control,
+                )?)
+            }
+        })
+    }
+
+    fn advance_model_statistics(
+        mut input: ModelStatisticsInput,
+        engine: &Engine,
+        catalog: Arc<dyn uqa_storage::CatalogFacade>,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        Ok(match input.advance(1)? {
+            None => Self::ModelStatistics(input),
+            Some(statistics) => {
+                engine
+                    .durable
+                    .model_statistics
+                    .write()
+                    .replace_durable(statistics);
                 Self::InitialPrivileges(InitialPrivilegeInput::new(
                     catalog,
                     limits,

@@ -114,6 +114,19 @@ EXECUTE readings_window(7, 100, 200);
 
 The caller must own the instance or hold a grant for the selected operation. The engine derives the result columns from the installed descriptor and streams bounded batches from the transaction's snapshot. A stored view retains the selected instance and operation identities. Renaming the instance updates the name shown by `pg_get_viewdef`. Creating another instance with the old name leaves the view bound to its original source.
 
+### Collecting model statistics
+
+An owner can measure an instance with `CALL uqa_data_model.analyze_instance('telemetry.readings')`. The engine visits the visible records in each section, including secondary indexes and counters. It sums the lengths of the logical key suffixes and values. These numbers exclude storage headers and file overhead.
+
+```sql
+SELECT i.instance_name, s.section_id, s.record_count, s.key_bytes, s.value_bytes
+FROM uqa_data_model.statistics() AS s
+JOIN uqa_data_model.instances() AS i USING (instance_oid)
+ORDER BY i.schema_oid, i.instance_name, s.section_id;
+```
+
+The report has one row per measured section. An instance has no rows until its first successful analysis. Each analysis replaces all section summaries under one new `statistics_generation`. Subsequent writes can make the measurements stale. Run the command again to refresh them. Renaming the instance preserves the observations. Upgrading or dropping the instance removes them. The measurements follow transaction and savepoint rollback and are included in full and incremental backups.
+
 ### Commands and format changes
 
 A package can declare a command with a JSONB argument. For example, a model that exports an `append` command can receive a batch as one SQL statement.

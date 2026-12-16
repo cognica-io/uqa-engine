@@ -53,3 +53,20 @@ stored_struct!(StoredModelInstance {
     configuration: required,
     grants: required,
 });
+
+use crate::catalog::extensions::SectionStatistics;
+stored_struct!(SectionStatistics {
+    section: required,
+    records: required,
+    key_bytes: required,
+    value_bytes: required,
+});
+
+use crate::catalog::extensions::StoredModelStatistics;
+stored_struct!(StoredModelStatistics {
+    oid: required,
+    object_id: required,
+    index_generation: required,
+    generation: required,
+    sections: required,
+});

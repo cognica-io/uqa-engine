@@ -282,7 +282,9 @@ use uqa_execution::catalog::{
 };
 use uqa_sql::{
     ast::ExtensionStmt,
-    catalog::extensions::{InitialPrivileges, InstalledExtensions, ModelInstances},
+    catalog::extensions::{
+        InitialPrivileges, InstalledExtensions, ModelInstances, ModelStatistics,
+    },
 };
 
 impl ExtensionPublication for Engine {
@@ -307,6 +309,14 @@ impl ExtensionPublication for Engine {
     }
     fn publish_model_instances(&self, rows: ModelInstances) {
         *self.durable.model_instances.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+
+    fn model_statistics(&self) -> ModelStatistics {
+        self.durable.model_statistics.read().clone()
+    }
+    fn publish_model_statistics(&self, rows: ModelStatistics) {
+        *self.durable.model_statistics.write() = rows;
         self.note_catalog_registry_changed();
     }
 

@@ -341,6 +341,7 @@ impl ExtensionContext<'_> {
             ModelProcedure::Create | ModelProcedure::Apply => Err(SQLError::Internal(
                 "unexpected model definition command".into(),
             )),
+            ModelProcedure::Analyze => self.analyze_model(&row),
             ModelProcedure::Upgrade => {
                 self.upgrade_model(key, &row, &arguments[1].1, &arguments[2].1)
             }

@@ -107,6 +107,7 @@ impl ExtensionContext<'_> {
             },
         )?;
         candidate.retire(row, self.registry)?;
+        super::analysis::publish(self.registry, row, None)?;
         change(self.registry, Some(key), Some((key, next)))?;
         candidate.publish(self.registry);
         Ok(())

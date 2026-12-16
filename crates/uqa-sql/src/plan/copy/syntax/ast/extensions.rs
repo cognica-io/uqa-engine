@@ -48,3 +48,18 @@ syntax_struct!(crate::catalog::extensions::StoredModelInstance {
     configuration,
     grants
 });
+
+syntax_struct!(crate::catalog::extensions::SectionStatistics {
+    section,
+    records,
+    key_bytes,
+    value_bytes
+});
+
+syntax_struct!(crate::catalog::extensions::StoredModelStatistics {
+    oid,
+    object_id,
+    index_generation,
+    generation,
+    sections
+});

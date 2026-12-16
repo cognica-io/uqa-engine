@@ -38,7 +38,8 @@ macro_rules! operation_tags {
 operation_tags!(
     crate::catalog::extensions::ModelReport,
     Instances = 0,
-    Operations = 1
+    Operations = 1,
+    Statistics = 2
 );
 
 operation_tags!(

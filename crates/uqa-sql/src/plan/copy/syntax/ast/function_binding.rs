@@ -134,7 +134,8 @@ syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
 
 syntax_enum!(crate::catalog::extensions::ModelReport {
     Instances,
-    Operations
+    Operations,
+    Statistics
 });
 
 syntax_enum!(crate::catalog::record_function::CatalogRecord {

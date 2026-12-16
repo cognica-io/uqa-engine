@@ -82,34 +82,63 @@ pub(crate) fn rows(
             Some(key) if position == 0 => Bound::Excluded(&**key),
             Some(key) => Bound::Included(&**key),
         };
-        let (key, row) = defs.model_instances.first_durable_entry_from(bound)?;
-        Some((|| {
+
+        let retain = |key: &str,
+                      last: &mut Option<Produced<String>>,
+                      position: usize|
+         -> Result<(), SQLError> {
             control.check()?;
-            let runtime = defs
-                .packages
-                .installed_model(&defs.installed_extensions, row)
-                .map_err(|err| super::error("58P01", err.to_string()))?;
-            let model = runtime.descriptor;
             if position == 0 {
-                last = Some(control.copy_text(key)?);
+                *last = Some(control.copy_text(key)?);
             }
-            match report {
-                ModelReport::Instances => instance_values(key, row, &model.name),
-                ModelReport::Operations => {
+            Ok(())
+        };
+        match report {
+            ModelReport::Statistics => {
+                let (key, row) = defs.model_statistics.first_durable_entry_from(bound)?;
+                Some((|| {
+                    retain(key, &mut last, position)?;
+                    let section = entry(&row.sections, &mut position)?;
+                    Ok(PhysicalRow::from_values(vec![
+                        Value::Int(i64::from(row.oid.get())),
+                        Value::Bytes(row.generation.to_vec()),
+                        Value::Int(i64::from(section.section.get())),
+                        Value::Int(section.records),
+                        Value::Int(section.key_bytes),
+                        Value::Int(section.value_bytes),
+                    ]))
+                })())
+            }
+            ModelReport::Instances | ModelReport::Operations => {
+                let (key, row) = defs.model_instances.first_durable_entry_from(bound)?;
+                Some((|| {
+                    retain(key, &mut last, position)?;
+                    let runtime = defs
+                        .packages
+                        .installed_model(&defs.installed_extensions, row)
+                        .map_err(|err| super::error("58P01", err.to_string()))?;
+                    let model = runtime.descriptor;
+                    if report == ModelReport::Instances {
+                        return instance_values(key, row, &model.name);
+                    }
                     let operations = &model
                         .format(row.format_id())
                         .ok_or_else(|| super::error("XX001", "missing model format"))?
                         .operations;
-                    let operation = operations
-                        .get(position)
-                        .ok_or_else(|| super::error("XX001", "missing model operation"))?;
-                    position += 1;
-                    if position == operations.len() {
-                        position = 0;
-                    }
-                    operation_values(i64::from(row.oid.get()), operation)
-                }
+                    operation_values(i64::from(row.oid.get()), entry(operations, &mut position)?)
+                })())
             }
-        })())
+        }
     }))
+}
+
+fn entry<'a, T>(items: &'a [T], position: &mut usize) -> Result<&'a T, SQLError> {
+    let current = items
+        .get(*position)
+        .ok_or_else(|| super::error("XX001", "missing model report entry"))?;
+    *position += 1;
+    if *position == items.len() {
+        *position = 0;
+    }
+    Ok(current)
 }

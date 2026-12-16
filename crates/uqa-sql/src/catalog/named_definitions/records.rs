@@ -100,6 +100,11 @@ named_record!(
     ModelInstance,
     crate::catalog::extensions::StoredModelInstance::valid_key
 );
+named_record!(
+    crate::catalog::extensions::StoredModelStatistics,
+    ModelStatistics,
+    crate::catalog::extensions::StoredModelStatistics::valid_key
+);
 named_record!(crate::catalog::publications::StoredPublication, Publication);
 named_record!(
     crate::catalog::subscriptions::StoredSubscription,

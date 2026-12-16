@@ -28,6 +28,7 @@ use uqa_sql::catalog::{
     extensions::{CapturedExtensions, InstalledExtensions},
     extensions::{CapturedInitialPrivileges, InitialPrivileges},
     extensions::{CapturedModelInstances, ModelInstances},
+    extensions::{CapturedModelStatistics, ModelStatistics},
     foreign_server::ForeignServers,
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::ForeignWrappers,
@@ -182,6 +183,7 @@ catalog_sources! {
     statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture, memory;
     installed_extensions: InstalledExtensions => CapturedExtensions, InstalledExtensions::capture, memory;
     model_instances: ModelInstances => CapturedModelInstances, ModelInstances::capture, memory;
+    model_statistics: ModelStatistics => CapturedModelStatistics, ModelStatistics::capture, memory;
     initial_privileges: InitialPrivileges => CapturedInitialPrivileges, InitialPrivileges::capture, memory;
     publications: Publications => CapturedPublications, Publications::capture, memory;
     subscriptions: Subscriptions => CapturedSubscriptions, Subscriptions::capture, memory;

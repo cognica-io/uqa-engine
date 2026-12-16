@@ -24,6 +24,7 @@ use uqa_sql::catalog::{
     extensions::InitialPrivileges,
     extensions::InstalledExtensions,
     extensions::ModelInstances,
+    extensions::ModelStatistics,
     foreign_server::ForeignServers,
     foreign_user_mapping::UserMappings,
     foreign_wrapper::ForeignWrappers,
@@ -79,6 +80,7 @@ pub(super) enum DefinitionInput {
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
     Extensions(CatalogImageInput<InstalledExtensions>),
     ModelInstances(CatalogImageInput<ModelInstances>),
+    ModelStatistics(CatalogImageInput<ModelStatistics>),
     InitialPrivileges(CatalogImageInput<InitialPrivileges>),
     Publications(CatalogImageInput<Publications>),
     Subscriptions(CatalogImageInput<Subscriptions>),
@@ -173,6 +175,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
             MemoryCatalogSlot::Extensions => input!(Extensions, InstalledExtensions),
             MemoryCatalogSlot::ModelInstances => input!(ModelInstances, ModelInstances),
+            MemoryCatalogSlot::ModelStatistics => input!(ModelStatistics, ModelStatistics),
             MemoryCatalogSlot::InitialPrivileges => input!(InitialPrivileges, InitialPrivileges),
             MemoryCatalogSlot::Publications => input!(Publications, Publications),
             MemoryCatalogSlot::Subscriptions => input!(Subscriptions, Subscriptions),
@@ -257,6 +260,7 @@ impl DefinitionInput {
             }
             Self::Extensions(input) => publish!(input, installed_extensions, InstalledExtensions),
             Self::ModelInstances(input) => publish!(input, model_instances, ModelInstances),
+            Self::ModelStatistics(input) => publish!(input, model_statistics, ModelStatistics),
             Self::InitialPrivileges(input) => {
                 publish!(input, initial_privileges, InitialPrivileges);
             }

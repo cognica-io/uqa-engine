@@ -46,6 +46,10 @@ macro_rules! reports {
 }
 
 reports! {
+    Statistics => "statistics" {
+        instance_oid: Oid, statistics_generation: Bytea, section_id: BigInteger,
+        record_count: BigInteger, key_bytes: BigInteger, value_bytes: BigInteger,
+    },
     Instances => "instances" {
         instance_oid: Oid, instance_id: Bytea, schema_oid: Oid, instance_name: Text,
         owner_oid: Oid, extension_oid: Oid, model_id: BigInteger, model_name: Text,

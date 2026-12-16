@@ -74,6 +74,7 @@ fn class_oids(
         | CatalogOidClass::Statistics
         | CatalogOidClass::Extension
         | CatalogOidClass::ModelInstance
+        | CatalogOidClass::ModelStatistics
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace

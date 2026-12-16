@@ -10,6 +10,7 @@ pub mod instances;
 pub mod persistence;
 pub mod privileges;
 pub mod runtime;
+pub mod statistics;
 use uqa_sql::catalog::extensions::{ExtensionRegistry, InstalledExtensions};
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
@@ -82,7 +83,9 @@ pub trait ExtensionPublication: NamedTupleStorage {
     fn installed_extensions(&self) -> InstalledExtensions;
     fn publish_extensions(&self, rows: InstalledExtensions);
     fn model_instances(&self) -> uqa_sql::catalog::extensions::ModelInstances;
+    fn model_statistics(&self) -> uqa_sql::catalog::extensions::ModelStatistics;
     fn publish_model_instances(&self, rows: uqa_sql::catalog::extensions::ModelInstances);
+    fn publish_model_statistics(&self, rows: uqa_sql::catalog::extensions::ModelStatistics);
     fn memory_model_records(&self) -> uqa_storage::model_records::MemoryModelRecords;
     fn publish_model_records(&self, rows: uqa_storage::model_records::MemoryModelRecords);
     fn model_resources(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError>;

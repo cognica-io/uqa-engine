@@ -71,6 +71,15 @@ impl Engine {
             .model_instances
             .write()
             .replace_durable(instances);
+        let statistics = uqa_execution::catalog::extensions::statistics::restore(
+            catalog,
+            self.durable.model_statistics.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .model_statistics
+            .write()
+            .replace_durable(statistics);
         let privileges = uqa_execution::catalog::extensions::privileges::restore(
             catalog,
             self.durable.initial_privileges.read().budget(),

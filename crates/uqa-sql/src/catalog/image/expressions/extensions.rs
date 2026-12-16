@@ -179,3 +179,51 @@ impl<'a> DefinitionImageReader<'a> {
         Ok(())
     }
 }
+
+impl crate::catalog::extensions::CapturedModelStatistics {
+    pub fn image_reader<'a>(
+        &'a self,
+        memory: &'a MemoryBudget,
+        cancellation: &'a CancellationToken,
+    ) -> Result<DefinitionImageReader<'a>, SQLError> {
+        let mut reader = DefinitionImageReader::start(
+            Frame::NextModelStatistics,
+            super::super::MODEL_STATISTICS,
+            self.len(),
+            memory,
+            cancellation,
+        )?;
+        reader.model_statistics = Some(self.iter());
+        Ok(reader)
+    }
+}
+
+impl<'a> DefinitionImageReader<'a> {
+    pub(super) fn next_model_statistics(&mut self) -> Result<(), SQLError> {
+        if let Some((name, row)) = self.model_statistics.as_mut().and_then(Iterator::next) {
+            self.fields.text(name);
+            self.fields.scalar(row.oid.get().to_le_bytes());
+            self.fields.scalar(row.object_id);
+            self.fields.scalar(row.index_generation);
+            self.fields.scalar(row.generation);
+            self.fields.count(row.sections.len());
+            self.push(Frame::NextModelStatistics)?;
+            self.push(Frame::ModelSections(&row.sections))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn model_sections(
+        &mut self,
+        entries: &'a [crate::catalog::extensions::SectionStatistics],
+    ) -> Result<(), SQLError> {
+        if let Some((section, rest)) = entries.split_first() {
+            self.fields.scalar(section.section.get().to_le_bytes());
+            self.fields.scalar(section.records.to_le_bytes());
+            self.fields.scalar(section.key_bytes.to_le_bytes());
+            self.fields.scalar(section.value_bytes.to_le_bytes());
+            self.push(Frame::ModelSections(rest))?;
+        }
+        Ok(())
+    }
+}

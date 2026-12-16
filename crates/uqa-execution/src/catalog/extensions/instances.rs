@@ -47,6 +47,7 @@ use crate::row_locks::shared_objects::SharedObjectLockSession;
 use std::collections::BTreeSet;
 use uqa_sql::catalog::roles::RoleIdentity;
 
+mod analysis;
 mod commands;
 mod mutations;
 mod scans;
@@ -84,6 +85,7 @@ pub(crate) fn remove(registry: &dyn ExtensionPublication, oid: u32) -> Result<()
     let (name, row) = rows.by_oid(oid).ok_or_else(|| vanished(oid))?;
     let mut records = records::Records::current(registry);
     records.retire(row, registry)?;
+    analysis::publish(registry, row, None)?;
     change(registry, Some(name), None)?;
     records.publish(registry);
     Ok(())

@@ -81,6 +81,12 @@ pub fn catalog_oid_in_use(
             .model_instances
             .values()
             .any(|row| i64::from(row.oid.get()) == oid)),
+        CatalogOidClass::ModelStatistics => Ok(catalog
+            .snapshot()
+            .definitions
+            .model_statistics
+            .values()
+            .any(|row| i64::from(row.oid.get()) == oid)),
         CatalogOidClass::Extension => Ok(catalog
             .snapshot()
             .definitions
@@ -461,6 +467,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Statistics
         | CatalogOidClass::Extension
         | CatalogOidClass::ModelInstance
+        | CatalogOidClass::ModelStatistics
         | CatalogOidClass::Publication
         | CatalogOidClass::PublicationRelation
         | CatalogOidClass::PublicationNamespace

@@ -514,3 +514,4 @@ fn model_reports_use_the_selected_catalog_snapshot(
 }
 
 mod scans;
+mod statistics;

@@ -154,6 +154,7 @@ async fn validate_model_instances(
     let installed = &definitions.installed_extensions;
     let mut objects = BudgetedMap::new(memory);
     let mut model_oids = BudgetedMap::new(memory);
+    let mut summaries = 0;
     for (key, row) in definitions.model_instances.durable_entries() {
         owners.checkpoint(work).await?;
         let (namespace, _) = uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
@@ -172,6 +173,32 @@ async fn validate_model_instances(
             .descriptor
             .format(row.format_id())
             .ok_or_else(|| invalid("model format"))?;
+
+        if let Some(stats) = definitions.model_statistics.get(&row.oid.to_string()) {
+            if stats.oid != row.oid
+                || stats.object_id != row.object_id
+                || stats.index_generation != row.index_generation
+                || stats.sections.len() != format.sections.len()
+            {
+                return Err(invalid("model statistics identity"));
+            }
+            for (measured, section) in stats.sections.iter().zip(&format.sections) {
+                owners.checkpoint(work).await?;
+                if measured.section != section.id.0
+                    || measured.key_bytes
+                        > measured
+                            .records
+                            .saturating_mul(i64::from(section.key_bytes.get()))
+                    || measured.value_bytes
+                        > measured
+                            .records
+                            .saturating_mul(i64::from(section.value_bytes.get()))
+                {
+                    return Err(invalid("model section statistics"));
+                }
+            }
+            summaries += 1;
+        }
         runtime.validate_configuration(
             row.format_id(),
             row.configuration()?,
@@ -186,6 +213,9 @@ async fn validate_model_instances(
                 return Err(invalid("model operation grant"));
             }
         }
+    }
+    if summaries != definitions.model_statistics.len() {
+        return Err(invalid("orphan model statistics"));
     }
     Ok(())
 }

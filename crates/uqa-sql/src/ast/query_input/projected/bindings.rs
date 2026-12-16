@@ -148,7 +148,8 @@ projected_enum!(TextOutputFunction {
 
 projected_enum!(ModelReport {
     Instances,
-    Operations
+    Operations,
+    Statistics
 });
 
 projected_enum!(CatalogRecord {

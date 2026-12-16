@@ -67,7 +67,7 @@ impl Records {
         .map_err(|err| storage_error("retire data model", &err))
     }
 
-    fn source(&self) -> Result<RecordSource<'_>, SQLError> {
+    pub(super) fn source(&self) -> Result<RecordSource<'_>, SQLError> {
         Ok(match self {
             Self::Memory(records) => RecordSource::Memory(records),
             Self::Persistent(session) => RecordSource::Persistent(store(session)?),
