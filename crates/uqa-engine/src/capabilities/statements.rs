@@ -40,7 +40,7 @@ impl Engine {
                 sequence_alteration: self,
                 owners: self,
                 renames: self,
-                transforms: self,
+                type_support: self,
                 event_triggers: self,
                 statistics_objects: self,
                 extensions: self,

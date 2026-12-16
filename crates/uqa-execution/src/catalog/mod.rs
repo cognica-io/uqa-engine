@@ -27,6 +27,7 @@ pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
 pub use named_tuples::NamedTupleStorage;
+pub mod casts;
 pub mod extensions;
 pub mod object_annotation;
 pub mod publications;
@@ -47,6 +48,7 @@ pub mod transforms;
 pub mod tuples;
 pub mod type_identity_restoration;
 pub(crate) mod type_records;
+pub mod type_support;
 pub mod value_restoration;
 pub mod view;
 
@@ -211,6 +213,7 @@ pub struct CatalogDefinitionSnapshot {
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub parameter_grants: RetainedValue<uqa_sql::catalog::security::parameters::ParameterGrants>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
+    pub casts: RetainedValue<uqa_sql::catalog::casts::Casts>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,

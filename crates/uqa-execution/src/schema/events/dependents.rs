@@ -14,6 +14,34 @@ use uqa_sql::{
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 impl EventLifecycleContext<'_> {
+    pub(crate) fn remove_dependent_rule(
+        &self,
+        table: String,
+        name: String,
+        cascade: bool,
+    ) -> Result<(), SQLError> {
+        self.drop_rule(&DropRule {
+            name,
+            table,
+            if_exists: false,
+            cascade,
+        })
+    }
+
+    pub(crate) fn remove_dependent_trigger(
+        &self,
+        table: String,
+        name: String,
+        cascade: bool,
+    ) -> Result<(), SQLError> {
+        self.drop_trigger(&DropTrigger {
+            name,
+            table,
+            if_exists: false,
+            cascade,
+        })
+    }
+
     pub fn rewrite_event_routine_identity(
         &self,
         target: &uqa_sql::ast::FunctionBinding,
@@ -170,24 +198,14 @@ impl EventLifecycleContext<'_> {
             });
         }
         for name in dependent_triggers {
-            self.drop_trigger(&DropTrigger {
-                name: name.clone(),
-                table: table.to_string(),
-                if_exists: false,
-                cascade: true,
-            })?;
+            self.remove_dependent_trigger(table.to_string(), name.clone(), true)?;
             self.notice(uqa_sql::SQLNotice::notice(format!(
                 "drop cascades to trigger {name} on table {table}"
             )));
         }
         for (event_relation, name) in dependent_rules {
             let event_table = event_relation.qualified_name();
-            self.drop_rule(&DropRule {
-                name: name.clone(),
-                table: event_table.clone(),
-                if_exists: false,
-                cascade: true,
-            })?;
+            self.remove_dependent_rule(event_table.clone(), name.clone(), true)?;
             self.notice(uqa_sql::SQLNotice::notice(format!(
                 "drop cascades to rule {name} on table {event_table}"
             )));

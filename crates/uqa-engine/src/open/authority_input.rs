@@ -11,8 +11,8 @@ use std::sync::Arc;
 use uqa_execution::catalog::large_objects::LargeObjectCatalogInput;
 use uqa_execution::{
     catalog::{
-        collations::CollationCatalogInput, domain::DomainRestoreState,
-        event_triggers::persistence::EventTriggerCatalogInput,
+        casts::persistence::CastCatalogInput, collations::CollationCatalogInput,
+        domain::DomainRestoreState, event_triggers::persistence::EventTriggerCatalogInput,
         publications::persistence::PublicationCatalogInput,
         replication_origins::persistence::ReplicationOriginCatalogInput,
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
@@ -63,6 +63,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     SecurityLabels {
         input: SecurityLabelInput,
+        domains: DomainRestoreState,
+    },
+    Casts {
+        input: CastCatalogInput,
         domains: DomainRestoreState,
     },
     Transforms {
@@ -403,7 +407,10 @@ impl PersistentAuthorityInput {
                 Self::read_security_labels(input, domains, engine, limits, control)?
             }
             Self::Transforms { mut input, domains } => {
-                advance_definitions!(input,domains,Transforms,transforms => EventTriggers,event_triggers,EventTriggerCatalogInput)
+                advance_definitions!(input,domains,Transforms,transforms => Casts,casts,CastCatalogInput)
+            }
+            Self::Casts { mut input, domains } => {
+                advance_definitions!(input,domains,Casts,casts => EventTriggers,event_triggers,EventTriggerCatalogInput)
             }
             Self::EventTriggers { mut input, domains } => {
                 advance_definitions!(input,domains,EventTriggers,event_triggers => StatisticsObjects,statistics_objects,StatisticsCatalogInput)

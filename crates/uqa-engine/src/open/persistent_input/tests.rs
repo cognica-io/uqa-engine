@@ -41,15 +41,7 @@ fn persistent_schema_restore_keeps_selected_authority_and_accepts_later_namespac
     let original = source.durable.schemas.read().clone();
     let control = StorageReadControl::with_limit(32 << 20);
     let mut input = input(&source, &control);
-    let mut reached = false;
-    for _ in 0..65536 {
-        assert!(input.advance(1).unwrap().is_none());
-        if matches!(input.candidate.as_ref().unwrap().stage, Stage::Schemas(_)) {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached);
+    advance_to(&mut input, |stage| matches!(stage, Stage::Schemas(_)));
     assert!(input.advance(3).unwrap().is_none());
     source
         .sql("ALTER SCHEMA selected RENAME TO later", &[])
@@ -91,16 +83,7 @@ fn persistent_role_restore_keeps_the_original_snapshot_and_accepts_later_authori
     let original_members = source.durable.role_memberships.read().clone();
     let control = StorageReadControl::with_limit(32 << 20);
     let mut input = input(&source, &control);
-    for _ in 0..65536 {
-        if matches!(input.candidate.as_ref().unwrap().stage, Stage::Roles(_)) {
-            break;
-        }
-        assert!(input.advance(1).unwrap().is_none());
-    }
-    assert!(matches!(
-        input.candidate.as_ref().unwrap().stage,
-        Stage::Roles(_)
-    ));
+    advance_to(&mut input, |stage| matches!(stage, Stage::Roles(_)));
     assert!(input.advance(3).unwrap().is_none());
     source
         .sql("ALTER ROLE team RENAME TO team_later", &[])
@@ -143,6 +126,19 @@ fn input(source: &Engine, control: &StorageReadControl) -> PersistentEngineInput
         control,
     )
     .unwrap()
+}
+
+fn advance_to(input: &mut PersistentEngineInput, selected: impl Fn(&Stage) -> bool) {
+    for _ in 0..65536 {
+        if selected(&input.candidate.as_ref().unwrap().stage) {
+            return;
+        }
+        assert!(
+            input.advance(1).unwrap().is_none(),
+            "restore completed before the requested catalog stage"
+        );
+    }
+    panic!("persistent Engine input did not reach the requested stage");
 }
 
 fn finish(input: &mut PersistentEngineInput) -> PersistentEngineState {
@@ -348,11 +344,7 @@ fn persistent_constraint_restore_rejects_global_collisions_and_releases_the_tran
     catalog.save_table(&second).unwrap();
     let control = StorageReadControl::with_limit(32 << 20);
     let mut input = input(&source, &control);
-    assert!(input.advance(1).unwrap().is_none());
-    assert!(matches!(
-        input.candidate.as_ref().unwrap().stage,
-        Stage::Constraints(_)
-    ));
+    advance_to(&mut input, |stage| matches!(stage, Stage::Constraints(_)));
     let backend = Arc::clone(
         input
             .candidate

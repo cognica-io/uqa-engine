@@ -4,6 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+mod casts;
+
 use super::*;
 use uqa_core::{
     catalog_identity::DatabaseId,

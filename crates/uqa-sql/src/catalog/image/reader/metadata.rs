@@ -232,11 +232,13 @@ impl<'a> CatalogImageReader<'a> {
                 let (name, row) = entries.next()?;
                 self.event_trigger(name, row);
             }
+            Entries::Casts(entries) => {
+                let (&key, row) = entries.next()?;
+                self.fields.fixed_record(row.fields(key));
+            }
             Entries::Transforms(entries) => {
                 let (&key, row) = entries.next()?;
-                for field in row.catalog_oids(key) {
-                    self.fields.scalar(field.to_le_bytes());
-                }
+                self.fields.fixed_record(row.catalog_oids(key));
             }
             Entries::Composites(entries) => {
                 let (key, value) = entries.next()?;

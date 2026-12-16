@@ -643,6 +643,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                     oid, control,
                 );
             }
+            FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key) => {
+                return crate::expr::type_by_oid_with_control(
+                    key.target.get(),
+                    resolver.and_then(|resolver| resolver.enum_labels()),
+                    control,
+                )
+                .map(Some);
+            }
             FunctionDispatch::TypeSupport {
                 operation,
                 type_oid,

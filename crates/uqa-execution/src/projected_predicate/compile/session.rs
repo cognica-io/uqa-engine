@@ -36,6 +36,16 @@ pub(super) fn required(
         needs_session(op, left.as_deref(), right.as_deref(), control)
     };
     match expression {
+        ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        } if binding
+            .dispatch
+            .and_then(FunctionDispatch::cast_operation)
+            .is_some() =>
+        {
+            Ok(true)
+        }
         ScalarExpr::Cast { expr, .. } => {
             let source = uqa_sql::scalar_type_with_control(expr, schema, params, control)?;
             let target = uqa_sql::scalar_type_with_control(expression, schema, params, control)?;

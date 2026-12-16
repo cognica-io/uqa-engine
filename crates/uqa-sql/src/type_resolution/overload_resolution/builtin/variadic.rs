@@ -7,10 +7,9 @@
 //! A borrowed expanded signature reuses ordinary overload scoring without copying declarations.
 
 use super::{
-    builtin_canonical_type_name, canonical_column_type_name_with_control,
-    match_signature_with_control, BorrowedMatch, BuiltinFunctionOverload, ColumnType,
-    MatchedFunctionSignature, Produced, ProductionControl, ProductionVec, RoutineCallDescriptor,
-    SignatureParameters, ValueRetentionError,
+    builtin_canonical_type_name, canonical_column_type_name_with_control, BorrowedMatch,
+    BuiltinFunctionOverload, ColumnType, MatchedFunctionSignature, Produced, ProductionControl,
+    ProductionVec, RoutineCallDescriptor, SignatureParameters, ValueRetentionError,
 };
 use crate::ast::{RoutineInvocationBinding, RoutineVariadicMode};
 
@@ -60,6 +59,7 @@ impl SignatureParameters for Expanded<'_> {
 pub(super) fn match_call(
     builtin: &BuiltinFunctionOverload,
     call: RoutineCallDescriptor<'_>,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<MatchedFunctionSignature>>, ValueRetentionError> {
     control.check()?;
@@ -67,10 +67,11 @@ pub(super) fn match_call(
         if call.explicit_variadic && call.argument_names.iter().any(Option::is_some) {
             return Ok(None);
         }
-        return match_signature_with_control(
+        return super::super::signature::match_signature_in_catalog(
             builtin,
             call.argument_names,
             call.argument_types,
+            catalog,
             control,
         );
     }
@@ -80,10 +81,11 @@ pub(super) fn match_call(
         _ => return Ok(None),
     };
     if call.explicit_variadic {
-        return match_signature_with_control(
+        return super::super::signature::match_signature_in_catalog(
             builtin,
             call.argument_names,
             call.argument_types,
+            catalog,
             control,
         );
     }
@@ -96,10 +98,11 @@ pub(super) fn match_call(
         element,
         count: builtin.argument_types.len().max(call.argument_types.len()),
     };
-    let Some(matched) = match_signature_with_control(
+    let Some(matched) = super::super::signature::match_signature_in_catalog(
         &parameters,
         call.argument_names,
         call.argument_types,
+        catalog,
         control,
     )?
     else {

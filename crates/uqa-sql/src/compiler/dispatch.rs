@@ -324,6 +324,7 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         | NodeEnum::CreateRangeStmt(_)
         | NodeEnum::CompositeTypeStmt(_)
         | NodeEnum::AlterEnumStmt(_) => type_lifecycle::compile_type_statement(inner),
+        NodeEnum::CreateCastStmt(stmt) => super::casts::create(stmt).map(Statement::CreateCast),
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
         }

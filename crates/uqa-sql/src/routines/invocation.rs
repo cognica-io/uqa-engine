@@ -60,15 +60,29 @@ pub fn routine_resolution_error(
 pub fn runtime_argument_types(
     args: &[(Option<String>, Value)],
 ) -> Result<Vec<Option<ColumnType>>, SQLError> {
+    runtime_argument_types_in(args, None)
+}
+
+/// Bind values without a declared invocation using the same physical types as host calls.
+pub fn runtime_argument_types_in(
+    args: &[(Option<String>, Value)],
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+) -> Result<Vec<Option<ColumnType>>, SQLError> {
     args.iter()
-        .map(|(_, value)| {
-            if matches!(value, Value::Null) {
-                Ok(None)
-            } else {
-                ColumnType::from_sql_name(value_type_name(value)).map(Some)
-            }
-        })
+        .map(|(_, value)| runtime_column_type(value, catalog))
         .collect()
+}
+
+pub fn runtime_column_type(
+    value: &Value,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+) -> Result<Option<ColumnType>, SQLError> {
+    crate::type_resolution::runtime_value_type_with_control(
+        value,
+        catalog,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .map(|ty| ty.map(|ty| ty.into_uncontrolled().expect("ordinary runtime type")))
 }
 
 pub fn specialized_definition(
@@ -149,10 +163,24 @@ pub(crate) fn validate_specialized_definition(
 }
 
 pub fn runtime_record_column_type(value: &Value) -> Option<crate::ast::ColumnType> {
-    if matches!(value, Value::Null) {
-        return None;
-    }
-    crate::ast::ColumnType::from_sql_name(crate::expr::value_type_name(value)).ok()
+    runtime_column_type(value, None).expect("ordinary carrier inference without catalog lookup")
+}
+
+pub fn record_column_type_in(
+    catalog: &dyn RoutineTypeCatalog,
+    value: &Value,
+) -> Result<Option<ColumnType>, SQLError> {
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let ty = crate::type_resolution::runtime_value_type_from(value, &control, |oid| {
+        catalog
+            .resolve_catalog_user_type_by_oid(oid)
+            .map(|ty| {
+                ty.retain_external_with_control(&control)
+                    .map_err(Into::into)
+            })
+            .transpose()
+    })?;
+    Ok(ty.map(|ty| ty.into_uncontrolled().expect("ordinary runtime type")))
 }
 
 pub fn coerce_anonymous_record_value(

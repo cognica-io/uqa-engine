@@ -45,6 +45,7 @@ pub enum CatalogObjectTarget {
     ForeignWrapper(String),
     ForeignServer(String),
     TextSearchConfiguration(Vec<String>),
+    Cast(super::CastTarget),
     Transform(super::TransformTarget),
 }
 

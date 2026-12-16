@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `CREATE CAST` and `DROP CAST` for SQL types, including extension types. Casts appear in `pg_cast` and retain their support functions across renames, reopening and incremental restore.
 - Added `array_to_json` and the optional line break argument to `row_to_json`. SQL quoting, array text conversion and JSON construction use the registered output function for extension values.
 - `CREATE TYPE name (...)` can complete a shell using registered package input and output functions. The type keeps its OID and acquires a generated array, storage attributes and dependencies on its support functions. Casts, table columns and array input and output use the registered type. Full and incremental backups preserve stored values. C type descriptors report `UQA_TYPE_EXTENSION` for the completed type.
 - Superusers can bind `LANGUAGE C` type functions to registered package symbols. An input function can pass its value directly to an output function while the type is still a shell. The catalog retains their module, symbol, operation and type dependencies across shell completion, reopen and backup restoration.
@@ -43,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `CREATE INDEX` again reports invalid storage parameters before errors in plain key columns, included columns and volatile key expressions. Errors in the predicate still take precedence.
 - Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
 - Fixed the case-insensitive ordering of parameter names in `SHOW ALL` and `pg_settings`.
 - Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.

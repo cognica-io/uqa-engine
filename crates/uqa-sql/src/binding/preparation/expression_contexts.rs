@@ -165,13 +165,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             &self.scope.control(),
         )?;
         if let Some(site) = site {
-            if let Some(binding) = crate::type_resolution::declared_cast_function(
+            if let Some(binding) = crate::type_resolution::select_declared_cast(
                 source.ty.as_deref(),
                 target,
                 self.routines,
+                crate::ast::CastContext::Explicit,
                 &self.scope.control(),
             )? {
-                self.parameters.retain_call(site, &binding)?;
+                self.parameters.retain_cast(site, binding)?;
             }
         }
         if source

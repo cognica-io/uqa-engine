@@ -57,7 +57,7 @@ enum Scheduled {
     Authority,
     Foreign,
     Types,
-    Transforms,
+    TypeSupport,
     DatabaseEventTriggers,
     Extensions,
     LogicalReplication,
@@ -79,7 +79,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Authority),
     Predicate::Scheduled(Scheduled::Foreign),
     Predicate::Scheduled(Scheduled::Types),
-    Predicate::Scheduled(Scheduled::Transforms),
+    Predicate::Scheduled(Scheduled::TypeSupport),
     Predicate::Scheduled(Scheduled::DatabaseEventTriggers),
     Predicate::Scheduled(Scheduled::Extensions),
     Predicate::Scheduled(Scheduled::LogicalReplication),
@@ -330,7 +330,10 @@ impl Scheduled {
         match self {
             Self::Namespaces | Self::Names | Self::Authority | Self::Types => true,
             Self::Foreign => foreign::has_bindings(snapshot),
-            Self::Transforms => !snapshot.definitions.transforms.is_empty(),
+            Self::TypeSupport => {
+                !snapshot.definitions.transforms.is_empty()
+                    || !snapshot.definitions.casts.is_empty()
+            }
             Self::DatabaseEventTriggers => !snapshot.definitions.event_triggers.is_empty(),
             Self::Extensions => {
                 !snapshot.definitions.installed_extensions.is_empty()
@@ -414,7 +417,7 @@ impl Scheduled {
             Self::Types => {
                 reader!(input => super::type_dependencies::from_input(catalog.snapshot(), &original, input))
             }
-            Self::Transforms => {
+            Self::TypeSupport => {
                 reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
             }
             Self::StatisticsObjects => {
@@ -487,7 +490,7 @@ impl Scheduled {
                 &mut (),
             )),
             Self::Types => validate_types(catalog.snapshot(), memory, cancellation),
-            Self::Transforms => crate::catalog::selection_work::inline(
+            Self::TypeSupport => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
             ),
             Self::StatisticsObjects => {

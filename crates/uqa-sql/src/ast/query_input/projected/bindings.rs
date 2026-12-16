@@ -39,7 +39,15 @@ projected_struct!(OperatorResolutionError {
     message: required
 });
 
+use crate::catalog::casts::CastKey;
+projected_struct!(CastKey {
+    source: required,
+    target: required
+});
+
 projected_enum!(FunctionDispatch {
+    BinaryCast(value),
+    InputOutputCast(value),
     NumericOperator(value),
     CatalogBinary,
     TypeSupport { operation: required, type_oid: required },

@@ -31,6 +31,8 @@ impl<'a> Input<'a, '_> {
                 | "Range"
                 | "Enum"
                 | "TypeSupport"
+                | "BinaryCast"
+                | "InputOutputCast"
                 | "JsonPath"
                 | "JsonExtract"
                 | "CollationFor"
@@ -77,6 +79,8 @@ impl<'a> Input<'a, '_> {
                 operation,
                 type_oid,
             }),
+            "BinaryCast" => self.cast_key(token).map(FunctionDispatch::BinaryCast),
+            "InputOutputCast" => self.cast_key(token).map(FunctionDispatch::InputOutputCast),
             "TypeSupport" => self.typed_operation(token, |operation, type_oid| D::TypeSupport {
                 operation,
                 type_oid,
@@ -143,6 +147,18 @@ impl<'a> Input<'a, '_> {
             },
         )?;
         Ok(ArraySliceBounds::from_stored_masks(masks))
+    }
+
+    fn cast_key(
+        &mut self,
+        token: JsonToken<'a>,
+    ) -> Result<crate::catalog::casts::CastKey, InputError> {
+        let mut types = [0_u32; 2];
+        self.fields(token, &["source", "target"], 3, |_, index, value| {
+            types[index] = number(value)?;
+            Ok(())
+        })?;
+        crate::catalog::casts::CastKey::new(types[0], types[1]).ok_or_else(invalid)
     }
 
     fn pattern_dispatch(&mut self, token: JsonToken<'a>) -> Result<FunctionDispatch, InputError> {

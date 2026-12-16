@@ -82,10 +82,13 @@ impl RecordVariableDescriptor {
             let ty = if let Some(ty) = source {
                 ty
             } else {
-                inferred = uqa_sql::routines::invocation::runtime_record_column_type(&value)
-                    .unwrap_or(uqa_sql::ColumnType::Pseudo(
-                        uqa_sql::ast::ExpressionPseudoType::Unknown,
-                    ));
+                inferred = uqa_sql::routines::invocation::runtime_column_type(
+                    &value,
+                    Some(&EngineValueCatalog(engine)),
+                )?
+                .unwrap_or(uqa_sql::ColumnType::Pseudo(
+                    uqa_sql::ast::ExpressionPseudoType::Unknown,
+                ));
                 &inferred
             };
             let text = uqa_sql::result::format_postgres_text(&value, ty, Some(engine))?;

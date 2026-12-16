@@ -63,6 +63,23 @@ where
                 .map_err(Into::into)?;
             expression = OwnedScalarExpr::cast(argument, name, false, control)?;
         }
+        Some(SelectedCall::Cast(cast)) => {
+            let name = control.copy_text(&cast.binding.name)?;
+            let argument = expression
+                .select_child_from(0, control, work)
+                .await
+                .map_err(Into::into)?;
+            expression = OwnedScalarExpr::call_from(
+                name,
+                Some(cast.binding),
+                cast.arguments.owned(argument, control)?,
+                control,
+                control,
+                work,
+            )
+            .await
+            .map_err(Into::into)?;
+        }
         Some(SelectedCall::Routine(selected)) => {
             if matches!(&*expression, ScalarExpr::Func { .. }) {
                 expression = expression
@@ -71,22 +88,6 @@ where
                     .map_err(Into::into)?;
                 expression = crate::type_resolution::json_path::normalize_retained_owned_from(
                     expression, control, work,
-                )
-                .await
-                .map_err(Into::into)?;
-            } else if matches!(&*expression, ScalarExpr::Cast { .. }) {
-                let name = control.copy_text(&selected.name)?;
-                let argument = expression
-                    .select_child_from(0, control, work)
-                    .await
-                    .map_err(Into::into)?;
-                expression = OwnedScalarExpr::call_from(
-                    name,
-                    Some(selected),
-                    std::iter::once(argument),
-                    control,
-                    control,
-                    work,
                 )
                 .await
                 .map_err(Into::into)?;

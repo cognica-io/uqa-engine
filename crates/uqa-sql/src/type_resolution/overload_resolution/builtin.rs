@@ -11,8 +11,8 @@ mod variadic;
 use super::{
     bound_function_resolution_error, builtin_canonical_type_name, candidates::Candidates,
     canonical_column_type_name_with_control, canonical_routine_type_name_with_control,
-    function_resolution_error, match_signature_with_control, rank_function_matches_with_control,
-    MatchedBuiltinFunction, MatchedFunctionSignature, RankedFunctionMatch, SignatureParameters,
+    function_resolution_error, rank_function_matches_with_control, MatchedBuiltinFunction,
+    MatchedFunctionSignature, RankedFunctionMatch, SignatureParameters,
 };
 use crate::{
     ast::FunctionBinding,
@@ -122,6 +122,9 @@ impl BuiltinFunctionOverload {
 }
 
 impl SignatureParameters for BuiltinFunctionOverload {
+    fn declared_type(&self, index: usize) -> Option<&ColumnType> {
+        self.argument_types.get(index)
+    }
     fn accepts_polymorphic_types(&self) -> bool {
         true
     }
@@ -194,6 +197,7 @@ pub(crate) fn builtin_binding_matches_with_control(
 pub(crate) fn match_builtin(
     builtin: &BuiltinFunctionOverload,
     call: RoutineCallDescriptor<'_>,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<MatchedFunctionSignature>>, ValueRetentionError> {
     if builtin.default_arguments > builtin.argument_types.len()
@@ -201,7 +205,7 @@ pub(crate) fn match_builtin(
     {
         return Ok(None);
     }
-    variadic::match_call(builtin, call, control)
+    variadic::match_call(builtin, call, catalog, control)
 }
 
 #[must_use]
@@ -225,7 +229,7 @@ pub fn match_builtin_function_call(
     builtin: BuiltinFunctionOverload,
     call: RoutineCallDescriptor<'_>,
 ) -> Option<MatchedBuiltinFunction> {
-    let matched = match_builtin(&builtin, call, &ProductionControl::uncontrolled())
+    let matched = match_builtin(&builtin, call, None, &ProductionControl::uncontrolled())
         .expect("ordinary signature matching cannot be cancelled or limited")?
         .into_uncontrolled()
         .expect("ordinary matching workspace has no reservation");
@@ -332,7 +336,7 @@ pub(crate) fn resolve_local_builtin_call_with_control(
     builtins: &[BuiltinFunctionOverload],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
-    let selected = select_call_with_control(name, binding, call, builtins, control)?;
+    let selected = select_call_with_control(name, binding, call, builtins, None, control)?;
     resolved(selected, call.argument_types, control)
 }
 
@@ -344,6 +348,26 @@ pub(in crate::type_resolution) fn select_local_builtin_with_control<'a>(
     builtins: &'a [BuiltinFunctionOverload],
     control: &ProductionControl<'_>,
 ) -> Result<BorrowedMatch<'a>, SQLError> {
+    select_local_builtin_in_catalog(
+        name,
+        binding,
+        argument_names,
+        argument_types,
+        builtins,
+        None,
+        control,
+    )
+}
+
+pub(in crate::type_resolution) fn select_local_builtin_in_catalog<'a>(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    argument_names: &[Option<String>],
+    argument_types: &[Option<ColumnType>],
+    builtins: &'a [BuiltinFunctionOverload],
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<BorrowedMatch<'a>, SQLError> {
     select_call_with_control(
         name,
         binding,
@@ -353,6 +377,7 @@ pub(in crate::type_resolution) fn select_local_builtin_with_control<'a>(
             explicit_variadic: false,
         },
         builtins,
+        catalog,
         control,
     )
 }
@@ -362,6 +387,7 @@ fn select_call_with_control<'a>(
     binding: Option<&FunctionBinding>,
     call: RoutineCallDescriptor<'_>,
     builtins: &'a [BuiltinFunctionOverload],
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<BorrowedMatch<'a>, SQLError> {
     let RoutineCallDescriptor {
@@ -376,7 +402,7 @@ fn select_call_with_control<'a>(
         }
         for builtin in builtins {
             if builtin_binding_matches_with_control(builtin, binding, control)? {
-                let matched = match_builtin(builtin, call, control)?
+                let matched = match_builtin(builtin, call, catalog, control)?
                     .ok_or_else(|| bound_function_resolution_error(binding))?;
                 return Ok(BorrowedMatch {
                     builtin,
@@ -391,7 +417,7 @@ fn select_call_with_control<'a>(
     for builtin in builtins {
         control.check()?;
         if builtin_name_matches(name, &builtin.name) {
-            if let Some(signature) = match_builtin(builtin, call, control)? {
+            if let Some(signature) = match_builtin(builtin, call, catalog, control)? {
                 candidates.push(BorrowedMatch {
                     builtin,
                     signature,

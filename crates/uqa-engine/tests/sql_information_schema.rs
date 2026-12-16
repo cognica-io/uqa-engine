@@ -73,11 +73,37 @@ fn information_schema_tables_lists_user_tables() {
 }
 
 #[test]
+fn initial_extension_description_uses_the_installed_object_address() {
+    let eng = Engine::new();
+    let result = eng
+        .sql(
+            "SELECT d.objsubid, d.description
+               FROM pg_catalog.pg_description AS d
+               JOIN pg_catalog.pg_extension AS e ON e.oid = d.objoid
+              WHERE d.classoid = 'pg_extension'::regclass AND e.extname = 'plpgsql'",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0]["objsubid"], Value::Int(0));
+    assert_eq!(
+        result.rows[0]["description"],
+        Value::Str("PL/pgSQL procedural language".into())
+    );
+}
+
+#[test]
 fn empty_pg18_catalog_relations_keep_their_declared_row_types() {
     let eng = Engine::new();
 
+    eng.sql("CREATE TABLE unannotated (id integer)", &[])
+        .unwrap();
     let descriptions = eng
-        .sql("SELECT * FROM pg_catalog.pg_description", &[])
+        .sql(
+            "SELECT * FROM pg_catalog.pg_description
+              WHERE classoid = 'pg_class'::regclass AND objoid = 'unannotated'::regclass",
+            &[],
+        )
         .unwrap();
     assert_eq!(
         descriptions.columns,

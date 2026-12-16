@@ -69,7 +69,7 @@ impl CatalogDependencies {
         cache::record_build();
         let mut builder = DependencyBuilder::new(context, catalog, resolution)?;
         builder.record_types()?;
-        builder.record_transforms();
+        builder.record_type_support();
         builder.record_text_search();
         builder.record_extensions();
         builder.record_relations()?;

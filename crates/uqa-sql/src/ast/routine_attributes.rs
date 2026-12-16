@@ -19,7 +19,7 @@ pub struct RoutineAttributeClauses {
     pub invalid_parallel: Option<String>,
     /// The types `TRANSFORM FOR TYPE` names.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub transform_types: Vec<RoutineTransformType>,
+    pub transform_types: Vec<WrittenType>,
     /// The body form `interpret_AS_clause` rejects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_error: Option<RoutineBodyError>,
@@ -71,14 +71,17 @@ impl RoutineAttributeClause {
     }
 }
 
-/// A type that a `TRANSFORM FOR TYPE` clause names.
+/// Source spelling and resolution name retained for a type in a DDL target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RoutineTransformType {
+pub struct WrittenType {
     /// The name the catalog resolves.
     pub type_name: String,
     /// The name as written, as `TypeNameToString` spells it.
     pub written: String,
 }
+
+/// The same type reference in a routine's transform clause.
+pub type RoutineTransformType = WrittenType;
 
 /// A body that `interpret_AS_clause` rejects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

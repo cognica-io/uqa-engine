@@ -127,6 +127,7 @@ pub(super) const CATALOG_BINARY_TAG: u8 = 47;
 pub(super) const TYPE_SUPPORT_TAG: u8 = 48;
 pub(super) const FIXED_PROCEDURE_TAG: u8 = 49;
 pub(super) const TEXT_OUTPUT_TAG: u8 = 50;
+pub(super) const DECLARED_CAST_TAG: u8 = 51;
 
 operation_tags!(
     crate::catalog::builtin_routines::TextOutputFunction,
@@ -173,6 +174,7 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
     match value {
         D::NumericOperator(_) => 0,
         D::CatalogBinary => CATALOG_BINARY_TAG,
+        D::BinaryCast(_) | D::InputOutputCast(_) => DECLARED_CAST_TAG,
         D::TextOutput(_) => TEXT_OUTPUT_TAG,
         D::CatalogRecord(_) | D::Backend(_) | D::IndexBuildPhaseName => FIXED_PROCEDURE_TAG,
         D::TypeSupport { .. } => TYPE_SUPPORT_TAG,

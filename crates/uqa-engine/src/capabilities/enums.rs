@@ -122,6 +122,17 @@ impl EnumLabelCatalog for Engine {
         })
     }
 
+    fn admit_base_payload(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_core::Value>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.admit_payload(reference, bytes, control)
+        })
+    }
+
     fn extension_output(
         &self,
         value: &uqa_core::extensions::ExtensionValue,
@@ -176,7 +187,28 @@ impl EnumLabelCatalog for Engine {
         )
     }
 
-    fn value_range_cast_binding(
+    fn value_cast(
+        &self,
+        key: uqa_sql::catalog::casts::CastKey,
+    ) -> Option<uqa_sql::catalog::casts::StoredCast> {
+        self.catalog_read_view()
+            .snapshot()
+            .definitions
+            .casts
+            .get(&key)
+            .copied()
+    }
+
+    fn value_has_casts(&self) -> bool {
+        !self
+            .catalog_read_view()
+            .snapshot()
+            .definitions
+            .casts
+            .is_empty()
+    }
+
+    fn value_cast_binding(
         &self,
         source: u32,
         target: u32,
@@ -184,7 +216,7 @@ impl EnumLabelCatalog for Engine {
     ) -> Result<Option<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>>, uqa_sql::SQLError>
     {
         self.catalog_read_view()
-            .range_cast_binding(source, target, control)
+            .cast_binding(source, target, control)
     }
 
     fn value_range_type(

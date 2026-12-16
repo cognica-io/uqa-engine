@@ -72,6 +72,7 @@ impl RoutineOverloadContext<'_> {
             }
             matching::match_candidate(
                 &self.catalog.routine_type_snapshot(),
+                self.catalog.routine_cast_catalog(),
                 function,
                 call,
                 kind,

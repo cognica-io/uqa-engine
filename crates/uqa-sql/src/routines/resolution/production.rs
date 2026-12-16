@@ -266,12 +266,13 @@ fn resolve_return_type(
 
 pub(super) fn match_ordinary(
     catalog: &super::RoutineTypeSnapshot,
+    casts: Option<&dyn crate::expr::SQLValueCatalog>,
     function: crate::routines::SQLRoutine,
     call: crate::type_resolution::RoutineCallDescriptor<'_>,
     kind: RoutineCallKind,
 ) -> Result<Option<crate::routines::StaticFunctionMatch>, RoutineSignatureMatchError> {
     let control = ProductionControl::uncontrolled();
-    match matching::match_candidate(catalog, function, call, kind, &control) {
+    match matching::match_candidate(catalog, casts, function, call, kind, &control) {
         Ok(matched) => Ok(matched.map(|matched| {
             let signature = matched
                 .signature

@@ -8,7 +8,10 @@ use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values
 use crate::ast::routine_attributes::{
     RoutineAttributeClause, RoutineAttributeClauses, RoutineBodyError, RoutineTransformType,
 };
-use crate::ast::{CreateTransform, DropTransform, TransformTarget};
+use crate::ast::{
+    CastContext, CastImplementation, CastTarget, CreateCast, CreateTransform, DropCast,
+    DropTransform, TransformTarget,
+};
 
 stored_enum!(RoutineAttributeClause {
     As,
@@ -42,6 +45,27 @@ stored_enum!(RoutineBodyError {
 stored_struct!(RoutineTransformType {
     type_name: required,
     written: required,
+});
+
+stored_struct!(CastTarget {
+    source: required,
+    target: required
+});
+stored_enum!(CastImplementation { Binary, InputOutput, Function(value) });
+stored_enum!(CastContext {
+    Explicit,
+    Assignment,
+    Implicit
+});
+stored_struct!(CreateCast {
+    types: required,
+    implementation: required,
+    context: required
+});
+stored_struct!(DropCast {
+    types: required,
+    if_exists: required,
+    cascade: required
 });
 
 stored_struct!(TransformTarget {

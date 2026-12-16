@@ -57,7 +57,7 @@ A unit is complete only when its exit evidence is recorded against the actual so
 | Package registry and pre-open options | None | Core, SQL, Execution, Engine adapters | SQL package registration and startup options merged in #1661. Host type exports and deployment admission are in #1662. See [record 66](0018-extension-progress.md). |
 | SQL extension lifecycle | Package registry; type object lifecycle | SQL, Execution, Engine adapters | Installation, updates, schema changes, membership, privileges, dump configuration and removal merged in #1661. See [record 67](0018-extension-progress.md) for verification. |
 | Extension value envelope and host base types | SQL extension lifecycle | Core, SQL, Execution, Storage | #1662 supplies checked storage frames, codec deployment and the rational reference. External routine binding merged in #1663. PR #1664 adds catalog completion, array declarations and physical fields. Consumer checks and differential tests are tracked in [record 68](0018-extension-progress.md). |
-| Operators, casts, operator classes and families | Extension value envelope and host base types | SQL, Execution | Not started |
+| Operators, casts, operator classes and families | Extension value envelope and host base types | SQL, Execution | PR #1665 covers declared casts, coercion and retained procedure identities. Operators, classes and families remain in [record 69](0018-extension-progress.md). |
 | Comparator indexes and semantic uniqueness | Operators, casts, operator classes and families | Storage, Execution, providers | Not started |
 | Generic data models | SQL extension lifecycle; comparator indexes | SQL, Execution, Operators, Storage | Not started |
 | Optimizer extensibility | Generic data models | Planner, SQL, Execution | Not started |
@@ -207,6 +207,14 @@ Each SQL script applies the destination control's optional `module_pathname` aft
 ### Operators, casts, operator classes and families
 
 Implement `CREATE CAST`, `CREATE OPERATOR`, `CREATE OPERATOR CLASS` and `CREATE OPERATOR FAMILY` with PostgreSQL resolution, and project `pg_cast`, `pg_operator`, `pg_opclass`, `pg_opfamily`, `pg_amop` and `pg_amproc` for implemented objects. Exit evidence: PostgreSQL 18.4 oracle suite for resolution, contexts and diagnostics.
+
+### Declared conversion identities
+
+A cast's lookup key is the pair of source and target OIDs. Its catalog identity is independent of its key and of the support procedure. The row carries the conversion method, coercion context and selected procedure identity and arity. A name change preserves both the procedure identity and cast identity. A drop followed by a declaration allocates a new cast identity. A conversion may have one, two or three procedure inputs. The second carries the destination typmod and the third distinguishes explicit syntax from an implicit conversion. An assignment may use an assignment or implicit cast. Function and operator selection considers implicit casts, with exact matches ranked first.
+
+Creation holds the type identities and selected procedure in the catalog transaction. The dependency graph relates the cast to both types, its procedure and any extension membership. On rollback the previous generation remains visible. The immutable registry snapshot supplies memory backup records in key order. Persistent catalogs use the same fixed-width field declaration when reading a record by key. The decoder rejects invalid methods, arities, zero identities, duplicate identities and mismatched keys. The restored type and procedure catalogs establish whether a structurally valid row can be used.
+
+For a snapshot with an unchanged key, an incremental restore either inherits the same row or reads the last replacement for that key. A removed key is absent in the restored snapshot. Since lookup, catalog projection and invocation read this restored generation and use the restored procedure identity, their results agree with those from the full image at that snapshot. The four-provider fixtures compare the initial, unchanged, changed and independent full images across addition, replacement, rename, deletion and rollback. The SQL reference uses the same rational type and cast declarations on PostgreSQL 18.4 and UQA.
 
 ### Comparator indexes and semantic uniqueness
 

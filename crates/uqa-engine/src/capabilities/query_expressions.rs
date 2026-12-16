@@ -590,11 +590,7 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
         binding: &uqa_sql::ast::FunctionBinding,
         args: &[(Option<String>, Value)],
     ) -> Option<std::result::Result<Value, SQLError>> {
-        crate::capabilities::routine_invocation::call_bound_user_scalar_function(
-            self.engine,
-            binding,
-            args,
-        )
+        self.engine.call_bound_user_function(binding, args)
     }
 
     fn routine_description_scope(
@@ -609,12 +605,8 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
         args: &[(Option<String>, Value)],
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Option<Result<uqa_core::memory::Produced<Value>, SQLError>> {
-        uqa_execution::routines::invocation::evaluate_bound_scalar_for_planning(
-            &self.engine.routine_invocation_context(),
-            binding,
-            args,
-            control,
-        )
+        self.engine
+            .call_bound_user_function_with_control(binding, args, control)
     }
 
     fn call_bound_user_function_with_descriptions(

@@ -416,6 +416,7 @@ impl RoutineOverloadContext<'_> {
             } else {
                 static_routine_match(
                     &self.catalog.routine_type_snapshot(),
+                    self.catalog.routine_cast_catalog(),
                     function,
                     argument_names,
                     argument_types,
@@ -466,6 +467,7 @@ fn resolve_static_routine_overload(
     for function in overloads {
         match static_routine_match(
             &snapshot,
+            catalog.routine_cast_catalog(),
             function,
             argument_names,
             argument_types,
@@ -531,6 +533,7 @@ pub(super) fn retain_earliest_effective_signatures(candidates: &mut Vec<StaticFu
 
 fn static_routine_match(
     catalog: &RoutineTypeSnapshot,
+    casts: Option<&dyn crate::expr::SQLValueCatalog>,
     function: crate::routines::SQLRoutine,
     argument_names: &[Option<String>],
     argument_types: &[Option<ColumnType>],
@@ -539,6 +542,7 @@ fn static_routine_match(
 ) -> Result<Option<StaticFunctionMatch>, RoutineSignatureMatchError> {
     production::match_ordinary(
         catalog,
+        casts,
         function,
         RoutineCallDescriptor {
             argument_names,

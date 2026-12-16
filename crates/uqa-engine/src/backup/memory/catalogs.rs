@@ -89,6 +89,7 @@ pub(super) fn image(
         MemoryCatalogSlot::Comments => native!(&source.comments),
         MemoryCatalogSlot::ScoringParameters => native!(&source.resources.scoring_params),
         MemoryCatalogSlot::DefaultPrivileges => sql_catalog!(default_acls),
+        MemoryCatalogSlot::Casts => sql_catalog!(casts),
         MemoryCatalogSlot::Transforms => sql_catalog!(transforms),
         MemoryCatalogSlot::EventTriggers => sql_catalog!(event_triggers),
         MemoryCatalogSlot::RoleSettings => sql_catalog!(role_settings),

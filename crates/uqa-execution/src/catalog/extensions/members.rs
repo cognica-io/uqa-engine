@@ -176,6 +176,7 @@ impl MemberRelocation<'_> {
             | CatalogObject::EventTrigger { .. }
             | CatalogObject::ForeignServer { .. }
             | CatalogObject::ForeignWrapper { .. }
+            | CatalogObject::Cast(_)
             | CatalogObject::Transform(_) => Ok(true),
             CatalogObject::Relation { identity, kind, .. } => {
                 if identity.schema != source {

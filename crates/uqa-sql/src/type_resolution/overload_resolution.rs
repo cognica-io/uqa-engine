@@ -193,7 +193,8 @@ pub(crate) use builtin::{
     builtin_binding_matches_with_control, resolve_local_builtin_call_with_control,
 };
 pub(super) use builtin::{
-    resolve_local_builtin_overload_with_control, select_local_builtin_with_control,
+    resolve_local_builtin_overload_with_control, select_local_builtin_in_catalog,
+    select_local_builtin_with_control,
 };
 
 pub(super) fn bound_function_resolution_error(binding: &FunctionBinding) -> SQLError {

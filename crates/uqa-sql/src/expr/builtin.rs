@@ -250,6 +250,8 @@ pub fn bound_scalar_function_strictness(
             }),
             FunctionDispatch::NumericOperator(_)
             | FunctionDispatch::CatalogBinary
+            | FunctionDispatch::BinaryCast(_)
+            | FunctionDispatch::InputOutputCast(_)
             | FunctionDispatch::TypeSupport { .. }
             | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
@@ -356,6 +358,10 @@ pub(super) fn eval_dispatched_builtin_with_control(
         }
         FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
             super::numeric_operator::eval_bound_operator_with_control(binding, evaluated, control)
+        }
+        cast @ (FunctionDispatch::BinaryCast(_) | FunctionDispatch::InputOutputCast(_)) => {
+            let operation = cast.cast_operation().expect("cast dispatch");
+            super::context::execute_cast(operation, evaluated, context.engine, control)
         }
         FunctionDispatch::TypeSupport {
             operation,

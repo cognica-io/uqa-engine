@@ -79,3 +79,113 @@ fn stored_routines_require_each_transform_in_their_own_language() {
         "missing transform for type 3802 in language sql",
     );
 }
+
+#[test]
+fn restored_casts_require_declared_types_and_valid_procedures() {
+    use std::num::NonZeroU32;
+    use uqa_sql::{
+        ast::CastContext,
+        catalog::{
+            casts::{CastKey, StoredCast},
+            operators::OperandType,
+        },
+    };
+    let text = OperandType::Text as u32;
+    let integer = OperandType::Int4 as u32;
+    let bigint = OperandType::Int8 as u32;
+    let procedure = CastConversion::Function {
+        oid: NonZeroU32::new(81_011).unwrap(),
+        arguments: 1,
+    };
+    for (source, target, conversion, diagnostic) in [
+        (
+            81_001,
+            text,
+            CastConversion::InputOutput,
+            "invalid type 81001",
+        ),
+        (
+            text,
+            81_002,
+            CastConversion::InputOutput,
+            "invalid type 81002",
+        ),
+        (
+            text,
+            integer,
+            CastConversion::Binary,
+            "not physically compatible",
+        ),
+        (
+            integer,
+            bigint,
+            CastConversion::InputOutput,
+            "conflicts with a built-in cast",
+        ),
+        (
+            text,
+            integer,
+            procedure,
+            "references missing procedure 81011",
+        ),
+    ] {
+        let mut image = snapshot();
+        let key = CastKey::new(source, target).unwrap();
+        let row = StoredCast {
+            oid: NonZeroU32::new(81_010).unwrap(),
+            conversion,
+            context: CastContext::Explicit,
+            temporary: false,
+        };
+        RetainedValue::make_mut(&mut image.definitions.casts)
+            .insert(key, row)
+            .unwrap();
+        assert_rejected(&CatalogReadView::new(image), diagnostic);
+    }
+}
+
+#[test]
+fn declared_casts_cannot_shadow_generated_cast_keys_or_identities() {
+    use std::num::NonZeroU32;
+    use uqa_sql::{
+        ast::CastContext,
+        catalog::{
+            casts::{CastKey, StoredCast},
+            operators::OperandType,
+        },
+    };
+
+    let types = crate::catalog::test_support::type_names::catalog();
+    let mut range = types.ranges().next().unwrap().clone();
+    let generated = 82_010;
+    range.constructor_oids = Some([82_001, 82_002, 82_003, 82_004, 82_005]);
+    range.cast_oid = Some(generated);
+    for (source, target, oid) in [
+        (range.oid, range.multirange.oid, generated + 1),
+        (
+            OperandType::Text as u32,
+            OperandType::Int4 as u32,
+            generated,
+        ),
+    ] {
+        let mut image = snapshot();
+        RetainedValue::make_mut(&mut image.definitions.ranges)
+            .insert("public.r".into(), range.clone())
+            .unwrap();
+        RetainedValue::make_mut(&mut image.definitions.casts)
+            .insert(
+                CastKey::new(source, target).unwrap(),
+                StoredCast {
+                    oid: NonZeroU32::new(oid).unwrap(),
+                    conversion: CastConversion::InputOutput,
+                    context: CastContext::Explicit,
+                    temporary: false,
+                },
+            )
+            .unwrap();
+        assert_rejected(
+            &CatalogReadView::new(image),
+            "stored cast conflicts with range cast",
+        );
+    }
+}

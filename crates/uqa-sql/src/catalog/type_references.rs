@@ -193,6 +193,24 @@ impl<'a> TypeReferences<'a> {
         ProductionControl::new(self.memory, self.cancellation, self.cancellation)
     }
 
+    /// A cast may also involve a domain. Its OID remains visible even though coercion uses the base type.
+    pub fn accepts_declared_cast(&self, oid: u32) -> bool {
+        self.claims.get(&oid).is_some_and(|claim| claim.defined)
+    }
+
+    /// Only scalar base types with a defined physical representation can share storage.
+    pub fn binary_cast_type(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<ColumnType>, SQLError> {
+        if let Some(base) = self.claims.get(&oid).and_then(|claim| claim.base) {
+            return Ok(base.column_type_with_control(control)?);
+        }
+        type_metadata::builtin_routine_type_with_control(oid, control)?
+            .ok_or_else(|| invalid("invalid binary cast endpoint"))
+    }
+
     /// A stored declaration or generated array can own a transform once it is defined. A domain can own an array type but cannot itself own a transform.
     pub fn accepts_declared_transform(&self, oid: u32) -> bool {
         self.claims

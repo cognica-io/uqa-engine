@@ -390,8 +390,9 @@ pub fn prepare_index_definition(
     if let Some(predicate) = c.predicate.as_deref_mut() {
         super::plan_index_expression(catalog, &c.table, predicate, true)?;
     }
-    let key_types = finish_index_keys(&context, c, &expressions, method)?;
+    // DefineIndex parses relation options after the predicate and before ComputeIndexAttrs.
     super::options::validate_method_options(c, method)?;
+    let key_types = finish_index_keys(&context, c, &expressions, method)?;
     Ok(crate::catalog::index::IndexDefinition {
         catalog: None,
         relationships: crate::catalog::index::IndexRelationships::default(),

@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Validate stored transforms against the types, languages and support routines of the same catalog.
+//! Bind casts and transforms to types and procedures in the same catalog generation.
 
 use crate::catalog::{projection, selection_work::inline, CatalogReadView};
 use uqa_core::{
@@ -13,6 +13,7 @@ use uqa_core::{
 };
 use uqa_sql::{
     catalog::{
+        casts::{binary_compatible, CastConversion, Casts},
         languages::language_name,
         transforms::{TransformDirection, Transforms},
         type_references::TypeReferences,
@@ -42,7 +43,7 @@ pub fn validate_catalog(
             )?;
         }
     }
-    if d.transforms.is_empty() {
+    if d.transforms.is_empty() && d.casts.is_empty() {
         return Ok(());
     }
     let types = inline(super::type_dependencies::references_with_work(
@@ -51,17 +52,42 @@ pub fn validate_catalog(
         cancellation,
         &mut (),
     ))?;
-    inline(validate_targets(&d.transforms, &types, &control, &mut ()))?;
+    inline(validate_targets(
+        &d.transforms,
+        &d.casts,
+        &types,
+        &control,
+        &mut (),
+    ))?;
     inline(types.retire(&mut ()))?;
     inline(validate_support(catalog, memory, cancellation, &mut ()))
 }
 
 pub(super) async fn validate_targets(
     transforms: &Transforms,
+    casts: &Casts,
     types: &TypeReferences<'_>,
     control: &ProductionControl<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
+    for (key, row) in casts.iter() {
+        types.checkpoint(work).await?;
+        for ty in [key.source, key.target] {
+            if !types.accepts_declared_cast(ty.get()) && !projection::builtin_accepts_cast(ty.get())
+            {
+                return Err(SQLError::Internal(format!(
+                    "invalid type {ty} for stored cast {}",
+                    row.oid
+                )));
+            }
+        }
+        if matches!(row.conversion, CastConversion::Binary) {
+            binary_compatible(
+                &*types.binary_cast_type(key.source.get(), control)?,
+                &*types.binary_cast_type(key.target.get(), control)?,
+            )?;
+        }
+    }
     for (key, row) in transforms.iter() {
         types.checkpoint(work).await?;
         let oid = key.type_oid.get();
@@ -83,6 +109,58 @@ pub(super) async fn validate_targets(
     Ok(())
 }
 
+/// Generated range casts occupy the same (source, target) and OID indexes as declared casts.
+async fn check_cast_identities(
+    catalog: &CatalogReadView,
+    control: &ProductionControl<'_>,
+    memory: &MemoryBudget,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let casts = &catalog.snapshot().definitions.casts;
+    if casts.is_empty() {
+        return Ok(());
+    }
+    let mut identities = BudgetedMap::new(memory);
+    for (key, row) in casts.iter() {
+        control.check()?;
+        work.checkpoint().await?;
+        if identities.insert(row.oid.get(), ())?.is_some() {
+            return Err(SQLError::Internal(format!(
+                "duplicate stored cast identity {}",
+                row.oid
+            )));
+        }
+        if uqa_sql::type_resolution::builtin_casts().any(|builtin| {
+            builtin.oid == row.oid.get()
+                || builtin.source == key.source.get() && builtin.target == key.target.get()
+        }) {
+            return Err(SQLError::Internal(format!(
+                "stored cast {} conflicts with a built-in cast",
+                row.oid
+            )));
+        }
+    }
+    for range in catalog.ranges() {
+        control.check()?;
+        work.checkpoint().await?;
+        if let Some(oid) = range.cast_oid {
+            if identities.contains_key(&oid)
+                || uqa_sql::catalog::casts::CastKey::new(range.oid, range.multirange.oid)
+                    .is_some_and(|key| casts.contains_key(&key))
+            {
+                return Err(SQLError::Internal(format!(
+                    "stored cast conflicts with range cast {oid}"
+                )));
+            }
+        }
+    }
+    for _ in identities.into_entries() {
+        control.check()?;
+        work.checkpoint().await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn validate_support(
     catalog: &CatalogReadView,
     memory: &MemoryBudget,
@@ -91,7 +169,15 @@ pub(super) async fn validate_support(
 ) -> Result<(), SQLError> {
     let d = &catalog.snapshot().definitions;
     let control = ProductionControl::new(memory, cancellation, cancellation);
+    check_cast_identities(catalog, &control, memory, work).await?;
     let mut functions = BudgetedMap::new(memory);
+    for row in d.casts.values() {
+        control.check()?;
+        work.checkpoint().await?;
+        if let Some(oid) = row.conversion.function_oid() {
+            functions.insert(oid.get(), None)?;
+        }
+    }
     for row in d.transforms.values() {
         control.check()?;
         work.checkpoint().await?;
@@ -101,6 +187,29 @@ pub(super) async fn validate_support(
         }
     }
     super::routine_links::bind(&d.sql_user_functions, &mut functions, &control, work).await?;
+    for (&key, row) in d.casts.iter() {
+        control.check()?;
+        work.checkpoint().await?;
+        let Some(oid) = row.conversion.function_oid() else {
+            continue;
+        };
+        let target = super::routine_links::target(&functions, oid.get()).ok_or_else(|| {
+            SQLError::Internal(format!(
+                "stored cast {} references missing procedure {oid}",
+                row.oid
+            ))
+        })?;
+        if target
+            .cast_conversion(catalog, key, oid.get(), &control, work)
+            .await?
+            != row.conversion
+        {
+            return Err(SQLError::Internal(format!(
+                "stored cast {} has a different procedure signature",
+                row.oid
+            )));
+        }
+    }
     for (key, row) in d.transforms.iter() {
         let (from, to) = row.routines.oids();
         for (oid, direction) in [

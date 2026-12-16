@@ -26,6 +26,7 @@ pub use casting::{
     read_catalog_input, read_catalog_input_with_control, CatalogCastScope, CatalogInputFunctions,
     RetainedCatalogCast, ScopedCastResult,
 };
+pub(crate) use casting::{convert_declared, execute_cast};
 pub(crate) use casting::{requires_catalog_constant_input, requires_domain_array_input};
 pub(crate) use regtype::format_regtype_value_with_catalog_and_control;
 pub use regtype::{

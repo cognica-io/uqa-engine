@@ -486,6 +486,13 @@ impl Deparser<'_> {
             return self.json_operator(symbol, args, scope, subqueries);
         }
         match binding.and_then(|binding| binding.dispatch) {
+            Some(FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key)) => {
+                let [argument] = args else {
+                    return Err(SQLError::Internal("invalid cast operand".into()));
+                };
+                let target = self.type_by_oid(key.target.get())?;
+                return self.cast(argument, &target.catalog_name(), scope, subqueries);
+            }
             Some(FunctionDispatch::DistinctNot) => {
                 let [argument] = args else {
                     return Err(SQLError::Internal("invalid distinct negation".into()));
@@ -535,6 +542,17 @@ impl Deparser<'_> {
                 )));
             }
         }
+        self.function_call(name, binding, args, scope, subqueries)
+    }
+
+    fn function_call(
+        &self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
         let name = self.function_name(name, binding)?;
         if binding.is_some_and(FunctionBinding::has_packed_json_path) {
             return self.json_path_call(&name, args, scope, subqueries);

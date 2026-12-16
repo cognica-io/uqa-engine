@@ -21,6 +21,7 @@ use pg_query::protobuf::{Node, RangeVar};
 use pg_query::NodeEnum;
 
 mod administrative;
+mod casts;
 mod collations;
 mod composites;
 mod cursors;

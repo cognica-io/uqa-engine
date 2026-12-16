@@ -124,8 +124,13 @@ impl<'a> BinaryOperatorInput<'a> {
         resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+        let catalog = resolver
+            .and_then(|r| r.enum_labels())
+            .filter(|c| c.value_has_casts());
         if let Self::Intrinsic(op) = self {
-            return binary_operator_types_with_control(op, left, right, control);
+            if catalog.is_none() || super::embedding_operand(left, right).is_some() {
+                return binary_operator_types_with_control(op, left, right, control);
+            }
         }
         if let Some(schema) = self.schema() {
             if let Some(resolver) = resolver {
@@ -137,6 +142,16 @@ impl<'a> BinaryOperatorInput<'a> {
                     left, &name, right,
                 ));
             }
+        }
+        if catalog.is_some() {
+            // Database-local casts cannot share the immutable bootstrap operator cache.
+            return super::resolution::select_catalog_operator_types(
+                self.name(),
+                left,
+                right,
+                catalog,
+                control,
+            );
         }
         named_binary_operator_types_with_control(self.name(), left, right, control)
     }

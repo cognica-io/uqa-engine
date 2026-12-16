@@ -41,6 +41,15 @@ impl OwnedBinder<'_> {
             if common_input_keeps_type(&source, &target, control)? {
                 return Ok(expression);
             }
+            if let Some(cast) = self.context.implicit_cast(&source, &target)? {
+                let name = control.copy_text(&cast.binding.name)?;
+                return Ok(OwnedScalarExpr::call(
+                    name,
+                    Some(cast.binding),
+                    cast.arguments.owned(expression, control)?,
+                    control,
+                )?);
+            }
         }
         if crate::catalog::collations::expression::scalar_clause(&expression)?.is_some() {
             if crate::schema::composites::type_is_collatable(&target) {
@@ -432,12 +441,13 @@ impl OwnedBinder<'_> {
                 }
             }
         }
-        if let Some(binding) = inputs.function {
+        if let Some(cast) = inputs.function {
+            let binding = cast.binding;
             let name = control.copy_text(&binding.name)?;
             return Ok(OwnedScalarExpr::call(
                 name,
                 Some(binding),
-                std::iter::once(expression.select_child(0)),
+                cast.arguments.owned(expression.select_child(0), control)?,
                 control,
             )?);
         }

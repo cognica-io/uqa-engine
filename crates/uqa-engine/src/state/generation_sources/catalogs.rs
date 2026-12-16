@@ -19,6 +19,7 @@ use uqa_sql::catalog::security::parameters::{CapturedParameterGrants, ParameterG
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
+    casts::{CapturedCasts, Casts},
     collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     composite_type::StoredComposite,
     domain::StoredDomain,
@@ -170,6 +171,7 @@ catalog_sources! {
     role_settings: RoleSettings => CapturedRoleSettings, RoleSettings::capture;
     parameter_grants: ParameterGrants => CapturedParameterGrants, ParameterGrants::capture;
     security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
+    casts: Casts => CapturedCasts, Casts::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     event_triggers: EventTriggers => CapturedEventTriggers, EventTriggers::capture;
     statistics_objects: StatisticsObjects => CapturedStatisticsObjects, StatisticsObjects::capture, memory;

@@ -60,6 +60,12 @@ impl<'a> Fields<'a> {
         self.values[self.count] = field;
         self.count += 1;
     }
+    pub(super) fn fixed_record<const N: usize>(&mut self, fields: [u32; N]) {
+        for field in fields {
+            self.scalar(field.to_le_bytes());
+        }
+    }
+
     pub fn scalar<const N: usize>(&mut self, bytes: [u8; N]) {
         let mut value = [0; 40];
         value[..N].copy_from_slice(&bytes);

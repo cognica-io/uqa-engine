@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnType, FunctionBinding, RoutineInvocationBinding, RoutineVariadicMode},
-    routines::{invocation::runtime_argument_types, resolution::RoutineCallKind},
+    routines::{invocation::runtime_argument_types_in, resolution::RoutineCallKind},
     SQLError,
 };
 
@@ -55,7 +55,12 @@ pub(super) fn resolve_routine(
             )));
         }
         None => {
-            inferred_argument_types = runtime_argument_types(args)?;
+            inferred_argument_types = runtime_argument_types_in(
+                args,
+                Some(&uqa_sql::expr::EngineValueCatalog(
+                    context.runtime.expressions,
+                )),
+            )?;
             &inferred_argument_types
         }
     };
@@ -225,6 +230,6 @@ fn bound_argument_types(
             })
             .collect::<Result<Vec<_>, _>>()
     } else {
-        runtime_argument_types(args)
+        runtime_argument_types_in(args, Some(&uqa_sql::expr::EngineValueCatalog(expressions)))
     }
 }

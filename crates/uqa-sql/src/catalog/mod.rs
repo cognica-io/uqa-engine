@@ -36,6 +36,7 @@ pub mod backend_activity;
 pub mod backend_memory_contexts;
 pub mod backend_progress;
 pub mod builtin_routines;
+pub mod casts;
 pub mod lock_status;
 pub mod named_definitions;
 pub mod namespace_names;

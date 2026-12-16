@@ -7,7 +7,7 @@
 //! The attribute clauses of `CREATE FUNCTION` and `ALTER FUNCTION`, read as the grammar gives them; `PostgreSQL` checks them later, once the routine's schema or the altered routine is known.
 
 use super::super::{extract_string, NodeEnum, Result, SQLError};
-use crate::ast::{FunctionParallel, RoutineAttributeClause, RoutineTransformType};
+use crate::ast::{FunctionParallel, RoutineAttributeClause, WrittenType};
 use pg_query::protobuf::{DefElem, TypeName};
 
 /// The clause a `DefElem` of a routine statement writes.
@@ -95,7 +95,7 @@ pub(super) fn compile_as_items(element: &DefElem, keyword: &str) -> Result<Vec<S
 pub(super) fn compile_transform_types(
     element: &DefElem,
     keyword: &str,
-) -> Result<Vec<RoutineTransformType>> {
+) -> Result<Vec<WrittenType>> {
     let Some(NodeEnum::List(list)) = element.arg.as_ref().and_then(|arg| arg.node.as_ref()) else {
         return Err(SQLError::TypeMismatch(format!(
             "{keyword}: TRANSFORM expects a type list"
@@ -109,15 +109,13 @@ pub(super) fn compile_transform_types(
                     "{keyword}: TRANSFORM expects type names"
                 )));
             };
-            compile_transform_type(type_name)
+            compile_written_type(type_name)
         })
         .collect()
 }
 
-pub(in crate::compiler) fn compile_transform_type(
-    type_name: &TypeName,
-) -> Result<RoutineTransformType> {
-    Ok(RoutineTransformType {
+pub(in crate::compiler) fn compile_written_type(type_name: &TypeName) -> Result<WrittenType> {
+    Ok(WrittenType {
         type_name: super::compile_function_type_name(type_name)?.name,
         written: written_type_name(type_name)?,
     })

@@ -59,6 +59,20 @@ impl Deparser<'_> {
         }
     }
 
+    pub(super) fn type_by_oid(&self, oid: u32) -> Result<ColumnType, SQLError> {
+        let labels = CatalogEnumLabels {
+            catalog: self.catalog,
+            resolution: &self.dynamic,
+        };
+        Ok(uqa_sql::expr::type_by_oid_with_control(
+            oid,
+            Some(&labels),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?
+        .into_uncontrolled()
+        .expect("ordinary view cast type"))
+    }
+
     /// `format_type_be` of a stored type name.
     pub(super) fn type_display(&self, ty: &str) -> Result<String, SQLError> {
         match self.resolved_type(ty) {

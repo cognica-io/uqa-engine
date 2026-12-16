@@ -245,6 +245,9 @@ impl Copying<'_> {
             Statement::CreateRange(value) => CommandPlan::CreateRange(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::CreateCast(value) => {
+                CommandPlan::CreateCast(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
             Statement::CreateTransform(value) => CommandPlan::CreateTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
@@ -268,6 +271,9 @@ impl Copying<'_> {
             }
             Statement::TextSearch(value) => {
                 CommandPlan::TextSearch(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
+            Statement::DropCast(value) => {
+                CommandPlan::DropCast(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
             Statement::DropTransform(value) => CommandPlan::DropTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,

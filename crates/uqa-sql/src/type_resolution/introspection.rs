@@ -506,23 +506,8 @@ impl Binder<'_, '_> {
                 if let Some(folded) = self.fold_explicit_enum_cast(&expr, &ty)? {
                     return Ok(folded);
                 }
-                if let Some(binding) = inputs.function {
-                    let name = self.control.copy_text(&binding.name)?;
-                    let mut args = uqa_core::memory::ProductionVec::new(self.control);
-                    // The parent already owns the argument payload. Only the new argument vector needs a reservation.
-                    args.push_produced(
-                        self.control
-                            .finish(*expr, self.control.empty_reservation())?,
-                    )?;
-                    return Ok(ScalarExpr::Func {
-                        name: self.retain(name),
-                        binding: Some(self.retain(binding)),
-                        args: self.retain(args.finish()?),
-                        distinct: false,
-                        order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-                        order_by: Vec::new(),
-                        filter: None,
-                    });
+                if let Some(cast) = inputs.function {
+                    return self.cast_call(*expr, cast);
                 }
                 if self.context.cast_keeps_column(target.as_deref(), &expr)? {
                     return Ok(*expr);
@@ -634,6 +619,35 @@ impl Binder<'_, '_> {
         self.bind_optional_calls(&mut call, &mut infer)?;
         self.bind_enum_call(&mut call)?;
         Ok(call.into_expression())
+    }
+    fn cast_call(
+        &mut self,
+        expr: ScalarExpr,
+        cast: crate::type_resolution::SelectedCast,
+    ) -> Result<ScalarExpr, SQLError> {
+        let binding = cast.binding;
+        let name = self.control.copy_text(&binding.name)?;
+        let mut args = uqa_core::memory::ProductionVec::new(self.control);
+        // The parent already owns the argument payload. Only the new argument vector needs a reservation.
+        args.push_produced(
+            self.control
+                .finish(expr, self.control.empty_reservation())?,
+        )?;
+        for value in cast.arguments.values() {
+            args.push_produced(
+                self.control
+                    .finish(ScalarExpr::Literal(value), self.control.empty_reservation())?,
+            )?;
+        }
+        Ok(ScalarExpr::Func {
+            name: self.retain(name),
+            binding: Some(self.retain(binding)),
+            args: self.retain(args.finish()?),
+            distinct: false,
+            order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+            order_by: Vec::new(),
+            filter: None,
+        })
     }
 }
 

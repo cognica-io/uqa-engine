@@ -109,6 +109,21 @@ impl TypeIOContext<'_> {
         Ok(control.finish(Value::Extension(value), control.empty_reservation())?)
     }
 
+    pub fn admit_payload(
+        &self,
+        reference: &BaseTypeReference,
+        bytes: &[u8],
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>, SQLError> {
+        control.check()?;
+        let operation = TypeFunction::Input;
+        let runtime = self.selected(reference.object_id, reference.metadata.io.input, operation)?;
+        let value = runtime
+            .admit_payload(self.request, bytes)
+            .map_err(|error| error.into_sql(operation))?;
+        uqa_sql::expr::datums::store_extension(reference, &value, control)
+    }
+
     pub fn output(
         &self,
         value: &ExtensionValue,

@@ -47,6 +47,7 @@ mod retained_literal;
 mod retained_rows;
 pub use retained_literal::RetainedInputLiteral;
 mod base_types;
+mod casts;
 mod collations;
 mod extensions;
 mod publications;
@@ -76,6 +77,7 @@ pub use assignment_target::{
     MultipleAssignmentTargets,
 };
 pub use base_types::{BaseTypeAttribute, BaseTypeOption, CreateBaseType};
+pub use casts::*;
 pub use collations::{AlterCollationAction, CollationOption, CollationStmt};
 pub use command_tag::CommandTag;
 pub use composites::*;
@@ -867,7 +869,9 @@ pub enum Statement {
     },
     /// Empty input retained by host preparation. Ordinary batch parsing returns no statements for this input.
     Empty,
+    CreateCast(CreateCast),
     CreateTransform(CreateTransform),
+    DropCast(DropCast),
     DropTransform(DropTransform),
     SecurityLabel(SecurityLabelStmt),
     CommentObject(ObjectComment),
