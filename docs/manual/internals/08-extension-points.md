@@ -86,6 +86,18 @@ The destination schema and roles must already exist. Unqualified names use the s
 
 An instance has its own catalog identity. Ordinary table DML does not target its internal records. Opening a database validates the installed package, selected format, role identities and configuration without replaying the creation callback.
 
+### Commands and format changes
+
+A package can declare a command with a JSONB argument. For example, a model that exports an `append` command can receive a batch as one SQL statement.
+
+```sql
+CALL uqa_data_model.apply('telemetry.readings', 'append', '[{"time":1,"value":3},{"time":2,"value":5}]'::jsonb);
+```
+
+The caller needs permission to execute the selected operation. The engine checks the input and result against the declared SQL types. A command publishes its writes only after the implementation finishes and the result passes validation. `CALL` returns no result rows.
+
+An owner can use `CALL uqa_data_model.upgrade_instance('telemetry.readings', 2, '{"interval":4}'::jsonb)` if the package declares a migration from the installed format to format 2. The migration reads the original records and stages a replacement in a new storage generation. A successful upgrade preserves the instance identity, ownership and grants. It replaces the configuration, schema, indexes and data together. A failure or rollback leaves the old generation active. Each granted operation must still exist in the destination format.
+
 ### Model records
 
 The host selects the instance and storage generation. Extensions supply only the section ID and the binary suffix of a key. Within a section, keys follow unsigned byte order. Empty keys and embedded zero bytes are valid. Renaming an instance preserves the storage address. Replacing its generation selects a separate set of records.

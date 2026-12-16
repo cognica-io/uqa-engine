@@ -107,13 +107,19 @@ impl ModelHost for Host<'_> {
         let production = control.production();
         match (&field.domain, value) {
             (FieldDomain::Builtin(oid), _) => {
-                let actual = uqa_sql::type_resolution::runtime_value_type_with_control(
-                    value,
-                    None,
-                    &production,
-                )?
-                .ok_or_else(invalid)?;
-                if uqa_sql::catalog::type_metadata::pg_type_oid(&actual) != i64::from(*oid) {
+                let target = uqa_sql::catalog::type_metadata::builtin_scalar_type(*oid)
+                    .ok_or_else(invalid)?;
+                // Integer and floating carriers can represent several SQL widths.
+                // A declared field must admit the original value without a lossy conversion.
+                let checked =
+                    uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
+                        production.copy_value(value)?,
+                        target,
+                        &production,
+                    )?;
+                if std::mem::discriminant(value) != std::mem::discriminant(&*checked)
+                    || value != &*checked
+                {
                     return Err(invalid());
                 }
             }

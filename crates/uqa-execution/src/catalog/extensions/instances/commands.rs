@@ -7,15 +7,8 @@
 //! Resolve selectors while the database owns the DDL transaction. Operations
 //! after selection use installation, namespace, instance and role identities.
 
-use super::super::{
-    runtime::models::{ModelStep, Request},
-    ExtensionContext, StoredExtension,
-};
-use super::{
-    change, error, named_tuples, reassign,
-    records::{namespace, Host, Records},
-    StoredModelInstance,
-};
+use super::super::{runtime::models::Request, ExtensionContext, StoredExtension};
+use super::{change, error, named_tuples, reassign, StoredModelInstance};
 use crate::{
     catalog::{
         identity::new_nonzero_catalog_identity,
@@ -120,14 +113,22 @@ fn local(parts: &[String]) -> Result<&str, SQLError> {
     Ok(name)
 }
 
-fn missing(name: &str) -> SQLError {
+pub(super) fn missing(name: &str) -> SQLError {
     error(
         "42704",
         format!("data model instance \"{name}\" does not exist"),
     )
 }
 
-fn identity(label: &str) -> Result<[u8; 16], SQLError> {
+pub(super) fn configuration_value(configuration: &Value) -> Result<&str, SQLError> {
+    match configuration {
+        Value::JsonB(text) => Ok(text),
+        Value::Null => Err(error("22004", "model configuration must not be null")),
+        _ => Err(error("42804", "model configuration must be jsonb")),
+    }
+}
+
+pub(super) fn identity(label: &str) -> Result<[u8; 16], SQLError> {
     new_nonzero_catalog_identity("data model instance", label)
         .map_err(|err| storage_error("allocate model identity", &err))
 }
@@ -220,11 +221,7 @@ impl ExtensionContext<'_> {
                 "model definition must be qualified by its extension",
             ));
         };
-        let configuration = match configuration {
-            Value::JsonB(text) => text,
-            Value::Null => return Err(error("22004", "model configuration must not be null")),
-            _ => return Err(error("42804", "model configuration must be jsonb")),
-        };
+        let configuration = configuration_value(configuration)?;
         let owner = self.model_role(&self.database.names.current_role())?;
         let installation = named_tuples::with_locked(
             self.roles.session,
@@ -257,14 +254,7 @@ impl ExtensionContext<'_> {
                     format!("extension \"{extension}\" has no data model \"{model}\""),
                 )
             })?;
-        let runtime = definitions
-            .packages
-            .model_runtime(&installed.package, export.id)
-            .map_err(|err| error("58P01", err.to_string()))?;
-        let resources = self.registry.model_resources()?;
-        let configuration = serde_json::from_str::<&serde_json::value::RawValue>(configuration)
-            .map_err(|_| error("22P02", "invalid input syntax for type json"))?;
-        let mut row = StoredModelInstance {
+        let row = StoredModelInstance {
             oid: named_tuples::allocate(
                 self.objects.catalog,
                 self.roles.session,
@@ -278,32 +268,12 @@ impl ExtensionContext<'_> {
             extension: installation,
             export: export.id.0,
             format: export.default_format.0,
-            configuration: String::new(),
+            configuration: configuration.to_owned(),
             grants: Vec::new(),
         };
-        let target = namespace(&row)?;
-        let host = Host {
-            records: Records::current(self.registry),
-            source: target,
-            target,
-            package: &installed.package,
-            catalog: &view,
-            database: self.session.database_identity()?,
-        };
-        let cursor = runtime.begin(
-            export.default_format,
-            configuration,
-            Request::Create,
-            host,
-            resources.memory(),
-            resources.cancellation(),
-        )?;
-        let ModelStep::Complete { host, .. } = cursor.advance()? else {
-            return Err(error("XX000", "model creation yielded rows"));
-        };
-        row.configuration = configuration.get().to_owned();
+        let records = self.run_model(&row, &row, Request::Create)?;
         change(self.registry, None, Some((key, row)))?;
-        host.records.publish(self.registry);
+        records.publish(self.registry);
         Ok(())
     }
 
@@ -334,7 +304,7 @@ impl ExtensionContext<'_> {
         };
         match (grant, row.grants.binary_search(&entry)) {
             (true, Err(position)) if entry.grantee != row.owner => {
-                row.grants.insert(position, entry)
+                row.grants.insert(position, entry);
             }
             (false, Ok(position)) => {
                 row.grants.remove(position);
@@ -361,9 +331,12 @@ impl ExtensionContext<'_> {
                 .current_user_has_role_identity_privileges(row.owner),
         )?;
         match procedure {
-            ModelProcedure::Create => Err(SQLError::Internal(
-                "selected an existing instance for creation".into(),
+            ModelProcedure::Create | ModelProcedure::Apply => Err(SQLError::Internal(
+                "unexpected model definition command".into(),
             )),
+            ModelProcedure::Upgrade => {
+                self.upgrade_model(key, &row, &arguments[1].1, &arguments[2].1)
+            }
             ModelProcedure::Drop => {
                 let cascade = match arguments.get(1).map(|(_, value)| value) {
                     None => false,
@@ -439,6 +412,10 @@ impl ExtensionContext<'_> {
         if creating {
             let definition = parts(&arguments[1].1, &control)?;
             return self.create_instance(&key, &definition, &arguments[2].1);
+        }
+        if procedure == ModelProcedure::Apply {
+            let operation = parts(&arguments[1].1, &control)?;
+            return self.apply_model(&key, local(&operation)?, &arguments[2].1);
         }
         let row = named_tuples::with_locked(
             self.roles.session,

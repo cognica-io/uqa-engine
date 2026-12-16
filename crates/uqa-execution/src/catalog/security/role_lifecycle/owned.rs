@@ -195,6 +195,15 @@ impl DropOwnedContext<'_> {
             }
             _ => {}
         }
+        self.remove_object_acl(catalog, targets, address)
+    }
+
+    fn remove_object_acl(
+        &self,
+        catalog: &CatalogDependencies,
+        targets: &Targets,
+        address: ObjectAddress,
+    ) -> Result<(), SQLError> {
         match catalog.catalog_object(address) {
             Some(CatalogObject::Relation {
                 identity,

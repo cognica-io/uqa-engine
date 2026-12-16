@@ -30,19 +30,25 @@ fn has_no_members(class: u32) -> bool {
             .any(|relation| relation.oid() == i64::from(class))
 }
 
+fn subscription_description(context: &CatalogContext<'_>, oid: u32) -> Option<String> {
+    context
+        .catalog_read_view()
+        .snapshot()
+        .definitions
+        .subscriptions
+        .by_oid(oid)
+        .map(|(name, _)| format!("subscription {name}"))
+}
+
 pub(super) fn describe(
     context: &CatalogContext<'_>,
     objects: &CatalogObjects,
     object: ObjectAddress,
 ) -> Result<Option<String>, SQLError> {
     Ok(match object.class_id {
-        uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => context
-            .catalog_read_view()
-            .snapshot()
-            .definitions
-            .subscriptions
-            .by_oid(object.object_id)
-            .map(|(name, _)| format!("subscription {name}")),
+        uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => {
+            subscription_description(context, object.object_id)
+        }
         RELATION_CLASS => return relation_or_column(context, objects, object),
         PROCEDURE_CLASS => reg_output(context, &ColumnType::Regprocedure, object.object_id)?
             .map(|name| format!("function {name}")),

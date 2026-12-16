@@ -9,9 +9,9 @@
 use super::plan::DeletionPlan;
 use super::CatalogRemovalContext;
 use crate::catalog::{
-    casts, operators,
+    casts, collations, extensions, operators,
     projection::{CatalogObject, RelationKind},
-    transforms,
+    statistics, transforms,
 };
 use crate::schema::domains::dependencies::{remove_domain_constraint, remove_types};
 use std::collections::BTreeSet;
@@ -120,23 +120,17 @@ fn remove_object(
             )?;
         }
         CatalogObject::ModelInstance(oid) => {
-            crate::catalog::extensions::instances::remove(context.extensions, *oid)?;
+            extensions::instances::remove(context.extensions, *oid)?;
         }
-        CatalogObject::Extension(oid) => {
-            crate::catalog::extensions::remove(context.extensions, *oid)?;
-        }
+        CatalogObject::Extension(oid) => extensions::remove(context.extensions, *oid)?,
         CatalogObject::Publication { oid, member } => crate::catalog::publications::remove(
             context.publications,
             *oid,
             *member,
             &context.catalog,
         )?,
-        CatalogObject::Statistics(oid) => {
-            crate::catalog::statistics::remove(context.statistics, *oid)?;
-        }
-        CatalogObject::Collation(oid) => {
-            crate::catalog::collations::remove(context.collations, *oid)?;
-        }
+        CatalogObject::Statistics(oid) => statistics::remove(context.statistics, *oid)?,
+        CatalogObject::Collation(oid) => collations::remove(context.collations, *oid)?,
         CatalogObject::Policy { relation, oid } => {
             crate::schema::table_alteration::row_security::remove_dependent(
                 &context.tables.sequences.dependencies.schema,

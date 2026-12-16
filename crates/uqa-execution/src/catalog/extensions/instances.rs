@@ -48,6 +48,7 @@ use std::collections::BTreeSet;
 use uqa_sql::catalog::roles::RoleIdentity;
 
 mod commands;
+mod mutations;
 pub use commands::ModelCommand;
 pub(crate) use commands::ModelStatement;
 mod records;

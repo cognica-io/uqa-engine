@@ -267,3 +267,154 @@ fn procedure_binding_and_selector_quoting_are_independent() {
     execute(&db, DROP);
     assert!(observe(&db).is_empty());
 }
+
+const APPLY: &str = r#"CALL uqa_data_model.apply('"Live:sample.v1"', 'append', '[1,2]'::jsonb)"#;
+const PERMIT: &str =
+    r#"CALL uqa_data_model.grant_operation('"Live:sample.v1"', 'append', 'reader')"#;
+const UPGRADE: &str =
+    r#"CALL uqa_data_model.upgrade_instance('"Live:sample.v1"', 2, '{"interval":4}')"#;
+
+fn instance(db: &Engine) -> StoredModelInstance {
+    let rows = db.durable.model_instances.read();
+    assert_eq!(rows.len(), 1);
+    let instance = rows.values().next().unwrap().clone();
+    instance
+}
+
+#[rstest::rstest]
+fn model_commands_respect_grants_and_publish_only_after_validation(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = open(provider, &directory.path().join("db"));
+    execute(&db, "CREATE ROLE reader");
+    execute(&db, CREATE);
+    execute(&db, GRANT);
+    execute(&db, "SET ROLE reader");
+    fails(&db, APPLY, "42501");
+    execute(&db, "RESET ROLE");
+    execute(&db, PERMIT);
+    execute(
+        &db,
+        "ALTER ROLE reader RENAME TO permitted; CREATE ROLE reader; SET ROLE reader",
+    );
+    fails(&db, APPLY, "42501");
+    execute(&db, "RESET ROLE");
+    let original = observe(&db);
+    fails(
+        &db,
+        r#"CALL uqa_data_model.apply('"Live:sample.v1"', 'narrow', 'null'::jsonb)"#,
+        "22003",
+    );
+    assert_eq!(observe(&db), original);
+    let session_role = execute(&db, "SELECT current_user");
+    execute(&db, "SET ROLE permitted; BEGIN; SAVEPOINT before_write");
+    fails(
+        &db,
+        r#"CALL uqa_data_model.apply('"Live:sample.v1"', 'append', 'false')"#,
+        "22023",
+    );
+    execute(&db, "ROLLBACK TO before_write");
+    let limited_role = execute(&db, "SELECT current_user");
+    assert_ne!(limited_role, session_role);
+    assert_eq!(observe(&db), original);
+    execute(&db, APPLY);
+    assert_eq!(records(&db, &original[0].1).len(), 2);
+    execute(&db, "ROLLBACK");
+    assert_eq!(observe(&db), original);
+    // The rolled-back multi-statement transaction included SET ROLE.
+    assert_eq!(execute(&db, "SELECT current_user"), session_role);
+    execute(&db, "SET ROLE permitted");
+    assert_eq!(execute(&db, "SELECT current_user"), limited_role);
+    execute(&db, APPLY);
+    fails(&db, UPGRADE, "42501");
+    execute(&db, "RESET ROLE");
+    let snapshot = records(&db, &original[0].1);
+    assert_eq!(snapshot.len(), 2);
+    fails(
+        &db,
+        r#"CALL uqa_data_model.upgrade_instance('"Live:sample.v1"', 2, 'false')"#,
+        "22023",
+    );
+    assert_eq!(instance(&db), original[0].1);
+    assert_eq!(records(&db, &original[0].1), snapshot);
+    execute(&db, "BEGIN; SAVEPOINT before_upgrade");
+    execute(&db, UPGRADE);
+    let upgraded = instance(&db);
+    assert_eq!(
+        records(&db, &upgraded),
+        vec![(b"item".to_vec(), b"migrated".to_vec())]
+    );
+    assert!(records(&db, &original[0].1).is_empty());
+    execute(&db, "ROLLBACK TO before_upgrade; COMMIT");
+    assert_eq!(instance(&db), original[0].1);
+    assert_eq!(records(&db, &original[0].1), snapshot);
+    assert!(records(&db, &upgraded).is_empty());
+    execute(&db, UPGRADE);
+    fails(
+        &db,
+        r#"CALL uqa_data_model.upgrade_instance('"Live:sample.v1"', 1, '{}')"#,
+        "22023",
+    );
+    assert_eq!(
+        records(&db, &instance(&db)),
+        vec![(b"item".to_vec(), b"migrated".to_vec())]
+    );
+}
+
+#[rstest::rstest]
+fn model_command_backup(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+    #[values(false, true)] upgrade: bool,
+) {
+    let ((prior, before), (current, after)) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = open(provider, path);
+            execute(&db, "CREATE ROLE reader");
+            execute(&db, CREATE);
+            execute(&db, PERMIT);
+            if upgrade {
+                execute(&db, APPLY);
+            }
+            (db, ())
+        },
+        |db| {
+            execute(db, if upgrade { UPGRADE } else { APPLY });
+        },
+        |db, _| {
+            let row = instance(db);
+            let data = records(db, &row);
+            (row, data)
+        },
+    );
+    assert_eq!(prior.oid, current.oid);
+    assert_eq!(prior.object_id, current.object_id);
+    assert_eq!(prior.grants, current.grants);
+    let item = (b"item".to_vec(), b"appended".to_vec());
+    if upgrade {
+        assert!(before.contains(&item));
+        assert_ne!(prior.format, current.format);
+        assert_ne!(prior.schema_generation, current.schema_generation);
+        assert_ne!(prior.index_generation, current.index_generation);
+        assert_ne!(prior.storage_generation, current.storage_generation);
+        assert_eq!(after, vec![(b"item".to_vec(), b"migrated".to_vec())]);
+    } else {
+        assert_eq!(prior, current);
+        assert_eq!(before, vec![(b"seed".to_vec(), b"value".to_vec())]);
+        assert_eq!(after.len(), 2);
+        assert!(after.contains(&item));
+    }
+}

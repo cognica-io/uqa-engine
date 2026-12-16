@@ -143,5 +143,5 @@ impl SyntaxCopy for crate::plan::MergePlan {
 }
 
 syntax_enum!(observe crate::catalog::extensions::ModelProcedure {
-    Create, Rename, SetSchema, SetOwner, Grant, Revoke, Drop
+    Create, Apply, Upgrade, Rename, SetSchema, SetOwner, Grant, Revoke, Drop
 });

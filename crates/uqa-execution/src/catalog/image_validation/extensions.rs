@@ -118,6 +118,40 @@ pub(super) async fn with_work(
         }
     }
 
+    validate_model_instances(
+        catalog,
+        &owners,
+        &mut namespaces,
+        memory,
+        cancellation,
+        work,
+    )
+    .await?;
+    for (_, privileges) in definitions.initial_privileges.durable_entries() {
+        owners.checkpoint(work).await?;
+        for grant in &privileges.acl {
+            owners.checkpoint(work).await?;
+            if let Some(grantee) = grant.role {
+                owners.role(grantee)?;
+            }
+            owners.role(grant.grantor)?;
+        }
+    }
+    validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
+    owners.retire(work).await?;
+    Ok(())
+}
+
+async fn validate_model_instances(
+    catalog: &CatalogReadView,
+    owners: &AuthorityCatalog<'_>,
+    namespaces: &mut BudgetedMap<std::num::NonZeroU32, bool>,
+    memory: &MemoryBudget,
+    cancellation: &CancellationToken,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let definitions = &catalog.snapshot().definitions;
+    let installed = &definitions.installed_extensions;
     let mut objects = BudgetedMap::new(memory);
     let mut model_oids = BudgetedMap::new(memory);
     for (key, row) in definitions.model_instances.durable_entries() {
@@ -153,18 +187,6 @@ pub(super) async fn with_work(
             }
         }
     }
-    for (_, privileges) in definitions.initial_privileges.durable_entries() {
-        owners.checkpoint(work).await?;
-        for grant in &privileges.acl {
-            owners.checkpoint(work).await?;
-            if let Some(grantee) = grant.role {
-                owners.role(grantee)?;
-            }
-            owners.role(grant.grantor)?;
-        }
-    }
-    validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
-    owners.retire(work).await?;
     Ok(())
 }
 

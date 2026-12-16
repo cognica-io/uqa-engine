@@ -74,6 +74,26 @@ impl StoredModelInstance {
         Self::split_key(key).is_some()
     }
 
+    pub fn require_operation(
+        &self,
+        operation: OperationID,
+        authority: &dyn crate::routines::security::RoutineExecutionAuthority,
+    ) -> Result<(), SQLError> {
+        if authority.current_user_has_role_identity_privileges(self.owner)
+            || self
+                .grants
+                .iter()
+                .filter(|grant| grant.operation_id() == operation)
+                .any(|grant| authority.current_user_has_role_identity_privileges(grant.grantee))
+        {
+            return Ok(());
+        }
+        Err(SQLError::Routine {
+            sqlstate: "42501".into(),
+            message: "permission denied for data model operation".into(),
+        })
+    }
+
     pub fn model_id(&self) -> ModelExportKey {
         ModelExportKey(self.export)
     }
