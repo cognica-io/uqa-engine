@@ -185,6 +185,11 @@ pub fn function_types(
     let cross = associated.is_some_and(|[left, right]| left != right);
     let mut inferred = None;
     if method.support_slots().is_some_and(|s| s.options == number) {
+        if let (Some(input), Some(pair)) = (class, associated) {
+            if pair != [input; 2] {
+                return Err(invalid("associated data types for operator class options parsing functions must match opclass input type"));
+            }
+        }
         if cross {
             return Err(invalid("left and right associated data types for operator class options parsing functions must match"));
         }

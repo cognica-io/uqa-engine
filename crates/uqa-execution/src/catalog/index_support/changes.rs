@@ -66,6 +66,21 @@ impl<'a> Changes<'a> {
             |candidate| Ok(self.next.get(&super::oid(candidate)?.get()).is_some()),
         )?;
         let oid = super::oid(id)?;
+        // A declaration in a permanent namespace can still be owned by a
+        // session-local family. Follow the resolved references before writing
+        // either a durable record or a retained snapshot.
+        let local = |id: NonZeroU32| self.next.get(&id.get()).is_some_and(|row| row.temporary);
+        let temporary = temporary
+            || match object {
+                SupportObject::Family(_) => false,
+                SupportObject::Class(class) => local(class.family),
+                SupportObject::Member(member) => {
+                    use uqa_sql::catalog::index::operator_families::declared::MemberTarget;
+                    local(member.slot.family)
+                        || member.class.is_some_and(local)
+                        || matches!(member.target, MemberTarget::Operator {sort_family: Some(id), ..} if local(id))
+                }
+            };
         self.write(StoredIndexSupport {
             oid,
             method,

@@ -416,3 +416,85 @@ fn declaration_errors_follow_the_written_types_and_member_order() {
     assert_eq!(counts(&snapshot(&db)), [1, 1, 0, 1]);
     db.close().unwrap();
 }
+
+#[rstest::rstest]
+fn class_and_members_follow_the_temporary_family_across_snapshots(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    use super::super::providers::Observation;
+    let (before, after) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            execute(&db, "CREATE SCHEMA arithmetic");
+            execute(&db, "CREATE TEMP TABLE anchor(i int)");
+            let names = execute(
+                &db,
+                "SELECT nspname FROM pg_namespace WHERE oid=pg_my_temp_schema()",
+            );
+            let Value::Str(schema) = &names[0]["nspname"] else {
+                panic!("expected a session namespace")
+            };
+            execute(
+                &db,
+                &format!("CREATE OPERATOR FAMILY {schema}.session_numbers USING btree"),
+            );
+            execute(&db, &format!("CREATE OPERATOR CLASS arithmetic.session_whole FOR TYPE integer USING btree FAMILY {schema}.session_numbers AS OPERATOR 1 <, FUNCTION 1 btint4cmp(int,int)"));
+            execute(
+                &db,
+                "COMMENT ON OPERATOR CLASS arithmetic.session_whole USING btree IS 'local'",
+            );
+            execute(&db, "CREATE OPERATOR FAMILY arithmetic.kept USING btree");
+            execute(&db, &format!("CREATE FUNCTION {schema}.temp_compare(a int,b int) RETURNS int LANGUAGE SQL IMMUTABLE AS $$ SELECT a - b $$"));
+            execute(&db, &format!("CREATE OPERATOR CLASS arithmetic.by_function FOR TYPE integer USING btree FAMILY arithmetic.kept AS FUNCTION 1 {schema}.temp_compare(int,int)"));
+            execute(&db, &format!("CREATE OPERATOR CLASS arithmetic.by_input FOR TYPE {schema}.anchor USING btree FAMILY arithmetic.kept AS FUNCTION 1 ({schema}.anchor) btrecordcmp(record,record)"));
+            assert_eq!(counts(&snapshot(&db)), [1, 3, 0, 2]);
+            (db, ())
+        },
+        |db| {
+            install(db);
+            assert_eq!(counts(&snapshot(db)), [2, 4, 2, 3]);
+        },
+        |db, observation| {
+            let mut current = snapshot(db);
+            if matches!(observation, Observation::Live) {
+                let kept = &current[0]
+                    .iter()
+                    .find(|row| row["opfname"] == Value::Str("kept".into()))
+                    .unwrap()["oid"]
+                    .clone();
+                current[1].retain(|row| row["opcname"] == Value::Str("whole".into()));
+                current[3].retain(|row| &row["amprocfamily"] != kept);
+            }
+            current
+        },
+    );
+    assert_eq!(counts(&before), [1, 0, 0, 0]);
+    assert_eq!(counts(&after), [2, 1, 2, 1]);
+}
+
+#[test]
+fn options_functions_match_the_class_input_before_signature_validation() {
+    let db = DatabaseStartup::default().in_memory().unwrap();
+    execute(&db, "CREATE SCHEMA arithmetic");
+    for definition in [
+        "(bigint) pg_catalog.brin_minmax_multi_options(internal)",
+        "(bigint, text) pg_catalog.brin_minmax_multi_options(internal)",
+        "(bigint) pg_catalog.btint4cmp(integer, integer)",
+    ] {
+        let sql = format!("CREATE OPERATOR CLASS arithmetic.opts FOR TYPE integer USING brin AS FUNCTION 5 {definition}");
+        let error = db.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42P17"), "{error:?}");
+        assert!(error.to_string().contains("associated data types for operator class options parsing functions must match opclass input type"), "{error:?}");
+        assert_eq!(counts(&snapshot(&db)), [0; 4]);
+    }
+    execute(&db,"CREATE OPERATOR CLASS arithmetic.opts FOR TYPE integer USING brin AS FUNCTION 5 (integer) pg_catalog.brin_minmax_multi_options(internal)");
+    assert_eq!(counts(&snapshot(&db)), [1, 1, 0, 1]);
+    db.close().unwrap();
+}

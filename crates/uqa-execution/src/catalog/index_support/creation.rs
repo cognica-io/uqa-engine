@@ -119,6 +119,14 @@ impl TypeSupportContext<'_> {
                         });
                     }
                 }
+                let temporary = temporary
+                    || members.requires_temporary_class()
+                    || self.session_type(input)?
+                    || members
+                        .key
+                        .map(|key| self.session_type(key))
+                        .transpose()?
+                        .unwrap_or(false);
                 let class = Class {
                     declaration,
                     input,

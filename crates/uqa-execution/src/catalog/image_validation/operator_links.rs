@@ -31,7 +31,7 @@ pub(super) async fn collect(
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     let mut signatures = BudgetedMap::new(functions.budget());
-    for (&oid, row) in catalog.snapshot().definitions.operators.iter() {
+    for (&oid, row) in catalog.snapshot().definitions.operators.durable_entries() {
         control.check()?;
         work.checkpoint().await?;
         row.validate(oid)?;
@@ -72,7 +72,7 @@ pub(super) async fn validate(
     control: &ProductionControl<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    for (&oid, row) in catalog.snapshot().definitions.operators.iter() {
+    for (&oid, row) in catalog.snapshot().definitions.operators.durable_entries() {
         control.check()?;
         work.checkpoint().await?;
         let Some(body) = row.implementation else {

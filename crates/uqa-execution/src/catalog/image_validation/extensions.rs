@@ -138,14 +138,16 @@ async fn collect_operator_namespaces(
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     let definitions = &catalog.snapshot().definitions;
-    for row in definitions.index_support.values() {
+    // A refresh retains session definitions. The image owns only the
+    // durable roots and cannot resolve a session's temporary namespace.
+    for (_, row) in definitions.index_support.durable_entries() {
         owners.checkpoint(work).await?;
         if let Some((_, named)) = row.object.declaration() {
             owners.role(named.owner)?;
             namespaces.insert(named.namespace, false)?;
         }
     }
-    for row in definitions.operators.values() {
+    for (_, row) in definitions.operators.durable_entries() {
         owners.checkpoint(work).await?;
         owners.role(row.owner)?;
         namespaces.insert(row.namespace, false)?;

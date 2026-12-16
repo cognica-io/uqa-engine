@@ -36,24 +36,42 @@ struct Family<'a> {
 pub(super) struct PreparedMembers<'a> {
     family: Family<'a>,
     pub key: Option<Identity>,
-    members: Vec<Member>,
+    members: Vec<SelectedMember>,
+}
+
+#[derive(Clone, Copy)]
+struct SelectedMember {
+    member: Member,
+    temporary: bool,
+}
+
+impl PreparedMembers<'_> {
+    pub(super) fn requires_temporary_class(&self) -> bool {
+        self.members
+            .iter()
+            .any(|entry| entry.temporary && self.family.owns(entry.member))
+    }
 }
 
 impl Family<'_> {
+    fn owns(&self, member: Member) -> bool {
+        match member.attachment(self.method.oid) {
+            Attachment::Family => false,
+            Attachment::MatchingClass => self.input == Some(member.slot.left),
+            Attachment::Required | Attachment::Declared => true,
+        }
+    }
+
     fn attach(&self, catalog: &IndexSupport, class: Option<Identity>, member: &mut Member) {
-        member.class = match member.attachment(self.method.oid) {
-            Attachment::Family => None,
-            Attachment::MatchingClass => class
-                .filter(|_| self.input == Some(member.slot.left))
-                .or_else(|| {
-                    catalog
-                        .classes()
-                        .find(|row| {
-                            row.family == self.oid.get() && row.input == member.slot.left.get()
-                        })
-                        .and_then(|row| Identity::new(row.identity.oid))
-                }),
-            Attachment::Required | Attachment::Declared => class,
+        member.class = if self.owns(*member) {
+            class
+        } else if member.attachment(self.method.oid) == Attachment::MatchingClass {
+            catalog
+                .classes()
+                .find(|row| row.family == self.oid.get() && row.input == member.slot.left.get())
+                .and_then(|row| Identity::new(row.identity.oid))
+        } else {
+            None
         };
     }
 }
@@ -85,6 +103,12 @@ fn existing(catalog: &IndexSupport, kind: Kind, slot: MemberSlot) -> Option<u32>
 }
 
 impl TypeSupportContext<'_> {
+    pub(super) fn session_type(&self, oid: Identity) -> Result<bool, SQLError> {
+        let binding = &self.types.binding;
+        let ty = uqa_sql::schema::type_objects::ResolvedTypeObject::by_oid(binding, oid.get());
+        Ok(ty.persistence(binding)? == uqa_sql::ast::RelationPersistence::Temporary)
+    }
+
     fn associate(&self, types: &[WrittenType]) -> Result<Pair, SQLError> {
         match types {
             [one] => Ok([self.operator_type(one, true)?; 2]),
@@ -121,7 +145,7 @@ impl TypeSupportContext<'_> {
         let mut key = None;
         let mut members = Vec::with_capacity(items.len());
         for item in items {
-            let member = match item {
+            let entry = match item {
                 Item::Operator(operator) => self.select_strategy(&selected, operator)?,
                 Item::Function(function) => self.select_support(&selected, function)?,
                 Item::Storage(ty) if input.is_some() => {
@@ -138,10 +162,10 @@ impl TypeSupportContext<'_> {
                     ))
                 }
             };
-            if members
-                .iter()
-                .any(|m: &Member| m.kind() == member.kind() && m.slot == member.slot)
-            {
+            let member = entry.member;
+            if members.iter().any(|m: &SelectedMember| {
+                m.member.kind() == member.kind() && m.member.slot == member.slot
+            }) {
                 return Err(invalid(format!(
                     "{} number {} for {} appears more than once",
                     label(member.kind()),
@@ -149,7 +173,7 @@ impl TypeSupportContext<'_> {
                     self.pair_names(member.slot)?
                 )));
             }
-            members.push(member);
+            members.push(entry);
         }
         if key == input {
             key = None;
@@ -173,14 +197,17 @@ impl TypeSupportContext<'_> {
         prepared: PreparedMembers<'_>,
     ) -> Result<(), SQLError> {
         for kind in [Kind::Operator, Kind::Function] {
-            for mut member in prepared
+            for SelectedMember {
+                mut member,
+                temporary,
+            } in prepared
                 .members
                 .iter()
                 .copied()
-                .filter(|m| m.kind() == kind)
+                .filter(|m| m.member.kind() == kind)
             {
                 prepared.family.attach(&changes.next, class, &mut member);
-                self.write_member(changes, &prepared.family, member)?;
+                self.write_member(changes, &prepared.family, member, temporary)?;
             }
         }
         Ok(())
@@ -191,6 +218,7 @@ impl TypeSupportContext<'_> {
         changes: &mut Changes<'_>,
         selected: &Family<'_>,
         member: Member,
+        temporary: bool,
     ) -> Result<(), SQLError> {
         let catalog = &changes.next;
         let slot = member.slot;
@@ -226,9 +254,6 @@ impl TypeSupportContext<'_> {
                 ));
             }
         }
-        let temporary = catalog
-            .get(&member.owner().object_id)
-            .is_some_and(|r| r.temporary);
         changes.create(
             self,
             selected.method.oid,

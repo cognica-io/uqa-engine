@@ -7,7 +7,8 @@
 //! The selected operator or function and the slot's associated types have separate identities.
 
 use super::{
-    error, invalid, oid, slots, Family, Kind, Member, MemberSlot, MemberTarget, TypeSupportContext,
+    error, invalid, oid, slots, Family, Kind, Member, MemberSlot, MemberTarget, SelectedMember,
+    TypeSupportContext,
 };
 use crate::catalog::{index_support::lookup::Lookup, selection_work, type_support};
 use uqa_sql::{
@@ -25,7 +26,7 @@ impl TypeSupportContext<'_> {
         &self,
         family: &Family<'_>,
         operator: &IndexSupportOperator,
-    ) -> Result<Member, SQLError> {
+    ) -> Result<SelectedMember, SQLError> {
         let support = slots(family.method)?;
         let number = support.number(Kind::Operator, operator.strategy)?;
         let target = &operator.signature;
@@ -72,7 +73,7 @@ impl TypeSupportContext<'_> {
         } else if row.result != OperandType::Bool as u32 {
             return Err(invalid("index search operators must return boolean"));
         }
-        Ok(Member {
+        let member = Member {
             slot: MemberSlot {
                 family: family.oid,
                 left: oid(row.left)?,
@@ -84,14 +85,21 @@ impl TypeSupportContext<'_> {
                 sort_family,
             },
             class: None,
-        })
+        };
+        let temporary = view
+            .snapshot()
+            .definitions
+            .operators
+            .get(&row.oid)
+            .is_some_and(|operator| operator.temporary);
+        self.selected_member(member, temporary)
     }
 
     pub(super) fn select_support(
         &self,
         family: &Family<'_>,
         function: &IndexSupportFunction,
-    ) -> Result<Member, SQLError> {
+    ) -> Result<SelectedMember, SQLError> {
         let number = slots(family.method)?.number(Kind::Function, function.number)?;
         let selected = type_support::routine(
             self,
@@ -118,7 +126,7 @@ impl TypeSupportContext<'_> {
             associated,
             family.input.map(|t| i64::from(t.get())),
         )?;
-        Ok(Member {
+        let member = Member {
             slot: MemberSlot {
                 family: family.oid,
                 left: oid(left)?,
@@ -127,6 +135,15 @@ impl TypeSupportContext<'_> {
             },
             target: MemberTarget::Function(oid(selected.oid)?),
             class: None,
-        })
+        };
+        self.selected_member(member, selected.temporary)
+    }
+
+    fn selected_member(&self, member: Member, temporary: bool) -> Result<SelectedMember, SQLError> {
+        let s = member.slot;
+        let temporary = temporary
+            || self.session_type(s.left)?
+            || (s.left != s.right && self.session_type(s.right)?);
+        Ok(SelectedMember { member, temporary })
     }
 }

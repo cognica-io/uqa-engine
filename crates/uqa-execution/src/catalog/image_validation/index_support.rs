@@ -128,7 +128,7 @@ pub(super) async fn collect(
     let mut defaults = BudgetedMap::new(functions.budget());
     let mut members = BudgetedMap::new(functions.budget());
     let mut operators = BudgetedMap::new(functions.budget());
-    for (&id, row) in catalog.iter() {
+    for (&id, row) in catalog.durable_entries() {
         control.check()?;
         work.checkpoint().await?;
         if id != row.oid.get() {
@@ -207,7 +207,7 @@ pub(super) async fn validate(
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     let catalog = &view.snapshot().definitions.index_support;
-    for (&id, row) in catalog.iter() {
+    for (&id, row) in catalog.durable_entries() {
         control.check()?;
         work.checkpoint().await?;
         let SupportObject::Member(member) = row.object else {
@@ -249,7 +249,12 @@ pub(super) async fn validate(
                     signature.arguments(),
                     signature.return_type,
                     pair,
-                    None,
+                    member.class.and_then(|class| {
+                        catalog
+                            .classes()
+                            .find(|row| row.identity.oid == class.get())
+                            .map(|row| i64::from(row.input))
+                    }),
                 )
                 .map_err(|_| invalid(id, "function signature"))?;
             }
