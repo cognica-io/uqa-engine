@@ -62,6 +62,13 @@ fn check(db: &Engine) -> Vec<ResultRow> {
             Value::Str("3602879701896397/36028797018963968".into())
         );
         assert_eq!(result[1]["v"], Value::Str("0/1".into()));
+        let plan = super::optimizer::access(db,
+            "SELECT * FROM uqa_data_model.scan('readings','by_value',7,100,105,'-1'::rational,'1'::rational)");
+        assert_eq!(
+            plan["Access ID"],
+            crate::series::layout::VALUES.0.get(),
+            "{plan}"
+        );
         let indexed = rows(db, ORDERED);
         let sorted = rows(db, "SELECT timestamp_ns,sequence,value::text AS v,quality FROM uqa_data_model.scan('readings','range',7,100,105) ORDER BY value,timestamp_ns,sequence");
         assert_eq!(indexed, sorted);
@@ -155,6 +162,14 @@ fn rational_key_order_matches_integer_products_and_validates_framing() {
             })
             .unwrap();
             rational::order::validate(&key).unwrap();
+            if (n, d) == (-1, 1) || (n, d) == (1, 2) {
+                // A negative one with a zero coefficient would encode negative
+                // zero. Ending 1/2 in a reciprocal of one is noncanonical too.
+                let mut invalid = key.clone();
+                let last_digit = invalid.len() - 2;
+                invalid[last_digit] = if n < 0 { !b'0' } else { !b'1' };
+                assert!(rational::order::validate(&invalid).is_err());
+            }
             for end in 0..key.len() {
                 assert!(rational::order::validate(&key[..end]).is_err());
             }
@@ -194,6 +209,30 @@ fn stored_bounds_and_prepared_literals_distinguish_adjacent_exact_values() {
         )
     );
     assert!(rows(&db, "EXECUTE samples('1/2','2/4')").is_empty());
+}
+
+#[test]
+fn a_graded_sample_keeps_its_identity_quality_and_exact_value_across_rollback() {
+    let db = startup().in_memory().unwrap();
+    initial(&db);
+    for statement in [UPGRADE, super::GRADED] {
+        rows(&db, statement);
+    }
+    let query = "SELECT timestamp_ns,sequence,quality,value::text AS v FROM uqa_data_model.scan('readings','range',7,100,101) WHERE quality IS NOT NULL";
+    let original = rows(&db, query);
+    assert_eq!(original.len(), 1);
+    rows(&db, "BEGIN");
+    rows(&db, EXACT);
+    let converted = rows(&db, query);
+    assert_eq!(converted.len(), 1);
+    for name in ["timestamp_ns", "sequence", "quality"] {
+        assert_eq!(converted[0][name], original[0][name]);
+    }
+    assert_eq!(converted[0]["v"], Value::Str("0/1".into()));
+    rows(&db, "ROLLBACK");
+    assert_eq!(rows(&db, query), original);
+    rows(&db, EXACT);
+    assert_eq!(rows(&db, query), converted);
 }
 
 #[test]
