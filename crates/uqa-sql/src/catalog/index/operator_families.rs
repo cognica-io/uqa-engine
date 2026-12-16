@@ -6,8 +6,11 @@
 
 //! Built-in operator family identities from `PostgreSQL` 18.4's `pg_opfamily`.
 
+pub mod declared;
 mod members;
 mod procedures;
+pub mod rows;
+pub mod slots;
 pub use members::{FamilyOperator, FAMILY_OPERATORS};
 pub(crate) use procedures::btree_comparison_oid;
 pub use procedures::{SupportProcedure, SUPPORT_PROCEDURES};

@@ -171,6 +171,7 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
         }
         CommandPlan::CreateSequence(_) => CommandTag::CreateSequence,
         CommandPlan::CreateCast(_) => CommandTag::CreateCast,
+        CommandPlan::IndexSupport(command) => command.command_tag(),
         CommandPlan::CreateOperator(_) => CommandTag::CreateOperator,
         CommandPlan::CreateTransform(_) => CommandTag::CreateTransform,
         CommandPlan::DropCast(_) => CommandTag::DropCast,

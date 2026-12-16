@@ -37,6 +37,7 @@ pub enum CatalogObject {
     Type(u32),
     /// The explicit cast removed with its range declaration.
     RangeCast,
+    IndexSupport(ObjectAddress),
     Operator(u32),
     Cast(uqa_sql::catalog::casts::CastKey),
     /// A generated array type, which is part of its element type.
@@ -208,6 +209,13 @@ impl CatalogObjects {
             NAMESPACE_CLASS => self
                 .namespace_name(address.object_id)
                 .map(|name| CatalogObject::Schema(name.to_string())),
+            class
+                if uqa_sql::catalog::index::operator_families::declared::is_support_class(
+                    class,
+                ) =>
+            {
+                self.member_object(address)
+            }
             uqa_sql::catalog::dependencies::OPERATOR_CLASS
             | uqa_sql::catalog::dependencies::CAST_CLASS
             | CONSTRAINT_CLASS
@@ -311,6 +319,7 @@ impl CatalogObjects {
                 name: name.clone(),
                 oid: address.object_id,
             },
+            MemberObject::IndexSupport => CatalogObject::IndexSupport(address),
             MemberObject::Operator => CatalogObject::Operator(address.object_id),
             MemberObject::Cast(key) => CatalogObject::Cast(*key),
             MemberObject::RangeCast { .. } => CatalogObject::RangeCast,

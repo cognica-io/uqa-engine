@@ -23,6 +23,7 @@ use uqa_sql::catalog::{
     events::{CapturedEventTriggers, EventTriggers, RuleCatalog, StoredTrigger, TriggerCatalog},
     extensions::{CapturedExtensions, InstalledExtensions},
     extensions::{CapturedInitialPrivileges, InitialPrivileges},
+    index::operator_families::declared::{CapturedIndexSupport, IndexSupport},
     operators::declared::{CapturedOperators, Operators},
     publications::{CapturedPublications, Publications},
     replication_origins::{CapturedReplicationOrigins, ReplicationOrigins},
@@ -267,6 +268,7 @@ pub(super) struct DurableCatalogState {
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
     pub(super) parameter_grants: CatalogCell<ParameterGrants, CapturedParameterGrants>,
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
+    pub(super) index_support: CatalogCell<IndexSupport, CapturedIndexSupport>,
     pub(super) operators: CatalogCell<Operators, CapturedOperators>,
     pub(super) casts: CatalogCell<Casts, CapturedCasts>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
@@ -370,6 +372,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
     pub(super) parameter_grants: CatalogGeneration<ParameterGrants>,
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
+    pub(super) index_support: CatalogGeneration<IndexSupport>,
     pub(super) operators: CatalogGeneration<Operators>,
     pub(super) casts: CatalogGeneration<Casts>,
     pub(super) transforms: CatalogGeneration<Transforms>,
@@ -434,6 +437,7 @@ impl DurableCatalogState {
             role_settings: CatalogCell::new(RoleSettings::new()),
             parameter_grants: CatalogCell::new(ParameterGrants::new()),
             security_labels: CatalogCell::new(SecurityLabels::new()),
+            index_support: CatalogCell::new(IndexSupport::new()),
             operators: CatalogCell::new(Operators::new()),
             casts: CatalogCell::new(Casts::new()),
             transforms: CatalogCell::new(Transforms::new()),
@@ -520,6 +524,7 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.security_labels
             .track_view_revision(&self.view_revision);
+        self.index_support.track_view_revision(&self.view_revision);
         self.operators.track_view_revision(&self.view_revision);
         self.casts.track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
@@ -572,6 +577,7 @@ impl DurableCatalogState {
             role_settings: self.role_settings.snapshot(),
             parameter_grants: self.parameter_grants.snapshot(),
             security_labels: self.security_labels.snapshot(),
+            index_support: self.index_support.snapshot(),
             operators: self.operators.snapshot(),
             casts: self.casts.snapshot(),
             transforms: self.transforms.snapshot(),
@@ -626,6 +632,7 @@ impl DurableCatalogState {
         self.role_settings.restore(&snapshot.role_settings);
         self.parameter_grants.restore(&snapshot.parameter_grants);
         self.security_labels.restore(&snapshot.security_labels);
+        self.index_support.restore(&snapshot.index_support);
         self.operators.restore(&snapshot.operators);
         self.casts.restore(&snapshot.casts);
         self.transforms.restore(&snapshot.transforms);

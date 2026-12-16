@@ -18,7 +18,7 @@ use uqa_sql::{
     routines::SQLRoutine,
 };
 
-type Functions<'a> = BudgetedMap<u32, Option<&'a SQLRoutine>>;
+pub(super) type Functions<'a> = BudgetedMap<u32, Option<&'a SQLRoutine>>;
 
 fn invalid(oid: u32, detail: &str) -> SQLError {
     SQLError::Internal(format!("stored operator {oid} has invalid {detail}"))

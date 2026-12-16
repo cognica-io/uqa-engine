@@ -362,6 +362,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateCast(_)
+        | CommandPlan::IndexSupport(_)
         | CommandPlan::CreateOperator(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)

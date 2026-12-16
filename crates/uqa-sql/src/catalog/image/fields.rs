@@ -63,6 +63,16 @@ impl<'a> Fields<'a> {
         self.values[self.count] = field;
         self.count += 1;
     }
+    pub(super) fn next_fixed<K: Copy + 'a, T: Copy + 'a, const N: usize>(
+        &mut self,
+        entries: &mut impl Iterator<Item = (&'a K, &'a T)>,
+        encode: impl FnOnce(T, K) -> [u32; N],
+    ) -> Option<()> {
+        let (&key, &record) = entries.next()?;
+        self.fixed_record(encode(record, key));
+        Some(())
+    }
+
     pub(super) fn fixed_record<const N: usize>(&mut self, fields: [u32; N]) {
         const WORD_BYTES: usize = std::mem::size_of::<u32>();
         const WORDS: usize = SCALAR_BYTES / WORD_BYTES;

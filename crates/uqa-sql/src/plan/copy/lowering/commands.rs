@@ -248,6 +248,9 @@ impl Copying<'_> {
             Statement::CreateCast(value) => {
                 CommandPlan::CreateCast(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::IndexSupport(value) => CommandPlan::IndexSupport(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::CreateOperator(value) => CommandPlan::CreateOperator(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),

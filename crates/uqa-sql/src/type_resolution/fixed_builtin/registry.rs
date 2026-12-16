@@ -373,7 +373,7 @@ declarations! { static LOCAL;
         "daterange_subdiff" => &[Signature::new(const { &[ColumnType::Date, ColumnType::Date] }, ColumnType::DoublePrecision)],
         "tsrange_subdiff" => &[Signature::new(const { &[ColumnType::Timestamp, ColumnType::Timestamp] }, ColumnType::DoublePrecision)],
         "tstzrange_subdiff" => &[Signature::new(const { &[ColumnType::TimestampTz, ColumnType::TimestampTz] }, ColumnType::DoublePrecision)],
-        "pg_operator_is_visible" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Boolean)],
+        "pg_operator_is_visible" | "pg_opclass_is_visible" | "pg_opfamily_is_visible" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Boolean)],
         "to_regoper" => &[Signature::new(const { &[ColumnType::Text] }, ColumnType::Regoper)],
         "to_regoperator" => &[Signature::new(const { &[ColumnType::Text] }, ColumnType::Regoperator)],
         "to_regproc" => &[Signature::new(const { &[ColumnType::Text] }, ColumnType::Regproc)],

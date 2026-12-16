@@ -349,6 +349,44 @@ A prefix operator declares only `RIGHTARG`. Use `NONE` in the left operand posit
 
 Use `ALTER OPERATOR schema.symbol (left_type, right_type)` with `OWNER TO`, `SET SCHEMA` or `SET (...)` to change the owner, namespace or supported properties. `pg_operator` records the selected function, links, restriction and join estimators and the hash and merge flags. Views and SQL-standard function bodies depend on the selected operator. Renaming its function preserves those references. `DROP OPERATOR` rejects a drop with dependents unless `CASCADE` is specified.
 
+## Operator classes and families
+
+An operator class tells an index access method which operators and support functions belong to one input type. A family groups related classes and can add comparisons between different types. The access method is part of the name lookup, so a B-tree class and a hash class can share a name in one schema.
+
+The following example declares a B-tree class for integers and adds a comparison between an integer and a bigint. The class uses the five B-tree strategy numbers for less than, less than or equal, equal, greater than or equal, and greater than. Support function 1 returns a negative integer, zero or a positive integer according to the ordering.
+
+```sql execute
+CREATE SCHEMA ordering;
+CREATE OPERATOR FAMILY ordering.numbers USING btree;
+CREATE OPERATOR CLASS ordering.whole FOR TYPE integer USING btree
+    FAMILY ordering.numbers AS
+    OPERATOR 1 <, OPERATOR 2 <=, OPERATOR 3 =,
+    OPERATOR 4 >=, OPERATOR 5 >,
+    FUNCTION 1 pg_catalog.btint4cmp(integer, integer);
+ALTER OPERATOR FAMILY ordering.numbers USING btree ADD
+    OPERATOR 1 < (integer, bigint),
+    FUNCTION 1 pg_catalog.btint48cmp(integer, bigint);
+SELECT c.opcname, f.opfname, a.amname, c.opcintype::regtype
+FROM pg_opclass AS c
+JOIN pg_opfamily AS f ON f.oid = c.opcfamily
+JOIN pg_am AS a ON a.oid = c.opcmethod
+WHERE c.opcnamespace = 'ordering'::regnamespace;
+DROP OPERATOR CLASS ordering.whole USING btree;
+SELECT m.amopopr::regoperator
+FROM pg_amop AS m JOIN pg_opfamily AS f ON f.oid = m.amopfamily
+WHERE f.opfnamespace = 'ordering'::regnamespace;
+ALTER OPERATOR FAMILY ordering.numbers USING btree DROP
+    OPERATOR 1 (integer, bigint), FUNCTION 1 (integer, bigint);
+DROP OPERATOR FAMILY ordering.numbers USING btree;
+DROP SCHEMA ordering;
+```
+
+The first query returns `whole`, `numbers`, `btree` and `integer`. Dropping the class removes its same-type operators and comparison procedure. The second query still finds `<(integer,bigint)` because the cross-type entry belongs to the family. The last three statements remove the cross-type entries, the family and the schema.
+
+Creating a class or family and changing a family's members requires superuser privileges. Omitting `FAMILY` selects or creates a family of the same name in the class's schema. A type can have one `DEFAULT` class per access method. The access method determines the valid strategy numbers, support procedures and storage types. Search operators must return boolean.
+
+Use `ALTER OPERATOR CLASS` or `ALTER OPERATOR FAMILY` with `USING method` and `RENAME TO`, `OWNER TO` or `SET SCHEMA` to change a declaration. An extension can own either object. Moving a relocatable extension preserves the links between its members. Removing a required member separately reports `2BP01`.
+
 ## Enum types
 
 ```sql

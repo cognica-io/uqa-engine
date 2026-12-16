@@ -487,6 +487,14 @@ fn catalog_operation(
         | CatalogScalar::FunctionPrivilege
         | CatalogScalar::TypePrivilege
         | CatalogScalar::SequencePrivilege => role_operation(context, operation, arguments),
+        CatalogScalar::OperatorClassVisible | CatalogScalar::OperatorFamilyVisible => {
+            let kind = if operation == CatalogScalar::OperatorClassVisible {
+                uqa_sql::ast::IndexSupportKind::Class
+            } else {
+                uqa_sql::ast::IndexSupportKind::Family
+            };
+            crate::catalog::index_support::visible(&context.catalog, kind, arguments, control)
+        }
         CatalogScalar::OperatorVisible => {
             crate::catalog::operators::operator_is_visible(&context.catalog, arguments, control)
         }

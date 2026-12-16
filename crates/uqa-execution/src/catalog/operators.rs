@@ -95,7 +95,11 @@ impl CatalogContext<'_> {
 }
 
 impl TypeSupportContext<'_> {
-    fn operator_type(&self, ty: &WrittenType, creation: bool) -> Result<NonZeroU32, SQLError> {
+    pub(super) fn operator_type(
+        &self,
+        ty: &WrittenType,
+        creation: bool,
+    ) -> Result<NonZeroU32, SQLError> {
         let object = crate::schema::types::lock_and_resolve(&self.types, &ty.type_name)?;
         if creation {
             object.require_defined(&ty.type_name)?;
@@ -105,7 +109,7 @@ impl TypeSupportContext<'_> {
             .ok_or_else(|| SQLError::Internal("invalid operator type OID".into()))
     }
 
-    fn arguments(
+    pub(super) fn arguments(
         &self,
         target: &OperatorTarget,
         creation: bool,
@@ -152,7 +156,7 @@ impl TypeSupportContext<'_> {
         Ok(())
     }
 
-    fn selected_operator<'s>(
+    pub(super) fn selected_operator<'s>(
         &self,
         view: &'s CatalogReadView,
         name: &OperatorName,

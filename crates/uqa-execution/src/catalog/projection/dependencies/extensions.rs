@@ -71,6 +71,11 @@ impl CatalogObjects {
                     CatalogObject::Relation { kind, .. } => {
                         !matches!(kind, RelationKind::Index | RelationKind::CompositeType)
                     }
+                    CatalogObject::IndexSupport(object) => matches!(
+                        object.class_id,
+                        uqa_sql::catalog::dependencies::OPCLASS_CLASS
+                            | uqa_sql::catalog::dependencies::OPFAMILY_CLASS
+                    ),
                     CatalogObject::Type(_)
                     | CatalogObject::RangeCast
                     | CatalogObject::ArrayType { .. }

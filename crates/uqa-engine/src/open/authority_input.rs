@@ -13,6 +13,7 @@ use uqa_execution::{
     catalog::{
         casts::persistence::CastCatalogInput, collations::CollationCatalogInput,
         domain::DomainRestoreState, event_triggers::persistence::EventTriggerCatalogInput,
+        index_support::persistence::IndexSupportCatalogInput,
         operators::persistence::OperatorCatalogInput,
         publications::persistence::PublicationCatalogInput,
         replication_origins::persistence::ReplicationOriginCatalogInput,
@@ -64,6 +65,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     SecurityLabels {
         input: SecurityLabelInput,
+        domains: DomainRestoreState,
+    },
+    IndexSupport {
+        input: IndexSupportCatalogInput,
         domains: DomainRestoreState,
     },
     Operators {
@@ -419,7 +424,10 @@ impl PersistentAuthorityInput {
                 advance_definitions!(catalog, durable, limits, control; input,domains,Casts,casts => Operators,operators,OperatorCatalogInput)
             }
             Self::Operators { mut input, domains } => {
-                advance_definitions!(catalog, durable, limits, control; input,domains,Operators,operators => EventTriggers,event_triggers,EventTriggerCatalogInput)
+                advance_definitions!(catalog, durable, limits, control; input,domains,Operators,operators => IndexSupport,index_support,IndexSupportCatalogInput)
+            }
+            Self::IndexSupport { mut input, domains } => {
+                advance_definitions!(catalog, durable, limits, control; input,domains,IndexSupport,index_support => EventTriggers,event_triggers,EventTriggerCatalogInput)
             }
             Self::EventTriggers { mut input, domains } => {
                 advance_definitions!(catalog, durable, limits, control; input,domains,EventTriggers,event_triggers => StatisticsObjects,statistics_objects,StatisticsCatalogInput)

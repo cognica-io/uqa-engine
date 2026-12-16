@@ -31,6 +31,7 @@ use uqa_sql::catalog::{
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::ForeignWrappers,
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
+    index::operator_families::declared::{CapturedIndexSupport, IndexSupport},
     operators::declared::{CapturedOperators, Operators},
     publications::{CapturedPublications, Publications},
     range_type::StoredRange,
@@ -172,6 +173,7 @@ catalog_sources! {
     role_settings: RoleSettings => CapturedRoleSettings, RoleSettings::capture;
     parameter_grants: ParameterGrants => CapturedParameterGrants, ParameterGrants::capture;
     security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
+    index_support: IndexSupport => CapturedIndexSupport, IndexSupport::capture;
     operators: Operators => CapturedOperators, Operators::capture;
     casts: Casts => CapturedCasts, Casts::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;

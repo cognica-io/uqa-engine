@@ -8,9 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `CREATE`, `ALTER` and `DROP` for operator classes and families. The access method catalogs and visibility functions include declared objects and their support routines. Full and incremental backups preserve membership and dependencies.
 - Added `CREATE OPERATOR`, `ALTER OPERATOR` and `DROP OPERATOR`, including extension members, prefix and binary overloads, commutators and negators. Views retain their operator references across procedure renames, reopen and full or incremental restoration.
 - Added `regoper`, `regoperator`, `to_regoper`, `to_regoperator` and `pg_operator_is_visible`. C type descriptors expose `UQA_TYPE_REGOPER` and `UQA_TYPE_REGOPERATOR`.
-
 - Added `CREATE CAST` and `DROP CAST` for SQL types, including extension types. Casts appear in `pg_cast` and retain their support functions across renames, reopening and incremental restore.
 - Added `array_to_json` and the optional line break argument to `row_to_json`. SQL quoting, array text conversion and JSON construction use the registered output function for extension values.
 - `CREATE TYPE name (...)` can complete a shell using registered package input and output functions. The type keeps its OID and acquires a generated array, storage attributes and dependencies on its support functions. Casts, table columns and array input and output use the registered type. Full and incremental backups preserve stored values. C type descriptors report `UQA_TYPE_EXTENSION` for the completed type.

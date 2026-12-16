@@ -275,6 +275,14 @@ fn replication_oids(
 
 fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
     // Include all type support objects allocated from the shared catalog counter.
+    oids.extend(
+        catalog
+            .snapshot()
+            .definitions
+            .index_support
+            .values()
+            .map(|row| i64::from(row.oid.get())),
+    );
     let definitions = &catalog.snapshot().definitions;
     oids.extend(
         definitions

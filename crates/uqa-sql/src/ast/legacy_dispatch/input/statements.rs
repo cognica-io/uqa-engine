@@ -77,6 +77,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         | Statement::CreateBaseType(_)
         | Statement::CreateRange(_)
         | Statement::CreateCast(_)
+        | Statement::IndexSupport(_)
         | Statement::CreateOperator(_)
         | Statement::CreateTransform(_)
         | Statement::TextSearch(_)

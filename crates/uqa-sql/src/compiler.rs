@@ -37,6 +37,7 @@ mod foreign_servers;
 mod foreign_tables;
 mod foreign_wrappers;
 mod hierarchy;
+mod index_support;
 mod locking;
 mod merge;
 mod names;

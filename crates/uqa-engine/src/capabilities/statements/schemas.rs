@@ -97,6 +97,16 @@ impl SchemaOwnerTransactions for Engine {
 }
 
 impl uqa_execution::catalog::type_support::TypeSupportPublication for Engine {
+    fn index_support(&self) -> uqa_sql::catalog::index::operator_families::declared::IndexSupport {
+        self.durable.index_support.read().clone()
+    }
+    fn publish_index_support(
+        &self,
+        next: uqa_sql::catalog::index::operator_families::declared::IndexSupport,
+    ) {
+        *self.durable.index_support.write() = next;
+        self.note_catalog_registry_changed();
+    }
     fn operators(&self) -> uqa_sql::catalog::operators::declared::Operators {
         self.durable.operators.read().clone()
     }

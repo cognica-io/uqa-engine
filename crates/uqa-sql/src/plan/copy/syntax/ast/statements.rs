@@ -376,6 +376,7 @@ syntax_enum!(observe crate::ast::Statement {
     Call { name, args },
     Empty,
     CreateCast(value0),
+    IndexSupport(value0),
     CreateOperator(value0),
     CreateTransform(value0),
     TextSearch(value0),

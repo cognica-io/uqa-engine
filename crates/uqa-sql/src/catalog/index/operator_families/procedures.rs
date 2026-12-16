@@ -41,7 +41,7 @@ pub(crate) const fn btree_comparison_oid(family: u32, input: u32) -> u32 {
         if proc.family == family
             && proc.left_type == input
             && proc.right_type == input
-            && proc.number == 1
+            && proc.number == super::slots::COMPARISON
         {
             return proc.function;
         }

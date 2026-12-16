@@ -66,6 +66,10 @@ pub(super) fn parse_target(
             }
         }
         O::ObjectType => Target::Type(type_name()?),
+        O::ObjectOpclass | O::ObjectOpfamily => Target::IndexSupport(super::index_support::target(
+            super::index_support::kind(kind).expect("class or family"),
+            node,
+        )?),
         O::ObjectOperator => Target::Operator(super::operator_declarations::target(node)?),
         O::ObjectCast => Target::Cast(super::casts::cast_target(node)?),
         O::ObjectTransform => Target::Transform(super::transforms::transform_target(node)?),

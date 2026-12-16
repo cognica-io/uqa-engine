@@ -73,6 +73,11 @@ impl DependencyBuilder<'_> {
             self.record_namespace(address, &name.schema);
             self.record_owned((database, address), row.owner, std::iter::empty());
         }
+        for row in definitions.index_support.values() {
+            if let Some((_, named)) = row.object.declaration() {
+                self.record_owned((database, row.address()), named.owner, std::iter::empty());
+            }
+        }
         for (&oid, row) in definitions.operators.iter() {
             let address = ObjectAddress::whole(uqa_sql::catalog::dependencies::OPERATOR_CLASS, oid);
             self.record_owned((database, address), row.owner, std::iter::empty());

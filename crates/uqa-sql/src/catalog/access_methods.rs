@@ -240,27 +240,21 @@ pub const DISKANN: AccessMethod = index(
 );
 
 /// The three native vector methods and their handlers have fixed bootstrap OIDs below the user allocation range.
+pub const BRIN: AccessMethod = index(
+    AccessMethodOID(3580),
+    "brin",
+    HandlerRoutineOID(335),
+    "brinhandler",
+);
+pub const SPGIST: AccessMethod = index(
+    AccessMethodOID(4000),
+    "spgist",
+    HandlerRoutineOID(334),
+    "spghandler",
+);
+
 pub const ACCESS_METHODS: &[AccessMethod] = &[
-    HEAP,
-    BTREE,
-    HASH,
-    GIST,
-    GIN,
-    index(
-        AccessMethodOID(3580),
-        "brin",
-        HandlerRoutineOID(335),
-        "brinhandler",
-    ),
-    index(
-        AccessMethodOID(4000),
-        "spgist",
-        HandlerRoutineOID(334),
-        "spghandler",
-    ),
-    IVF,
-    HNSW,
-    DISKANN,
+    HEAP, BTREE, HASH, GIST, GIN, BRIN, SPGIST, IVF, HNSW, DISKANN,
 ];
 
 fn access_method(name: &str) -> Option<AccessMethod> {

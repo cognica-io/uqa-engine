@@ -6,6 +6,8 @@
 
 //! SQL definitions share immutable durable and temporary roots with independent capture admission.
 
+pub(crate) mod fixed;
+
 use crate::SQLError;
 use std::{borrow::Borrow, iter::Peekable};
 use uqa_core::{

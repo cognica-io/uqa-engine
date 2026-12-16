@@ -20,7 +20,7 @@ use pg_query::protobuf::{
     DropStmt, Node, ObjectWithArgs,
 };
 
-fn name(mut parts: Vec<String>) -> Result<OperatorName> {
+pub(super) fn name(mut parts: Vec<String>) -> Result<OperatorName> {
     match parts.len() {
         1 | 2 => {
             let symbol = parts.pop().expect("operator has a name");
@@ -36,7 +36,7 @@ fn name(mut parts: Vec<String>) -> Result<OperatorName> {
     }
 }
 
-fn operand(node: &Node) -> Result<Option<WrittenType>> {
+pub(super) fn operand(node: &Node) -> Result<Option<WrittenType>> {
     match node.node.as_ref() {
         None => Ok(None),
         Some(NodeEnum::TypeName(ty)) => compile_written_type(ty).map(Some),
@@ -110,7 +110,7 @@ pub(super) fn target(node: &Node) -> Result<OperatorTarget> {
     signature(object)
 }
 
-fn signature(object: &ObjectWithArgs) -> Result<OperatorTarget> {
+pub(super) fn signature(object: &ObjectWithArgs) -> Result<OperatorTarget> {
     let [left, right] = object.objargs.as_slice() else {
         return Err(SQLError::Internal("malformed operator signature".into()));
     };

@@ -48,6 +48,7 @@ pub enum CatalogObjectTarget {
     Cast(super::CastTarget),
     Operator(super::OperatorTarget),
     Transform(super::TransformTarget),
+    IndexSupport(super::IndexSupportTarget),
 }
 
 impl CatalogObjectTarget {

@@ -183,6 +183,7 @@ impl Statement {
             | Self::CreateBaseType(_)
             | Self::CreateRange(_)
             | Self::CreateCast(_)
+            | Self::IndexSupport(_)
             | Self::CreateOperator(_)
             | Self::CreateTransform(_)
             | Self::TextSearch(_)

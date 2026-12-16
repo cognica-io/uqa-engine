@@ -57,6 +57,8 @@ pub enum CatalogScalar {
     StatisticsVisible,
     RelationPublishable,
     OperatorVisible,
+    OperatorClassVisible,
+    OperatorFamilyVisible,
     ToRegproc,
     ToRegprocedure,
     ToRegoper,

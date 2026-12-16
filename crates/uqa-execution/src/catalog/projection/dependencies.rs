@@ -19,6 +19,7 @@ mod expressions;
 mod extensions;
 pub(crate) use extensions::ExtensionSnapshot;
 mod foreign;
+mod index_support;
 mod indexes;
 mod objects;
 mod policies;
@@ -70,6 +71,7 @@ impl CatalogDependencies {
         let mut builder = DependencyBuilder::new(context, catalog, resolution)?;
         builder.record_types()?;
         builder.record_type_support();
+        builder.record_index_support()?;
         builder.record_text_search();
         builder.record_extensions();
         builder.record_relations()?;

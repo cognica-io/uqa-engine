@@ -20,6 +20,7 @@ use crate::{
         foreign_server::ForeignServerDefinition,
         foreign_wrapper::ForeignWrapperDefinition,
         graph_oids::GraphCatalogOids,
+        index::operator_families::declared::StoredIndexSupport,
         named_definitions::CapturedDefinitionIter,
         operators::declared::StoredOperator,
         range_type::StoredRange,
@@ -71,6 +72,7 @@ pub(super) enum Entries<'a> {
     DefaultACLs(CapturedDefinitionIter<'a, DefaultACLKey, DefaultACLRow>),
     ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
+    IndexSupport(CapturedDefinitionIter<'a, u32, StoredIndexSupport>),
     Operators(CapturedDefinitionIter<'a, u32, StoredOperator>),
     Casts(CapturedDefinitionIter<'a, CastKey, StoredCast>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
@@ -484,6 +486,7 @@ impl<'a> CatalogImageReader<'a> {
             Entries::FunctionBinding(_)
             | Entries::RoleSettings(_)
             | Entries::SecurityLabels(_)
+            | Entries::IndexSupport(_)
             | Entries::Operators(_)
             | Entries::Casts(_)
             | Entries::Transforms(_)

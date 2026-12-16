@@ -13,9 +13,9 @@ use uqa_core::{
 };
 use uqa_sql::{
     catalog::{
-        casts::{binary_compatible, CastConversion, Casts},
+        casts::{binary_compatible, CastConversion},
         languages::language_name,
-        transforms::{TransformDirection, Transforms},
+        transforms::TransformDirection,
         type_references::TypeReferences,
         CatalogWork,
     },
@@ -43,7 +43,11 @@ pub fn validate_catalog(
             )?;
         }
     }
-    if d.transforms.is_empty() && d.casts.is_empty() && d.operators.is_empty() {
+    if d.transforms.is_empty()
+        && d.casts.is_empty()
+        && d.operators.is_empty()
+        && d.index_support.is_empty()
+    {
         return Ok(());
     }
     let types = inline(super::type_dependencies::references_with_work(
@@ -52,31 +56,26 @@ pub fn validate_catalog(
         cancellation,
         &mut (),
     ))?;
-    inline(validate_targets(
-        &d.transforms,
-        &d.casts,
-        &d.operators,
-        &types,
-        &control,
-        &mut (),
-    ))?;
+    inline(validate_targets(d, &types, &control, &mut ()))?;
     inline(types.retire(&mut ()))?;
     inline(validate_support(catalog, memory, cancellation, &mut ()))
 }
 
 pub(super) async fn validate_targets(
-    transforms: &Transforms,
-    casts: &Casts,
-    operators: &uqa_sql::catalog::operators::declared::Operators,
+    definitions: &crate::catalog::CatalogDefinitionSnapshot,
     types: &TypeReferences<'_>,
     control: &ProductionControl<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    for row in operators.values() {
+    for row in definitions.index_support.values() {
+        types.checkpoint(work).await?;
+        types.index_support_types(row)?;
+    }
+    for row in definitions.operators.values() {
         types.checkpoint(work).await?;
         types.operator_types(row)?;
     }
-    for (key, row) in casts.iter() {
+    for (key, row) in definitions.casts.iter() {
         types.checkpoint(work).await?;
         for ty in [key.source, key.target] {
             if !types.accepts_declared_cast(ty.get()) && !projection::builtin_accepts_cast(ty.get())
@@ -94,7 +93,7 @@ pub(super) async fn validate_targets(
             )?;
         }
     }
-    for (key, row) in transforms.iter() {
+    for (key, row) in definitions.transforms.iter() {
         types.checkpoint(work).await?;
         let oid = key.type_oid.get();
         if !types.accepts_declared_transform(oid)
@@ -193,8 +192,10 @@ pub(super) async fn validate_support(
         }
     }
     super::operator_links::collect(catalog, &mut functions, &control, work).await?;
+    super::index_support::collect(catalog, &mut functions, &control, work).await?;
     super::routine_links::bind(&d.sql_user_functions, &mut functions, &control, work).await?;
     super::operator_links::validate(catalog, &functions, &control, work).await?;
+    super::index_support::validate(catalog, &functions, &control, work).await?;
     for (&key, row) in d.casts.iter() {
         control.check()?;
         work.checkpoint().await?;

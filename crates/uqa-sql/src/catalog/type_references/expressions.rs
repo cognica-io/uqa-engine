@@ -129,6 +129,22 @@ impl TypeReferences<'_> {
         Ok(())
     }
 
+    pub fn index_support_types(
+        &self,
+        row: &crate::catalog::index::operator_families::declared::StoredIndexSupport,
+    ) -> Result<(), SQLError> {
+        use crate::catalog::index::operator_families::declared::SupportObject;
+        let types = match row.object {
+            SupportObject::Class(class) => [Some(class.input), class.key],
+            SupportObject::Member(member) => [Some(member.slot.left), Some(member.slot.right)],
+            SupportObject::Family(_) => return Ok(()),
+        };
+        for ty in types.into_iter().flatten() {
+            self.type_oid(ty.get())?;
+        }
+        Ok(())
+    }
+
     pub fn operator_types(
         &self,
         operator: &crate::catalog::operators::declared::StoredOperator,

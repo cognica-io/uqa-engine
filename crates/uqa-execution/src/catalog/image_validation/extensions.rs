@@ -46,6 +46,7 @@ pub(super) async fn with_work(
     if installed.is_empty()
         && definitions.initial_privileges.is_empty()
         && definitions.operators.is_empty()
+        && definitions.index_support.is_empty()
     {
         return Ok(());
     }
@@ -55,6 +56,13 @@ pub(super) async fn with_work(
     let mut members = BudgetedMap::new(memory);
     let mut namespaces = BudgetedMap::new(memory);
     let mut configurations = BudgetedMap::new(memory);
+    for row in definitions.index_support.values() {
+        owners.checkpoint(work).await?;
+        if let Some((_, named)) = row.object.declaration() {
+            owners.role(named.owner)?;
+            namespaces.insert(named.namespace, false)?;
+        }
+    }
     for row in definitions.operators.values() {
         owners.checkpoint(work).await?;
         owners.role(row.owner)?;

@@ -419,6 +419,9 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::EventTrigger(value)))
             }
             Statement::CreateCast(value) => Self::Command(Box::new(CommandPlan::CreateCast(value))),
+            Statement::IndexSupport(value) => {
+                Self::Command(Box::new(CommandPlan::IndexSupport(value)))
+            }
             Statement::CreateOperator(value) => {
                 Self::Command(Box::new(CommandPlan::CreateOperator(value)))
             }

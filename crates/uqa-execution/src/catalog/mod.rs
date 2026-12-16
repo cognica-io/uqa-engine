@@ -29,6 +29,7 @@ mod named_tuples;
 pub use named_tuples::NamedTupleStorage;
 pub mod casts;
 pub mod extensions;
+pub mod index_support;
 pub mod object_annotation;
 pub mod operators;
 pub mod publications;
@@ -214,6 +215,8 @@ pub struct CatalogDefinitionSnapshot {
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub parameter_grants: RetainedValue<uqa_sql::catalog::security::parameters::ParameterGrants>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
+    pub index_support:
+        RetainedValue<uqa_sql::catalog::index::operator_families::declared::IndexSupport>,
     pub operators: RetainedValue<uqa_sql::catalog::operators::declared::Operators>,
     pub casts: RetainedValue<uqa_sql::catalog::casts::Casts>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
