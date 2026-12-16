@@ -22,7 +22,8 @@ use std::{
     },
 };
 use uqa_sql::catalog::extensions::{
-    models::ModelExportKey, PackageManifest, RegistryLimits, SQLExtension,
+    models::{AccessPathID, ModelExportKey},
+    PackageManifest, RegistryLimits, SQLExtension,
 };
 
 const PACKAGE: &str = "org.example.instruments";
@@ -34,7 +35,7 @@ const INDEX: SectionID = SectionID(SECOND);
 const SCAN: Request<'static> = Request::Scan {
     projection: Projection::Rows,
     operation: OperationID(NonZeroU32::MIN),
-    path: AccessPathID(NonZeroU32::MIN),
+    access: AccessProposal::complete(AccessPathID(NonZeroU32::MIN)),
     arguments: &[],
 };
 const COMMAND: Request<'static> = Request::Apply {
@@ -428,7 +429,7 @@ fn document_projection_checks_the_population_and_order_across_yields() {
     use uqa_sql::catalog::extensions::models::DocumentProjection;
     let request = Request::Scan {
         operation: OperationID(NonZeroU32::MIN),
-        path: AccessPathID(NonZeroU32::MIN),
+        access: AccessProposal::complete(AccessPathID(NonZeroU32::MIN)),
         projection: Projection::Documents,
         arguments: &[],
     };

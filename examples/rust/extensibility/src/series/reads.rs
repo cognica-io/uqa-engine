@@ -8,7 +8,7 @@
 //! primary-key lookup. All query bounds remain residual checks on the row.
 use super::{
     codec::{counter, value_bound, Identity, Key, Reading, TOTAL_KEY, VALUE_KEY_BYTES},
-    layout::{BY_VALUE, COUNT, QUALITY, RANGE, SAMPLES, TIMES, TOTAL, VALUES},
+    layout::{BY_VALUE, COUNT, QUALITY, RANGE, SAMPLES, TIMES, TOTAL, VALUES, WINDOW},
     Effect, HostResponse, Invocation, ModelControl, ModelError, ModelResult, NonZeroU32, Value,
 };
 use std::ops::{Bound, Range};
@@ -17,13 +17,18 @@ use uqa_engine::extensions::models::{
 };
 
 struct Window {
-    series: i64,
+    series: Option<i64>,
     times: Range<i64>,
     values: Option<Range<f64>>,
 }
 impl Window {
     fn bind(operation: OperationID, arguments: &[Value]) -> ModelResult<Self> {
-        let [Value::Int(series), Value::Int(start), Value::Int(end), extra @ ..] = arguments else {
+        let (series, arguments) = match (operation, arguments) {
+            (WINDOW, args) => (None, args),
+            (_, [Value::Int(series), rest @ ..]) => (Some(*series), rest),
+            _ => return Err(ModelError::Invalid("missing series")),
+        };
+        let [Value::Int(start), Value::Int(end), extra @ ..] = arguments else {
             return Err(ModelError::Invalid("expected series and two time bounds"));
         };
         if start > end {
@@ -31,7 +36,7 @@ impl Window {
         }
         let values = match (operation, extra) {
             (RANGE, []) => None,
-            (BY_VALUE, [Value::Float(low), Value::Float(high)])
+            (BY_VALUE | WINDOW, [Value::Float(low), Value::Float(high)])
                 if low.is_finite() && high.is_finite() && low <= high =>
             {
                 Some(*low..*high)
@@ -39,26 +44,26 @@ impl Window {
             _ => return Err(ModelError::Invalid("invalid value bounds")),
         };
         Ok(Self {
-            series: *series,
+            series,
             times: *start..*end,
             values,
         })
     }
     fn contains(&self, id: Identity) -> bool {
-        id.series == self.series && self.times.contains(&id.time)
+        self.series.is_none_or(|series| id.series == series) && self.times.contains(&id.time)
     }
 
     fn bounds(&self, section: SectionID) -> ModelResult<Option<(Boundary, Boundary)>> {
         match section {
-            TIMES | SAMPLES => {
+            SAMPLES if self.series.is_none() => Ok(None),
+            SAMPLES | TIMES => {
                 let key = |time| {
-                    let series = if section == TIMES {
-                        i64::MIN
-                    } else {
-                        self.series
-                    };
                     let id = Identity {
-                        series,
+                        series: if section == TIMES {
+                            i64::MIN
+                        } else {
+                            self.series.unwrap_or(i64::MIN)
+                        },
                         time,
                         sequence: 0,
                     };
@@ -185,8 +190,15 @@ impl Scan {
         format: ModelFormatID,
         operation: OperationID,
         path: &AccessPath,
+        access: uqa_engine::extensions::models::AccessProposal<'_>,
         arguments: &[Value],
     ) -> ModelResult<Self> {
+        if access.predicate != super::optimizer::predicate(operation, path.section)
+            || access.revision != NonZeroU32::MIN
+            || !access.payload.is_empty()
+        {
+            return Err(ModelError::Protocol("invalid sample access proposal"));
+        }
         let cursor = if operation == COUNT {
             None
         } else {

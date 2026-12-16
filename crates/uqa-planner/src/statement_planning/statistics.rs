@@ -20,6 +20,14 @@ pub trait StatisticsTableState: Send + Sync {}
 
 /// Loaded metadata needed to estimate relational access without depending on a storage provider.
 pub trait PlannerStatisticsCatalog {
+    fn visit_model_source(
+        &self,
+        _target: uqa_sql::catalog::extensions::BoundModelScan,
+        _visit: &mut uqa_sql::catalog::extensions::models::ModelSourceVisitor<'_>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        Ok(())
+    }
+
     fn placed_filters(
         &self,
         _block: &uqa_sql::plan::QueryBlockPlan,
@@ -89,6 +97,14 @@ impl CatalogSourceStatistics<'_, '_> {
 }
 
 impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
+    fn visit_model_source(
+        &self,
+        target: uqa_sql::catalog::extensions::BoundModelScan,
+        visit: &mut uqa_sql::catalog::extensions::models::ModelSourceVisitor<'_>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        self.context.catalog.visit_model_source(target, visit)
+    }
+
     fn placed_filters(
         &self,
         block: &uqa_sql::plan::QueryBlockPlan,
@@ -145,8 +161,18 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
         &self,
         source: &crate::SourcePlan,
     ) -> Option<crate::LocalAccessEstimate> {
+        if let Some((_, access)) = crate::optimizer::models::source_access(source) {
+            return (access.outer_arguments == 0 && access.expression_arguments == 0).then_some(
+                LocalAccessEstimate {
+                    output_rows: access.work.rows as f64,
+                    cost: access.costs.total.get(),
+                    paradigm: crate::AccessParadigm::Model,
+                },
+            );
+        }
         let crate::SourcePlan::Function {
             name,
+            binding,
             relations,
             args,
             ..
@@ -154,10 +180,17 @@ impl crate::SourceStatistics for CatalogSourceStatistics<'_, '_> {
         else {
             return None;
         };
-        if args.iter().any(|argument| {
-            argument.contains_parameter()
-                || volatility::expr_contains_volatile_function(self.context.volatility, argument)
-        }) {
+        if binding
+            .as_ref()
+            .is_some_and(|binding| !binding.builtin || binding.model_scan().is_some())
+            || args.iter().any(|argument| {
+                argument.contains_parameter()
+                    || volatility::expr_contains_volatile_function(
+                        self.context.volatility,
+                        argument,
+                    )
+            })
+        {
             return None;
         }
         let identity = name.to_ascii_lowercase();

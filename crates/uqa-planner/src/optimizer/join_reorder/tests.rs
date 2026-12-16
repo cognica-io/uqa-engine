@@ -13,7 +13,12 @@ fn reorder_unified_plan_joins(
     statistics: &dyn SourceStatistics,
     work: &ProductionControl<'_>,
 ) -> OptimizerResult<OwnedExecutablePlan> {
-    traversal::reorder_caller_plan(MutableExecutablePlan::uncontrolled(plan), statistics, work)
+    traversal::reorder_caller_plan(
+        MutableExecutablePlan::uncontrolled(plan),
+        statistics,
+        work,
+        true,
+    )
 }
 
 mod admission;
@@ -96,6 +101,7 @@ fn unavailable_function_cost_does_not_copy_join_predicates() {
                     &control,
                     &ProductionControl::uncontrolled(),
                     &mut CallerPredicates::new(&mut output),
+                    true,
                 )
                 .unwrap(),
             );

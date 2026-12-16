@@ -6,20 +6,19 @@
 
 //! Stable IDs live with the descriptor. Storage sections have independent
 //! identities even when they use the same byte widths.
-use super::{NonZeroU32, MODEL};
+use super::MODEL;
+use crate::model_support::{field, id, integer};
 use uqa_engine::extensions::models::{
-    AccessPath, AccessPathID, FieldDomain, ModelExport, ModelField, ModelFormat, ModelFormatID,
-    ModelLimits, ModelMigration, ModelOperation, OperationEffect, OperationID, OrderedColumn,
-    Section, SectionID, SectionKind,
+    AccessPath, AccessPathID, ModelExport, ModelField, ModelFormat, ModelFormatID, ModelLimits,
+    ModelMigration, ModelOperation, OperationEffect, OperationID, OrderedColumn, Section,
+    SectionID, SectionKind,
 };
-use uqa_sql::{catalog::type_metadata::pg_type_oid, ColumnType};
+use uqa_sql::ColumnType;
 
-const fn id(n: u32) -> NonZeroU32 {
-    NonZeroU32::new(n).unwrap()
-}
 pub(super) const ORIGINAL: ModelFormatID = ModelFormatID(id(1));
 pub(super) const QUALITY: ModelFormatID = ModelFormatID(id(2));
 pub(super) const SAMPLES: SectionID = SectionID(id(1));
+pub(super) const ENTITY_KEY: &[u32] = &[0, 1, 2];
 pub(super) const TIMES: SectionID = SectionID(id(2));
 pub(super) const VALUES: SectionID = SectionID(id(3));
 pub(super) const TOTAL: SectionID = SectionID(id(4));
@@ -28,17 +27,7 @@ pub(super) const DELETE: OperationID = OperationID(id(2));
 pub(super) const RANGE: OperationID = OperationID(id(3));
 pub(super) const BY_VALUE: OperationID = OperationID(id(4));
 pub(super) const COUNT: OperationID = OperationID(id(5));
-
-fn field(name: &str, ty: &ColumnType) -> ModelField {
-    ModelField {
-        name: name.into(),
-        domain: FieldDomain::Builtin(u32::try_from(pg_type_oid(ty)).unwrap()),
-        nullable: false,
-    }
-}
-fn integer(name: &str) -> ModelField {
-    field(name, &ColumnType::BigInteger)
-}
+pub(super) const WINDOW: OperationID = OperationID(id(6));
 
 fn command(operation: OperationID, name: &str) -> ModelOperation {
     ModelOperation {
@@ -70,8 +59,12 @@ fn path(section: SectionID, arguments: usize, order: &[u32]) -> AccessPath {
 }
 
 fn scan(operation: OperationID, name: &str, format: ModelFormatID) -> ModelOperation {
-    let mut arguments = vec![integer("series_id"), integer("start_ns"), integer("end_ns")];
-    if operation == BY_VALUE {
+    let mut arguments = Vec::new();
+    if operation != WINDOW {
+        arguments.push(integer("series_id"));
+    }
+    arguments.extend([integer("start_ns"), integer("end_ns")]);
+    if matches!(operation, BY_VALUE | WINDOW) {
         arguments.extend(["lower", "upper"].map(|n| field(n, &ColumnType::DoublePrecision)));
     }
     let mut columns = vec![
@@ -87,7 +80,7 @@ fn scan(operation: OperationID, name: &str, format: ModelFormatID) -> ModelOpera
         });
     }
     let paths = vec![
-        path(SAMPLES, arguments.len(), &[0, 1, 2]),
+        path(SAMPLES, arguments.len(), ENTITY_KEY),
         path(TIMES, arguments.len(), &[1, 0, 2]),
         path(VALUES, arguments.len(), &[3, 0, 1, 2]),
     ];
@@ -135,6 +128,7 @@ fn format(number: ModelFormatID) -> ModelFormat {
             command(DELETE, "delete_samples"),
             scan(RANGE, "range", number),
             scan(BY_VALUE, "by_value", number),
+            scan(WINDOW, "window", number),
             ModelOperation {
                 id: COUNT,
                 name: "count_samples".into(),

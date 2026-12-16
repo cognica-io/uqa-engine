@@ -26,12 +26,16 @@ use uqa_core::{
     Value,
 };
 use uqa_sql::{
-    catalog::{dependencies::MODEL_INSTANCE_CLASS, extensions::BoundModelScan},
+    catalog::{
+        dependencies::MODEL_INSTANCE_CLASS,
+        extensions::{models::AccessProposal, ModelScanBinding},
+    },
     routines::security::RoutineExecutionAuthority,
     SQLError,
 };
 
 struct Owner {
+    scan: ModelScanBinding,
     view: CatalogReadView,
     arguments: Produced<Vec<Value>>,
 }
@@ -55,9 +59,10 @@ impl ModelScanContext<'_> {
     pub fn open(
         &self,
         view: CatalogReadView,
-        target: BoundModelScan,
+        binding: &ModelScanBinding,
         arguments: Produced<Vec<Value>>,
     ) -> Result<PhysicalProjectRows, SQLError> {
+        let target = binding.target;
         let guard = self.locks.acquire_shared_catalog(
             SharedCatalogLock::Object {
                 class_id: MODEL_INSTANCE_CLASS,
@@ -65,7 +70,11 @@ impl ModelScanContext<'_> {
             },
             RelationLockMode::AccessShare,
         )?;
-        let owner = Owner { view, arguments };
+        let owner = Owner {
+            view,
+            arguments,
+            scan: binding.clone(),
+        };
         let resources = self.registry.model_resources()?;
         let reservation = resources
             .production_control()
@@ -75,9 +84,23 @@ impl ModelScanContext<'_> {
             let (_, row, scan) = catalog.bound_scan(target)?;
             let operation = scan.operation.id;
             row.require_operation(operation, self.authority)?;
+            let access = if let Some(selected) = &owner.scan.access {
+                let definition = catalog.planning_definition(target, row, &scan)?;
+                if definition.generations != selected.generations {
+                    return Err(error("0A000", "model access plan has expired"));
+                }
+                AccessProposal {
+                    path: selected.path,
+                    predicate: selected.predicate,
+                    revision: selected.revision,
+                    payload: &selected.payload,
+                }
+            } else {
+                AccessProposal::complete(scan.default_path)
+            };
             let request = Request::Scan {
                 operation,
-                path: scan.default_path,
+                access,
                 projection: Projection::Rows,
                 arguments: &owner.arguments,
             };

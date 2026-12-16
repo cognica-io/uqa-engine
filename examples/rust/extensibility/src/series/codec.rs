@@ -9,9 +9,9 @@ use super::{
     layout::{ORIGINAL, QUALITY, SAMPLES, TIMES, TOTAL, VALUES},
     ModelError, ModelResult,
 };
+use crate::model_support::{ordered, word, WORD};
 use uqa_engine::extensions::models::{ModelFormatID, SectionID};
 
-const WORD: usize = size_of::<i64>();
 pub(super) const KEY_BYTES: usize = 3 * WORD;
 pub(super) const VALUE_KEY_BYTES: usize = KEY_BYTES + WORD;
 pub(super) const TOTAL_KEY: &[u8] = b"";
@@ -36,10 +36,6 @@ pub(super) struct Identity {
     pub sequence: i64,
 }
 
-fn ordered(value: i64) -> [u8; WORD] {
-    (value ^ i64::MIN).to_be_bytes()
-}
-
 fn tuple(first: i64, second: i64, third: i64) -> Key {
     let mut key = [0; KEY_BYTES];
     for (part, n) in key.chunks_exact_mut(WORD).zip([first, second, third]) {
@@ -48,17 +44,11 @@ fn tuple(first: i64, second: i64, third: i64) -> Key {
     key
 }
 
-fn word(bytes: &[u8]) -> ModelResult<[u8; WORD]> {
-    bytes
-        .try_into()
-        .map_err(|_| ModelError::Corrupt("invalid component width"))
-}
-
 fn decode_key(bytes: &[u8]) -> ModelResult<Identity> {
     let bytes: &Key = bytes
         .try_into()
         .map_err(|_| ModelError::Corrupt("sample identity"))?;
-    let signed = |bytes| word(bytes).map(|v| i64::from_be_bytes(v) ^ i64::MIN);
+    let signed = |bytes| word(bytes).map(crate::model_support::signed_word);
     let key = Identity {
         series: signed(&bytes[..WORD])?,
         time: signed(&bytes[WORD..2 * WORD])?,

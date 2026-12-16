@@ -21,7 +21,7 @@ use uqa_storage::FtsIndexStat;
 pub trait TableFunctionSession {
     fn model_scan(
         &self,
-        selected: uqa_sql::catalog::extensions::BoundModelScan,
+        selected: &uqa_sql::catalog::extensions::ModelScanBinding,
         arguments: uqa_core::memory::Produced<Vec<Value>>,
     ) -> Result<crate::PhysicalProjectRows, SQLError>;
 

@@ -27,8 +27,9 @@ use uqa_core::{
 };
 use uqa_sql::{
     catalog::extensions::models::{
-        AccessPath, AccessPathID, ModelExport, ModelField, ModelFormat, ModelFormatID, ModelLimits,
-        ModelOperation, OperationEffect, OperationID, Section, SectionID, SectionKind,
+        AccessPath, AccessProposal, ModelExport, ModelField, ModelFormat, ModelFormatID,
+        ModelLimits, ModelOperation, ModelOptimizer, OperationEffect, OperationID, Section,
+        SectionID, SectionKind,
     },
     SQLError,
 };
@@ -143,7 +144,7 @@ pub enum Request<'a> {
     Create,
     Scan {
         operation: OperationID,
-        path: AccessPathID,
+        access: AccessProposal<'a>,
         projection: Projection,
         arguments: &'a [Value],
     },
@@ -163,6 +164,7 @@ pub enum Action<'a> {
     Scan {
         operation: &'a ModelOperation,
         path: &'a AccessPath,
+        access: AccessProposal<'a>,
         projection: Projection,
     },
     Apply {
@@ -180,6 +182,10 @@ pub struct ModelCall<'a> {
 }
 
 pub trait ModelImplementation: Send + Sync {
+    fn optimizer(&self) -> Option<&dyn ModelOptimizer> {
+        None
+    }
+
     fn validate_configuration(
         &self,
         definition: Definition<'_>,
@@ -231,6 +237,11 @@ impl<'a> ModelRuntime<'a> {
             descriptor,
             implementation,
         }
+    }
+
+    pub(crate) fn optimizer(self) -> Result<Option<&'a dyn ModelOptimizer>, SQLError> {
+        catch_unwind(AssertUnwindSafe(|| self.implementation.optimizer()))
+            .map_err(|_| SQLError::Internal("model optimizer registration panicked".into()))
     }
 
     /// Validate a creation or restored configuration without beginning an invocation.

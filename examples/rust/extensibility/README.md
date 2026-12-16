@@ -14,6 +14,8 @@ The callbacks use `SQLFunctionOptions::read_only(SQLFunctionVolatility::Immutabl
 
 The [telemetry package](src/series.rs) registers a time-series model before the database opens. The example installs the extension, creates an instance, appends two samples and reads a half-open interval. Its [descriptor](src/series/layout.rs) defines the operation signatures and available paths. The [reader](src/series/reads.rs) uses bounded pages and primary-key lookups. The [writer](src/series/writes.rs) updates the sample, time index, value index and counter together. See the [SQL example](../../../docs/manual/internals/08-extension-points.md#rust-time-series-example) for calls and migration.
 
+The [window planner](src/series/optimizer.rs) uses published statistics and optional distribution estimates to compare a full scan, a time index and a value index. The [inventory package](src/dictionary.rs) implements a separate integer dictionary. Its [optimizer](src/dictionary/planning.rs) can replace a walk with a point probe. Both packages use the public registration and invocation interfaces in [model support](src/model_support.rs). See [planning model scans](../../../docs/manual/internals/08-extension-points.md#planning-model-scans) for callback inputs and the meaning of EXPLAIN fields.
+
 ```sh
 cargo test --locked -p example-extensibility -- series::tests
 ```

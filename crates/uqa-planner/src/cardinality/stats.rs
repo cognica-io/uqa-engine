@@ -30,6 +30,7 @@ pub enum AccessParadigm {
     Graph,
     Hybrid,
     CrossParadigm,
+    Model,
 }
 
 /// Cardinality and work estimate for a relation-local access predicate.

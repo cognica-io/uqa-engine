@@ -21,7 +21,7 @@ pub use installed::{
 pub use instances::{CapturedModelInstances, ModelGrant, ModelInstances, StoredModelInstance};
 pub use procedures::{ModelProcedure, MODEL_SCHEMA};
 pub use reports::ModelReport;
-pub use scans::{BoundModelScan, ModelSignature, ScanRequest};
+pub use scans::{BoundModelScan, ModelChoice, ModelScanBinding, ModelSignature, ScanRequest};
 pub use statistics::{
     CapturedModelStatistics, ModelStatistics, SectionStatistics, StoredModelStatistics,
 };

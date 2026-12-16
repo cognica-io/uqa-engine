@@ -6,6 +6,8 @@
 
 //! Run the extensibility scenario through the Rust engine API.
 
+mod dictionary;
+mod model_support;
 #[cfg(test)]
 mod rational;
 mod series;
@@ -33,6 +35,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         results.scalar.rows
     );
     engine.close()?;
+    let inventory = dictionary::startup()?.in_memory()?;
+    dictionary::run(&inventory)?;
+    inventory.close()?;
     Ok(())
 }
 

@@ -218,7 +218,7 @@ impl MutationCoordinator<'_> {
         }
         self.runtime.invalidate_catalog_views();
         self.runtime.bayesian_params_cache.write().clear();
-        if self.session.record_catalog_tuple_write() {
+        if self.session.record_catalog_write(Some(change)) {
             self.epochs
                 .catalog_registry
                 .dirty

@@ -58,15 +58,29 @@ pub struct JoinRelation {
 /// Selection observes existing relation metadata without requiring an owned alias or column map.
 #[derive(Clone, Copy)]
 pub(crate) struct JoinRelationRef<'a> {
+    pub unique_column: Option<&'a str>,
     pub alias: &'a str,
     pub cardinality: f64,
     pub column_stats: &'a ColumnStatistics,
     pub access_cost: f64,
 }
 
+impl JoinRelationRef<'_> {
+    fn distinct(self, field: &str) -> Option<u64> {
+        if self.unique_column == Some(field) {
+            Some(self.cardinality.max(1.0).ceil() as u64)
+        } else {
+            self.column_stats
+                .get(field)
+                .map(|s| s.distinct_count.max(1))
+        }
+    }
+}
+
 impl JoinRelation {
     fn as_join_relation(&self) -> JoinRelationRef<'_> {
         JoinRelationRef {
+            unique_column: None,
             alias: &self.alias,
             cardinality: self.cardinality,
             column_stats: &self.column_stats,
@@ -237,13 +251,11 @@ impl JoinOrderOptimizer {
         let l_distinct = relations
             .clone()
             .nth(left_idx)
-            .and_then(|r| r.column_stats.get(left_field))
-            .map(|s| s.distinct_count.max(1));
+            .and_then(|r| r.distinct(left_field));
         let r_distinct = relations
             .clone()
             .nth(right_idx)
-            .and_then(|r| r.column_stats.get(right_field))
-            .map(|s| s.distinct_count.max(1));
+            .and_then(|r| r.distinct(right_field));
         match (l_distinct, r_distinct) {
             (Some(left), Some(right)) => 1.0 / left.max(right) as f64,
             (Some(distinct), None) | (None, Some(distinct)) => 1.0 / distinct as f64,

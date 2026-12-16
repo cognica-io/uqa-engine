@@ -175,7 +175,7 @@ impl Engine {
         frame
             .prepared_changes
             .rollback_to(savepoint.prepared_change_mark)
-            .invalidate_with_routines(
+            .undo_with_routines(
                 self.session.prepared.write().values_mut(),
                 &self.session.routine_bodies,
             );

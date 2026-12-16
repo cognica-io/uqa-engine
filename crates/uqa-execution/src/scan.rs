@@ -133,11 +133,12 @@ pub struct RowIteratorScan<'a> {
 /// adapter for producers whose output can contain duplicate or unnamed SQL
 /// columns and therefore cannot be represented by [`ResultRow`].
 pub struct PhysicalRowIteratorScan<'a> {
+    ordering: Vec<PhysicalOrder>,
     schema: RowSchema,
     rows: crate::SQLRowStream<'a, PhysicalRow>,
     batch_size: std::num::NonZeroUsize,
     exhausted: bool,
-    _memory: Option<uqa_core::memory::MemoryReservation>,
+    memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl<'a> RowIteratorScan<'a> {
@@ -225,6 +226,16 @@ impl PhysicalOperator for RowIteratorScan<'_> {
 }
 
 impl<'a> PhysicalRowIteratorScan<'a> {
+    pub(crate) fn retain_order(
+        &mut self,
+        order: uqa_core::memory::Produced<Vec<PhysicalOrder>>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) {
+        let (ordering, memory) = order.into_parts();
+        self.memory = control.combine(self.memory.take(), memory);
+        self.ordering = ordering;
+    }
+
     pub fn new(
         schema: RowSchema,
         rows: Box<dyn Iterator<Item = ExecResult<PhysicalRow>> + Send + 'a>,
@@ -239,12 +250,13 @@ impl<'a> PhysicalRowIteratorScan<'a> {
 
     pub fn from_stream(schema: RowSchema, rows: crate::SQLRowStream<'a, PhysicalRow>) -> Self {
         Self {
+            ordering: Vec::new(),
             schema,
             rows,
             batch_size: std::num::NonZeroUsize::new(DEFAULT_BATCH_SIZE)
                 .expect("default scan batch is nonempty"),
             exhausted: false,
-            _memory: None,
+            memory: None,
         }
     }
 
@@ -257,7 +269,7 @@ impl<'a> PhysicalRowIteratorScan<'a> {
             .reserve(size_of::<Self>())
             .map_err(|error| rows.fail(error.into()))?;
         Ok(Box::new(Self {
-            _memory: memory,
+            memory,
             ..Self::from_stream(schema, rows)
         }))
     }
@@ -270,6 +282,10 @@ impl<'a> PhysicalRowIteratorScan<'a> {
 }
 
 impl PhysicalOperator for PhysicalRowIteratorScan<'_> {
+    fn output_ordering(&self) -> &[PhysicalOrder] {
+        &self.ordering
+    }
+
     fn row_schema(&self) -> &RowSchema {
         &self.schema
     }

@@ -67,6 +67,7 @@ impl<'a> Binding<'a> {
                 BindingStep::Dispatch
             }
             Some(FunctionValueBinding::ModelScan(scan)) => {
+                let scan = &scan.target;
                 fields.scalar([7]);
                 fields.scalar(scan.oid.get().to_le_bytes());
                 fields.scalar(scan.object_id);

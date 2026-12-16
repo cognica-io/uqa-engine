@@ -8,21 +8,22 @@
 mod codec;
 mod input;
 mod layout;
+mod optimizer;
 mod reads;
 #[cfg(test)]
 mod tests;
 mod writes;
 
+use crate::model_support::{configured, retain};
 use std::num::NonZeroU32;
-use uqa_core::{memory::MemoryReservation, Value};
+use uqa_core::Value;
 use uqa_engine::{
     extensions::{
         models::{
             Action, Definition, Effect, HostResponse, Invocation, ModelCall, ModelControl,
             ModelError, ModelExportKey, ModelImplementation, ModelResult, Section,
         },
-        ArtifactIdentity, Deployment, ExtensionRegistryBuilder, PackageManifest, RegistryLimits,
-        SQLExtension,
+        PackageManifest, SQLExtension,
     },
     DatabaseStartup,
 };
@@ -45,7 +46,9 @@ fn manifest() -> PackageManifest {
 
 const ARTIFACT: &[u8] = concat!(
     include_str!("series.rs"),
+    include_str!("model_support.rs"),
     include_str!("series/layout.rs"),
+    include_str!("series/optimizer.rs"),
     include_str!("series/codec.rs"),
     include_str!("series/input.rs"),
     include_str!("series/reads.rs"),
@@ -54,24 +57,7 @@ const ARTIFACT: &[u8] = concat!(
 .as_bytes();
 
 pub(super) fn startup() -> Result<DatabaseStartup, Box<dyn std::error::Error>> {
-    configured(manifest(), Series, ARTIFACT)
-}
-
-fn configured(
-    manifest: PackageManifest,
-    implementation: impl ModelImplementation + 'static,
-    code: &[u8],
-) -> Result<DatabaseStartup, Box<dyn std::error::Error>> {
-    let contract = manifest
-        .clone()
-        .canonical_digest(RegistryLimits::default())?;
-    let artifact = ArtifactIdentity::from_bytes(contract, code);
-    let deployed = Deployment::new(&manifest.key, artifact).with_model(MODEL, implementation)?;
-    let registry = ExtensionRegistryBuilder::default()
-        .register(manifest)?
-        .deploy(deployed)?
-        .seal()?;
-    Ok(DatabaseStartup::default().with_extensions(registry))
+    configured(MODEL, manifest(), Series, ARTIFACT)
 }
 
 pub(super) fn run(db: &uqa_engine::Engine) -> Result<(), SQLError> {
@@ -86,42 +72,17 @@ pub(super) fn run(db: &uqa_engine::Engine) -> Result<(), SQLError> {
 
 struct Series;
 
-// Charge the fixed-size state until the invocation completes or is dropped.
-struct Retained<T> {
-    state: T,
-    _charge: MemoryReservation,
-}
-impl<T: Invocation> Invocation for Retained<T> {
-    fn resume(
-        &mut self,
-        response: HostResponse<'_>,
-        control: &ModelControl,
-    ) -> ModelResult<Effect<'_>> {
-        self.state.resume(response, control)
-    }
-}
-fn retain<T: Invocation + 'static>(
-    state: T,
-    control: &ModelControl,
-) -> ModelResult<Box<dyn Invocation>> {
-    Ok(Box::new(Retained {
-        state,
-        _charge: control.memory().reserve(size_of::<Retained<T>>())?,
-    }))
-}
-
 impl ModelImplementation for Series {
+    fn optimizer(&self) -> Option<&dyn uqa_engine::extensions::models::ModelOptimizer> {
+        Some(self)
+    }
+
     fn validate_configuration(
         &self,
         definition: Definition<'_>,
         _: &ModelControl,
     ) -> ModelResult<()> {
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Configuration {}
-        serde_json::from_str::<input::Object<Configuration>>(definition.configuration.get())
-            .map(|_| ())
-            .map_err(|_| ModelError::Invalid("expected an empty configuration object"))
+        optimizer::Configuration::read(definition.configuration.get()).map(|_| ())
     }
     fn validate_record(
         &self,
@@ -140,12 +101,16 @@ impl ModelImplementation for Series {
     ) -> ModelResult<Box<dyn Invocation>> {
         match call.action {
             Action::Scan {
-                operation, path, ..
+                operation,
+                path,
+                access,
+                ..
             } => retain(
                 reads::Scan::new(
                     call.definition.format.id,
                     operation.id,
                     path,
+                    access,
                     call.arguments,
                 )?,
                 control,

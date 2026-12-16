@@ -209,7 +209,7 @@ fn build_table_function_value_row_stream_with_row(
 ) -> Result<RetainedTableFunctionRows, SQLError> {
     if let Some(scan) = call
         .binding
-        .and_then(uqa_sql::ast::FunctionBinding::model_scan)
+        .and_then(uqa_sql::ast::FunctionBinding::model_binding)
     {
         return model_rows(context, &call, row, names, scan);
     }
@@ -267,12 +267,12 @@ fn model_rows(
     call: &TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
     names: ResultColumns<'_>,
-    target: uqa_sql::catalog::extensions::BoundModelScan,
+    binding: &uqa_sql::catalog::extensions::ModelScanBinding,
 ) -> Result<RetainedTableFunctionRows, SQLError> {
     use uqa_core::memory::ProductionVec;
     let control = &names.control;
     let signature = context.routines.lookup.model_signature(
-        uqa_sql::catalog::extensions::ScanRequest::Bound(target),
+        uqa_sql::catalog::extensions::ScanRequest::Bound(binding.target),
         control,
     )?;
     let columns = uqa_sql::semantics::apply_table_function_aliases_with_control(
@@ -299,7 +299,7 @@ fn model_rows(
         )?;
         values.push_produced(value)?;
     }
-    let rows = context.session.model_scan(target, values.finish()?)?;
+    let rows = context.session.model_scan(binding, values.finish()?)?;
     Ok(TableFunctionRows::new(columns, rows))
 }
 

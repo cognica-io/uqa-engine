@@ -114,6 +114,30 @@ EXECUTE readings_window(7, 100, 200);
 
 The caller must own the instance or hold a grant for the selected operation. The engine derives the result columns from the installed descriptor and streams bounded batches from the transaction's snapshot. A stored view retains the selected instance and operation identities. Renaming the instance updates the name shown by `pg_get_viewdef`. Creating another instance with the old name leaves the view bound to its original source.
 
+### Planning model scans
+
+A Rust package can implement `ModelOptimizer` and return it from `ModelImplementation::optimizer`. A scan always has a complete default path. Omitting the optimizer or proposing no additional paths keeps the default available. A malformed proposal, a failed estimate or a callback error stops planning. The host never opens a model cursor to estimate work.
+
+`ModelPlanning` borrows the installed operation, configuration, section statistics, generation identifiers, argument slots, requested order and host cost units. Handle a known literal, a parameter without a value, an outer reference and an expression separately. An invocation evaluates the original arguments, including argument errors, even when an estimate predicts no rows. A generic prepared plan can bind a key at execution. A custom plan can carry a key encoded for the actual parameter value. An outer reference is bound again for each LATERAL invocation. An expression that contains both an outer column and a parameter depends on the outer row.
+
+| Callback | Package responsibility | Host checks |
+| --- | --- | --- |
+| `derive_properties` | Identify a key that determines every field of a single invocation, independent of the data sampled so far. | The output positions must be distinct, in bounds and non-nullable. A single-column key can inform equality join estimates. |
+| `propose` | Emit an `AccessProposal` with a declared path, a payload revision and optional candidate predicate. | The host limits proposal visits and payload bytes, checks argument and field positions, and coalesces identical proposals. |
+| `estimate` | Report work in counts and bytes for each distinct candidate, including the default. | Startup and rescan work must be positive. Output cannot exceed candidate rows or the declared bound. |
+
+A `CandidatePredicate` restricts a leading ordered field by equality or by a half-open interval. The argument positions must belong to the operation, be required by the path and match the non-nullable field domain. The package must prove that the candidate set includes every matching row. It must recheck the operation predicate and preserve duplicates, null behavior and diagnostics. A proposal cannot remove an SQL filter, change a join condition or evaluate an expression in a different scope.
+
+Planner charges row visits using its relational scan and index units. It charges comparisons and startup using predicate units, and arguments and output using projection units. Decoded and working bytes are divided by the declared record width and charged in projection units. Spill uses the sequential scan rate. A missing order adds the relational sort cost. Equal totals are compared by rescan work, path, predicate, revision and payload. Hash join enumeration compares admissible uncorrelated plans with the ordinary tables in the query. For a LATERAL scan the planner compares each path using the cost of the initial scan and the expected number of rescans of the right input.
+
+The model step limit bounds proposals per invocation. The planner bounds the combined search separately. For a graph of $n$ relations and an exact join search limit of $m$ relations, it evaluates up to $2^{\max(0, m-n)}$ assignments in deterministic order. The first assignment uses the cheapest individual inputs. The planner retains the best complete plan it has costed when it reaches this bound.
+
+Use `EXPLAIN (FORMAT JSON)` to inspect the `Model Scan` entry in `Physical Plans`. It identifies the selected path, rule, argument positions, payload size, residual, order prefix, statistics source, candidate and output estimates, and cost components. An ordered path can avoid a sort when its leading columns cover the entire requested order with compatible direction, null placement and comparison semantics. Any unmatched expression still requires a sort. The planner uses the default built-in B-tree family for noncollatable columns and stops the usable prefix at an unsupported column.
+
+The selected access is bound to its package contract and artifact, instance incarnation, schema, storage format, index and statistics generations. Stored SQL retains the logical identity. A new plan derives its own physical selection. The execution host accepts reads of the selected section and single-entity lookups. Only actual reads register serializable observations.
+
+The [inventory example](../../../examples/rust/extensibility/src/dictionary.rs) implements an ordered walk and a direct key lookup. Its [planner](../../../examples/rust/extensibility/src/dictionary/planning.rs) can encode a signed integer key for a known argument. The [time-series planner](../../../examples/rust/extensibility/src/series/optimizer.rs) compares a primary scan with time and value indexes. A value probe keeps the time filter. A time probe keeps the value filter.
+
 ### Collecting model statistics
 
 An owner can measure an instance with `CALL uqa_data_model.analyze_instance('telemetry.readings')`. The engine visits the visible records in each section, including secondary indexes and counters. It sums the lengths of the logical key suffixes and values. These numbers exclude storage headers and file overhead.

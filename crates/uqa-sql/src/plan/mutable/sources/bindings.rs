@@ -45,6 +45,33 @@ impl TableFunctionPlan {
 }
 
 impl MutableSourcePlan {
+    /// Attach an independently budgeted, immutable choice to its bound source.
+    pub fn select_model_access(
+        &mut self,
+        member: Option<usize>,
+        target: crate::catalog::extensions::BoundModelScan,
+        access: crate::catalog::extensions::ModelChoice,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.assert_owner(control);
+        control.check()?;
+        let binding = match (&mut self.source, member) {
+            (SourcePlan::Function { binding, .. }, None) => binding.as_mut(),
+            (SourcePlan::FunctionGroup { functions, .. }, Some(index)) => functions
+                .get_mut(index)
+                .and_then(|func| func.binding.as_mut()),
+            _ => None,
+        };
+        let Some(crate::ast::FunctionValueBinding::ModelScan(scan)) = binding
+            .filter(|binding| binding.builtin)
+            .and_then(|binding| binding.value_binding.as_deref_mut())
+            .filter(|value| matches!(value, crate::ast::FunctionValueBinding::ModelScan(scan) if scan.target == target))
+        else {
+            return Err(SQLError::Internal("model plan target changed during selection".into()));
+        };
+        scan.access = Some(access);
+        Ok(())
+    }
     pub(crate) fn replace_function_binding(
         mut self,
         member: Option<usize>,

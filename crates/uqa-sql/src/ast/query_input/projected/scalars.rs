@@ -27,6 +27,23 @@ impl Projected for uqa_core::Value {
     }
 }
 
+impl Projected for crate::catalog::extensions::ModelScanBinding {
+    fn read_value<'i, 'a>(
+        input: Input<'i>,
+        work: &'a mut crate::ast::query_input::projected::Work<'i>,
+    ) -> Result<Read<'a, Self>> {
+        frame(input.control, async move {
+            let mut parts = Parts::new(input.control);
+            let target = parts.take(
+                input
+                    .read::<crate::catalog::extensions::BoundModelScan>(work)
+                    .await?,
+            );
+            finish(parts, target.into())
+        })
+    }
+}
+
 impl Projected for crate::catalog::languages::RoutineLanguage {
     fn read_value<'i, 'a>(
         input: Input<'i>,

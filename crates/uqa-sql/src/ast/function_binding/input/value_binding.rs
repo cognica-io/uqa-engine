@@ -19,7 +19,7 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<FunctionValueBinding>, InputError> {
         let mut parts = Parts::new(self.control);
         let value = match tag {
-            "model_scan" => FunctionValueBinding::ModelScan(self.bound_model_scan(token)?),
+            "model_scan" => FunctionValueBinding::ModelScan(self.bound_model_scan(token)?.into()),
             "operator_syntax" => FunctionValueBinding::OperatorSyntax(
                 crate::ast::stored_input::unit(&self.unit_tag(token)?)?,
             ),

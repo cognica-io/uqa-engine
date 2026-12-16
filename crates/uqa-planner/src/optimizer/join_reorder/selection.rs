@@ -8,13 +8,14 @@
 
 use super::{
     estimate_local_filters, flatten_reorderable_inner_join, implied_join_predicates,
-    join_predicate, ColumnOwners, JoinOrderOptimizer, OptimizerResult, Produced, ProductionControl,
-    ProductionSmallVec, ProductionVec, RelationMetadata, ScalarExpr, SourcePlan, SourceStatistics,
+    join_predicate, ColumnOwners, OptimizerResult, Produced, ProductionControl, ProductionSmallVec,
+    ProductionVec, RelationMetadata, ScalarExpr, SourcePlan, SourceStatistics,
     DEFAULT_JOIN_CARDINALITY,
 };
 
 pub(super) struct SelectedGraph<'a> {
     pub tree: Produced<crate::JoinPlan>,
+    pub accesses: super::alternatives::Accesses,
     pub masks: Produced<Vec<u64>>,
     pub inferred: Produced<Vec<&'a ScalarExpr>>,
     pub original_count: usize,
@@ -99,20 +100,11 @@ pub(super) fn select_graph<'a>(
             .map_err(uqa_sql::SQLError::from)?;
     }
 
-    let selected = JoinOrderOptimizer::new().select_relations_with_control(
-        relations.iter().enumerate().map(|(index, relation)| {
-            let mut input = relation.as_join_relation();
-            if let Some(estimate) = local.estimates[index] {
-                input.cardinality = estimate.output_rows;
-                input.access_cost = estimate.cost;
-            }
-            input
-        }),
-        graph_predicates.iter().copied(),
-        control,
-    )?;
+    let (selected, accesses) =
+        super::alternatives::select(&atoms, relations, &graph_predicates, &local, control)?;
     Ok(Some(SelectedGraph {
         tree: selected,
+        accesses,
         masks: masks.finish().map_err(uqa_sql::SQLError::from)?,
         inferred: inferred.finish().map_err(uqa_sql::SQLError::from)?,
         original_count,
