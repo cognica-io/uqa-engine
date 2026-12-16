@@ -109,6 +109,14 @@ impl RoutineOverloadCatalog for Engine {
 }
 
 impl RoutineResolution for Engine {
+    fn model_signature(
+        &self,
+        request: uqa_sql::catalog::extensions::ScanRequest<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_sql::catalog::extensions::ModelSignature, SQLError> {
+        self.catalog_execution().model_signature(request, control)
+    }
+
     fn lookup_type_call_with_control(
         &self,
         name: &str,

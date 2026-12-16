@@ -19,6 +19,12 @@ use uqa_sql::{
 use uqa_storage::FtsIndexStat;
 
 pub trait TableFunctionSession {
+    fn model_scan(
+        &self,
+        selected: uqa_sql::catalog::extensions::BoundModelScan,
+        arguments: uqa_core::memory::Produced<Vec<Value>>,
+    ) -> Result<crate::PhysicalProjectRows, SQLError>;
+
     fn extension_catalog(&self) -> crate::catalog::CatalogReadView;
     fn statistics_view(&self) -> Option<crate::cumulative::StatisticsView<'_>>;
     fn backend_memory_rows(

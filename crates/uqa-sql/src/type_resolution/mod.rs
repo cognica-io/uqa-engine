@@ -27,6 +27,7 @@ pub use call::{FunctionBindingParts, OwnedBindingCall};
 mod cast_compatibility;
 mod checksum;
 mod common;
+pub(crate) use common::case::constant_value;
 pub(crate) mod pseudo_cast;
 pub(crate) use common::{common_context_expression_type_with_control, signature_with_work};
 pub(crate) use common::{function_arguments_have_runtime_types_with_control, runtime_input};

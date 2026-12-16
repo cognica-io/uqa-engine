@@ -270,7 +270,7 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
         routines: context.relational.catalog,
         types: hook.as_ref(),
     };
-    let resolved = resolve_user_table_function_with_control(
+    let selection = uqa_sql::semantics::resolve_table_function_with_control(
         TableFunctionAnalysis { ..analysis },
         source.name,
         source.binding,
@@ -279,15 +279,20 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
         params,
         control,
     )?;
+    let (resolved, binding) = match &selection {
+        Some(uqa_sql::semantics::SelectedTableFunction::User(user)) => (Some(user), source.binding),
+        Some(uqa_sql::semantics::SelectedTableFunction::Builtin(builtin)) => {
+            (None, Some(&**builtin))
+        }
+        None => (None, source.binding),
+    };
     validate_table_function_column_definition_with_control(
         context.relational.catalog,
         uqa_sql::semantics::ColumnDefinitionRequest {
             name: source.name,
-            binding: source.binding,
-            user_function: resolved.as_ref().map(|resolved| &**resolved.function),
-            user_invocation: resolved
-                .as_ref()
-                .and_then(|resolved| resolved.binding.invocation.as_deref()),
+            binding,
+            user_function: resolved.map(|resolved| &**resolved.function),
+            user_invocation: resolved.and_then(|resolved| resolved.binding.invocation.as_deref()),
             args: source.args,
             declared_types: source.column_types,
             column_names: source.column_aliases,
@@ -299,10 +304,7 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     )?;
     let call = TableFunctionCall {
         name: source.name,
-        binding: resolved
-            .as_ref()
-            .map(|resolved| &*resolved.binding)
-            .or(source.binding),
+        binding: resolved.map(|resolved| &*resolved.binding).or(binding),
         output_name: source.output_name,
         relations: source.relations,
         args: source.args,
@@ -316,7 +318,7 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     let (columns, mut rows, prepared) = function_rows(
         context.relational.catalog,
         call,
-        resolved.as_ref(),
+        resolved,
         hook,
         params,
         outer_row,
@@ -334,12 +336,10 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
         analysis,
         TableFunctionTypeRequest {
             name: source.name,
-            binding: source.binding,
+            binding,
             args: source.args,
-            user_function: resolved.as_ref().map(|resolved| &**resolved.function),
-            user_invocation: resolved
-                .as_ref()
-                .and_then(|resolved| resolved.binding.invocation.as_deref()),
+            user_function: resolved.map(|resolved| &**resolved.function),
+            user_invocation: resolved.and_then(|resolved| resolved.binding.invocation.as_deref()),
             declared_types: source.column_types,
             columns: &columns,
             ordinality: source.ordinality,
@@ -375,8 +375,8 @@ fn function_rows<'a>(
     outer_row: Option<crate::OwnedPhysicalRow>,
     control: &ProductionControl<'_>,
 ) -> Result<InitializedRows<'a>, SQLError> {
-    let deferred_columns = match resolved {
-        Some(resolved) => {
+    let deferred_columns = match (resolved, call.binding.and_then(FunctionBinding::model_scan)) {
+        (Some(resolved), _) => {
             hook.require_user_function_execute(&resolved.function)?;
             Some(
                 uqa_sql::semantics::user_table_function_columns_with_control(
@@ -391,7 +391,21 @@ fn function_rows<'a>(
                 )?,
             )
         }
-        None => {
+        (None, Some(bound)) => {
+            let signature = catalog.model_signature(
+                uqa_sql::catalog::extensions::ScanRequest::Bound(bound),
+                control,
+            )?;
+            Some(
+                uqa_sql::semantics::apply_table_function_aliases_with_control(
+                    &signature.columns,
+                    call.column_aliases,
+                    call.ordinality,
+                    control,
+                )?,
+            )
+        }
+        (None, None) => {
             let declared =
                 catalog.registered_table_function_columns_with_control(call.name, control)?;
             let columns = match declared {

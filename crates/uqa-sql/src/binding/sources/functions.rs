@@ -265,6 +265,25 @@ impl SchemaScope {
         } = source;
         let resources = self.production.clone();
         let control = resources.control();
+        if let Some(bound) = binding.and_then(FunctionBinding::model_scan) {
+            let model = routines.model_signature(
+                crate::catalog::extensions::ScanRequest::Bound(bound),
+                &control,
+            )?;
+            crate::semantics::validate_table_function_alias_count_with_control(
+                alias.as_deref().unwrap_or(output_name),
+                model.columns.len() + usize::from(*ordinality),
+                column_aliases.len(),
+                &control,
+            )?;
+            let columns = crate::semantics::apply_table_function_aliases_with_control(
+                &model.columns,
+                column_aliases,
+                *ordinality,
+                &control,
+            )?;
+            return Ok((columns, false));
+        }
         let registered_columns = if user_function.is_none() {
             routines.registered_table_function_columns_with_control(name, &control)?
         } else {

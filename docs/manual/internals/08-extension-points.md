@@ -100,6 +100,20 @@ ORDER BY i.schema_oid, i.instance_name, o.operation_id;
 
 `instances()` exposes the instance identity, namespace, owner, installation and the current schema, index and storage generations. `operations()` reports each scan or command, its declared arguments and paths, and any document population and mapping. Reading either catalog does not run the model or grant access to its operations.
 
+### Querying a model
+
+Use `uqa_data_model.scan` in FROM. Its first two arguments select the instance and operation. They must be known when the query is bound. The remaining arguments use the operation's declared SQL types. They can include prepared parameters and references to preceding sources in a LATERAL join.
+
+For an operation `range(series_id bigint, start_ns bigint, end_ns bigint)` on the `telemetry.readings` instance, a client can bind the interval once and pass different bounds on each execution.
+
+```sql
+PREPARE readings_window AS
+SELECT * FROM uqa_data_model.scan('telemetry.readings', 'range', $1, $2, $3);
+EXECUTE readings_window(7, 100, 200);
+```
+
+The caller must own the instance or hold a grant for the selected operation. The engine derives the result columns from the installed descriptor and streams bounded batches from the transaction's snapshot. A stored view retains the selected instance and operation identities. Renaming the instance updates the name shown by `pg_get_viewdef`. Creating another instance with the old name leaves the view bound to its original source.
+
 ### Commands and format changes
 
 A package can declare a command with a JSONB argument. For example, a model that exports an `append` command can receive a batch as one SQL statement.
@@ -110,7 +124,7 @@ CALL uqa_data_model.apply('telemetry.readings', 'append', '[{"time":1,"value":3}
 
 The caller needs permission to execute the selected operation. The engine checks the input and result against the declared SQL types. A command publishes its writes only after the implementation finishes and the result passes validation. `CALL` returns no result rows.
 
-An owner can use `CALL uqa_data_model.upgrade_instance('telemetry.readings', 2, '{"interval":4}'::jsonb)` if the package declares a migration from the installed format to format 2. The migration reads the original records and stages a replacement in a new storage generation. A successful upgrade preserves the instance identity, ownership and grants. It replaces the configuration, schema, indexes and data together. A failure or rollback leaves the old generation active. Each granted operation must still exist in the destination format.
+An owner can use `CALL uqa_data_model.upgrade_instance('telemetry.readings', 2, '{"interval":4}'::jsonb)` if the package declares a migration from the installed format to format 2. The migration reads the original records and stages a replacement in a new storage generation. A successful upgrade preserves the instance identity, ownership and grants. The configuration, index and storage generations change together. A failure or rollback leaves the old generation active. Existing scans retain their schema generation when their argument and result declarations are preserved. An incompatible change requires removing dependent views first. Each granted operation must keep its identity, argument and result declarations.
 
 ### Model records
 

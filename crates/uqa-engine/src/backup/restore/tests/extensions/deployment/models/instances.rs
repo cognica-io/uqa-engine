@@ -386,6 +386,8 @@ fn model_command_backup(
             execute(&db, "CREATE ROLE reader");
             execute(&db, CREATE);
             execute(&db, PERMIT);
+            execute(&db, scans::PERMIT_READ);
+            execute(&db, scans::CREATE_VIEW);
             execute(&db, "CREATE VIEW model_formats AS SELECT instance_id, format_id FROM uqa_data_model.instances()");
             if upgrade {
                 execute(&db, APPLY);
@@ -399,6 +401,22 @@ fn model_command_backup(
             let row = instance(db);
             let data = records(db, &row);
             let report = execute(db, "SELECT * FROM model_formats");
+            let projected = execute(db, "SELECT * FROM current_readings ORDER BY label");
+            execute(db, "SET ROLE reader");
+            let direct = execute(db, scans::SCAN);
+            execute(db, "RESET ROLE");
+            assert_eq!(direct, projected);
+            assert_eq!(projected.len(), data.len());
+            for (result, (key, payload)) in projected.iter().zip(&data) {
+                assert_eq!(
+                    result["label"],
+                    uqa_core::Value::Str(String::from_utf8(key.clone()).unwrap())
+                );
+                assert_eq!(
+                    result["units"],
+                    uqa_core::Value::Int(i64::try_from(payload.len()).unwrap() + 1)
+                );
+            }
             assert_eq!(report.len(), 1);
             assert_eq!(
                 report[0]["instance_id"],
@@ -418,7 +436,7 @@ fn model_command_backup(
     if upgrade {
         assert!(before.contains(&item));
         assert_ne!(prior.format, current.format);
-        assert_ne!(prior.schema_generation, current.schema_generation);
+        assert_eq!(prior.schema_generation, current.schema_generation);
         assert_ne!(prior.index_generation, current.index_generation);
         assert_ne!(prior.storage_generation, current.storage_generation);
         assert_eq!(after, vec![(b"item".to_vec(), b"migrated".to_vec())]);
@@ -467,7 +485,7 @@ fn model_reports_use_the_selected_catalog_snapshot(
     );
     assert_eq!(original[0]["format_id"], Value::Int(1));
     let rows = execute(&db, operations);
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 4);
     assert_eq!(rows[0]["kind"], Value::Str("scan".into()));
     assert_eq!(rows[0]["path_count"], Value::Int(1));
     assert_eq!(rows[1]["kind"], Value::Str("command".into()));
@@ -494,3 +512,5 @@ fn model_reports_use_the_selected_catalog_snapshot(
         rows.len()
     );
 }
+
+mod scans;

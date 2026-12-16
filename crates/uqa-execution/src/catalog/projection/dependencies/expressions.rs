@@ -218,6 +218,13 @@ impl ExpressionReferences<'_> {
     /// A stored operator refers to its operator object. Only the operator itself depends on the procedure.
     pub(super) fn add_calls(&self, bindings: &[FunctionBinding], references: &mut References) {
         for binding in bindings {
+            if let Some(target) = binding.model_scan() {
+                references.add(ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS,
+                    target.oid.get(),
+                ));
+                continue;
+            }
             if let Some(oid) = binding.operator_oid() {
                 if uqa_sql::catalog::operators::builtin_operator(oid.get()).is_none() {
                     references.add(ObjectAddress::whole(

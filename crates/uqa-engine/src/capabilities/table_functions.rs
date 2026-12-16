@@ -26,6 +26,20 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn model_scan(
+        &self,
+        selected: uqa_sql::catalog::extensions::BoundModelScan,
+        arguments: uqa_core::memory::Produced<Vec<Value>>,
+    ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        uqa_execution::catalog::extensions::instances::ModelScanContext {
+            registry: self,
+            locks: self,
+            authority: self,
+            session: self,
+        }
+        .open(self.extension_catalog(), selected, arguments)
+    }
+
     fn extension_catalog(&self) -> uqa_execution::catalog::CatalogReadView {
         self.catalog_execution().catalog_read_view()
     }

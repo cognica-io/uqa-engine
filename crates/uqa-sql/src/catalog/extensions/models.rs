@@ -197,6 +197,35 @@ impl ModelExport {
 }
 
 impl ModelFormat {
+    /// An existing operation may change its SQL name or physical access paths.
+    /// Stored calls and grants bind its ID, argument domains and result shape.
+    pub fn preserves_operation(&self, previous: &ModelOperation) -> bool {
+        let Some(current) = self.operation(previous.id) else {
+            return false;
+        };
+        previous.arguments == current.arguments
+            && match (&previous.effect, &current.effect) {
+                (
+                    OperationEffect::Scan {
+                        columns: before, ..
+                    },
+                    OperationEffect::Scan { columns: after, .. },
+                ) => before == after,
+                (
+                    OperationEffect::Command { result: before },
+                    OperationEffect::Command { result: after },
+                ) => before == after,
+                _ => false,
+            }
+    }
+
+    pub fn preserves_scans(&self, previous: &Self) -> bool {
+        previous.operations.iter().all(|operation| {
+            !matches!(operation.effect, OperationEffect::Scan { .. })
+                || self.preserves_operation(operation)
+        })
+    }
+
     pub fn section(&self, id: SectionID) -> Option<&Section> {
         self.sections.iter().find(|s| s.id == id)
     }

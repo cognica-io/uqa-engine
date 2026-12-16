@@ -55,6 +55,14 @@ procedures! {
     Drop => "drop_instance"(Text, Boolean),
 }
 
+pub(super) fn accepts_type(source: &ColumnType, target: &ColumnType) -> bool {
+    let source = crate::type_resolution::base_type(source);
+    crate::catalog::type_metadata::pg_type_oid(source)
+        == crate::catalog::type_metadata::pg_type_oid(target)
+        || crate::type_resolution::cast_catalog_entry(source, target)
+            .is_some_and(|cast| cast.context == b'i')
+}
+
 impl ModelProcedure {
     /// All model procedures accept positional SQL arguments. Only the final
     /// CASCADE flag on drop has a default (RESTRICT).
@@ -67,15 +75,10 @@ impl ModelProcedure {
         let default_drop = self == Self::Drop && arguments.len() + 1 == targets.len();
         if (!default_drop && arguments.len() != targets.len())
             || arguments.len() != types.len()
-            || types.iter().zip(targets).any(|(source, target)| {
-                source.as_ref().is_some_and(|ty| {
-                    let ty = crate::type_resolution::base_type(ty);
-                    crate::catalog::type_metadata::pg_type_oid(ty)
-                        != crate::catalog::type_metadata::pg_type_oid(target)
-                        && crate::type_resolution::cast_catalog_entry(ty, target)
-                            .is_none_or(|cast| cast.context != b'i')
-                })
-            })
+            || types
+                .iter()
+                .zip(targets)
+                .any(|(source, target)| source.as_ref().is_some_and(|ty| !accepts_type(ty, target)))
             || arguments
                 .iter()
                 .any(|argument| argument.name.is_some() || argument.explicit_variadic)

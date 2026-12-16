@@ -49,8 +49,11 @@ use uqa_sql::catalog::roles::RoleIdentity;
 
 mod commands;
 mod mutations;
+mod scans;
+mod stream;
 pub use commands::ModelCommand;
 pub(crate) use commands::ModelStatement;
+pub use stream::ModelScanContext;
 mod records;
 pub(crate) mod reports;
 

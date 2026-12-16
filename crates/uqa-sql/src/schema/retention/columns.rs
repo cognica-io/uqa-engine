@@ -253,6 +253,7 @@ impl<'a> Walker<'a> {
                 }
                 crate::ast::FunctionValueBinding::Operator(_)
                 | crate::ast::FunctionValueBinding::OperatorSyntax(_)
+                | crate::ast::FunctionValueBinding::ModelScan(_)
                 | crate::ast::FunctionValueBinding::OperatorNamespace(_) => {}
                 crate::ast::FunctionValueBinding::OutputTypes(types) => {
                     self.buffer::<u32>(types.capacity())?;

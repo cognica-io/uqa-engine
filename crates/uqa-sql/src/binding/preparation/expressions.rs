@@ -1005,6 +1005,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<Option<uqa_core::memory::Produced<FunctionBinding>>, SQLError> {
         let mut arguments = self.observe_function_arguments(name, args, &[], input, subqueries)?;
         let types = arguments.types()?;
+        if let Some(model) = crate::catalog::extensions::ModelSignature::resolve(
+            self.routines,
+            name,
+            binding,
+            args,
+            &self.scope.control(),
+        )? {
+            for (input, ty) in arguments.values.iter_mut().zip(model.parameters.iter()) {
+                self.parameters.coerce_unknown(input, ty)?;
+            }
+            return model.bind(name, &types, &self.scope.control()).map(Some);
+        }
         if binding.is_none()
             && crate::type_resolution::function_arguments_have_runtime_types_with_control(
                 args,

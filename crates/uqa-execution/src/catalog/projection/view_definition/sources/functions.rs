@@ -52,6 +52,17 @@ impl RangeFunction<'_> {
             ));
         }
         let control = ProductionControl::uncontrolled();
+        if let Some(target) = self.binding.and_then(FunctionBinding::model_scan) {
+            let (_, _, scan) = deparser.catalog.bound_scan(target)?;
+            return Ok(apply_table_function_aliases(
+                scan.columns
+                    .iter()
+                    .map(|field| field.name.clone())
+                    .collect(),
+                self.aliases,
+                ordinality,
+            ));
+        }
         if let Some(binding) = self.binding.filter(|binding| binding.object_id.is_some()) {
             let routines = &deparser.catalog.snapshot().definitions.sql_user_functions;
             let routine = uqa_sql::routines::lifecycle::lookup::select_bound_function_with_control(

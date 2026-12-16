@@ -207,6 +207,12 @@ fn build_table_function_value_row_stream_with_row(
     row: Option<&crate::OwnedPhysicalRow>,
     names: ResultColumns<'_>,
 ) -> Result<RetainedTableFunctionRows, SQLError> {
+    if let Some(scan) = call
+        .binding
+        .and_then(uqa_sql::ast::FunctionBinding::model_scan)
+    {
+        return model_rows(context, &call, row, names, scan);
+    }
     if let Some(name) = streaming_builtin(&call, &names.control)? {
         return stream_catalog_overload(context, call, row, &name, names);
     }
@@ -254,6 +260,47 @@ fn build_table_function_value_row_stream_with_row(
     }
 
     build_table_function_rows_with_row(context, call, row, names)
+}
+
+fn model_rows(
+    context: &TableFunctionContext<'_>,
+    call: &TableFunctionCall<'_>,
+    row: Option<&crate::OwnedPhysicalRow>,
+    names: ResultColumns<'_>,
+    target: uqa_sql::catalog::extensions::BoundModelScan,
+) -> Result<RetainedTableFunctionRows, SQLError> {
+    use uqa_core::memory::ProductionVec;
+    let control = &names.control;
+    let signature = context.routines.lookup.model_signature(
+        uqa_sql::catalog::extensions::ScanRequest::Bound(target),
+        control,
+    )?;
+    let columns = uqa_sql::semantics::apply_table_function_aliases_with_control(
+        &signature.columns,
+        call.column_aliases,
+        call.ordinality,
+        control,
+    )?;
+    let arguments = evaluate_arguments(context, call, row)?;
+    if arguments.len() != signature.parameters.len() {
+        return Err(SQLError::Internal(
+            "stored data model argument count changed".into(),
+        ));
+    }
+    let mut values = ProductionVec::new(*control);
+    for ((_, value), ty) in arguments
+        .into_iter()
+        .zip(signature.parameters.iter())
+        .skip(uqa_sql::catalog::extensions::ModelSignature::SELECTORS.len())
+    {
+        let input = control.retain_external_value(value)?;
+        let value = uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
+            input, ty, control,
+        )?;
+        values.push_produced(value)?;
+    }
+    let rows = context.session.model_scan(target, values.finish()?)?;
+    Ok(TableFunctionRows::new(columns, rows))
 }
 
 fn stream_catalog_overload(

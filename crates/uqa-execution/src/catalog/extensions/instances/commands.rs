@@ -91,7 +91,7 @@ fn selector(value: &Value) -> Result<&str, SQLError> {
     }
 }
 
-fn parts(
+pub(super) fn parts(
     value: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
@@ -106,7 +106,7 @@ fn parts(
         .ok_or_else(|| error("42602", format!("invalid model identifier: {name}")))
 }
 
-fn local(parts: &[String]) -> Result<&str, SQLError> {
+pub(super) fn local(parts: &[String]) -> Result<&str, SQLError> {
     let [name] = parts else {
         return Err(error("42602", "expected an unqualified identifier"));
     };
@@ -131,6 +131,46 @@ pub(super) fn configuration_value(configuration: &Value) -> Result<&str, SQLErro
 pub(super) fn identity(label: &str) -> Result<[u8; 16], SQLError> {
     new_nonzero_catalog_identity("data model instance", label)
         .map_err(|err| storage_error("allocate model identity", &err))
+}
+
+pub(super) fn model_name_parts<'a>(
+    catalog: &crate::catalog::context::CatalogContext<'_>,
+    names: &'a [String],
+    creating: bool,
+) -> Result<(String, &'a str), SQLError> {
+    let (schema, name) =
+        match names {
+            [schema, name] => (schema.clone(), name),
+            [name] if creating => (
+                catalog
+                    .current_schema_name()?
+                    .ok_or_else(|| error("3F000", "no schema has been selected to create in"))?,
+                name,
+            ),
+            [name] => {
+                let path = catalog.current_schema_names(true)?;
+                let view = catalog.catalog_read_view();
+                let mut selected = None;
+                for schema in path {
+                    if !is_temporary_schema_name(&schema)
+                        && view.snapshot().definitions.model_instances.contains_key(
+                            &StoredModelInstance::key(schema_oid(&view, &schema)?, name),
+                        )
+                    {
+                        selected = Some(schema);
+                        break;
+                    }
+                }
+                (selected.ok_or_else(|| missing(name))?, name)
+            }
+            _ => {
+                return Err(error(
+                    "42602",
+                    "expected a local or schema-qualified model instance",
+                ))
+            }
+        };
+    Ok((schema, name))
 }
 
 impl ExtensionContext<'_> {
@@ -158,40 +198,7 @@ impl ExtensionContext<'_> {
     }
 
     fn model_name(&self, names: &[String], creating: bool) -> Result<String, SQLError> {
-        let catalog = self.objects.catalog;
-        let (schema, name) = match names {
-            [schema, name] => (schema.clone(), name),
-            [name] if creating => (
-                catalog
-                    .current_schema_name()?
-                    .ok_or_else(|| error("3F000", "no schema has been selected to create in"))?,
-                name,
-            ),
-            [name] => {
-                let instances = self.registry.model_instances();
-                let path = catalog.current_schema_names(true)?;
-                let view = catalog.catalog_read_view();
-                let mut selected = None;
-                for schema in path {
-                    if !is_temporary_schema_name(&schema)
-                        && instances.contains_key(&StoredModelInstance::key(
-                            schema_oid(&view, &schema)?,
-                            name,
-                        ))
-                    {
-                        selected = Some(schema);
-                        break;
-                    }
-                }
-                (selected.ok_or_else(|| missing(name))?, name)
-            }
-            _ => {
-                return Err(error(
-                    "42602",
-                    "expected a local or schema-qualified model instance",
-                ))
-            }
-        };
+        let (schema, name) = model_name_parts(self.objects.catalog, names, creating)?;
         let privilege = if creating {
             SchemaACLPrivilege::Create
         } else {

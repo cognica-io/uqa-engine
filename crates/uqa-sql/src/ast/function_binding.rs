@@ -64,6 +64,7 @@ pub enum FunctionValueBinding {
     OperatorSyntax(crate::catalog::operators::ScalarOperator),
     /// Explicit namespace for operator syntax with a native dispatch.
     OperatorNamespace(std::num::NonZeroU32),
+    ModelScan(crate::catalog::extensions::BoundModelScan),
 }
 
 impl FunctionBinding {
@@ -84,6 +85,13 @@ impl FunctionBinding {
 
     pub fn is_qualified_builtin_operator(&self) -> bool {
         matches!(self.value_binding.as_deref(), Some(FunctionValueBinding::OperatorNamespace(oid)) if *oid == Self::bootstrap_operator_namespace())
+    }
+
+    pub fn model_scan(&self) -> Option<crate::catalog::extensions::BoundModelScan> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::ModelScan(scan)) if self.builtin => Some(*scan),
+            _ => None,
+        }
     }
 
     pub fn scalar_operator(&self) -> Option<crate::catalog::operators::ScalarOperator> {

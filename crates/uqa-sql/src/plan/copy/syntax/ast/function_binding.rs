@@ -15,6 +15,13 @@ syntax_enum!(crate::ast::BooleanTest {
     IsNotUnknown
 });
 
+syntax_struct!(crate::catalog::extensions::BoundModelScan {
+    oid,
+    object_id,
+    schema_generation,
+    operation
+});
+
 syntax_struct!(crate::ast::CompositeFieldBinding {
     type_oid,
     number,
@@ -199,6 +206,7 @@ syntax_enum!(crate::ast::FunctionValueBinding {
     OutputTypes(value0),
     Operator(value0),
     OperatorSyntax(value0),
+    ModelScan(value0),
     OperatorNamespace(value0)
 });
 

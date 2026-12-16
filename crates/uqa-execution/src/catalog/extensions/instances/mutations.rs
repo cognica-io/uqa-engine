@@ -20,7 +20,10 @@ use crate::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
 use std::num::NonZeroU32;
 use uqa_core::Value;
 use uqa_sql::{
-    catalog::{dependencies::MODEL_INSTANCE_CLASS, extensions::models::ModelFormatID},
+    catalog::{
+        dependencies::{ObjectAddress, MODEL_INSTANCE_CLASS},
+        extensions::models::ModelFormatID,
+    },
     SQLError,
 };
 
@@ -92,7 +95,7 @@ impl ExtensionContext<'_> {
         let mut next = row.clone();
         next.format = to;
         super::commands::configuration_value(configuration)?.clone_into(&mut next.configuration);
-        next.schema_generation = super::commands::identity("schema generation")?;
+        next.schema_generation = self.upgraded_schema(row, next.format_id())?;
         next.index_generation = super::commands::identity("index generation")?;
         next.storage_generation = super::commands::identity("storage generation")?;
         let mut candidate = self.run_model(
@@ -107,6 +110,47 @@ impl ExtensionContext<'_> {
         change(self.registry, Some(key), Some((key, next)))?;
         candidate.publish(self.registry);
         Ok(())
+    }
+
+    fn upgraded_schema(
+        &self,
+        row: &StoredModelInstance,
+        target: ModelFormatID,
+    ) -> Result<[u8; 16], SQLError> {
+        let view = self.objects.catalog.catalog_read_view();
+        let definitions = &view.snapshot().definitions;
+        let runtime = definitions
+            .packages
+            .installed_model(&definitions.installed_extensions, row)
+            .map_err(|err| error("58P01", err.to_string()))?;
+        let previous = runtime
+            .descriptor
+            .format(row.format_id())
+            .ok_or_else(|| error("XX001", "missing model format"))?;
+        let next = runtime
+            .descriptor
+            .format(target)
+            .ok_or_else(|| error("22023", "unknown model format"))?;
+        for grant in &row.grants {
+            let operation = previous
+                .operation(grant.operation_id())
+                .ok_or_else(|| error("XX001", "missing granted model operation"))?;
+            if !next.preserves_operation(operation) {
+                return Err(error(
+                    "2BP01",
+                    "target format does not preserve a granted operation",
+                ));
+            }
+        }
+        if next.preserves_scans(previous) {
+            return Ok(row.schema_generation);
+        }
+        let address = ObjectAddress::whole(MODEL_INSTANCE_CLASS, row.oid.get());
+        let dependencies = crate::schema::deletion::catalog_dependencies(self.objects.catalog)?;
+        if dependencies.graph().dependents_of(address).next().is_some() {
+            return Err(error("2BP01", "other objects depend on the model schema"));
+        }
+        super::commands::identity("schema generation")
     }
 
     pub(super) fn run_model(
@@ -126,21 +170,6 @@ impl ExtensionContext<'_> {
             .packages
             .installed_model(installed, next)
             .map_err(|err| error("58P01", err.to_string()))?;
-        let format = runtime
-            .descriptor
-            .format(ModelFormatID(next.format))
-            .ok_or_else(|| error("22023", "unknown model format"))?;
-        if matches!(request, Request::Migrate { .. })
-            && next
-                .grants
-                .iter()
-                .any(|grant| format.operation(grant.operation_id()).is_none())
-        {
-            return Err(error(
-                "2BP01",
-                "target format does not preserve a granted operation",
-            ));
-        }
         let resources = self.registry.model_resources()?;
         let host = Host {
             records: Records::current(self.registry),
