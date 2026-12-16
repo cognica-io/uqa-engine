@@ -80,8 +80,10 @@ pub fn builtin_btree_operator_class(oid: u32) -> Option<&'static BuiltinBTreeOpe
 
 /// Select `PostgreSQL`'s built-in default class for the resolved type. Alias and generic-class binding preserve their declared type separately. UQA vector/tensor ordering has no `PostgreSQL` class identity.
 pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinBTreeOperatorClass> {
-    let input_type_oid = match ty {
-        ColumnType::Domain { base, .. } => return default_btree_operator_class(base),
+    use crate::catalog::type_metadata::{pg_type_oid, polymorphic_operator_input};
+    let declared = crate::type_resolution::base_type(ty);
+    let family = polymorphic_operator_input(declared);
+    let input = match declared {
         ColumnType::Named(_)
         | ColumnType::Xid
         | ColumnType::CommandId
@@ -93,12 +95,10 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         | ColumnType::ACLItem
         | ColumnType::Vector(_)
         | ColumnType::Tensor(_) => return None,
-        ColumnType::Varchar(_) => 25,
-        ColumnType::Array(_) | ColumnType::AnyArray | ColumnType::Int2Vector => 2277,
-        ColumnType::Record | ColumnType::Composite(_) => 2249,
-        ColumnType::Enum(_) => 3500,
-        ColumnType::Range(_) | ColumnType::DeclaredRange(_) => 3831,
-        ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_) => 4537,
+        ColumnType::Varchar(_) => &ColumnType::Text,
+        ColumnType::Composite(_) => &ColumnType::Record,
+        // oidvector has a dedicated class despite also accepting array operators.
+        ColumnType::OidVector => declared,
         ColumnType::Regproc
         | ColumnType::Regprocedure
         | ColumnType::Regoper
@@ -107,9 +107,10 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         | ColumnType::Regnamespace
         | ColumnType::Regcollation
         | ColumnType::Regrole
-        | ColumnType::Regtype => 26,
-        _ => u32::try_from(crate::catalog::type_metadata::pg_type_oid(ty)).ok()?,
+        | ColumnType::Regtype => &ColumnType::Oid,
+        _ => family.as_ref().unwrap_or(declared),
     };
+    let input_type_oid = u32::try_from(pg_type_oid(input)).ok()?;
     CLASSES
         .iter()
         .find(|class| class.default && class.input_type_oid == input_type_oid)

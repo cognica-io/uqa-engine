@@ -17,7 +17,7 @@ use uqa_sql::{
     catalog::{
         collations::DEFAULT_COLLATION_OID,
         index::{
-            operator_classes::{builtin_btree_operator_class, BTreeComparator},
+            operator_classes::{default_btree_operator_class, BTreeComparator},
             IndexKeyMetadata,
         },
     },
@@ -33,11 +33,17 @@ use uqa_storage::{
     StorageBackendError,
 };
 
-pub(crate) fn comparison_order(order: &[IndexColumnOrder]) -> bool {
-    order
-        .iter()
-        .filter_map(|key| key.operator_class_oid)
-        .any(|id| builtin_btree_operator_class(id).is_none_or(|class| !class.default))
+/// A default for the operator class's own type can be a non-default
+/// interpretation of the actual key, for example integer ordered as OID.
+pub(crate) fn comparison_order(order: &[IndexColumnOrder], types: &[ColumnType]) -> bool {
+    order.iter().enumerate().any(|(position, key)| {
+        key.operator_class_oid.is_some_and(|id| {
+            types
+                .get(position)
+                .and_then(default_btree_operator_class)
+                .is_none_or(|class| class.oid != id)
+        })
+    })
 }
 
 struct Term {
@@ -185,7 +191,17 @@ impl OrderedIndex<'_> {
         id: DocId,
         value: &Value,
     ) -> Result<(), SQLError> {
-        let mut edit = index.edit(id, Some(value), self.control).map_err(storage)?;
+        self.replace(index, id, Some(value))
+    }
+
+    pub(crate) fn replace(
+        &self,
+        index: &mut ComparisonIndex,
+        id: DocId,
+        value: Option<&Value>,
+    ) -> Result<(), SQLError> {
+        let admitted = value.filter(|value| !matches!(value, Value::Null));
+        let mut edit = index.edit(id, admitted, self.control).map_err(storage)?;
         while let Some(request) = edit.comparison() {
             let result = self.answer(&request)?;
             edit = edit.answer(result).map_err(storage)?;
@@ -267,7 +283,7 @@ impl<'a> IndexEquality<'a> {
         catalog: &'a dyn SQLValueCatalog,
         control: ProductionControl<'a>,
     ) -> Result<Self, SQLError> {
-        let selected = if comparison_order(order) {
+        let selected = if comparison_order(order, types) {
             let name =
                 name.ok_or_else(|| SQLError::Internal("missing comparison index identity".into()))?;
             let metadata = order.iter().enumerate().map(|(pos, key)| IndexKeyMetadata {
@@ -287,6 +303,23 @@ impl<'a> IndexEquality<'a> {
             catalog,
             control,
         })
+    }
+
+    pub(crate) fn matching(
+        &self,
+        reader: &dyn crate::mutation::constraints::context::MutationIndexRead,
+        table: &str,
+        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
+        values: &[Value],
+        ignored: Option<DocId>,
+    ) -> Result<Option<DocId>, SQLError> {
+        use Bound::Included;
+        let input = reader.comparison_input(table, index)?;
+        let driver = self.tree(&input.control)?;
+        let tree = input.visible(&driver, &index.physical_key, ignored)?;
+        let tuple = Value::Row(values.to_vec().into());
+        let mut matches = driver.scan(&tree, (Included(&tuple), Included(&tuple)))?;
+        matches.next().transpose().map_err(storage)
     }
 
     pub(crate) fn equal(&self, left: &[Value], right: &[Value]) -> Result<bool, SQLError> {

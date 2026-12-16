@@ -26,6 +26,7 @@ use uqa_storage::{
 pub struct CheckedIndexValues {
     pub field: ValueIndexKey,
     rows: SharedSpill,
+    comparison: bool,
 }
 
 impl PhysicalIndexDefinitions {
@@ -47,7 +48,7 @@ impl PhysicalIndexDefinitions {
         let index = selected.index;
         let definition = &index.definition;
         if !(definition.unique
-            || crate::catalog::index::ordered::comparison_order(&definition.column_order)
+            || index.uses_comparator()
             || definition
                 .key_types
                 .iter()
@@ -89,7 +90,9 @@ impl PhysicalIndexDefinitions {
             |id, keys| {
                 if let Some(rows) = &mut capture {
                     let value = match keys {
-                        Some(keys) => index_tuple(keys.to_vec(), &collations, context.expressions)?,
+                        Some(keys) => {
+                            index_tuple(index, keys.to_vec(), &collations, context.expressions)?
+                        }
                         None => Value::Null,
                     };
                     rows.push(id, value)?;
@@ -102,6 +105,7 @@ impl PhysicalIndexDefinitions {
                 Ok(CheckedIndexValues {
                     field: ValueIndexKey::Index(selected.key.clone()),
                     rows: rows.finish()?,
+                    comparison: index.uses_comparator(),
                 })
             })
             .transpose()
@@ -142,7 +146,7 @@ impl CheckedIndexValues {
         }
         ValueIndexBuilder::from_index_entries(
             &self.field,
-            false,
+            self.comparison,
             command.keys.memory.work_mem_bytes()?,
             self.entries()?,
             control,

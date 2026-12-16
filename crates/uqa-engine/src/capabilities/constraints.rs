@@ -132,6 +132,40 @@ impl MutationRead for Engine {
     }
 }
 impl MutationIndexRead for Engine {
+    fn comparison_input(
+        &self,
+        table: &str,
+        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Result<uqa_execution::catalog::index::value::ComparisonInput, SQLError> {
+        use uqa_execution::{
+            catalog::index::value::ComparisonInput, mutation::overlay::CommandMutationOverlay,
+            serializable::SerializableRelationRead,
+        };
+        let table = self.command_overlay_table_name(table)?;
+        let state = self.require_table(&table)?;
+        let control = self.query_retention_control()?;
+        let field = ValueIndexKey::Index(index.physical_key.clone());
+        if let Some(reader) = SerializableRelationRead::for_mutation(self, &table)? {
+            reader.observe_comparison_index(index)?;
+        }
+        let snapshot = self
+            .read_value_index_state(&table, &state, &field, |index| {
+                index.comparison_snapshot(&control).map(Some)
+            })?
+            .ok_or_else(|| SQLError::Internal(format!("missing evaluated tuples for {field}")))?;
+        let staged = CommandMutationOverlay::changes(
+            &self.session.command_mutation_overlays.lock(),
+            &table,
+            uqa_execution::query::document_changes::DocumentChanges::default(),
+            &control,
+        )?;
+        Ok(ComparisonInput {
+            snapshot,
+            staged,
+            control,
+        })
+    }
+
     fn index_key_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
         Ok(self
             .query_retention_control()?

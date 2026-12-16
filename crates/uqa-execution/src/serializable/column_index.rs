@@ -44,6 +44,26 @@ fn binding(columns: &[ColumnDef], name: &str) -> Result<([u8; 16], IndexDomain),
 }
 
 impl SerializableRelationRead {
+    /// There is no monotone byte key for a comparator. Every probe,
+    /// including an empty result, protects this index's entire key space.
+    pub fn observe_comparison_index(
+        &self,
+        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Result<(), SQLError> {
+        use std::ops::Bound::Unbounded;
+        if index.table_object_id != self.object {
+            return Err(SQLError::Internal(
+                "comparison index belongs to a different table".into(),
+            ));
+        }
+        self.observe(SerializablePredicate::range(
+            self.object,
+            SerializableKeySpace::Index(index.identity.object_id),
+            Unbounded,
+            Unbounded,
+        ))
+    }
+
     /// Register after the executing column access path selects its predicate and before exposing a result. Catalog estimates, hydration and constraint probes do not call this boundary.
     pub fn observe_column_index(
         &self,
@@ -116,6 +136,17 @@ impl<'a> SerializableColumnWrites<'a> {
 
     /// Observe the original and replacement column keys before any private index or row publication. Savepoint ownership remains with the surrounding statement.
     pub fn observe(&self, change: ColumnIndexChange<'_>) -> Result<(), SQLError> {
+        // A document identity is a write point in this index's namespace.
+        // It conveys no ordering information about the declared keys.
+        for index in change.definitions.comparison_indexes(change.table) {
+            self.session
+                .observe_serializable_write(SerializablePredicate::point(
+                    self.object,
+                    SerializableKeySpace::Index(index.identity.object_id),
+                    &change.doc_id.to_be_bytes(),
+                ))
+                .map_err(|error| storage_error("observe comparison index write", &error))?;
+        }
         // A column that an index only carries answers no predicate, so no reader observed its keys.
         let fields =
             change

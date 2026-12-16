@@ -53,9 +53,12 @@ pub fn indexdef(
                 column.push_str(&name);
             }
             if let Some(oid) = order.operator_class_oid {
-                if let Some(name) =
-                    crate::catalog::index_support::index_class_name(catalog, resolution, oid)?
-                {
+                if let Some(name) = crate::catalog::index_support::index_class_name(
+                    catalog,
+                    resolution,
+                    index.definition.key_types.get(position),
+                    oid,
+                )? {
                     column.push(' ');
                     column.push_str(&name);
                 }

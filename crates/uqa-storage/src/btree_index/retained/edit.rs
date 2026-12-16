@@ -244,38 +244,39 @@ impl<'a> OrderedEdit<'a> {
             .ok_or_else(|| invalid("ordered edit is complete"))?;
         drop(pivot.value);
         let order = ordering.then_with(|| self.change.id.cmp(&pivot.id));
-        if order.is_eq() {
-            if self.old.take().is_none() {
-                return Err(invalid("duplicate ordered identity"));
-            }
-            let records = self.next.records_for(&self.change.control);
-            let root = tree::detach(&records, pivot.node, self.path.len())?;
-            self.rebuild(root)?;
-            self.next
-                .records_for(&self.change.control)
-                .remove_value(pivot.id)?;
-            self.next.len = self
-                .next
-                .len
-                .checked_sub(1)
-                .ok_or_else(|| invalid("empty deletion path"))?;
-            if self.change.value.is_some() {
-                self.descend(self.next.root)?;
-            }
+        let left = order.is_lt();
+        self.path.push(PathEntry {
+            id: pivot.id,
+            node: pivot.node,
+            left,
+        })?;
+        self.descend(if left {
+            pivot.node.left
         } else {
-            let left = order.is_lt();
-            self.path.push(PathEntry {
-                id: pivot.id,
-                node: pivot.node,
-                left,
-            })?;
-            self.descend(if left {
-                pivot.node.left
-            } else {
-                pivot.node.right
-            })?;
-        }
+            pivot.node.right
+        })?;
         Ok(self)
+    }
+
+    fn remove_previous(&mut self, node: Node) -> StorageBackendResult<()> {
+        if self.old.take().is_none() {
+            return Err(invalid("duplicate ordered identity"));
+        }
+        let records = self.next.records_for(&self.change.control);
+        let root = tree::detach(&records, node, self.path.len())?;
+        self.rebuild(root)?;
+        self.next
+            .records_for(&self.change.control)
+            .remove_value(self.change.id)?;
+        self.next.len = self
+            .next
+            .len
+            .checked_sub(1)
+            .ok_or_else(|| invalid("empty deletion path"))?;
+        if self.change.value.is_some() {
+            self.descend(self.next.root)?;
+        }
+        Ok(())
     }
 
     fn descend(&mut self, current: Option<DocId>) -> StorageBackendResult<()> {
@@ -287,6 +288,12 @@ impl<'a> OrderedEdit<'a> {
         if let Some(id) = current {
             let snapshot = records.snapshot()?;
             let node = records.node(id)?;
+            // The identity locates the exact prior tuple. Deleting it does
+            // not require comparing that tuple to itself.
+            if self.change.id == id {
+                drop(snapshot);
+                return self.remove_previous(node);
+            }
             self.pivot = Some(Pivot {
                 id,
                 node,

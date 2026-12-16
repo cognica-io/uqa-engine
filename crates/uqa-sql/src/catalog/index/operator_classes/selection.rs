@@ -64,7 +64,7 @@ impl IndexSupport {
         Ok(Some(oid))
     }
 
-    fn default_key_class(
+    pub fn default_key_class(
         &self,
         method: AccessMethod,
         ty: &ColumnType,

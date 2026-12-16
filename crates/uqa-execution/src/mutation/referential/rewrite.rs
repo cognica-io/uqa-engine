@@ -46,7 +46,7 @@ pub fn prepare_document_rewrite<S: Clone + 'static>(
         context.constraints,
         table,
         &new_document,
-        Some(&old_document),
+        Some((doc_id, &old_document)),
     )?;
     defer_updated_key_checks(
         context,

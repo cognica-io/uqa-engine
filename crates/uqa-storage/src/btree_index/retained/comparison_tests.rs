@@ -151,9 +151,13 @@ fn stale_paths_can_reuse_evaluated_values_but_cannot_overwrite_a_changed_target(
     assert!(wrong_owner.publish(other).is_err());
     assert!(other.is_empty());
     replace(&mut index, 1, Some(&original), &control);
+    let removal = index.edit(1, None, &control).unwrap();
+    assert!(removal.comparison().is_none());
+    drop(removal);
+    replace(&mut index, 2, Some(&key(2)), &control);
     let suspended = index.edit(1, Some(&new), &control).unwrap();
     assert!(suspended.comparison().is_some());
-    for id in 2..12_u32 {
+    for id in 3..12_u32 {
         replace(
             &mut index,
             u64::from(id),

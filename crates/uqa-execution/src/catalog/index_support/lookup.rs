@@ -287,6 +287,7 @@ fn visible_with_resolution(
 pub(crate) fn index_class_name(
     view: &CatalogReadView,
     resolution: &crate::catalog::RelationNameResolution,
+    ty: Option<&uqa_sql::ColumnType>,
     id: u32,
 ) -> Result<Option<String>, SQLError> {
     use uqa_sql::expr::quote_ident;
@@ -297,10 +298,20 @@ pub(crate) fn index_class_name(
         .classes()
         .find(|row| row.identity.oid == id)
         .ok_or_else(|| SQLError::Internal(format!("missing operator class {id}")))?;
-    if row.default {
-        return Ok(None);
-    }
     let class = row.identity;
+    if let Some(ty) = ty.filter(|_| row.default) {
+        let method = uqa_sql::catalog::access_methods::AccessMethodOID(class.method)
+            .resolve()
+            .ok_or_else(|| SQLError::Internal("missing index access method".into()))?;
+        let definitions = &view.snapshot().definitions;
+        if definitions
+            .index_support
+            .default_key_class(*method, ty, &definitions.casts)?
+            == Some(id)
+        {
+            return Ok(None);
+        }
+    }
     let name = quote_ident(class.name);
     if visible_with_resolution(
         view,

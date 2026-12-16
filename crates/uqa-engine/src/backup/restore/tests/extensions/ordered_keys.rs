@@ -445,3 +445,159 @@ fn equivalent_writers_follow_index_reservations_across_savepoint_and_commit(
     observer.close().unwrap();
     db.close().unwrap();
 }
+
+#[test]
+fn default_selection_uses_the_declared_key_type_before_a_binary_relabel() {
+    let db = DatabaseStartup::default().in_memory().unwrap();
+    execute(&db, "CREATE TABLE classes (i int, o oid, v varchar)");
+    execute(&db, "INSERT INTO classes (i) VALUES(-1),(1),(0)");
+    execute(&db, "CREATE INDEX int_oid ON classes (i oid_ops)");
+    execute(
+        &db,
+        "CREATE INDEX normal ON classes (i int4_ops, o oid_ops, v text_ops)",
+    );
+    for (name, fields) in [("int_oid", "i oid_ops"), ("normal", "i, o, v")] {
+        let rows = execute(
+            &db,
+            &format!("SELECT pg_get_indexdef('{name}'::regclass) AS def"),
+        );
+        assert_eq!(
+            rows[0]["def"],
+            Value::Str(format!(
+                "CREATE INDEX {name} ON public.classes USING btree ({fields})"
+            ))
+        );
+    }
+    execute(&db, "CLUSTER classes USING int_oid");
+    let rows = execute(&db, "SELECT i FROM classes ORDER BY ctid");
+    assert_eq!(
+        rows.iter().map(|row| row["i"].clone()).collect::<Vec<_>>(),
+        vec![Value::Int(0), Value::Int(1), Value::Int(-1)]
+    );
+    db.close().unwrap();
+}
+
+#[rstest::rstest]
+fn retained_expression_inputs_survive_a_function_change(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("stored");
+    let db = provider.open(&path);
+    magnitudes(&db);
+    execute(&db, "CREATE FUNCTION signed_key(a int) RETURNS int LANGUAGE plpgsql IMMUTABLE STRICT AS $$ BEGIN RETURN a+0; END $$");
+    execute(&db, "INSERT INTO magnitudes VALUES (3)");
+    execute(
+        &db,
+        "CREATE UNIQUE INDEX signed_idx ON magnitudes ((signed_key(n)) magnitude_ops)",
+    );
+    execute(&db, "INSERT INTO magnitudes VALUES (9)");
+    execute(&db, "CREATE OR REPLACE FUNCTION signed_key(a int) RETURNS int LANGUAGE plpgsql IMMUTABLE STRICT AS $$ BEGIN RETURN CASE WHEN a > 0 THEN a+300 ELSE a END; END $$");
+    let db = if matches!(provider, Provider::Memory) {
+        db
+    } else {
+        db.close().unwrap();
+        drop(db);
+        provider.open(&path)
+    };
+    fails(&db, "INSERT INTO magnitudes VALUES (-3)", "23505");
+    fails(&db, "INSERT INTO magnitudes VALUES (-9)", "23505");
+    execute(&db, "INSERT INTO magnitudes VALUES (-303)");
+    execute(&db, "UPDATE magnitudes SET n=10 WHERE n=9");
+    fails(&db, "INSERT INTO magnitudes VALUES (-310)", "23505");
+    execute(&db, "INSERT INTO magnitudes VALUES (-10)");
+    execute(&db, "DELETE FROM magnitudes WHERE n=3");
+    execute(&db, "INSERT INTO magnitudes VALUES (-3)");
+    db.close().unwrap();
+}
+
+#[rstest::rstest]
+fn comparison_index_changes_on_partial_membership_and_composite_null_keys(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let (before, after) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            magnitudes(&db);
+            execute(&db, "CREATE TABLE tagged(v int, tag text, active boolean)");
+            execute(
+                &db,
+                "INSERT INTO tagged VALUES(2, NULL, true), (-2, NULL, false), (8, 'kept', true)",
+            );
+            execute(&db, "CREATE UNIQUE INDEX active_keys ON tagged(v magnitude_ops, tag) NULLS NOT DISTINCT WHERE active");
+            (db, ())
+        },
+        |db| {
+            fails(db, "UPDATE tagged SET active = true WHERE v = -2", "23505");
+            execute(db, "UPDATE tagged SET active = false WHERE v = 2");
+            execute(db, "UPDATE tagged SET active = true WHERE v = -2");
+            execute(db, "DELETE FROM tagged WHERE v = 2");
+            execute(db, "INSERT INTO tagged VALUES(2, 'different', true)");
+            fails(
+                db,
+                "INSERT INTO tagged VALUES(-2, 'different', true)",
+                "23505",
+            );
+        },
+        |db, _| {
+            fails(db, "INSERT INTO tagged VALUES(-8, 'kept', true)", "23505");
+            fails(db, "INSERT INTO tagged VALUES(2, NULL, true)", "23505");
+            execute(db, "SELECT v, tag, active FROM tagged ORDER BY v, tag")
+        },
+    );
+    assert_eq!(before.len(), 3);
+    assert_eq!(after.len(), 3);
+    assert_ne!(before, after);
+}
+
+#[rstest::rstest]
+fn a_removed_key_stays_reserved_until_the_change_is_visible(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+    #[values("UPDATE magnitudes SET n=12", "DELETE FROM magnitudes")] change: &str,
+) {
+    use crate::tests::waits::LockWait;
+    let directory = tempfile::tempdir().unwrap();
+    let db = provider.open(&directory.path().join("departures"));
+    magnitudes(&db);
+    execute(&db, "INSERT INTO magnitudes VALUES (3)");
+    execute(&db, MAGNITUDE);
+    let observer = db.new_session().unwrap();
+    let mut waiter = db.new_session().unwrap();
+    execute(&waiter, "SET lock_timeout='60s'");
+    for commit in [false, true] {
+        execute(&db, "BEGIN");
+        execute(&db, change);
+        let wait = LockWait::between(&observer, &waiter, &db);
+        let worker = std::thread::spawn(move || {
+            let result = waiter.sql("INSERT INTO magnitudes VALUES(-3)", &[]);
+            (waiter, result)
+        });
+        let observed = wait.observed(&worker);
+        execute(&db, if commit { "COMMIT" } else { "ROLLBACK" });
+        let (returned, result) = worker.join().unwrap();
+        waiter = returned;
+        assert!(observed, "{change}: missing wait on the old key");
+        if commit {
+            result.unwrap();
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.sqlstate(), Some("23505"), "{error:?}");
+        }
+    }
+    waiter.close().unwrap();
+    observer.close().unwrap();
+    db.close().unwrap();
+}

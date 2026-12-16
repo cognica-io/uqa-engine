@@ -45,6 +45,13 @@ pub trait MutationRead {
     ) -> Result<Option<crate::query::document_changes::DocumentChanges>, SQLError>;
 }
 pub trait MutationIndexRead {
+    /// Pin the exact evaluated tuples with their command overlay. The returned
+    /// handle holds no relation, transaction or provider guard.
+    fn comparison_input(
+        &self,
+        table: &str,
+        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Result<crate::catalog::index::value::ComparisonInput, SQLError>;
     /// Retain the statement's allowance while comparing and encoding index keys.
     fn index_key_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
         Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())

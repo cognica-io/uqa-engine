@@ -137,7 +137,25 @@ pub fn lock_document_key_dependencies(
     context: ConstraintContext<'_>,
     table: &str,
     document: &Document,
-    old_document: Option<&Document>,
+    previous: Option<(DocId, &Document)>,
+) -> Result<Vec<crate::row_locks::RowLockAcquisition>, SQLError> {
+    lock_changed_keys(context, table, Some(document), previous)
+}
+
+pub(crate) fn lock_deleted_keys(
+    context: ConstraintContext<'_>,
+    table: &str,
+    id: DocId,
+    previous: &Document,
+) -> Result<(), SQLError> {
+    lock_changed_keys(context, table, None, Some((id, previous))).map(|_| ())
+}
+
+fn lock_changed_keys(
+    context: ConstraintContext<'_>,
+    table: &str,
+    document: Option<&Document>,
+    old_document: Option<(DocId, &Document)>,
 ) -> Result<Vec<crate::row_locks::RowLockAcquisition>, SQLError> {
     let canonical_table = context
         .partitions
@@ -152,24 +170,32 @@ pub fn lock_document_key_dependencies(
     let mut lock_keys = std::collections::BTreeSet::new();
     let mut representatives = Vec::new();
     for constraint in constraints {
-        if crate::catalog::index::ordered::comparison_order(&constraint.key_order) {
-            let incoming = constraint.values(context, table, document)?;
+        if crate::catalog::index::ordered::comparison_order(
+            &constraint.key_order,
+            &constraint.key_types,
+        ) {
+            let incoming = document
+                .map(|document| constraint.values(context, table, document))
+                .transpose()?
+                .flatten()
+                .map(|values| Value::Row(values.into()));
             let previous = old_document
-                .map(|old| constraint.values(context, table, old))
+                .map(|(id, _)| previous_comparison_key(context, &canonical_table, &constraint, id))
                 .transpose()?
                 .flatten();
-            for values in previous.into_iter().chain(incoming) {
-                let (key, identity) = reserve_comparison_key(context, &constraint, values)?;
+            for value in previous.iter().chain(&incoming) {
+                let (key, identity) = reserve_comparison_key(context, &constraint, value)?;
                 lock_keys.insert(key);
                 representatives.push(identity);
             }
             continue;
         }
+        let Some(document) = document else { continue };
         let Some(values) = constraint.values(context, table, document)? else {
             continue;
         };
         if old_document
-            .map(|old_document| constraint.values(context, table, old_document))
+            .map(|(_, old_document)| constraint.values(context, table, old_document))
             .transpose()?
             .flatten()
             .as_ref()
@@ -217,6 +243,17 @@ pub fn lock_document_key_dependencies(
         }
     }
 
+    let acquisitions = acquire_keys(context, table, lock_keys)?;
+    // Each granted row lock now owns the pin through commit or rollback.
+    drop(representatives);
+    Ok(acquisitions)
+}
+
+fn acquire_keys(
+    context: ConstraintContext<'_>,
+    table: &str,
+    lock_keys: std::collections::BTreeSet<[u8; 32]>,
+) -> Result<Vec<crate::row_locks::RowLockAcquisition>, SQLError> {
     let has_reservations = !lock_keys.is_empty();
     let mut acquisitions = Vec::new();
     let mut keys = lock_keys.into_iter();
@@ -234,8 +271,6 @@ pub fn lock_document_key_dependencies(
             acquisitions.extend(key_acquisition(result)?);
         }
     }
-    // Each granted row lock now owns the pin through commit or rollback.
-    drop(representatives);
     if has_reservations {
         // A competing writer can publish and release this reservation after our initial snapshot but immediately before acquisition. That grant does not report a wait, so every reservation boundary must refresh the READ COMMITTED snapshot before conflict lookup.
         context.transactions.refresh_explicit_statement_snapshot()?;
@@ -243,10 +278,30 @@ pub fn lock_document_key_dependencies(
     Ok(acquisitions)
 }
 
+fn previous_comparison_key(
+    context: ConstraintContext<'_>,
+    table: &str,
+    constraint: &uqa_sql::catalog::index::EnforcedKey,
+    id: DocId,
+) -> Result<Option<Value>, SQLError> {
+    let index = constraint.index_catalog.as_ref().ok_or_else(|| {
+        SQLError::Internal("comparison reservation requires an index identity".into())
+    })?;
+    let input = context.indexes.comparison_input(table, index)?;
+    let key = input.original_key(&index.physical_key, id)?;
+    match &key {
+        Some(Value::Row(row)) => Ok(super::index_keys::participates(constraint, row.values())
+            .then_some(key)
+            .flatten()),
+        None | Some(Value::Null) => Ok(None),
+        _ => Err(SQLError::Internal("invalid stored comparison tuple".into())),
+    }
+}
+
 fn reserve_comparison_key(
     context: ConstraintContext<'_>,
     constraint: &uqa_sql::catalog::index::EnforcedKey,
-    values: Vec<Value>,
+    key: &Value,
 ) -> Result<([u8; 32], crate::row_locks::KeyReservationIdentity), SQLError> {
     let index = constraint.index_catalog.as_ref().ok_or_else(|| {
         SQLError::Internal("comparison reservation requires an index identity".into())
@@ -260,12 +315,11 @@ fn reserve_comparison_key(
         context.values,
         control.production_control(),
     )?;
-    let key = Value::Row(values.into());
     context
         .transactions
         .reservation_manager()
-        .comparison_identity(index.identity.object_id, &key, &control, |stored| {
-            let (Value::Row(left), Value::Row(right)) = (&key, stored) else {
+        .comparison_identity(index.identity.object_id, key, &control, |stored| {
+            let (Value::Row(left), Value::Row(right)) = (key, stored) else {
                 return Err(SQLError::Internal(
                     "invalid comparison reservation key".into(),
                 ));

@@ -265,6 +265,7 @@ impl ValueIndexImageBuilder {
             .into_shared()
             .map_err(|error| storage(error.into()))?;
         Ok(ValueIndexCache {
+            comparison: super::ordered::ComparisonCache::default(),
             policy: ColumnValueIndex {
                 index: self
                     .index

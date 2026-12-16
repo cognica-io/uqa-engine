@@ -95,6 +95,14 @@ impl MutationRead for Source {
 }
 
 impl MutationIndexRead for Source {
+    fn comparison_input(
+        &self,
+        _: &str,
+        _: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Result<crate::catalog::index::value::ComparisonInput, SQLError> {
+        unreachable!("the fixture has no comparator indexes")
+    }
+
     fn index_definitions(
         &self,
     ) -> Result<Arc<crate::catalog::index::physical::PhysicalIndexDefinitions>, SQLError> {

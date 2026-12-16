@@ -244,6 +244,7 @@ impl ValueIndexBuilder {
             self.policy.nulls.clear();
         }
         Ok(ValueIndexCache {
+            comparison: super::ordered::ComparisonCache::default(),
             policy: self.policy,
             retained,
             field: self.field.into(),

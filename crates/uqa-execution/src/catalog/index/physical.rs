@@ -62,13 +62,14 @@ impl<'a> LocalIndex<'a> {
     ) -> impl Iterator<Item = (usize, ValueIndexKey)> + 'a {
         let btree = self.index.method == Some(BTREE.oid);
         let tuple = btree && self.index.stores_tuple(&self.index.collations(columns));
-        let stores_columns = btree
-            || self
-                .index
-                .definition
-                .relationships
-                .owning_constraint
-                .is_some();
+        let stores_columns = !self.index.uses_comparator()
+            && (btree
+                || self
+                    .index
+                    .definition
+                    .relationships
+                    .owning_constraint
+                    .is_some());
         tuple
             .then(|| (0, ValueIndexKey::Index(self.key.clone())))
             .into_iter()
@@ -168,8 +169,17 @@ impl PreparedIndex {
         Ok(self.collations(columns))
     }
 
+    fn uses_comparator(&self) -> bool {
+        self.method == Some(BTREE.oid)
+            && super::ordered::comparison_order(
+                &self.definition.column_order,
+                &self.definition.key_types,
+            )
+    }
+
     fn stores_tuple(&self, collations: &KeyCollations) -> bool {
-        self.definition.predicate.is_some()
+        self.uses_comparator()
+            || self.definition.predicate.is_some()
             || self.keys.iter().any(|key| key.column().is_none())
             || (self.definition.unique && (self.keys.len() > 1 || !collations.is_empty()))
     }
@@ -216,7 +226,8 @@ impl PhysicalIndexDefinitions {
     /// Expression keys and predicates may invoke runtime callbacks during row publication. Their retained registry must be checked before deferring another index's visible changes.
     pub fn row_publication_uses_expressions(&self, table: &str) -> bool {
         self.local_indexes(table).any(|binding| {
-            binding.index.keys.iter().any(|key| key.column().is_none())
+            binding.index.uses_comparator()
+                || binding.index.keys.iter().any(|key| key.column().is_none())
                 || binding.index.definition.predicate.is_some()
         })
     }
@@ -257,6 +268,15 @@ impl PhysicalIndexDefinitions {
         Ok(Self { indexes })
     }
 
+    pub(crate) fn comparison_indexes<'a>(
+        &'a self,
+        table: &'a str,
+    ) -> impl Iterator<Item = &'a uqa_sql::catalog::index::IndexCatalogIdentity> {
+        self.local_indexes(table)
+            .filter(|binding| binding.index.uses_comparator())
+            .filter_map(|binding| binding.index.definition.catalog.as_ref())
+    }
+
     /// Every field with an accelerator: the search keys and the columns that indexes only carry.
     pub fn indexable_fields(
         &self,
@@ -292,7 +312,10 @@ impl PhysicalIndexDefinitions {
                     .map(ValueIndexKey::Column),
             );
         }
-        for (key, index) in self.btree_indexes(table) {
+        for (key, index) in self
+            .btree_indexes(table)
+            .filter(|(_, index)| !index.uses_comparator())
+        {
             fields.extend(LocalIndex { key, index }.search_fields(columns));
         }
         fields
@@ -337,7 +360,8 @@ impl PhysicalIndexDefinitions {
         })
     }
 
-    /// Fields that btree indexes carry beside their keys and that are no search key. Their accelerators hold the stored values for index-only reads and answer no predicate.
+    /// Store included columns and comparator inputs without a Core-ordered
+    /// lookup. Only the selected comparator may order a declared tuple.
     pub fn carried_fields(
         &self,
         table: &str,
@@ -492,6 +516,11 @@ impl PhysicalIndexDefinitions {
     fn included_columns<'a>(&'a self, table: &'a str) -> impl Iterator<Item = ValueIndexKey> + 'a {
         self.local_indexes(table)
             .flat_map(LocalIndex::included_fields)
+            .chain(
+                self.btree_indexes(table)
+                    .filter(|(_, index)| index.uses_comparator())
+                    .map(|(key, _)| ValueIndexKey::Index(key.clone())),
+            )
     }
 
     pub fn document_values(
@@ -564,7 +593,8 @@ impl PhysicalIndexDefinitions {
         let mut values = Document::new();
         let mut columns = None;
         for (key, index) in self.btree_indexes(table).filter(|(_, index)| {
-            index.definition.unique
+            index.uses_comparator()
+                || index.definition.unique
                 || index.definition.predicate.is_some()
                 || index.keys.iter().any(|key| key.column().is_none())
         }) {
@@ -605,17 +635,23 @@ fn expression_value(
         document,
     )? {
         let values = index_key_values(expressions, table, &index.keys, document)?;
-        index_tuple(values, collations, expressions)
+        index_tuple(index, values, collations, expressions)
     } else {
         Ok(Value::Null)
     }
 }
 
 fn index_tuple(
+    index: &PreparedIndex,
     values: Vec<Value>,
     collations: &KeyCollations,
     expressions: IndexExpressionContext<'_>,
 ) -> Result<Value, SQLError> {
+    // A declared comparator consumes the original tuple, including the
+    // exact text under a non-deterministic collation.
+    if index.uses_comparator() {
+        return Ok(Value::Row(values.into()));
+    }
     let selected = crate::distinct::key_equality_values(
         &values,
         collations,
@@ -635,6 +671,7 @@ pub mod build;
 mod capture;
 
 mod comparison;
+pub use comparison::ComparisonOrders;
 pub mod hydration;
 pub mod rebuild;
 mod update;

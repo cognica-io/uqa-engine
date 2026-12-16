@@ -44,7 +44,7 @@ fn speculative_indexes(
     // Opening the relation for speculative insertion requires equality support
     // from every unique index, including ones outside the inference target.
     for key in constraints {
-        if comparison_order(&key.key_order) {
+        if comparison_order(&key.key_order, &key.key_types) {
             for id in key
                 .key_order
                 .iter()
@@ -116,7 +116,7 @@ impl InsertConflictOverlay {
             let Some(values) = constraint.values(context, table, document)? else {
                 continue;
             };
-            let present = if comparison_order(&constraint.key_order) {
+            let present = if comparison_order(&constraint.key_order, &constraint.key_types) {
                 self.compared.contains(context, constraint, &values)?
             } else {
                 let selected = constraint.comparison_values(context, &values)?;
@@ -218,7 +218,7 @@ impl InsertConflictOverlay {
             let Some(values) = constraint.values(context, table, document)? else {
                 continue;
             };
-            if comparison_order(&constraint.key_order) {
+            if comparison_order(&constraint.key_order, &constraint.key_types) {
                 self.compared.capture(context, constraint, values)?;
                 continue;
             }

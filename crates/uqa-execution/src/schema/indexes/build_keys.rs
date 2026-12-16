@@ -109,7 +109,7 @@ impl<'c> IndexBuildKeys<'c> {
                 &columns,
             )
         });
-        if comparison_order(order) {
+        if comparison_order(order, types) {
             return Ok(Self {
                 width: metadata.len(),
                 pushed: 0,
