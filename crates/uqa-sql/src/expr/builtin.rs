@@ -234,8 +234,9 @@ pub fn bound_scalar_function_strictness(
         return match dispatch {
             FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
-            FunctionDispatch::OperatorProcedure(oid) => crate::catalog::operators::procedure(oid)
-                .map(|selected| selected.operator.procedure().strict),
+            FunctionDispatch::OperatorProcedure(oid) => {
+                crate::catalog::operators::procedure(oid).map(|selected| selected.entry().strict)
+            }
             FunctionDispatch::IndexBuildPhaseName => {
                 Some(crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.strict)
             }

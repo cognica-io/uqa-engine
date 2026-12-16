@@ -674,7 +674,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 let selected = crate::catalog::operators::procedure(oid)
                     .ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
                 return crate::catalog::type_metadata::builtin_routine_type_with_control(
-                    selected.operator.result as u32,
+                    u32::try_from(selected.entry().return_type).expect("bootstrap type OID"),
                     control,
                 );
             }
