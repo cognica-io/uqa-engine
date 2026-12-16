@@ -232,6 +232,43 @@ impl Engine {
         )
     }
 
+    /// One extended-protocol operation. Messages before Sync share a transaction.
+    /// Parse, Describe and Bind retain their own failed-frame admission rules.
+    /// Errors during conversion and delivery abort the same frame as SQL errors.
+    pub fn extended_query_message<T>(
+        &self,
+        operation: impl FnOnce() -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let _statement = self.lock_statement_gate();
+        if self.transaction_depth() == 0 {
+            self.begin_simple_query_transaction()?;
+        }
+        self.finish_transaction_operation(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation)),
+            std::convert::identity,
+        )
+    }
+
+    /// Complete only a segment that was never promoted to an explicit block.
+    pub fn sync_extended_query(&self) -> Result<(), SQLError> {
+        let _statement = self.lock_statement_gate();
+        let implicit = self
+            .session
+            .transactions
+            .lock()
+            .last()
+            .is_some_and(|frame| frame.kind == TransactionFrameKind::SimpleQuery);
+        if implicit {
+            if self.transaction_failed() {
+                self.rollback()
+            } else {
+                self.commit()
+            }
+        } else {
+            Ok(())
+        }
+    }
+
     /// Promote the current simple-query transaction to an explicit block after `BEGIN`.
     pub fn promote_simple_query_transaction(&self) -> Result<(), SQLError> {
         let mut stack = self.session.transactions.lock();

@@ -44,7 +44,10 @@ pub(super) fn unknown_constant(value: &Value) -> Result<Node, SQLError> {
     Ok(Node::new(
         "CONST",
         [
-            ("consttype", 705.into()),
+            (
+                "consttype",
+                (crate::ast::ExpressionPseudoType::Unknown as i64).into(),
+            ),
             ("consttypmod", (-1).into()),
             ("constcollid", 0.into()),
             ("constlen", (-2).into()),

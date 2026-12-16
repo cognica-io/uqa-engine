@@ -206,8 +206,8 @@ pub fn validate_sql_function_record_identity(
         {
             continue;
         }
-        let source_name = if source.oid == 705 {
-            "unknown".into()
+        let source_name = if source.oid == crate::ast::ExpressionPseudoType::Unknown as u32 {
+            crate::ast::ExpressionPseudoType::Unknown.name().into()
         } else {
             types.format_type_oid(source.oid)?
         };

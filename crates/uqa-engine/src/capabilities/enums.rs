@@ -157,6 +157,18 @@ impl EnumLabelCatalog for Engine {
         })
     }
 
+    fn append_base_binary(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        value: &uqa_core::extensions::ExtensionValue,
+        output: &mut uqa_core::memory::ProductionVec<'_, u8>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.send(reference, value, output, control)
+        })
+    }
+
     fn extension_output(
         &self,
         value: &uqa_core::extensions::ExtensionValue,

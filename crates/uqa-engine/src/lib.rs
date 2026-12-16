@@ -85,6 +85,7 @@ pub use uqa_storage::test_support as storage_test_support;
 mod queries;
 /// SQL result formatting, type metadata and bounded cursors.
 pub use uqa_execution::result as sql;
+pub use uqa_execution::statement::batch::ClientQueryReceiver;
 
 mod analyzers;
 mod async_sql_engine;

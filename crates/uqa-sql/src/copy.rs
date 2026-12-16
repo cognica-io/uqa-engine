@@ -22,8 +22,10 @@ mod input;
 mod output;
 
 pub use codec::{decode_copy_input, encode_copy_result, encode_copy_result_with_engine};
-pub use input::{CopyDecoder, CopyInputRecord};
+pub use input::{BinaryCopyDecoder, BinaryCopyRecord, CopyDecoder, CopyInputRecord};
 pub use output::{write_copy_result, CopyEncoder};
+
+const BINARY_SIGNATURE: [u8; 11] = *b"PGCOPY\n\xff\r\n\0";
 
 /// COPY stream direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +80,36 @@ pub enum CopyEndpoint {
     Program(String),
 }
 
+/// SQL clients can supply the out-of-band stream required by a COPY message.
+pub enum ClientStatement<T> {
+    SQL(T),
+    Copy(Box<CopyStatement>),
+}
+
+impl<T> ClientStatement<T> {
+    pub fn into_sql(self) -> Result<T, SQLError> {
+        match self {
+            Self::SQL(statement) => Ok(statement),
+            Self::Copy(_) => Err(SQLError::Unsupported("COPY requires a stream".into())),
+        }
+    }
+}
+
+/// Metadata and row boundaries for clients with a framed COPY transport.
+#[derive(Clone, Copy)]
+pub enum CopyEvent {
+    Begin {
+        direction: CopyDirection,
+        format: CopyFormat,
+        columns: usize,
+    },
+    Record,
+}
+
+pub trait CopyStream: std::io::Read + std::io::Write {
+    fn event(&mut self, event: CopyEvent) -> Result<(), SQLError>;
+}
+
 /// Fully validated COPY statement envelope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyStatement {
@@ -112,6 +144,12 @@ pub fn compile_copy(sql: &str) -> Result<CopyStatement, SQLError> {
             message: "COPY stream API requires a COPY statement".into(),
         });
     };
+    compile_statement(statement)
+}
+
+pub(crate) fn compile_statement(
+    statement: &pg_query::protobuf::CopyStmt,
+) -> Result<CopyStatement, SQLError> {
     let direction = if statement.is_from {
         CopyDirection::From
     } else {
@@ -251,6 +289,14 @@ fn compile_copy_options(nodes: &[pg_query::Node]) -> Result<CopyOptions, SQLErro
         quote: b'"',
         escape: b'"',
     };
+    if format == CopyFormat::Binary {
+        if names.contains("delimiter") {
+            return Err(copy_option_error("cannot specify DELIMITER in BINARY mode"));
+        }
+        if names.contains("null") {
+            return Err(copy_option_error("cannot specify NULL in BINARY mode"));
+        }
+    }
     let quote_explicit = names.contains("quote");
     let escape_explicit = names.contains("escape");
     for (name, value) in raw {

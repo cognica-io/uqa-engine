@@ -4,14 +4,106 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use uqa_core::Value;
+use uqa_core::{memory::ProductionControl, Value};
 use uqa_engine::sql::{format_postgres_text, postgres_result_type};
 use uqa_engine::Engine;
 use uqa_pg_wire::{BackendMessage, ErrorOrNotice, FieldDescription, FormatCode, NoticeSeverity};
-use uqa_sql::{NoticeLevel, SQLError, SQLResult, SQLResultKind};
+use uqa_sql::{ColumnType, NoticeLevel, SQLError, SQLResult, SQLResultKind};
 
 use crate::transport::Transport;
 use crate::ServerError;
+
+pub(crate) fn fields(
+    columns: &[String],
+    types: &[Option<ColumnType>],
+    formats: &[FormatCode],
+) -> Result<Vec<FieldDescription>, SQLError> {
+    columns
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let ty = field_type(types, index)?;
+            let metadata = postgres_result_type(ty);
+            Ok(FieldDescription {
+                name: name.clone(),
+                table_oid: 0,
+                column_attribute_number: 0,
+                type_oid: metadata.type_oid,
+                type_size: metadata.type_size,
+                type_modifier: metadata.type_modifier,
+                format: format_at(formats, index),
+            })
+        })
+        .collect()
+}
+
+fn format_at(formats: &[FormatCode], index: usize) -> FormatCode {
+    formats.get(index).copied().unwrap_or(FormatCode::Text)
+}
+
+fn field_type(types: &[Option<ColumnType>], index: usize) -> Result<&ColumnType, SQLError> {
+    types
+        .get(index)
+        .and_then(Option::as_ref)
+        .ok_or_else(|| SQLError::Internal(format!("result column {index} has no bound SQL type")))
+}
+
+pub(crate) fn send_rows(
+    transport: &mut Transport,
+    engine: &Engine,
+    result: &SQLResult,
+    formats: &[FormatCode],
+    rows: std::ops::Range<usize>,
+) -> Result<(), ServerError> {
+    let control = ProductionControl::uncontrolled();
+    let catalog = uqa_sql::expr::EngineValueCatalog(engine);
+    if rows.start == 0 && !rows.is_empty() {
+        for (index, format) in formats.iter().enumerate() {
+            if *format == FormatCode::Binary {
+                uqa_sql::result::select_postgres_binary_output(
+                    field_type(&result.column_types, index)?,
+                    &control,
+                )?;
+            }
+        }
+    }
+    for row in rows {
+        let values = (0..result.columns.len())
+            .map(|column| {
+                let value = result.value_at(row, column).ok_or_else(|| {
+                    SQLError::Internal("result row has no positional value".into())
+                })?;
+                if matches!(value, Value::Null) {
+                    return Ok(None);
+                }
+                let ty = field_type(&result.column_types, column)?;
+                let bytes = match format_at(formats, column) {
+                    FormatCode::Text => format_postgres_text(value, ty, Some(engine))?.into_bytes(),
+                    FormatCode::Binary => {
+                        uqa_sql::result::format_postgres_binary_with_catalog_and_control(
+                            value,
+                            ty,
+                            Some(&catalog),
+                            &control,
+                        )?
+                        .into_uncontrolled()
+                        .map_err(|_| SQLError::Internal("ordinary binary output owner".into()))?
+                    }
+                };
+                Ok(Some(bytes))
+            })
+            .collect::<Result<Vec<_>, SQLError>>()?;
+        transport.send(&BackendMessage::DataRow(values))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn completion(result: &SQLResult) -> BackendMessage {
+    match &result.command_tag {
+        Some(tag) => BackendMessage::CommandComplete(tag.clone()),
+        None => BackendMessage::EmptyQueryResponse,
+    }
+}
 
 pub(crate) fn send_result(
     transport: &mut Transport,
@@ -20,49 +112,12 @@ pub(crate) fn send_result(
 ) -> Result<(), ServerError> {
     match result.kind {
         SQLResultKind::Rows => {
-            let fields = result
-                .columns
-                .iter()
-                .enumerate()
-                .map(|(position, name)| {
-                    let ty = result
-                        .column_types
-                        .get(position)
-                        .and_then(Option::as_ref)
-                        .ok_or_else(|| {
-                            SQLError::Internal(format!(
-                                "result column {position} has no bound SQL type"
-                            ))
-                        })?;
-                    let metadata = postgres_result_type(ty);
-                    Ok(FieldDescription {
-                        name: name.clone(),
-                        table_oid: 0,
-                        column_attribute_number: 0,
-                        type_oid: metadata.type_oid,
-                        type_size: metadata.type_size,
-                        type_modifier: metadata.type_modifier,
-                        format: FormatCode::Text,
-                    })
-                })
-                .collect::<Result<Vec<_>, SQLError>>()?;
-            transport.send(&BackendMessage::RowDescription(fields))?;
-            for row in 0..result.rows.len() {
-                let values = (0..result.columns.len())
-                    .map(|column| {
-                        let value = result.value_at(row, column).ok_or_else(|| {
-                            SQLError::Internal("result row has no positional value".into())
-                        })?;
-                        if matches!(value, Value::Null) {
-                            return Ok(None);
-                        }
-                        let ty = result.column_types[column].as_ref().expect("bound above");
-                        format_postgres_text(value, ty, Some(engine))
-                            .map(|text| Some(text.into_bytes()))
-                    })
-                    .collect::<Result<Vec<_>, SQLError>>()?;
-                transport.send(&BackendMessage::DataRow(values))?;
-            }
+            transport.send(&BackendMessage::RowDescription(fields(
+                &result.columns,
+                &result.column_types,
+                &[],
+            )?))?;
+            send_rows(transport, engine, result, &[], 0..result.rows.len())?;
         }
         SQLResultKind::Command => {}
         SQLResultKind::Unknown => {
@@ -71,10 +126,7 @@ pub(crate) fn send_result(
             );
         }
     }
-    transport.send(&match &result.command_tag {
-        Some(tag) => BackendMessage::CommandComplete(tag.clone()),
-        None => BackendMessage::EmptyQueryResponse,
-    })
+    transport.send(&completion(result))
 }
 
 pub(crate) fn send_notices(

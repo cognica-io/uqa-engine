@@ -14,6 +14,8 @@ use uqa_core::{
 
 mod containers;
 mod numeric;
+mod receive;
+pub use receive::{read_postgres_binary_with_control, select_postgres_binary_input};
 #[cfg(test)]
 mod tests;
 mod traversal;
@@ -35,16 +37,16 @@ pub fn format_postgres_binary_with_catalog_and_control(
 }
 
 /// Resolve the output capability before examining a field's nullness, as the result receiver does for its selected descriptor.
-pub(super) fn validate_type(
-    ty: &ColumnType,
-    control: &ProductionControl<'_>,
-) -> Result<(), SQLError> {
+pub fn validate_type(ty: &ColumnType, control: &ProductionControl<'_>) -> Result<(), SQLError> {
     control.check()?;
     let declared = ty;
     let mut ty = ty;
     while let ColumnType::Domain { base, .. } = ty {
         control.check()?;
         ty = base;
+    }
+    if let ColumnType::Base(reference) = ty {
+        reference.send_procedure()?;
     }
     if matches!(ty, ColumnType::Named(_)) {
         return Err(carrier_error());
@@ -88,6 +90,10 @@ impl Encoder<'_, '_> {
             return self.temporal(temporal, ty);
         }
         match (ty, value) {
+            (ColumnType::Base(reference), Value::Extension(value)) => self
+                .catalog
+                .ok_or_else(crate::expr::missing_type_output)?
+                .append_base_binary(reference, value, &mut self.bytes, &self.control),
             (ColumnType::SmallInteger, Value::Int(value)) => self.write(
                 &i16::try_from(*value)
                     .map_err(|_| carrier_error())?

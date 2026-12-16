@@ -11,9 +11,9 @@ use std::sync::atomic::Ordering;
 
 use uqa_engine::{ClientSessionSource, Engine};
 use uqa_pg_wire::{
-    decode_frontend_with_max, decode_startup_with_max, Authentication, BackendKeyData,
-    BackendMessage, CancelKey, ErrorOrNotice, FrontendMessage, NoticeSeverity,
-    NotificationResponse, ProtocolVersion, StartupFrame, StartupMessage, TransactionStatus,
+    decode_startup_with_max, Authentication, BackendKeyData, BackendMessage, CancelKey,
+    ErrorOrNotice, FrontendMessage, NoticeSeverity, NotificationResponse, ProtocolVersion,
+    StartupFrame, StartupMessage, TransactionStatus,
 };
 use uqa_sql::SQLError;
 
@@ -80,7 +80,7 @@ pub(crate) fn serve(
     config: &ServerConfig,
     shared: &Shared,
 ) -> Result<(), ServerError> {
-    let mut transport = Transport::new(socket);
+    let mut transport = Transport::new(socket, config.max_message_bytes);
     let result = run_connection(&mut transport, database, config, shared);
     if let Err(ServerError::Protocol(error)) = &result {
         let mut response = ErrorOrNotice::error("08P01", error.to_string());
@@ -99,11 +99,9 @@ fn run_connection(
     let Some(mut session) = startup(transport, database, config, shared)? else {
         return Ok(());
     };
-    let mut discard_until_sync = false;
+    let mut protocol = crate::extended::Protocol::default();
     loop {
-        let message = match transport
-            .read(|bytes| decode_frontend_with_max(bytes, config.max_message_bytes))
-        {
+        let message = match transport.frontend() {
             Ok(Some(message)) => message,
             Ok(None) => return Ok(()),
             Err(error) if is_read_timeout(&error) => {
@@ -121,28 +119,56 @@ fn run_connection(
         if let Some(termination) = session.engine.session_termination() {
             return terminate(transport, &termination);
         }
-        if discard_until_sync && !matches!(message, FrontendMessage::Sync) {
+        if protocol.discarding && !matches!(message, FrontendMessage::Sync) {
             continue;
         }
         match message {
             FrontendMessage::Query(query) => {
-                execute_query(transport, &mut session, &query)?;
-                if let Some(termination) = session.engine.session_termination() {
-                    return terminate(transport, &termination);
-                }
+                protocol.simple_query();
+                execute_query(transport, &session.registration, &session.engine, &query)?;
+                protocol.completed(&session.engine);
+                report(transport, &session.engine, &mut session.reported)?;
             }
             FrontendMessage::Sync => {
-                discard_until_sync = false;
-                ready(transport, &session.engine)?;
+                protocol.discarding = false;
+                session.registration.begin_execution()?;
+                let result = session.engine.sync_extended_query();
+                session.registration.end_execution();
+                send_notices(transport, session.engine.take_sql_notices())?;
+                if let Err(error) = result {
+                    transport.send(&BackendMessage::ErrorResponse(sql_error(&error)))?;
+                }
+                protocol.completed(&session.engine);
+                report(transport, &session.engine, &mut session.reported)?;
             }
-            FrontendMessage::Flush => {}
+            // Remaining COPY input can already be in flight after a failed command.
+            FrontendMessage::Flush
+            | FrontendMessage::CopyData(_)
+            | FrontendMessage::CopyDone
+            | FrontendMessage::CopyFail(_) => {}
             _ => {
-                transport.send(&BackendMessage::ErrorResponse(ErrorOrNotice::error(
-                    "0A000",
-                    "extended query execution is not implemented",
-                )))?;
-                discard_until_sync = true;
+                session.registration.begin_execution()?;
+                let mut delivery_error = None;
+                let result = session.engine.extended_query_message(|| {
+                    delivery(
+                        protocol.message(&session.engine, message, transport),
+                        &mut delivery_error,
+                    )
+                });
+                session.registration.end_execution();
+                if let Some(error) = delivery_error {
+                    return Err(error);
+                }
+                protocol.completed(&session.engine);
+                send_notices(transport, session.engine.take_sql_notices())?;
+                if let Err(error) = result {
+                    transport.send(&BackendMessage::ErrorResponse(sql_error(&error)))?;
+                    protocol.discarding = true;
+                }
             }
+        }
+        if let Some(termination) = session.engine.session_termination() {
+            return terminate(transport, &termination);
         }
     }
 }
@@ -285,44 +311,82 @@ fn fatal<T>(transport: &mut Transport, mut error: ErrorOrNotice) -> Result<Optio
     Ok(None)
 }
 
+fn delivery<T>(
+    result: Result<T, ServerError>,
+    failure: &mut Option<ServerError>,
+) -> Result<T, SQLError> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(ServerError::SQL(error)) => Err(error),
+        Err(error) => {
+            *failure = Some(error);
+            Err(SQLError::Internal(
+                "PostgreSQL result delivery failed".into(),
+            ))
+        }
+    }
+}
+
+struct QueryClient<'a> {
+    transport: &'a mut Transport,
+    engine: &'a Engine,
+    failure: Option<ServerError>,
+}
+
+impl uqa_engine::ClientQueryReceiver for QueryClient<'_> {
+    fn result(&mut self, result: &uqa_sql::SQLResult) -> Result<(), SQLError> {
+        delivery(
+            send_notices(self.transport, self.engine.take_sql_notices())
+                .and_then(|()| send_result(self.transport, self.engine, result)),
+            &mut self.failure,
+        )
+    }
+
+    fn copy(&mut self, statement: &uqa_sql::copy::CopyStatement) -> Result<u64, SQLError> {
+        delivery(
+            crate::copy::transfer(self.transport, self.engine, statement),
+            &mut self.failure,
+        )
+    }
+}
+
 fn execute_query(
     transport: &mut Transport,
-    session: &mut Session<'_>,
+    registration: &ClientRegistration<'_>,
+    engine: &Engine,
     query: &str,
 ) -> Result<(), ServerError> {
-    session.registration.begin_execution()?;
-    let mut delivery_error = None;
-    let result = session.engine.sql_simple_query(query, &[], |result| {
-        let delivery = send_notices(transport, session.engine.take_sql_notices())
-            .and_then(|()| send_result(transport, &session.engine, result));
-        match delivery {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                delivery_error = Some(error);
-                Err(SQLError::Internal(
-                    "PostgreSQL result delivery failed".into(),
-                ))
-            }
-        }
-    });
-    session.registration.end_execution();
-    let result = match delivery_error {
-        Some(ServerError::SQL(error)) => Err(error),
-        Some(error) => return Err(error),
-        None => result,
+    registration.begin_execution()?;
+    let mut client = QueryClient {
+        transport,
+        engine,
+        failure: None,
     };
-    send_notices(transport, session.engine.take_sql_notices())?;
-    if session.engine.session_termination().is_some() {
+    let result = engine.sql_client_query(query, &mut client);
+    registration.end_execution();
+    if let Some(error) = client.failure {
+        return Err(error);
+    }
+    send_notices(transport, engine.take_sql_notices())?;
+    if engine.session_termination().is_none() {
+        if let Err(error) = result {
+            transport.send(&BackendMessage::ErrorResponse(sql_error(&error)))?;
+        }
+    }
+    Ok(())
+}
+
+fn report(
+    transport: &mut Transport,
+    engine: &Engine,
+    reported: &mut BTreeMap<String, String>,
+) -> Result<(), ServerError> {
+    if engine.session_termination().is_some() {
         return Ok(());
     }
-    if let Err(error) = result {
-        transport.send(&BackendMessage::ErrorResponse(sql_error(&error)))?;
-    }
-    send_parameters(transport, &mut session.reported, |name| {
-        session.engine.show_variable(name)
-    })?;
-    send_notifications(transport, &session.engine)?;
-    ready(transport, &session.engine)
+    send_parameters(transport, reported, |name| engine.show_variable(name))?;
+    send_notifications(transport, engine)?;
+    ready(transport, engine)
 }
 
 fn send_parameters(
@@ -368,6 +432,6 @@ fn ready(transport: &mut Transport, engine: &Engine) -> Result<(), ServerError> 
     transport.send(&BackendMessage::ReadyForQuery(status))
 }
 
-fn is_read_timeout(error: &ServerError) -> bool {
+pub(super) fn is_read_timeout(error: &ServerError) -> bool {
     matches!(error, ServerError::IO(error) if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock))
 }

@@ -17,8 +17,13 @@ mod binary;
 mod labels;
 mod production;
 mod serialization;
+pub(crate) use serialization::encode_fields;
 mod text;
-pub use binary::format_postgres_binary_with_catalog_and_control;
+pub use binary::select_postgres_binary_input;
+pub use binary::validate_type as select_postgres_binary_output;
+pub use binary::{
+    format_postgres_binary_with_catalog_and_control, read_postgres_binary_with_control,
+};
 pub(crate) use labels::render_value;
 pub use labels::{render_binding_values, render_result_enum_labels};
 pub use serialization::{encode_postgres_row_with_control, ResultFormat};

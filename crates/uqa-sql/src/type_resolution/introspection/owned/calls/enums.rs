@@ -9,7 +9,7 @@
 use super::{ColumnType, FunctionDispatch, OwnedBinder, OwnedBindingCall, SQLError};
 use crate::{
     ast::{EnumFunctionOperation, FunctionBinding},
-    type_resolution::enums::{enum_argument_type, EnumArgumentType},
+    type_resolution::enums::enum_argument_type,
 };
 use uqa_core::memory::ProductionVec;
 
@@ -51,7 +51,7 @@ impl OwnedBinder<'_> {
         for ty in types.iter() {
             borrowed.push_copy(ty.as_ref())?;
         }
-        let EnumArgumentType::Enum(reference) = enum_argument_type(operation, &borrowed) else {
+        let Some(reference) = enum_argument_type(operation, &borrowed) else {
             return Ok(call);
         };
         let target = crate::type_resolution::enums::result_type_with_control(

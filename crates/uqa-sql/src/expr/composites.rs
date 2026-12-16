@@ -312,19 +312,14 @@ fn attribute_input(
     text: Option<String>,
     ty: &ColumnType,
 ) -> Result<Value> {
-    let value = text.map_or(Value::Null, Value::Str);
-    if matches!(value, Value::Null) && !matches!(ty, ColumnType::Domain { .. }) {
-        return Ok(Value::Null);
-    }
-    if crate::assignment::conversion::type_requires_catalog_resolution(ty) {
-        return super::cast_value_with_type_resolution(
-            &value,
-            Some("unknown"),
-            &ty.catalog_name(),
-            Some(engine),
-        );
-    }
-    crate::assignment::conversion::convert_value_to_column_type(value, ty)
+    super::read_postgres_text_with_control(
+        text.as_deref(),
+        ty,
+        engine,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .into_uncontrolled()
+    .map_err(|_| SQLError::Internal("ordinary attribute input owner".into()))
 }
 
 /// `record_in` for a composite type: the fields are split and each is converted in order, so a field's input error precedes a later structural error.
@@ -373,7 +368,7 @@ fn composite_from_fields(
         .map(|(index, (value, attribute))| {
             let source = field_types
                 .and_then(|types| types.get(index))
-                .filter(|field| field.oid != 705)
+                .filter(|field| field.oid != crate::ast::ExpressionPseudoType::Unknown as u32)
                 .map(|field| {
                     if let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type(field.oid)
                     {

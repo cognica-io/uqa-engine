@@ -19,7 +19,7 @@ impl Renderer<'_> {
         {
             return Ok(true);
         }
-        if oid == 705
+        if oid == crate::ast::ExpressionPseudoType::Unknown as u32
             || crate::catalog::type_metadata::builtin_scalar_type(oid).is_some()
             || crate::catalog::type_metadata::builtin_array_element(oid).is_some()
         {

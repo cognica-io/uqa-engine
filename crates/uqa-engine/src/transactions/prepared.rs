@@ -11,6 +11,7 @@ use std::sync::Arc;
 use uqa_sql::{semantics::effects::transaction_blocks::statement_exits_transaction, Statement};
 
 pub(crate) enum PreparedOperation {
+    Copy,
     Parse {
         statement: Arc<Statement>,
         outermost: bool,
@@ -29,6 +30,7 @@ pub(crate) enum PreparedOperation {
 impl PreparedOperation {
     fn accepts_failed_transaction(&self) -> bool {
         match self {
+            Self::Copy => false,
             Self::Parse { statement, .. } => {
                 matches!(statement.as_ref(), Statement::Empty)
                     || statement_exits_transaction(statement)

@@ -73,6 +73,51 @@ pub(crate) fn requires_catalog_constant_input(target: &ColumnType) -> bool {
         }
 }
 
+/// Invoke the input function of an already selected column or parameter type.
+/// Assignment modifiers reject overlong values. A domain also checks NULL.
+pub fn read_postgres_text_with_control(
+    text: Option<&str>,
+    target: &ColumnType,
+    engine: &dyn EngineHook,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::assignment::conversion::{
+        convert_value_to_column_type_with_control, type_requires_catalog_resolution,
+    };
+    control.check()?;
+    let value = if let Some(text) = text {
+        if let ColumnType::Base(reference) = target {
+            return engine.read_base_input(reference, text, control);
+        }
+        let (text, memory) = control.copy_text(text)?.into_parts();
+        control.finish(Value::Str(text), memory)?
+    } else {
+        let null = control.finish(Value::Null, control.empty_reservation())?;
+        if !matches!(target, ColumnType::Domain { .. }) {
+            return Ok(null);
+        }
+        null
+    };
+    if !type_requires_catalog_resolution(target) {
+        return convert_value_to_column_type_with_control(value, target, control);
+    }
+    let types = metadata::CastTypes {
+        target: Some(target.clone_with_control(control)?),
+        source: None,
+        parsed_target: None,
+    };
+    let name = target.catalog_name_with_control(control)?;
+    cast_with_resolved_types(
+        &value,
+        Some("unknown"),
+        &name,
+        Some(engine),
+        control,
+        &types,
+        &mut None,
+    )
+}
+
 /// Read a catalog-dependent constant once, retaining its typed datum in stored syntax.
 pub fn read_catalog_input(
     text: &str,

@@ -159,14 +159,17 @@ fn validate_replacement_defaults(
             .iter()
             .filter(|parameter| parameter.default.is_some())
             .map(|parameter| {
-                parameter.default_type.as_ref().map_or(705, |ty| match ty {
-                    crate::ast::RoutineDefaultType::Concrete(ty) => {
-                        crate::catalog::type_metadata::pg_type_oid(ty)
-                    }
-                    crate::ast::RoutineDefaultType::Polymorphic(name) => {
-                        crate::catalog::type_metadata::routine_type_oid(name)
-                    }
-                })
+                parameter.default_type.as_ref().map_or(
+                    crate::ast::ExpressionPseudoType::Unknown as i64,
+                    |ty| match ty {
+                        crate::ast::RoutineDefaultType::Concrete(ty) => {
+                            crate::catalog::type_metadata::pg_type_oid(ty)
+                        }
+                        crate::ast::RoutineDefaultType::Polymorphic(name) => {
+                            crate::catalog::type_metadata::routine_type_oid(name)
+                        }
+                    },
+                )
             })
             .collect::<Vec<_>>()
     };

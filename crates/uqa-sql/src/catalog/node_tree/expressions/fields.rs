@@ -71,7 +71,15 @@ impl Encoder<'_> {
                 [
                     ("arg", input.node.into()),
                     ("fieldnum", number.into()),
-                    ("resulttype", ty.as_ref().map_or(705, pg_type_oid).into()),
+                    (
+                        "resulttype",
+                        ty.as_ref()
+                            .map_or(
+                                crate::ast::ExpressionPseudoType::Unknown as i64,
+                                pg_type_oid,
+                            )
+                            .into(),
+                    ),
                     (
                         "resulttypmod",
                         ty.as_ref().map_or(-1, pg_type_modifier).into(),

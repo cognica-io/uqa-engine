@@ -16,11 +16,15 @@ use uqa_core::{
 
 const WRITE_BYTES: usize = 8192;
 
-/// Text/CSV output over an existing sink. The encoder retains no row or encoded-output buffer; only the current value's formatted text can own scratch memory.
+type Frame<W> = fn(&mut W, super::CopyEvent) -> Result<(), SQLError>;
+
+/// Write text and CSV one field at a time. Binary COPY shares the SQL row
+/// serializer and retains at most one admitted row while writing.
 pub struct CopyEncoder<'a, 'c, W: Write + ?Sized> {
     options: &'a CopyOptions,
     output: &'a mut W,
     engine: Option<&'a dyn EngineHook>,
+    frame: Option<Frame<W>>,
     control: ProductionControl<'c>,
     bytes: u64,
     rows: u64,
@@ -34,14 +38,10 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
         engine: Option<&'a dyn EngineHook>,
         control: ProductionControl<'c>,
     ) -> Result<Self, SQLError> {
-        if options.format == CopyFormat::Binary {
-            return Err(SQLError::Unsupported(
-                "binary COPY format is not implemented".into(),
-            ));
-        }
         Ok(Self {
             options,
             output,
+            frame: None,
             engine,
             control,
             bytes: 0,
@@ -50,13 +50,46 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
         })
     }
 
+    /// Deliver the projected schema and exact row boundaries to a framed client.
+    pub fn frame_with(&mut self, event: Frame<W>) {
+        self.frame = Some(event);
+    }
+
     /// Report cumulative bytes and tuples after a complete output record reaches the sink.
     pub fn report_to(&mut self, progress: &'a dyn Fn(u64, u64)) {
         self.progress = Some(progress);
     }
 
+    pub fn write_typed_header(
+        &mut self,
+        columns: &[String],
+        types: &[Option<ColumnType>],
+    ) -> Result<(), SQLError> {
+        if self.options.format == CopyFormat::Binary {
+            for ty in types.iter().flatten() {
+                crate::result::select_postgres_binary_output(ty, &self.control)?;
+            }
+        }
+        self.write_header(columns)
+    }
+
     pub fn write_header(&mut self, columns: &[String]) -> Result<(), SQLError> {
         self.check()?;
+        if let Some(event) = self.frame {
+            event(
+                self.output,
+                super::CopyEvent::Begin {
+                    direction: super::CopyDirection::To,
+                    format: self.options.format,
+                    columns: columns.len(),
+                },
+            )?;
+        }
+        if self.options.format == CopyFormat::Binary {
+            self.write(&super::BINARY_SIGNATURE)?;
+            self.write(&0_u32.to_be_bytes())?;
+            return self.write(&0_i32.to_be_bytes());
+        }
         if self.options.header == CopyHeader::False {
             return Ok(());
         }
@@ -75,6 +108,16 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
         fields: impl IntoIterator<Item = (Option<&'v Value>, Option<&'v ColumnType>)>,
     ) -> Result<(), SQLError> {
         self.check()?;
+        if self.options.format == CopyFormat::Binary {
+            let bytes = crate::result::encode_fields(
+                fields,
+                crate::result::ResultFormat::Binary,
+                self.engine,
+                &self.control,
+            )?;
+            self.write(&bytes)?;
+            return self.end_record(true);
+        }
         let mut fields = fields.into_iter().peekable();
         let mut first = true;
         while let Some((value, ty)) = fields.next() {
@@ -95,7 +138,12 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
     }
 
     fn end_record(&mut self, tuple: bool) -> Result<(), SQLError> {
-        self.write(b"\n")?;
+        if self.options.format != CopyFormat::Binary {
+            self.write(b"\n")?;
+        }
+        if let Some(event) = self.frame {
+            event(self.output, super::CopyEvent::Record)?;
+        }
         self.rows = self.rows.wrapping_add(u64::from(tuple));
         if let Some(report) = self.progress {
             report(self.bytes, self.rows);
@@ -104,7 +152,7 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
     }
 
     pub fn write_result(mut self, result: &SQLResult) -> Result<(), SQLError> {
-        self.write_header(&result.columns)?;
+        self.write_typed_header(&result.columns, &result.column_types)?;
         for row in 0..result.rows.len() {
             self.write_row(result.columns.iter().enumerate().map(|(column, _)| {
                 (
@@ -117,7 +165,10 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
     }
 
     /// Finish the sink while the producing statement can still fail and roll back.
-    pub fn finish(self) -> Result<(), SQLError> {
+    pub fn finish(mut self) -> Result<(), SQLError> {
+        if self.options.format == CopyFormat::Binary {
+            self.write(&(-1_i16).to_be_bytes())?;
+        }
         loop {
             self.check()?;
             match self.output.flush() {
@@ -164,7 +215,7 @@ impl<'a, 'c, W: Write + ?Sized> CopyEncoder<'a, 'c, W> {
         match self.options.format {
             CopyFormat::Text => self.text_field(field),
             CopyFormat::CSV => self.csv_field(field, single_column),
-            CopyFormat::Binary => unreachable!("constructor rejects binary COPY"),
+            CopyFormat::Binary => unreachable!("binary COPY uses the row codec"),
         }
     }
 
