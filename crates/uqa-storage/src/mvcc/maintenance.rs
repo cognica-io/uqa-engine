@@ -65,6 +65,65 @@ impl<'a> Delta<'a, i64> {
     }
 }
 
+type Version = super::RecordVersion<super::SharedRecordValue>;
+
+impl<State: Default> Delta<'_, State> {
+    fn translate(
+        &self,
+        key: &[u8],
+        value: &[u8],
+        prior: Option<&Version>,
+        latest: Option<&Version>,
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<BudgetedVec<u8>>> {
+        let decode = |record: Option<&Version>| {
+            record
+                .and_then(|record| record.value())
+                .map(|value| self.layout.decode(key, value, control))
+                .transpose()
+                .map(Option::unwrap_or_default)
+        };
+        let before = decode(prior)?;
+        let after = self.layout.decode(key, value, control)?;
+        let latest_state = decode(latest)?;
+        (self.merge)(&before, &after, &latest_state)?
+            .map(|state| self.layout.encode(key, value, &state, control))
+            .transpose()
+    }
+}
+
+/// The writer's preview includes its latest committed base. A fixed reader
+/// sees only its own base plus the private delta. The writer and its commit
+/// conditions must remain unchanged.
+impl Delta<'_, i64> {
+    pub(super) fn project(
+        &self,
+        write: super::PreparedRecordWrite,
+        base: &dyn CommittedRecordSnapshot,
+        selected: &dyn CommittedRecordSnapshot,
+        control: &StorageReadControl,
+    ) -> VersionResult<Option<super::PreparedRecordWrite>> {
+        if write.kind() != self.kind {
+            return Ok(None);
+        }
+        let key = write.key();
+        let prior = base.get(key, control)?;
+        let target = selected.get(key, control)?;
+        if prior.as_ref().map(super::RecordVersion::sequence)
+            == target.as_ref().map(super::RecordVersion::sequence)
+        {
+            return Ok(None);
+        }
+        let value = write
+            .value()
+            .ok_or(VersionError::InvalidEncoding("deleted counter preview"))?;
+        let encoded = self
+            .translate(key, value, prior.as_ref(), target.as_ref(), control)?
+            .ok_or(VersionError::InvalidEncoding("missing counter preview"))?;
+        Ok(Some(write.with_value(encoded)))
+    }
+}
+
 pub(super) fn resolve<State: Default>(
     original: &PreparedRecordCommit,
     base: &dyn CommittedRecordSnapshot,
@@ -73,11 +132,7 @@ pub(super) fn resolve<State: Default>(
     mode: ResolutionMode,
     control: &StorageReadControl,
 ) -> VersionResult<PreparedRecordCommit> {
-    let Delta {
-        kind,
-        layout,
-        merge,
-    } = *delta;
+    let kind = delta.kind;
     let mut writes = PreparedWritesBuilder::like(original, control)?;
     let mut originals = original.writes();
     while let Some(write) = originals.next(control)? {
@@ -90,16 +145,6 @@ pub(super) fn resolve<State: Default>(
         ))?;
         let prior = base.get(write.key(), control)?;
         let latest = current.get(write.key(), control)?;
-        let decode = |record: Option<&super::RecordVersion<super::SharedRecordValue>>| {
-            record
-                .and_then(|record| record.value())
-                .map(|value| layout.decode(write.key(), value, control))
-                .transpose()
-                .map(Option::unwrap_or_default)
-        };
-        let before = decode(prior.as_ref())?;
-        let after = layout.decode(write.key(), value, control)?;
-        let latest_state = decode(latest.as_ref())?;
         let deleted = latest
             .as_ref()
             .is_none_or(|record| record.value().is_none())
@@ -108,17 +153,16 @@ pub(super) fn resolve<State: Default>(
         let merged = if deleted {
             None
         } else {
-            merge(&before, &after, &latest_state)?
+            delta.translate(write.key(), value, prior.as_ref(), latest.as_ref(), control)?
         };
         let Some(merged) = merged else {
             // Preserve the original conditional replacement for object replacement or competing resets. The normal validator then reports a conflict rather than resurrecting an old relation's state.
             writes.push(write.clone().with_kind(RecordWriteKind::Canonical), control)?;
             continue;
         };
-        let encoded = layout.encode(write.key(), value, &merged, control)?;
         writes.push(
             write
-                .with_value(encoded)
+                .with_value(merged)
                 .rebase(latest.as_ref().map(super::RecordVersion::sequence))
                 .with_kind(mode.kind(kind)),
             control,
