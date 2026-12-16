@@ -34,6 +34,21 @@ export async function read(engine, item) {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigInt64(0);
 }
 
+function sameBytes(actual, expected) {
+  return actual instanceof Uint8Array && actual.length === expected.length &&
+    actual.every((byte, index) => byte === expected[index]);
+}
+
+async function rejectNested(action) {
+  try {
+    await action();
+  } catch (error) {
+    if (/extension values require a local scalar parameter/.test(error.message)) return;
+    throw error;
+  }
+  throw new Error("nested extension value was admitted");
+}
+
 export async function exercise(sdk, engine, calls, plans) {
   await initialize(engine);
   const {rows: [{v}]} = await engine.sql("SELECT '-123'::tick AS v");
@@ -41,12 +56,16 @@ export async function exercise(sdk, engine, calls, plans) {
   check(v.format === 1 && v.database.length === 16 && v.objectId.length === 16, "stored identity");
   const bytes = v.payload;
   bytes.fill(0);
-  check(v.payload[0] !== 0, "copied payload");
+  check(v.payload.length === BigInt64Array.BYTES_PER_ELEMENT && v.payload[0] !== 0, "copied payload");
+  for (const nested of [[v], {v}, [{deep: [v]}]]) {
+    await rejectNested(() => engine.sql("SELECT $1", [nested]));
+    await rejectNested(() => sdk.SQLParam.scalar(nested));
+  }
   const results = await engine.sqlBatch([
     ["SELECT $1 AS a", [v]], ["SELECT tick_send($1) AS b", [sdk.SQLParam.scalar(v)]],
   ]);
-  check(results[0].rows[0].a.objectId.every((x, i) => x === v.objectId[i]), "parameter identity");
-  check(results[1].rows[0].b.every((x, i) => x === v.payload[i]), "binary send");
+  check(sameBytes(results[0].rows[0].a.objectId, v.objectId), "parameter identity");
+  check(sameBytes(results[1].rows[0].b, v.payload), "binary send");
   await engine.sql("INSERT INTO baseline VALUES ($1), ('22'), ('3')", [v]);
   const ordered = await engine.sql("SELECT v::text AS n FROM baseline ORDER BY v");
   check(ordered.rows.map(row => row.n).join(",") === "-123,3,22", "comparator");

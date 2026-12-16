@@ -46,6 +46,16 @@ pub(super) fn original_name(name: &str) -> &str {
     }
 }
 
+// Scoring parameters and their saved names are user-defined field names,
+// even when a single entry has the same spelling as a protocol tag.
+pub(super) struct WireFields<T>(pub(super) BTreeMap<String, T>);
+
+impl<T: Serialize> Serialize for WireFields<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().map(|(name, value)| (field_name(name), value)))
+    }
+}
+
 pub(super) struct WireValue<'a>(pub(super) &'a Value);
 
 impl Serialize for WireValue<'_> {

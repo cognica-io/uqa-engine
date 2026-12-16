@@ -6,7 +6,7 @@
 
 //! JavaScript and core-value conversion.
 
-use napi::bindgen_prelude::{Array, Env};
+use napi::bindgen_prelude::{Array, Env, JavaScriptClassExt};
 
 use super::{
     sys, BTreeMap, BigInt, Buffer, Error, Float32Array, Float64Array, FromNapiValue, JsValue, Null,
@@ -259,6 +259,11 @@ pub(super) fn value_from_unknown(value: &Unknown<'_>) -> Result<Value> {
             if value.is_date()? {
                 return Err(Error::from_reason(
                     "Date values are not supported; pass an ISO 8601 string instead",
+                ));
+            }
+            if super::ExtensionValue::instance_of(&Env::from_raw(value.value().env), value)? {
+                return Err(Error::from_reason(
+                    "extension values require a local scalar parameter",
                 ));
             }
             let object = unsafe { value.cast::<Object>() }?;

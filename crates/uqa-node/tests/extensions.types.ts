@@ -5,7 +5,7 @@
 //
 
 import {
-  Access, Engine, ExtensionPackage, ExtensionRegistry, ExtensionValue, Read, Rows, Stage, Replace,
+  Access, Engine, ExtensionPackage, ExtensionRegistry, ExtensionValue, SQLParam, Read, Rows, Stage, Replace,
   type Model, type ModelDescriptor, type TypeDescriptor, type TypeCodec, type Optimizer,
 } from "@cognica-io/uqa";
 
@@ -44,6 +44,11 @@ export function register(script: string, descriptor: TypeDescriptor, codec: Type
 export async function bind(database: string, registry: ExtensionRegistry, value: ExtensionValue) {
   const db = Engine.open(database, registry);
   const result = await db.sql("SELECT $1 AS v", [value]);
+  db.sqlSync("SELECT $1 AS v", [SQLParam.scalar(value)]);
+  // @ts-expect-error Opaque handles cannot be embedded in an array.
+  db.sqlSync("SELECT $1 AS v", [[value]]);
+  // @ts-expect-error A map cannot contain an opaque handle either.
+  SQLParam.scalar({nested: [value]});
   db.close();
   return result.rows[0].v instanceof ExtensionValue;
 }

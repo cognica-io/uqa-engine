@@ -74,6 +74,7 @@ export function ticks(sdk, manifest, artifact, options = {}) {
       if (call.kind === "create") return;
       if (call.kind === "apply") {
         const edit = JSON.parse(call.arguments[0].value);
+        if (edit === null || typeof edit !== "object" || Array.isArray(edit)) throw new InvalidInput();
         const key = encode(integer(edit.item), true);
         const data = edit.value === null ? null : Uint8Array.of(...header, ...encode(integer(edit.value)));
         const page = yield new Read(1, 1, { key });

@@ -49,6 +49,24 @@ function registry(options) {
   return new sdk.ExtensionRegistry([ticks(sdk, manifest, artifact, options)]);
 }
 
+test("scoring field names and saved names remain literal across the typed bridge", async () => {
+  const db = await Engine.inMemory();
+  try {
+    for (const key of ["$i64", "$bytes", "$json", "$extension", "$$gain", "__proto__"]) {
+      const params = { [key]: 7 };
+      await db.saveScoringParams(key, params);
+      assert.deepEqual(await db.loadScoringParams(key), params);
+      assert.deepEqual(await db.loadAllScoringParams(), { [key]: params });
+      assert.equal(await db.dropScoringParams(key), true);
+    }
+    const gains = { $gain: 1, $$gain: 2 };
+    await db.saveScoringParams("both", gains);
+    assert.deepEqual(await db.loadScoringParams("both"), gains);
+  } finally {
+    await db.close();
+  }
+});
+
 test("SQL field names and JSON data cannot be confused with value tags", async () => {
   const db = await Engine.inMemory();
   try {

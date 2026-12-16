@@ -35,29 +35,57 @@ use super::{napi, BTreeMap, CoreEngine, Either, Error, Float32Array, Function, P
 // Engine
 // ---------------------------------------------------------------------
 
+// A session and all its siblings share the backend writer. Only the
+// JavaScript thread admits work. A worker keeps a lease until settlement,
+// including exceptional completion. Waiting on a sibling's writer from
+// this thread could prevent that worker's JavaScript callback from running.
+#[derive(Default)]
+struct DatabaseTasks {
+    leases: Arc<()>,
+}
+
+pub(super) struct TaskSession {
+    session: Arc<RetainedValue<CoreEngine>>,
+    _lease: Arc<()>,
+}
+
+impl std::ops::Deref for TaskSession {
+    type Target = RetainedValue<CoreEngine>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.session
+    }
+}
+
 #[napi]
 pub struct Engine {
-    // Each submitted worker owns a share until completion. Only the event
-    // loop can acquire a share. A synchronous entry must never park that
-    // loop waiting for a worker that may itself need to call JavaScript.
     inner: Option<Arc<RetainedValue<CoreEngine>>>,
+    tasks: Arc<DatabaseTasks>,
 }
 
 impl Engine {
     pub(super) fn from_restored(runtime: uqa_engine::backup::RestoredEngine) -> Self {
         Self {
+            tasks: Arc::default(),
             inner: Some(Arc::new(runtime.into_retained())),
         }
     }
 
     pub(super) fn inner(&self) -> Result<&RetainedValue<CoreEngine>> {
         let session = self.session()?;
-        if Arc::strong_count(session) != 1 {
+        if Arc::strong_count(&self.tasks.leases) != 1 {
             return Err(Error::from_reason(
                 "a synchronous Engine operation cannot wait for a pending task",
             ));
         }
         Ok(session)
+    }
+
+    fn submit(&self) -> Result<TaskSession> {
+        Ok(TaskSession {
+            session: Arc::clone(self.session()?),
+            _lease: Arc::clone(&self.tasks.leases),
+        })
     }
 
     fn session(&self) -> Result<&Arc<RetainedValue<CoreEngine>>> {
@@ -73,6 +101,7 @@ impl Engine {
     #[napi(constructor)]
     pub fn new(extensions: Option<&ExtensionRegistry>) -> Result<Self> {
         Ok(Self {
+            tasks: Arc::default(),
             inner: Some(Arc::new(RetainedValue::new(
                 startup(extensions).in_memory().map_err(runtime_error)?,
             ))),
@@ -82,6 +111,7 @@ impl Engine {
     #[napi(factory)]
     pub fn open(path: String, extensions: Option<&ExtensionRegistry>) -> Result<Engine> {
         Ok(Engine {
+            tasks: Arc::default(),
             inner: Some(Arc::new(RetainedValue::new(
                 startup(extensions)
                     .open(Path::new(&path))
@@ -94,6 +124,7 @@ impl Engine {
     #[napi]
     pub fn new_session(&self) -> Result<Engine> {
         Ok(Engine {
+            tasks: Arc::clone(&self.tasks),
             inner: Some(Arc::new(RetainedValue::new(
                 self.inner()?.new_session().map_err(runtime_error)?,
             ))),
@@ -107,6 +138,7 @@ impl Engine {
         extensions: Option<&ExtensionRegistry>,
     ) -> Result<Engine> {
         Ok(Engine {
+            tasks: Arc::default(),
             inner: Some(Arc::new(RetainedValue::new(
                 startup(extensions)
                     .open_encrypted(Path::new(&path), &key)
@@ -122,6 +154,7 @@ impl Engine {
         extensions: Option<&ExtensionRegistry>,
     ) -> Result<Engine> {
         Ok(Engine {
+            tasks: Arc::default(),
             inner: Some(Arc::new(RetainedValue::new(
                 startup(extensions)
                     .open_auto(Path::new(&path), key.as_deref())
@@ -137,6 +170,7 @@ impl Engine {
         extensions: Option<&ExtensionRegistry>,
     ) -> Result<Engine> {
         Ok(Engine {
+            tasks: Arc::default(),
             inner: Some(Arc::new(RetainedValue::new(
                 startup(extensions)
                     .open_compressed(Path::new(&path), compression_options(options)?)
@@ -153,6 +187,7 @@ impl Engine {
         extensions: Option<&ExtensionRegistry>,
     ) -> Result<Engine> {
         Ok(Engine {
+            tasks: Arc::default(),
             inner: Some(Arc::new(RetainedValue::new(
                 startup(extensions)
                     .open_compressed_encrypted(
@@ -179,7 +214,7 @@ impl Engine {
         params: Option<Vec<ParamInput>>,
     ) -> Result<TaskPromise<SQLTask>> {
         Ok(TaskPromise::new(SQLTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             query,
             params: params_from_input(params)?,
         }))
@@ -202,7 +237,7 @@ impl Engine {
         statements: Vec<(String, Vec<ParamInput>)>,
     ) -> Result<TaskPromise<SQLBatchTask>> {
         Ok(TaskPromise::new(SQLBatchTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             statements: batch_from_input(statements)?,
         }))
     }
@@ -226,7 +261,7 @@ impl Engine {
     pub fn register_scalar_function(
         &self,
         name: String,
-        #[napi(ts_arg_type = "(...args: JSValue[]) => JSValue")] callback: Function<
+        #[napi(ts_arg_type = "(...args: JSValue[]) => JSInputValue")] callback: Function<
             '_,
             CallbackArguments,
             SynchronousJSValue,
@@ -244,7 +279,7 @@ impl Engine {
         &self,
         name: String,
         #[napi(
-            ts_arg_type = "(...args: JSValue[]) => SQLTableFunctionResult | Array<Record<string, JSValue>>"
+            ts_arg_type = "(...args: JSValue[]) => SQLTableFunctionResult | Array<Record<string, JSInputValue>>"
         )]
         callback: Function<'_, CallbackArguments, SynchronousJSValue>,
         options: Option<JSFunctionOptions>,
@@ -296,7 +331,7 @@ impl Engine {
         &self,
         table: String,
         doc_id: i64,
-        document: BTreeMap<String, JSValue>,
+        #[napi(ts_arg_type = "Record<string, JSInputValue>")] document: BTreeMap<String, JSValue>,
     ) -> Result<()> {
         self.inner()?
             .add_document(
@@ -312,7 +347,7 @@ impl Engine {
         &self,
         table: String,
         doc_id: i64,
-        document: BTreeMap<String, JSValue>,
+        #[napi(ts_arg_type = "Record<string, JSInputValue>")] document: BTreeMap<String, JSValue>,
         vectors: BTreeMap<String, Either<Vec<f64>, Vec<Vec<f64>>>>,
     ) -> Result<()> {
         let vectors = vectors
@@ -409,7 +444,7 @@ impl Engine {
         expected_relevant: Option<f64>,
     ) -> Result<TaskPromise<SearchTask>> {
         Ok(TaskPromise::new(SearchTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             query,
@@ -453,7 +488,7 @@ impl Engine {
         top_k: Option<u32>,
     ) -> Result<TaskPromise<KNNSearchTask>> {
         Ok(TaskPromise::new(KNNSearchTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             vector: vector_from_input(vector, "KNN query vector")?,
@@ -490,7 +525,7 @@ impl Engine {
         threshold: f64,
     ) -> Result<TaskPromise<VectorSimilarityTask>> {
         Ok(TaskPromise::new(VectorSimilarityTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             vector: vector_from_input(vector, "vector-similarity query vector")?,
@@ -520,7 +555,7 @@ impl Engine {
             })?,
         };
         Ok(TaskPromise::new(HybridSearchTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             text_field,
             text_query,
@@ -559,7 +594,7 @@ impl Engine {
             return Err(Error::from_reason("alpha must be finite and in [0, 1]"));
         }
         Ok(TaskPromise::new(RobustHybridSearchTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             text_field,
             text_query,
@@ -582,7 +617,7 @@ impl Engine {
         seed: Option<i64>,
     ) -> Result<TaskPromise<EstimateScoringParamsTask>> {
         Ok(TaskPromise::new(EstimateScoringParamsTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             n_samples: usize_from_u32(n_samples.unwrap_or(50), "nSamples")?,
@@ -600,7 +635,7 @@ impl Engine {
         labels: Vec<u32>,
     ) -> Result<TaskPromise<LearnScoringParamsTask>> {
         Ok(TaskPromise::new(LearnScoringParamsTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             judgments: super::tasks::ScoringJudgments::Ordered(query, labels_from_input(labels)?),
@@ -632,7 +667,7 @@ impl Engine {
             })
             .collect::<Result<BTreeMap<_, _>>>()?;
         Ok(TaskPromise::new(LearnScoringParamsTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             judgments: super::tasks::ScoringJudgments::ByDocument(judged),
@@ -664,7 +699,7 @@ impl Engine {
     ) -> Result<TaskPromise<CalibrationReportTask>> {
         Ok(TaskPromise::new(CalibrationReportTask {
             expected_relevant,
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             table,
             field,
             query,
@@ -715,10 +750,12 @@ impl Engine {
         &self,
         graph: String,
         query: String,
-        params: Option<BTreeMap<String, JSValue>>,
+        #[napi(ts_arg_type = "Record<string, JSInputValue> | undefined | null")] params: Option<
+            BTreeMap<String, JSValue>,
+        >,
     ) -> Result<TaskPromise<RunCypherTask>> {
         Ok(TaskPromise::new(RunCypherTask {
-            engine: Arc::clone(self.session()?),
+            engine: self.submit()?,
             graph,
             query,
             params: params.map(document_from_js).unwrap_or_default(),
@@ -730,7 +767,9 @@ impl Engine {
         &self,
         graph: String,
         query: String,
-        params: Option<BTreeMap<String, JSValue>>,
+        #[napi(ts_arg_type = "Record<string, JSInputValue> | undefined | null")] params: Option<
+            BTreeMap<String, JSValue>,
+        >,
     ) -> Result<SQLResult> {
         let params = params.map(document_from_js).unwrap_or_default();
         let (columns, rows) = self

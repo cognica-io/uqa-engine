@@ -356,6 +356,7 @@ function decodeValue(value) {
 }
 
 function encodeValue(value) {
+  if (envelopes.has(value)) throw new TypeError("extension values require a local scalar parameter");
   if (value === undefined) {
     return null;
   }

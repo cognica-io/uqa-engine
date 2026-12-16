@@ -64,6 +64,30 @@ export function registerExtensionTests(uqa) {
     db.close();
   });
 
+  test("extension callbacks can finish while sibling sessions share the writer", async t => {
+    const db = uqa.open(join(directory(t), "clock.db"), registry());
+    db.sqlSync(install);
+    db.sqlSync("CREATE TABLE samples (v tick)");
+    const sibling = db.newSession();
+    const independent = new uqa.Engine();
+    try {
+      const pending = db.sql("INSERT INTO samples VALUES ('21')");
+      assert.throws(() => sibling.sqlSync("INSERT INTO samples VALUES ('22')"), /pending task/);
+      assert.throws(() => sibling.close(), /pending task/);
+      assert.equal(independent.sqlSync("SELECT 1 AS n").rows[0].n, 1);
+      await pending;
+      sibling.sqlSync("INSERT INTO samples VALUES ('22')");
+      const failure = sibling.sql("INSERT INTO samples VALUES ('invalid')");
+      assert.throws(() => db.sqlSync("SELECT 1"), /pending task/);
+      await assert.rejects(failure);
+      assert.equal(db.sqlSync("SELECT count(*) AS n FROM samples").rows[0].n, 2);
+    } finally {
+      independent.close();
+      sibling.close();
+      db.close();
+    }
+  });
+
   const shutdown = new URL("./extension_shutdown.mjs", import.meta.url);
   test("extension SDK retires maintenance while the owner closes synchronously", async t => {
     await promisify(execFile)(process.execPath, [fileURLToPath(shutdown), join(directory(t), "clock.db")],

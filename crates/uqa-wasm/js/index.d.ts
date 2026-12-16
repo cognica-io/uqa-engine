@@ -4,12 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-export { HttpNotificationSubscription, NotificationSubscription, NotificationError } from "./notifications";
-export type { NotificationEvent, NotificationFailureCode, NotificationRetryOptions, HttpNotificationOptions, NotificationSubscriptionOptions } from "./notifications";
+export { HttpNotificationSubscription, NotificationSubscription, NotificationError } from "./notifications.js";
+export type { NotificationEvent, NotificationFailureCode, NotificationRetryOptions, HttpNotificationOptions, NotificationSubscriptionOptions } from "./notifications.js";
 
-export * from "./extensions";
+export * from "./extensions.js";
 export class ExtensionRegistry {
-  constructor(packages: readonly import("./extensions").ExtensionPackage[]);
+  constructor(packages: readonly import("./extensions.js").ExtensionPackage[]);
 }
 export class ExtensionValue {
   private constructor();
@@ -19,18 +19,11 @@ export class ExtensionValue {
   readonly format: number;
 }
 
-export type JSValue =
-  | ExtensionValue
-  | bigint
-  | null
-  | boolean
-  | number
-  | string
-  | Uint8Array
-  | JSValue[]
-  | { [key: string]: JSValue };
+type JSPrimitive = bigint | null | boolean | number | string | Uint8Array;
+export type JSInputValue = JSPrimitive | JSInputValue[] | { [key: string]: JSInputValue };
+export type JSValue = JSPrimitive | ExtensionValue | JSValue[] | { [key: string]: JSValue };
 
-export type ParamInput = SQLParam | JSValue;
+export type ParamInput = SQLParam | ExtensionValue | JSInputValue;
 
 export type SQLFunctionVolatility = "volatile" | "stable" | "immutable";
 
@@ -39,7 +32,7 @@ export interface SQLFunctionOptions {
   mayMutateEngine?: boolean;
 }
 
-export type SQLTableFunctionRows = JSValue[][] | Array<Record<string, JSValue>>;
+export type SQLTableFunctionRows = JSInputValue[][] | Array<Record<string, JSInputValue>>;
 
 export type SQLTableFunctionResult =
   | { columns: string[]; rows: SQLTableFunctionRows }
@@ -47,7 +40,7 @@ export type SQLTableFunctionResult =
 
 export type SQLAggregateState =
   & ({ observe(...args: JSValue[]): unknown } | { step(...args: JSValue[]): unknown })
-  & ({ finish(): JSValue } | { finalize(): JSValue });
+  & ({ finish(): JSInputValue } | { finalize(): JSInputValue });
 
 export interface SQLResult {
   columns: string[];
@@ -94,7 +87,7 @@ export declare class HttpSQLStream implements AsyncIterable<HttpSQLStreamFrame> 
 }
 
 export declare class HttpEngine {
-  subscribeNotifications(channels: readonly string[], options: import("./notifications").HttpNotificationOptions): Promise<import("./notifications").HttpNotificationSubscription>;
+  subscribeNotifications(channels: readonly string[], options: import("./notifications.js").HttpNotificationOptions): Promise<import("./notifications.js").HttpNotificationSubscription>;
   constructor(url: string, token: string);
   static fromEnv(environment?: { UQA_URL?: string; UQA_TOKEN?: string }): HttpEngine;
   sql(query: string, params?: ParamInput[]): Promise<SQLResult>;
@@ -139,7 +132,9 @@ export interface CompressionOptions {
 
 /** Tagged SQL parameter (vector / tensor); scalars pass directly. */
 export declare class SQLParam {
-  static scalar(value: JSValue | bigint): SQLParam;
+  private constructor();
+  private readonly parameter: never;
+  static scalar(value: JSInputValue | ExtensionValue): SQLParam;
   static vector(values: Float32Array | number[]): SQLParam;
   static tensor(values: Array<Float32Array | number[]>): SQLParam;
 }
@@ -160,7 +155,7 @@ export declare const UQA: {
 };
 
 export declare class Engine {
-  subscribeNotifications(channels: readonly string[], options: import("./notifications").NotificationSubscriptionOptions): Promise<import("./notifications").NotificationSubscription>;
+  subscribeNotifications(channels: readonly string[], options: import("./notifications.js").NotificationSubscriptionOptions): Promise<import("./notifications.js").NotificationSubscription>;
   /** Create an in-memory engine. */
   static inMemory(extensions?: ExtensionRegistry): Promise<Engine>;
   /**
@@ -180,7 +175,7 @@ export declare class Engine {
   /** Register a synchronous JavaScript scalar callback. Promise results are rejected. */
   registerScalarFunction(
     name: string,
-    callback: (...args: JSValue[]) => JSValue,
+    callback: (...args: JSValue[]) => JSInputValue,
     options?: SQLFunctionOptions
   ): Promise<void>;
   /** Register a synchronous JavaScript table callback. Promise results are rejected. */
@@ -197,11 +192,11 @@ export declare class Engine {
   ): Promise<void>;
   createDefaultTable(name: string, ftsFields: string[]): Promise<void>;
   createVectorField(table: string, field: string, dimensions: number): Promise<boolean>;
-  addDocument(table: string, docId: number, document: Record<string, JSValue | bigint>): Promise<void>;
+  addDocument(table: string, docId: number, document: Record<string, JSInputValue>): Promise<void>;
   addDocumentWithVectors(
     table: string,
     docId: number,
-    document: Record<string, JSValue | bigint>,
+    document: Record<string, JSInputValue>,
     vectors: Record<string, number[] | number[][]>
   ): Promise<void>;
   addVector(table: string, docId: number, field: string, vector: Float32Array | number[]): Promise<boolean>;
@@ -276,7 +271,7 @@ export declare class Engine {
   loadScoringParams(name: string): Promise<Record<string, number> | null>;
   loadAllScoringParams(): Promise<Record<string, Record<string, number>>>;
   dropScoringParams(name: string): Promise<boolean>;
-  runCypher(graph: string, query: string, params?: Record<string, JSValue>): Promise<SQLResult>;
+  runCypher(graph: string, query: string, params?: Record<string, JSInputValue>): Promise<SQLResult>;
   createGraph(name: string): Promise<boolean>;
   dropGraph(name: string): Promise<boolean>;
   listGraphs(): Promise<string[]>;

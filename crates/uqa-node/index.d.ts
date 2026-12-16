@@ -1,9 +1,13 @@
-export type JSValue = null | boolean | number | bigint | string | ExtensionValue | Buffer | Uint8Array | Float32Array | Float64Array | Array<JSValue> | { [key: string]: JSValue }
+type JSPrimitive = null | boolean | number | bigint | string | Uint8Array | Float32Array | Float64Array
+export type JSInputValue = JSPrimitive | Array<JSInputValue> | { [key: string]: JSInputValue }
+export type JSValue = JSPrimitive | ExtensionValue | Array<JSValue> | { [key: string]: JSValue }
 export type RestorePhase = "reading" | "validating" | "prepared" | "publishing" | "complete" | "cancelled" | "failed"
-export type ParamInput = SQLParam | ExtensionValue | JSValue
-export type SQLTableFunctionRows = JSValue[][] | Array<Record<string, JSValue>>
+declare const sqlParameter: unique symbol
+export interface SQLParam { readonly [sqlParameter]: never }
+export type ParamInput = SQLParam | ExtensionValue | JSInputValue
+export type SQLTableFunctionRows = JSInputValue[][] | Array<Record<string, JSInputValue>>
 export type SQLTableFunctionResult = { columns: string[]; rows: SQLTableFunctionRows } | [string[], SQLTableFunctionRows]
-export type SQLAggregateState = ({ observe(...args: JSValue[]): unknown } | { step(...args: JSValue[]): unknown }) & ({ finish(): JSValue } | { finalize(): JSValue })
+export type SQLAggregateState = ({ observe(...args: JSValue[]): unknown } | { step(...args: JSValue[]): unknown }) & ({ finish(): JSInputValue } | { finalize(): JSInputValue })
 export interface HttpSQLStream extends AsyncIterable<HttpSQLStreamFrame> { [Symbol.asyncIterator](): AsyncIterator<HttpSQLStreamFrame> }
 export { HttpEngineError } from "./http";
 export * from "./notifications";
@@ -68,13 +72,13 @@ export declare class Engine {
   sqlSync(query: string, params?: Array<ParamInput> | undefined | null): SQLResult
   sqlBatch(statements: Array<[string, Array<ParamInput>]>): Promise<Array<SQLResult>>
   sqlBatchSync(statements: Array<[string, Array<ParamInput>]>): Array<SQLResult>
-  registerScalarFunction(name: string, callback: (...args: JSValue[]) => JSValue, options?: SQLFunctionOptions | undefined | null): void
-  registerTableFunction(name: string, callback: (...args: JSValue[]) => SQLTableFunctionResult | Array<Record<string, JSValue>>, options?: SQLFunctionOptions | undefined | null): void
+  registerScalarFunction(name: string, callback: (...args: JSValue[]) => JSInputValue, options?: SQLFunctionOptions | undefined | null): void
+  registerTableFunction(name: string, callback: (...args: JSValue[]) => SQLTableFunctionResult | Array<Record<string, JSInputValue>>, options?: SQLFunctionOptions | undefined | null): void
   registerAggregateFunction(name: string, factory: () => SQLAggregateState, options?: SQLFunctionOptions | undefined | null): void
   createDefaultTable(name: string, ftsFields: Array<string>): void
   createVectorField(table: string, field: string, dimensions: number): boolean
-  addDocument(table: string, docId: number, document: Record<string, JSValue>): void
-  addDocumentWithVectors(table: string, docId: number, document: Record<string, JSValue>, vectors: Record<string, Array<number> | Array<Array<number>>>): void
+  addDocument(table: string, docId: number, document: Record<string, JSInputValue>): void
+  addDocumentWithVectors(table: string, docId: number, document: Record<string, JSInputValue>, vectors: Record<string, Array<number> | Array<Array<number>>>): void
   addVector(table: string, docId: number, field: string, vector: Float32Array | Array<number>): boolean
   addVectorValues(table: string, docId: number, field: string, vectors: Array<Array<number>>): boolean
   getDocument(table: string, docId: number): Record<string, JSValue> | null
@@ -96,8 +100,8 @@ export declare class Engine {
   loadScoringParams(name: string): Record<string, number> | null
   loadAllScoringParams(): Record<string, Record<string, number>>
   dropScoringParams(name: string): boolean
-  runCypher(graph: string, query: string, params?: Record<string, JSValue> | undefined | null): Promise<SQLResult>
-  runCypherSync(graph: string, query: string, params?: Record<string, JSValue> | undefined | null): SQLResult
+  runCypher(graph: string, query: string, params?: Record<string, JSInputValue> | undefined | null): Promise<SQLResult>
+  runCypherSync(graph: string, query: string, params?: Record<string, JSInputValue> | undefined | null): SQLResult
   createGraph(name: string): boolean
   dropGraph(name: string): boolean
   listGraphs(): Array<string>
@@ -163,7 +167,7 @@ export declare class RestoreJob {
 }
 
 export declare class SQLParam {
-  static scalar(value: unknown): SQLParam
+  static scalar(value: JSInputValue | ExtensionValue): SQLParam
   static vector(values: Float32Array | Array<number>): SQLParam
   static tensor(values: Array<Array<number>>): SQLParam
 }

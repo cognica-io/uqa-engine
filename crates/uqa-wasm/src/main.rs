@@ -555,7 +555,7 @@ fn dispatch_engine(engine: &Engine, method: &str, args: &JSON) -> Result<String,
             {
                 out.insert(name, parse_scoring_params(&json)?);
             }
-            wire::success(out)
+            wire::success(wire::WireFields(out))
         }
         "dropScoringParams" => wire::success(
             engine
@@ -734,14 +734,14 @@ fn param_from_json(engine: &Engine, param: &JSON) -> Result<SQLParam, String> {
     Ok(SQLParam::scalar(value_from_json(param)?))
 }
 
-fn checked_scoring_params(params: BTreeMap<String, f64>) -> Result<BTreeMap<String, f64>, String> {
+fn checked_scoring_params(params: BTreeMap<String, f64>) -> Result<wire::WireFields<f64>, String> {
     for (key, value) in &params {
         finite_number(*value, format_args!("scoring parameter `{key}`"))?;
     }
-    Ok(params)
+    Ok(wire::WireFields(params))
 }
 
-fn parse_scoring_params(json: &str) -> Result<BTreeMap<String, f64>, String> {
+fn parse_scoring_params(json: &str) -> Result<wire::WireFields<f64>, String> {
     let params = serde_json::from_str(json)
         .map_err(|err| format!("scoring params are not a map of floats: {err}"))?;
     checked_scoring_params(params)

@@ -93,6 +93,22 @@ def test_registered_type_value_identity_index_and_reopen(tmp_path):
     reopened.close()
 
 
+def test_model_requires_decimal_strings_for_keys_and_values():
+    db = uqa.Engine(extensions=ticks.registry())
+    initialize(db)
+    try:
+        for item, value in [(5.9, "7"), ("5", -19.9), (True, "3"), ("5", False),
+                            (5, "7"), ("5", 7), ("5", str(2**63)), ("5", "1_000")]:
+            message = json.dumps({"item": item, "value": value})
+            with pytest.raises(RuntimeError):
+                db.sql("CALL uqa_data_model.apply('readings','edit',$1::jsonb)", [message])
+        assert read(db, 5) is None and read(db, 1) is None
+        edit(db, "+005", "-019")
+        assert read(db, 5) == -19
+    finally:
+        db.close()
+
+
 def test_optimizer_effects_reopen_and_migration(tmp_path):
     path = tmp_path / "model.db"
     observed = []

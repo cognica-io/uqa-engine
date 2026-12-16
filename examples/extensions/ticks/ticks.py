@@ -30,10 +30,20 @@ def key(item):
     return (item + SIGN).to_bytes(WORD, "big")
 
 
-def parse(context, text):
-    if re.fullmatch(r"[+-]?[0-9]+", text) is None:
+def integer(text):
+    if not isinstance(text, str) or re.fullmatch(r"[+-]?[0-9]+", text) is None:
         raise InvalidInput()
-    return encode(int(text))
+    magnitude = text.lstrip("+-").lstrip("0") or "0"
+    if len(magnitude) > len(str(SIGN)):
+        raise InvalidInput()
+    number = -int(magnitude) if text.startswith("-") else int(magnitude)
+    if not -SIGN <= number < SIGN:
+        raise InvalidInput()
+    return number
+
+
+def parse(context, text):
+    return encode(integer(text))
 
 
 def validate(context, data):
@@ -71,8 +81,10 @@ def begin(call):
         return
     if call.kind == "apply":
         edit = json.loads(call.arguments[0]["value"])
-        item = key(int(edit["item"]))
-        replacement = None if edit["value"] is None else header + encode(int(edit["value"]))
+        if not isinstance(edit, dict) or "value" not in edit:
+            raise InvalidInput()
+        item = key(integer(edit.get("item")))
+        replacement = None if edit["value"] is None else header + encode(integer(edit["value"]))
         page = yield Read(1, 1, key=item)
         previous = page.records[0][1] if page.records else None
         if previous == replacement:

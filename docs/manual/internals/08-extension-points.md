@@ -390,11 +390,13 @@ Use `ExtensionPackage.create` to build a single-version package from a script an
 | Storage bytes | `bytes` | `Uint8Array` |
 | Exact 64-bit integers | `int` | `bigint` |
 
-A codec validates stored bytes and implements text input and output. Declare binary receive and send hooks separately. A query returns an `ExtensionValue` with a database and type identity, format and payload. Bind that value to another statement on the same database. During model execution use `Payload` for a value of a declared type export.
+A codec validates stored bytes and implements text input and output. Declare binary receive and send hooks separately. A query returns an `ExtensionValue` with a database and type identity, format and payload. Bind that value to another statement on the same database. Pass it as a direct SQL parameter. Node.js and browser applications can also wrap it with `SQLParam.scalar(value)`. Embedding the handle in a list, a map or a document raises an error. During model execution use `Payload` for a value of a declared type export.
 
 Implement the model's configuration and record checks as synchronous functions. Its `begin` callback returns a synchronous generator. Yield `Read` to request a bounded page and inspect the returned records and continuation flag. Yield `Stage` with `Replace` or `Counter` changes to write through the transaction. Yield `Rows` in declared column order or `Documents` for a declared projection. A command returns its declared result. The migration callback can read the original definition and stage the new generation. If a later step raises an exception, the statement rolls back the staged changes.
 
 Optimizer callbacks inspect the arguments, requested order, generations and available statistics. Use `Unknown` to distinguish an unbound argument from SQL NULL. Propose only declared paths, and provide work counts for the planner to price. The generator receives the selected access for the invocation. Callbacks must complete synchronously and must not reenter the engine.
+
+In Node.js, await pending operations before making a synchronous call or closing the engine. This applies across sessions created by `newSession()` on the same database. A write can hold the shared writer while waiting for the event loop to run a callback. Asynchronous calls and cancellation remain available during that wait.
 
 Python and Node.js backup and restore jobs use the engine's registry. Supply the matching packages on the engine that starts a restore, including for incremental backups. A browser saves the virtual filesystem with `UQA.persist()` after closing the database.
 
