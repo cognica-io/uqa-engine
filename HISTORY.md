@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Rust extensions can declare versioned type codecs in a package, bind host implementations at startup and validate bounded text, binary and storage representations. The database retains the logical contract while the application supplies the implementation on each open.
 - Added `CREATE EXTENSION`, `ALTER EXTENSION` and `DROP EXTENSION` for registered SQL packages. Installations retain their version, owner, schema, member objects, initial privileges and dump configuration across reopen and full or incremental restore.
 - Rust applications can register SQL extension packages before opening a database. The `pg_available_extensions` and `pg_available_extension_versions` views show registered versions, including those reachable through update scripts. Registration alone leaves the installed catalog unchanged.
 - Added `PREPARE TRANSACTION`, `COMMIT PREPARED` and `ROLLBACK PREPARED`. Set `max_prepared_transactions` above its default of zero at database startup to enable two-phase commit. `pg_prepared_xacts` lists pending transactions and `pg_locks` shows their locks with a null process ID. Full and incremental backups retain pending changes to rows and catalog definitions along with their locks.

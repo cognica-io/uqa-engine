@@ -52,6 +52,8 @@ pub struct SQLExtension {
     pub versions: Vec<ExtensionVersion>,
     #[serde(default)]
     pub updates: Vec<UpdateScript>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<super::TypeExport>,
 }
 
 /// Effective control metadata. The order of required extensions determines
@@ -60,6 +62,9 @@ pub struct SQLExtension {
 #[serde(default, deny_unknown_fields)]
 pub struct ExtensionControl {
     pub comment: Option<String>,
+    /// Literal replacement for the module placeholder in this version's scripts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module_pathname: Option<String>,
     pub schema: Option<String>,
     pub superuser: bool,
     pub trusted: bool,
@@ -72,6 +77,7 @@ impl Default for ExtensionControl {
     fn default() -> Self {
         Self {
             comment: None,
+            module_pathname: None,
             schema: None,
             superuser: true,
             trusted: false,
@@ -115,7 +121,25 @@ impl PackageManifest {
         }
     }
 
-    pub(super) fn normalize(&mut self) {
+    /// Compute the same logical digest used for registration without trusting
+    /// the order of a manifest supplied by a host.
+    pub fn canonical_digest(
+        mut self,
+        mut limits: RegistryLimits,
+    ) -> Result<[u8; 32], PackageError> {
+        self.prepare(&mut limits)
+    }
+
+    pub(super) fn prepare(
+        &mut self,
+        limits: &mut RegistryLimits,
+    ) -> Result<[u8; 32], PackageError> {
+        self.validate(limits)?;
+        self.normalize();
+        self.digest(&mut limits.bytes)
+    }
+
+    fn normalize(&mut self) {
         self.dependencies.sort_unstable();
         self.extensions.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         for extension in &mut self.extensions {
@@ -125,6 +149,10 @@ impl PackageManifest {
             extension
                 .updates
                 .sort_unstable_by(|a, b| (&a.from, &a.to).cmp(&(&b.from, &b.to)));
+            extension.types.sort_unstable_by_key(|ty| ty.id);
+            for ty in &mut extension.types {
+                ty.formats.sort_unstable_by_key(|format| format.number);
+            }
             extension.control.no_relocate.sort_unstable();
             for version in &mut extension.versions {
                 if let Some(control) = &mut version.control {
@@ -184,6 +212,7 @@ impl SQLExtension {
                 control: None,
             }],
             updates: Vec::new(),
+            types: Vec::new(),
         }
     }
 }

@@ -26,6 +26,11 @@ pub struct DatabaseStartup {
 }
 
 impl DatabaseStartup {
+    /// Inspect the registrations pinned to this startup configuration.
+    pub fn extensions(&self) -> &crate::extensions::ExtensionRegistry {
+        &self.packages
+    }
+
     /// Pin an immutable set of available packages for this database and its sessions.
     #[must_use]
     pub fn with_extensions(mut self, packages: crate::extensions::ExtensionRegistry) -> Self {

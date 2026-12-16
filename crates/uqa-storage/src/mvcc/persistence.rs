@@ -18,17 +18,7 @@ use super::{
     VersionResult,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DatabaseId([u8; 16]);
-
-impl DatabaseId {
-    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
-        Self(bytes)
-    }
-    pub const fn as_bytes(self) -> [u8; 16] {
-        self.0
-    }
-}
+pub use uqa_core::catalog_identity::DatabaseId;
 
 /// A durable, non-reused allocation in one database incarnation; it is not a SQL-visible XID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -9,6 +9,19 @@
 /// Catalog name width including its terminating zero byte.
 pub const NAME_STORAGE_BYTES: usize = 64;
 
+/// The storage incarnation shared by durable transactions and installed types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DatabaseId([u8; 16]);
+
+impl DatabaseId {
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+    pub const fn as_bytes(self) -> [u8; 16] {
+        self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogObjectIdentity {

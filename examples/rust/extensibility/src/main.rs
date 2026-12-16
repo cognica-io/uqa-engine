@@ -6,6 +6,9 @@
 
 //! Run the extensibility scenario through the Rust engine API.
 
+#[cfg(test)]
+mod rational;
+
 use uqa_core::Value;
 use uqa_engine::{
     Engine, SQLAggregateState, SQLFunctionOptions, SQLFunctionVolatility, SQLResult,

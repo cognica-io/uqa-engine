@@ -1,0 +1,4 @@
+comment = 'Exact rational reference type'
+default_version = '1.0'
+module_pathname = 'rational'
+relocatable = true

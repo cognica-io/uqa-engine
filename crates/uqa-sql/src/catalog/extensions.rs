@@ -15,7 +15,11 @@ pub use installed::{
 };
 mod manifest;
 mod paths;
+mod types;
 mod validation;
+pub use types::{
+    ResolvedTypeExport, TypeExport, TypeExportKey, TypeFormat, TypeFunction, TypeIO, TypeLimits,
+};
 
 use super::{
     dependencies::{ObjectAddress, LANGUAGE_CLASS, PROCEDURE_CLASS},
@@ -121,6 +125,7 @@ pub struct AvailableVersion<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct ExtensionRegistry {
     registered: Arc<BTreeMap<String, RegisteredExtension>>,
+    type_index: Arc<BTreeMap<String, types::TypeIndex>>,
 }
 
 impl ExtensionRegistry {
@@ -231,9 +236,7 @@ impl ExtensionRegistryBuilder {
         mut package: PackageManifest,
         expected: Option<[u8; 32]>,
     ) -> Result<Self, PackageError> {
-        package.validate(&mut self.remaining)?;
-        package.normalize();
-        let digest = package.digest(&mut self.remaining.bytes)?;
+        let digest = package.prepare(&mut self.remaining)?;
         if expected.is_some_and(|expected| digest != expected) {
             return Err(PackageError::Digest(package.key));
         }
@@ -273,6 +276,7 @@ impl ExtensionRegistryBuilder {
     pub fn seal(self) -> Result<ExtensionRegistry, PackageError> {
         validation::dependencies(&self.packages, &self.registered)?;
         Ok(ExtensionRegistry {
+            type_index: Arc::new(types::TypeIndex::build(self.registered.values())),
             registered: Arc::new(self.registered),
         })
     }
