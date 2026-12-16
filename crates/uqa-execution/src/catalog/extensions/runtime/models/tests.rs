@@ -4,8 +4,10 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Drive callbacks without a provider to distinguish protocol failures from
-//! storage errors. Only a completed command can return its private writes.
+//! Exercise callback validation with synthetic responses and captured records.
+//! Only a completed command can return its private writes.
+
+mod records;
 
 use super::*;
 use crate::catalog::extensions::runtime::{
@@ -247,8 +249,9 @@ impl ModelHost for Host {
         assert!(!writer.push(b"b", b"2")?);
         Ok(())
     }
-    fn stage(&mut self, changes: &[Change<'_>]) -> Result<(), SQLError> {
-        self.writes.fetch_add(changes.len(), Ordering::Relaxed);
+    fn stage(&mut self, batch: EvaluatedBatch<'_>) -> Result<(), SQLError> {
+        self.writes
+            .fetch_add(batch.edits().len(), Ordering::Relaxed);
         Ok(())
     }
 }

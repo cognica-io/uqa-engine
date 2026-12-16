@@ -27,7 +27,7 @@ type Result<T> = std::result::Result<T, SQLError>;
 pub trait ModelHost {
     fn check_value(&self, field: &ModelField, value: &Value, control: &ModelControl) -> Result<()>;
     fn read(&mut self, request: Read<'_>, page: &mut PageWriter<'_>) -> Result<()>;
-    fn stage(&mut self, changes: &[Change<'_>]) -> Result<()>;
+    fn stage(&mut self, batch: super::EvaluatedBatch<'_>) -> Result<()>;
 }
 
 pub struct ModelCursor<'a, H> {
@@ -256,22 +256,31 @@ impl<H: ModelHost> Boundary<'_, H> {
             return Err(ModelError::Protocol("write during scan").into());
         }
         let mut bytes = BatchLimit::new(changes.len(), self.control)?;
+        let mut edits = BudgetedVec::new(self.control.memory());
         for change in changes {
             self.control.check()?;
-            let (section, key, value) = change.check(self.definition, &mut bytes)?;
-            if let Some(value) = value {
+            let (section, edit) = change.check(self.definition, &mut bytes)?;
+            if let uqa_storage::model_records::ModelEdit::Replace {
+                replacement: Some(value),
+                ..
+            } = edit.edit
+            {
                 self.control.invoke(|| {
                     self.runtime.implementation.validate_record(
                         self.definition,
                         section,
-                        key,
+                        edit.key,
                         value,
                         self.control,
                     )
                 })?;
             }
+            edits.push(edit)?;
         }
-        self.host.stage(changes)
+        self.host.stage(super::EvaluatedBatch {
+            edits: &edits,
+            control: self.control,
+        })
     }
 
     fn copy(

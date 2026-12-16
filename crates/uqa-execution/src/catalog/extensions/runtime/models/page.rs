@@ -43,9 +43,9 @@ impl Page {
 }
 
 pub struct PageWriter<'a> {
-    control: &'a ModelControl,
-    request: Read<'a>,
-    section: &'a Section,
+    pub(super) control: &'a ModelControl,
+    pub(super) request: Read<'a>,
+    pub(super) section: &'a Section,
     limit: BatchLimit,
     page: Page,
 }

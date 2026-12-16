@@ -10,6 +10,8 @@
 mod driver;
 mod effects;
 mod page;
+mod records;
+pub use records::{EvaluatedBatch, RecordSource, RecordTarget};
 
 pub use driver::{ModelCursor, ModelHost, ModelStep, OutputBatch};
 pub use effects::{Change, Effect, HostResponse, Read, Selection};

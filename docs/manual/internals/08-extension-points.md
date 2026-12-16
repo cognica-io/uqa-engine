@@ -66,7 +66,17 @@ A Rust package can register a data model in `SQLExtension::models`. Use `uqa_eng
 
 Use `Deployment::with_model` once per model export. The registry checks the logical package digest, the complete set of implementations, section and path references, limits and declared migration edges before opening the database. A model belongs to its SQL extension. Installing the extension records the logical contract. Reopening or restoring an installation requires the same contract. Neither operation calls the model to rebuild its definition. The loaded artifact and invocation state remain local to the process.
 
-The Rust interface currently covers registration and invocation by a host. SQL instance commands and SQL access to stored model data are still in development.
+The Rust interface covers registration, invocation and storage of model records by a host. SQL instance commands and SQL access to stored model data are still in development.
+
+### Model records
+
+The host selects the instance and storage generation. Extensions supply only the section ID and the binary suffix of a key. Within a section, keys follow unsigned byte order. Empty keys and embedded zero bytes are valid. Renaming an instance preserves the storage address. Replacing its generation selects a separate set of records.
+
+`PageWriter::fill` reads from a pinned memory source or a logical storage session. It stops at the first row that cannot fit in the current page. A serializable range read includes absent keys within its bounds. An exclusive endpoint remains outside the range.
+
+`EvaluatedBatch::stage` applies a validated batch to a private memory candidate or the current provider transaction. A replacement compares its expected value with the latest private value. An absent expectation requires an absent key. Repeated changes within a batch observe earlier changes in that batch. A counter section stores a signed 64-bit integer in big-endian order. Adding to an absent counter starts at zero. Concurrent additions to a common counter combine at publication, with overflow checks at evaluation and publication.
+
+Memory uses the database's existing snapshot and rollback mechanism. Native SQLite, SQLite Key/Value and redb retain their logical sessions. Full and incremental backups include model data and counters.
 
 ### Invocation and output
 

@@ -13,6 +13,7 @@ use std::{
     num::NonZeroU32,
     ops::{Bound, RangeBounds},
 };
+use uqa_storage::model_records::{ModelChange, ModelEdit};
 
 pub enum HostResponse<'a> {
     Begin,
@@ -31,7 +32,7 @@ pub enum Selection<'a> {
 }
 
 impl<'a> Selection<'a> {
-    fn bounds(self) -> (Bound<&'a [u8]>, Bound<&'a [u8]>) {
+    pub(super) fn bounds(self) -> (Bound<&'a [u8]>, Bound<&'a [u8]>) {
         match self {
             Self::Key(key) => (Bound::Included(key), Bound::Included(key)),
             Self::Range { start, end } => (start, end),
@@ -150,7 +151,7 @@ pub(super) fn check_record(section: &Section, key: &[u8], value: &[u8]) -> Model
     Ok(())
 }
 
-pub(super) type CheckedChange<'b, 'a> = (&'b Section, &'a [u8], Option<&'a [u8]>);
+pub(super) type CheckedChange<'b, 'a> = (&'b Section, ModelChange<'a>);
 impl<'a> Change<'a> {
     pub(super) fn check<'b>(
         self,
@@ -183,14 +184,31 @@ impl<'a> Change<'a> {
                     check_record(section, key, value)?;
                     bytes.charge(value.len())?;
                 }
-                Ok((section, key, replacement))
+                Ok((
+                    section,
+                    ModelChange {
+                        section: id.0,
+                        key,
+                        edit: ModelEdit::Replace {
+                            expected,
+                            replacement,
+                        },
+                    },
+                ))
             }
-            Self::Counter { .. } => {
+            Self::Counter { delta, .. } => {
                 if section.kind != SectionKind::Counter {
                     return Err(ModelError::Protocol("counter in non-counter section"));
                 }
                 bytes.charge(size_of::<i64>())?;
-                Ok((section, key, None))
+                Ok((
+                    section,
+                    ModelChange {
+                        section: id.0,
+                        key,
+                        edit: ModelEdit::Add(delta),
+                    },
+                ))
             }
         }
     }

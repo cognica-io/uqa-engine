@@ -199,13 +199,12 @@ impl DefinitionInput {
         destination: &Destination<'_>,
     ) -> StorageBackendResult<bool> {
         use super::super::metadata::sql_error;
-        let Destination {
-            registry,
-            control,
-            window,
-            ..
-        } = *destination;
+        let window = destination.window;
         macro_rules! publish {
+            (resource $input:ident, $field:ident, $ty:ty) => {{
+                let step = $input.advance(reader, window);
+                publish!(step, $field, $ty, capture_resource_with_control)
+            }};
             ($input:ident, $field:ident, $ty:ty) => {{
                 let step = $input.advance_with_window(reader, 1, window).map_err(sql_error);
                 publish!(step, $field, $ty, capture_source_with_control)
@@ -222,10 +221,10 @@ impl DefinitionInput {
                     return Ok(false);
                 };
                 state.$field = CatalogCell::$capture(
-                    CatalogGeneration::with_budget(value, control.memory())?,
-                    registry,
+                    CatalogGeneration::with_budget(value, destination.control.memory())?,
+                    destination.registry,
                     <$ty>::capture,
-                    Some(control),
+                    Some(destination.control),
                 )?;
             }};
         }
@@ -289,18 +288,10 @@ impl DefinitionInput {
             Self::ForeignTables(input) => publish!(native input, foreign_catalog, ForeignCatalog),
             Self::Rules(input) => publish!(native input, rules, RuleCatalog),
             Self::Comments(input) => publish!(native input, comments, CommentRegistry),
-            Self::ModelRecords(input) => publish!(
-                input.advance(reader, window),
-                model_records,
-                MemoryModelRecords,
-                capture_resource_with_control
-            ),
-            Self::Scoring(input) => publish!(
-                input.advance(reader, window),
-                scoring_params,
-                ScoringParameters,
-                capture_resource_with_control
-            ),
+            Self::ModelRecords(input) => {
+                publish!(resource input, model_records, MemoryModelRecords);
+            }
+            Self::Scoring(input) => publish!(resource input, scoring_params, ScoringParameters),
         }
         Ok(true)
     }
