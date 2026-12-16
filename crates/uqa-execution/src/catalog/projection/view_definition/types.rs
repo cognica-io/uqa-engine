@@ -69,7 +69,8 @@ impl Deparser<'_> {
             Some(&labels),
             &uqa_core::memory::ProductionControl::uncontrolled(),
         )?
-        .into_uncontrolled()?)
+        .into_uncontrolled()
+        .expect("ordinary view cast type"))
     }
 
     /// `format_type_be` of a stored type name.

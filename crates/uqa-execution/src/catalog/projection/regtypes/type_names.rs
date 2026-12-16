@@ -210,12 +210,15 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
     }
 
     fn value_type_by_oid(&self, oid: u32) -> Result<Option<ColumnType>, uqa_sql::SQLError> {
-        self.value_type_by_oid_with_control(
-            oid,
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-        )?
-        .map(|ty| ty.into_uncontrolled().map_err(Into::into))
-        .transpose()
+        Ok(self
+            .value_type_by_oid_with_control(
+                oid,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            .map(|ty| {
+                ty.into_uncontrolled()
+                    .expect("ordinary type OID descriptor")
+            }))
     }
 
     fn value_type_by_oid_with_control(

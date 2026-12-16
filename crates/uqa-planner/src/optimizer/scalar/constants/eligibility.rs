@@ -231,9 +231,12 @@ fn analyze(
                 .dispatch
                 .and_then(uqa_sql::ast::FunctionDispatch::cast_operation)
             {
-                *evaluation = ConstantEvaluation::Catalog;
-                return Ok(operation.volatility() == FunctionVolatility::Immutable
-                    && all_constant(args, constant)?);
+                let eligible = operation.volatility() == FunctionVolatility::Immutable
+                    && all_constant(args, constant)?;
+                if eligible {
+                    *evaluation = ConstantEvaluation::Catalog;
+                }
+                return Ok(eligible);
             }
             let normalized = normalized_name(name, control)?;
             let name = uqa_sql::semantics::builtin_function_dispatch_name(&normalized);
