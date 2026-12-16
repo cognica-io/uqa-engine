@@ -42,6 +42,18 @@ pub fn coerce_assignment_value_with_control(
             return Ok(value);
         }
     }
+    if let Some(source) = source {
+        if let Some(converted) = crate::expr::convert_declared(
+            context,
+            &value,
+            source,
+            target,
+            crate::ast::CastContext::Assignment,
+            control,
+        )? {
+            return Ok(converted);
+        }
+    }
     let text = if target.is_character_string() {
         source
             .map(|source| {

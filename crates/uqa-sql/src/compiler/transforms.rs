@@ -8,7 +8,7 @@
 
 use super::{
     extract_string,
-    routines::{compile_object_with_args, compile_transform_type},
+    routines::{compile_object_with_args, compile_written_type},
     NodeEnum, Result, SQLError,
 };
 use crate::ast::{CreateTransform, DropTransform, TransformTarget};
@@ -22,7 +22,7 @@ pub(super) fn create(statement: &CreateTransformStmt) -> Result<CreateTransform>
     let routine = |arg| compile_object_with_args(arg, "CREATE TRANSFORM");
     Ok(CreateTransform {
         target: TransformTarget {
-            data_type: compile_transform_type(ty)?,
+            data_type: compile_written_type(ty)?,
             language: statement.lang.clone(),
         },
         replace: statement.replace,
@@ -55,7 +55,7 @@ pub(super) fn transform_target(object: &pg_query::protobuf::Node) -> Result<Tran
         return Err(malformed());
     };
     Ok(TransformTarget {
-        data_type: compile_transform_type(ty)?,
+        data_type: compile_written_type(ty)?,
         language: extract_string(language)?,
     })
 }

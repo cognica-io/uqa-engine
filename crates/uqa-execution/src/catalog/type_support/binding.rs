@@ -6,7 +6,7 @@
 
 //! Bind existing function identities and verify their owners, privileges, and declared SQL signatures.
 
-use super::{error, TransformContext};
+use super::{error, TypeSupportContext};
 use crate::{
     catalog::{projection, CatalogReadView},
     routines::targets::{RoutineTarget, RoutineTargets},
@@ -29,22 +29,32 @@ use uqa_sql::{
 };
 
 #[derive(Clone, Copy)]
-pub(super) struct SupportRoutine {
+pub(in crate::catalog) struct SupportRoutine<T> {
     pub oid: u32,
     pub temporary: bool,
+    pub selection: T,
 }
 
-pub(super) fn routine(
-    context: &TransformContext<'_>,
+#[derive(Clone, Copy)]
+pub(in crate::catalog) enum Usage {
+    Cast,
+    Transform,
+}
+
+pub(in crate::catalog) fn routine<T>(
+    context: &TypeSupportContext<'_>,
     written: &WrittenRoutine,
-    type_oid: NonZeroU32,
-    direction: TransformDirection,
-) -> Result<SupportRoutine, SQLError> {
+    usage: Usage,
+    validate: impl FnOnce(&RoutineTarget, &CatalogReadView, u32) -> Result<T, SQLError>,
+) -> Result<SupportRoutine<T>, SQLError> {
     let types = resolve_routine_identity_types(
         context.routine_types,
         written.arg_types.as_deref(),
         &written.arg_type_references,
-        "CREATE TRANSFORM",
+        match usage {
+            Usage::Cast => "CREATE CAST",
+            Usage::Transform => "CREATE TRANSFORM",
+        },
     )?;
     let retained = context.catalog.catalog_read_view();
     let available = RoutineTargets::collect(
@@ -95,11 +105,29 @@ pub(super) fn routine(
         ),
         RoutineTarget::Builtin(_) => (RoleIdentity::BOOTSTRAP, false),
     };
+    if matches!(usage, Usage::Transform) {
+        require_privileges(context, written, oid, &owner)?;
+    }
+    let selection = validate(&current, &catalog, oid)?;
+    guard.retain();
+    Ok(SupportRoutine {
+        oid,
+        temporary,
+        selection,
+    })
+}
+
+fn require_privileges(
+    context: &TypeSupportContext<'_>,
+    written: &WrittenRoutine,
+    oid: u32,
+    owner: &RoleIdentity,
+) -> Result<(), SQLError> {
     if !context
         .types
         .binding
         .authority
-        .current_user_has_role_privileges(&owner)
+        .current_user_has_role_privileges(owner)
     {
         return Err(error(
             "42501",
@@ -122,15 +150,7 @@ pub(super) fn routine(
             ),
         ));
     }
-    crate::catalog::selection_work::inline(current.validate_transform(
-        &catalog,
-        direction,
-        type_oid,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-        &mut (),
-    ))?;
-    guard.retain();
-    Ok(SupportRoutine { oid, temporary })
+    Ok(())
 }
 
 impl RoutineTarget {
@@ -142,11 +162,23 @@ impl RoutineTarget {
         control: &uqa_core::memory::ProductionControl<'_>,
         work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
     ) -> Result<(), SQLError> {
-        let mut arguments = [0; 2];
+        self.support_signature(catalog, control, work)
+            .await?
+            .as_function()
+            .validate(direction, type_oid)
+    }
+
+    pub(crate) async fn support_signature(
+        &self,
+        catalog: &CatalogReadView,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
+    ) -> Result<SupportSignature, SQLError> {
+        let mut arguments = [0; SupportSignature::WIDTH];
         let function = match self {
             Self::User(routine) => {
                 let def = &routine.def;
-                // A second identity parameter already disqualifies the signature.
+                // Keep one excess argument to reject a signature wider than any support procedure.
                 let mut count = 0;
                 for parameter in &def.params {
                     control.check()?;
@@ -163,30 +195,69 @@ impl RoutineTarget {
                         }
                     }
                 }
-                TransformFunction {
+                SupportSignature {
                     return_type: projection::catalog_routine_type_oid_with_control(
                         catalog,
                         result_type_name(def),
                         control,
                     )?,
-                    argument_types: &arguments[..count],
+                    arguments,
+                    count,
                     volatile: def.volatility == FunctionVolatility::Volatile,
                     normal: !def.is_procedure,
                     returns_set: def.returns_set(),
                 }
             }
             Self::Builtin(identity) => {
-                let definition = projection::builtin_routine_by_oid(i64::from(identity.oid));
-                TransformFunction {
-                    return_type: definition.map_or(25, |entry| entry.return_type),
-                    argument_types: identity.argument_types,
-                    volatile: definition.is_some_and(|entry| entry.volatility == "v"),
+                let definition = projection::builtin_routine_by_oid(i64::from(identity.oid))
+                    .ok_or_else(|| {
+                        SQLError::Internal(format!(
+                            "cache lookup failed for function {}",
+                            identity.oid
+                        ))
+                    })?;
+                SupportSignature {
+                    return_type: definition.return_type,
+                    arguments: {
+                        for (slot, arg) in arguments.iter_mut().zip(identity.argument_types) {
+                            *slot = *arg;
+                        }
+                        arguments
+                    },
+                    count: identity.argument_types.len().min(SupportSignature::WIDTH),
+                    volatile: definition.volatility == "v",
                     normal: identity.kind == 'f',
-                    returns_set: definition
-                        .is_some_and(projection::BuiltinRoutineCatalogEntry::returns_set),
+                    returns_set: definition.returns_set(),
                 }
             }
         };
-        function.validate(direction, type_oid)
+        Ok(function)
+    }
+}
+
+pub(crate) struct SupportSignature {
+    pub return_type: i64,
+    arguments: [i64; Self::WIDTH],
+    count: usize,
+    volatile: bool,
+    pub normal: bool,
+    pub returns_set: bool,
+}
+
+impl SupportSignature {
+    const WIDTH: usize = uqa_sql::catalog::casts::CastFunction::MAX_ARGUMENTS + 1;
+
+    pub fn arguments(&self) -> &[i64] {
+        &self.arguments[..self.count]
+    }
+
+    fn as_function(&self) -> TransformFunction<'_> {
+        TransformFunction {
+            argument_types: self.arguments(),
+            return_type: self.return_type,
+            volatile: self.volatile,
+            normal: self.normal,
+            returns_set: self.returns_set,
+        }
     }
 }

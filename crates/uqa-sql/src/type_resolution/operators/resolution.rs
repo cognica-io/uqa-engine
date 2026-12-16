@@ -111,6 +111,16 @@ fn select_binary_operator_types(
     right: Option<&ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+    select_catalog_operator_types(name, left, right, None, control)
+}
+
+pub(super) fn select_catalog_operator_types(
+    name: &str,
+    left: Option<&ColumnType>,
+    right: Option<&ColumnType>,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<[ColumnType; 3]>, SQLError> {
     let arguments = normalized_arguments(left, right, control)?;
     // One unknown operand first tries the exact known base type, before preferred-type candidate selection.
     let exact_left = arguments[0].as_ref().or(arguments[1].as_ref());
@@ -133,12 +143,13 @@ fn select_binary_operator_types(
             return result(lhs, rhs, &candidate.return_type, control);
         }
     }
-    let selected = super::super::overload_resolution::select_local_builtin_with_control(
+    let selected = super::super::overload_resolution::select_local_builtin_in_catalog(
         name,
         None,
         &[None, None],
         &*arguments,
         &candidates,
+        catalog,
         control,
     )
     .map_err(|error| match error.sqlstate() {

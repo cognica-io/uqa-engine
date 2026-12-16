@@ -6,12 +6,12 @@
 
 //! Written type, language and support-function identities of a transform declaration.
 
-use super::{RoutineTarget, RoutineTransformType};
+use super::{RoutineTarget, WrittenType};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransformTarget {
-    pub data_type: RoutineTransformType,
+    pub data_type: WrittenType,
     pub language: String,
 }
 

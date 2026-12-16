@@ -6,6 +6,9 @@
 
 //! Complete physical metadata families precede their owner's semantic interpretation.
 
+mod fixed;
+pub(crate) use fixed::fixed_records;
+
 use std::sync::Arc;
 use uqa_core::{
     image_io::{AsyncImageInput, ImageDecoder},

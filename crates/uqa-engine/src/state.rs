@@ -18,6 +18,7 @@ use uqa_sql::catalog::security::parameters::{CapturedParameterGrants, ParameterG
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
+    casts::{CapturedCasts, Casts},
     collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     events::{CapturedEventTriggers, EventTriggers, RuleCatalog, StoredTrigger, TriggerCatalog},
     extensions::{CapturedExtensions, InstalledExtensions},
@@ -265,6 +266,7 @@ pub(super) struct DurableCatalogState {
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
     pub(super) parameter_grants: CatalogCell<ParameterGrants, CapturedParameterGrants>,
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
+    pub(super) casts: CatalogCell<Casts, CapturedCasts>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) event_triggers: CatalogCell<EventTriggers, CapturedEventTriggers>,
     pub(super) statistics_objects: CatalogCell<StatisticsObjects, CapturedStatisticsObjects>,
@@ -366,6 +368,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
     pub(super) parameter_grants: CatalogGeneration<ParameterGrants>,
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
+    pub(super) casts: CatalogGeneration<Casts>,
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) event_triggers: CatalogGeneration<EventTriggers>,
     pub(super) statistics_objects: CatalogGeneration<StatisticsObjects>,
@@ -428,6 +431,7 @@ impl DurableCatalogState {
             role_settings: CatalogCell::new(RoleSettings::new()),
             parameter_grants: CatalogCell::new(ParameterGrants::new()),
             security_labels: CatalogCell::new(SecurityLabels::new()),
+            casts: CatalogCell::new(Casts::new()),
             transforms: CatalogCell::new(Transforms::new()),
             event_triggers: CatalogCell::new(EventTriggers::new()),
             statistics_objects: CatalogCell::new(StatisticsObjects::new()),
@@ -512,6 +516,7 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.security_labels
             .track_view_revision(&self.view_revision);
+        self.casts.track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
         self.event_triggers.track_view_revision(&self.view_revision);
         self.statistics_objects
@@ -562,6 +567,7 @@ impl DurableCatalogState {
             role_settings: self.role_settings.snapshot(),
             parameter_grants: self.parameter_grants.snapshot(),
             security_labels: self.security_labels.snapshot(),
+            casts: self.casts.snapshot(),
             transforms: self.transforms.snapshot(),
             event_triggers: self.event_triggers.snapshot(),
             statistics_objects: self.statistics_objects.snapshot(),
@@ -614,6 +620,7 @@ impl DurableCatalogState {
         self.role_settings.restore(&snapshot.role_settings);
         self.parameter_grants.restore(&snapshot.parameter_grants);
         self.security_labels.restore(&snapshot.security_labels);
+        self.casts.restore(&snapshot.casts);
         self.transforms.restore(&snapshot.transforms);
         self.event_triggers.restore(&snapshot.event_triggers);
         self.statistics_objects

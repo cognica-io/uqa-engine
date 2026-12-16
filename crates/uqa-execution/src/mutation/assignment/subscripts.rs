@@ -122,7 +122,12 @@ pub(super) fn assign_typed_value<S: Clone + 'static>(
         );
     }
     let required = targets::assignment_value_type(target, declared)?;
-    targets::validate_assignment_source(target, &required, source)?;
+    targets::validate_assignment_source(
+        target,
+        &required,
+        source,
+        services.assignment.enum_labels(),
+    )?;
     targets::validate_assignment_result(target, declared)?;
     let slice = target
         .indirection
@@ -178,7 +183,7 @@ fn assign_field_value(
     let required = types
         .last()
         .ok_or_else(|| SQLError::Internal("field assignment has no value type".into()))?;
-    targets::validate_assignment_source(target, required, source)?;
+    targets::validate_assignment_source(target, required, source, assignment.enum_labels())?;
     let levels = targets::assignment_levels(&target.indirection);
     let mut level_bounds = Vec::with_capacity(levels.len());
     for level in &levels {

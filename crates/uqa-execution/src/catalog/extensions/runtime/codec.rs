@@ -315,6 +315,15 @@ impl<'a> TypeRuntime<'a> {
         })
     }
 
+    /// Admit the payload of a binary cast without calling text input or wire receive.
+    pub(super) fn admit_payload(
+        &self,
+        request: TypeRequest<'_>,
+        bytes: &[u8],
+    ) -> TypeResult<ExtensionValue> {
+        self.encode(request, |_, out| out.write(bytes))
+    }
+
     fn encode(
         &self,
         request: TypeRequest<'_>,

@@ -20,6 +20,9 @@ use uqa_core::{
 
 pub(in crate::type_resolution) trait SignatureParameters {
     fn parameter_count(&self) -> usize;
+    fn declared_type(&self, _index: usize) -> Option<&ColumnType> {
+        None
+    }
     fn accepts_polymorphic_types(&self) -> bool {
         false
     }
@@ -76,10 +79,6 @@ pub fn match_function_signature(
     })
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one matching pass preserves named/default slot order and coercion scoring"
-)]
 pub(in crate::type_resolution) fn match_signature_with_control<
     P: SignatureParameters + ?Sized,
     N: AsRef<str>,
@@ -87,6 +86,23 @@ pub(in crate::type_resolution) fn match_signature_with_control<
     parameters: &P,
     argument_names: &[Option<N>],
     argument_types: &[Option<ColumnType>],
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<MatchedFunctionSignature>>, ValueRetentionError> {
+    match_signature_in_catalog(parameters, argument_names, argument_types, None, control)
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one matching pass preserves named/default slot order and coercion scoring"
+)]
+pub(in crate::type_resolution) fn match_signature_in_catalog<
+    P: SignatureParameters + ?Sized,
+    N: AsRef<str>,
+>(
+    parameters: &P,
+    argument_names: &[Option<N>],
+    argument_types: &[Option<ColumnType>],
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<MatchedFunctionSignature>>, ValueRetentionError> {
     control.check()?;
@@ -176,6 +192,19 @@ pub(in crate::type_resolution) fn match_signature_with_control<
         let Some(actual_type) = actual else {
             continue;
         };
+        let accepts_declared_cast = || {
+            catalog.is_some_and(|catalog| {
+                parameters.declared_type(index).is_some_and(|target| {
+                    crate::type_resolution::declared_cast(
+                        actual_type,
+                        target,
+                        Some(catalog),
+                        crate::ast::CastContext::Implicit,
+                    )
+                    .is_some()
+                })
+            })
+        };
         // Builtin scalar spellings are fixed, so they are compared without producing text for every candidate.
         if let (Some(raw_actual), Some(actual), Some(declared)) = (
             builtin_canonical_type_name(actual_type),
@@ -193,7 +222,9 @@ pub(in crate::type_resolution) fn match_signature_with_control<
                 exact_matches += usize::from(actual == declared);
             } else if actual == declared {
                 exact_matches += 1;
-            } else if routine_type_accepts_implicit_cast(actual, declared) {
+            } else if routine_type_accepts_implicit_cast(actual, declared)
+                || accepts_declared_cast()
+            {
                 preferred_matches += usize::from(canonical_type_is_preferred(declared));
             } else {
                 return Ok(None);
@@ -240,7 +271,8 @@ pub(in crate::type_resolution) fn match_signature_with_control<
             exact_matches += usize::from(*actual == *declared);
         } else if *actual == *declared {
             exact_matches += 1;
-        } else if routine_type_accepts_implicit_cast(&actual, &declared) {
+        } else if routine_type_accepts_implicit_cast(&actual, &declared) || accepts_declared_cast()
+        {
             preferred_matches += usize::from(canonical_type_is_preferred(&declared));
         } else {
             return Ok(None);

@@ -17,6 +17,7 @@ use uqa_execution::catalog::{
     range_type::RangeRegistry, shell_type::ShellRegistry,
 };
 use uqa_sql::catalog::{
+    casts::Casts,
     collations::registry::CollationDefinitions,
     events::EventTriggers,
     events::{RuleCatalog, TriggerCatalog},
@@ -66,6 +67,7 @@ pub(super) enum DefinitionInput {
     RoleSettings(CatalogImageInput<RoleSettings>),
     ParameterGrants(CatalogImageInput<ParameterGrants>),
     SecurityLabels(CatalogImageInput<SecurityLabels>),
+    Casts(CatalogImageInput<Casts>),
     Transforms(CatalogImageInput<Transforms>),
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
@@ -152,6 +154,7 @@ impl DefinitionInput {
                 Self::Scoring(ScoringParameters::image_input(control, mutations)?)
             }
             MemoryCatalogSlot::DefaultPrivileges => input!(DefaultACLs, DefaultACLs),
+            MemoryCatalogSlot::Casts => input!(Casts, Casts),
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
@@ -231,6 +234,7 @@ impl DefinitionInput {
             Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
             Self::ParameterGrants(input) => publish!(input, parameter_grants, ParameterGrants),
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
+            Self::Casts(input) => publish!(input, casts, Casts),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::EventTriggers(input) => publish!(input, event_triggers, EventTriggers),
             Self::StatisticsObjects(input) => {

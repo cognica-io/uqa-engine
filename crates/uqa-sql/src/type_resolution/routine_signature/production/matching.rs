@@ -28,13 +28,22 @@ use super::{
 use crate::ColumnType;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
+pub(crate) fn match_routine_candidate_with_control(
+    parameters: &[RoutineParameterDescriptor],
+    call: RoutineCallDescriptor<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<MatchedRoutineSignature>>> {
+    match_routine_candidate_in_catalog(parameters, call, None, control)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "ordered candidate matching retains each production failure and default diagnostic at its original decision"
 )]
-pub(crate) fn match_routine_candidate_with_control(
+pub(crate) fn match_routine_candidate_in_catalog(
     parameters: &[RoutineParameterDescriptor],
     call: RoutineCallDescriptor<'_>,
+    casts: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<MatchedRoutineSignature>>> {
     let Some(mapping) = structural_mapping(parameters, call, control)? else {
@@ -206,6 +215,13 @@ pub(crate) fn match_routine_candidate_with_control(
                         let target_base = canonical(base_type(ty), control)?;
                         *base == *target_base
                             || routine_type_accepts_implicit_cast(&base, &target_base)
+                            || crate::type_resolution::declared_cast(
+                                actual,
+                                ty,
+                                casts,
+                                crate::ast::CastContext::Implicit,
+                            )
+                            .is_some()
                     } else {
                         false
                     };

@@ -129,8 +129,8 @@ pub use cast_compatibility::{
     CastCatalogEntry, CastCatalogRow, CastMethod,
 };
 pub(crate) use cast_compatibility::{
-    cast_catalog_entry_with_control, declared_cast_function, is_string_io_type,
-    preserves_record_identity, validate_explicit_cast_with_control,
+    cast_catalog_entry_with_control, declared_cast, declared_cast_function, is_string_io_type,
+    preserves_record_identity, validate_explicit_cast_with_control, CastArguments, SelectedCast,
 };
 #[doc(hidden)]
 pub use checksum::{resolve_checksum_overload, ResolvedChecksumOverload};
@@ -204,7 +204,8 @@ pub(crate) use overload_resolution::{
 pub use reverse::{resolve_reverse_overload, ResolvedReverseOverload};
 #[doc(hidden)]
 pub(crate) use routine_signature::{
-    match_routine_candidate, match_routine_candidate_with_control, polymorphic_type_from_canonical,
+    match_routine_candidate, match_routine_candidate_in_catalog,
+    match_routine_candidate_with_control, polymorphic_type_from_canonical,
     routine_polymorphic_type_with_control, routine_polymorphic_type_with_work,
     RoutineInvocationParts, RoutineSignatureProductionError,
 };

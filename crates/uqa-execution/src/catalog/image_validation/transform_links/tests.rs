@@ -79,3 +79,67 @@ fn stored_routines_require_each_transform_in_their_own_language() {
         "missing transform for type 3802 in language sql",
     );
 }
+
+#[test]
+fn restored_casts_require_declared_types_and_valid_procedures() {
+    use std::num::NonZeroU32;
+    use uqa_sql::{
+        ast::CastContext,
+        catalog::{
+            casts::{CastKey, StoredCast},
+            operators::OperandType,
+        },
+    };
+    let text = OperandType::Text as u32;
+    let integer = OperandType::Int4 as u32;
+    let bigint = OperandType::Int8 as u32;
+    let procedure = CastConversion::Function {
+        oid: NonZeroU32::new(81_011).unwrap(),
+        arguments: 1,
+    };
+    for (source, target, conversion, diagnostic) in [
+        (
+            81_001,
+            text,
+            CastConversion::InputOutput,
+            "invalid type 81001",
+        ),
+        (
+            text,
+            81_002,
+            CastConversion::InputOutput,
+            "invalid type 81002",
+        ),
+        (
+            text,
+            integer,
+            CastConversion::Binary,
+            "not physically compatible",
+        ),
+        (
+            integer,
+            bigint,
+            CastConversion::InputOutput,
+            "conflicts with a built-in cast",
+        ),
+        (
+            text,
+            integer,
+            procedure,
+            "references missing procedure 81011",
+        ),
+    ] {
+        let mut image = snapshot();
+        let key = CastKey::new(source, target).unwrap();
+        let row = StoredCast {
+            oid: NonZeroU32::new(81_010).unwrap(),
+            conversion,
+            context: CastContext::Explicit,
+            temporary: false,
+        };
+        RetainedValue::make_mut(&mut image.definitions.casts)
+            .insert(key, row)
+            .unwrap();
+        assert_rejected(&CatalogReadView::new(image), diagnostic);
+    }
+}

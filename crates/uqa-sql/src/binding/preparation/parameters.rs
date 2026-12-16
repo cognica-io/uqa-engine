@@ -90,6 +90,7 @@ pub(super) struct ConvertedInput {
 }
 
 enum SelectedCall {
+    Cast(crate::type_resolution::SelectedCast),
     Routine(Produced<crate::ast::FunctionBinding>),
     Coercion(AnalysisType),
 }
@@ -714,6 +715,22 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
 
     /// Keep the declaration selected by analysis on the original call, without
     /// copying its arguments or repeating type inference before optimization.
+    pub(super) fn retain_cast(
+        &mut self,
+        expression: &ScalarExpr,
+        cast: crate::type_resolution::SelectedCast,
+    ) -> Result<(), SQLError> {
+        if let Some(calls) = &mut self.call_collations {
+            calls.record_observer(expression, &cast.binding)?;
+        }
+        if let Some(constants) = &mut self.input_constants {
+            constants
+                .1
+                .insert(AnalysisIdentity::from(expression), SelectedCall::Cast(cast))?;
+        }
+        Ok(())
+    }
+
     pub(super) fn retain_call(
         &mut self,
         expression: &ScalarExpr,

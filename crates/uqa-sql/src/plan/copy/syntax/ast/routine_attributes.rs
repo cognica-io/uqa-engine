@@ -37,6 +37,12 @@ syntax_enum!(observe crate::ast::RoutineBodyError {
 
 syntax_struct!(observe crate::ast::RoutineTransformType { type_name, written });
 
+syntax_struct!(observe crate::ast::CastTarget { source, target });
+syntax_enum!(observe crate::ast::CastImplementation { Binary, InputOutput, Function(value0) });
+syntax_enum!(observe crate::ast::CastContext { Explicit, Assignment, Implicit });
+syntax_struct!(observe crate::ast::CreateCast { types, implementation, context });
+syntax_struct!(observe crate::ast::DropCast { types, if_exists, cascade });
+
 syntax_struct!(observe crate::ast::TransformTarget {
     data_type,
     language

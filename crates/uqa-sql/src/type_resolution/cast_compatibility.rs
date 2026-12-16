@@ -16,7 +16,7 @@ pub use volatility::{
 
 use crate::ast::ColumnType;
 use crate::SQLError;
-use uqa_core::memory::{Produced, ProductionControl};
+use uqa_core::memory::ProductionControl;
 
 use super::common::base_type;
 use super::overload_resolution::canonical_column_type_name_with_control;
@@ -67,38 +67,77 @@ pub(crate) fn cast_catalog_entry_with_control(
     Ok(Some(CastCatalogEntry { context, method }))
 }
 
-/// Resolve the declared cast routine with the source's actual type, including domains over a range.
+mod arguments;
+pub(crate) use arguments::{CastArguments, SelectedCast};
+
+pub(crate) fn declared_cast(
+    source: &ColumnType,
+    target: &ColumnType,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    context: crate::ast::CastContext,
+) -> Option<crate::catalog::casts::StoredCast> {
+    let catalog = catalog?;
+    if !catalog.value_has_casts() {
+        return None;
+    }
+    let key = crate::catalog::casts::CastKey::for_types(source, target)?;
+    catalog
+        .value_cast(key)
+        .filter(|row| row.context.admits(context))
+}
+
+/// Resolve an explicit or implicit invocation from the selected procedure OID.
 pub(crate) fn declared_cast_function(
     source: Option<&ColumnType>,
     target: &ColumnType,
     resolver: &dyn super::FunctionTypeResolver,
+    context: crate::ast::CastContext,
     control: &ProductionControl<'_>,
-) -> Result<Option<Produced<crate::ast::FunctionBinding>>, SQLError> {
-    let (Some(source), ColumnType::DeclaredMultirange(multi)) = (source, target) else {
+) -> Result<Option<SelectedCast>, SQLError> {
+    use crate::catalog::casts::CastConversion;
+    let (Some(source), Some(catalog)) = (source, resolver.enum_labels()) else {
         return Ok(None);
     };
-    let (ColumnType::DeclaredRange(range), Some(catalog)) =
-        (base_type(source), resolver.enum_labels())
+    let arity =
+        match declared_cast(source, target, Some(catalog), context).map(|entry| entry.conversion) {
+            Some(CastConversion::Function { arguments, .. }) => usize::from(arguments),
+            None if context == crate::ast::CastContext::Explicit
+                && matches!(
+                    (base_type(source), target),
+                    (
+                        ColumnType::DeclaredRange(_),
+                        ColumnType::DeclaredMultirange(_)
+                    )
+                ) =>
+            {
+                1
+            }
+            _ => return Ok(None),
+        };
+    let Some(key) = crate::catalog::casts::CastKey::for_types(source, target) else {
+        return Ok(None);
+    };
+    let Some(identity) = catalog.value_cast_binding(key.source.get(), key.target.get(), control)?
     else {
         return Ok(None);
     };
-    let Some(identity) = catalog.value_range_cast_binding(range.oid, multi.oid, control)? else {
-        return Ok(None);
-    };
     let (argument, _memory) = source.clone_with_control(control)?.into_parts();
+    let arguments = CastArguments::new(arity, target, context);
+    let types = CastArguments::types(argument);
     let selected = resolver
         .resolve_function_overload_with_control(
             &identity.name,
             Some(&identity),
-            &[None],
-            &[Some(argument)],
+            &[None, None, None][..arity],
+            &types[..arity],
             false,
             control,
         )?
-        .ok_or_else(|| {
-            SQLError::Internal(format!("missing range cast function {}", identity.name))
-        })?;
-    Ok(Some(selected.binding.clone_with_control(control)?))
+        .ok_or_else(|| SQLError::Internal(format!("missing cast function {}", identity.name)))?;
+    Ok(Some(SelectedCast {
+        binding: selected.binding.clone_with_control(control)?,
+        arguments,
+    }))
 }
 
 /// Whether an explicit SQL cast has a `PostgreSQL` coercion path, independently of its value. NULL input does not make an otherwise missing cast valid.
@@ -125,7 +164,8 @@ fn explicit_type_compatible_in_catalog(
     control.check()?;
     let source = base_type(source).without_type_modifiers_with_control(control)?;
     let target = base_type(target).without_type_modifiers_with_control(control)?;
-    if *source == *target
+    if declared_cast(&source, &target, catalog, crate::ast::CastContext::Explicit).is_some()
+        || *source == *target
         || embedding_input_compatible(&source, &target)
         || record_coercion(&source, &target)
     {

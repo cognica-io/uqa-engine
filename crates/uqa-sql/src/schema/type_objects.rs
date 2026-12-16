@@ -382,11 +382,14 @@ impl ResolvedTypeObject {
     }
 
     /// `object_ownercheck` on the type: the current role must have the owner's privileges. An array type is owned by its element's owner.
-    pub fn require_owner(&self, context: &TypeObjectBinding<'_>) -> Result<(), SQLError> {
-        if context
+    pub fn owned_by_current_user(&self, context: &TypeObjectBinding<'_>) -> bool {
+        context
             .authority
             .current_user_has_role_privileges(&self.owner(context))
-        {
+    }
+
+    pub fn require_owner(&self, context: &TypeObjectBinding<'_>) -> Result<(), SQLError> {
+        if self.owned_by_current_user(context) {
             return Ok(());
         }
         Err(SQLError::Routine {

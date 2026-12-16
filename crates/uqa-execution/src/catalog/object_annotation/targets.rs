@@ -324,6 +324,33 @@ fn configuration(
     )
 }
 
+fn cast(
+    context: &ObjectAnnotationContext<'_>,
+    target: &uqa_sql::ast::CastTarget,
+) -> Result<AnnotatedObject, SQLError> {
+    use uqa_sql::catalog::{casts::CastKey, dependencies::CAST_CLASS};
+    let source = type_object(context.catalog, &target.source.type_name, false)?;
+    let dest = type_object(context.catalog, &target.target.type_name, false)?;
+    let catalog = context.catalog.catalog_read_view();
+    let row = CastKey::new(source.address.object_id, dest.address.object_id)
+        .and_then(|key| catalog.cast_row(key))
+        .ok_or_else(|| crate::catalog::casts::missing(&source.name, &dest.name))?;
+    let mut object = AnnotatedObject::new(
+        CAST_CLASS,
+        i64::from(row.oid),
+        "cast",
+        &format!("({} AS {})", source.name, dest.name),
+        source.owner,
+    )?;
+    object.other_owner = Some(dest.owner);
+    if [source.persistence, dest.persistence]
+        .contains(&uqa_sql::ast::RelationPersistence::Temporary)
+    {
+        object.persistence = uqa_sql::ast::RelationPersistence::Temporary;
+    }
+    Ok(object)
+}
+
 fn transform(
     context: &ObjectAnnotationContext<'_>,
     target: &uqa_sql::ast::TransformTarget,
@@ -362,6 +389,7 @@ pub(super) fn object(
         Target::ForeignWrapper(name) => foreign_wrapper(context.catalog, name),
         Target::ForeignServer(name) => foreign_server(context.catalog, name),
         Target::TextSearchConfiguration(name) => configuration(context.catalog, name),
+        Target::Cast(target) => cast(context, target),
         Target::Transform(target) => transform(context, target),
         Target::Language(name) => {
             use uqa_sql::catalog::languages::{language_name, language_oid};

@@ -209,14 +209,25 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
         )
     }
 
-    fn value_range_cast_binding(
+    fn value_cast(
+        &self,
+        key: uqa_sql::catalog::casts::CastKey,
+    ) -> Option<uqa_sql::catalog::casts::StoredCast> {
+        self.catalog.snapshot().definitions.casts.get(&key).copied()
+    }
+
+    fn value_has_casts(&self) -> bool {
+        !self.catalog.snapshot().definitions.casts.is_empty()
+    }
+
+    fn value_cast_binding(
         &self,
         source: u32,
         target: u32,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>>, uqa_sql::SQLError>
     {
-        self.catalog.range_cast_binding(source, target, control)
+        self.catalog.cast_binding(source, target, control)
     }
 
     fn value_range_type(

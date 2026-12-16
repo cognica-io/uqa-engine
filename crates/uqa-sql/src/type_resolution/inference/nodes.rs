@@ -107,15 +107,21 @@ pub(super) fn binary_type_with_control(
         rhs, schema, params, resolver, control,
     )?;
     // An operator's `unknown` literal is read by the input function of the operand type the selected operator declares, as `coerce_type` reads it when the operator is resolved: a `regclass` column compared with `'name'` reads the literal as `oid`, and `1 + '1'` reads `'1'` as an integer.
-    if left.is_some() != right.is_some()
-        && operators::embedding_operand(left.as_deref(), right.as_deref()).is_none()
-    {
-        let selected = operators::binary_operator_types_with_control(
+    if operators::embedding_operand(left.as_deref(), right.as_deref()).is_some() {
+        return operators::binary_result_type_with_control(
             *op,
             left.as_deref(),
             right.as_deref(),
             control,
-        )?;
+        );
+    }
+    let selected = operators::BinaryOperatorInput::from(*op).types(
+        left.as_deref(),
+        right.as_deref(),
+        resolver,
+        control,
+    )?;
+    if left.is_some() != right.is_some() {
         let [left_target, right_target, _] = &*selected;
         common::read_unknown_literals_with_control(
             std::iter::once(lhs.as_ref()),
@@ -128,7 +134,13 @@ pub(super) fn binary_type_with_control(
             control,
         )?;
     }
-    operators::binary_result_type_with_control(*op, left.as_deref(), right.as_deref(), control)
+    if control.budget().is_none() {
+        let [_, _, result] = selected
+            .into_uncontrolled()
+            .expect("ordinary operator result");
+        return Ok(Some(control.finish(result, None)?));
+    }
+    Ok(Some(selected[2].clone_with_control(control)?))
 }
 
 pub(super) fn between_type_with_control(

@@ -104,6 +104,7 @@ impl DeletionPlan {
                 | CatalogObject::DomainConstraint { .. }
                 | CatalogObject::Routine { .. }
                 | CatalogObject::Schema(_)
+                | CatalogObject::Cast(_)
                 | CatalogObject::Transform(_)
                 | CatalogObject::EventTrigger { .. }
                 | CatalogObject::Collation(_)
@@ -293,6 +294,7 @@ fn removed_with_another_target(
         | CatalogObject::Trigger { .. }
         | CatalogObject::Routine { .. }
         | CatalogObject::Schema(_)
+        | CatalogObject::Cast(_)
         | CatalogObject::Transform(_)
         | CatalogObject::EventTrigger { .. }
         | CatalogObject::Collation(_)

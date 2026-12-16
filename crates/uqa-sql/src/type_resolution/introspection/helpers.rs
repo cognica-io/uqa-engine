@@ -131,6 +131,11 @@ impl Binder<'_, '_> {
             {
                 return Ok(());
             }
+            if let Some(cast) = self.context.implicit_cast(&source, &target)? {
+                let old = std::mem::replace(expression, ScalarExpr::Literal(uqa_core::Value::Null));
+                *expression = self.cast_call(old, cast)?;
+                return Ok(());
+            }
         }
         if self.coerce_collated_operand(expression, &target)? {
             return Ok(());

@@ -111,9 +111,6 @@ pub(super) fn member(stmt: &AlterExtensionContentsStmt) -> Result<ExtensionStmt>
     let target = match stmt.objtype() {
         ObjectType::ObjectFdw => Target::ForeignWrapper(extract_string(object)?),
         ObjectType::ObjectForeignServer => Target::ForeignServer(extract_string(object)?),
-        ObjectType::ObjectTransform => {
-            Target::Transform(super::transforms::transform_target(object)?)
-        }
         ObjectType::ObjectTsconfiguration => {
             let Some(super::NodeEnum::List(list)) = object.node.as_ref() else {
                 return Err(SQLError::Internal(

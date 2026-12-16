@@ -59,6 +59,7 @@ pub(crate) struct AnnotatedObject {
     pub(crate) name: String,
     kind: &'static str,
     owner: i64,
+    other_owner: Option<i64>,
     pub(crate) persistence: RelationPersistence,
     incarnation: Option<[u8; 16]>,
     pub(crate) unsupported_column_kind: Option<uqa_sql::catalog::resolution::CatalogRelationKind>,
@@ -78,6 +79,7 @@ impl AnnotatedObject {
             name: name.into(),
             kind,
             owner,
+            other_owner: None,
             persistence: RelationPersistence::Permanent,
             incarnation: None,
             unsupported_column_kind: None,
@@ -129,8 +131,8 @@ impl AnnotatedObject {
                 let owned = definitions
                     .roles
                     .values()
-                    .find(|owner| owner.oid == self.owner)
-                    .is_some_and(|owner| {
+                    .filter(|owner| owner.oid == self.owner || Some(owner.oid) == self.other_owner)
+                    .any(|owner| {
                         role_inherits(&definitions.roles, definitions, current, &owner.identity())
                     });
                 require_relation_ownership(&self.name, self.kind, owned)?;

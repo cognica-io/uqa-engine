@@ -55,6 +55,7 @@ pub(in crate::routines::resolution) fn resolve(
         let snapshot = resolver.catalog.routine_type_snapshot();
         let matched = matching::match_candidate(
             &snapshot,
+            resolver.catalog.routine_cast_catalog(),
             function,
             call,
             RoutineCallKind::Function,
@@ -187,6 +188,7 @@ fn collect_kind(
         control.check()?;
         match matching::match_candidate(
             &snapshot,
+            resolver.catalog.routine_cast_catalog(),
             std::sync::Arc::clone(function),
             call,
             kind,

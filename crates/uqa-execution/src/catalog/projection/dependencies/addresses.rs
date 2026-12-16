@@ -37,6 +37,7 @@ pub enum CatalogObject {
     Type(u32),
     /// The explicit cast removed with its range declaration.
     RangeCast,
+    Cast(uqa_sql::catalog::casts::CastKey),
     /// A generated array type, which is part of its element type.
     ArrayType {
         element: u32,
@@ -308,6 +309,7 @@ impl CatalogObjects {
                 name: name.clone(),
                 oid: address.object_id,
             },
+            MemberObject::Cast(key) => CatalogObject::Cast(*key),
             MemberObject::RangeCast { .. } => CatalogObject::RangeCast,
             MemberObject::Membership { .. } => return None,
         })

@@ -208,6 +208,14 @@ Each SQL script applies the destination control's optional `module_pathname` aft
 
 Implement `CREATE CAST`, `CREATE OPERATOR`, `CREATE OPERATOR CLASS` and `CREATE OPERATOR FAMILY` with PostgreSQL resolution, and project `pg_cast`, `pg_operator`, `pg_opclass`, `pg_opfamily`, `pg_amop` and `pg_amproc` for implemented objects. Exit evidence: PostgreSQL 18.4 oracle suite for resolution, contexts and diagnostics.
 
+### Declared conversion identities
+
+A cast's lookup key is the pair of source and target OIDs. Its catalog identity is independent of its key and of the support procedure. The row carries the conversion method, coercion context and selected procedure identity and arity. A name change preserves both the procedure identity and cast identity. A drop followed by a declaration allocates a new cast identity. A conversion may have one, two or three procedure inputs. The second carries the destination typmod and the third distinguishes explicit syntax from an implicit conversion. An assignment may use an assignment or implicit cast. Function and operator selection considers implicit casts, with exact matches ranked first.
+
+Creation holds the type identities and selected procedure in the catalog transaction. The dependency graph relates the cast to both types, its procedure and any extension membership. On rollback the previous generation remains visible. The immutable registry snapshot supplies memory backup records in key order. Persistent catalogs use the same fixed-width field declaration when reading a record by key. The decoder rejects invalid methods, arities, zero identities, duplicate identities and mismatched keys. The restored type and procedure catalogs establish whether a structurally valid row can be used.
+
+For a snapshot with an unchanged key, an incremental restore either inherits the same row or reads the last replacement for that key. A removed key is absent in the restored snapshot. Since lookup, catalog projection and invocation read this restored generation and use the restored procedure identity, their results agree with those from the full image at that snapshot. The four-provider fixtures compare the initial, unchanged, changed and independent full images across addition, replacement, rename, deletion and rollback. The SQL reference uses the same rational type and cast declarations on PostgreSQL 18.4 and UQA.
+
 ### Comparator indexes and semantic uniqueness
 
 Implement the Storage-owned resumable comparison-based ordered index and semantic uniqueness reservations with SSI coverage and independent writers. Exit evidence: the deterministic schedules in the design's concurrency section on every persistent provider.

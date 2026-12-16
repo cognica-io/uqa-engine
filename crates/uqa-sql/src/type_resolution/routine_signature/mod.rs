@@ -367,7 +367,8 @@ mod matching;
 )]
 mod production;
 pub(crate) use production::{
-    match_routine_candidate_with_control, RoutineInvocationParts, RoutineSignatureProductionError,
+    match_routine_candidate_in_catalog, match_routine_candidate_with_control,
+    RoutineInvocationParts, RoutineSignatureProductionError,
 };
 
 pub(crate) use matching::match_routine_candidate;

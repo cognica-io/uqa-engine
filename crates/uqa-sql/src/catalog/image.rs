@@ -7,6 +7,7 @@
 //! Versioned native catalog images retain identities and evaluated authority without executing SQL.
 
 use super::{
+    casts::{CapturedCasts, Casts},
     collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     composite_type::StoredComposite,
     enum_type::StoredEnum,
@@ -77,6 +78,7 @@ const DATABASE: [u8; 8] = *b"UQADBA01";
 const DATABASE_WITH_LOGIN_FLAG: [u8; 8] = *b"UQADBA02";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
+const CASTS: [u8; 8] = *b"UQACST01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
 const REPLICATION_ORIGINS: [u8; 8] = *b"UQAORG01";
 const SUBSCRIPTIONS: [u8; 8] = *b"UQASUB01";
@@ -289,6 +291,7 @@ catalog_image!(
     SECURITY_LABELS,
     security_labels
 );
+catalog_image!(CapturedCasts, Casts, Casts, CASTS, casts);
 catalog_image!(
     CapturedTransforms,
     Transforms,

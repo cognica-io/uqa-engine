@@ -729,7 +729,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
         }
         self.parameters.coerce_unknown(value, &required)?;
-        targets::validate_assignment_source(assignment, &required, value.ty.as_deref())?;
+        targets::validate_assignment_source(
+            assignment,
+            &required,
+            value.ty.as_deref(),
+            self.routines.enum_labels(),
+        )?;
         targets::validate_assignment_result(assignment, declared)
     }
 }

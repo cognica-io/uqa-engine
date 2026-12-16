@@ -25,7 +25,9 @@ mod metadata;
 pub use metadata::{
     cast_value_with_scoped_resolution, CatalogCastScope, RetainedCatalogCast, ScopedCastResult,
 };
+mod declared;
 mod ranges;
+pub(crate) use declared::convert as convert_declared;
 mod timezone;
 mod xml;
 
@@ -383,6 +385,18 @@ fn cast_with_resolved_types(
     let _time_zone = timezone::input_scope(value, target_column_type, engine, control)?;
     let _interval_style = intervalstyle::cast_scope(value, target_column_type, engine, control)?;
     if let (Some(engine), Some(target)) = (engine, resolved_target.as_deref()) {
+        if let Some(source) = source_type {
+            if let Some(value) = convert_declared(
+                engine,
+                value,
+                source,
+                target,
+                crate::ast::CastContext::Explicit,
+                control,
+            )? {
+                return Ok(value);
+            }
+        }
         if let Some(value) = record_identity_cast(value, source_type, target, engine, control)? {
             return Ok(value);
         }

@@ -28,17 +28,33 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     statement.clone(),
                 )?;
             }
+            CommandPlan::CreateCast(statement) => {
+                self.context
+                    .schemas
+                    .type_support
+                    .with_type_support_write(Box::new(|context| context.create_cast(statement)))?;
+            }
+            CommandPlan::DropCast(statement) => {
+                self.context
+                    .schemas
+                    .type_support
+                    .with_type_support_write(Box::new(|context| context.drop_cast(statement)))?;
+            }
             CommandPlan::CreateTransform(statement) => {
                 self.context
                     .schemas
-                    .transforms
-                    .with_transform_write(Box::new(|context| context.create(statement)))?;
+                    .type_support
+                    .with_type_support_write(Box::new(|context| {
+                        context.create_transform(statement)
+                    }))?;
             }
             CommandPlan::DropTransform(statement) => {
                 self.context
                     .schemas
-                    .transforms
-                    .with_transform_write(Box::new(|context| context.drop(statement)))?;
+                    .type_support
+                    .with_type_support_write(Box::new(|context| {
+                        context.drop_transform(statement)
+                    }))?;
             }
             CommandPlan::CreateBaseType(statement) => {
                 crate::schema::base_types::create_base_type(

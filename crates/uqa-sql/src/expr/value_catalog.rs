@@ -70,6 +70,16 @@ pub trait SQLValueCatalog {
         Err(super::missing_type_output())
     }
 
+    /// Validate a binary-compatible SQL payload under the destination codec and storage identity.
+    fn admit_base_payload(
+        &self,
+        _reference: &crate::ast::BaseTypeReference,
+        _bytes: &[u8],
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        Err(super::missing_type_output())
+    }
+
     /// Call the output procedure selected by the physical value's owning incarnation.
     fn extension_output(
         &self,
@@ -88,9 +98,20 @@ pub trait SQLValueCatalog {
         None
     }
 
-    /// The selected endpoint layout of a range or multirange in this statement generation. Observation does not execute input, domain checks or a canonical support function.
-    /// The selected ordinary SQL function for a range-to-multirange cast, when this catalog publishes one.
-    fn value_range_cast_binding(
+    /// The cast stored under these type identities. Generated range casts are supplied separately.
+    fn value_cast(
+        &self,
+        _key: crate::catalog::casts::CastKey,
+    ) -> Option<crate::catalog::casts::StoredCast> {
+        None
+    }
+
+    fn value_has_casts(&self) -> bool {
+        false
+    }
+
+    /// Resolve the stored or generated cast procedure through its catalog identity.
+    fn value_cast_binding(
         &self,
         _source: u32,
         _target: u32,
@@ -100,6 +121,7 @@ pub trait SQLValueCatalog {
         Ok(None)
     }
 
+    /// The selected endpoint layout of a range or multirange in this statement generation. Observation does not execute input, domain checks or a canonical support function.
     fn value_range_type(
         &self,
         _oid: u32,
@@ -227,6 +249,19 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             .read_base_payload(reference, bytes, control)
     }
 
+    /// Validate a binary-compatible SQL payload under the destination codec and storage identity.
+    fn admit_base_payload(
+        &self,
+        reference: &crate::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .admit_base_payload(reference, bytes, control)
+    }
+
     fn extension_output(
         &self,
         value: &uqa_core::extensions::ExtensionValue,
@@ -277,7 +312,20 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             .range_bound_equality_key(range_oid, value, control)
     }
 
-    fn value_range_cast_binding(
+    fn value_cast(
+        &self,
+        key: crate::catalog::casts::CastKey,
+    ) -> Option<crate::catalog::casts::StoredCast> {
+        self.0.enum_labels()?.value_cast(key)
+    }
+
+    fn value_has_casts(&self) -> bool {
+        self.0
+            .enum_labels()
+            .is_some_and(|catalog| catalog.value_has_casts())
+    }
+
+    fn value_cast_binding(
         &self,
         source: u32,
         target: u32,
@@ -285,7 +333,7 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
     ) -> Result<Option<Produced<crate::ast::FunctionBinding>>> {
         self.0
             .enum_labels()
-            .map(|catalog| catalog.value_range_cast_binding(source, target, control))
+            .map(|catalog| catalog.value_cast_binding(source, target, control))
             .transpose()
             .map(Option::flatten)
     }

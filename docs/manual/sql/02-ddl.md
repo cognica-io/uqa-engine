@@ -281,6 +281,35 @@ Open a database or restore a backup with the package that defines the stored typ
 
 A missing shell raises `42710`. A repeated option raises `42601`. A missing required I/O option, a mismatched return type or an incompatible storage layout raises `42P17`. A failed completion leaves an existing shell available for a corrected declaration.
 
+## Casts
+
+A cast defines a conversion from one SQL type to another. The pair of type identities identifies the cast in `pg_cast`. The reverse conversion needs its own declaration. The current role must own at least one endpoint and have `USAGE` on both types.
+
+```sql
+CREATE TYPE priority AS ENUM ('low', 'high');
+CREATE FUNCTION priority_number(priority) RETURNS integer
+    LANGUAGE SQL IMMUTABLE STRICT
+    AS $$ SELECT CASE WHEN $1::text = 'high' THEN 2 ELSE 1 END $$;
+CREATE CAST (priority AS integer)
+    WITH FUNCTION priority_number(priority) AS ASSIGNMENT;
+
+CREATE TABLE priority_log (level integer);
+INSERT INTO priority_log VALUES ('high'::priority);
+SELECT level FROM priority_log;
+SELECT 'low'::priority::integer;
+
+DROP CAST (priority AS integer);
+DROP FUNCTION priority_number(priority);
+DROP TABLE priority_log;
+DROP TYPE priority;
+```
+
+The insert stores `2` and the explicit cast returns `1`. Omitting `AS ASSIGNMENT` restricts the cast to explicit conversions. `AS IMPLICIT` also allows the resolver to consider the conversion when selecting functions and operators. An exact overload takes precedence over a candidate that needs a cast.
+
+A conversion function takes the source value. Its optional second argument is the destination type modifier as an integer and its optional third argument is a boolean indicating explicit syntax. Its return type must match the destination or be binary-coercible to it. `WITH INOUT` runs the source's output function and the destination's input function. `WITHOUT FUNCTION` requires superuser privileges and compatible physical representations. A cast on a domain generates a warning because coercion uses the base type.
+
+Use `DROP CAST [IF EXISTS] (source AS target) [RESTRICT | CASCADE]` to remove a cast. Dropping a referenced function or type requires resolving its dependent casts. A cast can belong to an extension through its installation script or through `ALTER EXTENSION name ADD CAST (source AS target)`. Use `ALTER EXTENSION name DROP CAST (source AS target)` to detach it before dropping it separately.
+
 ## Enum types
 
 ```sql

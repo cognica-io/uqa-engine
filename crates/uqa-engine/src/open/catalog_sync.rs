@@ -291,6 +291,12 @@ impl Engine {
             &current.security_labels,
             &snapshot.security_labels,
         )?);
+        snapshot.casts =
+            CatalogGeneration::new(uqa_execution::catalog::casts::persistence::merge_private(
+                catalog,
+                &current.casts,
+                &snapshot.casts,
+            )?);
         snapshot.transforms = CatalogGeneration::new(
             uqa_execution::catalog::transforms::persistence::merge_private(
                 catalog,

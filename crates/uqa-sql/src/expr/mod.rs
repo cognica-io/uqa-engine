@@ -215,6 +215,7 @@ pub use call_dispatch::{
     eval_builtin_function_call_with_control, eval_function_call,
     eval_generated_function_call_with_control,
 };
+pub(crate) use context::convert_declared;
 pub use context::{
     cast_value_with_numeric_resolution_with_control, cast_value_with_resolution_with_control,
     cast_value_with_scoped_resolution, cast_value_with_type_resolution,

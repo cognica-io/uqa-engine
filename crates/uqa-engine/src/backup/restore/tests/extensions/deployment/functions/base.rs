@@ -6,6 +6,8 @@
 
 //! Base type identity and support function behavior through catalog publication.
 
+mod casts;
+
 use super::{
     compare_live_and_restored, execute, fails, install, startup, Arc, AtomicUsize, Engine,
     Provider, ResultRow, Value,

@@ -169,9 +169,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 source.ty.as_deref(),
                 target,
                 self.routines,
+                crate::ast::CastContext::Explicit,
                 &self.scope.control(),
             )? {
-                self.parameters.retain_call(site, &binding)?;
+                self.parameters.retain_cast(site, binding)?;
             }
         }
         if source

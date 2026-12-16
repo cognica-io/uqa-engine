@@ -67,6 +67,7 @@ pub(super) enum MemberObject {
         publication: u32,
         target: ObjectAddress,
     },
+    Cast(uqa_sql::catalog::casts::CastKey),
     RangeCast {
         source: u32,
         target: u32,
@@ -159,6 +160,13 @@ impl CatalogObjects {
                 uqa_sql::catalog::dependencies::LARGE_OBJECT_CLASS,
                 oid,
             ));
+        }
+        for (&key, row) in catalog.snapshot().definitions.casts.iter() {
+            objects.add_member(
+                uqa_sql::catalog::dependencies::CAST_CLASS,
+                row.oid.get(),
+                MemberObject::Cast(key),
+            );
         }
         for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
             objects.transforms.insert(row.oid.get(), key);

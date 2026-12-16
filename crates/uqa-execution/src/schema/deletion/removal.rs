@@ -142,8 +142,11 @@ fn remove_object(
         CatalogObject::TextSearch(address) => {
             crate::catalog::text_search::remove(context.text_search, *address)?;
         }
+        CatalogObject::Cast(key) => {
+            crate::catalog::casts::remove(context.type_support, *key)?;
+        }
         CatalogObject::Transform(key) => {
-            crate::catalog::transforms::remove(context.transforms, *key)?;
+            crate::catalog::transforms::remove(context.type_support, *key)?;
         }
         CatalogObject::EventTrigger { name, oid } => {
             crate::catalog::event_triggers::remove(context.event_triggers, name, *oid)?;

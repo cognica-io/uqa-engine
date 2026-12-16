@@ -173,6 +173,7 @@ fn cast_description(
     object: ObjectAddress,
 ) -> Result<Option<String>, SQLError> {
     let types = match objects.member(object.class_id, object.object_id) {
+        Some(MemberObject::Cast(key)) => Some((key.source.get(), key.target.get())),
         Some(MemberObject::RangeCast { source, target }) => Some((*source, *target)),
         _ => uqa_sql::type_resolution::builtin_casts()
             .find(|cast| cast.oid == object.object_id)
@@ -275,7 +276,7 @@ fn member_description(
             subject.map(|s| format!("publication of {s} in publication {name}"))
         }
         MemberObject::EventTrigger(name) => Some(format!("event trigger {name}")),
-        MemberObject::RangeCast { .. } => None,
+        MemberObject::Cast(_) | MemberObject::RangeCast { .. } => None,
         MemberObject::Membership { member, role } => objects
             .role_name(*member)
             .zip(objects.role_name(*role))

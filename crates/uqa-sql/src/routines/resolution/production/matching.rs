@@ -11,7 +11,7 @@ use super::{invocation, parameters};
 use crate::{
     ast::RoutineInvocationBinding,
     type_resolution::{
-        match_routine_candidate_with_control, MatchedRoutineSignature, RankedFunctionMatch,
+        match_routine_candidate_in_catalog, MatchedRoutineSignature, RankedFunctionMatch,
         RoutineCallDescriptor, RoutineSignatureProductionError, RoutineVariadicMode,
     },
     SQLError,
@@ -51,6 +51,7 @@ impl RankedFunctionMatch for RoutineMatch {
 )]
 pub(super) fn match_candidate(
     catalog: &RoutineTypeSnapshot,
+    casts: Option<&dyn crate::expr::SQLValueCatalog>,
     function: crate::routines::SQLRoutine,
     call: RoutineCallDescriptor<'_>,
     kind: RoutineCallKind,
@@ -58,7 +59,8 @@ pub(super) fn match_candidate(
 ) -> Result<Option<RoutineMatch>, RoutineSignatureProductionError> {
     let indices = parameters::indices(&function.def, kind, control)?;
     let parameters = parameters::descriptors(catalog, &function.def, &indices, control)?;
-    let Some(signature) = match_routine_candidate_with_control(&parameters, call, control)? else {
+    let Some(signature) = match_routine_candidate_in_catalog(&parameters, call, casts, control)?
+    else {
         return Ok(None);
     };
     let invocation = invocation::binding(&function.def, &indices, &signature, control)?;
