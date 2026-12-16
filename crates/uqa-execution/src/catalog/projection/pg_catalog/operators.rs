@@ -88,7 +88,6 @@ pub(in crate::catalog::projection) fn support_procedures(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::collections::BTreeSet;
     use uqa_sql::catalog::index::operator_families::SUPPORT_PROCEDURES;
 

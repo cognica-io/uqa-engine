@@ -10,8 +10,8 @@ use super::objects::{CatalogObjects, ConstraintOwner, MemberObject, RelationKind
 use uqa_core::RelationIdentity;
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, FOREIGN_SERVER_CLASS,
-    FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS,
-    REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
+    FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, TYPE_CLASS,
+    USER_MAPPING_CLASS,
 };
 
 /// A user object of the catalog.
@@ -209,25 +209,7 @@ impl CatalogObjects {
             NAMESPACE_CLASS => self
                 .namespace_name(address.object_id)
                 .map(|name| CatalogObject::Schema(name.to_string())),
-            class
-                if uqa_sql::catalog::index::operator_families::declared::is_support_class(
-                    class,
-                ) =>
-            {
-                self.member_object(address)
-            }
-            uqa_sql::catalog::dependencies::OPERATOR_CLASS
-            | uqa_sql::catalog::dependencies::CAST_CLASS
-            | CONSTRAINT_CLASS
-            | ATTRIBUTE_DEFAULT_CLASS
-            | POLICY_CLASS
-            | REWRITE_CLASS
-            | TRIGGER_CLASS
-            | uqa_sql::catalog::dependencies::PUBLICATION_CLASS
-            | uqa_sql::catalog::dependencies::PUBLICATION_NAMESPACE_CLASS
-            | uqa_sql::catalog::dependencies::PUBLICATION_RELATION_CLASS
-            | uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS => self.member_object(address),
-            _ => None,
+            _ => self.member_object(address),
         }
     }
 

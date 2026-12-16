@@ -291,33 +291,18 @@ impl Engine {
             &current.security_labels,
             &snapshot.security_labels,
         )?);
-        snapshot.index_support = CatalogGeneration::new(
-            uqa_execution::catalog::index_support::persistence::merge_private(
-                catalog,
-                &current.index_support,
-                &snapshot.index_support,
-            )?,
-        );
-        snapshot.operators = CatalogGeneration::new(
-            uqa_execution::catalog::operators::persistence::merge_private(
-                catalog,
-                &current.operators,
-                &snapshot.operators,
-            )?,
-        );
-        snapshot.casts =
-            CatalogGeneration::new(uqa_execution::catalog::casts::persistence::merge_private(
-                catalog,
-                &current.casts,
-                &snapshot.casts,
-            )?);
-        snapshot.transforms = CatalogGeneration::new(
-            uqa_execution::catalog::transforms::persistence::merge_private(
-                catalog,
-                &current.transforms,
-                &snapshot.transforms,
-            )?,
-        );
+        macro_rules! merge_support {
+            ($field:ident) => {
+                snapshot.$field = CatalogGeneration::new(
+                    uqa_execution::catalog::$field::persistence::merge_private(
+                        catalog,
+                        &current.$field,
+                        &snapshot.$field,
+                    )?,
+                );
+            };
+        }
+        type_support_catalogs!(merge_support);
         snapshot.text_search_definitions = CatalogGeneration::new(
             uqa_execution::catalog::text_search::persistence::merge_private(
                 catalog,

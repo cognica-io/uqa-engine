@@ -56,18 +56,7 @@ pub(super) async fn with_work(
     let mut members = BudgetedMap::new(memory);
     let mut namespaces = BudgetedMap::new(memory);
     let mut configurations = BudgetedMap::new(memory);
-    for row in definitions.index_support.values() {
-        owners.checkpoint(work).await?;
-        if let Some((_, named)) = row.object.declaration() {
-            owners.role(named.owner)?;
-            namespaces.insert(named.namespace, false)?;
-        }
-    }
-    for row in definitions.operators.values() {
-        owners.checkpoint(work).await?;
-        owners.role(row.owner)?;
-        namespaces.insert(row.namespace, false)?;
-    }
+    collect_operator_namespaces(catalog, &owners, &mut namespaces, work).await?;
     for (builtin, _) in definitions.packages.bootstrap() {
         identities.insert(builtin.oid, ())?;
         for member in builtin.members {
@@ -139,6 +128,28 @@ pub(super) async fn with_work(
     }
     validate_namespaces(catalog, &owners, &mut namespaces, work).await?;
     owners.retire(work).await?;
+    Ok(())
+}
+
+async fn collect_operator_namespaces(
+    catalog: &CatalogReadView,
+    owners: &AuthorityCatalog<'_>,
+    namespaces: &mut BudgetedMap<std::num::NonZeroU32, bool>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let definitions = &catalog.snapshot().definitions;
+    for row in definitions.index_support.values() {
+        owners.checkpoint(work).await?;
+        if let Some((_, named)) = row.object.declaration() {
+            owners.role(named.owner)?;
+            namespaces.insert(named.namespace, false)?;
+        }
+    }
+    for row in definitions.operators.values() {
+        owners.checkpoint(work).await?;
+        owners.role(row.owner)?;
+        namespaces.insert(row.namespace, false)?;
+    }
     Ok(())
 }
 

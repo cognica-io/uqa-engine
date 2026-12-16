@@ -145,7 +145,7 @@ fn remove_object(
             crate::catalog::text_search::remove(context.text_search, *address)?;
         }
         CatalogObject::IndexSupport(address) => {
-            crate::catalog::index_support::remove(context.type_support, address.object_id)?
+            crate::catalog::index_support::remove(context.type_support, address.object_id)?;
         }
         CatalogObject::Operator(oid) => operators::remove(context.type_support, *oid)?,
         CatalogObject::Cast(key) => casts::remove(context.type_support, *key)?,
