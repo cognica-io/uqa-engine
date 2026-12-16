@@ -81,8 +81,49 @@ impl Node {
 
 pub(super) struct Records<'a> {
     changes: &'a PrivateRecordChanges,
+    pub read: ReadAccess,
+}
+
+pub(super) struct ReadAccess {
     pub control: StorageReadControl,
-    payload: StorageReadControl,
+    pub payload: StorageReadControl,
+}
+
+impl ReadAccess {
+    pub fn node_at(
+        &self,
+        view: &PrivateRecordSnapshot,
+        id: DocId,
+    ) -> StorageBackendResult<Option<Node>> {
+        #[cfg(test)]
+        NODE_READS.with(|reads| reads.set(reads.get() + 1));
+        view.get(&key(NODE, id), &self.control)
+            .map_err(failure)?
+            .as_ref()
+            .and_then(|record| record.value())
+            .map(Node::decode)
+            .transpose()
+    }
+    pub fn get_owned(
+        &self,
+        view: &PrivateRecordSnapshot,
+        id: DocId,
+    ) -> StorageBackendResult<Option<Budgeted<Value>>> {
+        let Some(node) = self.node_at(view, id)? else {
+            return Ok(None);
+        };
+        self.value(view, id, node.bytes).map(Some)
+    }
+    pub fn value(
+        &self,
+        view: &PrivateRecordSnapshot,
+        id: DocId,
+        bytes: u64,
+    ) -> StorageBackendResult<Budgeted<Value>> {
+        #[cfg(test)]
+        VALUE_READS.with(|reads| reads.set(reads.get() + 1));
+        value_io::read(self, view, id, bytes)
+    }
 }
 
 impl<'a> Records<'a> {
@@ -93,12 +134,14 @@ impl<'a> Records<'a> {
     ) -> Self {
         Self {
             changes,
-            control: StorageReadControl::new(memory, control.cancellation()),
-            payload: control.clone(),
+            read: ReadAccess {
+                control: StorageReadControl::new(memory, control.cancellation()),
+                payload: control.clone(),
+            },
         }
     }
     pub fn snapshot(&self) -> StorageBackendResult<PrivateRecordSnapshot> {
-        self.control.check()?;
+        self.read.control.check()?;
         self.changes.snapshot().map_err(failure)
     }
     pub fn node(&self, id: DocId) -> StorageBackendResult<Node> {
@@ -109,21 +152,7 @@ impl<'a> Records<'a> {
         #[cfg(test)]
         NODE_READS.with(|reads| reads.set(reads.get() + 1));
         self.changes
-            .get(&key(NODE, id), &self.control)
-            .map_err(failure)?
-            .as_ref()
-            .and_then(|record| record.value())
-            .map(Node::decode)
-            .transpose()
-    }
-    pub fn node_at(
-        &self,
-        view: &PrivateRecordSnapshot,
-        id: DocId,
-    ) -> StorageBackendResult<Option<Node>> {
-        #[cfg(test)]
-        NODE_READS.with(|reads| reads.set(reads.get() + 1));
-        view.get(&key(NODE, id), &self.control)
+            .get(&key(NODE, id), &self.read.control)
             .map_err(failure)?
             .as_ref()
             .and_then(|record| record.value())
@@ -140,7 +169,7 @@ impl<'a> Records<'a> {
         id.map_or(Ok(0), |id| Ok(self.node(id)?.count))
     }
     pub fn read_scope(&self) -> StorageBackendResult<crate::mvcc::PrivateRecordReadScope> {
-        self.changes.read_scope(&self.control).map_err(failure)
+        self.changes.read_scope(&self.read.control).map_err(failure)
     }
     fn write(&self, key: &[u8], value: Option<&[u8]>) -> StorageBackendResult<()> {
         self.changes
@@ -150,29 +179,22 @@ impl<'a> Records<'a> {
                     expected: None,
                     value,
                 }],
-                &self.control,
+                &self.read.control,
             )
             .map_err(failure)
     }
-    pub fn get(
+    /// Even a zero-length scalar has a value-image tag in the first chunk.
+    pub fn key_revision(
         &self,
         view: &PrivateRecordSnapshot,
         id: DocId,
-    ) -> StorageBackendResult<Option<Value>> {
-        Ok(self.get_owned(view, id)?.map(|value| value.into_parts().0))
+    ) -> StorageBackendResult<Option<crate::mvcc::PrivateRecordRevision>> {
+        Ok(view
+            .entry(&chunk_key(id, 0), &self.read.control)
+            .map_err(failure)?
+            .map(|entry| entry.revision()))
     }
-    pub fn get_owned(
-        &self,
-        view: &PrivateRecordSnapshot,
-        id: DocId,
-    ) -> StorageBackendResult<Option<Budgeted<Value>>> {
-        #[cfg(test)]
-        VALUE_READS.with(|reads| reads.set(reads.get() + 1));
-        let Some(node) = self.node_at(view, id)? else {
-            return Ok(None);
-        };
-        value_io::read(self, view, id, node.bytes).map(Some)
-    }
+
     pub fn put_value(&self, id: DocId, value: &Value) -> StorageBackendResult<u64> {
         let bytes = value_io::write(self, id, value)?;
         self.set_node(
@@ -207,20 +229,23 @@ impl<'a> Records<'a> {
         view: &PrivateRecordSnapshot,
         visit: &mut dyn FnMut(DocId, Budgeted<Value>) -> StorageBackendResult<bool>,
     ) -> StorageBackendResult<()> {
-        let mut cursor = view.cursor(&[NODE], None, &self.control).map_err(failure)?;
-        while let Some(entry) = cursor.next(&self.control).map_err(failure)? {
+        let mut cursor = view
+            .cursor(&[NODE], None, &self.read.control)
+            .map_err(failure)?;
+        while let Some(entry) = cursor.next(&self.read.control).map_err(failure)? {
             if !entry.metadata().live {
                 continue;
             }
             let id = decode_id(entry.key())?;
             let value = self
+                .read
                 .get_owned(view, id)?
                 .ok_or_else(|| invalid("missing retained value"))?;
             if !visit(id, value)? {
                 break;
             }
         }
-        self.payload.check()?;
+        self.read.payload.check()?;
         Ok(())
     }
 }
