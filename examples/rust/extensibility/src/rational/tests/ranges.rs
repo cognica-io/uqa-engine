@@ -395,3 +395,75 @@ fn comparison_only_aggregate_distinct_uses_the_selected_order() {
         &Value::Str("[3/4,1/4)".into()),
     );
 }
+
+#[test]
+fn default_parameters_use_the_same_polymorphic_range_identity() {
+    let db = spans();
+    for (parameter, result, body, argument, expected) in [
+        ("anyrange", "anyelement", "lower($1)", "x", "3/4"),
+        (
+            "anymultirange",
+            "anyrange",
+            "range_merge($1)",
+            "multirange(x)",
+            "[3/4,1/4)",
+        ),
+        (
+            "anycompatiblerange",
+            "anycompatible",
+            "lower($1)",
+            "x",
+            "3/4",
+        ),
+        (
+            "anycompatiblemultirange",
+            "anycompatiblerange",
+            "range_merge($1)",
+            "multirange(x)",
+            "[3/4,1/4)",
+        ),
+    ] {
+        let name = format!("inspect_{parameter}");
+        run(&db,&format!("CREATE FUNCTION {name}({parameter}, a integer DEFAULT 4) RETURNS {result} LANGUAGE SQL IMMUTABLE AS $$ SELECT {body} $$"));
+        for inputs in [argument.to_owned(), format!("{argument},4")] {
+            check(
+                &db,
+                &format!("SELECT {name}({inputs})::text AS v FROM slopes WHERE n=1"),
+                &Value::Str(expected.into()),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shared_endpoint_does_not_unify_independent_range_declarations() {
+    let db = spans();
+    run(&db,"CREATE FUNCTION shared_decl(anyrange,anyrange) RETURNS boolean LANGUAGE SQL IMMUTABLE AS $$SELECT $1=$2$$");
+    fail(
+        &db,
+        "SELECT shared_decl(x,fraction_span('1/4','3/4')) FROM slopes WHERE n=1",
+        "42883",
+    );
+    check(
+        &db,
+        "SELECT shared_decl(x,countdown('3/4','1/4')) AS v FROM slopes WHERE n=1",
+        &Value::Bool(true),
+    );
+}
+
+#[test]
+fn declared_positions_in_an_operator_subquery_retain_both_types() {
+    let db = spans();
+    run(&db,"CREATE VIEW earlier AS SELECT n, x OPERATOR(pg_catalog.<<) ANY (SELECT countdowns(countdown('1/4','1/5'))) AS v FROM slopes");
+    printed(
+        &db,
+        "SELECT v AS printed FROM earlier ORDER BY n",
+        &[
+            Value::Bool(true),
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Null,
+            Value::Bool(true),
+        ],
+    );
+}

@@ -74,10 +74,6 @@ impl SimpleInputs {
         )
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "simple-family substitution checks preserve the order of array, range and element diagnostics"
-    )]
     fn finish(
         mut self,
         inputs: &[(P, Option<RoutineDefaultType>)],

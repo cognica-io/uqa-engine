@@ -10,18 +10,28 @@ use super::*;
 fn create(db: &Engine) {
     schema(db);
     for sql in [
-    "SET search_path=public,custom",
-    "CREATE TYPE countdown AS RANGE(SUBTYPE=int,SUBTYPE_OPCLASS=rev,MULTIRANGE_TYPE_NAME=countdowns)",
-    "RESET search_path",
-    "CREATE TABLE periods(n int, span countdown)",
-    "INSERT INTO periods VALUES (1,'[8,4)'),(2,'[6,3)'),(3,'[4,0)')",
-    "CREATE UNIQUE INDEX unique_span ON periods(span)",
-    "CREATE VIEW period_edges AS SELECT n, span, lower(span) AS first, upper(span) AS last, span @> 4 AS covers, range_merge(multirange(span)) AS envelope FROM periods"
- ]{execute(db,sql);}
+        "SET search_path=public,custom",
+        "CREATE TYPE countdown AS RANGE(SUBTYPE=int,SUBTYPE_OPCLASS=rev,MULTIRANGE_TYPE_NAME=countdowns)",
+        "RESET search_path",
+        "CREATE TABLE periods(n int, span countdown)",
+        "INSERT INTO periods VALUES (1,'[8,4)'),(2,'[6,3)'),(3,'[4,0)')",
+        "CREATE UNIQUE INDEX unique_span ON periods(span)",
+        "CREATE VIEW period_edges AS SELECT n, span, lower(span) AS first, upper(span) AS last, span @> 4 AS covers, range_merge(multirange(span)) AS envelope FROM periods",
+    ] {
+        execute(db, sql);
+    }
 }
 
 fn observe(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>) {
-    let identities = execute(db,"SELECT oc.opcname, r.rngtypid,r.rngmultitypid, t.typarray AS ra,m.typarray AS ma, r.rngsubopc FROM pg_range r JOIN pg_opclass oc ON r.rngsubopc=oc.oid JOIN pg_type t ON t.oid=r.rngtypid JOIN pg_type m ON m.oid=r.rngmultitypid WHERE t.typname='countdown'");
+    let identities = execute(
+        db,
+        "SELECT oc.opcname, r.rngtypid, r.rngmultitypid, t.typarray AS ra,
+                m.typarray AS ma, r.rngsubopc
+           FROM pg_range r JOIN pg_opclass oc ON r.rngsubopc=oc.oid
+           JOIN pg_type t ON t.oid=r.rngtypid
+           JOIN pg_type m ON m.oid=r.rngmultitypid
+          WHERE t.typname='countdown'",
+    );
     let rows = execute(
         db,
         "SELECT n,span::text AS bounds, first, last, covers, envelope::text AS contents FROM period_edges ORDER BY period_edges.span",
