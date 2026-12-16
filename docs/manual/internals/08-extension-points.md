@@ -40,6 +40,26 @@ assert_eq!(rows.len(), 1);
 
 Use `DatabaseStartup::from_persistent_provider` for a persistent store, `open_auto` for SQLite format detection, `open_with_connection` for an existing SQLite connection, `from_persistent_backends` for a paired catalog and data backend or `client_sessions` for authenticated logins. A session retains its host's registry. Supply it again when reopening in a new host. For a full or incremental restore, use `RestoreConfiguration::with_database_startup` or `RestoreOptions::with_runtime`. Backup archives do not distribute scripts.
 
+Set `ExtensionControl::module_pathname` to substitute a module name for each literal `MODULE_PATHNAME` in an installation or update script. Each script uses the effective control of its destination version. If the field is absent, the marker remains unchanged. This substitution performs no library loading.
+
+## Host type codecs
+
+Use `ExtensionRegistryBuilder::register(manifest)?.deploy(deployment)?.seal()?` to bind type implementations before opening a database. Import these types from `uqa_engine::extensions`. Registered codecs can be exercised directly through the Rust registry. SQL installation and the creation of a column type are separate operations.
+
+Each member of `SQLExtension::types` declares a `TypeExportKey` unique within its package, a semantic revision, a domain description, readable storage formats and one writable format. Each `TypeFormat` sets a positive format number and the maximum payload size in bytes. `TypeIO` names the required input and output symbols and optional receive and send symbols. Symbol spelling is case sensitive within its package. `TypeLimits` supplies a per-call memory limit, a UTF-8 byte limit and a binary byte limit whenever a binary hook is present.
+
+Use `PackageManifest::canonical_digest` to compute the logical SHA-256 digest. Construct an `ArtifactIdentity` from that contract and the executable artifact's independent digest, or use `ArtifactIdentity::from_bytes` for an in-memory artifact. Supply it to `Deployment::new` with the package key. Attach each implementation with `with_type(key, TypeImplementation::new(codec))`. A `TypeCodec` implements `input`, `output` and `validate`. Use `with_receive` and `with_send` only for declared binary operations. The application must verify that its implementation satisfies the declared semantics before attesting the contract.
+
+`DatabaseStartup::extensions()` returns the sealed registry. Its `artifact(package)` method returns the pinned implementation identity if one is deployed. Its `type_runtime(package, key, identity)` method binds the implementation to a database and type incarnation. The caller supplies an existing storage identity and durable object identity. A local catalog OID or a display name cannot identify an incarnation. A `TypeRequest` carries the caller's memory allowance, cancellation token and optional type modifier. Input and receive return an immutable `ExtensionValue` after validation. Output and send return budgeted UTF-8 and byte buffers. The same storage reader accepts all declared readable formats and writers use the selected writable format.
+
+Sealing rejects missing or extra implementations, duplicate keys or symbols, incompatible protocol versions, digest mismatches and mismatched binary capabilities. A rejected frame, domain error, cancellation, exhausted allowance or unwinding callback discards partial results. A failed write invalidates the output even if the implementation catches the error. Native code must account for its own allocations and honor cancellation through the supplied context. The database stores the package contract during installation. On reopen or restore the application must supply an implementation compatible with that contract.
+
+The [Rust rational fixture](../../../examples/rust/extensibility/src/rational.rs) implements the codec using controlled integer operations. Run its text, storage and installation tests with the following command.
+
+```sh
+cargo test --locked -p example-extensibility -- rational::tests
+```
+
 ## Runtime SQL functions
 
 The engine registries accept scalar, table, and aggregate implementations:
