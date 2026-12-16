@@ -23,6 +23,9 @@ use uqa_sql::{
 
 use super::super::runtime::models::ModelRuntime;
 use uqa_sql::catalog::extensions::models::{AccessPathID, ModelField, ModelOperation};
+use uqa_sql::catalog::extensions::models::{
+    ModelGenerations, ModelSourceVisitor, PlanningDefinition,
+};
 
 pub(crate) struct SelectedScan<'a> {
     pub(super) runtime: ModelRuntime<'a>,
@@ -136,6 +139,60 @@ impl CatalogReadView {
         let shell = selected
             .ok_or_else(|| error("42704", "model field export has no installed SQL type"))?;
         Ok(shell.column_type_with_control(control)?)
+    }
+}
+
+impl CatalogReadView {
+    pub fn visit_model_source(
+        &self,
+        target: BoundModelScan,
+        visit: &mut ModelSourceVisitor<'_>,
+    ) -> Result<(), SQLError> {
+        let (_, row, scan) = self.bound_scan(target)?;
+        let definition = self.planning_definition(target, row, &scan)?;
+        visit(definition, scan.runtime.optimizer()?)
+    }
+
+    pub(super) fn planning_definition<'a>(
+        &'a self,
+        target: BoundModelScan,
+        row: &'a StoredModelInstance,
+        scan: &SelectedScan<'a>,
+    ) -> Result<PlanningDefinition<'a>, SQLError> {
+        let definitions = &self.snapshot().definitions;
+        let identity = definitions
+            .packages
+            .artifact(scan.package)
+            .ok_or_else(|| error("58P01", "missing model implementation"))?;
+        let statistics = definitions
+            .model_statistics
+            .by_oid(row.oid.get())
+            .map(|(_, stats)| stats);
+        if statistics.is_some_and(|stats| {
+            stats.object_id != row.object_id || stats.index_generation != row.index_generation
+        }) {
+            return Err(error(
+                "XX001",
+                "model statistics refer to a different index generation",
+            ));
+        }
+        Ok(PlanningDefinition {
+            target,
+            package: scan.package,
+            model: scan.runtime.descriptor,
+            operation: scan.operation,
+            configuration: &row.configuration,
+            generations: ModelGenerations {
+                contract: identity.contract,
+                artifact: identity.artifact,
+                model: row.model_id(),
+                format: row.format_id(),
+                storage: row.storage_generation,
+                index: row.index_generation,
+                statistics: statistics.map(|stats| stats.generation),
+            },
+            statistics,
+        })
     }
 }
 

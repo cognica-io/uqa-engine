@@ -8,6 +8,8 @@ use super::*;
 use uqa_engine::Engine;
 use uqa_sql::ResultRow;
 
+mod instrumented;
+mod optimizer;
 mod restore;
 
 const ALL: &str =
@@ -272,7 +274,7 @@ fn a_series_range_does_not_spend_steps_on_peers_at_the_same_time() {
     let mut descriptor = manifest();
     let steps = NonZeroU32::new(8).unwrap();
     descriptor.extensions[0].models[0].limits.steps = steps;
-    let db = configured(descriptor, Series, b"bounded series")
+    let db = configured(MODEL, descriptor, Series, b"bounded series")
         .unwrap()
         .in_memory()
         .unwrap();

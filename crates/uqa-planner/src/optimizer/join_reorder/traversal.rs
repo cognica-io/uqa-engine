@@ -26,6 +26,7 @@ pub(in crate::optimizer) fn reorder_caller_plan(
     plan: MutableExecutablePlan,
     statistics: &dyn SourceStatistics,
     work: &ProductionControl<'_>,
+    reorder_joins: bool,
 ) -> OptimizerResult<OwnedExecutablePlan> {
     let storage = ProductionControl::uncontrolled();
     let mut output = Output::new(work);
@@ -35,6 +36,7 @@ pub(in crate::optimizer) fn reorder_caller_plan(
         work,
         &storage,
         &mut CallerPredicates::new(&mut output),
+        reorder_joins,
     )?;
     let (plan, _) = plan.finish(&storage)?.into_parts();
     Ok(OwnedExecutablePlan::from_parts(plan, output.finish()))
@@ -44,9 +46,17 @@ pub(in crate::optimizer) fn reorder_owned_plan(
     plan: MutableExecutablePlan,
     statistics: &dyn SourceStatistics,
     control: &ProductionControl<'_>,
+    reorder_joins: bool,
 ) -> OptimizerResult<MutableExecutablePlan> {
-    reorder(plan, statistics, control, control, &mut EmbeddedPredicates)
-        .map_err(|error| OptimizerError::Expression(error.into_sql()))
+    reorder(
+        plan,
+        statistics,
+        control,
+        control,
+        &mut EmbeddedPredicates,
+        reorder_joins,
+    )
+    .map_err(|error| OptimizerError::Expression(error.into_sql()))
 }
 
 pub(super) fn reorder(
@@ -55,12 +65,14 @@ pub(super) fn reorder(
     work: &ProductionControl<'_>,
     storage: &ProductionControl<'_>,
     output: &mut impl PredicateOutput,
+    reorder_joins: bool,
 ) -> OptimizerResult<MutableExecutablePlan> {
     Context {
         statistics,
         work,
         storage,
         output,
+        reorder_joins,
     }
     .plan(plan)
 }
@@ -84,6 +96,7 @@ struct Context<'a, 'c, P> {
     work: &'a ProductionControl<'c>,
     storage: &'a ProductionControl<'c>,
     output: &'a mut P,
+    reorder_joins: bool,
 }
 impl<P: PredicateOutput> Context<'_, '_, P> {
     fn plan(&mut self, plan: MutableExecutablePlan) -> OptimizerResult<MutableExecutablePlan> {
@@ -102,6 +115,7 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
             work: self.work,
             storage: self.storage,
             output: self.output,
+            reorder_joins: self.reorder_joins,
         }
         .query_in_scope(query)
     }
@@ -132,7 +146,7 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
                     unreachable!()
                 };
                 let predicates = where_predicates(&source, block.r#where.as_ref(), *self.work)?;
-                let source = self.source(source, &predicates)?;
+                let source = self.source(source, &predicates, Some(block))?;
                 drop(predicates);
                 query = query.replace_source(Some(source), self.storage)?;
             }
@@ -153,6 +167,7 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
             work: self.work,
             storage: self.storage,
             output: self.output,
+            reorder_joins: self.reorder_joins,
         }
         .command_in_scope(command)
     }
@@ -212,8 +227,9 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
             _ => unreachable!("selected mutation command"),
         };
         if !matches!(&*command, CommandPlan::Insert(_)) {
-            command = command
-                .try_map_source_with_parent(self.storage, |_, source| self.source(source, &[]))?;
+            command = command.try_map_source_with_parent(self.storage, |_, source| {
+                self.source(source, &[], None)
+            })?;
         }
         for index in 0..subqueries {
             command = command.try_map_query_child_with_parent(
@@ -228,25 +244,34 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
         &mut self,
         mut source: MutableSourcePlan,
         external: &[&ScalarExpr],
+        block: Option<&uqa_sql::plan::QueryBlockPlan>,
     ) -> OptimizerResult<MutableSourcePlan> {
         self.work.check().map_err(SQLError::from)?;
         match &*source {
             SourcePlan::Join { .. } => {
                 source = source.try_map_child(SourceChildSlot::Left, self.storage, |source| {
-                    self.source(source, &[])
+                    self.source(source, &[], None)
                 })?;
                 source = source.try_map_child(SourceChildSlot::Right, self.storage, |source| {
-                    self.source(source, &[])
+                    self.source(source, &[], None)
                 })?;
             }
             SourcePlan::Subquery { .. } => {
                 source = source.try_map_query(self.storage, |query| self.query(query))?;
             }
-            SourcePlan::Table { .. }
-            | SourcePlan::Values { .. }
-            | SourcePlan::Function { .. }
-            | SourcePlan::FunctionGroup { .. }
-            | SourcePlan::RetainedRows(_) => {}
+            SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
+                crate::optimizer::models::select(
+                    &mut source,
+                    block,
+                    self.statistics,
+                    self.work,
+                    self.storage,
+                )?;
+            }
+            SourcePlan::Table { .. } | SourcePlan::Values { .. } | SourcePlan::RetainedRows(_) => {}
+        }
+        if !self.reorder_joins || !matches!(&*source, SourcePlan::Join { .. }) {
+            return Ok(source);
         }
         let Some(prepared) =
             PreparedJoin::select(&source, external, self.statistics, self.work, self.output)?

@@ -21,6 +21,7 @@ pub(super) struct RelationMetadata<'a> {
 impl RelationMetadata<'_> {
     pub(super) fn as_join_relation(&self) -> JoinRelationRef<'_> {
         JoinRelationRef {
+            unique_column: None,
             alias: &self.alias,
             cardinality: self.cardinality,
             column_stats: &self.column_stats,

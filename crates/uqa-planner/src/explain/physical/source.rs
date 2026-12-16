@@ -71,17 +71,21 @@ impl Collector<'_, '_, '_> {
                 filters,
             ),
             SourcePlan::Function {
-                relations, args, ..
-            } => self.operator_join(relations.as_ref(), args, path),
+                binding,
+                relations,
+                args,
+                ..
+            } => {
+                self.model_source(binding.as_ref(), path)?;
+                self.operator_join(relations.as_ref(), args, path)
+            }
             SourcePlan::FunctionGroup { functions, .. } => {
                 for (index, function) in functions.iter().enumerate() {
-                    self.operator_join(
-                        function.relations.as_ref(),
-                        &function.args,
-                        &self
-                            .control
-                            .format(format_args!("{path}/Function {index}"))?,
-                    )?;
+                    let child = self
+                        .control
+                        .format(format_args!("{path}/Function {index}"))?;
+                    self.model_source(function.binding.as_ref(), &child)?;
+                    self.operator_join(function.relations.as_ref(), &function.args, &child)?;
                 }
                 Ok(())
             }

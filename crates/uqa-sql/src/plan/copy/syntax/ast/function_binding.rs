@@ -15,6 +15,15 @@ syntax_enum!(crate::ast::BooleanTest {
     IsNotUnknown
 });
 
+impl SyntaxCopy for crate::catalog::extensions::ModelChoice {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        copying.check()?;
+        Ok(self.clone())
+    }
+}
+
+syntax_struct!(crate::catalog::extensions::ModelScanBinding { target, access });
+
 syntax_struct!(crate::catalog::extensions::BoundModelScan {
     oid,
     object_id,

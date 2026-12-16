@@ -123,7 +123,7 @@ impl<'a> ModelRuntime<'a> {
             Request::Create => (Action::Create, &[][..]),
             Request::Scan {
                 operation: id,
-                path,
+                access,
                 projection,
                 arguments,
             } => {
@@ -136,13 +136,14 @@ impl<'a> ModelRuntime<'a> {
                 }
                 let path = paths
                     .iter()
-                    .find(|candidate| candidate.id == path)
+                    .find(|candidate| candidate.id == access.path)
                     .ok_or(ModelError::Invalid("unknown access path"))?;
                 check_arguments(host, op, arguments, control)?;
                 (
                     Action::Scan {
                         operation: op,
                         path,
+                        access,
                         projection,
                     },
                     arguments,
@@ -356,6 +357,7 @@ impl<H: ModelHost> Boundary<'_, H> {
             operation,
             path,
             projection: Projection::Rows,
+            ..
         } = self.action
         else {
             return Err(ModelError::Protocol("unexpected row output").into());

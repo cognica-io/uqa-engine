@@ -366,6 +366,7 @@ fn non_join_sources_do_not_collect_unused_where_predicates() {
                     &control,
                     &storage,
                     &mut CallerPredicates::new(&mut output),
+                    true,
                 )
                 .unwrap(),
             );

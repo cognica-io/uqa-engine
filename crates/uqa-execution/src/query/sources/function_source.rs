@@ -237,11 +237,29 @@ impl<'a> InitializedFunctionSource<'a> {
         prune: Option<&ColumnPrune>,
         projection: FunctionProjection<'_>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
-        let operator = crate::PhysicalRowIteratorScan::from_stream_with_control(
+        let mut operator = crate::PhysicalRowIteratorScan::from_stream_with_control(
             self.schema,
             self.rows,
             &projection.control,
         )?;
+        if let Some(access) = source
+            .binding
+            .and_then(FunctionBinding::model_binding)
+            .and_then(|scan| scan.access.as_ref())
+        {
+            let control = &projection.control;
+            let mut order = uqa_core::memory::ProductionVec::new(*control);
+            for item in &access.order {
+                let key = crate::PhysicalOrder {
+                    position: item.key.position as usize,
+                    nullable: item.nullable,
+                    descending: item.key.descending,
+                    nulls_first: Some(item.key.nulls_first),
+                };
+                order.push_produced(control.finish(key, control.empty_reservation())?)?;
+            }
+            operator.retain_order(order.finish()?, control);
+        }
         crate::query::source_projection::qualify_source_with_control(
             operator,
             None,

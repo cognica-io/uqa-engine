@@ -28,7 +28,7 @@ impl GraphNameCatalog for Engine {
 impl TableFunctionSession for Engine {
     fn model_scan(
         &self,
-        selected: uqa_sql::catalog::extensions::BoundModelScan,
+        selected: &uqa_sql::catalog::extensions::ModelScanBinding,
         arguments: uqa_core::memory::Produced<Vec<Value>>,
     ) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
         uqa_execution::catalog::extensions::instances::ModelScanContext {

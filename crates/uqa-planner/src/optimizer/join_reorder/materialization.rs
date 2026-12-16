@@ -70,6 +70,7 @@ impl PredicateOutput for EmbeddedPredicates {
 
 pub(super) struct PreparedJoin {
     tree: Produced<JoinPlan>,
+    accesses: super::alternatives::Accesses,
     positions: Produced<Vec<u64>>,
     original_count: usize,
     groups: PredicateGroups,
@@ -107,6 +108,7 @@ impl PreparedJoin {
         output.prepare(&groups, work)?;
         Ok(Self {
             tree: selected.tree,
+            accesses: selected.accesses,
             positions: selected.masks,
             original_count: selected.original_count,
             groups,
@@ -139,6 +141,8 @@ impl PreparedJoin {
             "all original join predicates moved"
         );
         drop(self.positions);
+        self.accesses
+            .assign(&mut sources.atoms[..sources.atom_count], storage)?;
         let mut nodes = self.groups.ranges().enumerate();
         let plan = sources.materialize(
             &self.tree,

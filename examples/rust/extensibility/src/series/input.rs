@@ -10,30 +10,12 @@ use super::{
     codec::{Identity, Reading},
     ModelControl, ModelError, ModelResult, Value,
 };
+use crate::model_support::Object;
 use serde::{
-    de::{value::MapAccessDeserializer, MapAccess, SeqAccess, Visitor},
+    de::{SeqAccess, Visitor},
     Deserialize, Deserializer,
 };
-use std::marker::PhantomData;
 use uqa_core::memory::BudgetedVec;
-
-pub(super) struct Object<T>(pub T);
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
-    fn deserialize<D: Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
-        struct OnlyMap<T>(PhantomData<T>);
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for OnlyMap<T> {
-            type Value = Object<T>;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a JSON object")
-            }
-            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
-                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
-            }
-        }
-        reader.deserialize_map(OnlyMap(PhantomData))
-    }
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

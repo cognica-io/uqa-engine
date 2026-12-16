@@ -6,7 +6,9 @@
 
 //! A stored binding retains both the catalog address and the incarnation.
 //! The instance name is display syntax after selection.
+use super::models::SelectedModelAccess;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BoundModelScan {
@@ -14,6 +16,81 @@ pub struct BoundModelScan {
     pub object_id: [u8; 16],
     pub schema_generation: [u8; 16],
     pub operation: NonZeroU32,
+}
+
+/// The nondominated physical alternatives of one call, retained across
+/// join enumeration. All copies share a single planning lease.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelChoice {
+    alternatives: Arc<Produced<Vec<SelectedModelAccess>>>,
+    selected: usize,
+}
+
+impl ModelChoice {
+    pub fn new(
+        alternatives: Produced<Vec<SelectedModelAccess>>,
+        selected: usize,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        if selected >= alternatives.len() {
+            return Err(SQLError::Internal(
+                "missing model access alternative".into(),
+            ));
+        }
+        Ok(Self {
+            alternatives: alternatives.into_shared(control)?,
+            selected,
+        })
+    }
+    pub fn alternatives(&self) -> &[SelectedModelAccess] {
+        &self.alternatives
+    }
+    pub fn index(&self) -> usize {
+        self.selected
+    }
+    pub fn choose(&self, selected: usize) -> Result<Self, SQLError> {
+        if selected >= self.alternatives.len() {
+            return Err(SQLError::Internal(
+                "invalid model access alternative".into(),
+            ));
+        }
+        Ok(Self {
+            alternatives: Arc::clone(&self.alternatives),
+            selected,
+        })
+    }
+}
+impl std::ops::Deref for ModelChoice {
+    type Target = SelectedModelAccess;
+    fn deref(&self) -> &Self::Target {
+        &self.alternatives[self.selected]
+    }
+}
+impl uqa_core::memory::ObserveAllocations for ModelChoice {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        observer.child(&self.alternatives)
+    }
+}
+
+/// Persist only the logical address. Each new planning pass derives its
+/// physical choice from the statement's own snapshot and parameters.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct ModelScanBinding {
+    pub target: BoundModelScan,
+    #[serde(skip)]
+    pub access: Option<ModelChoice>,
+}
+impl From<BoundModelScan> for ModelScanBinding {
+    fn from(target: BoundModelScan) -> Self {
+        Self {
+            target,
+            access: None,
+        }
+    }
 }
 
 use super::{procedures, MODEL_SCHEMA};
@@ -132,7 +209,9 @@ impl ModelSignature {
         let (mut binding, memory) =
             FunctionBinding::builtin_by_name_with_control(name, None, control)?.into_parts();
         let value = control.reserve(size_of::<FunctionValueBinding>())?;
-        binding.value_binding = Some(Box::new(FunctionValueBinding::ModelScan(self.target)));
+        binding.value_binding = Some(Box::new(FunctionValueBinding::ModelScan(
+            self.target.into(),
+        )));
         Ok(control.finish(binding, control.combine(memory, value))?)
     }
 }

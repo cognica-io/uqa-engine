@@ -338,7 +338,14 @@ impl PlanCostEstimator<'_, '_> {
         }
         self.finish(
             &mut cost,
-            !block.order_by.is_empty(),
+            !block.order_by.is_empty()
+                && !block
+                    .from
+                    .as_ref()
+                    .and_then(|source| crate::optimizer::models::source_access(source))
+                    .is_some_and(|(_, access)| {
+                        access.ordered_prefix as usize == block.order_by.len()
+                    }),
             block.limit.as_ref(),
             block.offset.as_ref(),
         );
@@ -449,6 +456,7 @@ impl PlanCostEstimator<'_, '_> {
                     self.filter(&mut indexed, predicate, &RelationStats::default())?;
                     return Ok(indexed);
                 }
+                let access = crate::optimizer::models::source_access(right);
                 let right = self.source(right, None, scope, capture, filters)?;
                 let equality = on.as_ref().is_some_and(has_equality) || using.is_some() || *natural;
                 let operator = if matches!(kind, JoinKind::Cross) {
@@ -475,7 +483,10 @@ impl PlanCostEstimator<'_, '_> {
                 } else {
                     1.0
                 };
-                self.join_cost(*kind, operator, *lateral, left, right, selectivity)
+                let rescan = lateral.then(|| {
+                    access.map_or(right.execution, |(_, choice)| choice.costs.rescan.get())
+                });
+                self.join_cost(*kind, operator, rescan, left, right, selectivity)
             }
             SourcePlan::Function { .. } => self.function_source(source),
             SourcePlan::FunctionGroup { functions, .. } => PlanCost {
@@ -491,6 +502,14 @@ impl PlanCostEstimator<'_, '_> {
     }
 
     fn function_source(&self, source: &SourcePlan) -> PlanCost {
+        if let Some((_, access)) = crate::optimizer::models::source_access(source) {
+            return PlanCost {
+                rows: access.work.rows as f64,
+                execution: access.costs.total.get(),
+                startup: access.costs.startup.get(),
+                relations: 1,
+            };
+        }
         self.statistics.source_access_estimate(source).map_or_else(
             || PlanCost {
                 rows: DEFAULT_ROWS,
@@ -511,7 +530,7 @@ impl PlanCostEstimator<'_, '_> {
         &self,
         kind: JoinKind,
         operator: OperatorKind,
-        lateral: bool,
+        rescan: Option<f64>,
         mut left: PlanCost,
         right: PlanCost,
         selectivity: f64,
@@ -536,8 +555,8 @@ impl PlanCostEstimator<'_, '_> {
             .costs
             .estimate_join(operator, left.rows, right.rows)
             .total();
-        if lateral {
-            left.execution += right.execution * (left.rows - 1.0).max(0.0);
+        if let Some(rescan) = rescan {
+            left.execution += rescan * (left.rows - 1.0).max(0.0);
         }
         left.add_child(right);
         let rows = left.rows * right.rows * selectivity;

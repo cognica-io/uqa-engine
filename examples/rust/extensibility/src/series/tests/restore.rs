@@ -18,7 +18,7 @@ mod completion;
 mod failures;
 
 #[derive(Clone, Copy, Debug)]
-enum Provider {
+pub(super) enum Provider {
     Memory,
     SQLiteNative,
     SQLiteKV,
@@ -26,7 +26,7 @@ enum Provider {
 }
 
 impl Provider {
-    fn open(
+    pub(super) fn open(
         self,
         path: &Path,
         config: DatabaseStartup,
@@ -70,11 +70,42 @@ fn public_package_reopens_and_restores_all_logical_indexes(
     )]
     provider: Provider,
 ) {
+    compare_images(
+        provider,
+        || startup().unwrap(),
+        |source| {
+            run(source).unwrap();
+            rows(source, ANALYZE);
+        },
+        |source| {
+            for command in [MORE, REMOVE, UPGRADE, GRADED, ANALYZE] {
+                rows(source, command);
+            }
+        },
+        observed,
+        |provider, path| {
+            let mut incompatible = manifest();
+            incompatible.extensions[0].models[0]
+                .semantic_revision
+                .push_str("-changed");
+            let mismatched = configured(MODEL, incompatible, Series, ARTIFACT).unwrap();
+            assert!(provider.open(path, mismatched).is_err());
+        },
+    );
+}
+
+fn compare_images<T: std::fmt::Debug + PartialEq>(
+    provider: Provider,
+    startup: impl Fn() -> DatabaseStartup,
+    create: impl FnOnce(&Engine),
+    mutate: impl FnOnce(&Engine),
+    observed: impl Fn(&Engine) -> T,
+    check: impl FnOnce(Provider, &Path),
+) {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("telemetry");
-    let source = provider.open(&path, startup().unwrap()).unwrap();
-    run(&source).unwrap();
-    rows(&source, ANALYZE);
+    let path = dir.path().join("models");
+    let source = provider.open(&path, startup()).unwrap();
+    create(&source);
     let control = StorageReadControl::with_limit(64 << 20);
     let repository = LocalRepository::create(
         dir.path().join("repository"),
@@ -99,9 +130,7 @@ fn public_package_reopens_and_restores_all_logical_indexes(
     let base = capture(None);
     let untouched = capture(Some(base));
     rows(&source, "BEGIN");
-    for command in [MORE, REMOVE, UPGRADE, GRADED, ANALYZE] {
-        rows(&source, command);
-    }
+    mutate(&source);
     rows(&source, "COMMIT");
     let changed = observed(&source);
     assert_ne!(initial, changed);
@@ -111,13 +140,8 @@ fn public_package_reopens_and_restores_all_logical_indexes(
     drop(source);
     if !matches!(provider, Provider::Memory) {
         assert!(provider.open(&path, DatabaseStartup::default()).is_err());
-        let mut incompatible = manifest();
-        incompatible.extensions[0].models[0]
-            .semantic_revision
-            .push_str("-changed");
-        let mismatched = configured(incompatible, Series, ARTIFACT).unwrap();
-        assert!(provider.open(&path, mismatched).is_err());
-        let reopened = provider.open(&path, startup().unwrap()).unwrap();
+        check(provider, &path);
+        let reopened = provider.open(&path, startup()).unwrap();
         assert_eq!(observed(&reopened), changed);
         reopened.close().unwrap();
     }
@@ -129,14 +153,68 @@ fn public_package_reopens_and_restores_all_logical_indexes(
         ("full", full, &changed),
     ] {
         let destination = provider.target(&dir.path().join(name));
-        let config = RestoreConfiguration::from(RestoreOptions::default())
-            .with_database_startup(startup().unwrap());
+        let config =
+            RestoreConfiguration::from(RestoreOptions::default()).with_database_startup(startup());
         let mut restore = admin
             .begin_restore(&repository, id, destination, config, &control)
             .unwrap();
         let restored = restore.finish().unwrap();
         assert_eq!(&observed(&restored), expected, "{name}");
     }
+}
+
+#[rstest::rstest]
+fn dictionary_predicates_and_point_reads_survive_restore(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKV,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    use crate::dictionary;
+    let set = |item, weight| {
+        format!(
+            r#"CALL uqa_data_model.apply('catalogue','edit','{{"action":"set","item":{item},"weight":{weight}}}')"#
+        )
+    };
+    let observe = |db: &Engine| {
+        let mut found = vec![];
+        for item in [-8, 0, 13] {
+            let sql = format!("SELECT * FROM uqa_data_model.scan('catalogue','find',{item})");
+            let plan = super::optimizer::access(db, &sql);
+            assert_eq!(plan["Predicate"], "Equality", "{plan}");
+            assert_eq!(plan["Maximum Rows"], 1);
+            assert_eq!(plan["Unique Key"], "[0]");
+            assert_eq!(plan["Access Payload Bytes"], size_of::<i64>());
+            found.extend(rows(db, &sql));
+        }
+        found
+    };
+    compare_images(
+        provider,
+        || dictionary::startup().unwrap(),
+        |db| {
+            dictionary::run(db).unwrap();
+            rows(db, &set(0, 3));
+            assert_eq!(observe(db).len(), 2);
+        },
+        |db| {
+            rows(db, &set(-8, 49));
+            rows(db, &set(13, 41));
+            rows(
+                db,
+                r#"CALL uqa_data_model.apply('catalogue','edit','{"action":"remove","item":0}')"#,
+            );
+            let data = observe(db);
+            assert_eq!(data.len(), 2);
+            assert_eq!(data[0]["weight"], Value::Int(49));
+            assert_eq!(data[1]["item"], Value::Int(13));
+        },
+        observe,
+        |provider, path| assert!(provider.open(path, startup().unwrap()).is_err()),
+    );
 }
 
 fn append(sequence: i64) -> String {
@@ -275,20 +353,25 @@ fn serializable_empty_model_ranges_prevent_write_skew(
         .unwrap();
     rows(&db, INSTALL);
     rows(&db, CREATE);
+    empty_predicate(
+        &db,
+        "PREPARE empty AS SELECT * FROM uqa_data_model.scan('readings','range',$1,$2,$3)",
+        "EXECUTE empty(7,99,201)",
+    );
+}
+
+fn empty_predicate(db: &Engine, prepare: &str, execute: &str) {
     let other = db.new_session().unwrap();
-    for session in [&db, &other] {
+    for session in [db, &other] {
         rows(session, "SET lock_timeout='2s'");
-        rows(
-            session,
-            "PREPARE empty AS SELECT * FROM uqa_data_model.scan('readings','range',$1,$2,$3)",
-        );
+        rows(session, prepare);
         rows(session, "BEGIN ISOLATION LEVEL SERIALIZABLE");
         rows(session, "SAVEPOINT predicate");
-        assert!(rows(session, "EXECUTE empty(7,99,201)").is_empty());
+        assert!(rows(session, execute).is_empty());
         rows(session, "ROLLBACK TO predicate");
     }
-    rows(&db, &append(1));
-    rows(&db, "COMMIT");
+    rows(db, &append(1));
+    rows(db, "COMMIT");
     let aborted = other
         .sql(&append(2), &[])
         .and_then(|_| other.sql("COMMIT", &[]))
@@ -296,4 +379,50 @@ fn serializable_empty_model_ranges_prevent_write_skew(
     assert_eq!(aborted.sqlstate(), Some("40001"), "{aborted:?}");
     rows(&other, "ROLLBACK");
     assert_eq!(observed(&other).0.len(), 1);
+}
+
+#[rstest::rstest]
+#[case(super::optimizer::FULL, layout::SAMPLES)]
+#[case(super::optimizer::TIME, layout::TIMES)]
+#[case(super::optimizer::WINDOW, layout::VALUES)]
+fn serializable_empty_chosen_access_retains_the_predicate_after_rollback(
+    #[case] sql: &str,
+    #[case] section: uqa_engine::extensions::models::SectionID,
+    #[values(Provider::SQLiteNative, Provider::SQLiteKV, Provider::Redb)] provider: Provider,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let trace = super::instrumented::Instrumented::default();
+    let db = provider
+        .open(&dir.path().join("empty"), trace.startup())
+        .unwrap();
+    super::optimizer::initialize(&db);
+    empty_predicate(&db, &format!("PREPARE empty AS {sql}"), "EXECUTE empty");
+    let scanned = trace.trace();
+    assert_eq!(scanned.selected[..2], [section; 2]);
+    assert_eq!(scanned.reads[..2], [section; 2]);
+}
+
+#[rstest::rstest]
+#[case(super::optimizer::FULL, layout::SAMPLES)]
+#[case(super::optimizer::TIME, layout::TIMES)]
+#[case(super::optimizer::WINDOW, layout::VALUES)]
+fn in_memory_selected_access_tracks_private_rows_and_rollback(
+    #[case] sql: &str,
+    #[case] section: uqa_engine::extensions::models::SectionID,
+) {
+    let trace = super::instrumented::Instrumented::default();
+    let db = trace.startup().in_memory().unwrap();
+    super::optimizer::initialize(&db);
+    rows(&db, &format!("PREPARE empty AS {sql}"));
+    rows(
+        &db,
+        "BEGIN ISOLATION LEVEL SERIALIZABLE; SAVEPOINT before_insert",
+    );
+    assert!(rows(&db, "EXECUTE empty").is_empty());
+    rows(&db, &append(1));
+    assert_eq!(rows(&db, "EXECUTE empty").len(), 1);
+    rows(&db, "ROLLBACK TO before_insert");
+    assert!(rows(&db, "EXECUTE empty").is_empty());
+    rows(&db, "COMMIT");
+    assert_eq!(trace.trace().selected, [section; 3]);
 }
