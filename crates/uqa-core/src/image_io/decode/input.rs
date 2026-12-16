@@ -144,6 +144,11 @@ impl AsyncImageInput<'_> {
 
     pub async fn bytes_with_limit(&mut self, maximum: usize) -> ImageIoResult<Budgeted<Vec<u8>>> {
         let length = self.length(maximum).await?;
+        self.payload(length).await
+    }
+
+    /// Read a body after its owner has interpreted and bounded the frame length.
+    pub(crate) async fn payload(&mut self, length: usize) -> ImageIoResult<Budgeted<Vec<u8>>> {
         let mut bytes = BudgetedVec::new(self.memory);
         bytes.reserve(length)?;
         while bytes.len() < length {
