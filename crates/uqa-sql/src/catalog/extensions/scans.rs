@@ -55,6 +55,13 @@ fn invalid_call() -> SQLError {
 impl ModelSignature {
     pub const SELECTORS: [ColumnType; 2] = [ColumnType::Text, ColumnType::Text];
 
+    pub(crate) fn selected(name: &str, binding: Option<&FunctionBinding>) -> bool {
+        match binding {
+            Some(binding) => binding.model_scan().is_some(),
+            None => procedures::local_name(name) == Some(RelationName::decoded(SCAN)),
+        }
+    }
+
     pub(crate) fn resolve(
         routines: &dyn RoutineResolution,
         name: &str,
@@ -68,7 +75,7 @@ impl ModelSignature {
             };
             routines.model_signature(ScanRequest::Bound(bound), control)?
         } else {
-            if procedures::local_name(name) != Some(RelationName::decoded(SCAN)) {
+            if !Self::selected(name, None) {
                 return Ok(None);
             }
             let [instance, operation, ..] = args else {

@@ -24,7 +24,11 @@ use uqa_storage::{
 
 pub(super) enum Records {
     Memory(MemoryModelRecords),
-    Persistent(PersistentStorageSession),
+    Persistent {
+        writer: PersistentStorageSession,
+        snapshot: crate::catalog::CatalogRecordSnapshot,
+        reader: Option<PersistentStorageSession>,
+    },
 }
 
 fn store(session: &PersistentStorageSession) -> Result<&dyn ModelStore, SQLError> {
@@ -43,7 +47,11 @@ impl Records {
     pub(super) fn current(registry: &dyn ExtensionPublication) -> Self {
         registry.named_tuple_storage().map_or_else(
             || Self::Memory(registry.memory_model_records()),
-            Self::Persistent,
+            |writer| Self::Persistent {
+                writer,
+                snapshot: registry.catalog_record_snapshot(),
+                reader: None,
+            },
         )
     }
 
@@ -62,22 +70,37 @@ impl Records {
         let control = registry.model_resources()?;
         match self {
             Self::Memory(records) => records.apply(owner, ModelWrite::Retire, &control),
-            Self::Persistent(session) => store(session)?.apply(owner, ModelWrite::Retire, &control),
+            Self::Persistent { writer, .. } => {
+                store(writer)?.apply(owner, ModelWrite::Retire, &control)
+            }
         }
         .map_err(|err| storage_error("retire data model", &err))
     }
 
-    pub(super) fn source(&self) -> Result<RecordSource<'_>, SQLError> {
+    pub(super) fn source(&mut self) -> Result<RecordSource<'_>, SQLError> {
         Ok(match self {
             Self::Memory(records) => RecordSource::Memory(records),
-            Self::Persistent(session) => RecordSource::Persistent(store(session)?),
+            Self::Persistent {
+                writer,
+                snapshot,
+                reader,
+            } => {
+                if reader.is_none() && writer.backend.transaction_model().is_versioned() {
+                    *reader = Some(snapshot.retain(writer.backend.as_ref())?);
+                }
+                RecordSource::Persistent(store(reader.as_ref().unwrap_or(writer))?)
+            }
         })
     }
 
     fn target(&mut self) -> Result<RecordTarget<'_>, SQLError> {
         Ok(match self {
             Self::Memory(records) => RecordTarget::Memory(records),
-            Self::Persistent(session) => RecordTarget::Persistent(store(session)?),
+            Self::Persistent { writer, reader, .. } => {
+                // Rebind the next read to the private root produced by this batch.
+                *reader = None;
+                RecordTarget::Persistent(store(writer)?)
+            }
         })
     }
 }

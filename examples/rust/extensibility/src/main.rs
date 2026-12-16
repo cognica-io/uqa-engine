@@ -8,6 +8,7 @@
 
 #[cfg(test)]
 mod rational;
+mod series;
 
 use uqa_core::Value;
 use uqa_engine::{
@@ -17,7 +18,8 @@ use uqa_engine::{
 use uqa_sql::SQLError;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let engine = Engine::new();
+    let engine = series::startup()?.in_memory()?;
+    series::run(&engine)?;
     load_samples(&engine)?;
     let options = SQLFunctionOptions::read_only(SQLFunctionVolatility::Immutable);
     engine.register_scalar_function_with_options("normalize_label", options, normalize_label)?;

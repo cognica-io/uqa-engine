@@ -77,6 +77,31 @@ type Registry<R> = DefinitionRegistry<<R as NamedRow>::Key, R>;
 /// The storage and physical addresses are common to named tuple catalogs. Each owner supplies its name and row codec.
 pub trait NamedTupleStorage {
     fn named_tuple_storage(&self) -> Option<PersistentStorageSession>;
+    fn catalog_record_snapshot(&self) -> CatalogRecordSnapshot;
+}
+
+/// Transaction visibility for physical records associated with catalog objects.
+/// A fixed committed boundary still includes this transaction's private writes.
+pub struct CatalogRecordSnapshot {
+    pub boundary: Option<Arc<uqa_storage::mvcc::CommittedReadBoundary>>,
+    pub cancellation: CancellationToken,
+}
+
+impl CatalogRecordSnapshot {
+    pub fn retain(
+        &self,
+        backend: &dyn uqa_storage::PersistentStorageBackend,
+    ) -> Result<PersistentStorageSession, SQLError> {
+        match self.boundary.as_deref() {
+            Some(boundary) => {
+                backend.open_read_session_with_private_changes(boundary, &self.cancellation)
+            }
+            None => backend.open_retained_read_session(&self.cancellation),
+        }
+        .map_err(|error| {
+            crate::storage_errors::storage_error("retain physical catalog rows", &error)
+        })
+    }
 }
 
 pub trait NamedRow:

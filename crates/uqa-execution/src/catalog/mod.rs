@@ -26,7 +26,7 @@ mod image_input_tests;
 pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
-pub use named_tuples::NamedTupleStorage;
+pub use named_tuples::{CatalogRecordSnapshot, NamedTupleStorage};
 pub mod casts;
 pub mod extensions;
 pub mod index_support;

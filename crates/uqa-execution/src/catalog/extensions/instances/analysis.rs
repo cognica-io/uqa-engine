@@ -109,7 +109,7 @@ impl ExtensionContext<'_> {
             .format(row.format_id())
             .ok_or_else(|| error("XX001", "missing model format"))?;
         let control = self.registry.model_resources()?;
-        let current = Records::current(self.registry);
+        let mut current = Records::current(self.registry);
         let source = current.source()?;
         let owner = namespace(row)?;
         let mut sections = BudgetedVec::new(control.memory());

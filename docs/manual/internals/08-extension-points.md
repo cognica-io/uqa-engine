@@ -149,9 +149,13 @@ The host selects the instance and storage generation. Extensions supply only the
 
 Memory uses the database's existing snapshot and rollback mechanism. Native SQLite, SQLite Key/Value and redb retain their logical sessions. Full and incremental backups include model data and counters.
 
+At `READ COMMITTED`, the next statement can see another session's committed writes. At `REPEATABLE READ` and `SERIALIZABLE`, a scan uses the transaction's fixed data snapshot with its private changes. For a shared counter, only this transaction's delta is added to the value on that snapshot. Rolling back to a savepoint restores both the private rows and their counter changes. Serializable scans also register reads of empty key ranges.
+
 ### Invocation and output
 
-A `ModelImplementation` validates the configuration and stored records and creates a separate `Invocation` for each call. Keep mutable state in that invocation. Return one borrowed effect from `resume`. The driver processes it after the callback returns. A page owns its bytes and the next callback borrows them only for the duration of that call. An index scan may fetch an entity by key. It cannot switch to an undeclared scan or write records.
+A `ModelImplementation` validates the configuration and stored records and creates a separate `Invocation` for each call. Keep mutable state in that invocation. Return one effect from `resume`. The driver processes it after the callback returns. A page owns its bytes and the next callback borrows them only for the duration of that call. An index scan may fetch an entity by key. It cannot switch to an undeclared scan or write records.
+
+Use `Effect::stage(&changes, control)` when one write affects several sections. The effect owns the change descriptors and charges them to the invocation. The keys, expected values and replacements can borrow buffers held by the invocation. The host validates them before the next call to `resume`. The [time-series writer](../../../examples/rust/extensibility/src/series/writes.rs) uses a single batch for a primary row, two secondary entries and one counter delta.
 
 | Effect | Host behavior |
 | --- | --- |
@@ -164,6 +168,23 @@ A `ModelImplementation` validates the configuration and stored records and creat
 Call `advance` with ownership of a cursor. A batch returns its successor cursor. Completion returns the host with its private changes. The host owns snapshot isolation, type checks and rollback of unpublished effects on failure or early drop. Each continuation consumes a step, including reads without output. The invocation uses a child of the statement memory budget and observes the original cancellation token. Output keeps its reservation until the consumer releases it.
 
 For a scan with output width $w$ and a batch of $n$ cells, the driver admits exactly $n/w$ rows when $w>0$, $n>0$ and $w$ divides $n$. Copying each consecutive group of $w$ cells once preserves row order and bag multiplicity. The driver accumulates the row count and the last document ID across callbacks. Consequently, splitting a valid output into smaller batches leaves the count and document order checks unchanged. Every read and stage borrows the original host. The callback has no transaction handle and cannot replace that host.
+
+### Rust time-series example
+
+The [telemetry package](../../../examples/rust/extensibility/src/series.rs) registers its descriptor and runtime through `DatabaseStartup`. In an engine opened with that registry, the following statements insert two samples and select the first one. The range includes its lower bound and excludes its upper bound.
+
+```sql
+CREATE EXTENSION telemetry;
+CALL uqa_data_model.create_instance('readings', 'telemetry.samples', '{}');
+CALL uqa_data_model.apply('readings', 'append',
+    '[{"series_id":7,"timestamp_ns":100,"sequence":0,"value":21.5},
+      {"series_id":7,"timestamp_ns":200,"sequence":0,"value":22.0}]'::jsonb);
+SELECT * FROM uqa_data_model.scan('readings', 'range', 7, 100, 200);
+```
+
+The package defines the sample key as `(series_id, timestamp_ns, sequence)`. Each field is a signed 64-bit integer and the sequence must be nonnegative. The `by_value` operation takes the same arguments as `range` followed by the inclusive lower and exclusive upper limits for the measured value. It traverses a value index and checks the series and time interval against each candidate. The `count_samples` operation reads a shared counter. The `delete_samples` command accepts an array of sample keys.
+
+To migrate this example, call `CALL uqa_data_model.upgrade_instance('readings', 2, '{}')`. Format 2 adds a nullable `quality` column. The writer reads the old generation and populates the new one using the same primary, index and counter edits as a new sample. Existing samples have NULL quality.
 
 ## Runtime SQL functions
 

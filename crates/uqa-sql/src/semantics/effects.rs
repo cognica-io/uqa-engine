@@ -340,6 +340,13 @@ fn function_may_mutate_engine(
 ) -> Result<bool, SQLError> {
     use crate::catalog::builtin_routines::{BackendFunction, CatalogScalar, SequenceFunction};
 
+    // Scans hold a model definition lock for the statement, including read-only calls.
+    if classification.include_transaction_scopes
+        && crate::catalog::extensions::ModelSignature::selected(name, binding)
+    {
+        return Ok(true);
+    }
+
     let identity = super::functions::lowercase_function_name(name);
     if binding.is_none_or(|binding| !binding.builtin) {
         if classification.include_permitted_mutations
