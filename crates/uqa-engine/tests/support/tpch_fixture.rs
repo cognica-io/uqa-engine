@@ -238,7 +238,9 @@ fn canonical_value(value: &Value) -> String {
         }
         Value::Temporal(value) => value.to_sql_string(),
         Value::BitString(_) => uqa_sql::expr::value_to_string(value).expect("SQL bit output"),
-        Value::Enum(value) => panic!("TPC-H results contain no enum values: {value:?}"),
+        Value::Enum(_) | Value::Extension(_) => {
+            panic!("TPC-H results contain no user-defined scalar values: {value:?}")
+        }
         Value::Bytes(value) => {
             let mut encoded = String::with_capacity(value.len() * 2);
             for byte in value {

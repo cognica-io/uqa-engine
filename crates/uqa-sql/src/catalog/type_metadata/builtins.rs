@@ -131,10 +131,11 @@ fn builtin_name_occupancy_matches_scalar_array_and_pseudo_type_declarations() {
             declared.insert(pg_type_name(&ColumnType::Array(Box::new(ty.clone()))));
         }
     }
-    let pseudo_names = super::P::ALL
-        .into_iter()
-        .map(super::P::name)
-        .chain(super::ROUTINE_PSEUDO_TYPES.iter().map(|(name, _)| *name));
+    let pseudo_names = super::P::ALL.into_iter().map(super::P::name).chain(
+        super::RoutinePseudoType::SPECIAL
+            .iter()
+            .map(|(_, name, _)| *name),
+    );
     declared.extend(pseudo_names.clone().map(str::to_owned));
     let names = TYPES
         .iter()

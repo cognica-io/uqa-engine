@@ -10,10 +10,11 @@ use crate::ast::{
     FunctionReturns, FunctionVolatility, ObjectACLEntry, RoutineAttributeClauses,
     RoutineColumnTypeReference, RoutineDefaultType, RoutineSecurityAttributes, SQLBodyForm,
 };
-use crate::catalog::languages::RoutineLanguage;
+use crate::catalog::{extensions::TypeFunction, languages::RoutineLanguage};
 use uqa_core::catalog_role::RoleIdentity;
 
 empty! {
+    TypeFunction => TypeFunction::Input,
     RoutineLanguage => RoutineLanguage::Unresolved(String::new()),
     u32 => 0, f32 => 0.0, [u8; 16] => [0; 16], RoleIdentity => RoleIdentity::BOOTSTRAP,
     FunctionParamMode => FunctionParamMode::In, FunctionReturns => FunctionReturns::None,
@@ -144,4 +145,24 @@ syntax_struct!(FunctionParam {
     default,
     default_type
 });
-syntax_enum!(FunctionBody, FunctionBody::Source(String::new()); 0 => Source(value), 1 => Statements(value));
+syntax_enum!(crate::ast::RoutineSupport, crate::ast::RoutineSupport::Unresolved(String::new()); 0 => Unresolved(name), 1 => Builtin(oid));
+syntax_struct!(crate::ast::ExternalFunction {
+    module,
+    symbol,
+    binding
+});
+syntax_struct!(crate::ast::BoundTypeFunction {
+    contract,
+    export,
+    operation
+});
+leaf!(TypeFunction, |input, _memory, read| Ok::<_, SQLError>(
+    match read!(input.binary.array::<1>())?[0] {
+        0 => Self::Input,
+        1 => Self::Output,
+        2 => Self::Receive,
+        3 => Self::Send,
+        _ => return Err(invalid("type function")),
+    }
+));
+syntax_enum!(FunctionBody, FunctionBody::Source(String::new()); 0 => Source(value), 1 => Statements(value),2=>External(value));

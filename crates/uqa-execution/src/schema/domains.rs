@@ -110,7 +110,9 @@ pub fn create_domain(
         },
     )?;
     domain::publish(context.publication, &before, registry)?;
-    context.shells.complete(shell.as_ref())?;
+    context
+        .shells
+        .complete(shell.as_ref(), uqa_sql::ast::UserTypeKind::Domain)?;
     context.changes.catalog_registry_changed();
     Ok(())
 }

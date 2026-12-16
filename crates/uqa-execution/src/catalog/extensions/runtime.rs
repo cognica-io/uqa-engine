@@ -8,6 +8,7 @@
 //! lifetime. The immutable descriptor view alone is passed to SQL binding.
 
 mod codec;
+mod functions;
 pub use codec::{
     ByteOutput, OutputError, TextOutput, TypeCodec, TypeContext, TypeError, TypeImplementation,
     TypeRequest, TypeResult, TypeRuntime,

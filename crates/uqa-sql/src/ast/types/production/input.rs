@@ -6,6 +6,7 @@
 
 //! Inline and retained type copies share each node, name and lease transition.
 
+use super::super::ShellTypeReference;
 use super::{ColumnType, Produced, ProductionControl, ValueRetentionError};
 use crate::ast::{CompositeTypeReference, EnumTypeReference, RangeTypeReference};
 use std::future::Future;
@@ -132,6 +133,7 @@ async fn node<W: Work>(
             control.finish(ColumnType::Void, control.empty_reservation())?,
             control,
         )?,
+        ColumnType::Shell(value) => reference!(value, ShellTypeReference, Shell, oid, object_id),
         ColumnType::Enum(value) => reference!(value, EnumTypeReference, Enum, oid, array_oid),
         ColumnType::Composite(value) => {
             reference!(

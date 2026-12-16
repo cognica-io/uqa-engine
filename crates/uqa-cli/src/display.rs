@@ -91,7 +91,9 @@ pub(super) fn sql_type_name(ty: &ColumnType) -> String {
         ColumnType::Domain { schema, name, .. } => format!("{schema}.{name}"),
         ColumnType::Enum(reference) => format!("{}.{}", reference.schema, reference.name),
         ColumnType::Composite(reference) => format!("{}.{}", reference.schema, reference.name),
-        ColumnType::DeclaredRange(_) | ColumnType::DeclaredMultirange(_) => ty.display_name(),
+        ColumnType::Shell(_) | ColumnType::DeclaredRange(_) | ColumnType::DeclaredMultirange(_) => {
+            ty.display_name()
+        }
         ColumnType::Array(element) => format!("{}[]", sql_type_name(element)),
         _ => ty.sql_name(),
     }

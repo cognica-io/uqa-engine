@@ -137,6 +137,10 @@ fn execute_entry(
         SetPlacementScope::compiled_source()
     };
     invoke(context.session, function, definition, || {
+        if let uqa_sql::ast::FunctionBody::External(external) = &definition.body {
+            let value = super::external::call(context, definition, external, &bound)?;
+            return Ok(RoutineOutcome::scalar(value));
+        }
         if definition.language == RoutineLanguage::Internal {
             let result = uqa_sql::ast::UserTypeIdentity::parse(
                 uqa_sql::routines::declaration::result_type_name(definition),
@@ -160,13 +164,7 @@ fn execute_entry(
                 context.runtime.expressions,
                 &control,
             )?;
-            return Ok(RoutineOutcome {
-                value: produced.into_parts().0,
-                out_values: Vec::new(),
-                set_rows: Vec::new(),
-                anonymous_record_column_types: None,
-                sql_result_kind: None,
-            });
+            return Ok(RoutineOutcome::scalar(produced.into_parts().0));
         }
         let body = if definition.language == RoutineLanguage::PLpgSQL {
             let control = context

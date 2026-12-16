@@ -158,7 +158,11 @@ pub(super) async fn equality_operator_available_with_work<W: crate::ast::ColumnT
             scalar => {
                 return Ok(!matches!(
                     scalar,
-                    ColumnType::Void | ColumnType::Json | ColumnType::Xml | ColumnType::RefCursor
+                    ColumnType::Shell(_)
+                        | ColumnType::Void
+                        | ColumnType::Json
+                        | ColumnType::Xml
+                        | ColumnType::RefCursor
                 ))
             }
         }
@@ -167,7 +171,8 @@ pub(super) async fn equality_operator_available_with_work<W: crate::ast::ColumnT
 
 fn ordering_operator_available(ty: &ColumnType) -> bool {
     match base_type(ty) {
-        ColumnType::Void
+        ColumnType::Shell(_)
+        | ColumnType::Void
         | ColumnType::Json
         | ColumnType::Xml
         | ColumnType::RefCursor

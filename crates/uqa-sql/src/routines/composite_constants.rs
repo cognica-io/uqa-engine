@@ -34,6 +34,7 @@ impl SQLUserFunction {
             return Ok(None);
         }
         let body = match &self.body {
+            RoutineBody::External => RoutineBody::External,
             RoutineBody::Source => RoutineBody::Source,
             RoutineBody::Bound(compiled) => {
                 let mut compiled = (***compiled).clone();

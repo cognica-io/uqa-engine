@@ -134,7 +134,11 @@ impl RuntimeType {
         control.check()?;
         let scalar = match value {
             // OID-only carriers do not supply a declaration; observation never reads their opaque payloads.
-            Value::Null | Value::Map(_) | Value::Enum(_) | Value::Datum(_) => None,
+            Value::Null
+            | Value::Map(_)
+            | Value::Enum(_)
+            | Value::Extension(_)
+            | Value::Datum(_) => None,
             Value::Void => Some(ColumnType::Void),
             Value::Row(_) | Value::Record(_) => Some(ColumnType::Record),
             Value::Bool(_) => Some(ColumnType::Boolean),

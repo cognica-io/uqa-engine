@@ -67,7 +67,7 @@ impl UQAType {
 
 fn kind(ty: &ColumnType) -> u32 {
     match ty {
-        ColumnType::Named(_) | ColumnType::Pseudo(_) => UQA_TYPE_UNKNOWN,
+        ColumnType::Named(_) | ColumnType::Shell(_) | ColumnType::Pseudo(_) => UQA_TYPE_UNKNOWN,
         ColumnType::Boolean => UQA_TYPE_BOOL,
         ColumnType::SmallInteger => UQA_TYPE_INT16,
         ColumnType::Integer => UQA_TYPE_INT32,
@@ -197,6 +197,7 @@ ffi_fn!(uqa_type_get_schema(ty: *const UQAType, out: *mut UQAStringView) {
     let out = boundary::output(out)?;
     let schema = match &*boundary::input(ty)?.native {
         ColumnType::Domain { schema, .. } => schema,
+        ColumnType::Shell(reference) => &reference.schema,
         ColumnType::Enum(reference) => &reference.schema,
         ColumnType::Composite(reference) => &reference.schema,
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => &reference.schema,

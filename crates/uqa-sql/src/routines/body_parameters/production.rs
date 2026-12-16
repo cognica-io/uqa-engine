@@ -34,12 +34,14 @@ pub fn sql_body_parameter_scope_with_control(
                 .zip(params.iter().map(SQLParam::declared_scalar_type)),
             control,
         ),
-        FunctionBody::Source(_) => RoutineParameterScope::new_with_control(
-            &name,
-            sql_body_parameters(definition)
-                .map(|parameter| parameter.name.as_str())
-                .zip(params.iter().map(SQLParam::declared_scalar_type)),
-            control,
-        ),
+        FunctionBody::Source(_) | FunctionBody::External(_) => {
+            RoutineParameterScope::new_with_control(
+                &name,
+                sql_body_parameters(definition)
+                    .map(|parameter| parameter.name.as_str())
+                    .zip(params.iter().map(SQLParam::declared_scalar_type)),
+                control,
+            )
+        }
     }
 }

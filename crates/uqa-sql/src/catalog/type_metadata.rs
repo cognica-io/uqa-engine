@@ -107,6 +107,7 @@ pub fn catalog_regtype_name(oid: i64) -> Option<&'static str> {
 
 pub fn pg_type_oid(ty: &ColumnType) -> i64 {
     match ty {
+        ColumnType::Shell(reference) => i64::from(reference.oid),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
@@ -195,42 +196,80 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
 
 use crate::ast::ExpressionPseudoType as P;
 
-const ROUTINE_PSEUDO_TYPES: &[(&str, i64)] = &[
-    ("record", 2249),
-    (P::CString.name(), P::CString as i64),
-    (P::Any.name(), P::Any as i64),
-    ("anyarray", 2277),
-    ("void", 2278),
-    (P::Trigger.name(), P::Trigger as i64),
-    ("internal", 2281),
-    ("fdw_handler", 3115),
-    ("table_am_handler", 269),
-    ("index_am_handler", 325),
-    (P::AnyElement.name(), P::AnyElement as i64),
-    (P::AnyNonArray.name(), P::AnyNonArray as i64),
-    (P::AnyEnum.name(), P::AnyEnum as i64),
-    (P::AnyRange.name(), P::AnyRange as i64),
-    (P::EventTrigger.name(), P::EventTrigger as i64),
-    (P::AnyMultiRange.name(), P::AnyMultiRange as i64),
-    (
-        P::AnyCompatibleMultiRange.name(),
-        P::AnyCompatibleMultiRange as i64,
-    ),
-    (P::AnyCompatible.name(), P::AnyCompatible as i64),
-    (P::AnyCompatibleArray.name(), P::AnyCompatibleArray as i64),
-    (
-        P::AnyCompatibleNonArray.name(),
-        P::AnyCompatibleNonArray as i64,
-    ),
-    (P::AnyCompatibleRange.name(), P::AnyCompatibleRange as i64),
-];
+/// Signature types represented only by a catalog identity, including
+/// handlers that have no SQL expression carrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RoutinePseudoType {
+    Record,
+    AnyArray,
+    Void,
+    Internal,
+    ForeignHandler,
+    TableHandler,
+    IndexHandler,
+    Expression(P),
+}
+
+pub(crate) const INTERNAL_OID: i64 = 2281;
+
+impl RoutinePseudoType {
+    const SPECIAL: &[(Self, &str, i64)] = &[
+        (
+            Self::Record,
+            super::operators::OperandType::Record.catalog_name(),
+            super::operators::OperandType::Record as i64,
+        ),
+        (
+            Self::AnyArray,
+            super::operators::OperandType::AnyArray.catalog_name(),
+            super::operators::OperandType::AnyArray as i64,
+        ),
+        (Self::Void, "void", 2278),
+        (Self::Internal, "internal", INTERNAL_OID),
+        (Self::ForeignHandler, "fdw_handler", 3115),
+        (Self::TableHandler, "table_am_handler", 269),
+        (Self::IndexHandler, "index_am_handler", 325),
+    ];
+
+    fn entries() -> impl Iterator<Item = (Self, &'static str, i64)> {
+        Self::SPECIAL.iter().copied().chain(
+            P::ALL
+                .into_iter()
+                .filter(|p| *p != P::Unknown)
+                .map(|p| (Self::Expression(p), p.name(), p as i64)),
+        )
+    }
+
+    pub(crate) fn resolve(name: &str) -> Option<Self> {
+        Self::entries().find_map(|(kind, spelling, _)| (name == spelling).then_some(kind))
+    }
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Expression(p) => p.name(),
+            special => {
+                Self::SPECIAL
+                    .iter()
+                    .find(|(kind, _, _)| *kind == special)
+                    .expect("catalog signature identity")
+                    .1
+            }
+        }
+    }
+    pub(crate) fn family(self) -> Option<crate::type_resolution::RoutinePolymorphicFamily> {
+        let ty = match self {
+            Self::AnyArray => ColumnType::AnyArray,
+            Self::Expression(p) => ColumnType::Pseudo(p),
+            _ => return None,
+        };
+        crate::type_resolution::RoutinePolymorphicType::from_column_type(&ty)
+            .map(crate::type_resolution::RoutinePolymorphicType::family)
+    }
+}
 
 /// The declared pseudo-type spelling for a `PostgreSQL` catalog routine signature.
 #[must_use]
 pub fn routine_pseudo_type_name(oid: i64) -> Option<&'static str> {
-    ROUTINE_PSEUDO_TYPES
-        .iter()
-        .find_map(|(name, candidate)| (*candidate == oid).then_some(*name))
+    RoutinePseudoType::entries().find_map(|(_, name, candidate)| (candidate == oid).then_some(name))
 }
 
 /// Name and native representation of a routine's declared type. Bootstrap declarations may reference a catalog type even when it has no native scalar implementation.
@@ -283,9 +322,7 @@ pub(crate) fn builtin_routine_type_with_control(
 
 /// Resolve an already canonical pseudo-type catalog name without constructing a declaration.
 pub fn routine_pseudo_type_oid(name: &str) -> Option<i64> {
-    ROUTINE_PSEUDO_TYPES
-        .iter()
-        .find_map(|(candidate, oid)| (*candidate == name).then_some(*oid))
+    RoutinePseudoType::entries().find_map(|(_, candidate, oid)| (candidate == name).then_some(oid))
 }
 
 pub fn routine_type_oid(type_name: &str) -> i64 {
@@ -296,26 +333,32 @@ pub fn routine_type_oid(type_name: &str) -> i64 {
     .expect("ordinary routine type identity observation")
 }
 
+/// Resolve one level of a canonical variadic parameter declaration. The catalog
+/// signature, call mapper and restored declaration all use this selection.
+pub(crate) fn variadic_element_name(canonical: &str) -> Option<&str> {
+    if let Some(element) = canonical.strip_suffix("[]") {
+        return Some(element);
+    }
+    match RoutinePseudoType::resolve(canonical) {
+        Some(RoutinePseudoType::AnyArray) => Some(P::AnyElement.name()),
+        Some(RoutinePseudoType::Expression(P::AnyCompatibleArray)) => Some(P::AnyCompatible.name()),
+        Some(RoutinePseudoType::Expression(P::Any)) => Some(P::Any.name()),
+        _ => match builtin_scalar_type_by_name(canonical) {
+            Some(ColumnType::Int2Vector) => Some(OperandType::Int2.catalog_name()),
+            Some(ColumnType::OidVector) => Some(OperandType::Oid.catalog_name()),
+            _ => None,
+        },
+    }
+}
+
 pub fn routine_variadic_element_oid(type_name: &str) -> Result<i64, SQLError> {
     let canonical = canonical_routine_type_name(type_name);
-    match canonical.as_str() {
-        "anyarray" => return Ok(2283),
-        "anycompatiblearray" => return Ok(5077),
-        "int2vector" => return Ok(21),
-        "oidvector" => return Ok(26),
-        _ => {}
-    }
-    let mut element = canonical.as_str();
-    let Some(stripped) = element.strip_suffix("[]") else {
-        return Err(SQLError::Internal(format!(
+    let element = variadic_element_name(&canonical).ok_or_else(|| {
+        SQLError::Internal(format!(
             "VARIADIC routine parameter `{type_name}` is not an array"
-        )));
-    };
-    element = stripped;
-    while let Some(stripped) = element.strip_suffix("[]") {
-        element = stripped;
-    }
-    Ok(routine_type_oid(element))
+        ))
+    })?;
+    Ok(routine_type_oid(element.trim_end_matches("[]")))
 }
 
 #[cfg(test)]
@@ -400,6 +443,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Regnamespace
         | ColumnType::Regrole
         | ColumnType::Regtype
+        | ColumnType::Shell(_)
         | ColumnType::Enum(_) => 4,
         ColumnType::BigInteger | ColumnType::LogSequenceNumber => 8,
         ColumnType::Boolean | ColumnType::InternalChar => 1,
@@ -454,6 +498,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
             | ColumnType::TimestampPrecision(_)
             | ColumnType::TimestampTz
             | ColumnType::TimestampTzPrecision(_)
+            | ColumnType::Shell(_)
             | ColumnType::Enum(_)
     ) || matches!(ty, ColumnType::Domain { base, .. } if pg_type_by_value(base))
 }
@@ -604,6 +649,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Vector(_) => 380_002,
         ColumnType::Tensor(_) => 380_003,
         ColumnType::Domain { oid, array_oid, .. } => pg_domain_array_oid(*oid, *array_oid),
+        ColumnType::Shell(_) => 0,
         ColumnType::Enum(reference) => i64::from(reference.array_oid),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
             i64::from(reference.array_oid)
@@ -772,6 +818,9 @@ pub struct PgTypeRoutineOids {
 }
 
 impl PgTypeRoutineOids {
+    /// `pg_catalog.shell_in` and `pg_catalog.shell_out` on an undefined type.
+    pub const SHELL: Self = Self::new(2398, 2399, 0, 0);
+
     pub const fn new(input: i64, output: i64, receive: i64, send: i64) -> Self {
         Self {
             input,
@@ -815,6 +864,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Boolean => PgTypeRoutineOids::new(1242, 1243, 2436, 2437),
+        ColumnType::Shell(_) => PgTypeRoutineOids::SHELL,
         ColumnType::Enum(_) => PgTypeRoutineOids::new(3506, 3507, 3532, 3533),
         ColumnType::Composite(_) | ColumnType::Record => {
             PgTypeRoutineOids::new(2290, 2291, 2402, 2403)
@@ -905,6 +955,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
 pub fn column_type_name(ty: &ColumnType) -> &str {
     match ty {
         ColumnType::Named(name) => name,
+        ColumnType::Shell(reference) => &reference.name,
         ColumnType::Enum(reference) => &reference.name,
         ColumnType::Composite(reference) => &reference.name,
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

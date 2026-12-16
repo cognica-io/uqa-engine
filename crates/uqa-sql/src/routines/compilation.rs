@@ -269,7 +269,10 @@ fn compile_body(
                 .collect::<Result<_, _>>()?;
             Ok(CompiledFunctionBody::SQL(plans))
         }
-        _ => unreachable!("routine language was validated above"),
+        ref language => Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: format!("language {language} has no SQL or procedural body"),
+        }),
     }
 }
 

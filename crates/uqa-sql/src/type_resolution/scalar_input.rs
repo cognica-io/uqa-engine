@@ -450,21 +450,7 @@ fn bound_integer_width(
     ty: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<Option<IntegerWidth>, SQLError> {
-    let ty = base_type(ty, control)?;
-    Ok(match ty {
-        ColumnType::SmallInteger => Some(IntegerWidth::SmallInt),
-        ColumnType::Integer => Some(IntegerWidth::Integer),
-        ColumnType::BigInteger => Some(IntegerWidth::BigInt),
-        ColumnType::Named(name) => integer_width_for_type(name),
-        ColumnType::Enum(_)
-        | ColumnType::Composite(_)
-        | ColumnType::DeclaredRange(_)
-        | ColumnType::DeclaredMultirange(_) => {
-            // The public width query also accepts an explicit user type whose SQL spelling is an unquoted integer alias.
-            integer_width_for_type(&ty.sql_name_with_control(control)?)
-        }
-        _ => None,
-    })
+    Ok(IntegerWidth::for_scalar(base_type(ty, control)?))
 }
 
 fn base_type<'a>(

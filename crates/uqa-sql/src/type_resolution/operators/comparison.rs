@@ -213,6 +213,12 @@ impl ComparisonSupport {
             Some(resolver) => resolver.format_type_name(ty)?,
             None => ty.sql_name(),
         };
+        if matches!(ty, ColumnType::Shell(_)) {
+            return Err(SQLError::Routine {
+                sqlstate: "42704".into(),
+                message: format!("type \"{name}\" is only a shell"),
+            });
+        }
         let capability = match self {
             Self::Equality => "equality",
             Self::Ordering => "ordering",

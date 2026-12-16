@@ -99,6 +99,21 @@ pub enum RoutineBody {
     Bound(SharedRoutineBody),
     /// A body given as a string, which the catalog keeps as text, as `PostgreSQL` keeps `prosrc`: `CREATE FUNCTION` validates it only under `check_function_bodies`, and each session compiles it when it first calls the routine, so a body that no longer compiles reports its error then.
     Source,
+    /// The signature carries an admitted host operation with no SQL source.
+    External,
+}
+
+impl RoutineBody {
+    /// Before stored SQL syntax has been rebound, the definition owns
+    /// the choice between session compilation and direct host execution.
+    pub fn uncompiled(definition: &CreateFunction) -> Self {
+        match &definition.body {
+            crate::ast::FunctionBody::External(_) => Self::External,
+            crate::ast::FunctionBody::Source(_) | crate::ast::FunctionBody::Statements(_) => {
+                Self::Source
+            }
+        }
+    }
 }
 
 /// The body a static analysis sees, or `None` when the body does not compile in this session. Such a routine cannot run in the session, and running it reports the compilation error, as `PostgreSQL` compiles a routine only when it runs; internal failures still propagate.
@@ -106,6 +121,9 @@ pub fn analyzable_routine_body(
     resolution: &(impl RoutineResolution + ?Sized),
     function: &SQLUserFunction,
 ) -> Result<Option<crate::routines::SharedRoutineBody>, SQLError> {
+    if matches!(function.body, RoutineBody::External) {
+        return Ok(None);
+    }
     match resolution.routine_analysis_body(function) {
         Ok(body) => Ok(Some(body)),
         Err(error) if matches!(error.primary(), SQLError::Internal(_)) => Err(error),
@@ -177,7 +195,7 @@ pub trait RoutineResolution: FunctionTypeResolver {
     ) -> Result<crate::routines::SharedRoutineBody, SQLError> {
         match &function.body {
             RoutineBody::Bound(body) => Ok(Arc::clone(body)),
-            RoutineBody::Source => Err(SQLError::Internal(format!(
+            RoutineBody::Source | RoutineBody::External => Err(SQLError::Internal(format!(
                 "routine `{}` has no session to compile its body",
                 function.def.name
             ))),
@@ -638,16 +656,18 @@ impl RankedFunctionMatch for StaticFunctionMatch {
     }
 }
 
+fn support_signature(entry: &crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry) -> bool {
+    use crate::catalog::type_metadata::INTERNAL_OID;
+    entry.argument_types == [INTERNAL_OID] && entry.return_type == INTERNAL_OID
+}
+
 pub fn builtin_routine_support_oid(name: &str) -> Option<i64> {
-    Some(match name.strip_prefix("pg_catalog.").unwrap_or(name) {
-        "textlike_support" => 1023,
-        "texticregexeq_support" => 1024,
-        "texticlike_support" => 1025,
-        "network_subset_support" => 1173,
-        "textregexeq_support" => 1364,
-        "varchar_support" => 3097,
-        "numeric_support" => 3157,
-        _ => return None,
+    use crate::catalog::builtin_routines::{bootstrap_routines_named, lookup_catalog_name};
+    lookup_catalog_name(name, |local| {
+        bootstrap_routines_named(local)
+            .iter()
+            .find(|entry| support_signature(entry))
+            .map(|entry| entry.oid)
     })
 }
 

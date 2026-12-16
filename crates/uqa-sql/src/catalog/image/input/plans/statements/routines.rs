@@ -133,7 +133,7 @@ macro_rules! routine_input {
                 };
                 let definition = std::mem::replace(definition, <CreateFunction as Empty>::empty());
                 let mut image = RoutineImage {
-                    value: SQLUserFunction::new(definition, RoutineBody::Source),
+                    value: {let body = RoutineBody::uncompiled(&definition); SQLUserFunction::new(definition, body)},
                     definition: owner,
                 };
                 if $read!(self.compare_text(&image.value.def.name, name))?

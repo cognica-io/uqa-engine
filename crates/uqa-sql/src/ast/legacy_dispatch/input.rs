@@ -337,7 +337,7 @@ impl<'a> Node<'a> {
                     Some(Self::Parameters(&definition.params)),
                     match &definition.body {
                         FunctionBody::Statements(values) => Some(Self::Statements(values)),
-                        FunctionBody::Source(_) => None,
+                        FunctionBody::Source(_) | FunctionBody::External(_) => None,
                     },
                 ],
                 position,

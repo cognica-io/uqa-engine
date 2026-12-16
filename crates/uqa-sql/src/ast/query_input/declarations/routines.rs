@@ -23,9 +23,31 @@ stored_struct!(DropFunctionStmt {
     items: required,
 });
 
+use crate::{
+    ast::{BoundTypeFunction, ExternalFunction, RoutineSupport},
+    catalog::extensions::TypeFunction,
+};
+stored_enum!(RoutineSupport {Unresolved(value),Builtin(value)});
+stored_enum!(TypeFunction {
+    Input,
+    Output,
+    Receive,
+    Send
+});
+stored_struct!(BoundTypeFunction {
+    contract: required,
+    export: required,
+    operation: required,
+});
+stored_struct!(ExternalFunction {
+    module: required,
+    symbol: required,
+    binding: optional,
+});
 stored_enum!(FunctionBody {
     Source (value),
     Statements (value),
+    External (value),
 });
 
 stored_struct!(FunctionParam {

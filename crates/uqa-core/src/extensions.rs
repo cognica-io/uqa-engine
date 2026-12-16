@@ -236,6 +236,20 @@ impl ExtensionValue {
     }
 }
 
+impl crate::memory::ObserveAllocations for ExtensionValue {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut crate::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), crate::ValueRetentionError> {
+        if observer.shared_owner(self.0.as_ref())? {
+            let owner = size_of::<Budgeted<Payload>>();
+            observer.allocation(owner, owner)?;
+            observer.buffer::<u8>(self.0.bytes.len(), self.0.bytes.capacity())?;
+        }
+        Ok(())
+    }
+}
+
 impl std::fmt::Debug for ExtensionValue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ExtensionValue")

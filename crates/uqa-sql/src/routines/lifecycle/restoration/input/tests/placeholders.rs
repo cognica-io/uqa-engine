@@ -117,6 +117,7 @@ fn retained_routine_placeholders_preserve_native_declarations_finalization_order
                         value.name.as_ptr(),
                         match &value.body {
                             FunctionBody::Source(text) => text.as_ptr() as usize,
+                            FunctionBody::External(function) => function.symbol.as_ptr() as usize,
                             FunctionBody::Statements(statements) => statements.as_ptr() as usize,
                         },
                     )
@@ -150,6 +151,7 @@ fn retained_routine_placeholders_preserve_native_declarations_finalization_order
             assert_eq!(
                 match &routine.def.body {
                     FunctionBody::Source(text) => text.as_ptr() as usize,
+                    FunctionBody::External(function) => function.symbol.as_ptr() as usize,
                     FunctionBody::Statements(statements) => statements.as_ptr() as usize,
                 },
                 body

@@ -32,7 +32,7 @@ impl Serialize for CapturedOverloads<'_> {
         let mut entries = serializer.serialize_seq(Some(self.0.len()))?;
         for routine in self.0 {
             let bound_body = match &routine.body {
-                RoutineBody::Source => None,
+                RoutineBody::Source | RoutineBody::External => None,
                 RoutineBody::Bound(body) => match &***body {
                     CompiledFunctionBody::SQL(plans) => Some(plans),
                     CompiledFunctionBody::PLpgSQL(_) => {

@@ -50,6 +50,7 @@ fn clone_payload(value: &Value) -> Value {
         Value::Record(value) => Value::Record(value.clone()),
         Value::Map(value) => Value::Map(value.clone()),
         Value::Enum(value) => Value::Enum(value.clone()),
+        Value::Extension(value) => Value::Extension(value.clone()),
         Value::Datum(value) => Value::Datum(value.clone()),
         Value::BitString(value) => Value::BitString(value.clone()),
     }

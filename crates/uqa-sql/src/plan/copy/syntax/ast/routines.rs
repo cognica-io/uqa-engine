@@ -7,6 +7,8 @@
 use super::{Copying, Result, SyntaxCopy};
 use crate::plan::copy::{stored_routine::HeaderCopy, HeaderText};
 
+syntax_enum!(observe crate::ast::RoutineSupport {Unresolved(name),Builtin(oid)});
+
 syntax_enum!(observe crate::catalog::languages::RoutineLanguage {
     Internal, C, SQL, PLpgSQL, Unresolved(name)
 });
@@ -103,9 +105,13 @@ syntax_struct!(observe crate::ast::DropFunctionStmt {
     items
 });
 
+syntax_enum!(observe crate::catalog::extensions::TypeFunction { Input, Output, Receive, Send });
+syntax_struct!(observe crate::ast::BoundTypeFunction { contract, export, operation });
+syntax_struct!(observe crate::ast::ExternalFunction { module, symbol, binding });
 syntax_enum!(observe crate::ast::FunctionBody {
     Source(value0),
-    Statements(value0)
+    Statements(value0),
+    External(value0)
 });
 
 native_struct!(observe crate::ast::FunctionParam {

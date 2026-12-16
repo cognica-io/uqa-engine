@@ -100,6 +100,25 @@ pub(crate) use uqa_execution::catalog::security::{
 };
 
 impl StorageContext {
+    /// Sessions of the same memory database share one lazily issued identity.
+    pub(super) fn memory_database_id(
+        &self,
+    ) -> uqa_storage::backup::BackupResult<uqa_storage::mvcc::DatabaseId> {
+        let mut slot = self
+            .memory_identity
+            .as_ref()
+            .expect("memory database")
+            .lock();
+        if let Some(database) = *slot {
+            return Ok(database);
+        }
+        let database = uqa_storage::mvcc::DatabaseId::from_bytes(
+            uqa_storage::backup::SnapshotId::new()?.as_bytes(),
+        );
+        *slot = Some(database);
+        Ok(database)
+    }
+
     pub(super) fn origin_store(
         &self,
     ) -> uqa_execution::catalog::replication_origins::progress::Store<'_> {

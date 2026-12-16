@@ -33,6 +33,7 @@ impl SQLCursor {
         spill: SharedSpill,
     ) -> Result<Self, SQLError> {
         debug_assert_eq!(columns.len(), column_types.len());
+        uqa_sql::result::select_row_output(&column_types, spill.rows() != 0)?;
         let summary = SQLCursorSummary {
             columns,
             column_types,

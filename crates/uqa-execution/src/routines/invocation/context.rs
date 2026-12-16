@@ -18,6 +18,7 @@ pub trait RoutineInvocationState {
     fn finish(&mut self);
 }
 pub trait RoutineInvocationSession {
+    fn database_identity(&self) -> Result<uqa_core::catalog_identity::DatabaseId, SQLError>;
     fn function_statistics(
         &self,
     ) -> Option<(
@@ -42,6 +43,7 @@ pub trait RoutineInvocationSession {
     fn plpgsql_variable_conflict(&self) -> VariableConflict;
 }
 pub struct RoutineInvocationContext<'a> {
+    pub packages: &'a crate::catalog::extensions::runtime::ExtensionRegistry,
     pub runtime: RoutineContext<'a>,
     pub session: &'a dyn RoutineInvocationSession,
     pub lookup: &'a dyn RoutineResolution,

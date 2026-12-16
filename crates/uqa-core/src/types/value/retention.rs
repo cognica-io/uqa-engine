@@ -262,6 +262,7 @@ fn payload(value: &Value) -> Result<(usize, Option<Children<'_>>), MemoryError> 
         }
         Value::Bytes(bytes) => (bytes.capacity(), None),
         Value::BitString(value) => (value.retained_bytes(), None),
+        Value::Extension(value) => (value.reserved_bytes(), None),
         Value::Datum(value) => (value.retained_bytes(), None),
         Value::Enum(value) => (value.retained_bytes(), None),
         Value::Decimal(decimal) => (decimal.retained_bytes(), None),

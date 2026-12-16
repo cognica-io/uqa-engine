@@ -30,6 +30,22 @@ impl RoutineInvocationState for crate::roles::RoutineSessionStateGuard<'_> {
     }
 }
 impl RoutineInvocationSession for Engine {
+    fn database_identity(&self) -> Result<uqa_core::catalog_identity::DatabaseId, SQLError> {
+        use uqa_storage::StorageTransactionModel;
+        let Some(backend) = self.storage.backend.as_deref() else {
+            return self
+                .storage
+                .memory_database_id()
+                .map_err(|error| SQLError::Internal(error.to_string()));
+        };
+        match backend.transaction_model() {
+            StorageTransactionModel::VersionedConcurrent { database } => Ok(database),
+            StorageTransactionModel::ProviderSerialized => Err(SQLError::Routine {
+                sqlstate: "0A000".into(),
+                message: "storage provider has no database incarnation for extension types".into(),
+            }),
+        }
+    }
     fn function_statistics(
         &self,
     ) -> Option<(
@@ -100,6 +116,7 @@ impl RoutineInvocationSession for Engine {
 impl Engine {
     pub(crate) fn routine_invocation_context(&self) -> RoutineInvocationContext<'_> {
         RoutineInvocationContext {
+            packages: &self.extensions.packages,
             runtime: self.routine_execution_context(),
             session: self,
             lookup: self,

@@ -25,6 +25,7 @@ impl ObserveAllocations for Value {
             Self::Record(value) => observer.child(value),
             Self::BitString(value) => observer.child(value),
             Self::Enum(value) => observer.child(value),
+            Self::Extension(value) => observer.child(value),
             Self::Datum(value) => observer.child(value),
             Self::Map(value) => observer.value_map(value),
             // BigInt's private capacity is not observable; its conservative admission bound is not a measurement.

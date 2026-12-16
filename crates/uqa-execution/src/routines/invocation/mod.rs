@@ -14,6 +14,7 @@ pub mod bodies;
 pub mod context;
 mod depth;
 mod execution;
+mod external;
 mod handlers;
 mod planning;
 pub use planning::evaluate_bound_scalar_for_planning;

@@ -85,6 +85,12 @@ pub fn convert_value_to_column_type_with_control(
             sqlstate: "42704".into(),
             message: format!("type \"{name}\" does not exist"),
         }),
+        ColumnType::Shell(reference) => match &*value {
+            Value::Extension(typed) if typed.identity().ty.object() == reference.object_id => {
+                Ok(value)
+            }
+            _ => Err(crate::expr::shell_input_error()),
+        },
         // Label input needs the catalog; catalog-aware assignment converts text before this context-free step.
         ColumnType::Enum(reference) => match &*value {
             Value::Enum(label) if label.type_oid() == reference.oid => Ok(value),

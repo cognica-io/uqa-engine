@@ -24,7 +24,6 @@ use uqa_storage::{
         BackupCut, BackupResult, ImageFormat, MemoryImageHeader, NativeBackupImage,
         OwnedBackupImage, SnapshotId,
     },
-    mvcc::DatabaseId,
     read_control::StorageReadControl,
 };
 
@@ -42,20 +41,7 @@ pub(super) fn from_snapshot(
     control: &StorageReadControl,
 ) -> BackupResult<OwnedBackupImage> {
     OwnedBackupImage::capture(control, || {
-        let identity = engine
-            .storage
-            .memory_identity
-            .as_ref()
-            .expect("memory source identity");
-        let mut identity = identity.lock();
-        let database = if let Some(database) = *identity {
-            database
-        } else {
-            let database = DatabaseId::from_bytes(SnapshotId::new()?.as_bytes());
-            *identity = Some(database);
-            database
-        };
-        drop(identity);
+        let database = engine.storage.memory_database_id()?;
         let header = MemoryImageHeader {
             source: database,
             catalog_oid_position: *source.catalog_oids.get()?,

@@ -6,14 +6,11 @@
 
 //! Routine replacement compatibility, security attributes, and ALTER definition analysis.
 
-use super::{
-    builtin_routine_support_oid, lifecycle::require_routine_ownership, routine_kind,
-    routine_local_name,
-};
+use super::{lifecycle::require_routine_ownership, routine_kind, routine_local_name};
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMembershipCatalog};
 use crate::{
-    ast::{AlterRoutineStmt, CreateFunction},
+    ast::{AlterRoutineStmt, CreateFunction, RoutineSupport},
     catalog::roles::role_inherits,
     type_resolution::canonical_routine_type_name,
     SQLError,
@@ -22,7 +19,7 @@ use crate::{
 pub trait RoutineSupportAuthority {
     fn current_user_is_superuser(&self) -> bool;
 }
-pub(super) fn validate_routine_support_identity(support: &str) -> Result<(), SQLError> {
+pub(super) fn validate_routine_support_identity(support: &RoutineSupport) -> Result<(), SQLError> {
     crate::catalog::work::inline(validate_routine_support_identity_with_work(
         support,
         &uqa_core::memory::ProductionControl::uncontrolled(),
@@ -31,11 +28,11 @@ pub(super) fn validate_routine_support_identity(support: &str) -> Result<(), SQL
 }
 
 pub(super) async fn validate_routine_support_identity_with_work(
-    support: &str,
+    support: &RoutineSupport,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut (impl crate::catalog::work::Work + Send),
 ) -> Result<(), SQLError> {
-    if builtin_routine_support_oid(support).is_none() {
+    if let RoutineSupport::Unresolved(support) = support {
         let message = crate::catalog::work::text_parts(
             work,
             &["function ", support, "(internal) does not exist"],
@@ -44,12 +41,21 @@ pub(super) async fn validate_routine_support_identity_with_work(
         .await?;
         return Err(SQLError::admit_routine_message("42883", message, control)?);
     }
+    if let RoutineSupport::Builtin(oid) = support {
+        if !crate::catalog::builtin_routines::bootstrap_routine_by_oid(i64::from(*oid))
+            .is_some_and(super::support_signature)
+        {
+            return Err(SQLError::Internal(
+                "invalid stored planner support identity".into(),
+            ));
+        }
+    }
     Ok(())
 }
 
 pub fn validate_routine_support(
     authority: &dyn RoutineSupportAuthority,
-    support: &str,
+    support: &RoutineSupport,
 ) -> Result<(), SQLError> {
     validate_routine_support_identity(support)?;
     if !authority.current_user_is_superuser() {
@@ -73,6 +79,12 @@ pub fn validate_routine_security_attributes(
         return Err(SQLError::Routine {
             sqlstate: "42501".into(),
             message: "must be superuser to specify a support function".into(),
+        });
+    }
+    if def.language == crate::catalog::languages::RoutineLanguage::C {
+        return Err(SQLError::Routine {
+            sqlstate: "42501".into(),
+            message: format!("permission denied for language {}", def.language),
         });
     }
     if def.security.leakproof {
@@ -224,8 +236,9 @@ pub fn alter_routine_attributes(
         def.rows = Some(rows);
     }
     if let Some(support) = &stmt.support {
-        validate_routine_support(authority, support)?;
-        def.support = Some(support.clone());
+        let support = RoutineSupport::from(support.clone());
+        validate_routine_support(authority, &support)?;
+        def.support = Some(support);
     }
     super::attributes::validate_parallel(&stmt.attribute_clauses)?;
     if let Some(parallel) = stmt.parallel {

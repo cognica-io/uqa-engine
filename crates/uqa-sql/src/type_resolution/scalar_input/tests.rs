@@ -829,12 +829,11 @@ fn operand_aliases_and_user_type_identifiers_keep_their_sql_width_and_diagnostic
             oid: 20001,
             array_oid: 20002,
         });
-        let expected = integer_width_for_type(&ty.sql_name());
         let operand = retained_operand(ty);
         assert_eq!(
             scalar_integer_operation_width_with_control(&operand, &operand, &schema, &[], &control)
                 .unwrap(),
-            expected,
+            None,
             "{name}"
         );
     }

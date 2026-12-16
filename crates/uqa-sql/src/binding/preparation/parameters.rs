@@ -899,6 +899,9 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         if expression.unknown == UnknownOrigin::NonConstant {
             return Err(crate::type_resolution::field_selection::unknown_conversion_error(target));
         }
+        if expression.unknown == UnknownOrigin::Literal && matches!(target, ColumnType::Shell(_)) {
+            return Err(crate::expr::shell_input_error());
+        }
         if let Some((origin, text)) = expression.literal.take() {
             self.read_literal(origin, text, target)?;
         }

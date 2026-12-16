@@ -194,34 +194,23 @@ impl ObserveAllocations for ColumnType {
             Self::Named(value0) => {
                 observer.child(value0)?;
             }
-            Self::SmallInteger => {}
-            Self::Integer => {}
-            Self::BigInteger => {}
-            Self::Oid => {}
-            Self::Xid => {}
+            Self::SmallInteger | Self::Integer | Self::BigInteger => {}
+            Self::Oid | Self::Xid => {}
             Self::CommandId | Self::TupleIdentifier | Self::LogSequenceNumber => {}
-            Self::Boolean => {}
-            Self::Void => {}
-            Self::Text => {}
-            Self::RefCursor => {}
-            Self::Name => {}
+            Self::Boolean | Self::Void => {}
+            Self::Text | Self::RefCursor | Self::Name => {}
             Self::Uuid | Self::Inet => {}
             Self::Varchar(_) => {}
             Self::Bpchar => {}
             Self::Character(_) => {}
-            Self::Real => {}
-            Self::DoublePrecision => {}
+            Self::Real | Self::DoublePrecision => {}
             Self::Numeric {
                 precision: _,
                 scale: _,
             } => {}
-            Self::Json => {}
-            Self::Xml => {}
-            Self::TsVector => {}
-            Self::JsonB => {}
+            Self::Json | Self::Xml | Self::TsVector | Self::JsonB => {}
             Self::Bytea => {}
-            Self::Bit(_) => {}
-            Self::VarBit(_) => {}
+            Self::Bit(_) | Self::VarBit(_) => {}
             Self::InternalChar => {}
             Self::Regproc => {}
             Self::Regprocedure => {}
@@ -281,6 +270,10 @@ impl ObserveAllocations for ColumnType {
                 observer.child(schema)?;
                 observer.child(name)?;
                 observer.child(base)?;
+            }
+            Self::Shell(reference) => {
+                observer.child(&reference.schema)?;
+                observer.child(&reference.name)?;
             }
             Self::Enum(value0) => {
                 observer.child(value0)?;

@@ -8,12 +8,7 @@
 
 use uqa_core::Value;
 use uqa_sql::catalog::languages::RoutineLanguage;
-use uqa_sql::{
-    ast::{FunctionBody, FunctionParallel},
-    expr::quote_ident,
-    routines::{builtin_routine_support_oid, definition_output},
-    SQLError,
-};
+use uqa_sql::{ast::FunctionParallel, expr::quote_ident, routines::definition_output, SQLError};
 
 use super::{
     builtin_arguments, find_routine, routine_oid_argument, routine_result, routine_sqlbody,
@@ -66,28 +61,12 @@ fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
                 strict: def.strict,
                 security_definer: def.security.security_definer,
                 leakproof: def.security.leakproof,
-                cost: def.cost.unwrap_or(100.0),
-                rows: if def.returns_set() {
-                    def.rows.unwrap_or(1000.0)
-                } else {
-                    0.0
-                },
-                support: def
-                    .support
-                    .as_deref()
-                    .map(|support| {
-                        builtin_routine_support_oid(support).ok_or_else(|| {
-                            SQLError::Internal("unknown stored routine support identity".into())
-                        })
-                    })
-                    .transpose()?
-                    .unwrap_or(0),
+                cost: def.execution_cost(),
+                rows: def.estimated_rows(),
+                support: def.planner_support_oid()?,
                 config: &def.config,
-                source: match &def.body {
-                    FunctionBody::Source(source) => Some(source),
-                    FunctionBody::Statements(_) => None,
-                },
-                library: None,
+                source: def.body.source(),
+                library: def.body.library(),
             }
         }
         Routine::Builtin(entry) => Attributes {
@@ -217,19 +196,11 @@ fn attribute_clause(
     if attributes.leakproof {
         output.push_str(" LEAKPROOF");
     }
-    let default_cost = if matches!(
-        attributes.language,
-        RoutineLanguage::Internal | RoutineLanguage::C
-    ) {
-        1.0
-    } else {
-        100.0
-    };
-    if attributes.cost != default_cost {
+    if attributes.cost != attributes.language.default_cost() {
         output.push_str(" COST ");
         output.push_str(&definition_output::estimate(attributes.cost));
     }
-    if attributes.rows > 0.0 && attributes.rows != 1000.0 {
+    if attributes.rows > 0.0 && attributes.rows != uqa_sql::ast::CreateFunction::DEFAULT_SET_ROWS {
         output.push_str(" ROWS ");
         output.push_str(&definition_output::estimate(attributes.rows));
     }

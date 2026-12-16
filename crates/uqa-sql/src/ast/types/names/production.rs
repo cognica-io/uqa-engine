@@ -24,6 +24,7 @@ pub(super) fn name(
     let (ty, dimensions) =
         crate::catalog::work::inline(ty.array_shape_with_work(control, &mut ()))?;
     let reference = match ty {
+        ColumnType::Shell(reference) => Some((&reference.schema, &reference.name)),
         ColumnType::Enum(reference) => Some((&reference.schema, &reference.name)),
         ColumnType::Composite(reference) => Some((&reference.schema, &reference.name)),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

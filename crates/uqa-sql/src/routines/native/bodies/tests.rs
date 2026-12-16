@@ -32,7 +32,7 @@ fn captured(syntax: &str, compiled: &str) -> SQLUserFunction {
 
 fn image(routine: &SQLUserFunction) -> Vec<u8> {
     let plans = match &routine.body {
-        RoutineBody::Source => None,
+        RoutineBody::Source | RoutineBody::External => None,
         RoutineBody::Bound(body) => match &***body {
             CompiledFunctionBody::SQL(plans) => Some(plans),
             CompiledFunctionBody::PLpgSQL(_) => panic!("session body"),

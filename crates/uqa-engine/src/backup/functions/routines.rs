@@ -34,7 +34,7 @@ where
             counts.lock().visited_positions += 1;
             let compiled = match &routine.body {
                 RoutineBody::Bound(body) => Some(&***body),
-                RoutineBody::Source => None,
+                RoutineBody::Source | RoutineBody::External => None,
             };
             uqa_sql::routines::native::visit_stored_routine_runtime_calls(
                 &routine.def,

@@ -6,7 +6,7 @@
 
 //! Bound identity rendering borrows its leaf and admits one destination for every array dimension.
 
-use super::{ColumnType, UserTypeIdentity, UserTypeKind};
+use super::{ColumnType, UserTypeIdentity};
 use uqa_core::{
     memory::{Produced, ProductionControl},
     ValueRetentionError,
@@ -25,20 +25,10 @@ impl ColumnType {
             leaf = element;
             dimensions += 1;
         }
-        let (kind, oid) = match leaf {
-            ColumnType::Enum(reference) => (UserTypeKind::Enum, reference.oid),
-            ColumnType::Composite(reference) => (UserTypeKind::Composite, reference.oid),
-            ColumnType::Domain { oid, .. } => (UserTypeKind::Domain, *oid),
-            ColumnType::DeclaredRange(reference) => (UserTypeKind::Range, reference.oid),
-            ColumnType::DeclaredMultirange(reference) => (UserTypeKind::Multirange, reference.oid),
-            _ => return Ok(None),
+        let Some(mut identity) = UserTypeIdentity::scalar(leaf) else {
+            return Ok(None);
         };
-        UserTypeIdentity {
-            kind,
-            oid,
-            dimensions,
-        }
-        .render_with_control(control)
-        .map(Some)
+        identity.dimensions = dimensions;
+        identity.render_with_control(control).map(Some)
     }
 }

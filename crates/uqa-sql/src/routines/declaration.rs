@@ -198,6 +198,7 @@ pub fn result_type_name(def: &CreateFunction) -> &str {
 pub fn resolve_routine_type_references(
     context: &super::compilation::RoutineCompilationContext<'_>,
     def: &mut CreateFunction,
+    create_shell: impl FnOnce(&str) -> Result<u32, SQLError>,
 ) -> Result<RoutineShellTypes, SQLError> {
     let catalog = context.types;
     let mut shells = RoutineShellTypes::default();
@@ -205,19 +206,30 @@ pub fn resolve_routine_type_references(
     let written = def.return_written_type.take();
     match &mut def.returns {
         FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name } => {
-            if !shells.result(
+            if let Some(oid) = shells.result(
                 context,
                 &def.language,
                 type_name,
                 def.return_type_reference.as_ref(),
             )? {
+                *type_name = shells::identity(oid);
+            } else {
                 *type_name = resolve_used_routine_type(
                     catalog,
                     type_name,
-                    ROUTINE_RESULT_PSEUDO_TYPES,
+                    DeclarationSite::Signature,
                     def.return_type_reference.as_ref(),
                     MissingRoutineType::Result(written.as_deref()),
-                )?;
+                )
+                .or_else(|error| {
+                    if def.language != crate::catalog::languages::RoutineLanguage::C
+                        || def.return_type_reference.is_some()
+                        || error.sqlstate() != Some("42704")
+                    {
+                        return Err(error);
+                    }
+                    shells.create_result(context, type_name, written.as_deref(), create_shell)
+                })?;
             }
         }
         FunctionReturns::None | FunctionReturns::Table => {}
@@ -245,11 +257,13 @@ fn resolve_parameter_type_references(
             parameter.type_reference.as_ref(),
             parameter.mode,
         )?;
-        if shell_oid.is_none() {
+        if let Some(oid) = shell_oid {
+            parameter.type_name = shells::identity(oid);
+        } else {
             parameter.type_name = resolve_used_routine_type(
                 catalog,
                 &parameter.type_name,
-                ROUTINE_PARAMETER_PSEUDO_TYPES,
+                DeclarationSite::Signature,
                 parameter.type_reference.as_ref(),
                 MissingRoutineType::Parameter(written.as_deref()),
             )?;
@@ -343,10 +357,15 @@ pub fn resolve_routine_identity_types(
         .iter()
         .enumerate()
         .map(|(index, type_name)| {
+            if references.get(index).and_then(Option::as_ref).is_none() {
+                if let Some(oid) = catalog.shell_type_oid(type_name)? {
+                    return Ok(shells::identity(oid));
+                }
+            }
             resolve_routine_type_name_with_reference(
                 catalog,
                 type_name,
-                ROUTINE_PARAMETER_PSEUDO_TYPES,
+                DeclarationSite::Signature,
                 references.get(index).and_then(Option::as_ref),
             )
             .map(|resolved| canonical_routine_type_name(&resolved))
@@ -355,63 +374,21 @@ pub fn resolve_routine_identity_types(
         .map(Some)
 }
 
-const POLYMORPHIC_PSEUDO_TYPES: &[&str] = &[
-    "anyelement",
-    "anyarray",
-    "anynonarray",
-    "anyenum",
-    "anyrange",
-    "anymultirange",
-    "anycompatible",
-    "anycompatiblearray",
-    "anycompatiblenonarray",
-    "anycompatiblerange",
-    "anycompatiblemultirange",
-];
+use crate::catalog::type_metadata::RoutinePseudoType;
 
-const ROUTINE_PARAMETER_PSEUDO_TYPES: &[&str] = &[
-    "record",
-    "refcursor",
-    "cstring",
-    "any",
-    "void",
-    ExpressionPseudoType::Trigger.name(),
-    "internal",
-    ExpressionPseudoType::EventTrigger.name(),
-    "anyelement",
-    "anyarray",
-    "anynonarray",
-    "anyenum",
-    "anyrange",
-    "anymultirange",
-    "anycompatible",
-    "anycompatiblearray",
-    "anycompatiblenonarray",
-    "anycompatiblerange",
-    "anycompatiblemultirange",
-];
-
-const ROUTINE_RESULT_PSEUDO_TYPES: &[&str] = &[
-    "record",
-    "refcursor",
-    "cstring",
-    "any",
-    "void",
-    ExpressionPseudoType::Trigger.name(),
-    "internal",
-    ExpressionPseudoType::EventTrigger.name(),
-    "anyelement",
-    "anyarray",
-    "anynonarray",
-    "anyenum",
-    "anyrange",
-    "anymultirange",
-    "anycompatible",
-    "anycompatiblearray",
-    "anycompatiblenonarray",
-    "anycompatiblerange",
-    "anycompatiblemultirange",
-];
+#[derive(Clone, Copy)]
+enum DeclarationSite {
+    Signature,
+    Variable,
+}
+impl DeclarationSite {
+    fn accepts(self, ty: RoutinePseudoType) -> bool {
+        match self {
+            Self::Signature => true,
+            Self::Variable => ty == RoutinePseudoType::Record || ty.family().is_some(),
+        }
+    }
+}
 
 /// A declared routine type: a pseudo-type by name, or a catalog type.
 enum DeclaredRoutineType {
@@ -433,14 +410,14 @@ impl DeclaredRoutineType {
 fn resolve_used_routine_type(
     catalog: &dyn RoutineTypeCatalog,
     type_name: &str,
-    allowed_pseudo_types: &[&str],
+    site: DeclarationSite,
     structured_reference: Option<&RoutineColumnTypeReference>,
     missing: MissingRoutineType<'_>,
 ) -> Result<String, SQLError> {
     let declared = resolve_declared_routine_type(
         catalog,
         type_name,
-        allowed_pseudo_types,
+        site,
         structured_reference,
         Some(missing),
     )?;
@@ -453,23 +430,17 @@ fn resolve_used_routine_type(
 fn resolve_routine_type_name_with_reference(
     catalog: &dyn RoutineTypeCatalog,
     type_name: &str,
-    allowed_pseudo_types: &[&str],
+    site: DeclarationSite,
     structured_reference: Option<&RoutineColumnTypeReference>,
 ) -> Result<String, SQLError> {
-    resolve_declared_routine_type(
-        catalog,
-        type_name,
-        allowed_pseudo_types,
-        structured_reference,
-        None,
-    )
-    .map(DeclaredRoutineType::into_catalog_name)
+    resolve_declared_routine_type(catalog, type_name, site, structured_reference, None)
+        .map(DeclaredRoutineType::into_catalog_name)
 }
 
 fn resolve_declared_routine_type(
     catalog: &dyn RoutineTypeCatalog,
     type_name: &str,
-    allowed_pseudo_types: &[&str],
+    site: DeclarationSite,
     structured_reference: Option<&RoutineColumnTypeReference>,
     missing: Option<MissingRoutineType<'_>>,
 ) -> Result<DeclaredRoutineType, SQLError> {
@@ -508,7 +479,7 @@ fn resolve_declared_routine_type(
     } else {
         let canonical = canonical_routine_type_name(base);
         let selected = catalog.resolve_catalog_column_type(base);
-        if allowed_pseudo_types.contains(&canonical.as_str())
+        if RoutinePseudoType::resolve(&canonical).is_some_and(|ty| site.accepts(ty))
             && selected.as_ref().is_none_or(|ty| {
                 crate::catalog::type_metadata::pg_type_oid(ty)
                     == crate::catalog::type_metadata::routine_type_oid(&canonical)
@@ -556,21 +527,7 @@ pub fn resolve_plpgsql_datum_types(
         variable.type_name = resolve_routine_type_name_with_reference(
             catalog,
             &variable.type_name,
-            &[
-                "record",
-                "refcursor",
-                "anyelement",
-                "anyarray",
-                "anynonarray",
-                "anyenum",
-                "anyrange",
-                "anymultirange",
-                "anycompatible",
-                "anycompatiblearray",
-                "anycompatiblenonarray",
-                "anycompatiblerange",
-                "anycompatiblemultirange",
-            ],
+            DeclarationSite::Variable,
             variable.type_reference.as_ref(),
         )?;
         variable.type_reference = None;

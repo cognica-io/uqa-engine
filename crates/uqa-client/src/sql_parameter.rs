@@ -102,6 +102,7 @@ fn scalar_parameter(value: &Value) -> Result<SQLParameter, HttpEngineError> {
         // Internal carriers retain local type identities; clients send their public values.
         Value::Float(_)
         | Value::Enum(_)
+        | Value::Extension(_)
         | Value::Datum(_)
         | Value::BitString(_)
         | Value::TupleIdentifier(_) => {
@@ -135,7 +136,9 @@ fn scalar_parameter(value: &Value) -> Result<SQLParameter, HttpEngineError> {
 
 fn finite_value(value: &Value) -> bool {
     match value {
-        Value::Datum(_) | Value::BitString(_) | Value::TupleIdentifier(_) => false,
+        Value::Extension(_) | Value::Datum(_) | Value::BitString(_) | Value::TupleIdentifier(_) => {
+            false
+        }
         Value::Float(value) => value.is_finite(),
         Value::Array(value) => value.elements().iter().all(finite_value),
         Value::List(values) => values.iter().all(finite_value),

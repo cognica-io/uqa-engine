@@ -150,24 +150,26 @@ impl StoredForeignTable {
         .map_err(StorageBackendError::from)
     }
 
-    pub fn fdw_definition(&self) -> uqa_fdw::ForeignTable {
-        uqa_fdw::ForeignTable {
+    pub fn fdw_definition(&self) -> Result<uqa_fdw::ForeignTable, String> {
+        Ok(uqa_fdw::ForeignTable {
             name: self.name.clone(),
             server_name: self.server_name.clone(),
             columns: self
                 .columns
                 .iter()
-                .map(|column| uqa_fdw::ColumnDef {
-                    name: column.name.clone(),
-                    ty: sql_column_type_to_fdw(&column.ty),
+                .map(|column| {
+                    Ok(uqa_fdw::ColumnDef {
+                        name: column.name.clone(),
+                        ty: sql_column_type_to_fdw(&column.ty)?,
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, String>>()?,
             options: self
                 .options
                 .iter()
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect(),
-        }
+        })
     }
 
     pub fn persist(
@@ -216,12 +218,18 @@ fn statistics_column_type(kind: uqa_sql::ast::StatisticsKind) -> ForeignColumnTy
     }
 }
 
-pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
-    match column_type {
-        ColumnType::Named(_) | ColumnType::Pseudo(_) => unreachable!(
-            "non-column type {} reached foreign-table projection",
-            column_type.sql_name()
-        ),
+fn invalid_foreign_type(column_type: &ColumnType) -> String {
+    format!(
+        "type {} cannot be used as a foreign table column",
+        column_type.sql_name()
+    )
+}
+
+pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> Result<ForeignColumnType, String> {
+    Ok(match column_type {
+        ColumnType::Named(_) | ColumnType::Shell(_) | ColumnType::Pseudo(_) => {
+            return Err(invalid_foreign_type(column_type))
+        }
         ColumnType::Boolean => ForeignColumnType::Bool,
         ColumnType::Void => ForeignColumnType::Void,
         ColumnType::SmallInteger => ForeignColumnType::SmallInteger,
@@ -293,7 +301,7 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
         ColumnType::Vector(dimension) => ForeignColumnType::Vector(*dimension),
         ColumnType::Tensor(dimension) => ForeignColumnType::Tensor(*dimension),
         ColumnType::Array(element) => {
-            ForeignColumnType::Array(Box::new(sql_column_type_to_fdw(element)))
+            ForeignColumnType::Array(Box::new(sql_column_type_to_fdw(element)?))
         }
         ColumnType::Enum(reference) => ForeignColumnType::Enum {
             schema: reference.schema.clone(),
@@ -311,17 +319,13 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> ForeignColumnType {
             oid,
             base,
             ..
-        } => domain_column_type(schema, name, *oid, base),
-    }
-}
-
-fn domain_column_type(schema: &str, name: &str, oid: u32, base: &ColumnType) -> ForeignColumnType {
-    ForeignColumnType::Domain {
-        schema: schema.to_owned(),
-        name: name.to_owned(),
-        oid,
-        base: Box::new(sql_column_type_to_fdw(base)),
-    }
+        } => ForeignColumnType::Domain {
+            schema: schema.to_owned(),
+            name: name.to_owned(),
+            oid: *oid,
+            base: Box::new(sql_column_type_to_fdw(base)?),
+        },
+    })
 }
 
 fn sql_range_subtype_to_fdw(subtype: uqa_sql::ast::RangeSubtype) -> uqa_fdw::RangeSubtype {

@@ -242,11 +242,7 @@ pub(super) fn structural_mapping<'a>(
 
 fn is_array_declaration(type_name: &str, control: &ProductionControl<'_>) -> Result<bool> {
     let canonical = canonical_routine_type_name_with_control(type_name, control)?;
-    Ok(canonical.ends_with("[]")
-        || matches!(
-            canonical.as_str(),
-            "anyarray" | "anycompatiblearray" | "int2vector" | "oidvector"
-        ))
+    Ok(crate::catalog::type_metadata::variadic_element_name(&canonical).is_some())
 }
 
 pub(super) fn effective_declared_type(
@@ -258,15 +254,8 @@ pub(super) fn effective_declared_type(
     if !expanded {
         return Ok(canonical);
     }
-    let element = match canonical.as_str() {
-        "anyarray" => "anyelement",
-        "anycompatiblearray" => "anycompatible",
-        "int2vector" => "int2",
-        "oidvector" => "oid",
-        _ => canonical
-            .strip_suffix("[]")
-            .expect("validated variadic array declaration"),
-    };
+    let element = crate::catalog::type_metadata::variadic_element_name(&canonical)
+        .expect("validated variadic array declaration");
     Ok(control.copy_text(element)?)
 }
 

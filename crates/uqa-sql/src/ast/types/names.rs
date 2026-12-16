@@ -95,6 +95,10 @@ impl fmt::Display for TypeName<'_> {
         match self.ty {
             ColumnType::Named(name) => f.write_str(name),
             // Regtype output qualifies a user-defined type whose schema is not visible, as `format_type_be` does; other spellings name an enum without its schema.
+            ColumnType::Shell(reference) if self.regtype => f.write_str(
+                &super::display::visible_type_name(&reference.schema, &reference.name),
+            ),
+            ColumnType::Shell(reference) => f.write_str(&crate::expr::quote_ident(&reference.name)),
             ColumnType::Enum(reference) if self.regtype => f.write_str(
                 &super::display::visible_type_name(&reference.schema, &reference.name),
             ),

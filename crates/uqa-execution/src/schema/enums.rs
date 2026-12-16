@@ -169,7 +169,9 @@ pub fn create_enum(context: &EnumTypeContext<'_>, definition: CreateEnum) -> Res
         },
     )?;
     enum_type::publish(context.publication, &before, registry)?;
-    context.shells.complete(shell.as_ref())?;
+    context
+        .shells
+        .complete(shell.as_ref(), uqa_sql::ast::UserTypeKind::Enum)?;
     context.visibility.enum_type_created(oid);
     context.changes.catalog_registry_changed();
     Ok(())

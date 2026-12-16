@@ -140,6 +140,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
     control.check()?;
     Ok(match value {
         Value::Null => Node::Null,
+        Value::Extension(_) => return Err(crate::expr::missing_type_output()),
         Value::Enum(value) => return Err(crate::expr::catalog_output_required(value)),
         Value::Datum(value) => {
             return from_value(

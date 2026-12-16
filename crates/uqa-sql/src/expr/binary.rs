@@ -173,6 +173,17 @@ impl From<IntegerWidth> for crate::ColumnType {
 }
 
 impl IntegerWidth {
+    /// A selected catalog type retains its identity even if a built-in has the same local name.
+    pub(crate) fn for_scalar(ty: &crate::ColumnType) -> Option<Self> {
+        match ty {
+            crate::ColumnType::SmallInteger => Some(Self::SmallInt),
+            crate::ColumnType::Integer => Some(Self::Integer),
+            crate::ColumnType::BigInteger => Some(Self::BigInt),
+            crate::ColumnType::Named(name) => integer_width_for_type(name),
+            _ => None,
+        }
+    }
+
     pub(super) fn contains(self, value: i64) -> bool {
         match self {
             Self::SmallInt => i16::try_from(value).is_ok(),

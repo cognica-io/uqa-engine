@@ -17,6 +17,7 @@ impl Engine {
         &self,
     ) -> uqa_execution::schema::shell_types::ShellCompletionContext<'_> {
         uqa_execution::schema::shell_types::ShellCompletionContext {
+            routines: self.routine_mutation_context(),
             publication: self,
             locks: self,
         }

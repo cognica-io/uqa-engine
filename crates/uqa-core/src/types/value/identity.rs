@@ -28,6 +28,9 @@ impl Value {
             (Self::Enum(left), Self::Enum(right)) => {
                 left == right && left.label_oid() == right.label_oid()
             }
+            (Self::Extension(left), Self::Extension(right)) => {
+                left.representation_cmp(right).is_eq()
+            }
             (Self::Datum(left), Self::Datum(right)) => left == right,
             (Self::Temporal(left), Self::Temporal(right)) => same_temporal(left, right),
             (Self::Array(left), Self::Array(right)) => same_array(left, right),

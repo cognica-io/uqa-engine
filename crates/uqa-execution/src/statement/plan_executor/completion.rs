@@ -12,6 +12,34 @@ use uqa_sql::{
     SQLError, SQLResult,
 };
 
+impl StatementOutput {
+    pub(crate) fn into_client_output(self) -> Result<Self, SQLError> {
+        use crate::query::output::QueryRows;
+        match self {
+            Self::Command(result) => return result.into_client_result().map(Self::Command),
+            Self::Query(ref query) => {
+                let rows = match &query.rows {
+                    QueryRows::Rows(rows) => !rows.is_empty(),
+                    QueryRows::SharedSpill(rows) => rows.rows() != 0,
+                    QueryRows::ExistsKeySet(_) => {
+                        return Err(SQLError::Internal(
+                            "an EXISTS key set is not a client result".into(),
+                        ))
+                    }
+                };
+                uqa_sql::result::select_row_output(&query.column_types, rows)?;
+            }
+            Self::Mutation(ref output) => {
+                uqa_sql::result::select_row_output(
+                    output.schema.column_types(),
+                    output.row_count() != 0,
+                )?;
+            }
+        }
+        Ok(self)
+    }
+}
+
 impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
     pub fn execute_for_output(&mut self, plan: &UnifiedPlan) -> Result<StatementOutput, SQLError> {
         self.execute_for_output_mode(plan, super::QueryOutputMode::SharedSpill)

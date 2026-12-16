@@ -82,6 +82,30 @@ impl<MergeTargets> Field<MergeTargets> {
     }
 }
 
+/// Continue at most one admitted text chunk per suspension point.
+fn advance_text(original: &FunctionBody, copied: &mut FunctionBody) -> bool {
+    fn advance(source: &str, target: &mut String) -> bool {
+        if target.len() == source.len() {
+            return false;
+        }
+        continue_text(source, target);
+        true
+    }
+    match (original, copied) {
+        (FunctionBody::Source(source), FunctionBody::Source(target)) => advance(source, target),
+        (FunctionBody::External(source), FunctionBody::External(target)) => {
+            advance(&source.module, &mut target.module)
+                || advance(&source.symbol, &mut target.symbol)
+                || source
+                    .binding
+                    .as_ref()
+                    .zip(target.binding.as_mut())
+                    .is_some_and(|(from, to)| advance(&from.contract, &mut to.contract))
+        }
+        _ => false,
+    }
+}
+
 /// The private declaration keeps its original stored field projection and one reservation measurement per independently replaceable item. Deferred source text, parameters and body statements are populated from the immutable routine before binding or publication.
 pub struct StoredRoutineDefinition {
     source: SQLRoutine,
@@ -179,6 +203,22 @@ impl StoredRoutineDefinition {
             HeaderCopy::Retained,
             |copying| Field::slots(source.params.len(), &mut parameters, copying),
             |copying| match &source.body {
+                FunctionBody::External(function) => {
+                    let binding = if let Some(bound) = &function.binding {
+                        Some(crate::ast::BoundTypeFunction {
+                            contract: copying.take(start_text(&bound.contract, control)?),
+                            export: bound.export,
+                            operation: bound.operation,
+                        })
+                    } else {
+                        None
+                    };
+                    Ok(FunctionBody::External(crate::ast::ExternalFunction {
+                        module: copying.take(start_text(&function.module, control)?),
+                        symbol: copying.take(start_text(&function.symbol, control)?),
+                        binding,
+                    }))
+                }
                 FunctionBody::Source(text) => Ok(FunctionBody::Source(
                     copying.take(start_text(text, control)?),
                 )),
@@ -230,14 +270,9 @@ impl StoredRoutineDefinition {
             self.copy_header(control)?;
             return Ok(self.complete());
         }
-        if let (FunctionBody::Source(original), FunctionBody::Source(copied)) =
-            (&self.source.def.body, &mut self.definition.body)
-        {
-            if copied.len() < original.len() {
-                continue_text(original, copied);
-                control.check()?;
-                return Ok(self.complete());
-            }
+        if advance_text(&self.source.def.body, &mut self.definition.body) {
+            control.check()?;
+            return Ok(self.complete());
         }
         if let Some(parameter) = self.source.def.params.get(self.parameters.len()) {
             let (value, lease, field) = if parameter.default.is_some() {
@@ -328,6 +363,12 @@ impl StoredRoutineDefinition {
                 }
                 (FunctionBody::Source(original), FunctionBody::Source(copied)) => {
                     copied.len() == original.len()
+                }
+                (FunctionBody::External(original), FunctionBody::External(copied)) => {
+                    original.module.len() == copied.module.len()
+                        && original.symbol.len() == copied.symbol.len()
+                        && original.binding.as_ref().map(|value| value.contract.len())
+                            == copied.binding.as_ref().map(|value| value.contract.len())
                 }
                 _ => unreachable!("retained routine body form"),
             }

@@ -177,7 +177,11 @@ impl Header {
                 }
                 List::Support
                     if self.position != 0
-                        || source.support.as_deref().is_none_or(str::is_empty) =>
+                        || source
+                            .support
+                            .as_ref()
+                            .and_then(crate::ast::RoutineSupport::unresolved)
+                            .is_none_or(str::is_empty) =>
                 {
                     List::Settings
                 }
@@ -239,9 +243,17 @@ impl Header {
                     i,
                     copying,
                 )?,
-                List::Support => {
-                    copy_optional(source.support.as_deref(), output.support.as_mut(), copying)?
-                }
+                List::Support => copy_optional(
+                    source
+                        .support
+                        .as_ref()
+                        .and_then(crate::ast::RoutineSupport::unresolved),
+                    output
+                        .support
+                        .as_mut()
+                        .and_then(crate::ast::RoutineSupport::unresolved_mut),
+                    copying,
+                )?,
                 List::Settings => advance(&source.config, &mut output.config, i, copying)?,
                 List::Actions => advance(
                     &source.config_actions,

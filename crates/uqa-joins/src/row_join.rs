@@ -80,6 +80,12 @@ impl Hash for JoinKey {
 
 fn hash_value<H: Hasher>(value: &Value, state: &mut H) {
     match value {
+        Value::Extension(value) => {
+            // This key follows Core representation equality. SQL operators
+            // must admit a compatible hash family before selecting a hash join.
+            20_u8.hash(state);
+            value.hash_representation(state);
+        }
         Value::Datum(datum) => {
             16_u8.hash(state);
             datum.type_oid().hash(state);

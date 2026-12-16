@@ -314,6 +314,11 @@ fn duckdb_parameter(value: &Value) -> Result<::duckdb::types::Value, FDWError> {
         Value::Datum(_) => {
             return Err(FDWError::UnsupportedValue("encoded SQL datums need physical interpretation before binding to DuckDB parameters".into()));
         }
+        Value::Extension(_) => {
+            return Err(FDWError::UnsupportedValue(
+                "extension values require a bound type output function".into(),
+            ));
+        }
         Value::Enum(_) => {
             return Err(FDWError::UnsupportedValue(
                 "enum values need catalog label output before binding to DuckDB parameters".into(),

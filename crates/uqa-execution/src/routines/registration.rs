@@ -46,6 +46,7 @@ mod ranges;
 pub(crate) use ranges::register_range_constructors;
 
 pub struct RoutineRegistrationContext<'a> {
+    pub shells: crate::schema::shell_types::ShellTypeContext<'a>,
     pub catalog: RoutineMutationContext<'a>,
     pub namespace: crate::schema::namespaces::relations::RelationCreationContext<'a>,
     pub definition: RoutineDefinitionContext<'a>,
@@ -93,7 +94,7 @@ fn validate_registered_sql_body(
                 validate_sql_function_body(&validation, def, compiled, true)
             })
         }
-        FunctionBody::Source(_) => Ok(()),
+        FunctionBody::Source(_) | FunctionBody::External(_) => Ok(()),
     }
 }
 
@@ -217,7 +218,7 @@ fn validate_routine_creation(
     configuration::apply_routine_config_actions(context.configuration, def)?;
     attributes::validate_cost(def.cost)?;
     attributes::validate_rows(def.rows)?;
-    if let Some(support) = def.support.as_deref() {
+    if let Some(support) = def.support.as_ref() {
         analysis::validate_routine_support(context.support, support)?;
     }
     attributes::validate_parallel(&clauses)?;
@@ -228,7 +229,10 @@ fn validate_routine_creation(
     analysis::validate_routine_security_attributes(def, current_user_is_superuser)?;
     let types = context.definition.compilation.analysis.types;
     def.transform_type_oids = attributes::bind_transform_types(types, def, &clauses)?;
-    let shells = resolve_routine_type_references(&context.definition.compilation.analysis, def)?;
+    let shells =
+        resolve_routine_type_references(&context.definition.compilation.analysis, def, |name| {
+            crate::schema::shell_types::declare_shell(&context.shells, name)
+        })?;
     attributes::validate_body_form(def, &clauses)?;
     attributes::validate_rows_applicability(def.rows, def.returns_set())?;
     attributes::reject_window_function(def, &clauses)?;
@@ -392,6 +396,7 @@ fn finish_registration(
     let compiled = match &bound.body {
         RoutineBody::Bound(body) => Some(&***body),
         RoutineBody::Source => bound.validated.as_ref(),
+        RoutineBody::External => None,
     };
     compiled.map_or(Ok(()), |compiled| {
         validate_registered_sql_body(context, def, compiled, checks_bodies)

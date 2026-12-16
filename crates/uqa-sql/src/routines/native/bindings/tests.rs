@@ -64,7 +64,7 @@ fn captured(syntax: &str, compiled: &str) -> SQLUserFunction {
 
 fn image(routine: &SQLUserFunction) -> serde_json::Value {
     let plans = match &routine.body {
-        RoutineBody::Source => None,
+        RoutineBody::Source | RoutineBody::External => None,
         RoutineBody::Bound(body) => match &***body {
             CompiledFunctionBody::SQL(plans) => Some(plans),
             CompiledFunctionBody::PLpgSQL(_) => unreachable!(),

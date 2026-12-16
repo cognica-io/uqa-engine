@@ -20,6 +20,12 @@ pub fn resolve_catalog_user_type_by_oid_with_control(
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
     let catalog = context.catalog_read_view();
+    for definition in catalog.shells() {
+        control.check()?;
+        if definition.oid == oid {
+            return Ok(Some(definition.column_type_with_control(control)?));
+        }
+    }
     for definition in catalog.domains() {
         control.check()?;
         if let Some(array) = selected(

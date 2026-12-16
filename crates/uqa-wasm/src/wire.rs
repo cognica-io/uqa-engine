@@ -63,6 +63,7 @@ impl Serialize for WireValue<'_> {
             | Value::LogSequenceNumber(_)) => serializer
                 .serialize_str(&uqa_sql::expr::value_to_string(value).map_err(S::Error::custom)?),
             Value::Temporal(value) => serializer.serialize_str(&value.to_sql_string()),
+            Value::Extension(_) => Err(S::Error::custom(uqa_sql::expr::missing_type_output())),
             Value::Enum(value) => Err(S::Error::custom(uqa_sql::expr::catalog_output_required(
                 value,
             ))),

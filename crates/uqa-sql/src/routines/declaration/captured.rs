@@ -95,7 +95,7 @@ impl CapturedDeclarationCheck {
         if !self.after_variadic {
             attributes::validate_cost(definition.cost)?;
             attributes::validate_rows(definition.rows)?;
-            if let Some(support) = definition.support.as_deref() {
+            if let Some(support) = definition.support.as_ref() {
                 registration::validate_routine_support_identity_with_work(support, control, work)
                     .await?;
             }
@@ -115,7 +115,7 @@ impl CapturedDeclarationCheck {
                     .begin(parameter.mode, definition.is_procedure, control)?
             {
                 let name = work.canonical(&parameter.type_name, control).await?;
-                if !known_variadic_array(&name) {
+                if crate::catalog::type_metadata::variadic_element_name(&name).is_none() {
                     self.after_variadic = true;
                     return Ok(CapturedDeclarationStep::Variadic(
                         name,
@@ -163,18 +163,10 @@ pub(super) fn variadic_array(
 ) -> Result<bool, SQLError> {
     let canonical =
         crate::type_resolution::canonical_routine_type_name_with_control(name, control)?;
-    if known_variadic_array(&canonical) {
+    if crate::catalog::type_metadata::variadic_element_name(&canonical).is_some() {
         return Ok(true);
     }
     catalog_variadic_array(types, &canonical, control)
-}
-
-fn known_variadic_array(canonical: &str) -> bool {
-    canonical.ends_with("[]")
-        || matches!(
-            canonical,
-            "any" | "anyarray" | "anycompatiblearray" | "int2vector" | "oidvector"
-        )
 }
 
 /// Resolve a remaining canonical VARIADIC type only where argument validation requests it.
