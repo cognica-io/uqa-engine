@@ -168,7 +168,7 @@ SQL owns typed text output, including booleans, arrays, enums, retained composit
 | `\i file`, `\ir file`, `\run file` | Execute a script; `\ir` resolves relative to its including script |
 | `\e [file [line]]`, `\w file` | Edit or write the query buffer |
 | `\history [clear]`, `\s [file]` | Show, clear or save command history |
-| `\copy ...` | Stream a table or query to/from a local file using native COPY text/CSV |
+| `\copy ...` | Stream a table or query to/from a local file using COPY text, CSV or binary format |
 | `\watch [seconds] [i=seconds] [c=count] [m=rows]` | Repeat the current query until interrupted, the count is reached or fewer than the minimum rows are returned |
 | `\migrate-python-db source destination` | Migrate a legacy Python database |
 
@@ -191,7 +191,7 @@ SELECT :'result_answer' AS answer \g
 
 `\e` uses `PSQL_EDITOR`, then `EDITOR`, then `VISUAL`, with `vi` on Unix or `notepad` on Windows as the fallback. Without a filename it creates a private temporary file and removes it after use. History uses `UQA_HISTORY` when set, otherwise `~/.cognica/uqa/.usql_history`; `HISTCONTROL` accepts `none`, `ignorespace`, `ignoredups` and `ignoreboth`, and `HISTSIZE` bounds retained entries.
 
-Client file COPY keeps SQL parsing and text/CSV encoding in Engine. Failed exports preserve an existing destination file; imports retain native COPY transaction semantics. COPY filenames are literal client paths and do not undergo shell-variable substitution or command execution:
+Client file COPY uses the engine’s SQL parser and text, CSV and binary codecs. Failed exports preserve an existing destination file; imports retain native COPY transaction semantics. COPY filenames are literal client paths and do not undergo shell-variable substitution or command execution:
 
 ```text
 \copy items TO 'items.csv' WITH (FORMAT CSV, HEADER)

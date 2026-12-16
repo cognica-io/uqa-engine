@@ -83,7 +83,7 @@ Implementation tests follow their owning crates. Engine catalog, session, guard,
 - [Tutorials](docs/manual/tutorials/README.md): Ordered, working database exercises.
 - [Rust engine API](docs/manual/reference/02-rust-engine-api.md): Engine lifecycle, parameters, results, Simple Query messages and command completion, cursors, session settings and memory limits, cancellation and permanent session termination, and direct APIs.
 - [HTTP Engine API](docs/manual/reference/09-http-engine.md): Direct authenticated local and Cloud SQL from Rust, Python, Node.js, and browsers, including native CLI project lookup, explicit deployment configuration, atomic batches, NDJSON streaming, CORS, and connection security.
-- [PostgreSQL TCP server](docs/manual/reference/11-postgresql-server.md): Development Simple Query listener, protocol negotiation, explicit trust authentication, per-connection sessions, cancellation, notifications, and text result metadata.
+- [PostgreSQL TCP server](docs/manual/reference/11-postgresql-server.md): Simple Query, Extended Query, typed text and binary parameters and results, COPY, session state, trust authentication and cancellation.
 - [CLI](docs/manual/reference/03-cli.md): `usql` commands and persistent database usage.
 - [Search and ranking](docs/manual/reference/05-search-and-ranking.md): Retrieval behavior and evaluation guidance.
 - [Text analyzer pipelines](docs/manual/reference/06-text-analyzers.md): Pipeline stages, exact component vocabulary, phases, and bindings.

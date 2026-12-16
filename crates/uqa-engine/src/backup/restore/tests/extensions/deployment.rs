@@ -21,6 +21,7 @@ use std::{
     },
 };
 
+mod migration;
 mod models;
 
 const PACKAGE: &str = "org.example.host";
@@ -53,6 +54,15 @@ fn with_model(
     artifact: &[u8],
     calls: &Arc<AtomicUsize>,
 ) -> DatabaseStartup {
+    deployment(
+        host_package(revision, model_revision),
+        artifact,
+        calls,
+        Probe(Arc::clone(calls)),
+    )
+}
+
+fn host_package(revision: &str, model_revision: &str) -> SQLExtension {
     let mut ext = SQLExtension::new("host_values", "a", "CREATE TABLE host_item(id int)");
     ext.models.push(models::descriptor(model_revision));
     let another = TypeExportKey(NonZeroU32::new(2).unwrap());
@@ -92,6 +102,16 @@ fn with_model(
         to: "b".into(),
         sql: "INSERT INTO host_item VALUES (1)".into(),
     });
+    ext
+}
+
+fn deployment(
+    ext: SQLExtension,
+    artifact: &[u8],
+    calls: &Arc<AtomicUsize>,
+    alternative: impl TypeCodec + 'static,
+) -> DatabaseStartup {
+    let another = ext.types[1].id;
     let manifest = PackageManifest::new(PACKAGE, "a", vec![ext]);
     let digest = manifest
         .clone()
@@ -102,7 +122,7 @@ fn with_model(
         .unwrap()
         .with_type(KEY, TypeImplementation::new(Probe(Arc::clone(calls))))
         .unwrap()
-        .with_type(another, TypeImplementation::new(Probe(Arc::clone(calls))))
+        .with_type(another, TypeImplementation::new(alternative))
         .unwrap();
     let registry = ExtensionRegistryBuilder::default()
         .register(manifest)
