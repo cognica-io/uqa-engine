@@ -122,13 +122,10 @@ impl Encoder<'_> {
         if binding.is_some_and(|binding| binding.object_id.is_some()) {
             return Ok(None);
         }
-        let symbol = match name {
-            "contains_op" => Some("@>"),
-            "contained_by_op" => Some("<@"),
-            "array_overlap" => Some("&&"),
-            "range_adjacent" => Some("-|-"),
-            _ => None,
-        };
+        use crate::catalog::operators::CollectionOperator;
+        let symbol = CollectionOperator::from_label(name)
+            .map(CollectionOperator::symbol)
+            .or_else(|| (name == "range_adjacent").then_some("-|-"));
         if let Some(symbol) = symbol {
             return self.named_binary_operator(symbol, args).map(Some);
         }

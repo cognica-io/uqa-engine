@@ -96,6 +96,13 @@ pub(super) fn numeric_type() -> ColumnType {
     }
 }
 
+pub(super) fn polymorphic_unknown() -> SQLError {
+    SQLError::Routine {
+        sqlstate: "42804".into(),
+        message: "could not determine polymorphic type because input has type unknown".into(),
+    }
+}
+
 pub(crate) fn base_type(ty: &ColumnType) -> &ColumnType {
     crate::catalog::work::inline(base_type_with_work(
         ty,

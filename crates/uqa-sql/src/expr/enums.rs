@@ -403,54 +403,50 @@ fn enum_carrier_matches(value: &Value, predicate: &dyn Fn(&EnumValue) -> bool) -
     )
 }
 
-/// Whether a built-in call converts its arguments with their types' output functions, so enum arguments contribute their current labels. `||` concatenates text only when neither operand is an array; with an array operand it appends or prepends the enum value itself.
-#[must_use]
-pub fn call_applies_output_functions(name: &str, arguments: &[(Option<String>, Value)]) -> bool {
-    match name {
-        "concat_op" => !arguments
+/// Concatenating an array preserves its elements. Text concatenation
+/// instead invokes the SQL output procedure of a non-string argument.
+pub(crate) fn observes_output(
+    operation: Option<crate::catalog::builtin_routines::ValueOutput>,
+    arguments: &[(Option<String>, Value)],
+) -> bool {
+    match operation {
+        None => false,
+        Some(crate::catalog::builtin_routines::ValueOutput::Concatenate) => !arguments
             .iter()
             .any(|(_, value)| matches!(value, Value::Array(_) | Value::List(_))),
-        "concat" | "concat_ws" | "format" | "quote_literal" | "quote_nullable" | "to_json"
-        | "to_jsonb" | "row_to_json" | "array_to_json" | "json_build_object"
-        | "json_build_array" | "jsonb_build_object" | "jsonb_build_array" | "array_to_string" => {
-            true
-        }
-        _ => false,
+        Some(_) => true,
     }
 }
 
-/// Render the enum carriers of an output-function call's arguments as their labels.
-pub fn render_call_arguments(
-    catalog: Option<&dyn EnumLabelCatalog>,
-    arguments: Vec<(Option<String>, Value)>,
-) -> Result<Vec<(Option<String>, Value)>> {
-    arguments
-        .into_iter()
-        .map(|(name, value)| {
-            if needs_catalog_output(&value) {
-                Ok((name, render_enum_labels(catalog, &value)?))
-            } else {
-                Ok((name, value))
-            }
-        })
-        .collect()
+#[must_use]
+pub fn call_applies_output_functions(name: &str, arguments: &[(Option<String>, Value)]) -> bool {
+    observes_output(
+        crate::catalog::builtin_routines::ValueOutput::for_call(name, None),
+        arguments,
+    )
 }
 
-/// Arguments handed to host-registered functions: enum values become their labels, as procedural languages receive them through the type's output function.
+/// Consume arguments in order using the same physical and catalog output as a result row.
+pub fn render_call_arguments(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    mut arguments: Vec<(Option<String>, Value)>,
+) -> Result<Vec<(Option<String>, Value)>> {
+    for (_, value) in &mut arguments {
+        crate::result::render_value(catalog, value)?;
+    }
+    Ok(arguments)
+}
+
+/// Host functions receive SQL output for catalog-dependent arguments.
 pub fn render_host_arguments(
     catalog: Option<&dyn EnumLabelCatalog>,
     arguments: &[Value],
 ) -> Result<Vec<Value>> {
-    arguments
-        .iter()
-        .map(|value| {
-            if needs_catalog_output(value) {
-                render_enum_labels(catalog, value)
-            } else {
-                Ok(value.clone())
-            }
-        })
-        .collect()
+    let mut rendered = arguments.to_vec();
+    for value in &mut rendered {
+        crate::result::render_value(catalog, value)?;
+    }
+    Ok(rendered)
 }
 
 /// Whether a declared type is an enum or an array whose leaf is an enum.

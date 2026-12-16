@@ -41,11 +41,27 @@ pub fn has_default_hash_operator_class(mut ty: &ColumnType) -> bool {
 
 /// Validate default B-tree selection while retaining the declared type's visible name in diagnostics, including a domain whose base has no class.
 pub fn require_default_btree_operator_class(ty: &ColumnType) -> Result<(), SQLError> {
-    if has_default_btree_operator_class(ty) {
-        Ok(())
+    require_default_key_class(ty, crate::catalog::access_methods::BTREE)
+}
+
+/// Resolve the semantic class before selecting a physical builder. Inverted
+/// and vector methods bind their own handler-specific keys separately.
+pub(crate) fn require_default_key_class(
+    ty: &ColumnType,
+    method: crate::catalog::access_methods::AccessMethod,
+) -> Result<(), SQLError> {
+    use crate::catalog::access_methods::{BTREE, HASH};
+    let available = if method == BTREE {
+        has_default_btree_operator_class(ty)
+    } else if method == HASH {
+        has_default_hash_operator_class(ty)
     } else {
-        Err(missing_operator_class(&ty.display_name(), "btree"))
+        return Ok(());
+    };
+    if !available {
+        return Err(missing_operator_class(&ty.display_name(), method.name));
     }
+    Ok(())
 }
 
 pub(crate) fn missing_operator_class(type_name: &str, access_method: &str) -> SQLError {

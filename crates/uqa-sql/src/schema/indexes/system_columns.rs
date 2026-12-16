@@ -7,8 +7,8 @@
 //! CREATE INDEX over a system column, which `PostgreSQL` resolves like any attribute and then refuses to index.
 
 use crate::ast::{ColumnDef, ColumnType, CreateIndex, Expr, IndexKey, PartitionSpec};
-use crate::catalog::access_methods::{resolve_index_method, BTREE};
-use crate::catalog::index::operator_classes::require_default_btree_operator_class;
+use crate::catalog::access_methods::resolve_index_method;
+use crate::catalog::index::operator_classes::require_default_key_class;
 use crate::schema::columns::{SystemAttribute, POSTGRES_SYSTEM_COLUMNS};
 use crate::schema::keys::definition::{
     is_system_column, require_system_key_class, system_column_index,
@@ -52,9 +52,7 @@ pub fn reject_system_column_index(
             if let IndexKey::Expression(expression) = key {
                 if !reads_system_column(expression) {
                     let ty = expression_type(expression)?;
-                    if access_method == BTREE {
-                        require_default_btree_operator_class(&ty)?;
-                    }
+                    require_default_key_class(&ty, access_method)?;
                 }
             }
             continue;
@@ -62,9 +60,7 @@ pub fn reject_system_column_index(
         if let Some(attribute) = SystemAttribute::from_name(name) {
             require_system_key_class(attribute, access_method)?;
         } else if let Some(column) = columns.iter().find(|column| column.name == *name) {
-            if access_method == BTREE {
-                require_default_btree_operator_class(&column.ty)?;
-            }
+            require_default_key_class(&column.ty, access_method)?;
         } else {
             return Err(SQLError::UnknownColumn(name.clone()));
         }

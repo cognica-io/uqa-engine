@@ -105,6 +105,7 @@ fn evaluate(
         }
     }
     let sequence = crate::catalog::builtin_routines::SequenceFunction::for_call(name, binding);
+    let output = crate::catalog::builtin_routines::ValueOutput::for_call(name, binding);
     let name = binding.map_or(name, |binding| binding.name.as_ref());
     let metadata = binding.and_then(|binding| context.builtin_metadata(binding));
     let _interval_style = if evaluation == BuiltinEvaluation::Admitted {
@@ -115,7 +116,7 @@ fn evaluate(
             return Err(crate::semantics::sets::placement::set_valued_call_error());
         }
         Some(super::super::interval_style::call_scope(
-            name,
+            output,
             &arguments,
             context.engine,
             control,
@@ -135,7 +136,7 @@ fn evaluate(
                 .into_uncontrolled()
                 .expect("ordinary bound arguments");
             let value = super::eval_function_call_inner(
-                name, arguments, context, false, collation, sequence,
+                name, arguments, context, false, collation, sequence, output,
             )?;
             control.finish(value, None)?
         }
@@ -155,6 +156,7 @@ fn evaluate(
                     context,
                     collation,
                     sequence,
+                    output,
                 )?
             } else {
                 let evaluated = MovedArguments::new(arguments, control)?;
@@ -165,6 +167,7 @@ fn evaluate(
                     context,
                     collation,
                     sequence,
+                    output,
                 )?
             }
         }
@@ -257,7 +260,13 @@ fn eval_scalar(
     context: &super::EvalContext<'_>,
     collation: u32,
     sequence: Option<crate::catalog::builtin_routines::SequenceFunction>,
+    output: Option<crate::catalog::builtin_routines::ValueOutput>,
 ) -> Result<Produced<Value>> {
+    if let Some(result) =
+        super::super::scalar_postgres::eval_bound_output(output, arguments, control)
+    {
+        return result;
+    }
     let name = crate::semantics::native_routine_candidate(identity);
     if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
         let value = super::age_lifecycle_value(command, arguments, context)?;

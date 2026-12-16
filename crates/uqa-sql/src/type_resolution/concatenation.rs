@@ -200,7 +200,7 @@ pub(crate) fn select<'a>(
     })
 }
 
-fn text_coercible(ty: &ColumnType) -> bool {
+pub(super) fn text_coercible(ty: &ColumnType) -> bool {
     matches!(
         ty,
         ColumnType::Text

@@ -448,7 +448,7 @@ fn input(value: &Value, control: &ProductionControl<'_>) -> Result<Node> {
 }
 
 pub(in crate::expr) use access::{
-    json_extract_operator_with_control, json_path_function_with_control,
+    contains, json_extract_operator_with_control, json_path_function_with_control,
 };
 pub(in crate::expr) use functions::evaluate;
 #[cfg(test)]

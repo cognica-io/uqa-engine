@@ -76,3 +76,41 @@ fn bounded_array_elements_charge_depth_and_honor_cancellation_between_items() {
         Err(ArrayTraversalError::Cancelled(_))
     ));
 }
+
+#[test]
+fn array_equality_selects_once_between_shape_and_value_comparison() {
+    let control = crate::memory::ProductionControl::uncontrolled();
+    let empty = ArrayValue::try_new(vec![]).unwrap();
+    let nulls = ArrayValue::try_new(vec![Value::Null]).unwrap();
+    let shifted = ArrayValue::with_lower_bounds(vec![Value::Null], vec![2]).unwrap();
+    let values = ArrayValue::try_new(vec![Value::Int(1), Value::Null, Value::Int(2)]).unwrap();
+    for (left, right, equal, comparisons) in [
+        (&empty, &empty, true, 0),
+        (&empty, &nulls, false, 0),
+        (&nulls, &shifted, false, 0),
+        (&nulls, &nulls, true, 0),
+        (&values, &values, true, 2),
+    ] {
+        let selected = std::cell::Cell::new(false);
+        let mut visits = 0;
+        let result = left
+            .eq_with_operator_selection::<crate::ValueRetentionError>(
+                right,
+                &control,
+                || {
+                    assert!(!selected.replace(true));
+                    Ok(())
+                },
+                |a, b, _| {
+                    assert!(selected.get());
+                    visits += 1;
+                    Ok(a == b)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (result, selected.get(), visits),
+            (equal, equal, comparisons)
+        );
+    }
+}

@@ -81,13 +81,23 @@ pub fn index_access_method(statement: &crate::ast::CreateIndex) -> Result<String
 
 /// Validate declared options before namespace collisions and physical index work.
 pub fn validate_index_options(statement: &crate::ast::CreateIndex) -> Result<(), SQLError> {
+    validate_method_options(
+        statement,
+        crate::catalog::access_methods::resolve_index_method(&statement.access_method)?,
+    )
+}
+
+pub(super) fn validate_method_options(
+    statement: &crate::ast::CreateIndex,
+    method: crate::catalog::access_methods::AccessMethod,
+) -> Result<(), SQLError> {
     if let Some(namespace) = statement.option_namespaces.first() {
         return Err(SQLError::Routine {
             sqlstate: "22023".into(),
             message: format!("unrecognized parameter namespace \"{namespace}\""),
         });
     }
-    match IndexBuilder::resolve(statement)? {
+    match IndexBuilder::for_method(method)? {
         IndexBuilder::BTree => relational::validate(&statement.options, false),
         IndexBuilder::GIN => relational::validate(&statement.options, true),
         IndexBuilder::IVF => parse_ivf_index_options(&statement.options).map(|_| ()),

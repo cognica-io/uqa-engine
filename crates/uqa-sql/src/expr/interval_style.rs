@@ -39,7 +39,7 @@ pub(crate) fn output_can_contain_interval(value: &Value) -> bool {
 }
 
 pub(crate) fn call_scope(
-    name: &str,
+    output: Option<crate::catalog::builtin_routines::ValueOutput>,
     arguments: &[(Option<String>, Value)],
     engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
@@ -50,11 +50,7 @@ pub(crate) fn call_scope(
     {
         return Ok(None);
     }
-    let folded = crate::semantics::lowercase_function_name_with_control(name, control)?;
-    if super::enums::call_applies_output_functions(
-        crate::semantics::native_routine_candidate(&folded),
-        arguments,
-    ) {
+    if super::enums::observes_output(output, arguments) {
         live_scope(engine, control)
     } else {
         Ok(None)

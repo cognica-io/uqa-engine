@@ -22,6 +22,19 @@ pub(super) use arrays::{eval_postgres_arrays_with_catalog, eval_postgres_arrays_
 pub(super) use subscripts::eval_postgres_subscript_with_control;
 use uqa_core::memory::{Produced, ProductionControl};
 
+pub(super) fn eval_bound_output(
+    operation: Option<crate::catalog::builtin_routines::ValueOutput>,
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Option<Result<Produced<Value>>> {
+    use crate::catalog::builtin_routines::ValueOutput;
+    match operation? {
+        ValueOutput::Quote(quoting) => Some(immutable::quote(quoting, args, control)),
+        ValueOutput::ArrayToString => Some(arrays::join(args, control)),
+        _ => None,
+    }
+}
+
 pub(super) fn eval_session_postgres(name: &str, args: &[Value]) -> Option<Result<Value>> {
     const NAMES: &[&str] = &[
         "string_to_table",

@@ -33,7 +33,10 @@ pub fn render_result_enum_labels(
     Ok(())
 }
 
-fn render_value(catalog: Option<&dyn EnumLabelCatalog>, value: &mut Value) -> Result<(), SQLError> {
+pub(crate) fn render_value(
+    catalog: Option<&dyn EnumLabelCatalog>,
+    value: &mut Value,
+) -> Result<(), SQLError> {
     let carriers = output_carriers(value);
     if carriers.datum {
         *value = read_datums(value, catalog)?;

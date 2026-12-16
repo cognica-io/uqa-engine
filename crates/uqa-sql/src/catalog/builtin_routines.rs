@@ -95,6 +95,11 @@ impl BuiltinRoutineCatalogEntry {
         if self.library().is_some() {
             return C_LANGUAGE as i64;
         }
+        if matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::Quote(_)))
+            && matches!(self.argument_types, [oid] if *oid == crate::ast::ExpressionPseudoType::AnyElement as i64)
+        {
+            return SQL_LANGUAGE as i64;
+        }
         match self.oid {
             1215 | 1348 | 1384 | 1810 | 1811 | 1993 | 2074 | 3935 | 3936 | 1296 | 1298 | 1426
             | 1848 | 2003 | 2004 | 2546 | 2547 | 2548 | 2549 | 2550 | 2631 | 5023 => {
@@ -131,7 +136,8 @@ impl BuiltinRoutineCatalogEntry {
 
     const fn has_variadic_any(self) -> bool {
         matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
-            && TextOutputFunction::by_oid(self.oid).is_some()
+            && (TextOutputFunction::by_oid(self.oid).is_some()
+                || matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::JSON(_))))
     }
 
     pub const fn variadic_type(self) -> i64 {
@@ -367,6 +373,7 @@ mod scalar;
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
+mod output;
 mod series;
 mod shells;
 mod sleep_bodies;
@@ -374,6 +381,7 @@ mod statistics_io;
 mod substrings;
 mod support;
 mod temporal;
+pub(crate) use output::{JSONOutput, Quoting, ValueOutput};
 mod text;
 pub use text::TextOutputFunction;
 mod text_search;
@@ -500,6 +508,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     pattern::ROUTINES,
     regular_expressions::ROUTINES,
     text::ROUTINES,
+    output::ROUTINES,
     type_io::ROUTINES,
     lsn::ROUTINES,
     statistics_io::ROUTINES,

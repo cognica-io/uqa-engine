@@ -331,7 +331,7 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 
 | Group | Functions |
 | --- | --- |
-| Construction | `json_build_object`, `jsonb_build_object`, `json_build_array`, `jsonb_build_array`, `to_json`, `to_jsonb`, `row_to_json` |
+| Construction | `json_build_object`, `jsonb_build_object`, `json_build_array`, `jsonb_build_array`, `to_json`, `to_jsonb`, `array_to_json`, `row_to_json` |
 | Type and size | `json_typeof`, `jsonb_typeof`, `json_array_length`, `jsonb_array_length` |
 | Extraction | `json_extract_path`, `jsonb_extract_path`, `json_extract_path_text`, `jsonb_extract_path_text` |
 | Containment and keys | `json_contains`, `json_contained_by`, `json_has_key`, `json_has_any_key`, `json_has_all_keys` |
@@ -339,6 +339,15 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | Mutation | `jsonb_set`, `jsonb_insert`, `json_delete_path` |
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
+
+`array_to_json(array [, pretty_bool])` and `row_to_json(record [, pretty_bool])` return JSON. A true second argument inserts a newline and a space between top-level elements or fields. A null argument returns SQL NULL. An argument of the wrong type fails during function resolution. Extension values use their registered text output as JSON strings.
+
+`SELECT array_to_json(ARRAY[[1, 2], [3, 4]], true)` returns the following JSON.
+
+```json
+[[1,2],
+ [3,4]]
+```
 
 JSON expansion functions are table functions when used in `FROM`.
 

@@ -140,7 +140,13 @@ impl TypeCodec for Rational {
 }
 
 fn registry() -> Result<ExtensionRegistry, Box<dyn std::error::Error>> {
-    let mut extension = SQLExtension::new("rational", "1.0", "");
+    let mut extension = SQLExtension::new(
+        "rational",
+        "1.0",
+        include_str!("../postgresql/extension/rational--1.0.sql"),
+    );
+    extension.control.module_pathname = Some(PACKAGE.into());
+    extension.control.relocatable = true;
     extension.types.push(TypeExport {
         id: TYPE,
         semantic_revision: "1".into(),

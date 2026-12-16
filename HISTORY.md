@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `array_to_json` and the optional line break argument to `row_to_json`. SQL quoting, array text conversion and JSON construction use the registered output function for extension values.
 - `CREATE TYPE name (...)` can complete a shell using registered package input and output functions. The type keeps its OID and acquires a generated array, storage attributes and dependencies on its support functions. Casts, table columns and array input and output use the registered type. Full and incremental backups preserve stored values. C type descriptors report `UQA_TYPE_EXTENSION` for the completed type.
 - Superusers can bind `LANGUAGE C` type functions to registered package symbols. An input function can pass its value directly to an output function while the type is still a shell. The catalog retains their module, symbol, operation and type dependencies across shell completion, reopen and backup restoration.
 - Rust extensions can declare versioned type codecs in a package, bind host implementations at startup and validate bounded text, binary and storage representations. The database retains the logical contract while the application supplies the implementation on each open.

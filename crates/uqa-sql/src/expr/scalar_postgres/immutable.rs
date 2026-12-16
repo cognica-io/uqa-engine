@@ -8,6 +8,7 @@
 
 use crate::{
     ast::FunctionDispatch,
+    catalog::builtin_routines::{Quoting, ValueOutput},
     expr::{
         conversion::{to_i64_with_control, value_to_string_with_control},
         out_of_range,
@@ -22,6 +23,9 @@ pub(in crate::expr) fn eval_postgres_immutable_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(ValueOutput::Quote(quoting)) = ValueOutput::native(name) {
+        return Some(quote(quoting, args, control));
+    }
     if !matches!(
         name,
         "factorial"
@@ -30,9 +34,6 @@ pub(in crate::expr) fn eval_postgres_immutable_with_control(
             | "to_hex"
             | "to_oct"
             | "string_to_array"
-            | "quote_ident"
-            | "quote_literal"
-            | "quote_nullable"
             | "num_nulls"
             | "num_nonnulls"
     ) {
@@ -51,7 +52,6 @@ pub(in crate::expr) fn eval_postgres_immutable_with_control(
                 crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
                 control,
             ),
-            "quote_ident" | "quote_literal" | "quote_nullable" => quote(name, args, control),
             "num_nulls" | "num_nonnulls" => {
                 let count_null = name == "num_nulls";
                 let mut count = 0;
@@ -255,9 +255,14 @@ pub(in crate::expr) fn string_to_array(
     Ok(control.finish(Value::Array(array), memory)?)
 }
 
-fn quote(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+pub(super) fn quote(
+    quoting: Quoting,
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    control.check()?;
     let value = match args.first() {
-        Some(Value::Null) | None if name == "quote_nullable" => {
+        Some(Value::Null) | None if quoting == Quoting::Nullable => {
             return string(control.copy_text("NULL")?, control);
         }
         Some(Value::Null) => return inline(Value::Null, control),
@@ -265,7 +270,7 @@ fn quote(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Result<
         None => return Err(SQLError::TypeMismatch("missing arg #0".into())),
     };
     let text = crate::expr::conversion::argument_text(value, control)?;
-    let quoted = if name == "quote_ident" {
+    let quoted = if quoting == Quoting::Identifier {
         quote_sql_identifier(&text, control)?
     } else {
         crate::expr::text_size::check_varlena_size(text.len().saturating_mul(2).saturating_add(3))?;

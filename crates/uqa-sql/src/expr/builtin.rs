@@ -25,6 +25,12 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
     let folded = lowercase_function_name(name);
+    if let Some(signature) = crate::catalog::builtin_routines::ValueOutput::signature(
+        native_routine_candidate(&folded),
+        argument_count,
+    ) {
+        return Some(signature.strict);
+    }
     if let Some(sequence) = crate::catalog::builtin_routines::SequenceFunction::lookup(&folded) {
         return sequence.signature(argument_count).map(|entry| entry.strict);
     }
@@ -60,12 +66,9 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
             Some(true)
         }
         "concat_op" if argument_count == 2 => Some(false),
-        "concat" | "format" | "json_build_array" | "jsonb_build_array" | "json_build_object"
-        | "jsonb_build_object" | "num_nulls" | "num_nonnulls" => Some(false),
+        "concat" | "format" | "num_nulls" | "num_nonnulls" => Some(false),
         "concat_ws" if argument_count >= 1 => Some(false),
-        "quote_nullable" | "pg_typeof" | "typeof" | "pg_collation_for" if argument_count == 1 => {
-            Some(false)
-        }
+        "pg_typeof" | "typeof" | "pg_collation_for" if argument_count == 1 => Some(false),
         "array_cat" | "array_append" | "array_prepend" | "array_remove" | "array_positions"
             if argument_count == 2 =>
         {
@@ -74,7 +77,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_position" if matches!(argument_count, 2 | 3) => Some(false),
         "array_replace" if argument_count == 3 => Some(false),
         "array_fill" if matches!(argument_count, 2 | 3) => Some(false),
-        "array_to_string" if argument_count == 3 => Some(false),
         "string_to_array" | "string_to_table" if matches!(argument_count, 2 | 3) => Some(false),
         "pg_char_to_encoding" | "pg_encoding_to_char" if argument_count == 1 => Some(true),
         "current_setting" if matches!(argument_count, 1 | 2) => Some(true),
@@ -126,11 +128,8 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "lower"
         | "md5"
         | "octet_length"
-        | "quote_ident"
-        | "quote_literal"
         | "radians"
         | "reverse"
-        | "row_to_json"
         | "sign"
         | "sin"
         | "sinh"
@@ -140,8 +139,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "to_bin"
         | "to_hex"
         | "to_oct"
-        | "to_json"
-        | "to_jsonb"
         | "to_regclass"
         | "to_regcollation"
         | "to_regnamespace"
@@ -183,7 +180,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
             Some(true)
         }
         "like" | "ilike" | "similar_to" if argument_count == 3 => Some(false),
-        "array_to_string" if argument_count == 2 => Some(true),
         "substring" | "substr" | "lpad" | "rpad" if matches!(argument_count, 2 | 3) => Some(true),
         "regexp_count" if matches!(argument_count, 2..=4) => Some(true),
         "regexp_instr" if matches!(argument_count, 2..=7) => Some(true),

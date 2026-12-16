@@ -172,6 +172,14 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    if let Some(entry) = crate::catalog::builtin_routines::ValueOutput::for_signature(
+        identity,
+        binding,
+        argument_count,
+    ) {
+        return FunctionVolatility::from_catalog_code(entry.volatility)
+            .expect("bootstrap procedure volatility");
+    }
     if let Some(operation) =
         crate::catalog::builtin_routines::SequenceFunction::for_call(identity, binding)
     {
@@ -238,13 +246,6 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "pg_typeof"
                 | "pg_collation_for"
                 | "typeof"
-                | "row_to_json"
-                | "to_json"
-                | "to_jsonb"
-                | "json_build_object"
-                | "jsonb_build_object"
-                | "json_build_array"
-                | "jsonb_build_array"
                 | "to_char"
                 | "to_date"
                 | "to_number"
@@ -297,8 +298,6 @@ fn builtin_overload_is_stable(
                     matches!(ty.as_str(), "timestamptz" | "timestamp with time zone")
                 }) && binding.argument_types.iter().any(|ty| ty == "interval")
             }))
-        || (matches!(name, "quote_literal" | "quote_nullable")
-            && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["text"]))
         || (matches!(name, "date_part" | "extract" | "date_trunc")
             && argument_count == 2
             && binding.is_none_or(|binding| {

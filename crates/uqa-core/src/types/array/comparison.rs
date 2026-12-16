@@ -45,12 +45,25 @@ impl ArrayValue {
         &self,
         other: &Self,
         control: &ProductionControl<'_>,
+        equal: impl FnMut(&Value, &Value, &ProductionControl<'_>) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        self.eq_with_operator_selection(other, control, || Ok(()), equal)
+    }
+
+    /// Resolve equality after comparing bounds and before reading any elements.
+    /// Empty and all-NULL arrays of the same shape still require an operator.
+    pub fn eq_with_operator_selection<E: From<ValueRetentionError>>(
+        &self,
+        other: &Self,
+        control: &ProductionControl<'_>,
+        select: impl FnOnce() -> Result<(), E>,
         mut equal: impl FnMut(&Value, &Value, &ProductionControl<'_>) -> Result<bool, E>,
     ) -> Result<bool, E> {
         control.check()?;
         if self.dimensions() != other.dimensions() || self.lower_bounds() != other.lower_bounds() {
             return Ok(false);
         }
+        select()?;
         let mut left = self.elements_with_control(control)?;
         let mut right = other.elements_with_control(control)?;
         loop {

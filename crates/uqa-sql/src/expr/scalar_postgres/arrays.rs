@@ -7,10 +7,14 @@
 //! Immutable array transforms retain their output and traverse borrowed input under the invoking allowance.
 
 use super::super::{
-    binary::values_equal_with_control,
+    binary::{
+        array_declaration, equal_typed_values_with_enum_catalog, require_array_element_support,
+        ComparisonSupport,
+    },
     conversion::{nonnegative_usize, to_i64_with_control},
     out_of_range, ArrayValue, Result, SQLError, Value,
 };
+use crate::catalog::operators::CollectionOperator;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub(in crate::expr) fn eval_postgres_arrays_with_control(
@@ -27,16 +31,16 @@ pub(in crate::expr) fn eval_postgres_arrays_with_catalog(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn crate::expr::SQLValueCatalog>,
 ) -> Option<Result<Produced<Value>>> {
+    use crate::catalog::builtin_routines::ValueOutput;
+    if ValueOutput::native(name) == Some(ValueOutput::ArrayToString) {
+        return Some(join(args, control));
+    }
+    if let Some(operation) = CollectionOperator::from_label(name) {
+        return Some(collection_predicate(operation, args, control, catalog));
+    }
     if !matches!(
         name,
-        "array_positions"
-            | "array_replace"
-            | "array_to_string"
-            | "array_fill"
-            | "trim_array"
-            | "array_overlap"
-            | "contains_op"
-            | "contained_by_op"
+        "array_positions" | "array_replace" | "array_fill" | "trim_array"
     ) {
         return None;
     }
@@ -45,11 +49,8 @@ pub(in crate::expr) fn eval_postgres_arrays_with_catalog(
         match name {
             "array_positions" => positions(args, control, catalog),
             "array_replace" => replace(args, control, catalog),
-            "array_to_string" => join(args, control),
             "array_fill" => fill(args, control),
             "trim_array" => trim(args, control),
-            "array_overlap" => overlap(args, control),
-            "contains_op" | "contained_by_op" => containment(name, args, control),
             _ => unreachable!("array family checked before dispatch"),
         }
     })())
@@ -182,7 +183,8 @@ fn replace_elements(
     Ok(output.finish()?)
 }
 
-fn join(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+pub(super) fn join(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+    control.check()?;
     if !(2..=3).contains(&args.len()) {
         return Err(SQLError::TypeMismatch(
             "array_to_string takes 2-3 args".into(),
@@ -364,87 +366,75 @@ fn trim(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Valu
     crate::expr::scalar_array::preserve_polymorphic_array_type(&args[0], output, control)
 }
 
-fn overlap(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
-    if args.len() != 2 {
-        return Err(SQLError::TypeMismatch("array overlap takes 2 args".into()));
-    }
-    match (args[0].array_view(), args[1].array_view()) {
-        _ if args.iter().any(|value| matches!(value, Value::Null)) => inline(Value::Null, control),
-        (Some(left), Some(right)) => {
-            let mut left = left.elements_with_control(control)?;
-            while let Some(value) = left.next_element()? {
-                if matches!(value, Value::Null) {
-                    continue;
-                }
-                if contains(right, value, control)? {
-                    return inline(Value::Bool(true), control);
-                }
-            }
-            inline(Value::Bool(false), control)
-        }
-        _ => Err(SQLError::TypeMismatch(
-            "array overlap: both args must be arrays".into(),
-        )),
-    }
-}
-
-fn contains(array: &ArrayValue, value: &Value, control: &ProductionControl<'_>) -> Result<bool> {
-    let mut elements = array.elements_with_control(control)?;
-    while let Some(element) = elements.next_element()? {
-        if values_equal_with_control(element, value, control)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn containment(
-    name: &str,
+fn collection_predicate(
+    op: CollectionOperator,
     args: &[Value],
     control: &ProductionControl<'_>,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
 ) -> Result<Produced<Value>> {
-    if args.len() != 2 {
+    control.check()?;
+    let [left, right] = args else {
         return Err(SQLError::TypeMismatch(format!(
-            "containment operator takes 2 args, got {}",
+            "operator {} takes 2 args, got {}",
+            op.symbol(),
             args.len()
         )));
-    }
-    if matches!(args[0], Value::Null) || matches!(args[1], Value::Null) {
+    };
+    if matches!(left, Value::Null) || matches!(right, Value::Null) {
         return inline(Value::Null, control);
     }
-    let (left, right) = if name == "contains_op" {
-        (&args[0], &args[1])
-    } else {
-        (&args[1], &args[0])
+    let (Some(left), Some(right)) = (left.array_view(), right.array_view()) else {
+        if op != CollectionOperator::Overlap
+            && matches!(
+                (left, right),
+                (Value::JsonB(_), Value::JsonB(_) | Value::Str(_))
+                    | (Value::Str(_), Value::JsonB(_))
+            )
+        {
+            return super::super::json::contains(
+                args,
+                op == CollectionOperator::ContainedBy,
+                control,
+            );
+        }
+        return Err(SQLError::TypeMismatch(format!(
+            "invalid operands for operator {}",
+            op.symbol()
+        )));
     };
-    match (left.array_view(), right.array_view()) {
-        (Some(left), Some(right)) => {
-            let mut right = right.elements_with_control(control)?;
-            while let Some(value) = right.next_element()? {
-                if matches!(value, Value::Null) || !contains(left, value, control)? {
-                    return inline(Value::Bool(false), control);
+    let declared = array_declaration(left, right)?;
+    require_array_element_support(
+        declared,
+        catalog,
+        control,
+        ComparisonSupport::Equality,
+        "42883",
+    )?;
+    let (needles, candidates) = if op == CollectionOperator::Contains {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    let all = op != CollectionOperator::Overlap;
+    let mut needles = needles.elements_with_control(control)?;
+    while let Some(needle) = needles.next_element()? {
+        let mut found = false;
+        if !matches!(needle, Value::Null) {
+            let mut elements = candidates.elements_with_control(control)?;
+            while let Some(element) = elements.next_element()? {
+                if !matches!(element, Value::Null)
+                    && equal_typed_values_with_enum_catalog(needle, element, control, catalog)?
+                {
+                    found = true;
+                    break;
                 }
             }
-            inline(Value::Bool(true), control)
         }
-        _ if matches!(
-            (left, right),
-            (Value::JsonB(_), Value::JsonB(_) | Value::Str(_)) | (Value::Str(_), Value::JsonB(_))
-        ) =>
-        {
-            let name = if name == "contains_op" {
-                "json_contains"
-            } else {
-                "json_contained_by"
-            };
-            super::super::scalar_json::eval_json_functions_with_control(name, args, control)
-                .expect("JSON containment family")
+        if found != all {
+            return inline(Value::Bool(found), control);
         }
-        _ => Err(SQLError::TypeMismatch(format!(
-            "containment operator requires two arrays or two jsonb values, got {:?} and {:?}",
-            args[0], args[1]
-        ))),
     }
+    inline(Value::Bool(all), control)
 }
 
 pub(super) fn bounds(
