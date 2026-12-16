@@ -15,4 +15,8 @@ pub use uqa_execution::catalog::extensions::runtime::{
     OutputError, TextOutput, TypeCodec, TypeContext, TypeError, TypeImplementation, TypeRequest,
     TypeResult, TypeRuntime,
 };
+pub mod models {
+    pub use uqa_execution::catalog::extensions::runtime::models::*;
+    pub use uqa_sql::catalog::extensions::models::*;
+}
 pub use uqa_sql::catalog::extensions::*;

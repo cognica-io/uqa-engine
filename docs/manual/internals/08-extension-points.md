@@ -60,6 +60,30 @@ The [Rust rational fixture](../../../examples/rust/extensibility/src/rational.rs
 cargo test --locked -p example-extensibility -- rational::tests
 ```
 
+## Host data models
+
+A Rust package can register a data model in `SQLExtension::models`. Use `uqa_engine::extensions::models` for its descriptor, callback and invocation types. A `ModelExportKey` identifies the model in the package. A `ModelFormatID` selects its sections and operations. An operation declares the types of its arguments and output, independently of any database contents. Use a built-in scalar OID or a local type export for each field. A scan names a default access path and declares the section, required argument positions, order and optional cardinality bound of each alternative. Field positions start at zero.
+
+Use `Deployment::with_model` once per model export. The registry checks the logical package digest, the complete set of implementations, section and path references, limits and declared migration edges before opening the database. A model belongs to its SQL extension. Installing the extension records the logical contract. Reopening or restoring an installation requires the same contract. Neither operation calls the model to rebuild its definition. The loaded artifact and invocation state remain local to the process.
+
+The Rust interface currently covers registration and invocation by a host. SQL instance commands and SQL access to stored model data are still in development.
+
+### Invocation and output
+
+A `ModelImplementation` validates the configuration and stored records and creates a separate `Invocation` for each call. Keep mutable state in that invocation. Return one borrowed effect from `resume`. The driver processes it after the callback returns. A page owns its bytes and the next callback borrows them only for the duration of that call. An index scan may fetch an entity by key. It cannot switch to an undeclared scan or write records.
+
+| Effect | Host behavior |
+| --- | --- |
+| `Read` | Read a key or bounded interval from the selected snapshot. A nonempty partial page reports more data. Resume after its last key with an exclusive lower bound. |
+| `Stage` | Check the entire batch before submitting replacements or counter deltas to the private command. |
+| `Rows` | Copy a whole number of rows in declared column order. Nullability and the host's field validation apply to every cell. Repeated rows retain their multiplicity. |
+| `Documents` | Return document IDs for the requested population and mapping. IDs must increase strictly across the entire invocation, including batch boundaries. |
+| `Complete` | End a scan, creation or migration without a value, or return the single declared command result. |
+
+Call `advance` with ownership of a cursor. A batch returns its successor cursor. Completion returns the host with its private changes. The host owns snapshot isolation, type checks and rollback of unpublished effects on failure or early drop. Each continuation consumes a step, including reads without output. The invocation uses a child of the statement memory budget and observes the original cancellation token. Output keeps its reservation until the consumer releases it.
+
+For a scan with output width $w$ and a batch of $n$ cells, the driver admits exactly $n/w$ rows when $w>0$, $n>0$ and $w$ divides $n$. Copying each consecutive group of $w$ cells once preserves row order and bag multiplicity. The driver accumulates the row count and the last document ID across callbacks. Consequently, splitting a valid output into smaller batches leaves the count and document order checks unchanged. Every read and stage borrows the original host. The callback has no transaction handle and cannot replace that host.
+
 ## Runtime SQL functions
 
 The engine registries accept scalar, table, and aggregate implementations:

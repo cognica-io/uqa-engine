@@ -48,7 +48,7 @@ impl PackageManifest {
                 ty.validate(&mut symbols)?;
             }
         }
-        Ok(())
+        super::models::ModelExport::validate_exports(&self.extensions)
     }
 }
 
