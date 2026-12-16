@@ -14,6 +14,35 @@ use crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
 use crate::type_resolution::composite_rows::{row_cast_error, validate_width};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn comparison_selection(
+        &mut self,
+        op: crate::type_resolution::BinaryOperatorInput<'_>,
+        left: &mut ExpressionType,
+        right: &mut ExpressionType,
+    ) -> Result<
+        (
+            [super::ownership::AnalysisType; 2],
+            Option<uqa_core::memory::Produced<crate::ast::FunctionBinding>>,
+        ),
+        SQLError,
+    > {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let selection = op.signature(
+            left.ty.as_deref(),
+            right.ty.as_deref(),
+            Some(self.routines),
+            &control,
+        )?;
+        let binding = selection.declared_binding(self.routines, &control)?;
+        if let Some(binding) = &binding {
+            self.scope.record_routine_dependency(binding)?;
+        }
+        let [left, right, result] = self.apply_binary_types(left, right, &selection.types)?;
+        crate::type_resolution::row_comparison::require_boolean(&result)?;
+        Ok(([left, right], binding))
+    }
+
     pub(super) fn retain_operator_subquery_test(
         &mut self,
         target: &crate::ScalarExpr,
@@ -74,25 +103,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut interpretations = uqa_core::memory::ProductionVec::new(control);
         for (left, right) in left.iter_mut().zip(right) {
             let derivation = left.derivation.combine(right.derivation);
-            if let Some((result, binding)) = self.operator_selection(op, &mut [left, right])? {
-                crate::type_resolution::row_comparison::require_boolean(&result)?;
+            let ([left, right], binding) = self.comparison_selection(op, left, right)?;
+            if let Some(binding) = binding {
                 let oid = binding
                     .operator_oid()
                     .ok_or_else(|| SQLError::Internal("missing selected row operator".into()))?
                     .get();
                 if ordered {
-                    let choices = if let Some(operator) =
-                        crate::type_resolution::binary_operator_by_oid(i64::from(oid))
-                    {
-                        builtin_interpretations(operator, &control)?
-                    } else {
-                        self.routines
-                            .enum_labels()
-                            .ok_or_else(|| {
-                                SQLError::Internal("missing row operator catalog".into())
-                            })?
-                            .value_row_strategies(oid, &control)?
-                    };
+                    let choices = self
+                        .routines
+                        .enum_labels()
+                        .ok_or_else(|| SQLError::Internal("missing row operator catalog".into()))?
+                        .value_row_strategies(oid, &control)?;
                     interpretations.push_produced(choices)?;
                     if target.is_some() {
                         operators
@@ -103,8 +125,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 }
                 continue;
             }
-            let [left, right, result] = self.binary_types(op, left, right)?;
-            crate::type_resolution::row_comparison::require_boolean(&result)?;
             if ordered {
                 let operator = op.catalog_entry([&left, &right], &control)?;
                 interpretations.push_produced(builtin_interpretations(operator, &control)?)?;

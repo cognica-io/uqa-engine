@@ -172,6 +172,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(self.routines),
             &control,
         )?;
+        self.apply_binary_types(left, right, &selected)
+    }
+
+    pub(super) fn apply_binary_types(
+        &mut self,
+        left: &mut ExpressionType,
+        right: &mut ExpressionType,
+        selected: &[ColumnType; 3],
+    ) -> Result<[AnalysisType; 3], SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
         self.parameters.coerce_unknown(left, &selected[0])?;
         self.parameters.coerce_unknown(right, &selected[1])?;
         Ok([
