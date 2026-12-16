@@ -206,6 +206,16 @@ impl Fields<'_> {
                     base: Box::new(ColumnType::Void),
                 }
             }
+            TypeTag::Base => ColumnType::Base(super::expressions::boxed(
+                crate::ast::BaseTypeReference {
+                    schema: self.type_text(reservation).await?,
+                    name: self.type_text(reservation).await?,
+                    oid: self.catalog_oid().await?,
+                    object_id: self.object_id().await?,
+                    metadata: self.base_type_metadata().await?,
+                },
+                reservation,
+            )?),
             TypeTag::Shell => ColumnType::Shell(crate::ast::ShellTypeReference {
                 schema: self.type_text(reservation).await?,
                 name: self.type_text(reservation).await?,

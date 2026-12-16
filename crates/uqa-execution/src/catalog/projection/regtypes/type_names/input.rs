@@ -158,7 +158,8 @@ async fn select(
         }
         for shell in catalog.shells() {
             checkpoint(control, input).await?;
-            if equal(&shell.identity.schema, schema, control, input).await?
+            if shell.definition.is_none()
+                && equal(&shell.identity.schema, schema, control, input).await?
                 && equal(&shell.identity.name, local, control, input).await?
             {
                 return Ok(Selection::Missing);

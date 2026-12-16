@@ -76,6 +76,7 @@ fn restored_ranges_reject_cross_family_identity_and_namespace_collisions() {
             oid: 60_000,
             identity: RelationIdentity::new("public", "another"),
             owner: RoleIdentity::BOOTSTRAP,
+            definition: None,
             usage_acl: None,
         };
         match collision {

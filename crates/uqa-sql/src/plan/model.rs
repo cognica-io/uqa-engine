@@ -863,6 +863,7 @@ pub enum CommandPlan {
     CreateShellType(String),
     CommentType(crate::ast::CommentType),
     CreateEnum(crate::ast::CreateEnum),
+    CreateBaseType(crate::ast::CreateBaseType),
     CreateRange(crate::ast::CreateRange),
     CreateCompositeType(crate::ast::CreateCompositeType),
     AlterEnum(crate::ast::AlterEnum),

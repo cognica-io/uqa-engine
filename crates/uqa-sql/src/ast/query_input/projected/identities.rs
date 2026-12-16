@@ -32,37 +32,70 @@ impl Projected for InternalRelationId {
     }
 }
 
-impl Projected for [u8; 16] {
+macro_rules! projected_array {
+    ($element:ty; $length:literal) => {
+        impl Projected for [$element; $length] {
+            fn read_value<'i, 'a>(
+                input: Input<'i>,
+                work: &'a mut crate::ast::query_input::projected::Work<'i>,
+            ) -> Result<Read<'a, Self>> {
+                frame(input.control, async move {
+                    input.checkpoint(work).await?;
+                    let Some(mut values) = input.value.elements() else {
+                        return Err(input
+                            .type_error(concat!("an array of length ", stringify!($length)), work)
+                            .await?);
+                    };
+                    let length = values.len();
+                    let mut result = [0; $length];
+                    for (index, output) in result.iter_mut().enumerate() {
+                        let value = values.next().ok_or_else(|| {
+                            JsonDiagnostic::invalid_length(
+                                index,
+                                concat!("an array of length ", stringify!($length)),
+                                JsonPosition::unlocated(),
+                            )
+                        })?;
+                        *output = input
+                            .child(value)
+                            .read::<$element>(work)
+                            .await?
+                            .into_parts()
+                            .0;
+                    }
+                    if values.next().is_some() {
+                        return Err(JsonDiagnostic::invalid_length(
+                            length,
+                            "fewer elements in array",
+                            JsonPosition::unlocated(),
+                        )
+                        .into());
+                    }
+                    input.scalar(result)
+                })
+            }
+        }
+    };
+}
+projected_array!(u8;16);
+projected_array!(u8;8);
+projected_array!(u8;20);
+projected_array!(u32;7);
+
+impl Projected for crate::catalog::base_type::BaseTypeMetadata {
     fn read_value<'i, 'a>(
         input: Input<'i>,
-        work: &'a mut crate::ast::query_input::projected::Work<'i>,
+        work: &'a mut super::Work<'i>,
     ) -> Result<Read<'a, Self>> {
         frame(input.control, async move {
-            input.checkpoint(work).await?;
-            let Some(mut values) = input.value.elements() else {
-                return Err(input.type_error("an array of length 16", work).await?);
-            };
-            let length = values.len();
-            let mut result = [0; 16];
-            for (index, output) in result.iter_mut().enumerate() {
-                let value = values.next().ok_or_else(|| {
-                    JsonDiagnostic::invalid_length(
-                        index,
-                        "an array of length 16",
-                        JsonPosition::unlocated(),
-                    )
-                })?;
-                *output = input.child(value).read::<u8>(work).await?.into_parts().0;
-            }
-            if values.next().is_some() {
-                return Err(JsonDiagnostic::invalid_length(
-                    length,
-                    "fewer elements in array",
-                    JsonPosition::unlocated(),
-                )
-                .into());
-            }
-            input.scalar(result)
+            let fields = input
+                .read::<crate::catalog::base_type::TypeFields>(work)
+                .await?
+                .into_parts()
+                .0;
+            let value = Self::try_from(fields)
+                .map_err(|message| JsonDiagnostic::message(message, JsonPosition::unlocated()))?;
+            input.scalar(value)
         })
     }
 }

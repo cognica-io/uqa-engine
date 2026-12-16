@@ -15,6 +15,7 @@ impl<'a> Input<'a, '_> {
         token: JsonToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let names: &[&str] = match tag {
+            "Base" => &["schema", "name", "oid", "object_id", "metadata"],
             "Shell" => &["schema", "name", "oid", "object_id"],
             "Enum" => &["schema", "name", "oid", "array_oid"],
             "Composite" => &["schema", "name", "oid", "array_oid", "relation_oid"],
@@ -23,6 +24,7 @@ impl<'a> Input<'a, '_> {
         let (mut schema, mut name) = (None, None);
         let (mut oid, mut array_oid, mut relation_oid) = (0, 0, 0);
         let mut object_id = None;
+        let mut metadata = None;
         let mut alignment = RangeAlignment::Integer;
         self.fields(
             token,
@@ -33,8 +35,11 @@ impl<'a> Input<'a, '_> {
                     0 => schema = Some(input.text(token)?),
                     1 => name = Some(input.text(token)?),
                     2 => oid = number(token)?,
-                    3 if tag == "Shell" => object_id = Some(input.identity(token)?),
+                    3 if matches!(tag, "Shell" | "Base") => {
+                        object_id = Some(input.identity(token)?);
+                    }
                     3 => array_oid = number(token)?,
+                    4 if tag == "Base" => metadata = Some(input.stored_type_metadata(token)?),
                     4 if tag == "Composite" => relation_oid = number(token)?,
                     4 => alignment = unit(&input.unit_tag(token)?)?,
                     _ => unreachable!("declared reference field"),
@@ -42,6 +47,16 @@ impl<'a> Input<'a, '_> {
                 Ok(())
             },
         )?;
+        if let Some(metadata) = metadata {
+            return Ok(ColumnType::base_with_control(
+                schema.expect("schema"),
+                name.expect("name"),
+                oid,
+                object_id.expect("object id"),
+                metadata,
+                &self.control,
+            )?);
+        }
         let (schema, schema_memory) = schema.expect("required schema").into_parts();
         let (name, name_memory) = name.expect("required name").into_parts();
         let value = match tag {

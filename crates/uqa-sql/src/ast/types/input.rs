@@ -69,7 +69,7 @@ impl<'a> Input<'a, '_> {
                 return Ok(ColumnType::array_with_control(element, &self.control)?);
             }
             "Domain" => return self.domain(token),
-            "Shell" | "Enum" | "Composite" | "DeclaredRange" | "DeclaredMultirange" => {
+            "Base" | "Shell" | "Enum" | "Composite" | "DeclaredRange" | "DeclaredMultirange" => {
                 return self.reference(tag, token);
             }
             "Numeric" => self.numeric(token)?,

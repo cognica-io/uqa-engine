@@ -30,6 +30,16 @@ macro_rules! inline {
         }
     )*};
 }
+impl ObserveAllocations for crate::ast::BaseTypeReference {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut AllocationObserver<'a, '_>,
+    ) -> Result<(), ValueRetentionError> {
+        observer.child(&self.schema)?;
+        observer.child(&self.name)
+    }
+}
+
 inline!(
     AssignmentPathStep,
     IntervalFields,
@@ -275,6 +285,7 @@ impl ObserveAllocations for ColumnType {
                 observer.child(&reference.schema)?;
                 observer.child(&reference.name)?;
             }
+            Self::Base(reference) => observer.child(reference)?,
             Self::Enum(value0) => {
                 observer.child(value0)?;
             }

@@ -39,6 +39,7 @@ fn retained_routine_type_names_match_original_namespace_shadowing_quoting_and_mo
                 oid: 49000,
                 identity: RelationIdentity::new("other", "e"),
                 owner: RoleIdentity::BOOTSTRAP,
+                definition: None,
                 usage_acl: None,
             },
         )

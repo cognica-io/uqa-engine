@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! An undefined type owns its name and OID before any value layout or array type exists. Completing it preserves that identity.
+//! A base type reserves its name and OID before any value layout or array exists. Completion attaches its definition to the same catalog object.
 
 use serde::{Deserialize, Serialize};
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
@@ -20,15 +20,48 @@ pub struct StoredShellType {
     pub owner: RoleIdentity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_acl: Option<Vec<ObjectACLEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Box<super::base_type::BaseTypeDefinition>>,
 }
 
 impl StoredShellType {
+    #[must_use]
+    pub fn has_type_name(&self, requested: &RelationIdentity) -> bool {
+        self.identity == *requested
+            || (self.identity.schema == requested.schema
+                && self
+                    .definition
+                    .as_ref()
+                    .is_some_and(|base| base.array_name == requested.name))
+    }
+
+    pub fn type_oids(&self) -> impl Iterator<Item = u32> {
+        std::iter::once(self.oid).chain(self.array_oid())
+    }
+
+    #[must_use]
+    pub fn array_oid(&self) -> Option<u32> {
+        self.definition.as_ref().map(|base| base.metadata.array_oid)
+    }
+
     pub fn column_type_with_control(
         &self,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<crate::ColumnType>, uqa_core::ValueRetentionError> {
-        let (schema, left) = control.copy_text(&self.identity.schema)?.into_parts();
-        let (name, right) = control.copy_text(&self.identity.name)?.into_parts();
+        let schema = control.copy_text(&self.identity.schema)?;
+        let name = control.copy_text(&self.identity.name)?;
+        if let Some(definition) = &self.definition {
+            return crate::ColumnType::base_with_control(
+                schema,
+                name,
+                self.oid,
+                self.object_id,
+                definition.metadata,
+                control,
+            );
+        }
+        let (schema, left) = schema.into_parts();
+        let (name, right) = name.into_parts();
         control.finish(
             crate::ColumnType::Shell(crate::ast::ShellTypeReference {
                 oid: self.oid,
@@ -64,6 +97,7 @@ mod tests {
             identity: RelationIdentity::new("public", "pending"),
             owner: RoleIdentity::BOOTSTRAP,
             usage_acl: None,
+            definition: None,
         };
         let registry = BTreeMap::from([("public.pending".into(), shell.clone())]);
         validate_shell_registry(&registry, &roles).unwrap();

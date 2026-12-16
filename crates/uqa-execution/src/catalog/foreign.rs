@@ -303,6 +303,12 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> Result<ForeignColumnT
         ColumnType::Array(element) => {
             ForeignColumnType::Array(Box::new(sql_column_type_to_fdw(element)?))
         }
+        ColumnType::Base(reference) => ForeignColumnType::Base {
+            schema: reference.schema.clone(),
+            name: reference.name.clone(),
+            oid: reference.oid,
+            object_id: reference.object_id,
+        },
         ColumnType::Enum(reference) => ForeignColumnType::Enum {
             schema: reference.schema.clone(),
             name: reference.name.clone(),

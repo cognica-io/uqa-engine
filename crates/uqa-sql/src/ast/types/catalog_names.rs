@@ -72,6 +72,7 @@ impl fmt::Display for CatalogName<'_> {
                 unreachable!("catalog name producer handles names and array dimensions")
             }
             ty @ (ColumnType::Shell(_)
+            | ColumnType::Base(_)
             | ColumnType::Enum(_)
             | ColumnType::Composite(_)
             | ColumnType::Domain { .. }

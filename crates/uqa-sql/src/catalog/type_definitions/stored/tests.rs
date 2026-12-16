@@ -282,3 +282,22 @@ fn stored_type_input_cancels_both_original_owners_after_native_admission() {
 mod adoption;
 mod domains;
 mod structured;
+
+#[test]
+fn completed_base_record_uses_the_same_checked_layout_and_releases_memory() {
+    let mut object: StoredShellType = serde_json::from_str(&shell()).unwrap();
+    object.definition = Some(Box::new(crate::catalog::base_type::tests::definition()));
+    let text = serde_json::to_string(&object).unwrap();
+    let read = StoredShellType::from_stored_json_with_control;
+    equivalent(&text, read);
+    mutations(&text, read);
+    retention(&text, read);
+    let mut malformed = serde_json::to_value(&object).unwrap();
+    let proc = malformed["definition"]["metadata"]["output"]
+        .as_array_mut()
+        .unwrap();
+    proc[size_of::<u32>()..].fill(serde_json::Value::from(0));
+    let text = malformed.to_string();
+    equivalent(&text, read);
+    assert!(read(&text, &ProductionControl::uncontrolled()).is_err());
+}

@@ -23,6 +23,7 @@ fn fixture(count: u8) -> TypeDefinitions<StoredShellType> {
             oid: 20000 + u32::from(index),
             identity: RelationIdentity::new("public", format!("s_{index:03}")),
             owner: RoleIdentity::BOOTSTRAP,
+            definition: None,
             usage_acl: None,
         };
         (value.identity.qualified_name(), value)

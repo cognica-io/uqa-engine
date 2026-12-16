@@ -83,8 +83,20 @@ syntax_struct!(crate::catalog::shell_type::StoredShellType {
     oid,
     identity,
     owner,
-    usage_acl
+    usage_acl,
+    definition
 });
+
+syntax_struct!(crate::catalog::base_type::BaseTypeDefinition {
+    array_name,
+    metadata,
+    default
+});
+impl SyntaxCopy for crate::catalog::base_type::BaseTypeMetadata {
+    fn copy_syntax(&self, _: &mut Copying<'_>) -> Result<Self> {
+        Ok(*self)
+    }
+}
 
 impl SyntaxCopy for uqa_core::EnumLabelKey {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {

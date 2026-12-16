@@ -11,6 +11,7 @@ mod input;
 mod production;
 pub use input::TypeIdentityInputError;
 
+const BASE_PREFIX: &str = "base#";
 const SHELL_PREFIX: &str = "shell#";
 const ENUM_PREFIX: &str = "enum#";
 const DOMAIN_PREFIX: &str = "domain#";
@@ -28,6 +29,7 @@ pub(super) fn write_identity(ty: &ColumnType, f: &mut std::fmt::Formatter<'_>) -
 pub enum UserTypeKind {
     /// A forward declaration used by a type support function before completion.
     Shell,
+    Base,
     Enum,
     Domain,
     Composite,
@@ -39,6 +41,7 @@ impl UserTypeKind {
     const fn prefix(self) -> &'static str {
         match self {
             Self::Shell => SHELL_PREFIX,
+            Self::Base => BASE_PREFIX,
             Self::Enum => ENUM_PREFIX,
             Self::Domain => DOMAIN_PREFIX,
             Self::Composite => COMPOSITE_PREFIX,
@@ -62,6 +65,7 @@ impl UserTypeIdentity {
     pub const fn scalar(ty: &ColumnType) -> Option<Self> {
         let (kind, oid) = match ty {
             ColumnType::Shell(reference) => (UserTypeKind::Shell, reference.oid),
+            ColumnType::Base(reference) => (UserTypeKind::Base, reference.oid),
             ColumnType::Enum(reference) => (UserTypeKind::Enum, reference.oid),
             ColumnType::Composite(reference) => (UserTypeKind::Composite, reference.oid),
             ColumnType::Domain { oid, .. } => (UserTypeKind::Domain, *oid),
@@ -106,6 +110,7 @@ impl ColumnType {
             ty,
             Self::Named(_)
                 | Self::Shell(_)
+                | Self::Base(_)
                 | Self::Enum(_)
                 | Self::Composite(_)
                 | Self::Domain { .. }

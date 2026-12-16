@@ -180,6 +180,7 @@ impl Statement {
         match self {
             Self::Select(select) => select.upgrade_legacy_serialized_dispatches(),
             Self::CreateEnum(_)
+            | Self::CreateBaseType(_)
             | Self::CreateRange(_)
             | Self::CreateTransform(_)
             | Self::TextSearch(_)

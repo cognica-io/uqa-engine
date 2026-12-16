@@ -43,6 +43,7 @@ struct Claim<'a> {
     array: u32,
     relation: u32,
     domain: Option<&'a StoredDomain>,
+    base: Option<&'a StoredShellType>,
     alignment: Option<RangeAlignment>,
 }
 
@@ -54,6 +55,7 @@ impl Claim<'_> {
             array,
             relation: 0,
             domain: None,
+            base: None,
             alignment: None,
         }
     }
@@ -135,9 +137,16 @@ impl<'a> TypeReferences<'a> {
             }
         }
         for definition in input.shells.values() {
-            let mut shell = Claim::new(Some(UserTypeKind::Shell), 0);
-            shell.defined = false;
-            result.insert(definition.oid, shell, work).await?;
+            let claim = if let Some(array_oid) = definition.array_oid() {
+                let mut base = Claim::new(Some(UserTypeKind::Base), array_oid);
+                base.base = Some(definition);
+                base
+            } else {
+                let mut shell = Claim::new(Some(UserTypeKind::Shell), 0);
+                shell.defined = false;
+                shell
+            };
+            result.insert(definition.oid, claim, work).await?;
         }
         for row in rows {
             cancellation.check()?;
@@ -299,6 +308,21 @@ impl<'a> TypeReferences<'a> {
                         .await?;
                     }
                     ty = base;
+                }
+                ColumnType::Base(reference) => {
+                    let definition = self
+                        .claim(reference.oid, UserTypeKind::Base)?
+                        .base
+                        .expect("base type claim");
+                    if reference.object_id != definition.object_id
+                        || definition
+                            .definition
+                            .as_ref()
+                            .is_none_or(|base| base.metadata != reference.metadata)
+                    {
+                        return Err(invalid("base type incarnation or support metadata"));
+                    }
+                    return Ok(());
                 }
                 ColumnType::Enum(reference) => {
                     if self.claim(reference.oid, UserTypeKind::Enum)?.array != reference.array_oid {

@@ -227,7 +227,12 @@ fn drop_target(
         return Ok(DropTarget {
             schema: Some(definition.identity.schema),
             owner: definition.owner,
-            required_by: None,
+            required_by: (definition.oid != oid)
+                .then(|| {
+                    format_type(context, i64::from(definition.oid))
+                        .map(|element| Requirement::Object(format!("type {element}")))
+                })
+                .transpose()?,
         });
     }
     if let Some(range) = context.catalog.range_by_type_oid(oid) {

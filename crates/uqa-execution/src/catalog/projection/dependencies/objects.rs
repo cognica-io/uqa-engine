@@ -409,6 +409,14 @@ impl CatalogObjects {
         use super::addresses::TypeObject;
         for definition in catalog.shells() {
             self.add_type(definition.oid, TypeObject::Defined);
+            if let Some(array) = definition.array_oid() {
+                self.add_type(
+                    array,
+                    TypeObject::Array {
+                        element: definition.oid,
+                    },
+                );
+            }
         }
         for definition in catalog.enums() {
             self.add_type(definition.oid, TypeObject::Defined);

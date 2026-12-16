@@ -52,12 +52,12 @@ impl Engine {
                 session: self,
             },
             registries: UserTypeRegistries {
+                shells: self,
                 ranges: self,
                 enums: self,
                 domains: self,
                 composites: self,
             },
-            shells: self,
             owner_schemas: self,
             changes: self,
             notices: self,

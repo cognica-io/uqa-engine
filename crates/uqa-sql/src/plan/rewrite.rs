@@ -359,6 +359,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::CommentType(_)
         | CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
+        | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)

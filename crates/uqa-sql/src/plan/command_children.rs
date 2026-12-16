@@ -22,6 +22,10 @@ pub(super) enum CommandInputs<'a> {
 }
 
 impl CommandPlan {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the exhaustive command inventory makes each new plan declare its input traversal"
+    )]
     pub(super) fn command_inputs(&self) -> CommandInputs<'_> {
         use CommandInputs::{Arguments, Mutation, Plan};
         match self {
@@ -71,6 +75,7 @@ impl CommandPlan {
             | Self::CommentType(_)
             | Self::CreateShellType(_)
             | Self::CreateEnum(_)
+            | Self::CreateBaseType(_)
             | Self::CreateRange(_)
             | Self::CreateTransform(_)
             | Self::TextSearch(_)

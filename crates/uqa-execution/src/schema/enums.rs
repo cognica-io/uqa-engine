@@ -110,6 +110,7 @@ pub fn create_enum(context: &EnumTypeContext<'_>, definition: CreateEnum) -> Res
     super::types::arrays::displace_array_type(
         &context.creation,
         super::types::arrays::UserTypeRegistries {
+            shells: context.shells.publication,
             ranges: context.ranges,
             enums: context.publication,
             domains: context.domains,

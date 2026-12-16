@@ -87,6 +87,29 @@ pub(super) async fn validate_with_work<W: CatalogWork + Send>(
         }
     }
     let references = references_with_work(d, memory, cancellation, work).await?;
+    for definition in d.shells.values() {
+        work.checkpoint().await?;
+        let Some(base) = &definition.definition else {
+            continue;
+        };
+        let mut selected = None;
+        for (operation, procedure) in base.metadata.io.procedures() {
+            let external = references
+                .type_io_with_work(definition.oid, procedure, operation, work)
+                .await?;
+            let (export, declared) = d.packages.selected_external(external)?;
+            let key = (external.module.as_str(), export.descriptor.id);
+            if declared != operation
+                || selected
+                    .replace(key)
+                    .is_some_and(|previous| previous != key)
+            {
+                return Err(SQLError::Internal(
+                    "inconsistent base type package selection".into(),
+                ));
+            }
+        }
+    }
     visit(snapshot, &references, &control, work).await?;
     references.retire_with_work(work).await
 }

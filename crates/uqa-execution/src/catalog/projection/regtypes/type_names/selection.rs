@@ -27,6 +27,7 @@ use uqa_sql::{
 pub(super) enum Definition<'a> {
     Range(&'a StoredRange, bool),
     Domain(&'a StoredDomain),
+    Base(&'a uqa_sql::catalog::shell_type::StoredShellType),
     Enum(&'a StoredEnum),
     Composite(&'a StoredComposite),
     Relation(NamedRelationType<'a>),
@@ -44,6 +45,7 @@ impl Selected<'_> {
             Definition::Range(value, true) => value.multirange_type_with_control(control)?,
             Definition::Range(value, false) => value.column_type_with_control(control)?,
             Definition::Domain(value) => value.column_type_with_control(control)?,
+            Definition::Base(value) => value.column_type_with_control(control)?,
             Definition::Enum(value) => value.column_type_with_control(control)?,
             Definition::Composite(value) => value.column_type_with_control(control)?,
             Definition::Relation(value) => return value.project(control),
@@ -57,6 +59,7 @@ impl Selected<'_> {
             }
             Definition::Range(value, false) => (UserTypeKind::Range, value.oid, self.array),
             Definition::Domain(value) => (UserTypeKind::Domain, value.oid, self.array),
+            Definition::Base(value) => (UserTypeKind::Base, value.oid, self.array),
             Definition::Enum(value) => (UserTypeKind::Enum, value.oid, self.array),
             Definition::Composite(value) => (UserTypeKind::Composite, value.oid, self.array),
             Definition::Relation(value) => {
@@ -133,6 +136,22 @@ pub(super) async fn select<'a>(
         if base || array {
             return Ok(Some(Selected {
                 definition: Definition::Domain(definition),
+                array: !base,
+            }));
+        }
+    }
+    for definition in catalog.shells() {
+        checkpoint(control, work).await?;
+        let Some(completed) = &definition.definition else {
+            continue;
+        };
+        if !equal(&definition.identity.schema, schema, control, work).await? {
+            continue;
+        }
+        let base = equal(&definition.identity.name, name, control, work).await?;
+        if base || equal(&completed.array_name, name, control, work).await? {
+            return Ok(Some(Selected {
+                definition: Definition::Base(definition),
                 array: !base,
             }));
         }

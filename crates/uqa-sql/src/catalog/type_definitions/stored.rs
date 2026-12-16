@@ -49,6 +49,7 @@ stored!(StoredShellType, stored_shell);
 stored!(StoredRange, stored_range);
 stored!(StoredComposite, stored_composite);
 
+mod base;
 mod composite;
 mod domain;
 mod range;
@@ -108,10 +109,18 @@ impl<'a> Input<'a, '_> {
             identity: RelationIdentity::new("", ""),
             owner: RoleIdentity::BOOTSTRAP,
             usage_acl: None,
+            definition: None,
         };
         self.closed_fields(
             first,
-            &["object_id", "oid", "identity", "owner", "usage_acl"],
+            &[
+                "object_id",
+                "oid",
+                "identity",
+                "owner",
+                "usage_acl",
+                "definition",
+            ],
             [15, 15],
             |input, field, token| {
                 match field {
@@ -120,6 +129,12 @@ impl<'a> Input<'a, '_> {
                     2 => value.identity = parts.take(input.stored_relation(token)?),
                     3 => value.owner = input.stored_role_identity(token)?,
                     4 => value.usage_acl = parts.take(input.stored_usage_acl(token)?),
+                    5 => {
+                        value.definition =
+                            parts.take(input.maybe(token, |input, token| {
+                                input.boxed(token, Self::stored_base)
+                            })?);
+                    }
                     _ => unreachable!(),
                 }
                 Ok(())

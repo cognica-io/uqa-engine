@@ -40,8 +40,14 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     .transforms
                     .with_transform_write(Box::new(|context| context.drop(statement)))?;
             }
+            CommandPlan::CreateBaseType(statement) => {
+                crate::schema::base_types::create_base_type(
+                    &inputs.type_declaration_context(),
+                    statement,
+                )?;
+            }
             CommandPlan::CreateRange(statement) => {
-                crate::schema::ranges::create_range(&inputs.range_creation_context(), statement)?;
+                crate::schema::ranges::create_range(&inputs.type_declaration_context(), statement)?;
             }
             CommandPlan::CreateEnum(statement) => {
                 crate::schema::enums::create_enum(&inputs.enum_type_context(), statement.clone())?;

@@ -33,10 +33,31 @@ impl DependencyBuilder<'_> {
     pub(super) fn record_types(&mut self) -> Result<(), SQLError> {
         let catalog = self.catalog;
         for definition in catalog.shells() {
-            self.record_namespace(
-                ObjectAddress::whole(TYPE_CLASS, definition.oid),
-                &definition.identity.schema,
-            );
+            let ty = ObjectAddress::whole(TYPE_CLASS, definition.oid);
+            self.record_namespace(ty, &definition.identity.schema);
+            if let Some(base) = &definition.definition {
+                let metadata = base.metadata;
+                self.record_array_type(metadata.array_oid, definition.oid);
+                for oid in metadata.procedure_oids() {
+                    self.recorder.record(
+                        ty,
+                        ObjectAddress::whole(PROCEDURE_CLASS, oid),
+                        DependencyKind::Normal,
+                    );
+                }
+                for (class, oid) in [
+                    (TYPE_CLASS, metadata.hooks.element),
+                    (COLLATION_CLASS, metadata.collation_oid),
+                ] {
+                    if oid != 0 {
+                        self.recorder.record(
+                            ty,
+                            ObjectAddress::whole(class, oid),
+                            DependencyKind::Normal,
+                        );
+                    }
+                }
+            }
         }
         for definition in catalog.enums() {
             // `EnumValuesCreate`: the array type, then the enum.

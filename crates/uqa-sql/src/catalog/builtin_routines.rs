@@ -239,7 +239,7 @@ impl BuiltinRoutineCatalogEntry {
             3103 => 6306,
             3104 => 6307,
             3105 => 6308,
-            6179 => 6380,
+            super::type_metadata::ARRAY_SUBSCRIPT_HANDLER => 6380,
             _ => 0,
         }
     }
@@ -551,9 +551,18 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     sequences::ROUTINES,
     series::ROUTINES,
     &[
-        subscript_handler(6098, "jsonb_subscript_handler"),
-        subscript_handler(6179, "array_subscript_handler"),
-        subscript_handler(6180, "raw_array_subscript_handler"),
+        subscript_handler(
+            super::type_metadata::JSONB_SUBSCRIPT_HANDLER,
+            "jsonb_subscript_handler",
+        ),
+        subscript_handler(
+            super::type_metadata::ARRAY_SUBSCRIPT_HANDLER,
+            "array_subscript_handler",
+        ),
+        subscript_handler(
+            super::type_metadata::RAW_ARRAY_SUBSCRIPT_HANDLER,
+            "raw_array_subscript_handler",
+        ),
     ],
 ];
 

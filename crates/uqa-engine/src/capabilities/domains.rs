@@ -196,7 +196,7 @@ impl TypeObjectCatalog for Engine {
             .shells
             .read()
             .values()
-            .find(|definition| definition.oid == oid)
+            .find(|definition| definition.type_oids().any(|claimed| claimed == oid))
             .cloned()
     }
 

@@ -46,6 +46,7 @@ mod relation_lifecycle;
 mod retained_literal;
 mod retained_rows;
 pub use retained_literal::RetainedInputLiteral;
+mod base_types;
 mod collations;
 mod extensions;
 mod publications;
@@ -74,6 +75,7 @@ pub use assignment_target::{
     AssignmentBinding, AssignmentPathStep, AssignmentStep, AssignmentTarget, AssignmentTargets,
     MultipleAssignmentTargets,
 };
+pub use base_types::{BaseTypeAttribute, BaseTypeOption, CreateBaseType};
 pub use collations::{AlterCollationAction, CollationOption, CollationStmt};
 pub use command_tag::CommandTag;
 pub use composites::*;
@@ -600,6 +602,7 @@ pub enum Statement {
     CreateShellType(String),
     CommentType(CommentType),
     CreateEnum(CreateEnum),
+    CreateBaseType(CreateBaseType),
     CreateRange(CreateRange),
     CreateCompositeType(CreateCompositeType),
     AlterEnum(AlterEnum),

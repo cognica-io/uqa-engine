@@ -185,6 +185,7 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
         CommandPlan::CommentType(_) | CommandPlan::CommentObject(_) => CommandTag::Comment,
         CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
+        | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateCompositeType(_) => CommandTag::CreateType,
         CommandPlan::AlterEnum(_) => CommandTag::AlterType,

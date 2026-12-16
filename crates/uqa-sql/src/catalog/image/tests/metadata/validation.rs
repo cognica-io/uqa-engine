@@ -169,7 +169,7 @@ fn metadata_images_preserve_empty_roots_and_reject_reversed_child_maps() {
     );
     assert_round_trip(
         &NamedDefinitions::<StoredShellType>::new(),
-        b"UQASHL01\0\0\0\0\0\0\0\0",
+        b"UQASHL02\0\0\0\0\0\0\0\0",
     );
     assert_round_trip(
         &NamedDefinitions::<ForeignServerDefinition>::new(),

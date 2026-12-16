@@ -17,6 +17,7 @@ impl ColumnType {
                 reference.oid == oid
             }
             Self::Shell(reference) => reference.oid == oid,
+            Self::Base(reference) => reference.oid == oid,
             Self::Enum(reference) => reference.oid == oid,
             Self::Composite(reference) => reference.oid == oid,
             Self::Domain {
@@ -42,6 +43,13 @@ impl ColumnType {
                 changed
             }
             ColumnType::Shell(reference) if reference.oid == oid => {
+                let changed =
+                    reference.schema != identity.schema || reference.name != identity.name;
+                reference.schema.clone_from(&identity.schema);
+                reference.name.clone_from(&identity.name);
+                changed
+            }
+            ColumnType::Base(reference) if reference.oid == oid => {
                 let changed =
                     reference.schema != identity.schema || reference.name != identity.name;
                 reference.schema.clone_from(&identity.schema);

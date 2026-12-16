@@ -250,6 +250,25 @@ SELECT * FROM cleanup_orders;
 SELECT to_regprocedure('cleanup_amount_reader()') IS NULL AS routine_removed;
 ```
 
+## Package base types
+
+A superuser can complete a shell after [declaring its input and output functions](08-transactions-and-routines.md#declaring-host-type-functions). With the `item` shell and both routines from that example, run the following command as the owner of the shell.
+
+```text
+CREATE TYPE item (
+    INPUT = read_text,
+    OUTPUT = show_item,
+    INTERNALLENGTH = VARIABLE,
+    STORAGE = EXTENDED
+);
+```
+
+The input function takes `cstring` and returns the type being defined. It can also take an OID and a type modifier after the string. The output function takes the type and returns `cstring`. The optional `RECEIVE` and `SEND` functions use `internal` and `bytea` for binary input and output. Schema qualification selects a namespace. Each function signature must select the corresponding operation of the same registered type.
+
+Completion preserves the type OID and publishes the layout, selected procedure OIDs and generated array in `pg_type`. The array has its own OID and follows the element type on rename. Use `pg_depend` to inspect the dependencies in both directions between the type and its I/O functions. Rolling back the transaction restores the shell and its original function signatures.
+
+A missing shell raises `42710`. A repeated option raises `42601`. A missing required I/O option, a mismatched return type or an incompatible storage layout raises `42P17`. A failed completion leaves an existing shell available for a corrected declaration.
+
 ## Enum types
 
 ```sql

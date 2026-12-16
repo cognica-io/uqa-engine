@@ -128,6 +128,7 @@ fn shell() -> StoredShellType {
         oid: 20_015,
         identity: RelationIdentity::new("public", "pending"),
         owner: RoleIdentity::BOOTSTRAP,
+        definition: None,
         usage_acl: None,
     }
 }

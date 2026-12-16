@@ -60,6 +60,7 @@ pub fn create_composite_type(
     super::types::arrays::displace_array_type(
         &context.creation,
         super::types::arrays::UserTypeRegistries {
+            shells: context.shells.publication,
             ranges: context.ranges,
             enums: context.enums,
             domains: context.domains,

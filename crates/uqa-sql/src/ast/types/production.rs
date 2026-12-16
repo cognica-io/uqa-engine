@@ -180,6 +180,7 @@ impl ColumnType {
             | Self::Array(_)
             | Self::Domain { .. }
             | Self::Shell(_)
+            | Self::Base(_)
             | Self::Enum(_)
             | Self::Composite(_)
             | Self::DeclaredRange(_)
@@ -231,3 +232,28 @@ impl ColumnType {
 
 #[cfg(test)]
 mod tests;
+
+impl ColumnType {
+    pub(crate) fn base_with_control(
+        schema: Produced<String>,
+        name: Produced<String>,
+        oid: u32,
+        object_id: [u8; 16],
+        metadata: crate::catalog::base_type::BaseTypeMetadata,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>, ValueRetentionError> {
+        let bytes = control.reserve(size_of::<super::BaseTypeReference>())?;
+        let (schema, left) = schema.into_parts();
+        let (name, right) = name.into_parts();
+        control.finish(
+            Self::Base(Box::new(super::BaseTypeReference {
+                schema,
+                name,
+                oid,
+                object_id,
+                metadata,
+            })),
+            control.combine(bytes, control.combine(left, right)),
+        )
+    }
+}

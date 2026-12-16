@@ -83,7 +83,10 @@ impl TypeObject {
     #[must_use]
     pub fn array_name(&self) -> Option<String> {
         match self {
-            Self::Shell(_) => None,
+            Self::Shell(definition) => definition
+                .definition
+                .as_ref()
+                .map(|base| base.array_name.clone()),
             Self::Enum(definition) => Some(definition.array_name.clone()),
             Self::Range {
                 definition,
@@ -194,6 +197,11 @@ pub fn resolve_type_object(
 
 fn classify(context: &TypeObjectBinding<'_>, oid: u32) -> ResolvedKind {
     if let Some(definition) = context.catalog.shell_by_type_oid(oid) {
+        if definition.array_oid() == Some(oid) {
+            return ResolvedKind::Array {
+                element: definition.oid,
+            };
+        }
         return ResolvedKind::User(TypeObject::Shell(definition));
     }
     if let Some(domain) = context.catalog.domain_by_oid(oid) {
@@ -251,7 +259,8 @@ impl ResolvedTypeObject {
 
     /// ALTER TYPE name and namespace operations require a completed type, while owner and ACL operations can name a shell.
     pub fn require_defined(&self, name: &str) -> Result<(), SQLError> {
-        if matches!(self.kind, ResolvedKind::User(TypeObject::Shell(_))) {
+        if matches!(&self.kind, ResolvedKind::User(TypeObject::Shell(definition)) if definition.definition.is_none())
+        {
             let label = crate::parse_regtype_name(name)?
                 .map_or_else(|| name.to_owned(), |parsed| parsed.names.join("."));
             return Err(SQLError::Routine {

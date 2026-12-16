@@ -146,6 +146,7 @@ fn type_namespace(scalar: &ColumnType) -> (&str, &str) {
     match scalar {
         ColumnType::Domain { schema, name, .. } => (schema.as_str(), name.as_str()),
         ColumnType::Shell(reference) => (reference.schema.as_str(), reference.name.as_str()),
+        ColumnType::Base(reference) => (reference.schema.as_str(), reference.name.as_str()),
         ColumnType::Enum(reference) => (reference.schema.as_str(), reference.name.as_str()),
         ColumnType::Composite(reference) => (reference.schema.as_str(), reference.name.as_str()),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

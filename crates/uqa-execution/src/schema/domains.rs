@@ -45,6 +45,7 @@ pub fn create_domain(
     super::types::arrays::displace_array_type(
         &context.creation,
         super::types::arrays::UserTypeRegistries {
+            shells: context.shells.publication,
             ranges: context.ranges,
             enums: context.enums,
             domains: context.publication,

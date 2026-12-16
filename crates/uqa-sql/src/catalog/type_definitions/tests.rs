@@ -17,6 +17,7 @@ fn shell(schema: &str, name: &str) -> StoredShellType {
         oid: 20_000,
         identity: RelationIdentity::new(schema, name),
         owner: RoleIdentity::BOOTSTRAP,
+        definition: None,
         usage_acl: None,
     }
 }

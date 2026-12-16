@@ -37,6 +37,9 @@ impl ShellCompletionContext<'_> {
             let Some(initial) = self.publication.shell_registry().get(name).cloned() else {
                 return Ok(None);
             };
+            if initial.definition.is_some() {
+                return Ok(None);
+            }
             let guard = self.locks.acquire_shared_catalog(
                 SharedCatalogLock::Object {
                     class_id: CatalogOidClass::Type.class_id(),
@@ -48,6 +51,9 @@ impl ShellCompletionContext<'_> {
             let current = self.publication.shell_registry().get(name).cloned();
             if let Some(current) = current.filter(|current| current.object_id == initial.object_id)
             {
+                if current.definition.is_some() {
+                    return Ok(None);
+                }
                 // TypeCreate requires the completing role itself, not inherited or superuser ownership privileges.
                 if current.owner != owner {
                     return Err(SQLError::Routine {
@@ -68,19 +74,43 @@ impl ShellCompletionContext<'_> {
         kind: uqa_sql::ast::UserTypeKind,
     ) -> Result<(), SQLError> {
         let Some(shell) = shell else { return Ok(()) };
+        self.publish_completion(shell, kind, None)
+    }
+
+    pub(super) fn define_base(
+        &self,
+        shell: &StoredShellType,
+        definition: uqa_sql::catalog::base_type::BaseTypeDefinition,
+        usage_acl: Option<Vec<uqa_sql::ast::ObjectACLEntry>>,
+    ) -> Result<(), SQLError> {
+        let mut base = shell.clone();
+        base.definition = Some(Box::new(definition));
+        base.usage_acl = usage_acl;
+        self.publish_completion(shell, uqa_sql::ast::UserTypeKind::Base, Some(base))
+    }
+
+    fn publish_completion(
+        &self,
+        shell: &StoredShellType,
+        kind: uqa_sql::ast::UserTypeKind,
+        base: Option<StoredShellType>,
+    ) -> Result<(), SQLError> {
         let before = self.publication.shell_registry().clone();
         let mut registry = before.clone();
         let name = shell.identity.qualified_name();
-        if registry
-            .get(&name)
-            .is_none_or(|current| current.object_id != shell.object_id)
-        {
+        if registry.get(&name).is_none_or(|current| {
+            current.object_id != shell.object_id || current.definition.is_some()
+        }) {
             return Err(SQLError::Routine {
                 sqlstate: "40001".into(),
                 message: format!("shell type `{name}` changed during completion"),
             });
         }
-        registry.remove(&name)?;
+        if let Some(base) = base {
+            registry.insert(name, base)?;
+        } else {
+            registry.remove(&name)?;
+        }
         shell_type::publish(self.publication, &before, registry)?;
         crate::routines::catalog::complete_shell_signatures(&self.routines, shell.oid, kind)
     }
@@ -92,7 +122,6 @@ pub struct ShellTypeContext<'a> {
     pub identities: CatalogIdentityReservationContext<'a>,
     pub writer: &'a dyn SchemaStatementWriter,
     pub allocate_identity: fn() -> Result<[u8; 16], SQLError>,
-    pub publication: &'a dyn ShellRegistryPublication,
     pub changes: &'a dyn NamespaceCatalogChanges,
 }
 
@@ -101,14 +130,7 @@ pub fn create_shell(context: &ShellTypeContext<'_>, name: &str) -> Result<(), SQ
 }
 
 pub(crate) fn declare_shell(context: &ShellTypeContext<'_>, name: &str) -> Result<u32, SQLError> {
-    let owner = context.creation.bind_owner()?;
-    // DefineType checks superuser authority before resolving the target namespace, even for an undefined type.
-    if !role_is_superuser(&context.creation.roles.role_definitions(), &owner) {
-        return Err(SQLError::Routine {
-            sqlstate: "42501".into(),
-            message: "must be superuser to create a base type".into(),
-        });
-    }
+    let owner = bind_base_owner(&context.creation)?;
     context.writer.prepare_writer()?;
     let name = context.creation.object_name(name)?;
     let requested =
@@ -126,7 +148,7 @@ pub(crate) fn declare_shell(context: &ShellTypeContext<'_>, name: &str) -> Resul
     let oid =
         u32::try_from(oid).map_err(|_| SQLError::Internal(format!("invalid shell OID {oid}")))?;
     context.creation.retain_owner(&owner)?;
-    let before = context.publication.shell_registry().clone();
+    let before = context.registries.shells.shell_registry().clone();
     let mut registry = before.clone();
     registry.insert(
         identity.qualified_name(),
@@ -136,9 +158,24 @@ pub(crate) fn declare_shell(context: &ShellTypeContext<'_>, name: &str) -> Resul
             identity,
             owner: owner.identity(),
             usage_acl: None,
+            definition: None,
         },
     )?;
-    shell_type::publish(context.publication, &before, registry)?;
+    shell_type::publish(context.registries.shells, &before, registry)?;
     context.changes.catalog_registry_changed();
     Ok(oid)
+}
+
+pub(super) fn bind_base_owner(
+    creation: &RelationCreationContext<'_>,
+) -> Result<crate::catalog::security::roles::locking::RoleBinding, SQLError> {
+    let owner = creation.bind_owner()?;
+    // DefineType checks superuser authority before resolving the target namespace, even for an undefined type.
+    if !role_is_superuser(&creation.roles.role_definitions(), &owner) {
+        return Err(SQLError::Routine {
+            sqlstate: "42501".into(),
+            message: "must be superuser to create a base type".into(),
+        });
+    }
+    Ok(owner)
 }

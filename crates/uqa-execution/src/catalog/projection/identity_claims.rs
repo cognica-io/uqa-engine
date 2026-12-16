@@ -286,7 +286,11 @@ fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
                 .map(i64::from),
         );
     }
-    oids.extend(catalog.shells().map(|definition| i64::from(definition.oid)));
+    oids.extend(
+        catalog
+            .shells()
+            .flat_map(|definition| definition.type_oids().map(i64::from)),
+    );
     oids.extend(catalog.ranges().flat_map(|definition| {
         definition
             .type_oids()
@@ -350,9 +354,11 @@ pub(crate) fn type_oid_in_use(catalog: &CatalogReadView, oid: i64) -> bool {
 /// Check claims outside the range registry without projecting catalog rows.
 pub(crate) fn non_range_type_oid_in_use(catalog: &CatalogReadView, oid: i64) -> bool {
     if super::pg_catalog::builtin_type_oid_in_use(oid)
-        || catalog
-            .shells()
-            .any(|definition| i64::from(definition.oid) == oid)
+        || catalog.shells().any(|definition| {
+            definition
+                .type_oids()
+                .any(|claimed| i64::from(claimed) == oid)
+        })
         || catalog.domains().any(|domain| {
             i64::from(domain.oid) == oid
                 || uqa_sql::catalog::type_metadata::pg_domain_array_oid(

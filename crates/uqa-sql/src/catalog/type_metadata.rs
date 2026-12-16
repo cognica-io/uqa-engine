@@ -107,6 +107,7 @@ pub fn catalog_regtype_name(oid: i64) -> Option<&'static str> {
 
 pub fn pg_type_oid(ty: &ColumnType) -> i64 {
     match ty {
+        ColumnType::Base(reference) => i64::from(reference.oid),
         ColumnType::Shell(reference) => i64::from(reference.oid),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
@@ -414,6 +415,7 @@ mod routine_type_oid_tests {
 
 pub fn pg_type_len(ty: &ColumnType) -> i64 {
     match ty {
+        ColumnType::Base(reference) => i64::from(reference.metadata.layout.length),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
@@ -468,6 +470,9 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
 }
 
 pub fn pg_type_by_value(ty: &ColumnType) -> bool {
+    if let ColumnType::Base(reference) = ty {
+        return reference.metadata.layout.by_value;
+    }
     if matches!(ty, ColumnType::Pseudo(_)) {
         return pg_type_len(ty) == 4;
     }
@@ -505,6 +510,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
 
 pub fn pg_type_align(ty: &ColumnType) -> &'static str {
     match ty {
+        ColumnType::Base(reference) => reference.metadata.layout.alignment.catalog_name(),
         ColumnType::Pseudo(P::Unknown | P::CString) => "c",
         ColumnType::Pseudo(_) if pg_type_len(ty) == -1 => "d",
 
@@ -556,6 +562,7 @@ pub fn pg_array_align(element_alignment: &str) -> &'static str {
 
 pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
     match ty {
+        ColumnType::Base(reference) => reference.metadata.layout.storage.catalog_name(),
         ColumnType::Pseudo(_) if pg_type_len(ty) == -1 => "x",
 
         ColumnType::Named(name) => {
@@ -650,6 +657,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Tensor(_) => 380_003,
         ColumnType::Domain { oid, array_oid, .. } => pg_domain_array_oid(*oid, *array_oid),
         ColumnType::Shell(_) => 0,
+        ColumnType::Base(reference) => i64::from(reference.metadata.array_oid),
         ColumnType::Enum(reference) => i64::from(reference.array_oid),
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
             i64::from(reference.array_oid)
@@ -685,6 +693,7 @@ pub fn pg_domain_array_oid(domain_oid: u32, array_oid: Option<u32>) -> i64 {
 
 pub fn pg_type_element_oid(ty: &ColumnType) -> i64 {
     match ty {
+        ColumnType::Base(reference) => i64::from(reference.metadata.hooks.element),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
@@ -741,6 +750,7 @@ pub(super) fn type_collation_steps(ty: &ColumnType) -> impl Iterator<Item = Opti
     let mut next = Some(ty);
     std::iter::from_fn(move || {
         let oid = match next.take()? {
+            ColumnType::Base(reference) => i64::from(reference.metadata.collation_oid),
             ColumnType::Named(name) => {
                 unreachable!("unresolved declaration type {name} reached catalog projection")
             }
@@ -770,15 +780,21 @@ pub(super) fn type_collation_steps(ty: &ColumnType) -> impl Iterator<Item = Opti
     })
 }
 
+pub const ARRAY_SUBSCRIPT_HANDLER: i64 = 6179;
+pub const RAW_ARRAY_SUBSCRIPT_HANDLER: i64 = 6180;
+pub const JSONB_SUBSCRIPT_HANDLER: i64 = 6098;
+
 pub fn pg_type_subscript_handler(ty: &ColumnType) -> i64 {
     match ty {
+        ColumnType::Base(reference) => i64::from(reference.metadata.hooks.subscript),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
-        ColumnType::Array(_) => 6179,
-        ColumnType::Int2Vector | ColumnType::OidVector => 6179,
-        ColumnType::Name => 6180,
-        ColumnType::JsonB => 6098,
+        ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => {
+            ARRAY_SUBSCRIPT_HANDLER
+        }
+        ColumnType::Name => RAW_ARRAY_SUBSCRIPT_HANDLER,
+        ColumnType::JsonB => JSONB_SUBSCRIPT_HANDLER,
         _ => 0,
     }
 }
@@ -865,6 +881,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         }
         ColumnType::Boolean => PgTypeRoutineOids::new(1242, 1243, 2436, 2437),
         ColumnType::Shell(_) => PgTypeRoutineOids::SHELL,
+        ColumnType::Base(reference) => reference.metadata.routine_oids(),
         ColumnType::Enum(_) => PgTypeRoutineOids::new(3506, 3507, 3532, 3533),
         ColumnType::Composite(_) | ColumnType::Record => {
             PgTypeRoutineOids::new(2290, 2291, 2402, 2403)
@@ -956,6 +973,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
     match ty {
         ColumnType::Named(name) => name,
         ColumnType::Shell(reference) => &reference.name,
+        ColumnType::Base(reference) => &reference.name,
         ColumnType::Enum(reference) => &reference.name,
         ColumnType::Composite(reference) => &reference.name,
         ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {

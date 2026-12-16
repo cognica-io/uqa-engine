@@ -98,7 +98,11 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::Shell(reference) if self.regtype => f.write_str(
                 &super::display::visible_type_name(&reference.schema, &reference.name),
             ),
+            ColumnType::Base(reference) if self.regtype => f.write_str(
+                &super::display::visible_type_name(&reference.schema, &reference.name),
+            ),
             ColumnType::Shell(reference) => f.write_str(&crate::expr::quote_ident(&reference.name)),
+            ColumnType::Base(reference) => f.write_str(&crate::expr::quote_ident(&reference.name)),
             ColumnType::Enum(reference) if self.regtype => f.write_str(
                 &super::display::visible_type_name(&reference.schema, &reference.name),
             ),

@@ -76,6 +76,22 @@ async fn validate<'a>(
                 definition.oid
             )));
         }
+        if let Some(base) = &definition.definition {
+            let metadata = base.metadata;
+            if metadata.validate().is_err()
+                || oids.insert_copy(metadata.array_oid, ())?.is_some()
+                || !crate::catalog::array_type_names::valid_type_name(&base.array_name)
+                || definition.identity.name == base.array_name
+                || base
+                    .default
+                    .as_ref()
+                    .is_some_and(|text| text.as_bytes().contains(&0))
+            {
+                return Err(SQLError::Internal(format!(
+                    "invalid base type attributes or array for `{name}`"
+                )));
+            }
+        }
         if definition.identity.schema.is_empty()
             || !crate::catalog::array_type_names::valid_type_name(&definition.identity.name)
             || *definition.identity.qualified_name_with_control(control)? != *name

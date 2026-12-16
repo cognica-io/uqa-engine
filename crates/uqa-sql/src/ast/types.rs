@@ -45,12 +45,30 @@ impl PartialEq for ShellTypeReference {
 
 impl Eq for ShellTypeReference {}
 
+/// The type incarnation is independent of its display name and generated array name.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BaseTypeReference {
+    pub schema: String,
+    pub name: String,
+    pub oid: u32,
+    pub object_id: [u8; 16],
+    pub metadata: crate::catalog::base_type::BaseTypeMetadata,
+}
+
+impl PartialEq for BaseTypeReference {
+    fn eq(&self, other: &Self) -> bool {
+        self.oid == other.oid && self.object_id == other.object_id
+    }
+}
+impl Eq for BaseTypeReference {}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ColumnType {
     /// A declaration awaiting catalog type resolution. This variant is never a stored column type.
     Named(String),
     /// An undefined catalog type can already occur in external signatures.
     Shell(ShellTypeReference),
+    Base(Box<BaseTypeReference>),
     SmallInteger,
     Integer,
     BigInteger,

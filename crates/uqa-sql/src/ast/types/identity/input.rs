@@ -117,6 +117,7 @@ async fn parse_identity<W: Work>(
     }
     let Some((kind, digits)) = [
         UserTypeKind::Shell,
+        UserTypeKind::Base,
         UserTypeKind::Enum,
         UserTypeKind::Composite,
         UserTypeKind::Range,

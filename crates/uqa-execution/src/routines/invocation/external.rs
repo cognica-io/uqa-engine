@@ -30,15 +30,18 @@ pub(super) fn call(
     let ty = context
         .types
         .resolve_catalog_column_type_with_control(declared, &control)?;
-    let Some(ColumnType::Shell(reference)) = ty.as_deref() else {
-        return Err(SQLError::Routine {
-            sqlstate: "42P13".into(),
-            message: format!("function {} requires an extension type", definition.name),
-        });
+    let object_id = match ty.as_deref() {
+        Some(ColumnType::Shell(reference)) => reference.object_id,
+        Some(ColumnType::Base(reference)) => reference.object_id,
+        _ => {
+            return Err(SQLError::Routine {
+                sqlstate: "42P13".into(),
+                message: format!("function {} requires an extension type", definition.name),
+            })
+        }
     };
-    let identity =
-        ExtensionTypeIdentity::new(context.session.database_identity()?, reference.object_id)
-            .map_err(|error| TypeError::from(error).into_sql(operation))?;
+    let identity = ExtensionTypeIdentity::new(context.session.database_identity()?, object_id)
+        .map_err(|error| TypeError::from(error).into_sql(operation))?;
     let runtime = context
         .packages
         .type_runtime(&external.module, export, identity)

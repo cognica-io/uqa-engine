@@ -75,7 +75,12 @@ fn declarations(
     let shells = d
         .shells
         .values()
-        .map(|definition| NativeNameInput::Type(&definition.identity));
+        .map(|definition| match &definition.definition {
+            Some(base) => {
+                NativeNameInput::TypeWithArray(&definition.identity, Some(&base.array_name))
+            }
+            None => NativeNameInput::Type(&definition.identity),
+        });
     tables
         .chain(views)
         .chain(foreign)

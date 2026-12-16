@@ -37,6 +37,15 @@ pub trait TypeReferenceDependents {
     ) -> Result<(), SQLError>;
 }
 
+/// A type declaration selects support functions and retains the target shell in one command.
+pub struct TypeDeclarationContext<'a> {
+    pub types: TypeLifecycleContext<'a>,
+    pub catalog: crate::catalog::context::CatalogContext<'a>,
+    pub shells: super::shell_types::ShellCompletionContext<'a>,
+    pub routines: crate::routines::registration::RoutineRegistrationContext<'a>,
+    pub allocate_identity: fn() -> Result<[u8; 16], SQLError>,
+}
+
 pub struct TypeLifecycleContext<'a> {
     pub comments: &'a dyn crate::catalog::comments::CommentPublication,
     pub composite_attributes: super::composites::alteration::CompositeAlterationContext<'a>,
@@ -45,7 +54,6 @@ pub struct TypeLifecycleContext<'a> {
     pub writer: &'a dyn SchemaStatementWriter,
     pub binding: TypeObjectBinding<'a>,
     pub registries: arrays::UserTypeRegistries<'a>,
-    pub shells: &'a dyn crate::catalog::shell_type::ShellRegistryPublication,
     pub owner_schemas: &'a dyn RelationOwnerSchemas,
     pub changes: &'a dyn NamespaceCatalogChanges,
     pub notices: &'a dyn CatalogNotices,

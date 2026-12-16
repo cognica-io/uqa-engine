@@ -128,6 +128,7 @@ fn shell_value() -> StoredShellType {
         oid: 65540,
         identity: RelationIdentity::new("public", "s"),
         owner: RoleIdentity::BOOTSTRAP,
+        definition: None,
         usage_acl: Some(vec![]),
     }
 }
@@ -272,5 +273,21 @@ fn native_metadata_images_preserve_options_acl_paths_and_legacy_graph_companions
             }
         }
     }
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn base_image_retains_all_procedures_default_array_and_explicit_acl() {
+    let mut value = shell_value();
+    value.definition = Some(Box::new(crate::catalog::base_type::tests::definition()));
+    let stored = singleton("public.s", value.clone());
+    let encoded = encode(&stored);
+    assert_round_trip(&stored, &encoded);
+    let memory = MemoryBudget::new(4 << 20);
+    let restored =
+        StoredShellType::decode(&mut encoded.as_slice(), &memory, &CancellationToken::new())
+            .unwrap();
+    assert_eq!(restored["public.s"].definition, value.definition);
+    drop(restored);
     assert_eq!(memory.used(), 0);
 }

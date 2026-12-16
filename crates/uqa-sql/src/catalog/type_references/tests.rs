@@ -99,6 +99,7 @@ fn native_type_claims_reject_cross_family_array_and_relation_collisions() {
                     oid,
                     identity: RelationIdentity::new("public", "other"),
                     owner: RoleIdentity::BOOTSTRAP,
+                    definition: None,
                     usage_acl: None,
                 },
             )

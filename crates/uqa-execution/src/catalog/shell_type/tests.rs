@@ -22,6 +22,7 @@ fn shell_records_require_one_exact_oid_claim_and_a_known_format() {
         oid: 20_000,
         identity: RelationIdentity::new("public", "pending"),
         owner: RoleIdentity::BOOTSTRAP,
+        definition: None,
         usage_acl: None,
     };
     let registry = ShellRegistry::try_from_iter([("public.pending".into(), shell)]).unwrap();
