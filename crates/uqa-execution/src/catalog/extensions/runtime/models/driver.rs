@@ -25,12 +25,14 @@ type Result<T> = std::result::Result<T, SQLError>;
 /// Read and stage use the same participant and snapshot throughout. The
 /// host's drop boundary releases unpublished writes and retains read evidence.
 pub trait ModelHost {
+    /// Return a codec binding when the host supports building model outputs
+    /// from encoded payloads. Native values always pass through [`Self::check_value`].
     fn output_type(
         &self,
         _key: uqa_sql::catalog::extensions::TypeExportKey,
         _control: &ModelControl,
-    ) -> Result<super::ModelOutputType> {
-        Err(ModelError::Protocol("model host cannot resolve output types").into())
+    ) -> Result<Option<super::ModelOutputType>> {
+        Ok(None)
     }
 
     fn check_value(&self, field: &ModelField, value: &Value, control: &ModelControl) -> Result<()>;

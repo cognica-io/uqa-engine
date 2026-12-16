@@ -120,7 +120,7 @@ impl ModelHost for Host<'_> {
         &self,
         key: uqa_sql::catalog::extensions::TypeExportKey,
         control: &ModelControl,
-    ) -> Result<ModelOutputType, SQLError> {
+    ) -> Result<Option<ModelOutputType>, SQLError> {
         let production = control.production();
         let shell = self
             .catalog
@@ -128,12 +128,12 @@ impl ModelHost for Host<'_> {
         let identity =
             uqa_core::extensions::ExtensionTypeIdentity::new(self.database, shell.object_id)
                 .map_err(|_| error("XX001", "invalid model result type identity"))?;
-        Ok(ModelOutputType {
+        Ok(Some(ModelOutputType {
             registry: self.catalog.snapshot().definitions.packages.clone(),
             package: production.copy_text(self.package)?,
             key,
             identity,
-        })
+        }))
     }
 
     fn check_value(

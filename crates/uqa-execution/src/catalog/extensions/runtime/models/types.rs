@@ -40,8 +40,9 @@ impl ModelControl {
             self.check()?;
             if let FieldDomain::Export(key) = field.domain {
                 if !self.outputs.iter().any(|binding| binding.key == key) {
-                    let binding = host.output_type(key, self)?;
-                    self.outputs.push(binding)?;
+                    if let Some(binding) = host.output_type(key, self)? {
+                        self.outputs.push(binding)?;
+                    }
                 }
             }
         }

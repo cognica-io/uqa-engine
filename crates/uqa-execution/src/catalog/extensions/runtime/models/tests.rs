@@ -474,3 +474,33 @@ fn document_projection_checks_the_population_and_order_across_yields() {
     assert!(error.to_string().contains("strictly increasing"), "{error}");
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn native_nullable_export_does_not_require_an_encoded_output_binding() {
+    use uqa_sql::catalog::extensions::{models::FieldDomain, TypeExportKey};
+    let mut package = manifest();
+    let model = &mut package.extensions[0].models[0];
+    let OperationEffect::Scan { columns, .. } = &mut model.formats[0].operations[0].effect else {
+        unreachable!()
+    };
+    columns[0].nullable = true;
+    columns[0].domain = FieldDomain::Export(TypeExportKey(NonZeroU32::MIN));
+    let memory = MemoryBudget::new(1 << 16);
+    let cancel = CancellationToken::new();
+    let cursor = ModelRuntime::new(model, &Script::Null)
+        .begin(
+            FIRST,
+            configuration(),
+            SCAN,
+            Host::default(),
+            &memory,
+            &cancel,
+        )
+        .unwrap();
+    let ModelStep::Rows { batch, .. } = cursor.advance().unwrap() else {
+        panic!("expected a native NULL field")
+    };
+    assert!(matches!(*batch.rows().next().unwrap()[0], Value::Null));
+    drop(batch);
+    assert_eq!(memory.used(), 0);
+}

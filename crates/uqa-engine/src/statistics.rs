@@ -497,10 +497,13 @@ impl Engine {
             if let Some(worker) = worker {
                 worker.cancellation.cancel();
                 let _ = worker.sender.try_send(());
-                // Release every maintenance connection before the final
-                // client's drop returns. redb requires this for immediate
-                // reopen; SQLite requires it for final WAL checkpointing.
-                if worker.thread.join().is_err() {
+                // A callback on this worker can release the final client. In
+                // that case the cancellation above retires this worker when
+                // its current stack unwinds. Other threads wait for the
+                // maintenance connection to close before provider reopen.
+                if worker.thread.thread().id() != std::thread::current().id()
+                    && worker.thread.join().is_err()
+                {
                     automatic.status.lock().last_error =
                         Some("automatic statistics worker panicked".into());
                 }
