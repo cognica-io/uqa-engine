@@ -871,6 +871,9 @@ impl NativeRecordLayout {
         if self.family == NativeRecordFamily::TupleMarks {
             super::tuple_marks::decode_values(values)?;
         }
+        if self.family == NativeRecordFamily::ModelRecords {
+            super::model_records::validate(values)?;
+        }
         if self.family == NativeRecordFamily::MultiXacts {
             super::multixact::validate(values, control)?;
         }

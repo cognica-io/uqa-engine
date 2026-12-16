@@ -12,6 +12,8 @@ pub use uqa_core::CancellationToken;
 
 pub type ValueReadVisitor<'a> = dyn FnMut(Option<&[u8]>) -> StorageBackendResult<()> + 'a;
 pub type KeyValueReadVisitor<'a> = dyn FnMut(&[u8], &[u8]) -> StorageBackendResult<()> + 'a;
+/// Return false to stop before the next record is read.
+pub type KeyValueWhileVisitor<'a> = dyn FnMut(&[u8], &[u8]) -> StorageBackendResult<bool> + 'a;
 pub type KeyReadVisitor<'a> = dyn FnMut(&[u8]) -> StorageBackendResult<()> + 'a;
 
 #[derive(Clone, Debug)]

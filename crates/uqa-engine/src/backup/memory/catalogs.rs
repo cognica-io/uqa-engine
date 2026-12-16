@@ -87,6 +87,7 @@ pub(super) fn image(
             })?
         }
         MemoryCatalogSlot::Comments => native!(&source.comments),
+        MemoryCatalogSlot::ModelRecords => native!(&source.resources.model_records),
         MemoryCatalogSlot::ScoringParameters => native!(&source.resources.scoring_params),
         MemoryCatalogSlot::DefaultPrivileges => sql_catalog!(default_acls),
         MemoryCatalogSlot::IndexSupport => sql_catalog!(index_support),

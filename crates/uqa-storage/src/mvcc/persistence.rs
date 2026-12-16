@@ -279,6 +279,10 @@ pub trait VersionedPersistence: Send + Sync {
         &crate::key_value::KeyValueMultiXactRecords
     }
 
+    fn model_counter_layout(&self) -> &dyn super::RecordDeltaLayout<i64> {
+        &crate::model_records::ModelRecordKey
+    }
+
     fn maintenance_record_layout(&self) -> &dyn super::MaintenanceRecordLayout {
         &crate::key_value::KeyValueMaintenanceRecords
     }

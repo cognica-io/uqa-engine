@@ -41,7 +41,8 @@ const TUPLE_LOCATION_VERSION: u32 = 20;
 const TUPLE_COMMAND_VERSION: u32 = 21;
 pub(super) const TUPLE_MARK_VERSION: u32 = 22;
 const MULTIXACT_VERSION: u32 = 23;
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = MULTIXACT_VERSION;
+const MODEL_RECORDS_VERSION: u32 = 24;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = MODEL_RECORDS_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -86,6 +87,11 @@ pub(super) const PROVIDER_TABLES: &[(u32, Family, &str)] = &[
         super::tuple_marks::SQL,
     ),
     (MULTIXACT_VERSION, Family::MultiXacts, super::multixact::SQL),
+    (
+        MODEL_RECORDS_VERSION,
+        Family::ModelRecords,
+        super::model_records::SQL,
+    ),
 ];
 
 pub(in crate::mvcc) fn present(connection: &Connection) -> PhysicalResult<bool> {
@@ -721,6 +727,7 @@ fn cache_families(version: u32) -> impl Iterator<Item = Family> {
                     | Family::SequenceValues
                     | Family::TupleMarks
                     | Family::MultiXacts
+                    | Family::ModelRecords
             )
     })
 }

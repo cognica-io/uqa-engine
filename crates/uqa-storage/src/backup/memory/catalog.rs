@@ -81,6 +81,7 @@ catalog_slots! {
     Casts = 43,
     Operators = 44,
     IndexSupport = 45,
+    ModelRecords = 46,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

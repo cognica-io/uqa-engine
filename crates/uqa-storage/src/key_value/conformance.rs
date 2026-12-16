@@ -33,6 +33,8 @@ mod catalog_schema_input;
 pub use catalog_schema_input::verify_catalog_schema_input;
 mod catalog_statistics_input;
 pub use catalog_statistics_input::verify_catalog_statistics_input;
+mod model_records;
+pub use model_records::{verify_model_records, verify_model_reopen};
 mod catalog_revisions;
 mod catalog_table_input;
 mod catalog_text_input;

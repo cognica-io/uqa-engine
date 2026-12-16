@@ -326,6 +326,11 @@ pub trait KeyValueBatch {
     ) -> StorageBackendResult<()> {
         self.put(key, value)
     }
+    /// Replace the preview of a model counter. Versioned sessions preserve
+    /// the evaluated difference across refresh, commit and recovery.
+    fn replace_model_counter(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
+        self.put(key, value)
+    }
     /// Record graph-cache dependencies in the same atomic batch. Concurrent MVCC stores must resolve these logical effects before admitting a commit; serialized legacy stores use the ordinary preview writes already included by the catalog.
     fn graph_mutation(
         &mut self,

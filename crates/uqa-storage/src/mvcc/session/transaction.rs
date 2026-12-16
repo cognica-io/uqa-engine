@@ -376,6 +376,7 @@ impl Transaction {
                 | RecordWriteKind::HNSWPreview
                 | RecordWriteKind::Marker
                 | RecordWriteKind::StatisticsMaintenance
+                | RecordWriteKind::ModelCounter
                 | RecordWriteKind::IdempotentDelete
                 | RecordWriteKind::DiskANNOrigin
                 | RecordWriteKind::DiskANNPopulationPreview

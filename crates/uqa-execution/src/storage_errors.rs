@@ -93,9 +93,19 @@ pub fn storage_error(action: &str, error: &uqa_storage::StorageBackendError) -> 
         }
         if matches!(
             source.downcast_ref::<uqa_storage::mvcc::VersionError>(),
+            Some(uqa_storage::mvcc::VersionError::CounterOverflow)
+        ) {
+            return SQLError::Routine {
+                sqlstate: "22003".into(),
+                message: format!("{action}: {error}"),
+            };
+        }
+        if matches!(
+            source.downcast_ref::<uqa_storage::mvcc::VersionError>(),
             Some(
                 uqa_storage::mvcc::VersionError::WriteConflict { .. }
                     | uqa_storage::mvcc::VersionError::ReadConflict { .. }
+                    | uqa_storage::mvcc::VersionError::ModelValueConflict
                     | uqa_storage::mvcc::VersionError::SerializationConflict { .. }
             )
         ) {

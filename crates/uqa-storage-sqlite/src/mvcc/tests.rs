@@ -18,6 +18,7 @@ mod commit_cache;
 mod diskann;
 mod identifiers;
 mod metadata_requests;
+mod model_records;
 mod monitor;
 mod occurrence_commits;
 mod ordered;

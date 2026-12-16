@@ -34,6 +34,8 @@ mod identifiers;
 mod maintenance;
 #[path = "mvcc_sessions/metadata.rs"]
 mod metadata;
+#[path = "mvcc_sessions/model_counters.rs"]
+mod model_counters;
 #[path = "mvcc_sessions/monitor.rs"]
 mod monitor;
 #[path = "mvcc_sessions/notifications.rs"]

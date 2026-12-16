@@ -254,6 +254,10 @@ impl PersistentStorageBackend for SQLiteStorageBackend {
         self.conn.is_native_record_session().then_some(self)
     }
 
+    fn model_store(&self) -> Option<&dyn uqa_storage::model_records::ModelStore> {
+        self.conn.is_native_record_session().then_some(self)
+    }
+
     fn tuple_version_marks(&self) -> Option<&dyn uqa_storage::mvcc::TupleVersionMarks> {
         Some(&self.conn)
     }

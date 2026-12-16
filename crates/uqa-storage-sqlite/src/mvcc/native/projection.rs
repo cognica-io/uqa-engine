@@ -47,6 +47,7 @@ pub(super) const ORDER: [Family; Family::COUNT] = [
     Family::BtreeIndexes,
     Family::Documents,
     Family::MultiXacts,
+    Family::ModelRecords,
     Family::TupleMarks,
     Family::DocumentBlobs,
     Family::BtreeIndexEntries,

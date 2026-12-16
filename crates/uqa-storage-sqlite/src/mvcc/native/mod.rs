@@ -27,6 +27,8 @@ mod layout;
 mod maintenance;
 mod notifications;
 pub(super) use maintenance::NativeMaintenanceRecords;
+mod model_records;
+pub(super) use model_records::NativeModelCounters;
 mod multixact;
 mod occurrence_guards;
 mod owners;

@@ -6,7 +6,7 @@
 
 //! Original catalog keys and encoded values move through admitted native owners without interpretation.
 
-use super::{CapturedCatalog, EncodedCatalog};
+use super::{compare_bytes, CapturedCatalog, CatalogItem, EncodedCatalog};
 use crate::{
     image_io::{ImageRead, ImageReader},
     read_control::StorageReadControl,
@@ -22,27 +22,7 @@ fn invalid() -> StorageBackendError {
     StorageBackendError::Other("invalid encoded catalog image".into())
 }
 
-async fn compare(
-    left: &str,
-    right: &str,
-    input: &mut AsyncImageInput<'_>,
-) -> StorageBackendResult<Ordering> {
-    for (left, right) in left
-        .as_bytes()
-        .chunks(4096)
-        .zip(right.as_bytes().chunks(4096))
-    {
-        input.checkpoint().await?;
-        let order = left.cmp(right);
-        if order != Ordering::Equal {
-            return Ok(order);
-        }
-    }
-    input.cancellation.check()?;
-    Ok(left.len().cmp(&right.len()))
-}
-
-impl<const SIGNATURE: u64> EncodedCatalog<SIGNATURE> {
+impl<const SIGNATURE: u64, T: CatalogItem> EncodedCatalog<SIGNATURE, T> {
     /// Build a private native catalog and transfer each decoded key/value lease into its entry. Clones and retained roots keep the allowance until the final owner retires.
     pub fn read_image(
         reader: &mut dyn Read,
@@ -80,13 +60,16 @@ impl<const SIGNATURE: u64> EncodedCatalog<SIGNATURE> {
         let mut result = Self::new(input.memory);
         for _ in 0..count {
             input.checkpoint().await?;
-            let name = input.text().await?;
-            if let Some((previous, _)) = result.values.last_before::<str>(Bound::Unbounded) {
-                if compare(previous, &name, &mut input).await? != Ordering::Less {
+            let name = T::read(&mut input).await?;
+            if let Some((previous, _)) = result.values.last_before::<T::Lookup>(Bound::Unbounded) {
+                if compare_bytes(previous.as_ref(), (*name).as_ref(), &mut input).await?
+                    != Ordering::Less
+                {
                     return Err(invalid());
                 }
             }
-            let encoded = input.text().await?;
+            let encoded = T::read(&mut input).await?;
+            T::validate(&name, &encoded)?;
             let (name, mut memory) = name.into_parts();
             let (encoded, encoded_memory) = encoded.into_parts();
             memory.absorb(encoded_memory);
@@ -100,7 +83,7 @@ impl<const SIGNATURE: u64> EncodedCatalog<SIGNATURE> {
     }
 }
 
-impl<const SIGNATURE: u64> CapturedCatalog<SIGNATURE> {
+impl<const SIGNATURE: u64, T: CatalogItem> CapturedCatalog<SIGNATURE, T> {
     /// Initialize fixed cursor state without scanning or copying the selected values.
     pub fn image_reader<'a>(
         &'a self,
@@ -112,11 +95,13 @@ impl<const SIGNATURE: u64> CapturedCatalog<SIGNATURE> {
         header[8..].copy_from_slice(&(self.len() as u64).to_le_bytes());
         ImageReader::new(
             CatalogImage {
-                entries: self.iter(),
+                entries: self
+                    .iter()
+                    .map(|(key, value)| (key.as_ref(), value.as_ref())),
                 header,
                 header_length: 16,
                 offset: 0,
-                text: &[],
+                payload: &[],
                 pending: None,
                 control,
             },
@@ -130,12 +115,12 @@ struct CatalogImage<'a, I> {
     header: [u8; 16],
     header_length: usize,
     offset: usize,
-    text: &'a [u8],
-    pending: Option<&'a str>,
+    payload: &'a [u8],
+    pending: Option<&'a [u8]>,
     control: &'a StorageReadControl,
 }
 
-impl<'a, I: Iterator<Item = (&'a String, &'a String)> + Send> ImageRead for CatalogImage<'a, I> {
+impl<'a, I: Iterator<Item = (&'a [u8], &'a [u8])> + Send> ImageRead for CatalogImage<'a, I> {
     fn read(&mut self, output: &mut [u8]) -> StorageBackendResult<usize> {
         let mut written = 0;
         while written < output.len() {
@@ -143,7 +128,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a String)> + Send> ImageRead for Cata
             let bytes = if self.offset < self.header_length {
                 &self.header[self.offset..self.header_length]
             } else {
-                &self.text[self.offset - self.header_length..]
+                &self.payload[self.offset - self.header_length..]
             };
             if bytes.is_empty() {
                 let value = if let Some(value) = self.pending.take() {
@@ -158,7 +143,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a String)> + Send> ImageRead for Cata
                 self.header[..8].copy_from_slice(&(value.len() as u64).to_le_bytes());
                 self.header_length = 8;
                 self.offset = 0;
-                self.text = value.as_bytes();
+                self.payload = value;
                 continue;
             }
             let count = bytes.len().min(output.len() - written).min(4096);

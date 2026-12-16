@@ -280,6 +280,10 @@ pub(super) struct DurableCatalogState {
     pub(super) subscriptions: CatalogCell<Subscriptions, CapturedSubscriptions>,
     pub(super) replication_origins: CatalogCell<ReplicationOrigins, CapturedReplicationOrigins>,
     pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
+    pub(super) model_records: CatalogCell<
+        uqa_storage::model_records::MemoryModelRecords,
+        uqa_storage::model_records::CapturedModelRecords,
+    >,
     pub(super) large_object_pages: CatalogCell<MemoryLargeObjectPages, CapturedLargeObjectPages>,
     pub(super) text_search_definitions:
         CatalogCell<TextSearchDefinitions, CapturedTextSearchDefinitions>,
@@ -384,6 +388,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) subscriptions: CatalogGeneration<Subscriptions>,
     pub(super) replication_origins: CatalogGeneration<ReplicationOrigins>,
     pub(super) large_objects: CatalogGeneration<LargeObjects>,
+    pub(super) model_records: CatalogGeneration<uqa_storage::model_records::MemoryModelRecords>,
     pub(super) large_object_pages: CatalogGeneration<MemoryLargeObjectPages>,
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
     pub(super) collation_definitions: CatalogGeneration<CollationDefinitions>,
@@ -449,6 +454,9 @@ impl DurableCatalogState {
             subscriptions: CatalogCell::new(Subscriptions::new()),
             replication_origins: CatalogCell::new(ReplicationOrigins::new()),
             large_objects: CatalogCell::new(LargeObjects::new()),
+            model_records: CatalogCell::new(
+                uqa_storage::model_records::MemoryModelRecords::default(),
+            ),
             large_object_pages: CatalogCell::new(MemoryLargeObjectPages::default()),
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
             collation_definitions: CatalogCell::new(CollationDefinitions::new()),
@@ -589,6 +597,7 @@ impl DurableCatalogState {
             subscriptions: self.subscriptions.snapshot(),
             replication_origins: self.replication_origins.snapshot(),
             large_objects: self.large_objects.snapshot(),
+            model_records: self.model_records.snapshot(),
             large_object_pages: self.large_object_pages.snapshot(),
             text_search_definitions: self.text_search_definitions.snapshot(),
             collation_definitions: self.collation_definitions.snapshot(),
@@ -648,6 +657,7 @@ impl DurableCatalogState {
         self.replication_origins
             .restore(&snapshot.replication_origins);
         self.large_objects.restore(&snapshot.large_objects);
+        self.model_records.restore(&snapshot.model_records);
         self.large_object_pages
             .restore(&snapshot.large_object_pages);
         self.text_search_definitions

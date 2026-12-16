@@ -50,7 +50,8 @@ use uqa_sql::catalog::{
 };
 use uqa_sql::{routines::registry::RoutineRegistry, SQLError};
 use uqa_storage::{
-    backup::MemoryCatalogSlot, catalog::scoring_params::ScoringParameters, StorageBackendError,
+    backup::MemoryCatalogSlot, catalog::scoring_params::ScoringParameters,
+    model_records::MemoryModelRecords, StorageBackendError,
 };
 
 pub(super) enum DefinitionInput {
@@ -91,6 +92,7 @@ pub(super) enum DefinitionInput {
     GraphOids(CatalogImageInput<GraphOidRegistry>),
     Indexes(ImageDecoder<CatalogIndexes, SQLError>),
     Comments(ImageDecoder<CommentRegistry, SQLError>),
+    ModelRecords(ImageDecoder<MemoryModelRecords, StorageBackendError>),
     Scoring(ImageDecoder<ScoringParameters, StorageBackendError>),
     Triggers(ImageDecoder<TriggerCatalog, SQLError>),
     Rules(ImageDecoder<RuleCatalog, SQLError>),
@@ -154,6 +156,9 @@ impl DefinitionInput {
             MemoryCatalogSlot::ForeignTables => input!(ForeignTables, ForeignCatalog),
             MemoryCatalogSlot::Indexes => input!(Indexes, CatalogIndexes),
             MemoryCatalogSlot::Comments => input!(Comments, CommentRegistry),
+            MemoryCatalogSlot::ModelRecords => {
+                Self::ModelRecords(MemoryModelRecords::image_input(control, mutations)?)
+            }
             MemoryCatalogSlot::ScoringParameters => {
                 Self::Scoring(ScoringParameters::image_input(control, mutations)?)
             }
@@ -284,6 +289,12 @@ impl DefinitionInput {
             Self::ForeignTables(input) => publish!(native input, foreign_catalog, ForeignCatalog),
             Self::Rules(input) => publish!(native input, rules, RuleCatalog),
             Self::Comments(input) => publish!(native input, comments, CommentRegistry),
+            Self::ModelRecords(input) => publish!(
+                input.advance(reader, window),
+                model_records,
+                MemoryModelRecords,
+                capture_resource_with_control
+            ),
             Self::Scoring(input) => publish!(
                 input.advance(reader, window),
                 scoring_params,

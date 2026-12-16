@@ -13,6 +13,11 @@ impl DurableCatalogState {
     pub(crate) fn memory(registry: &MemoryCaptureRegistry) -> StorageBackendResult<Self> {
         let mut state = Self::new();
         state.register_catalog_sources(registry)?;
+        state.model_records = CatalogCell::capture_resource(
+            state.model_records.snapshot(),
+            registry,
+            uqa_storage::model_records::MemoryModelRecords::capture,
+        )?;
         state.large_object_pages = CatalogCell::capture_resource(
             state.large_object_pages.snapshot(),
             registry,

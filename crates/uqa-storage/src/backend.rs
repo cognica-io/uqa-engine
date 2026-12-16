@@ -502,6 +502,11 @@ pub trait PersistentStorageBackend: Send + Sync {
     }
 
     /// The independently visible headers of physical tuple versions on this storage backend.
+    /// Model records participate in this database session's transaction and read boundary.
+    fn model_store(&self) -> Option<&dyn crate::model_records::ModelStore> {
+        None
+    }
+
     fn tuple_version_marks(&self) -> Option<&dyn crate::mvcc::TupleVersionMarks> {
         None
     }
