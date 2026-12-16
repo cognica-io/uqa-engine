@@ -24,6 +24,15 @@ impl TransactionFrame {
 impl crate::state::SessionContext {
     /// Record a catalog tuple write under the outer transaction, which also owns deferred publication.
     pub(crate) fn record_catalog_tuple_write(&self) -> bool {
+        self.record_catalog_write(None)
+    }
+
+    /// The outer frame publishes tuple changes. The active frame owns undo
+    /// of executable dependencies until its next release or rollback.
+    pub(crate) fn record_catalog_write(
+        &self,
+        registry: Option<uqa_execution::statement::prepared::invalidation::CatalogRegistryChange>,
+    ) -> bool {
         let mut stack = self.transactions.lock();
         let Some(outer) = stack.first_mut() else {
             return false;
@@ -32,6 +41,13 @@ impl crate::state::SessionContext {
             .tuple_commands
             .get_or_insert_default()
             .record_catalog_write();
+        if let Some(change) = registry {
+            stack
+                .last_mut()
+                .expect("transaction has an outer frame")
+                .prepared_changes
+                .record_registry(change);
+        }
         true
     }
 }

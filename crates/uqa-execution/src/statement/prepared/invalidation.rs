@@ -96,7 +96,15 @@ pub struct PreparedInvalidationMark(usize);
 /// One deduplicated set per live savepoint level. Repeated mutations of an object retain one identity per level; rollback discards only the levels it undoes.
 #[derive(Default)]
 pub struct PreparedInvalidationLog {
-    levels: Vec<BTreeSet<PreparedCatalogChange>>,
+    levels: Vec<Level>,
+}
+
+#[derive(Default)]
+struct Level {
+    analysis: BTreeSet<PreparedCatalogChange>,
+    /// Plans built under a private definition must be retired if the
+    /// definition is undone. Commit keeps those executable plans valid.
+    replan_on_undo: bool,
 }
 
 impl uqa_core::memory::ObserveAllocations for PreparedInvalidationLog {
@@ -105,8 +113,7 @@ impl uqa_core::memory::ObserveAllocations for PreparedInvalidationLog {
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
     ) -> std::result::Result<(), uqa_core::ValueRetentionError> {
         // Catalog changes are fixed-size identities. The standard set does not expose its node capacity.
-        observer
-            .buffer::<BTreeSet<PreparedCatalogChange>>(self.levels.len(), self.levels.capacity())
+        observer.buffer::<Level>(self.levels.len(), self.levels.capacity())
     }
 }
 
@@ -120,17 +127,42 @@ impl PreparedInvalidationLog {
         routines.invalidate(|dependencies| self.affects(dependencies));
     }
 
-    fn current(&mut self) -> &mut BTreeSet<PreparedCatalogChange> {
+    fn current(&mut self) -> &mut Level {
         if self.levels.is_empty() {
-            self.levels.push(BTreeSet::new());
+            self.levels.push(Level::default());
         }
         self.levels
             .last_mut()
             .expect("invalidation log has a current level")
     }
 
+    /// Restoring a removed domain check also reinstates an executable
+    /// dependency. Builtin ACL checks are performed on every invocation.
+    pub fn record_registry(&mut self, change: CatalogRegistryChange) {
+        match change {
+            CatalogRegistryChange::Definitions | CatalogRegistryChange::DomainConstraintRemoval => {
+                self.current().replan_on_undo = true;
+            }
+            CatalogRegistryChange::BuiltinRoutinePrivileges => {}
+        }
+    }
+
+    pub fn undo_with_routines<'a>(
+        &self,
+        entries: impl IntoIterator<Item = &'a mut PreparedStatementPlan>,
+        routines: &crate::routines::invocation::bodies::SessionRoutineBodies,
+    ) {
+        if self.levels.iter().any(|level| level.replan_on_undo) {
+            self.apply(entries, true);
+            routines.invalidate_execution_plans();
+            routines.invalidate(|dependencies| self.affects(dependencies));
+        } else {
+            self.invalidate_with_routines(entries, routines);
+        }
+    }
+
     pub fn record(&mut self, change: PreparedCatalogChange) {
-        let level = self.current();
+        let level = &mut self.current().analysis;
         if level.contains(&PreparedCatalogChange::GlobalCatalog) {
             return;
         }
@@ -143,7 +175,7 @@ impl PreparedInvalidationLog {
     pub fn mark(&mut self) -> PreparedInvalidationMark {
         self.current();
         let mark = PreparedInvalidationMark(self.levels.len());
-        self.levels.push(BTreeSet::new());
+        self.levels.push(Level::default());
         mark
     }
 
@@ -159,20 +191,33 @@ impl PreparedInvalidationLog {
         let undone = Self {
             levels: self.levels.split_off(mark.0),
         };
-        self.levels.push(BTreeSet::new());
+        self.levels.push(Level::default());
         undone
     }
 
     pub fn append(&mut self, other: Self) {
-        for change in other.levels.into_iter().flatten() {
-            self.record(change);
+        for level in other.levels {
+            self.current().replan_on_undo |= level.replan_on_undo;
+            for change in level.analysis {
+                self.record(change);
+            }
         }
     }
 
     pub fn invalidate<'a>(&self, entries: impl IntoIterator<Item = &'a mut PreparedStatementPlan>) {
+        self.apply(entries, false);
+    }
+
+    fn apply<'a>(
+        &self,
+        entries: impl IntoIterator<Item = &'a mut PreparedStatementPlan>,
+        replan: bool,
+    ) {
         for entry in entries {
             if self.affects(&entry.dependencies) {
                 entry.invalidate();
+            } else if replan {
+                invalidate_execution_plans([entry]);
             }
         }
     }
@@ -180,7 +225,7 @@ impl PreparedInvalidationLog {
     fn affects(&self, dependencies: &PreparedAnalysisDependencies) -> bool {
         self.levels
             .iter()
-            .flatten()
+            .flat_map(|level| &level.analysis)
             .any(|change| change.affects(dependencies))
     }
 }

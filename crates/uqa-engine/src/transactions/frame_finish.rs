@@ -674,7 +674,7 @@ impl Engine {
             cleanup_errors.push(format!("sequence value restore: {error}"));
         }
         self.restore_session_state(&session_snapshot);
-        frame.prepared_changes.invalidate_with_routines(
+        frame.prepared_changes.undo_with_routines(
             self.session.prepared.write().values_mut(),
             &self.session.routine_bodies,
         );
