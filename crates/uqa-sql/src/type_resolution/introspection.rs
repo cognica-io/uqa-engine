@@ -158,6 +158,31 @@ fn bind_ordinary(
     .expect("ordinary binding has no reservation")
 }
 
+/// The stored statement traversal has already bound each child, including any
+/// subqueries in its lexical scope. Only the current operator still needs a call.
+pub(crate) fn bind_stored_operator(
+    expression: &mut ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    resolver: &dyn FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+    memory: &mut Option<MemoryReservation>,
+) -> Result<bool, SQLError> {
+    let context = context::BinderContext {
+        schema,
+        params,
+        resolver: Some(resolver),
+        control: *control,
+        literal_binding: LiteralBinding::Stored,
+    };
+    let Some(selected) = context.selected_operator(expression)? else {
+        return Ok(false);
+    };
+    let source = std::mem::replace(expression, ScalarExpr::Literal(Value::Null));
+    *expression = Binder { context, memory }.operator_call(source, selected, false)?;
+    Ok(true)
+}
+
 struct RootOwner {
     expression: ScalarExpr,
     memory: Option<MemoryReservation>,
@@ -209,6 +234,9 @@ impl<'a> std::ops::Deref for Binder<'a, '_> {
 impl Binder<'_, '_> {
     fn bind(&mut self, expression: ScalarExpr) -> Result<ScalarExpr, SQLError> {
         self.context.control.check()?;
+        if let Some(selected) = self.context.selected_operator(&expression)? {
+            return self.operator_call(expression, selected, true);
+        }
         match expression {
             ScalarExpr::Func {
                 name,
@@ -526,6 +554,14 @@ impl Binder<'_, '_> {
 
     fn bind_call(&mut self, mut call: BindingCall) -> Result<ScalarExpr, SQLError> {
         self.items(&mut call.arguments)?;
+        if call
+            .binding
+            .as_ref()
+            .and_then(FunctionBinding::operator_oid)
+            .is_some()
+        {
+            return Ok(call.into_expression());
+        }
         if self.bind_collation(&mut call)? || self.coerce_pattern_call(&mut call)? {
             return Ok(call.into_expression());
         }
@@ -542,22 +578,12 @@ impl Binder<'_, '_> {
         let mut infer = |expression: &ScalarExpr| {
             super::scalar_type_inner_with_control(expression, schema, params, resolver, &control)
         };
-        if matches!(
-            call.binding.as_ref().and_then(|binding| binding.dispatch),
-            Some(
-                crate::ast::FunctionDispatch::Concat { .. }
-                    | crate::ast::FunctionDispatch::ArrayConcat
-                    | crate::ast::FunctionDispatch::ArrayAppend
-                    | crate::ast::FunctionDispatch::ArrayPrepend
-            )
-        ) {
+        let dispatch = call.binding.as_ref().and_then(|binding| binding.dispatch);
+        if dispatch.is_some_and(crate::ast::FunctionDispatch::is_concatenation) {
             self.coerce_concat_call(&mut call)?;
             return Ok(call.into_expression());
         }
-        if let Some(operator) = super::OperatorCall::from_dispatch(
-            &call.name,
-            call.binding.as_ref().and_then(|binding| binding.dispatch),
-        )? {
+        if let Some(operator) = super::OperatorCall::from_dispatch(&call.name, dispatch)? {
             let binding = call.binding.as_mut().expect("structural operator");
             let mut common = |expression: &ScalarExpr| {
                 super::common::common_context_expression_type_with_control(
@@ -593,7 +619,12 @@ impl Binder<'_, '_> {
             }
             return Ok(call.into_expression());
         }
-        if super::containment::is_operator(&call.name) {
+        if crate::catalog::operators::CollectionOperator::from_call(
+            &call.name,
+            call.binding.as_ref(),
+        )
+        .is_some()
+        {
             if control.budget().is_none() {
                 super::containment::bind_unknown_arguments(
                     &mut call.arguments,
@@ -620,6 +651,55 @@ impl Binder<'_, '_> {
         self.bind_enum_call(&mut call)?;
         Ok(call.into_expression())
     }
+    fn operator_call(
+        &mut self,
+        expression: ScalarExpr,
+        selected: crate::type_resolution::SelectedOperator,
+        bind_children: bool,
+    ) -> Result<ScalarExpr, SQLError> {
+        let control = self.control;
+        let mut arguments = uqa_core::memory::ProductionVec::new(control);
+        let mut append = |value: ScalarExpr| -> Result<(), SQLError> {
+            arguments.push_produced(control.finish(value, control.empty_reservation())?)?;
+            Ok(())
+        };
+        let mut original_name = None;
+        match expression {
+            ScalarExpr::Binary { lhs, rhs, .. } => {
+                append(*lhs)?;
+                append(*rhs)?;
+            }
+            ScalarExpr::UnaryMinus(inner) => append(*inner)?,
+            ScalarExpr::Func { args, name, .. } => {
+                original_name = Some(name);
+                for arg in args {
+                    append(arg)?;
+                }
+            }
+            _ => unreachable!("selected operator input"),
+        }
+        let mut args = self.retain(arguments.finish()?);
+        for (arg, ty) in args.iter_mut().zip(selected.arguments.iter()) {
+            if bind_children {
+                self.in_place(arg)?;
+            }
+            self.common_cast(arg, ty)?;
+        }
+        let name = match original_name {
+            Some(name) => name,
+            None => self.retain(control.copy_text(&selected.binding.name)?),
+        };
+        Ok(ScalarExpr::Func {
+            name,
+            binding: Some(self.retain(selected.binding)),
+            args,
+            distinct: false,
+            order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+            order_by: Vec::new(),
+            filter: None,
+        })
+    }
+
     fn cast_call(
         &mut self,
         expr: ScalarExpr,

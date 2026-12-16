@@ -36,7 +36,7 @@ pub fn numeric_operator_types_with_control(
     if let [left, right] = arguments {
         return binary_operator_types(operator.symbol(), left.as_ref(), right.as_ref(), control);
     }
-    prefix_operator_types(operator, arguments[0].as_ref(), control)
+    prefix_operator_types(operator.symbol(), arguments[0].as_ref(), control)
 }
 
 pub(super) fn binary_operator_types(
@@ -46,6 +46,14 @@ pub(super) fn binary_operator_types(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<NumericOperatorTypes>, SQLError> {
     let types = resolution::named_binary_operator_types_with_control(name, left, right, control)?;
+    binary_selection(name, types, control)
+}
+
+pub(crate) fn binary_selection(
+    name: &str,
+    types: Produced<[ColumnType; 3]>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<NumericOperatorTypes>, SQLError> {
     let entry = volatility::named_binary_operator_catalog_entry_with_control(
         name,
         [&types[0], &types[1]],
@@ -70,8 +78,8 @@ pub(super) fn binary_operator_types(
         .map_err(Into::into)
 }
 
-fn prefix_operator_types(
-    operator: NumericOperator,
+pub(crate) fn prefix_operator_types(
+    symbol: &str,
     argument: Option<&ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<NumericOperatorTypes>, SQLError> {
@@ -87,49 +95,35 @@ fn prefix_operator_types(
     );
     let argument = control.finish([argument], memory)?;
     let mut candidates = ProductionVec::new(*control);
-    for candidate in super::super::catalog::prefix(operator.symbol()) {
-        control.check()?;
-        if let (Some(input), Some(output)) = (
-            resolution::catalog_type_with_control(candidate.right.catalog_name(), control)?,
-            resolution::catalog_type_with_control(candidate.result.catalog_name(), control)?,
-        ) {
-            candidates.push_produced(prefix_candidate(candidate.name, input, output, control)?)?;
-        }
-    }
+    append_prefix(&mut candidates, symbol, &[], control)?;
     let candidates = candidates.finish()?;
-    let selected = select_local_builtin_with_control(
-        operator.symbol(),
-        None,
-        &[None],
-        &*argument,
-        &candidates,
-        control,
-    )
-    .map_err(|error| {
-        if matches!(error.sqlstate(), Some("53200" | "57014")) {
-            return error;
-        }
-        let ambiguous = error.sqlstate() == Some("42725");
-        SQLError::Routine {
-            sqlstate: if ambiguous { "42725" } else { "42883" }.into(),
-            message: format!(
-                "operator {}: {} {}",
-                if ambiguous {
-                    "is not unique"
-                } else {
-                    "does not exist"
-                },
-                operator.symbol(),
-                argument[0]
-                    .as_ref()
-                    .map_or_else(|| "unknown".into(), ColumnType::sql_name)
-            ),
-        }
-    })?;
+    let selected =
+        select_local_builtin_with_control(symbol, None, &[None], &*argument, &candidates, control)
+            .map_err(|error| {
+                if matches!(error.sqlstate(), Some("53200" | "57014")) {
+                    return error;
+                }
+                let ambiguous = error.sqlstate() == Some("42725");
+                SQLError::Routine {
+                    sqlstate: if ambiguous { "42725" } else { "42883" }.into(),
+                    message: format!(
+                        "operator {}: {} {}",
+                        if ambiguous {
+                            "is not unique"
+                        } else {
+                            "does not exist"
+                        },
+                        symbol,
+                        argument[0]
+                            .as_ref()
+                            .map_or_else(|| "unknown".into(), ColumnType::sql_name)
+                    ),
+                }
+            })?;
     let operand = &selected.builtin.argument_types[0];
     let result = &selected.builtin.return_type;
     let oid = crate::catalog::type_metadata::pg_type_oid(operand);
-    let op = super::super::catalog::prefix(operator.symbol())
+    let op = super::super::catalog::prefix(symbol)
         .find(|op| i64::from(op.right as u32) == oid)
         .expect("selected prefix operator identity");
     let (oid, function_oid) = (i64::from(op.oid), i64::from(op.function));
@@ -153,41 +147,30 @@ fn prefix_operator_types(
         .map_err(Into::into)
 }
 
-fn prefix_candidate(
+pub(crate) fn append_prefix(
+    candidates: &mut ProductionVec<'_, BuiltinFunctionOverload>,
     name: &str,
-    ty: Produced<ColumnType>,
-    result: Produced<ColumnType>,
+    local: &[crate::catalog::operators::declared::StoredOperator],
     control: &ProductionControl<'_>,
-) -> Result<Produced<BuiltinFunctionOverload>, SQLError> {
-    let name = control.copy_text(name)?;
-    let mut names = ProductionVec::new(*control);
-    names.push_produced(control.finish(None, control.empty_reservation())?)?;
-    let names = names.finish()?;
-    let mut types = ProductionVec::new(*control);
-    types.push_produced(ty)?;
-    let types = types.finish()?;
-    let (name, name_memory) = name.into_parts();
-    let (argument_names, labels_memory) = names.into_parts();
-    let (argument_types, types_memory) = types.into_parts();
-    let (return_type, result_memory) = result.into_parts();
-    control
-        .finish(
-            BuiltinFunctionOverload {
-                oid: None,
-                dispatch: None,
-                variadic: false,
-                name,
-                argument_names,
-                argument_types,
-                default_arguments: 0,
-                return_type,
-            },
-            control.combine(
-                control.combine(name_memory, labels_memory),
-                control.combine(types_memory, result_memory),
-            ),
-        )
-        .map_err(Into::into)
+) -> Result<(), SQLError> {
+    for candidate in super::super::catalog::prefix(name) {
+        control.check()?;
+        if super::super::declared::shadowed(local, candidate.oid.into()) {
+            continue;
+        }
+        if let (Some(input), Some(output)) = (
+            resolution::catalog_type_with_control(candidate.right.catalog_name(), control)?,
+            resolution::catalog_type_with_control(candidate.result.catalog_name(), control)?,
+        ) {
+            candidates.push_produced(resolution::overload(
+                candidate.name,
+                [input],
+                output,
+                control,
+            )?)?;
+        }
+    }
+    Ok(())
 }
 
 fn argument_buffer(

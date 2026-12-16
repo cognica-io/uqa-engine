@@ -241,7 +241,7 @@ where
     {
         return Ok(control.finish(false, memory)?);
     }
-    let rename = !exact.builtin && name != exact.name.as_ref();
+    let rename = !exact.builtin && exact.operator_oid().is_none() && name != exact.name.as_ref();
     if rename {
         let (spelling, lease) = crate::catalog::work::Work::text(input.work, &exact.name, control)
             .await?

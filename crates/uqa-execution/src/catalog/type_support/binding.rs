@@ -68,6 +68,69 @@ pub(in crate::catalog) fn routine<T>(
         types.as_deref(),
         AlterRoutineKind::Function,
     )?;
+    bind(
+        context,
+        &written.name,
+        &available,
+        index,
+        matches!(usage, Usage::Transform),
+        validate,
+    )
+}
+
+/// Select a procedure when the owning object has already resolved its argument OIDs.
+pub(in crate::catalog) fn operator_routine(
+    context: &TypeSupportContext<'_>,
+    name: &str,
+    arguments: &[i64],
+) -> Result<SupportRoutine<SupportSignature>, SQLError> {
+    let retained = context.catalog.catalog_read_view();
+    let available = RoutineTargets::collect(
+        &retained.snapshot().definitions.sql_user_functions,
+        &retained,
+    )?;
+    let display = arguments
+        .iter()
+        .map(|&oid| {
+            let oid = u32::try_from(oid)
+                .map_err(|_| SQLError::Internal("invalid operator argument type".into()))?;
+            context.routine_types.format_type_oid(oid)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let index = uqa_sql::routines::security::grants::targets::named(
+        context.routine_names,
+        &available.identities,
+        name,
+        Some(arguments),
+        Some(&display),
+        AlterRoutineKind::Function,
+    )?;
+    let selected = bind(
+        context,
+        name,
+        &available,
+        index,
+        false,
+        |target, catalog, _| {
+            super::super::selection_work::inline(target.support_signature(
+                catalog,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+                &mut (),
+            ))
+        },
+    )?;
+    require_execute(context, name, selected.oid)?;
+    Ok(selected)
+}
+
+fn bind<T>(
+    context: &TypeSupportContext<'_>,
+    name: &str,
+    available: &RoutineTargets,
+    index: usize,
+    owner_required: bool,
+    validate: impl FnOnce(&RoutineTarget, &CatalogReadView, u32) -> Result<T, SQLError>,
+) -> Result<SupportRoutine<T>, SQLError> {
     let selected = &available.identities[index];
     let oid = selected.oid;
     let locks = context.types.identities.locks;
@@ -88,10 +151,7 @@ pub(in crate::catalog) fn routine<T>(
                 .ok_or_else(|| {
                     error(
                         "42883",
-                        format!(
-                            "function {} does not exist",
-                            routine_name_display(&written.name)
-                        ),
+                        format!("function {} does not exist", routine_name_display(name)),
                     )
                 })?;
             RoutineTarget::User(Arc::clone(routine))
@@ -105,8 +165,9 @@ pub(in crate::catalog) fn routine<T>(
         ),
         RoutineTarget::Builtin(_) => (RoleIdentity::BOOTSTRAP, false),
     };
-    if matches!(usage, Usage::Transform) {
-        require_privileges(context, written, oid, &owner)?;
+    if owner_required {
+        require_owner(context, name, &owner)?;
+        require_execute(context, name, oid)?;
     }
     let selection = validate(&current, &catalog, oid)?;
     guard.retain();
@@ -117,10 +178,9 @@ pub(in crate::catalog) fn routine<T>(
     })
 }
 
-fn require_privileges(
+fn require_owner(
     context: &TypeSupportContext<'_>,
-    written: &WrittenRoutine,
-    oid: u32,
+    name: &str,
     owner: &RoleIdentity,
 ) -> Result<(), SQLError> {
     if !context
@@ -131,12 +191,13 @@ fn require_privileges(
     {
         return Err(error(
             "42501",
-            format!(
-                "must be owner of function {}",
-                routine_name_display(&written.name)
-            ),
+            format!("must be owner of function {}", routine_name_display(name)),
         ));
     }
+    Ok(())
+}
+
+fn require_execute(context: &TypeSupportContext<'_>, name: &str, oid: u32) -> Result<(), SQLError> {
     let permitted = crate::catalog::security::routine_inquiry::has_function_privilege_value(
         &context.catalog,
         &[Value::Int(i64::from(oid)), Value::Str("EXECUTE".into())],
@@ -146,7 +207,7 @@ fn require_privileges(
             "42501",
             format!(
                 "permission denied for function {}",
-                routine_name_display(&written.name)
+                routine_name_display(name)
             ),
         ));
     }
@@ -245,7 +306,15 @@ pub(crate) struct SupportSignature {
 }
 
 impl SupportSignature {
-    const WIDTH: usize = uqa_sql::catalog::casts::CastFunction::MAX_ARGUMENTS + 1;
+    const WIDTH: usize = {
+        let cast = uqa_sql::catalog::casts::CastFunction::MAX_ARGUMENTS;
+        let join = uqa_sql::catalog::operators::declared::JOIN_ARGUMENTS.len();
+        if cast > join {
+            cast + 1
+        } else {
+            join + 1
+        }
+    };
 
     pub fn arguments(&self) -> &[i64] {
         &self.arguments[..self.count]

@@ -139,13 +139,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "to_bin"
         | "to_hex"
         | "to_oct"
-        | "to_regclass"
-        | "to_regcollation"
-        | "to_regnamespace"
-        | "to_regproc"
-        | "to_regprocedure"
-        | "to_regrole"
-        | "to_regtype"
         | "to_timestamp"
         | "upper"
         | "uuid_extract_timestamp"
@@ -241,6 +234,8 @@ pub fn bound_scalar_function_strictness(
         return match dispatch {
             FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
+            FunctionDispatch::OperatorProcedure(oid) => crate::catalog::operators::procedure(oid)
+                .map(|selected| selected.operator.procedure().strict),
             FunctionDispatch::IndexBuildPhaseName => {
                 Some(crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.strict)
             }
@@ -425,6 +420,9 @@ fn eval_bound_value_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>>> {
     match dispatch {
+        FunctionDispatch::OperatorProcedure(oid) => Some(super::numeric_operator::eval_procedure(
+            oid, binding, evaluated, context, control,
+        )),
         // Input evaluation precedes descriptor changes and their diagnostics.
         FunctionDispatch::FieldSelect => binding.composite_field().map(|field| {
             super::composites::fields::select_with_control(

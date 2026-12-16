@@ -50,6 +50,7 @@ mod base_types;
 mod casts;
 mod collations;
 mod extensions;
+mod operator_declarations;
 mod publications;
 mod role_specification;
 mod routine_attributes;
@@ -100,6 +101,7 @@ pub use interval::*;
 pub use locking::*;
 pub use namespaces::*;
 pub use object_acl::ObjectACLEntry;
+pub use operator_declarations::*;
 pub use overriding::OverridingKind;
 pub use pattern_operator::PatternOperator;
 pub use publications::{
@@ -870,8 +872,11 @@ pub enum Statement {
     /// Empty input retained by host preparation. Ordinary batch parsing returns no statements for this input.
     Empty,
     CreateCast(CreateCast),
+    CreateOperator(CreateOperator),
     CreateTransform(CreateTransform),
     DropCast(DropCast),
+    AlterOperator(AlterOperator),
+    DropOperator(DropOperator),
     DropTransform(DropTransform),
     SecurityLabel(SecurityLabelStmt),
     CommentObject(ObjectComment),

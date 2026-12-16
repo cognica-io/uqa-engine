@@ -371,7 +371,13 @@ impl RelationCreationContext<'_> {
     }
     /// `LookupCreationNamespace` for an explicit schema: the schema must exist and allow CREATE for the current role.
     pub fn creation_namespace(&self, schema: &str) -> Result<String, SQLError> {
-        let schema = self.resolve_creation_schema(Some(schema.to_string()))?;
+        self.object_creation_namespace(Some(schema))
+    }
+    pub(crate) fn object_creation_namespace(
+        &self,
+        schema: Option<&str>,
+    ) -> Result<String, SQLError> {
+        let schema = self.resolve_creation_schema(schema.map(str::to_owned))?;
         self.ensure_namespace_create(&schema)?;
         Ok(schema)
     }

@@ -77,6 +77,7 @@ impl CatalogObjects {
                     | CatalogObject::RowType { .. }
                     | CatalogObject::Routine { .. }
                     | CatalogObject::Schema(_)
+                    | CatalogObject::Operator(_)
                     | CatalogObject::Cast(_)
                     | CatalogObject::Transform(_)
                     | CatalogObject::TextSearch(_)

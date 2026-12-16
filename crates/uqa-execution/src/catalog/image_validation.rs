@@ -26,6 +26,7 @@ mod extended_statistics;
 pub use extended_statistics::validate as validate_statistics_objects;
 mod routine_links;
 pub use database_event_triggers::validate as validate_database_event_triggers;
+mod operator_links;
 mod transform_links;
 pub use transform_links::validate_catalog as validate_type_support;
 mod collations;

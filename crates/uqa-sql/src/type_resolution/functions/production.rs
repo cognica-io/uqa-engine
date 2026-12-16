@@ -472,6 +472,36 @@ fn numeric_transcendental_type(
     }
 }
 
+fn declared_operator_result(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    args: &[ScalarExpr],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    infer: &mut InferType<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    if let Some(input) = crate::type_resolution::BinaryOperatorInput::call(name, binding) {
+        if binding.and_then(|b| b.dispatch) == Some(FunctionDispatch::CatalogBinary)
+            || resolver
+                .and_then(|r| r.enum_labels())
+                .is_some_and(|catalog| catalog.value_has_operators())
+        {
+            let types = numeric_operands(binding.expect("operator input"), args, infer, control)?;
+            let selected = match types.as_slice() {
+                [one] => input.select_call(&[one.as_ref()], resolver, control)?,
+                [one, two] => {
+                    input.select_call(&[one.as_ref(), two.as_ref()], resolver, control)?
+                }
+                _ => None,
+            };
+            if let Some(selected) = selected {
+                return Ok(Some(selected.output));
+            }
+        }
+    }
+    Ok(None)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "type resolution preserves candidate order and ambiguity diagnostics atomically"
@@ -498,6 +528,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         }
         // Analysis fixed this result type; runtime callers need no catalog to re-infer its retained operand.
         return inline(ColumnType::Regtype, control);
+    }
+    if let Some(output) = declared_operator_result(name, binding, args, resolver, infer, control)? {
+        return Ok(Some(output));
     }
     if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
         name,
@@ -637,6 +670,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return inline(ColumnType::Text, control)
             }
             FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
+            FunctionDispatch::OperatorProcedure(oid) => {
+                let selected = crate::catalog::operators::procedure(oid)
+                    .ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
+                return crate::catalog::type_metadata::builtin_routine_type_with_control(
+                    selected.operator.result as u32,
+                    control,
+                );
+            }
             FunctionDispatch::Backend(function) => {
                 let oid = u32::try_from(function.entry().return_type).expect("bootstrap type OID");
                 return crate::catalog::type_metadata::builtin_routine_type_with_control(
@@ -841,9 +882,10 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             | FunctionDispatch::Enum { .. } => {}
         }
     }
-    if let Some(name) = range::containment_name(name, binding) {
+    if let Some(operation) = crate::catalog::operators::CollectionOperator::from_call(name, binding)
+    {
         return containment::resolve_operator_type_with_control(
-            name,
+            operation,
             args,
             &argument_types,
             control,

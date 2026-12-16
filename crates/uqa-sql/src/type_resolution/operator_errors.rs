@@ -78,6 +78,6 @@ fn ambiguous_operator(message: String) -> SQLError {
     }
 }
 
-fn operand_name(ty: Option<&ColumnType>) -> String {
+pub(super) fn operand_name(ty: Option<&ColumnType>) -> String {
     ty.map_or_else(|| "unknown".into(), ColumnType::display_name)
 }

@@ -82,6 +82,7 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
             publications: uqa_core::memory::RetainedValue::default(),
             subscriptions: uqa_core::memory::RetainedValue::default(),
             replication_origins: uqa_core::memory::RetainedValue::default(),
+            operators: uqa_core::memory::RetainedValue::default(),
             casts: uqa_core::memory::RetainedValue::default(),
             transforms: uqa_core::memory::RetainedValue::default(),
             large_objects: uqa_core::memory::RetainedValue::default(),

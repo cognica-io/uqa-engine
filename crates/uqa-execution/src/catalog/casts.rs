@@ -71,15 +71,7 @@ impl CatalogReadView {
             };
             cast.function
         };
-        if let Some(builtin) = uqa_sql::catalog::builtin_routines::builtin_routine_identity(oid) {
-            return Ok(Some(uqa_sql::catalog::casts::builtin_procedure(
-                builtin, control,
-            )?));
-        }
-        let function = self
-            .sql_function_by_oid(oid)?
-            .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for function {oid}")))?;
-        function.catalog_binding(None, control).map(Some)
+        self.support_binding(oid, control).map(Some)
     }
 
     pub(crate) fn cast_row(&self, key: CastKey) -> Option<CastCatalogRow> {

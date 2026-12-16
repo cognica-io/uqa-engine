@@ -291,6 +291,13 @@ impl Engine {
             &current.security_labels,
             &snapshot.security_labels,
         )?);
+        snapshot.operators = CatalogGeneration::new(
+            uqa_execution::catalog::operators::persistence::merge_private(
+                catalog,
+                &current.operators,
+                &snapshot.operators,
+            )?,
+        );
         snapshot.casts =
             CatalogGeneration::new(uqa_execution::catalog::casts::persistence::merge_private(
                 catalog,

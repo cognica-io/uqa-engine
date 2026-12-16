@@ -101,6 +101,8 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_) => 4537,
         ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regnamespace
         | ColumnType::Regcollation

@@ -72,6 +72,9 @@ impl AliasConstantOutput {
             ColumnType::Regcollation => {
                 collations::format_regcollation(&self.catalog.collations, &self.visibility, oid)
             }
+            ColumnType::Regoper | ColumnType::Regoperator => {
+                super::format_operator(&self.visibility, &self.catalog, ty, oid)
+            }
             ColumnType::Regproc => format_regproc(&self.visibility, &self.catalog, oid),
             ColumnType::Regprocedure => format_regprocedure(&self.visibility, &self.catalog, oid),
             ColumnType::Regnamespace => {

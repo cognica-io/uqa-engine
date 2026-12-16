@@ -110,6 +110,11 @@ impl DurableCatalogState {
             Some(registry),
             uqa_sql::catalog::security::parameters::ParameterGrants::capture,
         )?;
+        self.operators = CatalogCell::capture_source(
+            self.operators.snapshot(),
+            Some(registry),
+            uqa_sql::catalog::operators::declared::Operators::capture,
+        )?;
         self.casts = CatalogCell::capture_source(
             self.casts.snapshot(),
             Some(registry),

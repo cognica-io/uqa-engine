@@ -217,6 +217,7 @@ mod tests {
     fn output() -> AliasConstantOutput {
         AliasConstantOutput {
             catalog: RegtypeOutputCatalog {
+                operators: uqa_core::memory::RetainedValue::default(),
                 collations: uqa_core::memory::RetainedValue::default(),
                 namespaces: BTreeMap::from([
                     (11, "pg_catalog".into()),

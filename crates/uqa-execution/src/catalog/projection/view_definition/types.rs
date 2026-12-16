@@ -310,6 +310,8 @@ fn is_oid_alias(ty: &ColumnType) -> bool {
             | ColumnType::Regtype
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regcollation
             | ColumnType::Regnamespace
     )

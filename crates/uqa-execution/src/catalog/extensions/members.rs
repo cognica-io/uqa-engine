@@ -150,6 +150,8 @@ impl ExtensionContext<'_> {
 /// Constructed only for namespace changes. The owning lifecycles retain their locks
 /// and collision checks even when the member owner differs from the extension owner.
 pub struct MemberRelocation<'a> {
+    pub catalog: &'a crate::catalog::context::CatalogContext<'a>,
+    pub support: &'a dyn crate::catalog::type_support::TypeSupportPublication,
     pub routines: crate::routines::rename::RoutineRenameContext<'a>,
     pub types: crate::schema::types::TypeLifecycleContext<'a>,
     pub text_search: crate::catalog::text_search::TextSearchContext<'a>,
@@ -205,6 +207,13 @@ impl MemberRelocation<'_> {
                     schema,
                 )
             }
+            CatalogObject::Operator(oid) => crate::catalog::operators::relocate_member(
+                self.catalog,
+                self.support,
+                oid,
+                source,
+                schema,
+            ),
             CatalogObject::Collation(oid) => self.collations.relocate_member(oid, source, schema),
             CatalogObject::TextSearch(address) => {
                 self.text_search.relocate_member(address, source, schema)

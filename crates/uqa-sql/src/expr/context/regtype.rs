@@ -80,7 +80,9 @@ pub(crate) fn format_regtype_value_with_catalog_and_control(
         return value_to_string_with_control(value, control).map(Some);
     };
     if *oid == 0 {
-        return Ok(Some(control.copy_text("-")?));
+        return Ok(Some(control.copy_text(
+            crate::catalog::regobject::zero_spelling(ty).expect("OID alias"),
+        )?));
     }
     let resolved = catalog
         .map(|catalog| catalog.value_regtype_output(ty, *oid))
@@ -139,16 +141,7 @@ fn format_regtype_elements_with_catalog(
 }
 
 fn is_regtype(ty: &ColumnType) -> bool {
-    matches!(
-        ty,
-        ColumnType::Regproc
-            | ColumnType::Regprocedure
-            | ColumnType::Regclass
-            | ColumnType::Regcollation
-            | ColumnType::Regnamespace
-            | ColumnType::Regrole
-            | ColumnType::Regtype
-    )
+    crate::catalog::regobject::zero_spelling(ty).is_some()
 }
 
 fn format_array_elements(

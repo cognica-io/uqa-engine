@@ -577,6 +577,8 @@ fn comparison_operators(ty: &ColumnType) -> (i64, i64) {
         ColumnType::Oid
         | ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regtype
         | ColumnType::Regnamespace

@@ -103,6 +103,11 @@ impl Engine {
             self.durable.security_labels.read().budget(),
         )?;
         self.durable.security_labels.write().replace_durable(labels);
+        let operators = uqa_execution::catalog::operators::persistence::restore(
+            catalog,
+            self.durable.operators.read().budget(),
+        )?;
+        self.durable.operators.write().replace_durable(operators);
         let casts = uqa_execution::catalog::casts::persistence::restore(
             catalog,
             self.durable.casts.read().budget(),

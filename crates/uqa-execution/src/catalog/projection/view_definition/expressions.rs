@@ -463,6 +463,9 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
+        if let Some(text) = self.selected_operator(binding, args, scope, subqueries)? {
+            return Ok(text);
+        }
         if let Some(
             dispatch @ (FunctionDispatch::ArraySubscripts
             | FunctionDispatch::ArraySlices
@@ -879,6 +882,10 @@ fn precedence(expression: &ScalarExpr) -> u8 {
     }
     // IS predicates bind below comparison operators and above NOT.
     match expression {
+        ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        } if binding.operator_oid().is_some() => 0,
         // PostgreSQL's isSimpleNode keeps a CollateExpr parenthesized when used as an operand.
         ScalarExpr::Func {
             binding: Some(binding),
@@ -988,6 +995,9 @@ fn binary_function_operator(binding: Option<&FunctionBinding>) -> Option<(&'stat
 
 /// Whether a function node prints as a call, `name(arguments)`, rather than as subscripts or an operator.
 pub(super) fn prints_as_call(binding: Option<&FunctionBinding>, argument_count: usize) -> bool {
+    if binding.and_then(FunctionBinding::operator_oid).is_some() {
+        return false;
+    }
     let printed_otherwise = matches!(
         binding.and_then(|binding| binding.dispatch),
         Some(

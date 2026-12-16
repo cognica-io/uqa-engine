@@ -42,15 +42,7 @@ pub fn eval_function_call(
     call_args: EvaluatedArguments,
     ctx: &EvalContext<'_>,
 ) -> Result<Value> {
-    eval_function_call_inner(
-        name,
-        call_args,
-        ctx,
-        true,
-        default_collation(),
-        SequenceFunction::lookup(name),
-        crate::catalog::builtin_routines::ValueOutput::for_call(name, None),
-    )
+    eval_function_call_inner(name, call_args, ctx, true, default_collation(), None)
 }
 
 /// Execute a call whose stored binding selects a built-in routine. Dynamic
@@ -60,15 +52,7 @@ pub fn eval_builtin_function_call(
     call_args: EvaluatedArguments,
     ctx: &EvalContext<'_>,
 ) -> Result<Value> {
-    eval_function_call_inner(
-        name,
-        call_args,
-        ctx,
-        false,
-        default_collation(),
-        SequenceFunction::lookup(name),
-        crate::catalog::builtin_routines::ValueOutput::for_call(name, None),
-    )
+    eval_function_call_inner(name, call_args, ctx, false, default_collation(), None)
 }
 
 fn default_collation() -> u32 {
@@ -85,9 +69,10 @@ fn eval_function_call_inner(
     ctx: &EvalContext<'_>,
     allow_dynamic_dispatch: bool,
     collation: u32,
-    sequence: Option<SequenceFunction>,
-    output: Option<crate::catalog::builtin_routines::ValueOutput>,
+    binding: Option<&crate::ast::FunctionBinding>,
 ) -> Result<Value> {
+    let sequence = SequenceFunction::for_call(name, binding);
+    let output = crate::catalog::builtin_routines::ValueOutput::for_call(name, binding);
     let identity = lowercase_function_name(name);
     let lower = native_routine_candidate(&identity);
     let _interval_style = super::interval_style::call_scope(
@@ -228,40 +213,16 @@ fn eval_function_call_inner(
             .unwrap_or_else(|| "uqa".to_string());
         return Ok(Value::Str(user));
     }
-    let regobject_type = match lower {
-        "to_regproc" => Some(crate::ast::ColumnType::Regproc),
-        "to_regprocedure" => Some(crate::ast::ColumnType::Regprocedure),
-        "to_regclass" => Some(crate::ast::ColumnType::Regclass),
-        "to_regcollation" => Some(crate::ast::ColumnType::Regcollation),
-        "to_regnamespace" => Some(crate::ast::ColumnType::Regnamespace),
-        "to_regrole" => Some(crate::ast::ColumnType::Regrole),
-        "to_regtype" => Some(crate::ast::ColumnType::Regtype),
-        _ => None,
-    };
-    if let Some(regobject_type) = regobject_type {
-        let [value] = evaluated else {
-            return Err(SQLError::BadArity {
-                name: lower.into(),
-                expected: "1".into(),
-                actual: evaluated.len(),
-            });
-        };
-        let name = match value {
-            Value::Null => return Ok(Value::Null),
-            Value::Str(name) | Value::FixedChar(name) => name,
-            value => {
-                return Err(SQLError::TypeMismatch(format!(
-                    "{lower} requires text, got {}",
-                    value_type_name(value)
-                )));
-            }
-        };
-        let oid = ctx
-            .engine
-            .map(|engine| engine.resolve_regobject(&regobject_type, name))
-            .transpose()?
-            .flatten();
-        return Ok(oid.map_or(Value::Null, Value::Int));
+    if let Some(ty) = crate::catalog::builtin_routines::CatalogScalar::for_call(name, binding)
+        .and_then(crate::catalog::builtin_routines::CatalogScalar::regobject_type)
+    {
+        return resolve_oid_alias(&ty, lower, evaluated, |ty, input| {
+            Ok(ctx
+                .engine
+                .map(|engine| engine.resolve_regobject(ty, input))
+                .transpose()?
+                .flatten())
+        });
     }
 
     // Functions registered in the operator registry (text_match,
@@ -374,4 +335,32 @@ fn unresolved_call_error(
     } else {
         unknown_function_error(name, call_args)
     }
+}
+
+/// Shared argument and result semantics for the catalog's OID alias lookups.
+pub fn resolve_oid_alias(
+    ty: &crate::ColumnType,
+    lower: &str,
+    evaluated: &[Value],
+    lookup: impl FnOnce(&crate::ColumnType, &str) -> Result<Option<i64>>,
+) -> Result<Value> {
+    let [value] = evaluated else {
+        return Err(SQLError::BadArity {
+            name: lower.into(),
+            expected: "1".into(),
+            actual: evaluated.len(),
+        });
+    };
+    let name = match value {
+        Value::Null => return Ok(Value::Null),
+        Value::Str(name) | Value::FixedChar(name) => name,
+        value => {
+            return Err(SQLError::TypeMismatch(format!(
+                "{lower} requires text, got {}",
+                value_type_name(value)
+            )));
+        }
+    };
+
+    Ok(lookup(ty, name)?.map_or(Value::Null, Value::Int))
 }

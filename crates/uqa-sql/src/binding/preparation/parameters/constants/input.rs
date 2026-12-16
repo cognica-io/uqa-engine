@@ -80,6 +80,22 @@ where
             .await
             .map_err(Into::into)?;
         }
+        Some(SelectedCall::Routine(selected))
+            if selected.operator_oid().is_some()
+                && !matches!(&*expression, ScalarExpr::Func { .. }) =>
+        {
+            let name = control.copy_text(&selected.name)?;
+            expression = OwnedScalarExpr::call_from(
+                name,
+                Some(selected),
+                expression.into_children(),
+                control,
+                control,
+                work,
+            )
+            .await
+            .map_err(Into::into)?;
+        }
         Some(SelectedCall::Routine(selected)) => {
             if matches!(&*expression, ScalarExpr::Func { .. }) {
                 expression = expression

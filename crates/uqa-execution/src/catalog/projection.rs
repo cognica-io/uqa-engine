@@ -227,7 +227,9 @@ fn select_relation_rows(
         VirtualRelation::PgTsParser => pg_catalog::text_search::parsers(),
         VirtualRelation::PgTsTemplate => pg_catalog::text_search::templates(),
         VirtualRelation::PgTransform => pg_catalog::transforms::rows(catalog),
-        VirtualRelation::PgOperator => pg_catalog::operators::operators(projection.request),
+        VirtualRelation::PgOperator => {
+            pg_catalog::operators::operators(catalog, projection.request)
+        }
         VirtualRelation::PgAmop => pg_catalog::operators::family_operators(),
         VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(),
         VirtualRelation::PgOpclass => pg_catalog::operator_classes::rows(),

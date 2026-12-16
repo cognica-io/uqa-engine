@@ -21,6 +21,8 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::Integer, "N", false, "b"),
     (ColumnType::Regproc, "N", false, "b"),
     (ColumnType::Regprocedure, "N", false, "b"),
+    (ColumnType::Regoper, "N", false, "b"),
+    (ColumnType::Regoperator, "N", false, "b"),
     (ColumnType::Regclass, "N", false, "b"),
     (ColumnType::Text, "S", true, "b"),
     (ColumnType::RefCursor, "U", false, "b"),

@@ -120,6 +120,8 @@ pub enum ColumnType {
     Regproc,
     /// `PostgreSQL` routine-signature object identifier (`pg_catalog.regprocedure`).
     Regprocedure,
+    Regoper,
+    Regoperator,
     /// `PostgreSQL` relation object identifier (`pg_catalog.regclass`).
     Regclass,
     /// `PostgreSQL` namespace object identifier (`pg_catalog.regnamespace`).

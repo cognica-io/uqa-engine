@@ -79,6 +79,7 @@ catalog_slots! {
     Extensions = 41,
     InitialPrivileges = 42,
     Casts = 43,
+    Operators = 44,
 }
 
 /// Number of catalog components emitted by the current memory image writer.

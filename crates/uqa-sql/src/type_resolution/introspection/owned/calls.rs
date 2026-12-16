@@ -56,21 +56,13 @@ impl OwnedBinder<'_> {
 
     fn bind_call_types(&self, mut call: OwnedBindingCall) -> Result<OwnedScalarExpr, SQLError> {
         let control = &self.context.control;
-        if matches!(
-            call.binding().and_then(|binding| binding.dispatch),
-            Some(
-                FunctionDispatch::Concat { .. }
-                    | FunctionDispatch::ArrayConcat
-                    | FunctionDispatch::ArrayAppend
-                    | FunctionDispatch::ArrayPrepend
-            )
-        ) {
+        let dispatch = call.binding().and_then(|binding| binding.dispatch);
+        if dispatch.is_some_and(FunctionDispatch::is_concatenation) {
             return Ok(self.coerce_concat_call(call)?.into_expression());
         }
-        if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
-            call.name(),
-            call.binding().and_then(|binding| binding.dispatch),
-        )? {
+        if let Some(operator) =
+            crate::type_resolution::OperatorCall::from_dispatch(call.name(), dispatch)?
+        {
             call = crate::type_resolution::operators::numeric::bind_owned_call(
                 operator,
                 call,
@@ -96,7 +88,9 @@ impl OwnedBinder<'_> {
             }
             return Ok(call.into_expression());
         }
-        if crate::type_resolution::containment::is_operator(call.name()) {
+        if crate::catalog::operators::CollectionOperator::from_call(call.name(), call.binding())
+            .is_some()
+        {
             call = crate::type_resolution::containment::bind_owned_call(
                 call,
                 &mut |expression| self.context.infer(expression),

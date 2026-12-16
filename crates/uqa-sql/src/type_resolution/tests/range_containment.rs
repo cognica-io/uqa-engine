@@ -139,3 +139,44 @@ fn retained_range_only_binding_is_corrected_from_declared_element_type() {
         Some("42883")
     );
 }
+
+#[test]
+fn a_range_operand_uses_the_parsed_symbol_after_its_display_label_changes() {
+    let crate::Statement::Select(query) = crate::compile("SELECT '[1,4)'::int4range @> 2")
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("SELECT reference")
+    };
+    let mut expression = ExpressionPlan::lower(query.projections[0].expr.clone()).scalar;
+    let ScalarExpr::Func {
+        name,
+        binding: Some(binding),
+        ..
+    } = &mut expression
+    else {
+        panic!("operator syntax")
+    };
+    *name = "shadow.other".into();
+    binding.name = "shadow.other".into();
+    let schema = RowSchema::default();
+    let bound = bind_type_introspection(expression, &schema, &[]);
+    let ScalarExpr::Func {
+        binding: Some(binding),
+        ..
+    } = &bound
+    else {
+        panic!("bound operator")
+    };
+    assert!(matches!(
+        binding.dispatch,
+        Some(FunctionDispatch::Range {
+            operation: RangeFunctionOperation::ContainsElement,
+            ..
+        })
+    ));
+    assert_eq!(
+        scalar_type(&bound, &schema, &[]).unwrap(),
+        Some(ColumnType::Boolean)
+    );
+}

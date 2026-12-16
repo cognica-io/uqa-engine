@@ -290,6 +290,8 @@ pub fn sql_column_type_to_fdw(column_type: &ColumnType) -> Result<ForeignColumnT
         ColumnType::InternalChar => ForeignColumnType::InternalChar,
         ColumnType::Regproc => ForeignColumnType::Regproc,
         ColumnType::Regprocedure => ForeignColumnType::Regprocedure,
+        ColumnType::Regoper => ForeignColumnType::Regoper,
+        ColumnType::Regoperator => ForeignColumnType::Regoperator,
         ColumnType::Regclass => ForeignColumnType::Regclass,
         ColumnType::Regcollation => ForeignColumnType::Regcollation,
         ColumnType::Regnamespace => ForeignColumnType::Regnamespace,

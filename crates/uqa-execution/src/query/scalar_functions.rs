@@ -373,6 +373,41 @@ fn description(
     crate::catalog::comments::read_description(&context.catalog, arguments, shared, control)
 }
 
+fn role_operation(
+    context: &ScalarFunctionContext<'_>,
+    operation: CatalogScalar,
+    arguments: &[Value],
+) -> Result<Value, SQLError> {
+    match operation {
+        CatalogScalar::RoleName => {
+            uqa_sql::catalog::roles::inquiry::pg_get_userbyid_value(context.roles, arguments)
+        }
+        CatalogScalar::RolePrivilege => uqa_sql::catalog::roles::inquiry::pg_has_role_value(
+            context.names,
+            context.roles,
+            arguments,
+        ),
+        CatalogScalar::TablePrivilege => context.tables.has_table_privilege_value(arguments),
+        CatalogScalar::AnyColumnPrivilege => {
+            context.tables.has_any_column_privilege_value(arguments)
+        }
+        CatalogScalar::ColumnPrivilege => context.tables.has_column_privilege_value(arguments),
+        CatalogScalar::DatabasePrivilege => {
+            context.database.has_database_privilege_value(arguments)
+        }
+        CatalogScalar::SchemaPrivilege => context.schemas.has_schema_privilege_value(arguments),
+        CatalogScalar::FunctionPrivilege => {
+            has_function_privilege_value(&context.catalog, arguments)
+        }
+        CatalogScalar::TypePrivilege => has_type_privilege_value(&context.catalog, arguments),
+        CatalogScalar::SequencePrivilege => context
+            .sequence_privileges
+            .has_sequence_privilege_value(arguments),
+
+        _ => unreachable!("role or privilege inquiry"),
+    }
+}
+
 fn catalog_operation(
     context: &ScalarFunctionContext<'_>,
     operation: CatalogScalar,
@@ -442,31 +477,33 @@ fn catalog_operation(
         CatalogScalar::SequenceParameters => {
             context.sequences.pg_sequence_parameters_value(arguments)
         }
-        CatalogScalar::RoleName => {
-            uqa_sql::catalog::roles::inquiry::pg_get_userbyid_value(context.roles, arguments)
+        CatalogScalar::RoleName
+        | CatalogScalar::RolePrivilege
+        | CatalogScalar::TablePrivilege
+        | CatalogScalar::AnyColumnPrivilege
+        | CatalogScalar::ColumnPrivilege
+        | CatalogScalar::DatabasePrivilege
+        | CatalogScalar::SchemaPrivilege
+        | CatalogScalar::FunctionPrivilege
+        | CatalogScalar::TypePrivilege
+        | CatalogScalar::SequencePrivilege => role_operation(context, operation, arguments),
+        CatalogScalar::OperatorVisible => {
+            crate::catalog::operators::operator_is_visible(&context.catalog, arguments, control)
         }
-        CatalogScalar::RolePrivilege => uqa_sql::catalog::roles::inquiry::pg_has_role_value(
-            context.names,
-            context.roles,
-            arguments,
-        ),
-        CatalogScalar::TablePrivilege => context.tables.has_table_privilege_value(arguments),
-        CatalogScalar::AnyColumnPrivilege => {
-            context.tables.has_any_column_privilege_value(arguments)
+        CatalogScalar::ToRegproc
+        | CatalogScalar::ToRegprocedure
+        | CatalogScalar::ToRegoper
+        | CatalogScalar::ToRegoperator
+        | CatalogScalar::ToRegclass
+        | CatalogScalar::ToRegcollation
+        | CatalogScalar::ToRegnamespace
+        | CatalogScalar::ToRegrole
+        | CatalogScalar::ToRegtype => {
+            let ty = operation.regobject_type().expect("OID alias operation");
+            uqa_sql::expr::resolve_oid_alias(&ty, name, arguments, |ty, input| {
+                projection::resolve_regobject_oid(&context.catalog, ty, input)
+            })
         }
-        CatalogScalar::ColumnPrivilege => context.tables.has_column_privilege_value(arguments),
-        CatalogScalar::DatabasePrivilege => {
-            context.database.has_database_privilege_value(arguments)
-        }
-        CatalogScalar::SchemaPrivilege => context.schemas.has_schema_privilege_value(arguments),
-        CatalogScalar::FunctionPrivilege => {
-            has_function_privilege_value(&context.catalog, arguments)
-        }
-        CatalogScalar::TypePrivilege => has_type_privilege_value(&context.catalog, arguments),
-        CatalogScalar::SequencePrivilege => context
-            .sequence_privileges
-            .has_sequence_privilege_value(arguments),
-
         CatalogScalar::RelationPublishable => {
             projection::relation_publishable(&context.catalog, arguments)
         }

@@ -214,6 +214,13 @@ impl ReassignOwnedContext<'_> {
                 self.publications.reassign_owner(oid, recipient)
             }
             Some(CatalogObject::Statistics(oid)) => self.statistics.reassign_owner(oid, recipient),
+            Some(CatalogObject::Operator(oid)) => crate::catalog::operators::reassign(
+                &self.objects.catalog,
+                &self.types.creation,
+                self.objects.type_support,
+                oid,
+                recipient,
+            ),
             Some(CatalogObject::Collation(oid)) => self.collations.reassign_owner(oid, recipient),
             Some(CatalogObject::LargeObject(oid)) => {
                 self.require_transfer_role(source, recipient)?;

@@ -135,7 +135,9 @@ pub(super) fn select_catalog_operator_types(
             }
         }
     }
-    let candidates = candidates(name, left, right, control)?;
+    let mut candidates = ProductionVec::new(*control);
+    append_binary(&mut candidates, name, left, right, &[], control)?;
+    let candidates = candidates.finish()?;
     if let (Some(lhs), Some(rhs)) = (exact_left, exact_right) {
         if let Some(candidate) = candidates.iter().find(|candidate| {
             matches!(candidate.argument_types.as_slice(), [left, right] if left == lhs && right == rhs)
@@ -195,33 +197,40 @@ fn normalized_arguments(
         .map_err(Into::into)
 }
 
-fn candidates(
+pub(super) fn append_binary(
+    candidates: &mut ProductionVec<'_, BuiltinFunctionOverload>,
     name: &str,
     left: Option<&ColumnType>,
     right: Option<&ColumnType>,
+    local: &[crate::catalog::operators::declared::StoredOperator],
     control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<BuiltinFunctionOverload>>, SQLError> {
+) -> Result<(), SQLError> {
     control.check()?;
-    let mut candidates = ProductionVec::new(*control);
-    for (_, lhs, rhs, result, _, _) in catalog::named(name) {
+    for (_, lhs, rhs, result, oid, _) in catalog::named(name) {
+        if super::declared::shadowed(local, oid) {
+            continue;
+        }
         control.check()?;
         if let Some([left, right, result]) =
             declared_types([lhs, rhs, result], [left, right], control)?
         {
-            candidates.push_produced(overload(name, left, right, result, control)?)?;
+            candidates.push_produced(overload(name, [left, right], result, control)?)?;
         }
     }
     if let Some(shared) = shared_polymorphic_input(left, right, control)? {
-        for (_, lhs, rhs, result, _, _) in catalog::named(name) {
+        for (_, lhs, rhs, result, oid, _) in catalog::named(name) {
+            if super::declared::shadowed(local, oid) {
+                continue;
+            }
             control.check()?;
             if let Some([left, right, result]) =
                 shared_types([lhs, rhs, result], [left, right], shared, control)?
             {
-                candidates.push_produced(overload(name, left, right, result, control)?)?;
+                candidates.push_produced(overload(name, [left, right], result, control)?)?;
             }
         }
     }
-    candidates.finish().map_err(Into::into)
+    Ok(())
 }
 
 type ProducedTypes = [Produced<ColumnType>; 3];
@@ -426,24 +435,24 @@ fn scalar_catalog_type(name: &str) -> Option<&'static ColumnType> {
     crate::catalog::type_metadata::builtin_scalar_type_by_name(name)
 }
 
-fn overload(
+pub(super) fn overload<const N: usize>(
     name: &str,
-    left: Produced<ColumnType>,
-    right: Produced<ColumnType>,
+    inputs: [Produced<ColumnType>; N],
     result: Produced<ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<BuiltinFunctionOverload>, SQLError> {
-    let name = control.format(format_args!("pg_catalog.{name}"))?;
+    let name = control.copy_text(name)?;
     let mut names = ProductionVec::new(*control);
-    names.reserve(2)?;
-    for _ in 0..2 {
+    names.reserve(N)?;
+    for _ in 0..N {
         names.push_produced(control.finish(None, control.empty_reservation())?)?;
     }
     let names = names.finish()?;
     let mut types = ProductionVec::new(*control);
-    types.reserve(2)?;
-    types.push_produced(left)?;
-    types.push_produced(right)?;
+    types.reserve(N)?;
+    for input in inputs {
+        types.push_produced(input)?;
+    }
     let types = types.finish()?;
     let (name, name_memory) = name.into_parts();
     let (argument_names, labels_memory) = names.into_parts();
@@ -483,7 +492,7 @@ fn result(
     )
 }
 
-fn finish_types(
+pub(super) fn finish_types(
     left: Produced<ColumnType>,
     right: Produced<ColumnType>,
     result: Produced<ColumnType>,

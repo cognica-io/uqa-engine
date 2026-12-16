@@ -510,6 +510,9 @@ The `pg_proc` declaration of `pg_typeof` takes PostgreSQL's unconstrained `"any"
 ### Catalog lookup functions
 
 ```text
+to_regoper(text) -> regoper
+to_regoperator(text) -> regoperator
+pg_operator_is_visible(oid) -> boolean
 to_regproc(text) -> regproc
 to_regprocedure(text) -> regprocedure
 to_regclass(text) -> regclass
@@ -519,9 +522,13 @@ to_regrole(text) -> regrole
 to_regtype(text) -> regtype
 ```
 
-The input is a PostgreSQL object name or type spelling. `to_regclass` resolves a relation, `to_regnamespace` resolves a schema, `to_regrole` resolves one global unqualified role, `to_regproc` resolves a unique visible routine name without selecting an overload, `to_regprocedure` requires a routine name followed by an exact input-type signature, and `to_regtype` accepts PostgreSQL type aliases, qualification, typmods, and array bounds while returning the underlying catalog type identity. Object-name components follow PostgreSQL's `reg*` identifier-string rules, so reserved words and non-whitespace punctuation do not require SQL-statement quoting in the text value; quoted components preserve case and doubled quotes, while unquoted components use PostgreSQL case folding and identifier-length clipping. Type spellings use PostgreSQL's dedicated type-name parser.
+`regoper` denotes an operator by name. `regoperator` adds the two operand positions. For example, `'pg_catalog.+(integer,integer)'::regoperator` identifies integer addition. Write `NONE` for the missing left operand of a prefix operator. `to_regoper(text)` and `to_regoperator(text)` return NULL for a missing or ambiguous lookup. `pg_operator_is_visible(oid)` tests whether the search path selects that particular signature and returns NULL for an unknown OID.
 
-Each function returns the catalog OID in its declared `reg*` alias; relation, routine, and type lookups use `search_path` when the input is unqualified, while roles are global and qualified role names return NULL. A missing object returns NULL; an ambiguous `to_regproc` name or a signature-less `to_regprocedure` name also returns NULL. An all-digit input uses PostgreSQL's OID input syntax, including its leading-zero octal form, without requiring the OID to identify an existing object, and `-` denotes OID 0. Text output follows the corresponding `reg*` carrier, including visible-name qualification, role identifier quoting, PostgreSQL built-in type aliases, and decimal output for an unresolved nonzero OID.
+When multiple visible signatures share a name, `regoper` output includes the namespace. A `regoperator` value needs the namespace only when an unqualified lookup would fail to find its signature. Both types display unknown OIDs as decimal numbers, including zero. The spelling `-` denotes the minus operator.
+
+The input to a `to_reg*` function is a PostgreSQL object name or type spelling. `to_regclass` resolves a relation, `to_regnamespace` resolves a schema, `to_regrole` resolves one global unqualified role, `to_regproc` resolves a unique visible routine name without selecting an overload, `to_regprocedure` requires a routine name followed by an exact input-type signature, and `to_regtype` accepts PostgreSQL type aliases, qualification, typmods, and array bounds while returning the underlying catalog type identity. Object-name components follow PostgreSQL's `reg*` identifier-string rules, so reserved words and non-whitespace punctuation do not require SQL-statement quoting in the text value; quoted components preserve case and doubled quotes, while unquoted components use PostgreSQL case folding and identifier-length clipping. Type spellings use PostgreSQL's dedicated type-name parser.
+
+Each `to_reg*` function returns the catalog OID in its declared `reg*` alias. Relation, operator, routine and type lookups use `search_path` when the input is unqualified, while roles are global and qualified role names return NULL. A missing object returns NULL. Ambiguous `to_regproc` and `to_regoper` inputs also return NULL. An all-digit input uses PostgreSQL's OID input syntax, including its leading-zero octal form, without requiring the OID to identify an existing object, and `-` denotes OID 0. Text output follows the corresponding `reg*` carrier, including visible-name qualification, role identifier quoting, PostgreSQL built-in type aliases, and decimal output for an unresolved nonzero OID.
 
 `to_regcollation` resolves a collation name to a `regcollation` value without changing database state. Built-in names include `"C"`, `"POSIX"`, `"default"`, `pg_c_utf8`, `ucs_basic`, `unicode` and `pg_unicode_fast`; quoted names retain case. NULL input returns NULL. Direct `regcollation` input reports `42704` for an absent collation, while `to_regcollation` returns NULL. Malformed names (`42602`) and invalid numeric input (`22P02` or `22003`) are likewise soft lookup failures. Cross-database names (`0A000`) and names with too many components (`42601`) remain errors in both paths. Scalars and arrays retain OIDs through casts, defaults, prepared parameters, indexes, views and reopen; OID zero prints `-`, and unknown nonzero OIDs print as decimal numbers.
 

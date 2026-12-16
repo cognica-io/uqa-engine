@@ -119,6 +119,8 @@ fn output_is_stable(ty: &ColumnType) -> bool {
             | ColumnType::IntervalWithFields { .. }
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
             | ColumnType::Regnamespace

@@ -76,6 +76,8 @@ const TYPES: &[(ColumnType, &str)] = &[
     ),
     (ColumnType::RefCursor, "refcursor"),
     (ColumnType::Regprocedure, "regprocedure"),
+    (ColumnType::Regoper, "regoper"),
+    (ColumnType::Regoperator, "regoperator"),
     (ColumnType::Regclass, "regclass"),
     (ColumnType::Regtype, "regtype"),
     (ColumnType::Record, "record"),

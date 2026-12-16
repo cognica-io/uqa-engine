@@ -172,6 +172,8 @@ impl<'a> Walker<'a> {
             | ColumnType::InternalChar
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
             | ColumnType::Regnamespace
@@ -249,6 +251,9 @@ impl<'a> Walker<'a> {
                         self.ty(ty)?;
                     }
                 }
+                crate::ast::FunctionValueBinding::Operator(_)
+                | crate::ast::FunctionValueBinding::OperatorSyntax(_)
+                | crate::ast::FunctionValueBinding::OperatorNamespace(_) => {}
                 crate::ast::FunctionValueBinding::OutputTypes(types) => {
                     self.buffer::<u32>(types.capacity())?;
                 }

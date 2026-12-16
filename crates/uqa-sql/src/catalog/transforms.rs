@@ -45,9 +45,9 @@ impl TransformFunction<'_> {
         direction: TransformDirection,
         type_oid: NonZeroU32,
     ) -> Result<(), SQLError> {
-        const INTERNAL: i64 = 2281;
+        use super::type_metadata::INTERNAL_OID;
         let error = match direction {
-            TransformDirection::FromSQL if self.return_type != INTERNAL => {
+            TransformDirection::FromSQL if self.return_type != INTERNAL_OID => {
                 "return data type of FROM SQL function must be internal"
             }
             TransformDirection::ToSQL if self.return_type != i64::from(type_oid.get()) => {
@@ -57,7 +57,7 @@ impl TransformFunction<'_> {
             _ if !self.normal => "transform function must be a normal function",
             _ if self.returns_set => "transform function must not return a set",
             _ if self.argument_types.len() != 1 => "transform function must take one argument",
-            _ if self.argument_types != [INTERNAL] => {
+            _ if self.argument_types != [INTERNAL_OID] => {
                 "first argument of transform function must be type internal"
             }
             _ => return Ok(()),

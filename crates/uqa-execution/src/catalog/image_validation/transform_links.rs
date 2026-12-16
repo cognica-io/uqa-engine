@@ -43,7 +43,7 @@ pub fn validate_catalog(
             )?;
         }
     }
-    if d.transforms.is_empty() && d.casts.is_empty() {
+    if d.transforms.is_empty() && d.casts.is_empty() && d.operators.is_empty() {
         return Ok(());
     }
     let types = inline(super::type_dependencies::references_with_work(
@@ -55,6 +55,7 @@ pub fn validate_catalog(
     inline(validate_targets(
         &d.transforms,
         &d.casts,
+        &d.operators,
         &types,
         &control,
         &mut (),
@@ -66,10 +67,15 @@ pub fn validate_catalog(
 pub(super) async fn validate_targets(
     transforms: &Transforms,
     casts: &Casts,
+    operators: &uqa_sql::catalog::operators::declared::Operators,
     types: &TypeReferences<'_>,
     control: &ProductionControl<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
+    for row in operators.values() {
+        types.checkpoint(work).await?;
+        types.operator_types(row)?;
+    }
     for (key, row) in casts.iter() {
         types.checkpoint(work).await?;
         for ty in [key.source, key.target] {
@@ -186,7 +192,9 @@ pub(super) async fn validate_support(
             functions.insert(procedure, None)?;
         }
     }
+    super::operator_links::collect(catalog, &mut functions, &control, work).await?;
     super::routine_links::bind(&d.sql_user_functions, &mut functions, &control, work).await?;
+    super::operator_links::validate(catalog, &functions, &control, work).await?;
     for (&key, row) in d.casts.iter() {
         control.check()?;
         work.checkpoint().await?;

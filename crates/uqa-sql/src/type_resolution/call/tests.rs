@@ -136,10 +136,14 @@ fn array_argument_positions_and_borrowed_type_resolution_preserve_named_signatur
         ScalarExpr::Literal(Value::Null),
     ];
     let types = [Some(ColumnType::JsonB), None];
-    let output =
-        containment::resolve_operator_type_with_control("contains_op", &args, &types, &control)
-            .unwrap()
-            .unwrap();
+    let output = containment::resolve_operator_type_with_control(
+        crate::catalog::operators::CollectionOperator::Contains,
+        &args,
+        &types,
+        &control,
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(*output, ColumnType::Boolean);
     assert_eq!(budget.used(), 0);
 }

@@ -19,6 +19,11 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<FunctionValueBinding>, InputError> {
         let mut parts = Parts::new(self.control);
         let value = match tag {
+            "operator_syntax" => FunctionValueBinding::OperatorSyntax(
+                crate::ast::stored_input::unit(&self.unit_tag(token)?)?,
+            ),
+            "operator" => FunctionValueBinding::Operator(number(token)?),
+            "operator_namespace" => FunctionValueBinding::OperatorNamespace(number(token)?),
             "output_types" => FunctionValueBinding::OutputTypes(
                 parts.take(self.array(token, |input, token| input.scalar(number::<u32>(token)?))?),
             ),

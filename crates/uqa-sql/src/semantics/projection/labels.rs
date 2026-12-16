@@ -188,49 +188,35 @@ fn function_label<'a>(
 ) -> Result<Label<'a>, SQLError> {
     control.check()?;
     // Operators and other syntax that the parser lowers to calls have no name of their own.
-    if matches!(
-        binding.and_then(|binding| binding.dispatch),
-        Some(
-            FunctionDispatch::NumericOperator(_)
-                | FunctionDispatch::Pattern { .. }
-                | FunctionDispatch::Concat { .. }
-                | FunctionDispatch::ArrayConcat
-                | FunctionDispatch::ArrayAppend
-                | FunctionDispatch::ArrayPrepend
-                | FunctionDispatch::IsDistinct
-                | FunctionDispatch::DistinctNot
-                | FunctionDispatch::RowDistinct
-                | FunctionDispatch::ValueIsDistinct
-                | FunctionDispatch::ValueNullTest { .. }
-                | FunctionDispatch::BooleanTest(_)
-                | FunctionDispatch::AnyOperator
-                | FunctionDispatch::AllOperator
-                | FunctionDispatch::BetweenSymmetric
-                | FunctionDispatch::JsonExtract { .. }
+    if binding.is_some_and(|b| b.operator_oid().is_some() || b.scalar_operator().is_some())
+        || matches!(
+            binding.and_then(|binding| binding.dispatch),
+            Some(
+                FunctionDispatch::CatalogBinary
+                    | FunctionDispatch::NumericOperator(_)
+                    | FunctionDispatch::Pattern { .. }
+                    | FunctionDispatch::Concat { .. }
+                    | FunctionDispatch::ArrayConcat
+                    | FunctionDispatch::ArrayAppend
+                    | FunctionDispatch::ArrayPrepend
+                    | FunctionDispatch::IsDistinct
+                    | FunctionDispatch::DistinctNot
+                    | FunctionDispatch::RowDistinct
+                    | FunctionDispatch::ValueIsDistinct
+                    | FunctionDispatch::ValueNullTest { .. }
+                    | FunctionDispatch::BooleanTest(_)
+                    | FunctionDispatch::AnyOperator
+                    | FunctionDispatch::AllOperator
+                    | FunctionDispatch::BetweenSymmetric
+                    | FunctionDispatch::JsonExtract { .. }
+            )
         )
-    ) {
+    {
         return Ok(Label::Borrowed("?column?"));
     }
     let label = crate::compiler::parse_regobject_name_with_control(name, control)?
         .map_or(Label::Borrowed(name), Label::Decoded);
-    if operator_call(label.as_str()) {
-        return Ok(Label::Borrowed("?column?"));
-    }
     Ok(label)
-}
-
-/// The calls the parser lowers operator syntax to under names no `PostgreSQL` function has: `||`, `@@`, `@?`, `@>`, `<@`, `&&`, `?`, `?|`, `?&`, `#-`, `~`, `~*`, `LIKE`, `ILIKE` and `SIMILAR TO`.
-fn operator_call(name: &str) -> bool {
-    crate::catalog::operators::CollectionOperator::from_label(name).is_some()
-        || matches!(
-            name,
-            "fts_match"
-                | "jsonpath_exists"
-                | "json_has_key"
-                | "json_has_any_key"
-                | "json_has_all_keys"
-                | "json_delete_path"
-        )
 }
 
 /// Observe ordered positional output labels without copying the input descriptor. Explicit source aliases override individual labels. A set operation inherits its left input's names; VALUES generates names for its first row. Return false only when the root has no output descriptor. Temporary decoded/generated labels retain their own leases through the callback and are released before the next label.

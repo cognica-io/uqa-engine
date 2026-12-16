@@ -229,6 +229,26 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
         oid::resolve_type_oid(self.catalog, oid, control)
     }
 
+    fn value_operators(
+        &self,
+        search: uqa_sql::catalog::operators::declared::OperatorSearch<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        uqa_core::memory::Produced<Vec<uqa_sql::catalog::operators::declared::StoredOperator>>,
+        uqa_sql::SQLError,
+    > {
+        self.catalog
+            .operator_candidates(search, self.resolution, control)
+    }
+
+    fn value_operator_procedure(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>, uqa_sql::SQLError> {
+        self.catalog.support_binding(oid, control)
+    }
+
     fn value_cast(
         &self,
         key: uqa_sql::catalog::casts::CastKey,
@@ -238,6 +258,10 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
 
     fn value_has_casts(&self) -> bool {
         !self.catalog.snapshot().definitions.casts.is_empty()
+    }
+
+    fn value_has_operators(&self) -> bool {
+        !self.catalog.snapshot().definitions.operators.is_empty()
     }
 
     fn value_cast_binding(

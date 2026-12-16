@@ -97,6 +97,13 @@ impl SchemaOwnerTransactions for Engine {
 }
 
 impl uqa_execution::catalog::type_support::TypeSupportPublication for Engine {
+    fn operators(&self) -> uqa_sql::catalog::operators::declared::Operators {
+        self.durable.operators.read().clone()
+    }
+    fn publish_operators(&self, next: uqa_sql::catalog::operators::declared::Operators) {
+        *self.durable.operators.write() = next;
+        self.note_catalog_registry_changed();
+    }
     fn casts(&self) -> uqa_sql::catalog::casts::Casts {
         self.durable.casts.read().clone()
     }
@@ -303,6 +310,8 @@ impl ExtensionTransactions for Engine {
             let catalog = engine.catalog_execution();
             ExtensionContext {
                 relocation: &|| uqa_execution::catalog::extensions::MemberRelocation {
+                    catalog: &catalog,
+                    support: engine,
                     routines: engine.routine_rename_context(),
                     types: engine.type_lifecycle_context(),
                     text_search: engine.text_search_context(),

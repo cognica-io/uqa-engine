@@ -447,6 +447,33 @@ pub fn resolve_regobject_oid(
     name: &str,
 ) -> Result<Option<i64>, SQLError> {
     match ty {
+        ColumnType::Regoper | ColumnType::Regoperator => {
+            match resolve_oid_alias_input_with_control(
+                context,
+                ty,
+                name,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            ) {
+                Err(error)
+                    if matches!(
+                        error.sqlstate(),
+                        Some(
+                            "22P02"
+                                | "22003"
+                                | "42602"
+                                | "42883"
+                                | "42725"
+                                | "42704"
+                                | "42P02"
+                                | "54023"
+                        )
+                    ) =>
+                {
+                    Ok(None)
+                }
+                result => result,
+            }
+        }
         ColumnType::Regproc => lookup_regproc_oid(context, name),
         ColumnType::Regprocedure => lookup_regprocedure_oid(context, name),
         ColumnType::Regclass => lookup_regclass_oid(context, name),
@@ -506,6 +533,7 @@ thread_local! {
 /// One immutable catalog snapshot shared by every `reg*` value formatted until catalog state changes.
 #[derive(Debug)]
 pub struct RegtypeOutputCatalog {
+    operators: uqa_core::memory::RetainedValue<uqa_sql::catalog::operators::declared::Operators>,
     collations: uqa_core::memory::RetainedValue<
         uqa_sql::catalog::collations::registry::CollationDefinitions,
     >,
@@ -631,6 +659,7 @@ impl RegtypeOutputCatalog {
             })
             .collect();
         Ok(Self {
+            operators: catalog.snapshot().definitions.operators.clone(),
             collations: catalog.snapshot().definitions.collation_definitions.clone(),
             namespaces,
             classes,
@@ -749,6 +778,15 @@ pub(super) fn oid_alias_target_exists(
     Ok(match class {
         RELATION_CLASS => catalog.classes.contains_key(&oid),
         PROCEDURE_CLASS => catalog.procs.contains_key(&oid),
+        uqa_sql::catalog::dependencies::OPERATOR_CLASS => u32::try_from(oid)
+            .ok()
+            .and_then(|id| {
+                context
+                    .catalog_read_view()
+                    .operator_by_oid(id)
+                    .map(|row| row.oid)
+            })
+            .is_some(),
         TYPE_CLASS => catalog.types.contains_key(&oid),
         NAMESPACE_CLASS => catalog.namespaces.contains_key(&oid),
         COLLATION_CLASS => u32::try_from(oid)
@@ -845,6 +883,51 @@ fn pg_catalog_type_output(typname: &str) -> String {
     )
 }
 
+fn format_operator(
+    visibility: &OutputVisibility,
+    catalog: &RegtypeOutputCatalog,
+    ty: &ColumnType,
+    oid: i64,
+) -> Option<String> {
+    let operators = crate::catalog::operators::OperatorRows {
+        local: &catalog.operators,
+        bootstrap: catalog
+            .namespace_oid(uqa_sql::catalog::VirtualRelation::PgOperator.namespace())?,
+    };
+    let row = operators.get(u32::try_from(oid).ok()?)?;
+    let exact = matches!(ty, ColumnType::Regoperator);
+    let visible = operators
+        .visible(
+            row,
+            &visibility.schemas,
+            |schema| catalog.namespace_oid(schema),
+            exact,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary operator output cannot be cancelled");
+    let name = if visible {
+        row.name.to_owned()
+    } else {
+        let schema = namespace_name(catalog, row.namespace)?;
+        format!("{}.{}", uqa_sql::expr::quote_ident(schema), row.name)
+    };
+    if !exact {
+        return Some(name);
+    }
+    let operand = |oid: u32| {
+        if oid == 0 {
+            Some("NONE".to_owned())
+        } else {
+            format_regtype(visibility, catalog, i64::from(oid))
+        }
+    };
+    Some(format!(
+        "{name}({},{})",
+        operand(row.left)?,
+        operand(row.right)?
+    ))
+}
+
 fn format_regtype(
     visibility: &OutputVisibility,
     catalog: &RegtypeOutputCatalog,
@@ -924,6 +1007,8 @@ pub fn resolve_regtype_output(
         ty,
         ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
             | ColumnType::Regnamespace
@@ -935,6 +1020,9 @@ pub fn resolve_regtype_output(
     let catalog = regtype_output_catalog(context).map_err(|error| error.to_string())?;
     let visibility = OutputVisibility::from_context(context).map_err(|error| error.to_string())?;
     let output = match ty {
+        ColumnType::Regoper | ColumnType::Regoperator => {
+            Ok(format_operator(&visibility, &catalog, ty, oid))
+        }
         ColumnType::Regproc => Ok(format_regproc(&visibility, &catalog, oid)),
         ColumnType::Regprocedure => Ok(format_regprocedure(&visibility, &catalog, oid)),
         ColumnType::Regclass => format_regclass(context, &catalog, oid),

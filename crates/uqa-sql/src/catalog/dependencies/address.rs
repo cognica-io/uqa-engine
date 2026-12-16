@@ -123,6 +123,7 @@ impl ObjectAddress {
             ColumnType::Regclass => Some(RELATION_CLASS),
             ColumnType::Regtype => Some(TYPE_CLASS),
             ColumnType::Regproc | ColumnType::Regprocedure => Some(PROCEDURE_CLASS),
+            ColumnType::Regoper | ColumnType::Regoperator => Some(OPERATOR_CLASS),
             ColumnType::Regnamespace => Some(NAMESPACE_CLASS),
             ColumnType::Regcollation => Some(COLLATION_CLASS),
             _ => None,

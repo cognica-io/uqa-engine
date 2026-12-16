@@ -151,6 +151,26 @@ static void metadata(uqa_engine engine, uqa_result result) {
     }
 }
 
+static void operator_aliases(uqa_engine engine, uqa_result result) {
+    const uqa_type_kind expected[] = {UQA_TYPE_REGOPER, UQA_TYPE_REGOPERATOR};
+    CHECK(uqa_engine_execute(engine,
+        "SELECT op::oid::regoper AS symbol, op AS signature, op::oid AS identity "
+        "FROM (SELECT to_regoperator('pg_catalog.+(integer,integer)') AS op) AS selected", result));
+    uint32_t identity = 0;
+    CHECK(uqa_value_get_oid(cell(result, 2), &identity));
+    assert(identity != 0);
+    for (uint32_t column = 0; column < sizeof(expected) / sizeof(expected[0]); ++column) {
+        uqa_type type = NULL;
+        uqa_type_kind kind = UQA_TYPE_UNKNOWN;
+        uint32_t oid = 0;
+        CHECK(uqa_result_get_column_type(result, column, &type));
+        CHECK(uqa_type_get_kind(type, &kind));
+        assert(kind == expected[column]);
+        CHECK(uqa_value_get_oid(cell(result, column), &oid));
+        assert(oid == identity);
+    }
+}
+
 static void inet_descriptor(uqa_type type) {
     uqa_type_kind kind = UQA_TYPE_UNKNOWN;
     uint32_t oid = 0;
@@ -248,6 +268,7 @@ int main(void) {
     CHECK(uqa_engine_execute(engine, "CREATE TABLE catalog_values(o oid, x xid, document xml)", result));
     constructors(engine, result);
     metadata(engine, result);
+    operator_aliases(engine, result);
     backend_activity(engine, result);
     character_and_catalog_text(engine, result);
     CHECK(uqa_engine_execute(engine, "SELECT o, x, document FROM catalog_values", result));

@@ -137,6 +137,8 @@ impl ColumnType {
             Self::InternalChar => Self::InternalChar,
             Self::Regproc => Self::Regproc,
             Self::Regprocedure => Self::Regprocedure,
+            Self::Regoper => Self::Regoper,
+            Self::Regoperator => Self::Regoperator,
             Self::Regclass => Self::Regclass,
             Self::Regcollation => Self::Regcollation,
             Self::Regnamespace => Self::Regnamespace,

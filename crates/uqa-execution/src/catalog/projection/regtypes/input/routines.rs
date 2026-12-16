@@ -83,59 +83,20 @@ fn exact_signature(
     input: &str,
     control: &ProductionControl<'_>,
 ) -> Result<i64, SQLError> {
-    let parsed =
-        uqa_sql::parse_regprocedure_signature_with_control(input, control)?.ok_or_else(|| {
-            routine(
-                "42602",
-                format_args!("invalid name syntax: \"{input}\""),
-                control,
-            )
-        })?;
-    let arguments = parsed.argument_types.as_ref().ok_or_else(|| {
-        routine(
-            "22P02",
-            format_args!("expected a left parenthesis"),
-            control,
-        )
-    })?;
-    let names = if parsed.names.len() == 3 && parsed.names[0] == uqa_sql::catalog::DATABASE_NAME {
-        &parsed.names[1..]
-    } else {
-        &parsed.names
-    };
-    let (schema, local) = object_name(names, control)?;
+    let parsed = require_signature(
+        uqa_sql::parse_regprocedure_signature_with_control(input, control)?,
+        control,
+    )?;
+    let arguments = parsed.argument_types.as_deref().expect("parsed signature");
+    let (schema, local) = object_name(&parsed.names, control)?;
     let mut targets = ProductionVec::new(*control);
     for argument in arguments {
-        let oid = super::types::parsed_oid(context, &argument.name, argument.source, control)?
-            .ok_or_else(|| {
-                routine(
-                    "42704",
-                    format_args!(
-                        "type \"{}\" does not exist",
-                        QualifiedNames(&argument.name.names)
-                    ),
-                    control,
-                )
-            })?;
+        let oid = argument_oid(context, argument, control)?;
         targets.push_copy(oid)?;
     }
     let targets = targets.finish()?;
     let catalog = context.catalog_read_view();
-    if let Some(schema) = schema {
-        let resolution = context
-            .session
-            .relation_name_resolution_with_control(control)?;
-        if namespaces::namespace_schema_exists(&catalog, &resolution.temporary_schema, schema) {
-            namespaces::require_schema_privilege_with_control(
-                &catalog,
-                &resolution.temporary_schema,
-                schema,
-                &resolution.current_user,
-                SchemaACLPrivilege::Usage,
-                control,
-            )?;
-        }
-    }
+    namespace_access(context, &catalog, schema, control)?;
     for schema in schemas(context, schema, control)?.iter() {
         let mut selected: Option<i64> = None;
         visit(&catalog, schema, local, control, |oid, signature| {
@@ -241,4 +202,66 @@ impl Ord for Signature {
     fn cmp(&self, other: &Self) -> Ordering {
         self.0.as_slice().cmp(other.0.as_slice())
     }
+}
+
+pub(super) fn require_signature<T>(
+    parsed: Option<Produced<uqa_sql::ParsedRegprocedureName<T>>>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<uqa_sql::ParsedRegprocedureName<T>>, SQLError> {
+    let parsed =
+        parsed.ok_or_else(|| routine("42602", format_args!("invalid name syntax"), control))?;
+
+    if parsed.argument_types.is_none() {
+        return Err(routine(
+            "22P02",
+            format_args!("expected a left parenthesis"),
+            control,
+        ));
+    }
+    Ok(parsed)
+}
+
+pub(super) fn argument_oid(
+    context: &CatalogContext<'_>,
+    argument: &uqa_sql::RegprocedureArgument<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<i64, SQLError> {
+    let oid = super::types::parsed_oid(context, &argument.name, argument.source, control)?
+        .ok_or_else(|| {
+            routine(
+                "42704",
+                format_args!(
+                    "type \"{}\" does not exist",
+                    QualifiedNames(&argument.name.names)
+                ),
+                control,
+            )
+        })?;
+
+    Ok(oid)
+}
+
+pub(super) fn namespace_access(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    schema: Option<&str>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    if let Some(schema) = schema {
+        let resolution = context
+            .session
+            .relation_name_resolution_with_control(control)?;
+        if namespaces::namespace_schema_exists(catalog, &resolution.temporary_schema, schema) {
+            namespaces::require_schema_privilege_with_control(
+                catalog,
+                &resolution.temporary_schema,
+                schema,
+                &resolution.current_user,
+                SchemaACLPrivilege::Usage,
+                control,
+            )?;
+        }
+    }
+
+    Ok(())
 }

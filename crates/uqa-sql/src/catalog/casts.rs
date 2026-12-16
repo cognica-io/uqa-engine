@@ -345,17 +345,5 @@ pub fn binary_compatible(
     Ok(())
 }
 
-/// Preserve the selected built-in identity while the resolver decorates its invocation.
-pub fn builtin_procedure(
-    builtin: super::builtin_routines::BuiltinRoutineIdentity,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<crate::ast::FunctionBinding>, SQLError> {
-    let binding = crate::ast::FunctionBinding::builtin_with_oid(
-        builtin.name,
-        Some(builtin.nonzero_oid()),
-        None,
-    );
-    Ok(binding.clone_with_control(control)?)
-}
 #[cfg(test)]
 mod tests;

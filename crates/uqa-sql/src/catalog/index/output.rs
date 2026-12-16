@@ -18,6 +18,8 @@ pub fn format_key_value(
         ColumnType::Domain { base, .. } => format_key_value(value, base, resolver),
         ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
