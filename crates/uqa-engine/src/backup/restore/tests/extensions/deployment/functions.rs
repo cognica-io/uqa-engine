@@ -219,8 +219,14 @@ fn shell_output_is_selected_only_for_an_observed_row() {
     let db = startup("1", b"test", &calls).in_memory().unwrap();
     install(&db);
     fails(&db, "SELECT read_text(NULL)", "42704");
-    assert!(execute(&db, "SELECT read_text('abc') LIMIT 0").is_empty());
     assert_eq!(calls.load(Ordering::Relaxed), 0);
+    execute(&db, &format!("CREATE FUNCTION read_volatile(cstring) RETURNS item AS '{PACKAGE}', 'read_text' LANGUAGE c STRICT VOLATILE"));
+    assert!(execute(&db, "SELECT read_volatile('abc') LIMIT 0").is_empty());
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    // PostgreSQL folds an immutable call before applying LIMIT. Input and
+    // validation each run once, but no row needs a client output function.
+    assert!(execute(&db, "SELECT read_text('abc') LIMIT 0").is_empty());
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
     assert_eq!(
         execute(&db, "SELECT read_text('abc') IS NULL AS empty")[0]["empty"],
         Value::Bool(false)
