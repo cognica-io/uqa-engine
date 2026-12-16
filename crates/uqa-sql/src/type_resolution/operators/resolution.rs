@@ -57,19 +57,6 @@ pub fn binary_operator_types_with_control(
     named_binary_operator_types_with_control(op.sql(), left, right, control)
 }
 
-pub(crate) fn named_binary_operator_types(
-    name: &str,
-    left: Option<&ColumnType>,
-    right: Option<&ColumnType>,
-) -> Result<[ColumnType; 3], SQLError> {
-    named_binary_operator_types_with_control(name, left, right, &ProductionControl::uncontrolled())
-        .map(|types| {
-            types
-                .into_uncontrolled()
-                .expect("ordinary operator types have no reservation")
-        })
-}
-
 pub(crate) fn named_binary_operator_types_with_control(
     name: &str,
     left: Option<&ColumnType>,
@@ -136,7 +123,7 @@ pub(super) fn select_catalog_operator_types(
         }
     }
     let mut candidates = ProductionVec::new(*control);
-    append_binary(&mut candidates, name, left, right, &[], control)?;
+    append_binary(&mut candidates, name, left, right, &[], catalog, control)?;
     let candidates = candidates.finish()?;
     if let (Some(lhs), Some(rhs)) = (exact_left, exact_right) {
         if let Some(candidate) = candidates.iter().find(|candidate| {
@@ -203,6 +190,7 @@ pub(super) fn append_binary(
     left: Option<&ColumnType>,
     right: Option<&ColumnType>,
     local: &[crate::catalog::operators::declared::StoredOperator],
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     control.check()?;
@@ -212,7 +200,7 @@ pub(super) fn append_binary(
         }
         control.check()?;
         if let Some([left, right, result]) =
-            declared_types([lhs, rhs, result], [left, right], control)?
+            declared_types([lhs, rhs, result], [left, right], catalog, control)?
         {
             candidates.push_produced(overload(name, [left, right], result, control)?)?;
         }
@@ -238,8 +226,26 @@ type ProducedTypes = [Produced<ColumnType>; 3];
 fn declared_types(
     [lhs, rhs, result]: [&str; 3],
     inputs: [Option<&ColumnType>; 2],
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<ProducedTypes>, SQLError> {
+    if let Some((range, multi)) = declared_pair(lhs, rhs, inputs) {
+        let Some(family) = catalog
+            .map(|catalog| catalog.value_range_type(range))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        if family.multirange_oid != multi {
+            return Ok(None);
+        }
+        return Ok(Some([
+            base_type(inputs[0].expect("known range operand")).clone_with_control(control)?,
+            base_type(inputs[1].expect("known range operand")).clone_with_control(control)?,
+            catalog_type_with_control(result, control)?.expect("range predicate result"),
+        ]));
+    }
     if let Some([left, right]) = range_operands(lhs, rhs, inputs) {
         let result = catalog_type_with_control(result, control)?
             .expect("range containment has a concrete result");
@@ -285,6 +291,7 @@ impl super::BinaryOperatorCatalogEntry {
     pub(crate) fn types_for_inputs(
         self,
         inputs: [Option<&ColumnType>; 2],
+        catalog: Option<&dyn crate::expr::SQLValueCatalog>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
         control.check()?;
@@ -293,7 +300,7 @@ impl super::BinaryOperatorCatalogEntry {
             self.operand_types[1],
             self.result_type,
         ];
-        let types = match declared_types(signature, inputs, control)? {
+        let types = match declared_types(signature, inputs, catalog, control)? {
             Some(types) => Some(types),
             None => match shared_polymorphic_input(inputs[0], inputs[1], control)? {
                 Some(shared) => shared_types(signature, inputs, shared, control)?,
@@ -339,6 +346,37 @@ pub(super) fn shared_polymorphic_input<'a>(
         crate::catalog::type_metadata::builtin_type_name(&family)
             .expect("polymorphic catalog type"),
     )))
+}
+
+/// Match both positions of an asymmetric signature. Only the catalog can
+/// establish whether the two identities belong to a common declaration.
+pub(super) fn declared_pair(
+    left: &str,
+    right: &str,
+    inputs: [Option<&ColumnType>; 2],
+) -> Option<(u32, u32)> {
+    use crate::ast::ExpressionPseudoType as P;
+    let (range, multi) = match (P::from_name(left)?, P::from_name(right)?) {
+        (P::AnyRange, P::AnyMultiRange) => (inputs[0]?, inputs[1]?),
+        (P::AnyMultiRange, P::AnyRange) => (inputs[1]?, inputs[0]?),
+        _ => return None,
+    };
+    if let (ColumnType::DeclaredRange(range), ColumnType::DeclaredMultirange(multi)) =
+        (base_type(range), base_type(multi))
+    {
+        Some((range.oid, multi.oid))
+    } else {
+        None
+    }
+}
+
+pub(super) fn declared_range_input(left: Option<&ColumnType>, right: Option<&ColumnType>) -> bool {
+    [left, right].into_iter().flatten().any(|ty| {
+        matches!(
+            base_type(ty),
+            ColumnType::DeclaredRange(_) | ColumnType::DeclaredMultirange(_)
+        )
+    })
 }
 
 /// Instantiate asymmetric range signatures from one shared subtype; known operands must already agree with that subtype.

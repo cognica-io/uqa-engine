@@ -61,7 +61,8 @@ pub(super) fn named_binary_operator_catalog_entry_with_control(
             let matches = if let Some(family) = shared {
                 left == family && right == family
             } else {
-                resolution::range_operands(left, right, operands.map(Some)).is_some()
+                resolution::declared_pair(left, right, operands.map(Some)).is_some()
+                    || resolution::range_operands(left, right, operands.map(Some)).is_some()
                     || (catalog_operand_matches(left, operands[0], control)?
                         && catalog_operand_matches(right, operands[1], control)?)
             };

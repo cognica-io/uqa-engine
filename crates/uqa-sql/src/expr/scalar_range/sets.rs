@@ -9,9 +9,9 @@ use super::{
 };
 
 // Borrow member slices directly from their admitted parser owners; accessors and comparisons do not clone containers or numeric bounds.
-pub(super) enum RangeSet {
-    Single(Produced<CanonicalRange>),
-    Multiple(Produced<CanonicalMultirange>),
+pub(super) enum RangeSet<I = RangeSubtype> {
+    Single(Produced<CanonicalRange<I>>),
+    Multiple(Produced<CanonicalMultirange<I>>),
 }
 
 impl RangeSet {
@@ -78,20 +78,27 @@ impl RangeSet {
         };
         Self::read(value, subtype, multirange, control)
     }
+}
 
-    pub(super) fn ranges(&self) -> &[CanonicalRange] {
+impl<I: PartialEq> RangeSet<I> {
+    pub(super) fn ranges(&self) -> &[CanonicalRange<I>] {
         match self {
             Self::Single(range) => std::slice::from_ref(&**range),
             Self::Multiple(ranges) => ranges.ranges(),
         }
     }
 
-    pub(super) fn overlaps(&self, other: &Self, control: &ProductionControl<'_>) -> Result<bool> {
+    pub(super) fn overlaps(
+        &self,
+        other: &Self,
+        compare: &super::CompareBound<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool> {
         control.check()?;
         for left in self.ranges() {
             control.check()?;
             for right in other.ranges() {
-                if left.overlaps_with_control(right, control)? {
+                if left.overlaps_with_control(right, compare, control)? {
                     return Ok(true);
                 }
             }
@@ -99,7 +106,12 @@ impl RangeSet {
         Ok(false)
     }
 
-    pub(super) fn contains(&self, other: &Self, control: &ProductionControl<'_>) -> Result<bool> {
+    pub(super) fn contains(
+        &self,
+        other: &Self,
+        compare: &super::CompareBound<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool> {
         control.check()?;
         for right in other.ranges() {
             control.check()?;
@@ -108,7 +120,7 @@ impl RangeSet {
             }
             let mut contains = false;
             for left in self.ranges() {
-                if left.contains_range_with_control(right, control)? {
+                if left.contains_range_with_control(right, compare, control)? {
                     contains = true;
                     break;
                 }
@@ -120,14 +132,19 @@ impl RangeSet {
         Ok(true)
     }
 
-    pub(super) fn adjacent(&self, other: &Self, control: &ProductionControl<'_>) -> Result<bool> {
-        if self.overlaps(other, control)? {
+    pub(super) fn adjacent(
+        &self,
+        other: &Self,
+        compare: &super::CompareBound<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool> {
+        if self.overlaps(other, compare, control)? {
             return Ok(false);
         }
         for left in self.ranges() {
             control.check()?;
             for right in other.ranges() {
-                if left.adjacent_with_control(right, control)? {
+                if left.adjacent_with_control(right, compare, control)? {
                     return Ok(true);
                 }
             }

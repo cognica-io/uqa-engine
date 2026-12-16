@@ -128,6 +128,7 @@ pub(super) const TYPE_SUPPORT_TAG: u8 = 48;
 pub(super) const FIXED_PROCEDURE_TAG: u8 = 49;
 pub(super) const TEXT_OUTPUT_TAG: u8 = 50;
 pub(super) const DECLARED_CAST_TAG: u8 = 51;
+pub(super) const DECLARED_RANGE_TAG: u8 = 52;
 
 operation_tags!(
     crate::catalog::builtin_routines::TextOutputFunction,
@@ -222,6 +223,7 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
         D::JsonPath { .. } => 40,
         D::JsonExtract { .. } => 41,
         D::Range { .. } => 42,
+        D::DeclaredRange { .. } => DECLARED_RANGE_TAG,
         D::Enum { .. } => 43,
         D::MergeAction => 44,
         D::Conditional(_) => CONDITIONAL_EXPRESSION_TAG,

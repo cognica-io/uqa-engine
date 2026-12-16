@@ -13,6 +13,7 @@ use uqa_core::memory::ProductionControl;
 pub(in crate::type_resolution) fn bind_owned_call(
     call: OwnedBindingCall,
     infer: &mut InferType<'_>,
+    resolver: Option<&dyn super::FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<OwnedBindingCall, SQLError> {
     match super::select_binding(
@@ -20,6 +21,7 @@ pub(in crate::type_resolution) fn bind_owned_call(
         call.binding(),
         call.arguments(),
         infer,
+        resolver,
         control,
     )? {
         Some(selected) => call.rebind(selected, control),

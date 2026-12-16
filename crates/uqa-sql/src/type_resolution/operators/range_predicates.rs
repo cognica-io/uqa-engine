@@ -69,7 +69,7 @@ impl super::BinaryOperatorCatalogEntry {
         } else {
             operands[0]
         };
-        super::super::range::typed_dispatch(*operation, range, None, control)
+        super::super::range::typed_dispatch(*operation, range, None, None, control)
     }
 }
 

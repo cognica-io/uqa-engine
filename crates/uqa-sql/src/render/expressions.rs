@@ -45,9 +45,10 @@ pub(super) fn render_expr_in(
         }
         let symbol = match binding.dispatch {
             Some(crate::ast::FunctionDispatch::CatalogBinary) => Some(binding.name.as_ref()),
-            Some(crate::ast::FunctionDispatch::Range { operation, .. }) => {
-                operation.operator_symbol()
-            }
+            Some(
+                crate::ast::FunctionDispatch::Range { operation, .. }
+                | crate::ast::FunctionDispatch::DeclaredRange { operation, .. },
+            ) => operation.operator_symbol(),
             Some(dispatch) if dispatch.is_concatenation() => {
                 Some(crate::type_resolution::concatenation::SYMBOL)
             }

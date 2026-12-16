@@ -187,8 +187,7 @@ pub use operators::{
     UnaryOperatorCatalogEntry,
 };
 pub(crate) use operators::{
-    named_binary_operator_catalog_entry, named_binary_operator_types,
-    named_binary_operator_types_with_control,
+    named_binary_operator_catalog_entry, named_binary_operator_types_with_control,
 };
 #[doc(hidden)]
 pub use overload_resolution::{
@@ -603,6 +602,8 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
         | ColumnType::Named(_)
         | ColumnType::Shell(_)
         | ColumnType::Base(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)
         | ColumnType::Record
@@ -623,6 +624,8 @@ pub fn catalog_value_type(ty: &ColumnType) -> bool {
         ColumnType::Named(_)
         | ColumnType::Shell(_)
         | ColumnType::Base(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)
         | ColumnType::Record

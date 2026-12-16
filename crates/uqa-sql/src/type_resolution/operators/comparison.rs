@@ -179,6 +179,26 @@ impl ComparisonSupport {
             ColumnType::Domain { base, .. } | ColumnType::Array(base) => {
                 self.available_for_type(base, catalog, control)
             }
+            ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference)
+                if matches!(self, Self::Hashing) =>
+            {
+                let Some(descriptor) = catalog
+                    .map(|view| view.range_descriptor(reference.oid))
+                    .transpose()?
+                    .flatten()
+                else {
+                    return Ok(false);
+                };
+                // A declared comparison can equate different endpoint representations.
+                // Its result alone supplies no exact key for hashing.
+                if descriptor.subtype_operator_class.is_some_and(|oid| {
+                    crate::catalog::index::operator_classes::builtin_btree_operator_class(oid)
+                        .is_none()
+                }) {
+                    return Ok(false);
+                }
+                self.available_for_type(&descriptor.endpoint, catalog, control)
+            }
             ColumnType::Base(_) if !matches!(self, Self::Hashing) => {
                 let operators = catalog
                     .map(|view| view.default_btree_operators(ty, control))

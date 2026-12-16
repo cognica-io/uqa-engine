@@ -243,16 +243,6 @@ fn nested_field_operators_use_the_declared_class() {
     );
     db.close().unwrap();
 }
-fn printed(db: &uqa_engine::Engine, sql: &str, expected: &[Value]) {
-    let result = db
-        .sql(sql, &[])
-        .unwrap_or_else(|error| panic!("{sql} {error:?}"));
-    assert_eq!(result.rows.len(), expected.len(), "{sql}");
-    for (row, value) in result.rows.iter().zip(expected) {
-        assert_eq!(&row["printed"], value, "{sql}");
-    }
-}
-
 #[test]
 fn ascending_and_descending_search_members_are_independent() {
     let db = samples();

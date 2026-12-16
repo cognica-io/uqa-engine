@@ -74,7 +74,7 @@ fn evaluate_with_resolution(
             "operator operand/type count differs".into(),
         ));
     }
-    let selected = operator.types(types, control)?;
+    let selected = operator.types(types, None, control)?;
     let dispatch = operator.dispatch(&selected, control)?;
     if let OperatorCall::Numeric(numeric) = operator {
         if let Some(resolved) = ResolvedNumericOperator::from_selection(numeric, types, &selected) {

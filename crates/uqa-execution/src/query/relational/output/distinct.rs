@@ -136,7 +136,7 @@ pub(super) fn attach<'a, S: Clone + 'static>(
     }
     support.require_implementation("DISTINCT")?;
     let evaluator = context.evaluator(params, ctes)?;
-    if ordered && support.ordering {
+    if !support.hashing || (ordered && support.ordering) {
         let keys = keys.finish()?;
         let types = types.finish()?;
         operator.attach(|input| {

@@ -23,11 +23,12 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
     arguments: &[ScalarExpr],
     memory: &mut Option<MemoryReservation>,
     infer: &mut call::InferType<'_>,
+    resolver: Option<&dyn crate::FunctionTypeResolver>,
     control: &ProductionControl<'_>,
-) -> Result<(), SQLError> {
+) -> Result<Option<Produced<super::NumericOperatorTypes>>, SQLError> {
     call::check_memory(memory.as_ref(), control)?;
     if !binding.argument_types.is_empty() || binding.resolution_error.is_some() {
-        return Ok(());
+        return Ok(None);
     }
     let mut types = ProductionVec::new(*control);
     for argument in arguments {
@@ -37,7 +38,7 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
             Err(error) if is_resource_error(&error) => return Err(error),
             Err(_) => {
                 control.check()?;
-                return Ok(());
+                return Ok(None);
             }
         };
         let ty = match ty {
@@ -57,10 +58,10 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
                 ScalarExpr::Literal(Value::Str(_) | Value::Null) | ScalarExpr::Param(_)
             )
     }) {
-        return Ok(());
+        return Ok(None);
     }
     let operator = operator.into();
-    match operator.types(&types, control) {
+    match operator.types(&types, resolver, control) {
         Ok(selected) => {
             let names = selected.argument_names(control)?;
             if let Some(dispatch) = operator.dispatch(&selected, control)? {
@@ -69,6 +70,7 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
             let (names, extra) = names.into_parts();
             *memory = control.combine(memory.take(), extra);
             binding.argument_types = names;
+            return Ok(Some(selected));
         }
         Err(error) if is_resource_error(&error) => return Err(error),
         Err(error) => {
@@ -79,7 +81,7 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
             binding.resolution_error = Some(Box::new(error));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 fn is_resource_error(error: &SQLError) -> bool {

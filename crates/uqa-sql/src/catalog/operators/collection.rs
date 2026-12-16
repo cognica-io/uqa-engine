@@ -30,7 +30,8 @@ impl CollectionOperator {
             return syntax.collection();
         }
         match binding.dispatch? {
-            FunctionDispatch::Range { operation, .. } => match operation {
+            FunctionDispatch::Range { operation, .. }
+            | FunctionDispatch::DeclaredRange { operation, .. } => match operation {
                 Range::Contains | Range::ContainsElement => Some(Self::Contains),
                 Range::ContainedBy | Range::ElementContainedBy => Some(Self::ContainedBy),
                 Range::Overlap => Some(Self::Overlap),

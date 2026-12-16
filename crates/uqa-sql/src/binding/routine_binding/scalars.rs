@@ -300,7 +300,7 @@ impl Dispatch<'_> {
         .await?;
         let (names, types, variadic) = &*arguments;
         if let Some(operator) = operator {
-            let selected = operator.types(types, control)?;
+            let selected = operator.types(types, Some(&resolver), control)?;
             selected.retain_operator(
                 operator,
                 binding.as_mut().expect("structural operator"),

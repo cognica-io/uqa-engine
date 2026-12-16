@@ -94,6 +94,14 @@ fn decode(
     catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
+    if let ColumnType::Base(reference) = ty {
+        // The codec admits the reached field. Retain its original tuple bytes so
+        // extraction, spill and reconstruction keep the type's physical identity.
+        catalog
+            .ok_or_else(crate::expr::missing_type_output)?
+            .read_base_payload(reference, payload, control)?;
+        return super::copy_payload(reference.oid, payload, control);
+    }
     let oid = pg_type_oid(ty) as u32;
     let variable = pg_type_len(ty) == -1;
     if matches!(

@@ -604,7 +604,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         types: &[Option<ColumnType>],
         arguments: &mut ObservedFunctionArguments,
     ) -> Result<FunctionResult, SQLError> {
-        let selected = operator.types(types, &self.scope.control())?;
+        let selected = operator.types(types, Some(self.routines), &self.scope.control())?;
         for (value, target) in arguments.values.iter_mut().zip(&selected.arguments) {
             self.parameters.coerce_unknown(value, target)?;
         }

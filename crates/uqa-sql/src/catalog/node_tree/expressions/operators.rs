@@ -26,18 +26,11 @@ impl Encoder<'_> {
                 "invalid binary operator operands".into(),
             ));
         };
-        let types = [self.expression_type(left)?, self.expression_type(right)?];
-        let selected = crate::type_resolution::named_binary_operator_types(
-            name,
-            types[0].as_ref(),
-            types[1].as_ref(),
-        )?;
-        Self::binary_with_inputs(name, selected, |left_type, right_type| {
-            Ok([
-                self.encode(left, Some(left_type))?,
-                self.encode(right, Some(right_type))?,
-            ])
-        })
+        self.bound_binary(
+            crate::type_resolution::BinaryOperatorInput::from_token(name),
+            left,
+            right,
+        )
     }
 
     pub(super) fn concatenation(&self, arguments: &[Expr]) -> Result<TypedNode, SQLError> {

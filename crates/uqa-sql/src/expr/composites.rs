@@ -177,6 +177,11 @@ impl CompositeTypeDescriptor {
 
 /// Catalog access for composite values, supplied by the statement's execution context and by catalog-aware binding.
 pub trait CompositeTypeCatalog {
+    /// Consult the same range definition that supplies comparison of individual bounds.
+    fn range_descriptor(&self, _oid: u32) -> Result<Option<Arc<super::RangeValueDescriptor>>> {
+        Ok(None)
+    }
+
     /// Default search operators for a declared type in this catalog snapshot.
     fn default_btree_operators(
         &self,

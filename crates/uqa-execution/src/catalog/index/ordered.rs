@@ -37,6 +37,17 @@ use uqa_storage::{
 /// interpretation of the actual key, for example integer ordered as OID.
 pub(crate) fn comparison_order(order: &[IndexColumnOrder], types: &[ColumnType]) -> bool {
     order.iter().enumerate().any(|(position, key)| {
+        // The outer range class is polymorphic. Only the retained subtype class can order bounds.
+        let mut ty = types.get(position);
+        while let Some(ColumnType::Domain { base, .. } | ColumnType::Array(base)) = ty {
+            ty = Some(base);
+        }
+        if matches!(
+            ty,
+            Some(ColumnType::DeclaredRange(_) | ColumnType::DeclaredMultirange(_))
+        ) {
+            return true;
+        }
         key.operator_class_oid.is_some_and(|id| {
             types
                 .get(position)
@@ -119,7 +130,7 @@ impl IndexOrder {
                     Some(BTreeComparator::Procedure(binding)) => catalog
                         .ok_or_else(|| SQLError::Internal("missing comparison catalog".into()))?
                         .invoke_btree_comparator(binding, (left, right), control)?,
-                    Some(BTreeComparator::Missing) => {
+                    Some(BTreeComparator::Missing { .. }) => {
                         return Err(SQLError::Internal(format!(
                             "missing support function {} for attribute {} of index \"{name}\"",
                             uqa_sql::catalog::index::operator_families::slots::COMPARISON,

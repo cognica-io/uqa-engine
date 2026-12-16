@@ -186,16 +186,16 @@ impl<'a> BinaryOperatorInput<'a> {
         })
     }
 
-    fn native_types(
+    pub(crate) fn native_types(
         self,
         left: Option<&ColumnType>,
         right: Option<&ColumnType>,
         resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
-        let catalog = resolver
-            .and_then(|r| r.enum_labels())
-            .filter(|c| c.value_has_casts());
+        let catalog = resolver.and_then(|r| r.enum_labels()).filter(|c| {
+            c.value_has_casts() || super::resolution::declared_range_input(left, right)
+        });
         if let Self::Intrinsic(op) = self {
             if catalog.is_none() || super::embedding_operand(left, right).is_some() {
                 return binary_operator_types_with_control(op, left, right, control);

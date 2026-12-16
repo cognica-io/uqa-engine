@@ -141,6 +141,15 @@ fn constructor_result_oid(routine: &CreateFunction) -> Option<u32> {
 
 use ConstructorArgument::{Endpoint, Flags, Range, VariadicRanges};
 
+pub type RangeConstructorOIDs = [u32; RANGE_CONSTRUCTORS.len()];
+
+/// Look up the generated cast by its signature, independently of declaration order.
+pub(super) fn cast_constructor(oids: RangeConstructorOIDs) -> Option<u32> {
+    oids.into_iter()
+        .zip(&RANGE_CONSTRUCTORS)
+        .find_map(|(oid, constructor)| matches!(constructor.arguments, [Range]).then_some(oid))
+}
+
 pub static RANGE_CONSTRUCTORS: [RangeConstructor; 5] = [
     RangeConstructor {
         symbol: "range_constructor2",

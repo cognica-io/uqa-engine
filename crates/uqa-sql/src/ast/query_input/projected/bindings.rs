@@ -102,6 +102,7 @@ projected_enum!(FunctionDispatch {
     JsonPath { as_text: required, jsonb: required },
     JsonExtract { as_text: required, path: required },
     Range { operation: required, subtype: required, multirange: required },
+    DeclaredRange { operation: required, type_oid: required },
     Enum { operation: required, type_oid: required },
     MergeAction,
     Conditional(value)

@@ -267,8 +267,13 @@ impl Encoder<'_> {
                             .ok_or_else(|| {
                                 super::super::invalid("unknown stored subquery operator")
                             })?;
-                        let types =
-                            entry.types_for_inputs([left_type.as_ref(), Some(ty)], &control)?;
+                        let types = entry.types_for_inputs(
+                            [left_type.as_ref(), Some(ty)],
+                            self.context
+                                .types
+                                .and_then(|resolver| resolver.enum_labels()),
+                            &control,
+                        )?;
                         (entry, types.into_parts().0)
                     } else {
                         let types = op

@@ -23,6 +23,11 @@ impl<'a> Fields<'a> {
         self.scalar(oid.get().to_le_bytes());
     }
 
+    fn typed_operation<T: OperationTag>(&mut self, operation: T, type_oid: u32) {
+        self.scalar([operation.image_tag()]);
+        self.scalar(type_oid.to_le_bytes());
+    }
+
     fn dispatch_payload(&mut self, value: FunctionDispatch) {
         use FunctionDispatch as D;
         match value {
@@ -77,17 +82,15 @@ impl<'a> Fields<'a> {
             D::TypeSupport {
                 operation,
                 type_oid,
-            } => {
-                self.scalar([operation.image_tag()]);
-                self.scalar(type_oid.to_le_bytes());
-            }
+            } => self.typed_operation(operation, type_oid),
+            D::DeclaredRange {
+                operation,
+                type_oid,
+            } => self.typed_operation(operation, type_oid),
             D::Enum {
                 operation,
                 type_oid,
-            } => {
-                self.scalar([operation.image_tag()]);
-                self.scalar(type_oid.to_le_bytes());
-            }
+            } => self.typed_operation(operation, type_oid),
             D::CatalogBinary
             | D::NamedArgument
             | D::VariadicArgument
