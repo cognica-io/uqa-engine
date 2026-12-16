@@ -12,6 +12,9 @@ use crate::SQLError;
 use std::io::{ErrorKind, Read};
 use uqa_core::memory::ProductionControl;
 
+mod binary;
+pub use binary::{BinaryCopyDecoder, BinaryCopyRecord};
+
 /// Reads positional rows from a COPY source and keeps at most one encoded record between calls.
 pub struct CopyDecoder<'a, 'c, R> {
     input: Input<'c, R>,
@@ -44,18 +47,11 @@ impl<'a, 'c, R: Read> CopyDecoder<'a, 'c, R> {
     ) -> Result<Self, SQLError> {
         if options.format == CopyFormat::Binary {
             return Err(SQLError::Unsupported(
-                "binary COPY format is not implemented".into(),
+                "binary COPY input requires a typed BinaryCopyDecoder".into(),
             ));
         }
         Ok(Self {
-            input: Input {
-                reader,
-                buffer: [0; 8192],
-                start: 0,
-                end: 0,
-                eof: false,
-                control,
-            },
+            input: Input::new(reader, control),
             options,
             columns,
             record: Vec::new(),
@@ -265,7 +261,18 @@ struct Input<'c, R> {
     control: ProductionControl<'c>,
 }
 
-impl<R: Read> Input<'_, R> {
+impl<'c, R: Read> Input<'c, R> {
+    fn new(reader: R, control: ProductionControl<'c>) -> Self {
+        Self {
+            reader,
+            buffer: [0; 8192],
+            start: 0,
+            end: 0,
+            eof: false,
+            control,
+        }
+    }
+
     fn peek(&mut self) -> Result<Option<u8>, SQLError> {
         if self.start == self.end && !self.eof {
             self.refill()?;

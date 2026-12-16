@@ -29,7 +29,7 @@ pub(super) fn format_row(
         let oid = row
             .field_types()
             .map(|types| types[index].oid)
-            .filter(|oid| *oid != 705)
+            .filter(|oid| *oid != crate::ast::ExpressionPseudoType::Unknown as u32)
             .or_else(|| {
                 if let Value::Datum(datum) = field {
                     Some(datum.type_oid())

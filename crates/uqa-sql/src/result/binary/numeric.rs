@@ -9,14 +9,23 @@
 use super::{size_error, Encoder, SQLError};
 use uqa_core::DecimalValue;
 
+const POSITIVE: u16 = 0;
+const NEGATIVE: u16 = 0x4000;
+const SIGN_MASK: u16 = 0xc000;
+const NAN: u16 = SIGN_MASK;
+const POSITIVE_INFINITY: u16 = 0xd000;
+const NEGATIVE_INFINITY: u16 = 0xf000;
+const GROUP_DIGITS: usize = 4;
+const RADIX: u16 = 10_u16.pow(GROUP_DIGITS as u32);
+
 impl Encoder<'_, '_> {
     pub(super) fn numeric(&mut self, value: &DecimalValue) -> Result<(), SQLError> {
         let special: Option<u16> = if value.is_nan() {
-            Some(0xc000)
+            Some(NAN)
         } else if value.is_positive_infinity() {
-            Some(0xd000)
+            Some(POSITIVE_INFINITY)
         } else if value.is_negative_infinity() {
-            Some(0xf000)
+            Some(NEGATIVE_INFINITY)
         } else {
             None
         };
@@ -29,13 +38,13 @@ impl Encoder<'_, '_> {
         let text = value.to_sql_string_with_control(&self.control)?;
         let text = text.strip_prefix('-').unwrap_or(&text);
         let (integer, fraction) = text.split_once('.').unwrap_or((text, ""));
-        let integer_groups = integer.len().div_ceil(4);
-        let groups = integer_groups + fraction.len().div_ceil(4);
-        let padding = integer_groups * 4 - integer.len();
+        let integer_groups = integer.len().div_ceil(GROUP_DIGITS);
+        let groups = integer_groups + fraction.len().div_ceil(GROUP_DIGITS);
+        let padding = integer_groups * GROUP_DIGITS - integer.len();
         let digit = |group: usize| -> u16 {
             let mut value = 0;
-            for offset in 0..4 {
-                let position = group * 4 + offset;
+            for offset in 0..GROUP_DIGITS {
+                let position = group * GROUP_DIGITS + offset;
                 let byte = if position < padding {
                     b'0'
                 } else if position - padding < integer.len() {
@@ -78,9 +87,9 @@ impl Encoder<'_, '_> {
         )?;
         self.write(
             &(if value.is_negative() && first != end {
-                0x4000_u16
+                NEGATIVE
             } else {
-                0
+                POSITIVE
             })
             .to_be_bytes(),
         )?;
@@ -94,4 +103,62 @@ impl Encoder<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Expand the weighted base-10000 groups at the transmitted display scale.
+/// The ordinary numeric input path applies the column's precision and scale.
+pub(super) fn decode(
+    data: &[u8],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<String>, SQLError> {
+    use super::receive::{invalid, short};
+    let (header, digits) = data.split_at_checked(8).ok_or_else(short)?;
+    let count = usize::from(u16::from_be_bytes([header[0], header[1]]));
+    let weight = i32::from(i16::from_be_bytes([header[2], header[3]]));
+    let sign = u16::from_be_bytes([header[4], header[5]]);
+    let scale = u16::from_be_bytes([header[6], header[7]]);
+    if digits.len() != 2 * count || scale & SIGN_MASK != 0 {
+        return Err(invalid("invalid length in external numeric value"));
+    }
+    for digit in digits.chunks_exact(2) {
+        control.check()?;
+        if u16::from_be_bytes([digit[0], digit[1]]) >= RADIX {
+            return Err(invalid("invalid digit in external numeric value"));
+        }
+    }
+    let mut text = uqa_core::memory::ProductionString::new(*control);
+    match sign {
+        POSITIVE => {}
+        NEGATIVE => text.push('-')?,
+        NAN => return Ok(control.copy_text("NaN")?),
+        POSITIVE_INFINITY => return Ok(control.copy_text("Infinity")?),
+        NEGATIVE_INFINITY => return Ok(control.copy_text("-Infinity")?),
+        _ => return Err(invalid("invalid sign in external numeric value")),
+    }
+    let mut append = |pos: i32, width: usize| -> Result<(), SQLError> {
+        control.check()?;
+        let digit = usize::try_from(weight - pos)
+            .ok()
+            .and_then(|i| digits.get(2 * i..2 * i + 2))
+            .map_or(0, |d| u16::from_be_bytes([d[0], d[1]]));
+        if pos == -1 {
+            text.push('.')?;
+        }
+        let mut divisor = RADIX;
+        for _ in 0..width {
+            divisor /= 10;
+            text.push(char::from(b'0' + ((digit / divisor) % 10) as u8))?;
+        }
+        Ok(())
+    };
+    for pos in (0..=weight.max(0)).rev() {
+        append(pos, GROUP_DIGITS)?;
+    }
+    for (index, offset) in (0..usize::from(scale)).step_by(GROUP_DIGITS).enumerate() {
+        append(
+            -1 - index as i32,
+            (usize::from(scale) - offset).min(GROUP_DIGITS),
+        )?;
+    }
+    Ok(text.finish()?)
 }

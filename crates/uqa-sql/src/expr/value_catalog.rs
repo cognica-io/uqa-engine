@@ -214,6 +214,18 @@ pub trait SQLValueCatalog {
         Err(super::missing_type_output())
     }
 
+    /// Append the installed binary send result. A type's tuple representation
+    /// is private to storage and need not be its wire representation.
+    fn append_base_binary(
+        &self,
+        _reference: &crate::ast::BaseTypeReference,
+        _value: &uqa_core::extensions::ExtensionValue,
+        _output: &mut uqa_core::memory::ProductionVec<'_, u8>,
+        _control: &ProductionControl<'_>,
+    ) -> Result<()> {
+        Err(super::missing_type_output())
+    }
+
     /// Call the output procedure selected by the physical value's owning incarnation.
     fn extension_output(
         &self,
@@ -476,6 +488,19 @@ impl SQLValueCatalog for EngineValueCatalog<'_> {
             .enum_labels()
             .ok_or_else(super::missing_type_output)?
             .value_extension_type(value, control)
+    }
+
+    fn append_base_binary(
+        &self,
+        reference: &crate::ast::BaseTypeReference,
+        value: &uqa_core::extensions::ExtensionValue,
+        output: &mut uqa_core::memory::ProductionVec<'_, u8>,
+        control: &ProductionControl<'_>,
+    ) -> Result<()> {
+        self.0
+            .enum_labels()
+            .ok_or_else(super::missing_type_output)?
+            .append_base_binary(reference, value, output, control)
     }
 
     fn extension_output(

@@ -50,13 +50,29 @@ pub(super) enum Frame<'a> {
     },
 }
 
-pub(super) enum Stack<'a> {
-    Ordinary(Vec<Frame<'a>>),
-    Controlled(BudgetedVec<Frame<'a>>),
+pub(super) type Stack<'a> = Frames<Frame<'a>>;
+
+pub(super) enum Frames<T> {
+    Ordinary(Vec<T>),
+    Controlled(BudgetedVec<T>),
 }
 
-impl<'a> Stack<'a> {
-    pub(super) fn push(&mut self, frame: Frame<'a>) -> Result<(), SQLError> {
+impl<T> Frames<T> {
+    pub(super) fn new(control: &ProductionControl<'_>) -> Self {
+        control.budget().map_or_else(
+            || Self::Ordinary(Vec::new()),
+            |budget| Self::Controlled(BudgetedVec::new(budget)),
+        )
+    }
+
+    pub(super) fn items(&mut self) -> &mut [T] {
+        match self {
+            Self::Ordinary(v) => v,
+            Self::Controlled(v) => v,
+        }
+    }
+
+    pub(super) fn push(&mut self, frame: T) -> Result<(), SQLError> {
         match self {
             Self::Ordinary(frames) => {
                 frames.try_reserve(1).map_err(MemoryError::from)?;
@@ -67,7 +83,7 @@ impl<'a> Stack<'a> {
         Ok(())
     }
 
-    fn pop(&mut self) -> Option<Frame<'a>> {
+    pub(super) fn pop(&mut self) -> Option<T> {
         match self {
             Self::Ordinary(frames) => frames.pop(),
             Self::Controlled(frames) => frames.pop(),
@@ -77,10 +93,7 @@ impl<'a> Stack<'a> {
 
 impl Encoder<'_, '_> {
     pub(super) fn value(&mut self, value: &Value, ty: &ColumnType) -> Result<(), SQLError> {
-        let mut stack = self.control.budget().map_or_else(
-            || Stack::Ordinary(Vec::new()),
-            |budget| Stack::Controlled(BudgetedVec::new(budget)),
-        );
+        let mut stack = Stack::new(&self.control);
         let mut frame = Frame::Value(Input::Borrowed(value, ty));
         loop {
             self.control.check()?;
@@ -98,7 +111,7 @@ impl Encoder<'_, '_> {
                 let ty = field.declared_scalar_type();
                 if oid {
                     self.write(
-                        &ty.map_or(705, |ty| {
+                        &ty.map_or(crate::ast::ExpressionPseudoType::Unknown as u32, |ty| {
                             crate::catalog::type_metadata::pg_type_oid(ty) as u32
                         })
                         .to_be_bytes(),
@@ -162,7 +175,11 @@ impl Encoder<'_, '_> {
                     self.catalog,
                     &self.control,
                 )?;
-                let field = parameter(value, ty.clone_with_control(&self.control)?, &self.control)?;
+                let field = SQLParam::typed_scalar_with_control(
+                    value,
+                    ty.clone_with_control(&self.control)?,
+                    &self.control,
+                )?;
                 stack.push(Frame::Value(Input::Owned(field)))
             }
             ColumnType::Array(element) => {
@@ -191,17 +208,4 @@ impl Encoder<'_, '_> {
             _ => self.decoded_value(value, ty),
         }
     }
-}
-
-pub(super) fn parameter(
-    value: Produced<Value>,
-    ty: Produced<ColumnType>,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<SQLParam>, SQLError> {
-    let (value, value_memory) = value.into_parts();
-    let (ty, type_memory) = ty.into_parts();
-    Ok(control.finish(
-        SQLParam::typed_scalar(value, ty),
-        control.combine(value_memory, type_memory),
-    )?)
 }

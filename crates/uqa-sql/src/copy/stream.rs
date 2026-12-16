@@ -5,7 +5,7 @@
 //
 
 //! COPY stream envelope validation and relation-column binding.
-use super::{CopyDirection, CopyEndpoint, CopyFormat, CopyStatement};
+use super::{CopyDirection, CopyEndpoint, CopyStatement};
 use crate::catalog::resolution::RelationKind;
 use crate::{assignment::columns::ColumnCatalogError, ast::ColumnDef, SQLError};
 use std::collections::BTreeSet;
@@ -25,8 +25,7 @@ pub trait CopyCatalog {
 }
 pub fn validate_stream(copy: &CopyStatement, direction: CopyDirection) -> Result<(), SQLError> {
     ensure_copy_direction(copy, direction)?;
-    ensure_stdio_endpoint(copy)?;
-    ensure_stream_format(copy)
+    ensure_stdio_endpoint(copy)
 }
 pub fn relation_columns(
     catalog: &dyn CopyCatalog,
@@ -49,6 +48,7 @@ pub struct BoundCopyRelation {
     pub name: String,
     pub oid: Option<u32>,
     pub columns: Vec<String>,
+    pub types: Vec<crate::ColumnType>,
 }
 
 pub fn bind_relation(
@@ -67,12 +67,12 @@ pub fn bind_relation(
         .map_err(|error| SQLError::Internal(format!("read COPY relation `{canonical}`: {error}")))?
         .ok_or_else(|| SQLError::UnknownTable(relation.to_string()))?;
     let definitions = table.columns();
-    let columns = if requested.is_empty() {
+    let (columns, types) = if requested.is_empty() {
         definitions
             .into_iter()
             .filter(|column| column.generated.is_none())
-            .map(|column| column.name)
-            .collect()
+            .map(|column| (column.name, column.ty))
+            .unzip()
     } else {
         let mut seen = BTreeSet::new();
         let mut columns = Vec::with_capacity(requested.len());
@@ -99,9 +99,9 @@ pub fn bind_relation(
                     hint: None,
                 });
             }
-            columns.push(requested.clone());
+            columns.push((requested.clone(), column.ty.clone()));
         }
-        columns
+        columns.into_iter().unzip()
     };
     if reject_partitioned_output && table.is_partitioned() {
         return Err(SQLError::Diagnostic {
@@ -115,6 +115,7 @@ pub fn bind_relation(
         name: canonical,
         oid: table.relation_oid(),
         columns,
+        types,
     })
 }
 fn ensure_copy_direction(copy: &CopyStatement, expected: CopyDirection) -> Result<(), SQLError> {
@@ -140,15 +141,5 @@ fn ensure_stdio_endpoint(copy: &CopyStatement) -> Result<(), SQLError> {
         CopyEndpoint::Program(_) => Err(SQLError::Unsupported(
             "COPY PROGRAM is not available through the embedded stream API".into(),
         )),
-    }
-}
-
-fn ensure_stream_format(copy: &CopyStatement) -> Result<(), SQLError> {
-    if copy.options.format == CopyFormat::Binary {
-        Err(SQLError::Unsupported(
-            "binary COPY format is not implemented".into(),
-        ))
-    } else {
-        Ok(())
     }
 }

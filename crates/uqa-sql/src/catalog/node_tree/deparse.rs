@@ -298,7 +298,9 @@ impl Renderer<'_> {
             return quoted(&values::scalar_text(node)?);
         }
         match oid {
-            705 => self.constant_literal(values::unknown_text(node)?, node, false),
+            oid if oid == crate::ast::ExpressionPseudoType::Unknown as i64 => {
+                self.constant_literal(values::unknown_text(node)?, node, false)
+            }
             16 => match bytes.first() {
                 Some(0) => Ok("false".into()),
                 Some(1) => Ok("true".into()),

@@ -22,8 +22,12 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new() -> Self {
+        Self::with_startup(uqa_engine::DatabaseStartup::default())
+    }
+
+    pub fn with_startup(startup: uqa_engine::DatabaseStartup) -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let engine = Arc::new(Engine::open(&directory.path().join("database.db")).unwrap());
+        let engine = Arc::new(startup.open(&directory.path().join("database.db")).unwrap());
         let server = Server::start(
             ServerConfig {
                 listen: ([127, 0, 0, 1], 0).into(),

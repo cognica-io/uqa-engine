@@ -86,6 +86,17 @@ impl uqa_sql::expr::EngineHook for Engine {
         })
     }
 
+    fn receive_base_binary(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.receive(reference, bytes, control)
+        })
+    }
+
     fn read_range_input(
         &self,
         oid: u32,

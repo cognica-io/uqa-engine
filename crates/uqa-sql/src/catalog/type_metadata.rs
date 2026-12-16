@@ -62,7 +62,7 @@ pub fn catalog_type_name(oid: i64) -> &'static str {
         114 => "json",
         142 => "xml",
         701 => "double precision",
-        705 => "unknown",
+        id if id == P::Unknown as i64 => P::Unknown.name(),
         1184 => "timestamp with time zone",
         1186 => "interval",
         1560 => "bit",
@@ -121,7 +121,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::TupleIdentifier => OperandType::Tid as i64,
         ColumnType::LogSequenceNumber => OperandType::LogSequenceNumber as i64,
         ColumnType::Boolean => 16,
-        ColumnType::Void => 2278,
+        ColumnType::Void => VOID_OID,
         ColumnType::Text => 25,
         ColumnType::RefCursor => 1790,
         ColumnType::Name => 19,
@@ -213,6 +213,7 @@ pub(crate) enum RoutinePseudoType {
     Expression(P),
 }
 
+pub(crate) const VOID_OID: i64 = 2278;
 pub(crate) const INTERNAL_OID: i64 = 2281;
 
 impl RoutinePseudoType {
@@ -227,7 +228,7 @@ impl RoutinePseudoType {
             super::operators::OperandType::AnyArray.catalog_name(),
             super::operators::OperandType::AnyArray as i64,
         ),
-        (Self::Void, "void", 2278),
+        (Self::Void, "void", VOID_OID),
         (Self::Internal, "internal", INTERNAL_OID),
         (Self::ForeignHandler, "fdw_handler", 3115),
         (Self::TableHandler, "table_am_handler", 269),
@@ -1010,7 +1011,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::TupleIdentifier => OperandType::Tid.catalog_name(),
         ColumnType::LogSequenceNumber => OperandType::LogSequenceNumber.catalog_name(),
         ColumnType::Boolean => "boolean",
-        ColumnType::Void => "void",
+        ColumnType::Void => RoutinePseudoType::Void.name(),
         ColumnType::Text => "text",
         ColumnType::RefCursor => "refcursor",
         ColumnType::Name => "name",

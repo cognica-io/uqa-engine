@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The PostgreSQL TCP listener supports prepared queries, portal descriptions, mixed text and binary parameters and results, and COPY streams. Rust and CLI COPY also support binary data, including registered extension types.
 - Python, Node.js and browser WASM applications can register extension packages before opening a database. Packages can implement SQL types, transactional data models and optimizer callbacks. The ticks example opens the same database from Python and Node.js.
 - Rust data models can propose access paths and report keys, work and row estimates to the SQL planner. EXPLAIN shows the selected access, candidate predicates and costs. The examples cover indexed time-series windows and dictionary lookups.
 - SQL can create, rename, move and drop data model instances, transfer ownership and grant or revoke individual operations. A command can apply a JSONB batch atomically. A declared migration can replace the instance format and configuration. Both operations participate in transactions and incremental backups. The instance and operation catalogs are available as SQL table functions. Typed model scans support prepared parameters, LATERAL joins, views and operation grants. Instance owners can collect per-section record counts and byte totals with `uqa_data_model.analyze_instance`.
@@ -54,6 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Mutation commands without RETURNING omit the row description. Enum comparison functions resolve unknown labels against the concrete enum type selected for the call.
 - `CREATE INDEX` again reports invalid storage parameters before errors in plain key columns, included columns and volatile key expressions. Errors in the predicate still take precedence.
 - Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
 - Fixed the case-insensitive ordering of parameter names in `SHOW ALL` and `pg_settings`.

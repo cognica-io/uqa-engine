@@ -81,6 +81,42 @@ impl TypeIOContext<'_> {
         uqa_sql::expr::datums::store_extension(reference, &value, control)
     }
 
+    pub fn receive(
+        &self,
+        reference: &BaseTypeReference,
+        bytes: &[u8],
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>, SQLError> {
+        control.check()?;
+        let operation = TypeFunction::Receive;
+        let runtime = self.selected(
+            reference.object_id,
+            reference.receive_procedure()?,
+            operation,
+        )?;
+        let value = runtime
+            .receive(self.request, bytes)
+            .map_err(|error| error.into_sql(operation))?;
+        uqa_sql::expr::datums::store_extension(reference, &value, control)
+    }
+
+    pub fn send(
+        &self,
+        reference: &BaseTypeReference,
+        value: &ExtensionValue,
+        output: &mut uqa_core::memory::ProductionVec<'_, u8>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        control.check()?;
+        let operation = TypeFunction::Send;
+        let runtime = self.selected(reference.object_id, reference.send_procedure()?, operation)?;
+        let bytes = runtime
+            .send(self.request, value)
+            .map_err(|error| error.into_sql(operation))?;
+        output.extend_from_slice(&bytes)?;
+        Ok(())
+    }
+
     pub fn read_tuple(
         &self,
         reference: &BaseTypeReference,

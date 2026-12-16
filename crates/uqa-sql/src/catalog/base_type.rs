@@ -40,6 +40,26 @@ pub struct BaseTypeIO {
     pub send: Option<TypeProcedure>,
 }
 
+impl crate::ast::BaseTypeReference {
+    pub fn receive_procedure(&self) -> Result<TypeProcedure, SQLError> {
+        self.metadata.io.receive.ok_or_else(|| {
+            error(
+                "42883",
+                format!("no binary input function available for type {}", self.name),
+            )
+        })
+    }
+
+    pub fn send_procedure(&self) -> Result<TypeProcedure, SQLError> {
+        self.metadata.io.send.ok_or_else(|| {
+            error(
+                "42883",
+                format!("no binary output function available for type {}", self.name),
+            )
+        })
+    }
+}
+
 impl BaseTypeIO {
     pub fn procedures(self) -> impl Iterator<Item = (TypeFunction, TypeProcedure)> {
         [

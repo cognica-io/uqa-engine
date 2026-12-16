@@ -6,6 +6,10 @@
 
 //! Stable identities for SQL catalog objects.
 
+/// OIDs below `PostgreSQL`'s `FirstGenbkiObjectId` have stable assignments in
+/// binary record and array headers across installations.
+pub const FIRST_GENBKI_OBJECT_ID: u32 = 10_000;
+
 /// `FirstUnpinnedObjectId`: objects `initdb` creates below this OID are pinned.
 pub const FIRST_UNPINNED_OBJECT_ID: u32 = 12_000;
 

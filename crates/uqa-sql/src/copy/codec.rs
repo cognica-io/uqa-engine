@@ -50,7 +50,7 @@ pub(super) fn decode_record(
         CopyFormat::Text => decode_text_row(raw, options, line),
         CopyFormat::CSV => decode_csv_row(raw, options, line),
         CopyFormat::Binary => Err(SQLError::Unsupported(
-            "binary COPY format is not implemented".into(),
+            "binary COPY input requires a typed BinaryCopyDecoder".into(),
         )),
     }
 }

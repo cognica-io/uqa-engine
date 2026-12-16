@@ -7,6 +7,8 @@
 //! `PostgreSQL` connections with independent UQA Engine sessions.
 
 mod connection;
+mod copy;
+mod extended;
 mod results;
 mod server;
 mod startup;

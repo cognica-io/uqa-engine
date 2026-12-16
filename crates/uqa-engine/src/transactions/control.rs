@@ -24,6 +24,32 @@ impl Engine {
         let _statement = self.lock_statement_gate();
         // Deferred constraint triggers and WITH HOLD cursor materialization evaluate SQL expressions at COMMIT under the session's statement context.
         let _statement_thread = self.statement_thread_context().enter();
+        let tx = if self
+            .session
+            .transactions
+            .lock()
+            .last()
+            .is_some_and(|frame| frame.kind == TransactionFrameKind::SimpleQuery)
+        {
+            use uqa_sql::semantics::effects::transaction_blocks::{
+                no_active_transaction_error, transaction_requires_explicit_block,
+            };
+            if transaction_requires_explicit_block(&tx) {
+                return Err(
+                    self.abort_sql_transaction_after_error(no_active_transaction_error(&tx))
+                );
+            }
+            match tx {
+                TransactionStmt::Begin => return self.promote_simple_query_transaction(),
+                TransactionStmt::BeginWithCharacteristics(options) => {
+                    self.promote_simple_query_transaction()?;
+                    TransactionStmt::SetCharacteristics(options)
+                }
+                other => other,
+            }
+        } else {
+            tx
+        };
         let apply_on_commit = self.prepare_transaction_completion(&tx)?;
         let mut guard = self.session.transactions.lock();
         if guard.is_empty() {

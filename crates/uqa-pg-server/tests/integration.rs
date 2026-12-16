@@ -12,5 +12,7 @@ mod client;
 mod concurrent_transactions;
 #[path = "server/enums.rs"]
 mod enums;
+#[path = "server/extended.rs"]
+mod extended;
 #[path = "server/simple_query.rs"]
 mod simple_query;

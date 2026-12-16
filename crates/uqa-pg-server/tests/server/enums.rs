@@ -48,3 +48,36 @@ fn enum_result_fields_name_the_catalog_types() {
         json!([["happy", "{sad,happy}"]])
     );
 }
+
+#[test]
+fn enum_procedures_infer_unknown_inputs_and_preserve_exact_user_overloads() {
+    let fixture = Fixture::new();
+    let mut client = fixture.connect();
+    let mut query = |sql: &str| evidence(&client.query(sql));
+    for sql in [
+        "CREATE TYPE mood AS ENUM ('sad','ok')",
+        "CREATE SCHEMA overrides",
+        "CREATE FUNCTION overrides.enum_lt(mood,mood) RETURNS boolean LANGUAGE SQL IMMUTABLE AS 'SELECT FALSE'",
+        "CREATE FUNCTION overrides.enum_lt(int,int) RETURNS int LANGUAGE SQL IMMUTABLE AS 'SELECT $1 - $2'",
+        "SET search_path = overrides,pg_catalog,public",
+    ]{
+        let result=query(sql);
+        assert!(result["error"].is_null(),"{sql}: {result}");
+    }
+    let result=query("SELECT enum_lt('sad'::mood,'ok'::mood), pg_catalog.enum_lt('sad'::mood,'ok'),enum_lt(7,2),pg_catalog.enum_ge('ok','sad'::mood),pg_catalog.enum_eq('sad'::mood,NULL)");
+    assert_eq!(
+        result["results"][0]["rows"],
+        json!([["f", "t", "5", "t", null]]),
+        "{result}"
+    );
+    for (sql, code) in [
+        (
+            "SELECT pg_catalog.enum_lt('sad'::mood,'not_a_label')",
+            "22P02",
+        ),
+        ("SELECT pg_catalog.enum_lt('sad','ok')", "42883"),
+    ] {
+        let result = query(sql);
+        assert_eq!(result["error"]["sqlstate"], code, "{result}");
+    }
+}

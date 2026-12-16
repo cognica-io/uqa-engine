@@ -75,6 +75,11 @@ impl MutationOutput {
     }
 
     pub fn into_sql_result(self) -> Result<SQLResult, SQLError> {
+        // A missing RETURNING stream carries only the command's affected count.
+        // An empty RETURNING stream still has a descriptor.
+        if self.rows.is_none() {
+            return Ok(SQLResult::from_affected(self.affected_rows));
+        }
         let schema = self.schema.clone();
         let affected = self.affected_rows;
         let preserve_positions =

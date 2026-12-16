@@ -11,6 +11,7 @@ pub mod invalidation;
 use std::sync::Arc;
 use uqa_core::memory::{OwnedProductionControl, Produced, ProductionControl};
 use uqa_sql::{
+    copy::ClientStatement,
     plan::{AggregateClassifier, MutableExecutablePlan, UnifiedPlan},
     prepared::{definition::PreparedDefinitionContext, entry::PreparedStatementPlan},
     ColumnType, SQLError, Statement,
@@ -88,7 +89,7 @@ pub fn parse_host_sql(
     settings: uqa_sql::parser::ParserSettings,
     notices: &crate::query::NoticeQueue,
     cancellation: &uqa_core::CancellationToken,
-) -> Result<Arc<Statement>, SQLError> {
+) -> Result<ClientStatement<Arc<Statement>>, SQLError> {
     cancellation.check()?;
     let (statements, parser) =
         uqa_sql::parser::with_settings(settings, || uqa_sql::parse_statements(sql));
@@ -102,12 +103,15 @@ pub fn parse_host_sql(
             message: "cannot insert multiple commands into a prepared statement".into(),
         });
     }
-    let statement = statements
-        .pop()
-        .map(|statement| statement.compile())
-        .transpose()?
-        .unwrap_or(Statement::Empty);
-    Ok(Arc::new(statement))
+    let source = if let Some(statement) = statements.pop() {
+        if let Some(copy) = statement.copy_statement()? {
+            return Ok(ClientStatement::Copy(copy));
+        }
+        statement.compile()?
+    } else {
+        Statement::Empty
+    };
+    Ok(ClientStatement::SQL(Arc::new(source)))
 }
 
 /// Analyze the parsed host definition in its admitted session boundary. Retain source text without marking it as SQL PREPARE.

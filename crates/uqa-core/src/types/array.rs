@@ -41,6 +41,9 @@ impl PartialEq for ArrayValue {
 }
 
 impl ArrayValue {
+    /// Largest rank accepted by the row-major constructor.
+    pub const MAX_DIMENSIONS: usize = MAX_DIMENSIONS;
+
     pub fn try_new(elements: Vec<Value>) -> Option<Self> {
         let control = crate::memory::ProductionControl::uncontrolled();
         Self::try_new_with_control(control.finish(elements, None).ok()?, &control)

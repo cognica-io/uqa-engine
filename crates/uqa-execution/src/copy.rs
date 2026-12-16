@@ -15,7 +15,10 @@ use uqa_sql::{
     ast::{InsertStmt, ReturningAliases},
     catalog::security::table::TableACLPrivilege,
     copy::stream::{bind_relation, BoundCopyRelation, CopyCatalog},
-    copy::{compile_copy, CopyDecoder, CopyDirection, CopyEncoder, CopyTarget},
+    copy::{
+        compile_copy, BinaryCopyDecoder, CopyDecoder, CopyDirection, CopyEncoder, CopyEvent,
+        CopyFormat, CopyStatement, CopyStream, CopyTarget,
+    },
     expr::EngineHook,
     SQLError, SQLParam,
 };
@@ -49,12 +52,12 @@ pub trait CopyProgress {
     fn sent(&self, bytes: u64, tuples: u64);
 }
 
-struct Input<'a, R> {
-    source: &'a mut R,
+struct Input<'a> {
+    source: &'a mut dyn Read,
     progress: Option<&'a dyn CopyProgress>,
 }
 
-impl<R: Read> Read for Input<'_, R> {
+impl Read for Input<'_> {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         let count = self.source.read(out)?;
         if count != 0 && count <= out.len() {
@@ -73,13 +76,33 @@ pub struct CopyExecutionContext<'a> {
     pub memory: &'a dyn crate::query::runtime::QueryMemorySettings,
     pub cancellation: &'a CancellationToken,
 }
+/// Run an already parsed stream command on the same relation, privilege, and row pipeline as the host APIs.
+pub fn copy_stream(
+    context: &CopyExecutionContext<'_>,
+    copy: &CopyStatement,
+    stream: &mut impl CopyStream,
+) -> Result<u64, SQLError> {
+    match copy.direction {
+        CopyDirection::From => receive(context, copy, stream, CopyStream::event),
+        CopyDirection::To => send(context, copy, stream, Some(CopyStream::event)),
+    }
+}
+
 pub fn copy_from(
     context: &CopyExecutionContext<'_>,
     statement: &str,
     input: &mut impl Read,
 ) -> Result<u64, SQLError> {
-    let copy = compile_copy(statement)?;
-    uqa_sql::copy::stream::validate_stream(&copy, CopyDirection::From)?;
+    receive(context, &compile_copy(statement)?, input, |_, _| Ok(()))
+}
+
+fn receive<R: Read>(
+    context: &CopyExecutionContext<'_>,
+    copy: &CopyStatement,
+    input: &mut R,
+    event: fn(&mut R, CopyEvent) -> Result<(), SQLError>,
+) -> Result<u64, SQLError> {
+    uqa_sql::copy::stream::validate_stream(copy, CopyDirection::From)?;
     let CopyTarget::Relation {
         name: relation,
         qualifier,
@@ -95,6 +118,7 @@ pub fn copy_from(
         name: canonical,
         oid,
         columns,
+        types,
     } = bind_relation(
         context.catalog,
         relation,
@@ -116,15 +140,37 @@ pub fn copy_from(
     let memory = MemoryBudget::new(context.memory.work_mem_bytes()?);
     let control = ProductionControl::new(&memory, context.cancellation, context.cancellation);
     let progress = context.statements.begin_copy(copy.direction, oid);
+    event(
+        input,
+        CopyEvent::Begin {
+            direction: copy.direction,
+            format: copy.options.format,
+            columns: columns.len(),
+        },
+    )?;
     let input = Input {
         source: input,
         progress: progress.as_deref(),
     };
-    let mut decoder = CopyDecoder::new(input, &copy.options, &columns, control)?;
+    let (schema, decoder) = if copy.options.format == CopyFormat::Binary {
+        let reader = BinaryCopyDecoder::new(input, &types, context.output, control)?;
+        let schema = crate::RowSchema::with_types(
+            columns.clone(),
+            types.iter().cloned().map(Some).collect(),
+        );
+        (schema, Decoder::Binary(reader))
+    } else {
+        let reader = CopyDecoder::new(input, &copy.options, &columns, control)?;
+        (
+            crate::RowSchema::new(columns.clone()),
+            Decoder::Text(reader),
+        )
+    };
     let mut rows = CopyRows {
-        schema: crate::RowSchema::new(columns.clone()),
-        read_record: &mut || decoder.read_input_record(),
+        schema,
+        decoder,
         progress: progress.as_deref(),
+        memory: None,
     };
     context.statements.insert_from(
         InsertStmt {
@@ -147,29 +193,50 @@ pub fn copy_from(
     )
 }
 
-/// The source of a single COPY mutation. Fields enter ordinary assignment coercion as text input.
+enum Decoder<'a> {
+    Text(CopyDecoder<'a, 'a, Input<'a>>),
+    Binary(BinaryCopyDecoder<'a, 'a, Input<'a>>),
+}
+
+/// Source of a single COPY mutation. Text enters assignment as unknown input.
+/// Binary fields already have the receiving column's type and memory lease.
 pub struct CopyRows<'a> {
     pub(crate) schema: crate::RowSchema,
     pub(crate) progress: Option<&'a dyn CopyProgress>,
-    read_record: &'a mut dyn FnMut() -> Result<Option<uqa_sql::copy::CopyInputRecord>, SQLError>,
+    decoder: Decoder<'a>,
+    memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl CopyRows<'_> {
     pub(crate) fn read(&mut self) -> Result<Option<(crate::OwnedPhysicalRow, usize)>, SQLError> {
-        Ok((self.read_record)()?.map(|record| {
-            let values = record
-                .fields
-                .into_iter()
-                .map(|field| field.map_or(Value::Null, Value::Str))
-                .collect();
-            (
-                crate::OwnedPhysicalRow::new(
-                    self.schema.clone(),
-                    crate::PhysicalRow::from_values(values),
-                ),
-                record.encoded_bytes,
-            )
-        }))
+        // The insert operator has routed the previous row into its own batch.
+        self.memory = None;
+        let (values, bytes) = match &mut self.decoder {
+            Decoder::Text(reader) => {
+                let Some(record) = reader.read_input_record()? else {
+                    return Ok(None);
+                };
+                let fields = record
+                    .fields
+                    .into_iter()
+                    .map(|field| field.map_or(Value::Null, Value::Str))
+                    .collect();
+                (fields, record.encoded_bytes)
+            }
+            Decoder::Binary(reader) => {
+                let Some(record) = reader.read_record()? else {
+                    return Ok(None);
+                };
+                let (values, memory) = record.fields.into_parts();
+                self.memory = memory;
+                (values, record.encoded_bytes)
+            }
+        };
+        let row = crate::OwnedPhysicalRow::new(
+            self.schema.clone(),
+            crate::PhysicalRow::from_values(values),
+        );
+        Ok(Some((row, bytes)))
     }
 }
 
@@ -178,8 +245,18 @@ pub fn copy_to(
     statement: &str,
     output: &mut impl Write,
 ) -> Result<u64, SQLError> {
-    let copy = compile_copy(statement)?;
-    uqa_sql::copy::stream::validate_stream(&copy, CopyDirection::To)?;
+    send(context, &compile_copy(statement)?, output, None)
+}
+
+type Frame<W> = fn(&mut W, CopyEvent) -> Result<(), SQLError>;
+
+fn send<W: Write>(
+    context: &CopyExecutionContext<'_>,
+    copy: &CopyStatement,
+    output: &mut W,
+    frame: Option<Frame<W>>,
+) -> Result<u64, SQLError> {
+    uqa_sql::copy::stream::validate_stream(copy, CopyDirection::To)?;
     let (query, oid) = match &copy.target {
         CopyTarget::Relation {
             name: relation,
@@ -190,6 +267,7 @@ pub fn copy_to(
                 name: canonical,
                 oid,
                 columns,
+                types: _,
             } = bind_relation(
                 context.catalog,
                 relation,
@@ -234,6 +312,9 @@ pub fn copy_to(
             };
             let mut encoder =
                 CopyEncoder::new(&copy.options, output, Some(context.output), control)?;
+            if let Some(event) = frame {
+                encoder.frame_with(event);
+            }
             if progress.is_some() {
                 encoder.report_to(&report);
             }
@@ -295,7 +376,7 @@ fn write_copy_batches(
     mut encoder: CopyEncoder<'_, '_, impl Write>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    encoder.write_header(columns)?;
+    encoder.write_typed_header(columns, column_types)?;
     loop {
         control.check()?;
         let Some(batch) = batches.next() else { break };

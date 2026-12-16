@@ -43,6 +43,11 @@ impl Kernel {
     }
 
     fn from_operator(row: &BuiltinOperator) -> Option<Self> {
+        // An anyenum procedure also implements an operator, but its function
+        // call must infer the concrete enum before coercing unknown inputs.
+        if crate::ast::EnumFunctionOperation::by_oid(i64::from(row.function)).is_some() {
+            return None;
+        }
         match row.operator_kind() {
             OperatorKind::Prefix => Self::prefix(row.name),
             OperatorKind::Binary => match OperatorLowering::from_syntax(row.name)? {

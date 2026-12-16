@@ -12,6 +12,18 @@ use uqa_core::{memory::ProductionControl, ArrayValue};
 
 pub(super) use crate::expr::value_catalog::ValueCompositeCatalog;
 
+fn non_comparable_type(oid: u32) -> Option<&'static str> {
+    use crate::{ast::ExpressionPseudoType, catalog::type_metadata};
+
+    if oid == ExpressionPseudoType::Unknown as u32 {
+        Some(ExpressionPseudoType::Unknown.name())
+    } else if i64::from(oid) == type_metadata::VOID_OID {
+        Some(type_metadata::RoutinePseudoType::Void.name())
+    } else {
+        None
+    }
+}
+
 impl ComparisonSupport {
     pub(super) fn error(self, sqlstate: &str, type_name: String) -> SQLError {
         let capability = match self {
@@ -32,7 +44,7 @@ impl ComparisonSupport {
         control: &ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
         control.check()?;
-        if matches!(oid, 705 | 2278) {
+        if non_comparable_type(oid).is_some() {
             return Ok(false);
         }
         let composites = ValueCompositeCatalog(catalog);
@@ -75,10 +87,8 @@ pub(super) fn comparison_type_name(
     oid: u32,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<String, SQLError> {
-    match oid {
-        705 => return Ok("unknown".into()),
-        2278 => return Ok("void".into()),
-        _ => {}
+    if let Some(name) = non_comparable_type(oid) {
+        return Ok(name.into());
     }
     let ty = catalog
         .map(|catalog| catalog.value_type_by_oid(oid))

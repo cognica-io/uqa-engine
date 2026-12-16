@@ -25241,12 +25241,12 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
-      "test": "scratch_refusal_and_unsupported_format_emit_no_bytes",
+      "test": "scratch_refusal_emits_no_partial_binary_or_text_field",
       "cases": 1,
       "source": "crates/uqa-sql/src/copy/output/tests.rs",
       "capability": "Incremental COPY output",
-      "workload": "Controlled text/CSV encoder over PostgreSQL fixtures and bounded, failing or cancelling sinks.",
-      "invariant": "Memory refusal and unsupported format report their original SQLSTATE without emitting bytes or retaining allocations.",
+      "workload": "Encode a bytea field in text and binary COPY under a zero-byte scratch allowance.",
+      "invariant": "Both encoders report 53200 before emitting bytes. The text encoder releases all scratch space.",
       "case_names": [
         ""
       ]

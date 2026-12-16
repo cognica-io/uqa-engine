@@ -66,6 +66,20 @@ pub enum SQLParam {
 }
 
 impl SQLParam {
+    /// Move an admitted value and its declared type under one retained parameter owner.
+    pub fn typed_scalar_with_control(
+        value: Produced<Value>,
+        ty: Produced<ColumnType>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<SQLParam>, SQLError> {
+        let (value, value_memory) = value.into_parts();
+        let (ty, type_memory) = ty.into_parts();
+        Ok(control.finish(
+            SQLParam::typed_scalar(value, ty),
+            control.combine(value_memory, type_memory),
+        )?)
+    }
+
     /// Copy a parameter without evaluating its carrier or a deferred diagnostic, retaining its declared type and every private payload under the original allowance.
     pub fn clone_with_control(
         &self,

@@ -65,6 +65,21 @@ impl<'sql> ParsedStatement<'sql> {
         )
     }
 
+    /// Keep client stream commands typed alongside ordinary statements.
+    pub fn copy_statement(&self) -> Result<Option<Box<crate::copy::CopyStatement>>> {
+        match self.node.node.as_ref() {
+            Some(NodeEnum::CopyStmt(statement)) => {
+                crate::parser::with_settings(self.settings, || {
+                    crate::copy::compile_statement(statement)
+                        .map(Box::new)
+                        .map(Some)
+                })
+                .0
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Compile this statement into the engine's internal SQL representation.
     pub fn compile(&self) -> Result<Statement> {
         crate::parser::with_settings(self.settings, || {
