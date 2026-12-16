@@ -48,6 +48,9 @@ mod fusion;
 #[path = "copy_io/rules.rs"]
 mod rules;
 
+#[path = "copy_io/vector_input.rs"]
+mod vector_input;
+
 #[path = "copy_io/streaming.rs"]
 mod streaming;
 

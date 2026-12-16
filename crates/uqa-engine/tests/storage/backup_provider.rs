@@ -84,6 +84,7 @@ fn sql(engine: &Engine, statement: &str) -> Vec<ResultRow> {
 fn setup(engine: &Engine) {
     for statement in [
         "CREATE SCHEMA archive",
+        "CREATE TABLE archive.embeddings (id INTEGER PRIMARY KEY, v VECTOR(2), t TENSOR(2))",
         "CREATE ROLE backup_reader",
         "CREATE TYPE archive.status AS ENUM ('ready', 'done')",
         "CREATE DOMAIN archive.positive AS INTEGER CHECK (VALUE > 0)",
@@ -105,6 +106,13 @@ fn setup(engine: &Engine) {
     ] {
         sql(engine, statement);
     }
+    let inputs = b"1\t[1,2]\t[[0.5,0.25]]\n2\t[0,1]\t[[1,2],[3,4]]\n3\t[2,-1]\t[]\n";
+    assert_eq!(
+        engine
+            .copy_from("COPY archive.embeddings FROM STDIN", &inputs[..])
+            .unwrap(),
+        3
+    );
     engine.create_graph("retained").unwrap();
     let mut vertex = Vertex::new(7, "record");
     vertex
@@ -123,10 +131,12 @@ struct Observed {
     sequences: Vec<uqa_storage::SequenceRow>,
     text: Vec<(u64, u64)>,
     vectors: Vec<(u64, u64)>,
+    copied_vectors: Vec<(u64, u64)>,
 }
 
 fn observe(engine: &Engine, provider: &dyn PersistentStorageProvider) -> Observed {
     let rows = [
+        "SELECT id, v, t FROM archive.embeddings ORDER BY id",
         "SELECT id, title, state::text AS state, quantity FROM archive.docs ORDER BY id",
         "SELECT id, title FROM archive.titles ORDER BY id",
         "SELECT id, title FROM archive.saved ORDER BY id",
@@ -160,6 +170,13 @@ fn observe(engine: &Engine, provider: &dyn PersistentStorageProvider) -> Observe
         .into_iter()
         .map(|hit| (hit.doc_id, hit.score.to_bits()))
         .collect();
+    let copied_vectors: Vec<_> = engine
+        .knn_search("archive.embeddings", "v", vec![1.0, 0.0], 10)
+        .unwrap()
+        .into_iter()
+        .map(|hit| (hit.doc_id, hit.score.to_bits()))
+        .collect();
+    assert_eq!(copied_vectors.len(), 3);
     let vertex = engine
         .graph_with("retained", |store| store.get_vertex(7).unwrap())
         .unwrap()
@@ -174,6 +191,7 @@ fn observe(engine: &Engine, provider: &dyn PersistentStorageProvider) -> Observe
         sequences,
         text,
         vectors,
+        copied_vectors,
     }
 }
 
@@ -304,6 +322,18 @@ fn common_provider_images_restore_engine_state_and_independent_incremental_roots
     );
     drop(writer);
 
+    // Include COPY values that are retained, removed, changed or added since the cut.
+    sql(&engine, "DELETE FROM archive.embeddings WHERE id = 2");
+    sql(&engine, "UPDATE archive.embeddings SET v = '[0.5,1]'::vector(2), t = '[[4,5]]'::tensor(2) WHERE id = 3");
+    assert_eq!(
+        engine
+            .copy_from(
+                "COPY archive.embeddings FROM STDIN WITH (FORMAT csv)",
+                &b"4,\"[0,1]\",\"[[1,2],[3,4]]\"\n"[..],
+            )
+            .unwrap(),
+        1
+    );
     sql(&engine, "DELETE FROM archive.docs WHERE id = 2");
     sql(
         &engine,
@@ -315,7 +345,14 @@ fn common_provider_images_restore_engine_state_and_independent_incremental_roots
     );
     sql(&engine, "SELECT setval('archive.ticket', 9, false)");
     let changed = observe(&engine, provider.as_ref());
+    assert_ne!(original.copied_vectors, changed.copied_vectors);
     assert_ne!(original, changed);
+    let (complete, _) = publish(
+        &repository,
+        provider.capture_backup_image(&control).unwrap(),
+        None,
+        &control,
+    );
     let image = provider.capture_backup_image(&control).unwrap();
     // The stream keeps its actual open database owner and committed cut, without requiring either Engine or the provider factory to remain alive.
     drop((engine, provider));
@@ -338,6 +375,18 @@ fn common_provider_images_restore_engine_state_and_independent_incremental_roots
         &original,
         &control,
     );
+    restore::verify(
+        &repository,
+        complete,
+        &directory.path().join("complete"),
+        kind,
+        mode,
+        &changed,
+        &control,
+    );
+    repository
+        .remove_backup(complete.backup(), &control)
+        .unwrap();
     repository.remove_backup(full.backup(), &control).unwrap();
     assert!(repository.open_backup(full.backup(), &control).is_err());
     restore::verify(
