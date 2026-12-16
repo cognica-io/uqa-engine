@@ -177,8 +177,44 @@ fn full_and_incremental_installation_records_pin_the_selected_host(
 }
 
 #[test]
+fn module_substitution_follows_schema_substitution_in_postgresql() {
+    let mut ext = SQLExtension::new(
+        "module_collision",
+        "a",
+        "CREATE TABLE @extschema@.host_item(id int)",
+    );
+    ext.control.module_pathname = Some("org.example.module".into());
+    let registry = ExtensionRegistryBuilder::default()
+        .register(PackageManifest::new("example.modules", "a", vec![ext]))
+        .unwrap()
+        .seal()
+        .unwrap();
+    let db = DatabaseStartup::default()
+        .with_extensions(registry)
+        .in_memory()
+        .unwrap();
+    execute(&db, r#"CREATE SCHEMA "MODULE_PATHNAME""#);
+    let install = r#"CREATE EXTENSION module_collision SCHEMA "MODULE_PATHNAME""#;
+    super::fails(&db, install, "3F000");
+    execute(&db, r#"CREATE SCHEMA "org.example.module""#);
+    execute(&db, install);
+    let rows = execute(
+        &db,
+        "SELECT table_schema FROM information_schema.tables WHERE table_name='host_item'",
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["table_schema"],
+        uqa_core::Value::Str("org.example.module".into())
+    );
+}
+
+#[test]
 fn install_and_update_substitute_the_selected_control_module_literally() {
-    let mut ext=SQLExtension::new("module_probe","a","CREATE TABLE modules (rev text, module text); INSERT INTO modules VALUES ('a','MODULE_PATHNAME:MODULE_PATHNAME')");
+    let mut ext = SQLExtension::new(
+        "module_probe",
+        "a",
+        "CREATE TABLE modules (rev text, module text); INSERT INTO modules VALUES ('a','MODULE_PATHNAME:MODULE_PATHNAME')");
     ext.control.module_pathname = Some("org.example.module".into());
     for (from, to, module) in [("a", "b", Some("New.Mixed")), ("b", "c", None)] {
         let control = crate::extensions::ExtensionControl {

@@ -53,10 +53,10 @@ A unit is complete only when its exit evidence is recorded against the actual so
 | Enum catalog and SQL surface | Enum value carrier | SQL, Execution, Engine adapters, pg-server | Complete: 293-statement PostgreSQL 18.4 oracle on every provider and over TCP, the 132-statement partition bound oracle, reopen and binding tests below |
 | Type object lifecycle | Enum catalog and SQL surface | SQL, Execution | Complete: the 256-statement type lifecycle oracle on every provider and over TCP, the catalog dependency, drop dependency, relation creation namespace and rule and trigger definition oracles, creation-ordered OID tests and the reopen tests below |
 | Composite types | Type object lifecycle | Core, SQL, Execution | In progress: standalone types, record I/O, field selection and assignment, nested composites and arrays, catalog projections, cascaded attribute removal and type renames pass the 191-statement PostgreSQL 18.4 oracle and reopen on every persistent provider; relation row-type catalogs and `regtype` lifecycle pass 107 PostgreSQL 18.4 cases on all four providers plus 33 reopen observations in PR #406; ADD ATTRIBUTE passes the 88-case PostgreSQL reference and persistent restoration in PR #531; DROP ATTRIBUTE passes 153 PostgreSQL cases on four providers and reopen in PR #622; RENAME ATTRIBUTE passes 93 PostgreSQL cases on four providers and legacy/peer lifecycle checks in PR #625; ALTER ATTRIBUTE TYPE is merged in PR #630 and the retained tuple/view follow-up in PR #702; the complete record comparison matrix remains |
-| User-defined ranges and multiranges | Composite types | SQL, Execution | Not started |
-| Package registry and pre-open options | None | Core, SQL, Execution, Engine adapters | SQL registration in progress. See the [live ledger](0018-extension-progress.md). |
-| SQL extension lifecycle | Package registry; type object lifecycle | SQL, Execution, Engine adapters | Available catalogs in progress. See the [live ledger](0018-extension-progress.md). |
-| Extension value envelope and host base types | SQL extension lifecycle | Core, SQL, Execution, Storage | Not started |
+| User-defined ranges and multiranges | Composite types | SQL, Execution | The [live ledger](0018-extension-progress.md) lists the delivered range, multirange, subtype and input work under record 65. |
+| Package registry and pre-open options | None | Core, SQL, Execution, Engine adapters | SQL package registration and startup options merged in #1661. Host type exports and deployment admission are in #1662. See [record 66](0018-extension-progress.md). |
+| SQL extension lifecycle | Package registry; type object lifecycle | SQL, Execution, Engine adapters | Installation, updates, schema changes, membership, privileges, dump configuration and removal merged in #1661. See [record 67](0018-extension-progress.md) for verification. |
+| Extension value envelope and host base types | SQL extension lifecycle | Core, SQL, Execution, Storage | #1662 supplies checked storage frames, codec deployment and the rational reference. SQL type declarations, value consumers and differential tests remain in [record 68](0018-extension-progress.md). |
 | Operators, casts, operator classes and families | Extension value envelope and host base types | SQL, Execution | Not started |
 | Comparator indexes and semantic uniqueness | Operators, casts, operator classes and families | Storage, Execution, providers | Not started |
 | Generic data models | SQL extension lifecycle; comparator indexes | SQL, Execution, Operators, Storage | Not started |
@@ -157,9 +157,24 @@ The invocation allowance is a child of the caller's allowance. Each charged byte
 
 For the [rational codec](../../examples/rust/extensibility/src/rational.rs), write the input as two signed integers $n,d$ with $d$ nonzero. Euclidean reduction preserves the common divisors at each remainder step and terminates because the second magnitude strictly decreases until zero. Dividing both integers by the greatest common divisor with the sign of $d$ preserves their quotient and gives a positive denominator and coprime integers. Zero yields the unique pair $(0,1)$. If two reduced pairs with positive denominators represent the same quotient, cross multiplication and coprimality imply each denominator divides the other. Hence the denominators and numerators are equal. Normalization is idempotent. The implementation uses integral decimal coefficients, exact remainders and division by an exact factor at scale zero. Only exact results within the declared size and resource bounds are returned. The two independently length-prefixed canonical decimal components are injective by their lengths and the uniqueness of the reduced pair. Validation rejects a trailing suffix or an input that changes under normalization.
 
-The [PostgreSQL 18.4 reference type](../../examples/rust/extensibility/postgresql/rational.c) is a separately compiled test extension. The input function uses the server's numeric GCD and integer quotient operations. It has its own scanner and stores canonical text. The [probe](../../examples/rust/extensibility/postgresql/reference.sql) captures canonical output or SQLSTATE for each UTF-8 input. The Rust test reads the [captured results](../../examples/rust/extensibility/postgresql/reference.out) and also checks stable re-encoding. To regenerate them in an isolated Linux installation with PostgreSQL 18.4 development headers, run `sh examples/rust/extensibility/postgresql/reference.sh` as an unprivileged user. The script creates and retires a private cluster and uses a Unix socket. This checks the public Rust codec independently of SQL column integration.
+The [PostgreSQL 18.4 reference type](../../examples/rust/extensibility/postgresql/rational.c) is a separately compiled test extension. The input function uses the server's numeric GCD and integer quotient operations. It has its own scanner and stores canonical text. The [probe](../../examples/rust/extensibility/postgresql/reference.sql) captures canonical output or SQLSTATE for each UTF-8 input. The Rust test reads the [captured results](../../examples/rust/extensibility/postgresql/reference.out) and also checks stable re-encoding. The script creates and retires a private cluster and uses a Unix socket. This checks the public Rust codec independently of SQL column integration.
 
-Each SQL script applies the destination control's optional `module_pathname` after schema and owner substitution, following the [PostgreSQL extension control rules](https://www.postgresql.org/docs/18/extend-extensions.html). The literal replacement maps each occurrence to the same string and leaves the script unchanged when the control field is absent. Script selection remains the same because the substitution runs after path selection.
+To refresh the fixture, run the following commands from the repository root as an unprivileged user on Linux with PostgreSQL 18.4 development headers. The temporary file lives next to the fixture. A failed run leaves the previous results intact. Review the resulting diff before committing the new output.
+
+```sh
+(
+    set -eu
+    cd examples/rust/extensibility/postgresql
+    output=$(mktemp ./reference.out.XXXXXX)
+    trap 'rm -f -- "$output"' EXIT
+    sh reference.sh > "$output"
+    test -s "$output"
+    mv -- "$output" reference.out
+    git diff -- reference.out
+)
+```
+
+Each SQL script applies the destination control's optional `module_pathname` after schema and owner substitution, following the [PostgreSQL extension control rules](https://www.postgresql.org/docs/18/extend-extensions.html). The literal replacement maps each occurrence to the same string and leaves the script unchanged when the control field is absent. Script selection remains the same because the substitution runs after path selection. An inserted identifier can itself contain the marker. In PostgreSQL 18.4, installing into `"MODULE_PATHNAME"` with `module_pathname = 'org.example.module'` expands `@extschema@.host_item` to `"org.example.module".host_item`. The statement raises `3F000` when that destination schema is absent.
 
 ### Operators, casts, operator classes and families
 
