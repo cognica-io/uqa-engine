@@ -6,7 +6,7 @@
 
 //! Stream one origin name and its local catalog number at a time.
 
-use super::{DefinitionImageReader, Frame};
+use super::DefinitionImageReader;
 use crate::{catalog::replication_origins::CapturedReplicationOrigins, SQLError};
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
@@ -16,25 +16,23 @@ impl CapturedReplicationOrigins {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        let mut reader = DefinitionImageReader::start(
-            Frame::NextReplicationOrigin,
+        DefinitionImageReader::with_root(
+            super::Root::ReplicationOrigins(self.iter()),
             super::super::REPLICATION_ORIGINS,
             self.len(),
             memory,
             cancellation,
-        )?;
-        reader.replication_origins = Some(self.iter());
-        Ok(reader)
+        )
     }
 }
 
-impl DefinitionImageReader<'_> {
-    pub(super) fn next_replication_origin(&mut self) -> Result<(), SQLError> {
-        if let Some((name, id)) = self.replication_origins.as_mut().and_then(Iterator::next) {
-            self.fields.text(name);
-            self.fields.scalar(id.oid().get().to_le_bytes());
-            self.push(Frame::NextReplicationOrigin)?;
-        }
-        Ok(())
+impl<'a> DefinitionImageReader<'a> {
+    pub(super) fn replication_origin_entry(
+        &mut self,
+        name: &'a str,
+        id: &'a crate::catalog::replication_origins::ReplicationOriginID,
+    ) {
+        self.fields.text(name);
+        self.fields.scalar(id.oid().get().to_le_bytes());
     }
 }

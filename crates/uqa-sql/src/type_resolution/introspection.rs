@@ -168,28 +168,22 @@ pub(crate) fn bind_stored_operator(
     control: &ProductionControl<'_>,
     memory: &mut Option<MemoryReservation>,
 ) -> Result<bool, SQLError> {
-    let context = context::BinderContext {
-        schema,
-        params,
-        resolver: Some(resolver),
-        control: *control,
-        literal_binding: LiteralBinding::Stored,
-    };
+    let mut binder = Binder::stored(schema, params, resolver, control, memory);
     if let ScalarExpr::Func { binding, args, .. } = expression {
         if binding
             .as_ref()
             .and_then(|b| b.dispatch)
             .is_some_and(crate::ast::FunctionDispatch::comparison_operands)
         {
-            Binder { context, memory }.coerce_operator_operands(binding, args)?;
+            binder.coerce_operator_operands(binding, args)?;
             return Ok(true);
         }
     }
-    let Some(selected) = context.selected_operator(expression)? else {
+    let Some(selected) = binder.selected_operator(expression)? else {
         return Ok(false);
     };
     let source = std::mem::replace(expression, ScalarExpr::Literal(Value::Null));
-    *expression = Binder { context, memory }.operator_call(source, selected, false)?;
+    *expression = binder.operator_call(source, selected, false)?;
     Ok(true)
 }
 
@@ -238,6 +232,53 @@ impl<'a> std::ops::Deref for Binder<'a, '_> {
 
     fn deref(&self) -> &Self::Target {
         &self.context
+    }
+}
+
+impl<'a, 'b> Binder<'a, 'b> {
+    fn stored(
+        schema: &'a dyn ScalarTypeSchema,
+        params: &'a [SQLParam],
+        resolver: &'a dyn FunctionTypeResolver,
+        control: &ProductionControl<'a>,
+        memory: &'b mut Option<MemoryReservation>,
+    ) -> Self {
+        let context = context::BinderContext {
+            schema,
+            params,
+            resolver: Some(resolver),
+            control: *control,
+            literal_binding: LiteralBinding::Stored,
+        };
+        Self { context, memory }
+    }
+
+    fn coerce_arguments(
+        &mut self,
+        arguments: &mut [ScalarExpr],
+        targets: &[ColumnType],
+    ) -> Result<(), SQLError> {
+        for (argument, target) in arguments.iter_mut().zip(targets) {
+            self.operand_cast(argument, target)?;
+        }
+        Ok(())
+    }
+}
+
+impl super::NumericOperatorTypes {
+    /// Install the winning signature's conversions before the stored operator
+    /// acquires its identity. Subsequent analysis uses that identity directly.
+    pub(crate) fn coerce_stored_operands(
+        &self,
+        arguments: &mut [ScalarExpr],
+        schema: &dyn ScalarTypeSchema,
+        params: &[SQLParam],
+        resolver: &dyn FunctionTypeResolver,
+        control: &ProductionControl<'_>,
+        memory: &mut Option<MemoryReservation>,
+    ) -> Result<(), SQLError> {
+        Binder::stored(schema, params, resolver, control, memory)
+            .coerce_arguments(arguments, &self.arguments)
     }
 }
 
@@ -622,9 +663,7 @@ impl Binder<'_, '_> {
             };
             // The selected types include the identities of polymorphic operands.
             if let Some(selected) = selected {
-                for (argument, target) in call.arguments.iter_mut().zip(&selected.arguments) {
-                    self.operand_cast(argument, target)?;
-                }
+                self.coerce_arguments(&mut call.arguments, &selected.arguments)?;
             }
             return Ok(call.into_expression());
         }

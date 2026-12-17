@@ -8,6 +8,63 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 #[test]
+fn adding_virtual_names_reuses_a_unique_layout_and_preserves_shared_namespaces() {
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(1 << 20);
+    let control = ProductionControl::new(&budget, &token, &token);
+    let range = "a.b";
+    let declared = "c.d";
+    let schema = RowSchema::with_column_metadata_with_control(
+        Some(range),
+        [(declared, Some(&ColumnType::Text), None)],
+        &control,
+    )
+    .unwrap();
+    let layout = schema.columns().as_ptr();
+    let integer = ColumnType::Integer;
+    let boolean = ColumnType::Boolean;
+    let text = ColumnType::Text;
+    let fields = [
+        (Some(range), declared, Some(&integer)),
+        (None, declared, Some(&integer)),
+        (Some("a"), "b.c.d", Some(&boolean)),
+        (Some("a"), "b.c.d", Some(&text)),
+    ];
+    let original = schema
+        .add_virtual_columns_with_control(fields, &control)
+        .unwrap();
+    assert_eq!(layout, original.columns().as_ptr());
+    assert_eq!(original.column_type(0), Some(&ColumnType::Text));
+    assert_eq!(original.physical_width(), 1);
+    {
+        let mut names = original.typed_virtual_identities();
+        let (identity, ty) = names.next().unwrap();
+        assert_eq!(
+            (identity.qualifier(), identity.column()),
+            (Some("a"), "b.c.d")
+        );
+        assert_eq!(ty, Some(&ColumnType::Boolean));
+        assert!(names.next().is_none());
+    }
+
+    let retained = budget.used();
+    let addition = [(None, "next", Some(&integer))];
+    let expanded = original
+        .clone()
+        .add_virtual_columns_with_control(addition, &control)
+        .unwrap();
+    assert!(!original.has_unqualified_column("next"));
+    assert!(expanded.has_unqualified_column("next"));
+    assert!(expanded.has_qualified_column("a", "b.c.d"));
+    assert_eq!(expanded.columns(), original.columns());
+    assert_eq!(expanded.physical_width(), original.physical_width());
+    drop(expanded);
+    assert_eq!(budget.used(), retained);
+    drop(original);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
 fn constructing_empty_schema_indexes_does_not_allocate() {
     use crate::schema::SchemaMap;
     use uqa_core::memory::OwnedMap;

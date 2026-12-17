@@ -143,19 +143,25 @@ impl SchemaScope {
                     .map(|column| (column.name.as_str(), Some(&column.ty), column.collation_oid)),
                 &control,
             )?;
-            let schema = crate::semantics::bound_source_schema_with_control(
-                &schema,
-                bound_columns.as_deref(),
-                &control,
-            )?;
-            let schema = self.alias_relation_schema(&schema, name, qualifier, column_aliases)?;
+            // The declaration already has the selected qualifier. Only a
+            // stored projection or an alias list can change these columns.
+            let schema = if bound_columns.is_none() && column_aliases.is_empty() {
+                self.relation_row_schema(schema, name, qualifier)?
+            } else {
+                let selected = crate::semantics::bound_source_schema_with_control(
+                    &schema,
+                    bound_columns.as_deref(),
+                    &control,
+                )?;
+                self.alias_relation_schema(&selected, name, qualifier, column_aliases)?
+            };
             let schema = if table.columns.is_empty() && !table.columns_declared {
                 RowSchema::with_open_columns_with_control(&schema, Some(qualifier), &control)?
             } else {
                 schema
             };
             return crate::binding::analysis::with_table_pseudo_columns_with_control(
-                &schema, qualifier, &control,
+                schema, qualifier, &control,
             );
         }
         let mut foreign_schema = None;

@@ -142,16 +142,17 @@ fn native_conflict_metadata_borrows_defaults_and_releases_catalog_guards(
         "{provider:?}: {measured:?}"
     );
     let output = output.unwrap();
+    // Preparing after the edit also retires the previous catalog generation.
+    // Count the returned plan's own allocations when its sole owner releases them.
+    let retained = output.reserved_bytes();
+    assert_eq!(memory.used(), baseline + occupied.bytes() + retained);
+    let released = allocation_counter::measure(|| drop(output));
+    assert_eq!(released.bytes_total, 0, "{provider:?}: {released:?}");
     assert_eq!(
-        output.reserved_bytes(),
-        usize::try_from(measured.bytes_current).unwrap(),
-        "{provider:?}: {measured:?}"
+        released.bytes_current,
+        -i64::try_from(retained).unwrap(),
+        "{provider:?}: {measured:?}, {released:?}"
     );
-    assert_eq!(
-        memory.used(),
-        baseline + occupied.bytes() + output.reserved_bytes()
-    );
-    drop(output);
     assert_eq!(memory.used(), baseline + occupied.bytes());
     for token in [resources.cancellation(), runtime.cancellation] {
         token.cancel();

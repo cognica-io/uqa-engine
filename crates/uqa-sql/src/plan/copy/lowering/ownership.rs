@@ -39,12 +39,18 @@ impl Drop for Scope<'_, '_> {
 }
 
 impl<'c> Copying<'c> {
-    pub(super) fn enter_plan_node(&mut self) -> Result<Scope<'_, 'c>> {
+    /// A suspended child field owns its context until its completed memory
+    /// is transferred to the parent. A borrowed field restores it through Scope.
+    pub(super) fn child_plan_context(&self) -> Result<Context> {
         let parent = match &self.plan_retirement {
             Some(parent) => parent.clone(),
             None => Context::new(&self.control)?,
         };
-        let child = parent.child(&self.control)?;
+        parent.child(&self.control)
+    }
+
+    pub(super) fn enter_plan_node(&mut self) -> Result<Scope<'_, 'c>> {
+        let child = self.child_plan_context()?;
         let previous = self.plan_retirement.replace(child);
         Ok(Scope {
             copying: self,

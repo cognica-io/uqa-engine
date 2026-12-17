@@ -29,8 +29,7 @@ impl RowSchema {
         if generated.is_empty() {
             return Ok(input.clone());
         }
-        let mut metadata = super::copy::metadata(input, control)?;
-        metadata.binding_only = SchemaMap::from_produced(
+        let binding_only = SchemaMap::from_produced(
             input
                 .typed_virtual_identities()
                 .map(|(identity, ty)| {
@@ -56,6 +55,8 @@ impl RowSchema {
                 ),
             control,
         )?;
+        let mut metadata =
+            super::copy::metadata_with_virtual_columns(input, binding_only, control)?;
         metadata.extra_ambiguous_unqualified = SchemaSet::from_produced(
             input
                 .index
@@ -122,8 +123,7 @@ impl RowSchema {
         {
             return Ok(self.clone());
         }
-        let mut metadata = super::copy::metadata(self, control)?;
-        metadata.binding_only = SchemaMap::from_produced(
+        let binding_only = SchemaMap::from_produced(
             self.typed_virtual_identities()
                 .filter(|(identity, _)| {
                     identity.qualifier().is_some()
@@ -137,6 +137,7 @@ impl RowSchema {
                 }),
             control,
         )?;
+        let metadata = super::copy::metadata_with_virtual_columns(self, binding_only, control)?;
         super::copy::with_metadata(self, metadata, control)
     }
 
@@ -145,28 +146,37 @@ impl RowSchema {
         columns: impl IntoIterator<Item = (Option<&'a str>, &'a str, Option<&'a ColumnType>)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        input
+            .clone()
+            .add_virtual_columns_with_control(columns, control)
+    }
+
+    /// Add binding-only names to a finished layout. The virtual map owns its
+    /// reservations separately and adds no physical columns or index entries.
+    pub(crate) fn add_virtual_columns_with_control<'a>(
+        mut self,
+        columns: impl IntoIterator<Item = (Option<&'a str>, &'a str, Option<&'a ColumnType>)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let mut selected = ProductionMap::new(*control);
         for (qualifier, column, ty) in columns {
-            let identity = ColumnIdentity::from_parts_with_control(qualifier, column, control)?;
-            let exists = if qualifier.is_some() {
-                input.has_qualified_identity(&identity)
-            } else {
-                input.index.ambiguous_unqualified.contains(column)
-                    || input.index.unqualified.contains_key(column)
-                    || input.index.aliases.contains_key(&*identity)
-                    || input.index.cold.binding_only.contains_key(&*identity)
+            control.check()?;
+            let exists = match qualifier {
+                Some(range) => self.has_qualified_column(range, column),
+                None => {
+                    self.index.ambiguous_unqualified.contains(column)
+                        || self.has_unqualified_column(column)
+                }
             };
             if !exists && selected.get(&(qualifier, column)).is_none() {
                 selected.insert_copy((qualifier, column), ty)?;
             }
         }
         if selected.is_empty() {
-            return Ok(input.clone());
+            return Ok(self);
         }
-        let mut metadata = super::copy::metadata(input, control)?;
-        metadata.binding_only = SchemaMap::from_produced(
-            input
-                .typed_virtual_identities()
+        let binding_only = SchemaMap::from_produced(
+            self.typed_virtual_identities()
                 .map(|(identity, ty)| {
                     Ok((
                         identity.clone_with_control(control)?,
@@ -181,13 +191,13 @@ impl RowSchema {
                 })),
             control,
         )?;
-        super::copy::with_metadata(input, metadata, control)
-    }
-
-    pub(crate) fn has_qualified_identity(&self, identity: &ColumnIdentity) -> bool {
-        self.index.qualified.contains_key(identity)
-            || self.index.aliases.contains_key(identity)
-            || self.index.cold.binding_only.contains_key(identity)
+        if let Some(index) = std::sync::Arc::get_mut(&mut self.index) {
+            index.cold.binding_only = binding_only;
+            control.check()?;
+            return Ok(self);
+        }
+        let metadata = super::copy::metadata_with_virtual_columns(&self, binding_only, control)?;
+        super::copy::with_metadata(&self, metadata, control)
     }
 
     pub(crate) fn qualified_identity_type(&self, identity: &ColumnIdentity) -> Option<&ColumnType> {

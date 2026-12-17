@@ -372,12 +372,11 @@ impl SchemaScope {
 }
 
 pub(super) fn with_table_pseudo_columns_with_control(
-    schema: &RowSchema,
+    schema: RowSchema,
     qualifier: &str,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<RowSchema, SQLError> {
-    RowSchema::with_virtual_columns_with_control(
-        schema,
+    schema.add_virtual_columns_with_control(
         [
             (
                 Some(qualifier),

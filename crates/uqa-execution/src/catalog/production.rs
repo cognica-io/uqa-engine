@@ -61,8 +61,15 @@ impl CatalogReadView {
         }
     }
 
-    pub fn downgrade_generation(&self) -> super::WeakCatalogReadGeneration {
-        super::WeakCatalogReadGeneration(Arc::downgrade(&self.snapshot))
+    pub fn cache_generation(&self) -> super::CachedCatalogReadGeneration {
+        use super::{CachedCatalogReadGeneration, GenerationReference};
+        CachedCatalogReadGeneration(
+            if self.snapshot.is_controlled() || self.snapshot.graph_overlay.is_some() {
+                GenerationReference::Scoped(Arc::downgrade(&self.snapshot))
+            } else {
+                GenerationReference::Shared(Arc::clone(&self.snapshot))
+            },
+        )
     }
 }
 

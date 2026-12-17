@@ -242,19 +242,32 @@ impl<P: PredicateOutput> Context<'_, '_, P> {
     }
     fn source(
         &mut self,
+        source: MutableSourcePlan,
+        external: &[&ScalarExpr],
+        block: Option<&uqa_sql::plan::QueryBlockPlan>,
+    ) -> OptimizerResult<MutableSourcePlan> {
+        source.try_map_postorder(
+            self.storage,
+            self.work,
+            |_, slot| {
+                if slot.is_none() {
+                    (external, block)
+                } else {
+                    (&[][..], None)
+                }
+            },
+            |source, (predicates, block)| self.select_source(source, predicates, block),
+        )
+    }
+
+    fn select_source(
+        &mut self,
         mut source: MutableSourcePlan,
         external: &[&ScalarExpr],
         block: Option<&uqa_sql::plan::QueryBlockPlan>,
     ) -> OptimizerResult<MutableSourcePlan> {
-        self.work.check().map_err(SQLError::from)?;
         match &*source {
             SourcePlan::Join { .. } => {
-                source = source.try_map_child(SourceChildSlot::Left, self.storage, |source| {
-                    self.source(source, &[], None)
-                })?;
-                source = source.try_map_child(SourceChildSlot::Right, self.storage, |source| {
-                    self.source(source, &[], None)
-                })?;
                 if let Some((target, choice)) =
                     crate::plan_cost::PlanCostEstimator::new(self.statistics)
                         .lateral_model_access(&source, self.work)?

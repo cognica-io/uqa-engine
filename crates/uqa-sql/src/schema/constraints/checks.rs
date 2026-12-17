@@ -60,8 +60,7 @@ fn predicate_row_schema(
     if let Some(row_type) = row_type {
         schema = schema.with_relation_row_type_with_control(qualifier, row_type, control)?;
     }
-    RowSchema::with_virtual_columns_with_control(
-        &schema,
+    schema.add_virtual_columns_with_control(
         attributes.iter().flat_map(|attribute| {
             [None, Some(qualifier)]
                 .map(|range| (range, attribute.name(), Some(attribute.column_type())))

@@ -7,8 +7,8 @@
 //! Complete query transformation follows the existing CTE, source, scalar and child-query order without moving selected syntax before its callback.
 
 use super::{
-    MutableQueryPlan, QueryPlan, RelationalPlan, RewriteMemory, SQLError, SourceChildSlot,
-    SourcePlan,
+    Field, MutableQueryPlan, QueryPlan, RelationalPlan, RewriteMemory, SQLError, SourcePlan,
+    Sources,
 };
 use crate::plan::{CTEPlan, CTEPlanBody, ScalarNodeTransform};
 use input::{checkpoint, Immediate, Input};
@@ -140,53 +140,34 @@ fn query_child<'a>(memory: &'a mut RewriteMemory, field: &str) -> &'a mut Option
 
 pub(in crate::plan::mutable) async fn source_from<I: Input>(
     source: &mut SourcePlan,
-    mut memory: Option<&mut RewriteMemory>,
+    memory: Option<&mut RewriteMemory>,
     control: &ProductionControl<'_>,
     input: &mut I,
 ) -> Result<(), SQLError> {
-    source_children_from(source, memory.as_deref_mut(), control, input).await?;
-    super::roots::source(source, memory, control, input).await
+    let mut sources = Sources::new(source, memory, control)?;
+    while let Some(field) = sources.next()? {
+        checkpoint(control, input).await?;
+        if let Field::Query(body, memory) = field {
+            input.query(body, memory, control)?.await?;
+        } else {
+            field.scalars(control, input).await?;
+        }
+    }
+    Ok(())
 }
 
 pub(in crate::plan::mutable) async fn source_children_from<I: Input>(
     source: &mut SourcePlan,
-    mut memory: Option<&mut RewriteMemory>,
+    memory: Option<&mut RewriteMemory>,
     control: &ProductionControl<'_>,
     input: &mut I,
 ) -> Result<(), SQLError> {
-    checkpoint(control, input).await?;
-    match source {
-        SourcePlan::Join { left, right, .. } => {
-            input
-                .source(
-                    left,
-                    memory
-                        .as_mut()
-                        .map(|memory| SourceChildSlot::Left.memory_mut(memory)),
-                    control,
-                )?
-                .await?;
-            input
-                .source(
-                    right,
-                    memory
-                        .as_mut()
-                        .map(|memory| SourceChildSlot::Right.memory_mut(memory)),
-                    control,
-                )?
-                .await?;
-        }
-        SourcePlan::Subquery { body, .. } => {
-            let memory = memory.as_mut().map(|memory| {
-                memory
-                    .field_mut("body")
-                    .as_mut()
-                    .expect("source query box")
-                    .field_mut("query")
-            });
+    let mut sources = Sources::new(source, memory, control)?;
+    while let Some(field) = sources.next()? {
+        checkpoint(control, input).await?;
+        if let Field::Query(body, memory) = field {
             input.query(body, memory, control)?.await?;
         }
-        _ => {}
     }
     Ok(())
 }

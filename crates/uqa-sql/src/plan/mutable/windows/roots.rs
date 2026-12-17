@@ -7,8 +7,7 @@
 //! Window consumers use the same paired scalar fields as statement rewrites.
 
 use super::{
-    checkpoint, Input, MutableQueryPlan, MutableSourcePlan, ProductionControl, SQLError,
-    SourceChildSlot, SourcePlan, SourceScope, Windows,
+    Input, MutableQueryPlan, MutableSourcePlan, ProductionControl, SQLError, SourceScope, Windows,
 };
 use crate::plan::{
     mutable::{
@@ -72,17 +71,7 @@ pub(super) async fn source<I: Input>(
     control: &ProductionControl<'_>,
     input: &mut I,
 ) -> Result<(), SQLError> {
-    checkpoint(control, input).await?;
-    if matches!(&**source, SourcePlan::Join { .. }) {
-        for child in [SourceChildSlot::Left, SourceChildSlot::Right] {
-            let mut slot = source.child_slot(child);
-            let value = input
-                .source(slot.take(), SourceScope::Roots(resolved.clone()), control)?
-                .await?;
-            slot.restore(value);
-        }
-    }
-    roots::source(
+    super::super::nodes::local_source_from(
         &mut source.source,
         source.memory.as_mut(),
         control,

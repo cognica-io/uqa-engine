@@ -97,6 +97,8 @@ fn identity_comparison_keeps_binary_suffixes_and_registry_reuse_is_bounded() {
     let directory = tempfile::tempdir().unwrap();
     let coordinator = FileLockCoordinator::open(&directory.path().join("identities.db")).unwrap();
     let cancel = uqa_core::CancellationToken::new();
+    let registry_size = || std::fs::metadata(&coordinator.relation_path).unwrap().len();
+    let empty_size = registry_size();
     let left = vec![0xff; 8192];
     let mut right = left.clone();
     right[8191] = 0;
@@ -106,18 +108,28 @@ fn identity_comparison_keeps_binary_suffixes_and_registry_reuse_is_bounded() {
     assert_ne!(first.slot(), second.slot());
     assert_ne!(first.slot(), prefix.slot());
     assert_ne!(second.slot(), prefix.slot());
+    let pinned_size = registry_size();
+    assert!(pinned_size > empty_size);
     drop((first, second, prefix));
+    // Compare identical slot populations in the same registry. Its fixed
+    // schema also holds backend and wait state and depends on SQLite's page size.
+    let mut first_reuse = None;
     for number in 0..128 {
         let key = format!("short-lived relation {number}");
         let identity = coordinator.pin_relation(key.as_bytes(), &cancel).unwrap();
         assert_eq!(identity.slot(), 0);
+        let size = registry_size();
+        let bound = *first_reuse.get_or_insert(size);
+        assert!(
+            size <= bound,
+            "slot reuse {number} grew the registry from {bound} to {size} bytes"
+        );
     }
     assert_eq!(coordinator.relation_registry_counts(), (0, 3));
-    let registry_size = || std::fs::metadata(&coordinator.relation_path).unwrap().len();
     let reused_size = registry_size();
     assert!(
-        reused_size < 128 * 1024,
-        "{reused_size} bytes after slot reuse"
+        reused_size < pinned_size,
+        "replacing a long key did not return its overflow pages"
     );
     // Replacing this key journals more pages than the registry keeps between allocations.
     let large = vec![0xff; 128 * 1024];

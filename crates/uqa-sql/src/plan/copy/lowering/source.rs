@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     ast::{FromClause, SelectStmt},
-    construction::{retain_with, Read},
+    construction::{retain_with, Read, Stack},
     plan::{
         retirement::construction::Prefix, AggregateClassifier, JoinExecutionStrategy, QueryPlan,
         SourcePlan,
@@ -24,11 +24,6 @@ use std::future::{ready, Future};
 pub(super) mod leaf;
 
 pub(super) trait Input<'s, 'c>: leaf::Input<'s> {
-    fn source(
-        &mut self,
-        source: &'s FromClause,
-        copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Prefix<SourcePlan>>> + Send;
     fn query(
         &mut self,
         source: &'s SelectStmt,
@@ -56,17 +51,6 @@ impl Copying<'_> {
 }
 
 impl<'s, 'c> Input<'s, 'c> for InlineScalarInput<'_, '_> {
-    fn source(
-        &mut self,
-        source: &'s FromClause,
-        copying: &mut Copying<'c>,
-    ) -> impl Future<Output = Result<Prefix<SourcePlan>>> + Send {
-        ready(
-            copying
-                .lower_source(source, self.aggregates, self.arena)
-                .map(|source| copying.retain_plan(source)),
-        )
-    }
     fn query(
         &mut self,
         source: &'s SelectStmt,
@@ -85,42 +69,99 @@ pub(super) async fn construct<'s, 'c, I: Input<'s, 'c>>(
     copying: &mut Copying<'c>,
     input: &mut I,
 ) -> Result<Prefix<SourcePlan>> {
-    copying.check()?;
-    match source {
-        FromClause::Join { .. } => {
-            retain_with(copying.control, || join(source, copying, input))?.await
+    // The query-local arena must see the left source, right source and ON
+    // expression in order. Keep unfinished joins on the admitted work stack
+    // so neither an inline caller nor a suspended input polls recursively.
+    let mut frames = Stack::<JoinFrame<'_, '_>>::new(copying.control);
+    let mut source = source;
+    'descend: loop {
+        let parent = frames
+            .last_mut()
+            .map_or(&mut *copying, |frame| &mut frame.child);
+        parent.check()?;
+        let mut result = match source {
+            FromClause::Join { left, .. } => {
+                input.checkpoint().await?;
+                let frame = JoinFrame::begin(source, None, parent)?;
+                frames.try_push(frame)?;
+                source = left;
+                continue;
+            }
+            FromClause::Subquery { .. } => {
+                retain_with(parent.control, || subquery(source, parent, input))?.await?
+            }
+            _ => {
+                let value =
+                    retain_with(parent.control, || leaf::construct(source, parent, input))?.await?;
+                parent.retain_plan(value.take())
+            }
+        };
+        while let Some(frame) = frames.pop() {
+            let parent = frames
+                .last_mut()
+                .map_or(&mut *copying, |frame| &mut frame.child);
+            let JoinFrame {
+                source: node,
+                left,
+                mut edge,
+                child,
+            } = frame;
+            edge.finish_input_field("source", child);
+            let value = edge.retain_plan(edge.finish_box(result, Prefix::take)?);
+            if let Some(left) = left {
+                parent.finish_input_field("right", edge);
+                result =
+                    retain_with(parent.control, || join(node, left, value, parent, input))?.await?;
+            } else {
+                parent.finish_input_field("left", edge);
+                let FromClause::Join { right, .. } = node else {
+                    unreachable!("join frame")
+                };
+                source = right;
+                let frame = JoinFrame::begin(node, Some(value), parent)?;
+                frames.try_push(frame)?;
+                continue 'descend;
+            }
         }
-        FromClause::Subquery { .. } => {
-            retain_with(copying.control, || subquery(source, copying, input))?.await
-        }
-        _ => {
-            let source =
-                retain_with(copying.control, || leaf::construct(source, copying, input))?.await?;
-            Ok(copying.retain_plan(source.take()))
-        }
+        return Ok(result);
     }
 }
 
-async fn source_child<'s, 'c, I: Input<'s, 'c>>(
+struct JoinFrame<'s, 'c> {
     source: &'s FromClause,
-    copying: &mut Copying<'c>,
-    input: &mut I,
-) -> Result<Prefix<Box<SourcePlan>>> {
-    copying.admit_box::<SourcePlan>()?;
-    let source = Read::new(copying.control, input.source(source, copying))?.await?;
-    let source = copying.finish_box(source, Prefix::take)?;
-    Ok(copying.retain_plan(source))
+    left: Option<Prefix<Box<SourcePlan>>>,
+    edge: Copying<'c>,
+    child: Copying<'c>,
+}
+
+impl<'s, 'c> JoinFrame<'s, 'c> {
+    fn begin(
+        source: &'s FromClause,
+        left: Option<Prefix<Box<SourcePlan>>>,
+        parent: &mut Copying<'c>,
+    ) -> Result<Self> {
+        let mut edge = parent.begin_input_field()?;
+        edge.admit_box::<SourcePlan>()?;
+        let mut child = edge.begin_input_field()?;
+        child.plan_retirement = Some(edge.child_plan_context()?);
+        Ok(Self {
+            source,
+            left,
+            edge,
+            child,
+        })
+    }
 }
 
 async fn join<'s, 'c, I: Input<'s, 'c>>(
     source: &'s FromClause,
+    left: Prefix<Box<SourcePlan>>,
+    right: Prefix<Box<SourcePlan>>,
     copying: &mut Copying<'c>,
     input: &mut I,
 ) -> Result<Prefix<SourcePlan>> {
     let FromClause::Join {
         comma,
-        left,
-        right,
         kind,
         on,
         using,
@@ -128,19 +169,11 @@ async fn join<'s, 'c, I: Input<'s, 'c>>(
         alias,
         column_aliases,
         lateral,
+        ..
     } = source
     else {
         unreachable!("join source")
     };
-    input.checkpoint().await?;
-    let left = field!(copying, "left", |field| source_child(
-        left, &mut field, input
-    )
-    .await?);
-    let right = field!(copying, "right", |field| source_child(
-        right, &mut field, input
-    )
-    .await?);
     let on = field!(copying, "on", |field| construct_optional_scalar(
         on.as_ref(),
         &mut field,

@@ -100,10 +100,10 @@ impl StructuralInput for Immediate<'_, '_, '_> {
         )))
     }
     fn source<'v>(
-        &mut self,
+        &'v mut self,
         value: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<(), SQLError>> + Send, SQLError> {
         Ok(ready(inline(nodes::transformation::source_children_from(
             value,
@@ -163,10 +163,10 @@ impl Input for Immediate<'_, '_, '_> {
 
 impl nodes::LocalSourceInput for Immediate<'_, '_, '_> {
     fn local_source<'v>(
-        &mut self,
+        &'v mut self,
         source: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<(), SQLError>> + Send, SQLError> {
         Ok(ready(inline(nodes::local_source_from(
             source,

@@ -39,6 +39,7 @@ pub trait SchemaExpressionCatalog:
                     "operator class lookup requires a namespace catalog".into(),
                 ))
             },
+            |_, name| Ok(crate::expr::quote_ident(name)),
         )
     }
 

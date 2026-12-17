@@ -22,6 +22,7 @@ mod joins;
 mod metadata;
 mod parents;
 mod references;
+pub(super) mod traversal;
 pub use joins::{MutableJoinParts, MutableJoinShell};
 
 /// A source whose child and scalar constructor records follow consuming edits.
@@ -155,13 +156,9 @@ impl MutableSourcePlan {
         };
         Ok(Some(super::edits::Slot::new(
             query.as_mut(),
-            self.memory.as_mut().map(|memory| {
-                memory
-                    .field_mut(field)
-                    .as_mut()
-                    .expect("source query box")
-                    .field_mut("query")
-            }),
+            self.memory
+                .as_mut()
+                .map(|memory| query_memory(memory, field)),
         )))
     }
 
@@ -265,6 +262,27 @@ impl std::ops::Deref for MutableSourcePlan {
     }
 }
 
+fn query_memory<'a>(memory: &'a mut RewriteMemory, field: &str) -> &'a mut Option<RewriteMemory> {
+    memory
+        .field_mut(field)
+        .as_mut()
+        .expect("source query box")
+        .field_mut("query")
+}
+
+fn child_memory(memory: &mut Option<RewriteMemory>) -> &mut Option<RewriteMemory> {
+    memory
+        .as_mut()
+        .expect("source box owner")
+        .field_mut("source")
+}
+
+fn predicate_memory(
+    memory: &mut Option<RewriteMemory>,
+) -> &mut Option<crate::plan::scalar::ScalarMemory> {
+    memory.as_mut().expect("join predicate").scalar_mut()
+}
+
 impl SourceChildSlot {
     fn source_mut(self, source: &mut SourcePlan) -> &mut SourcePlan {
         let SourcePlan::Join { left, right, .. } = source else {
@@ -278,15 +296,11 @@ impl SourceChildSlot {
     }
 
     pub(super) fn memory_mut(self, memory: &mut RewriteMemory) -> &mut Option<RewriteMemory> {
-        memory
-            .field_mut(if matches!(self, Self::Left) {
-                "left"
-            } else {
-                "right"
-            })
-            .as_mut()
-            .expect("source box owner")
-            .field_mut("source")
+        child_memory(memory.field_mut(if matches!(self, Self::Left) {
+            "left"
+        } else {
+            "right"
+        }))
     }
 }
 
@@ -311,11 +325,7 @@ impl SourceScalarSlot {
         memory: &mut RewriteMemory,
     ) -> &mut Option<crate::plan::scalar::ScalarMemory> {
         match self {
-            Self::JoinOn => memory
-                .field_mut("on")
-                .as_mut()
-                .expect("join predicate")
-                .scalar_mut(),
+            Self::JoinOn => predicate_memory(memory.field_mut("on")),
             Self::Value { row, column } => item(memory, "rows", row).scalar_item_mut(column),
             Self::Argument(index) => item(memory, "args", index).scalar_mut(),
             Self::GroupArgument { function, argument } => {

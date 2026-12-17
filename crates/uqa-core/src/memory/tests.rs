@@ -10,6 +10,19 @@ mod asynchronous;
 mod children;
 
 #[test]
+fn zero_byte_output_keeps_its_allowance_identity() {
+    let budget = MemoryBudget::new(0);
+    let control = ProductionControl::with_budget(&budget);
+    let charged = control.finish((), control.empty_reservation()).unwrap();
+    let ordinary = ProductionControl::uncontrolled().finish((), None).unwrap();
+    assert_eq!(charged.reserved_bytes(), ordinary.reserved_bytes());
+    assert!(charged.is_controlled());
+    assert!(charged.is_retained_by(&budget));
+    assert!(!ordinary.is_controlled());
+    assert!(!ordinary.is_retained_by(&budget));
+}
+
+#[test]
 fn admitted_owned_mapping_retires_input_before_allowance_on_error_and_unwind() {
     use std::sync::{
         atomic::{AtomicUsize, Ordering},

@@ -55,7 +55,8 @@ pub(in crate::binding) fn with_query_source_columns_with_control(
         })?;
         if qualifiers.len() == 1 {
             let (qualifier, ()) = qualifiers.iter().next().expect("one qualifier");
-            if nullable.get(qualifier).is_none() && schema.has_qualified_column(qualifier, "_score")
+            if nullable.get(qualifier).is_none()
+                && schema.has_qualified_column(qualifier, crate::semantics::SCORE_COLUMN)
             {
                 scored.insert_copy(*qualifier, ())?;
             }
@@ -65,9 +66,12 @@ pub(in crate::binding) fn with_query_source_columns_with_control(
     if scored.len() != 1 {
         return Ok(schema);
     }
-    RowSchema::with_virtual_columns_with_control(
-        &schema,
-        [(None, "_score", Some(&ColumnType::DoublePrecision))],
+    schema.add_virtual_columns_with_control(
+        [(
+            None,
+            crate::semantics::SCORE_COLUMN,
+            Some(&ColumnType::DoublePrecision),
+        )],
         control,
     )
 }

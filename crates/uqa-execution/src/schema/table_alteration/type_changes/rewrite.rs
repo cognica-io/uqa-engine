@@ -183,7 +183,7 @@ impl TypeRewrites {
                 &relation.table,
                 &relation.qualifier,
             )?;
-            crate::schema::indexes::type_changes::validate(
+            crate::schema::indexes::type_changes::rebind(
                 &context.schema_moves.indexes,
                 &context.columns.analysis.bindings,
                 &relation.table,

@@ -29,14 +29,13 @@ impl CapturedRoutines {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        let mut reader = DefinitionImageReader::start(
-            ImageFrame::NextRoutine,
+        let mut reader = DefinitionImageReader::with_root(
+            super::super::Root::Routines(self.iter()),
             *b"UQAROU01",
             self.len(),
             memory,
             cancellation,
         )?;
-        reader.routines = Some(self.iter());
         reader.statement_expressions = true;
         Ok(reader)
     }
@@ -66,13 +65,14 @@ impl RoutineRegistry {
     }
 }
 
-impl DefinitionImageReader<'_> {
-    pub(in super::super) fn next_routine(&mut self) -> Result<(), SQLError> {
-        if let Some((name, values)) = self.routines.as_mut().and_then(Iterator::next) {
-            self.fields.text(name);
-            self.push(ImageFrame::NextRoutine)?;
-            self.push(ImageFrame::Plan(Frame::Node(values, 0)))?;
-        }
+impl<'a> DefinitionImageReader<'a> {
+    pub(in super::super) fn routine_entry(
+        &mut self,
+        name: &'a str,
+        values: &'a Vec<crate::routines::SQLRoutine>,
+    ) -> Result<(), SQLError> {
+        self.fields.text(name);
+        self.push(ImageFrame::Plan(Frame::Node(values, 0)))?;
         Ok(())
     }
 }
