@@ -111,13 +111,11 @@ impl CatalogReadView {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<ColumnType>, SQLError> {
         control.check()?;
-        let key = match domain {
-            FieldDomain::Builtin(oid) => {
-                let ty = uqa_sql::catalog::type_metadata::builtin_scalar_type(oid)
-                    .ok_or_else(|| error("42704", "missing model field type"))?;
-                return Ok(ty.clone_with_control(control)?);
-            }
-            FieldDomain::Export(key) => key,
+        let FieldDomain::Export(key) = domain else {
+            let ty = domain
+                .builtin_type()
+                .ok_or_else(|| error("42704", "missing model field type"))?;
+            return Ok(ty.clone_with_control(control)?);
         };
         let shell = self.model_field_type(package, key, control)?;
         Ok(shell.column_type_with_control(control)?)

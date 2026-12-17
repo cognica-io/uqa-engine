@@ -24,6 +24,7 @@ SHARED = (
     ".cargo/*", "crates/uqa-ffi/*", "examples/c/*",
     ".github/scripts/free-linux-runner-disk.sh", ".github/actions/setup-python/*",
     "scripts/c_consumer_execution.py",
+    "examples/extensions/*/*.h", "examples/extensions/*/package.json",
 )
 BINDINGS = (
     "crates/uqa-core/src/*", "crates/uqa-api/src/*arrow*",

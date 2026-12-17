@@ -45,23 +45,23 @@ pub struct UQAType {
 }
 
 impl UQAType {
-    fn new(ty: &ColumnType, session: Option<&Arc<Session>>) -> boundary::Result<Box<Self>> {
-        let control =
-            session.map_or_else(ProductionControl::uncontrolled, |session| session.control());
+    fn new(
+        ty: &ColumnType,
+        session: Option<&Arc<Session>>,
+        control: &ProductionControl<'_>,
+    ) -> boundary::Result<Box<Self>> {
         let memory = control.reserve(size_of::<Self>())?;
         boundary::boxed(Self {
-            native: ty.clone_with_control(&control)?,
+            native: ty.clone_with_control(control)?,
             session: session.cloned(),
-            children: TypeViews::new(&control),
-            fields: fields::FieldViews::new(&control),
+            children: TypeViews::new(control),
+            fields: fields::FieldViews::new(control),
             _memory: memory,
         })
     }
 
     fn control(&self) -> ProductionControl<'_> {
-        self.session
-            .as_ref()
-            .map_or_else(ProductionControl::uncontrolled, |session| session.control())
+        self.children.control()
     }
 }
 

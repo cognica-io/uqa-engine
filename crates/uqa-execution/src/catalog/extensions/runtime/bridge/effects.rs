@@ -70,7 +70,7 @@ fn endpoint(bound: Option<Endpoint<'_>>, control: &ModelControl) -> ModelResult<
     })
 }
 
-pub(super) enum Window {
+pub enum Window {
     Key(Bytes),
     Range(Bound<Bytes>, Bound<Bytes>),
 }
@@ -96,7 +96,7 @@ enum Edit<'a> {
     },
 }
 
-pub(super) enum Mutation {
+pub enum Mutation {
     Replace {
         section: SectionID,
         key: Bytes,
@@ -162,7 +162,7 @@ impl Mutation {
     }
 }
 
-pub(super) enum Output {
+pub enum Output {
     Read(SectionID, Window, NonZeroU32),
     Stage(BudgetedVec<Mutation>),
     Rows(Produced<Vec<Value>>),
@@ -225,7 +225,7 @@ impl Output {
         })
     }
 
-    pub(super) fn effect(&self, control: &ModelControl) -> ModelResult<Effect<'_>> {
+    pub fn effect(&self, control: &ModelControl) -> ModelResult<Effect<'_>> {
         Ok(match self {
             Self::Read(section, window, maximum_rows) => {
                 let selection = match window {

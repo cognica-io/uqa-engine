@@ -16,8 +16,9 @@ mod table;
 pub use aggregate::*;
 pub use context::*;
 pub use registration::*;
+pub(crate) use resource::{DestroyState, Resource};
 pub use scalar::*;
-pub(crate) use support::HostError;
+pub(crate) use support::{accept, sql_error, HostError};
 pub use table::*;
 
 use crate::{

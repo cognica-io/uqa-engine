@@ -12,7 +12,6 @@ use uqa_core::memory::Produced;
 use uqa_sql::catalog::{
     extensions::models::{FieldDomain, ModelOrder},
     index::operator_classes::default_btree_operator_class,
-    type_metadata::builtin_scalar_type,
 };
 
 pub(super) fn derive(
@@ -28,14 +27,17 @@ pub(super) fn derive(
         let column = columns
             .get(key.position as usize)
             .ok_or_else(|| invalid("order position outside result"))?;
-        let FieldDomain::Builtin(oid) = column.domain else {
-            break;
-        };
-        let ty = builtin_scalar_type(oid).ok_or_else(|| invalid("unbound order type"))?;
-        if uqa_sql::schema::composites::type_is_collatable(ty) {
+        if matches!(column.domain, FieldDomain::Export(_)) {
             break;
         }
-        let Some(class) = default_btree_operator_class(ty) else {
+        let ty = column
+            .domain
+            .builtin_type()
+            .ok_or_else(|| invalid("unbound order type"))?;
+        if uqa_sql::schema::composites::type_is_collatable(&ty) {
+            break;
+        }
+        let Some(class) = default_btree_operator_class(&ty) else {
             break;
         };
         prefix.push_copy(ModelOrder {

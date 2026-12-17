@@ -46,6 +46,9 @@ pub enum ModelError {
     Cancelled(#[from] QueryCancelled),
     #[error("invalid model input: {0}")]
     Invalid(&'static str),
+    /// A host rejected an input and supplied its own diagnostic.
+    #[error("invalid model input: {0}")]
+    Rejected(String),
     #[error("invalid stored model record: {0}")]
     Corrupt(&'static str),
     #[error("invalid model effect: {0}")]
@@ -78,7 +81,7 @@ impl From<ModelError> for SQLError {
             ModelError::Codec(error) => {
                 return error.into_sql(uqa_sql::catalog::extensions::TypeFunction::Output)
             }
-            ModelError::Invalid(_) => "22023",
+            ModelError::Invalid(_) | ModelError::Rejected(_) => "22023",
             ModelError::Corrupt(_) => "XX001",
             ModelError::Limit(_) => "54000",
             ModelError::Panic | ModelError::Protocol(_) | ModelError::Callback(_) => "XX000",

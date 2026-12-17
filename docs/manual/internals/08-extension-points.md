@@ -62,7 +62,7 @@ cargo test --locked -p example-extensibility -- rational::tests
 
 ## Host data models
 
-A Rust package can register a data model in `SQLExtension::models`. Use `uqa_engine::extensions::models` for its descriptor, callback and invocation types. A `ModelExportKey` identifies the model in the package. A `ModelFormatID` selects its sections and operations. An operation declares the types of its arguments and output, independently of any database contents. Use a built-in scalar OID or a local type export for each field. A scan names a default access path and declares the section, required argument positions, order and optional cardinality bound of each alternative. Field positions start at zero.
+A Rust package can register a data model in `SQLExtension::models`. Use `uqa_engine::extensions::models` for its descriptor, callback and invocation types. A `ModelExportKey` identifies the model in the package. A `ModelFormatID` selects its sections and operations. An operation declares the types of its arguments and output, independently of any database contents. Use a built-in scalar OID or a local type export for each field. Declare a fixed-width vector or tensor with a positive dimension, for example `{"vector": 2}` or `{"tensor": 3}`. A bare vector or tensor OID takes its width from each non-null value. Every tensor row must have the same width. A tensor with no rows needs an explicit dimension. A scan names a default access path and declares the section, required argument positions, order and optional cardinality bound of each alternative. Field positions start at zero.
 
 Use `Deployment::with_model` once per model export. The registry checks the logical package digest, the complete set of implementations, section and path references, limits and declared migration edges before opening the database. A model belongs to its SQL extension. Installing the extension records the logical contract. Reopening or restoring an installation requires the same contract. Neither operation calls the model to rebuild its definition. The loaded artifact and invocation state remain local to the process.
 
@@ -328,15 +328,48 @@ The current bare `DeepModel` JSON is a legacy unversioned format. A replacement 
 
 ## Language bindings
 
-Python, Node.js and Emscripten WASM use the same SQL engine. Each binding handles native values, errors, asynchronous calls and resource lifetimes.
+C, Python, Node.js and Emscripten WASM use the same SQL engine. Each binding manages its native values, errors, callback dispatch and resource lifetimes.
 
 | Binding | Special boundary |
 | --- | --- |
+| C | Borrowed value views, opaque handles, synchronous callback tables and explicit resource release |
 | Python | PyO3 value conversion, interpreter lock release, and Python callbacks |
 | Node.js | Node-API promises, synchronous variants, buffers, typed arrays, cancellation, and thread-safe JavaScript callback dispatch |
 | WASM | Emscripten request and reverse-callback dispatch, browser async lifecycle, callback-state ownership, and IndexedDB synchronization |
 
 When adding an engine method, decide explicitly whether each binding can support its storage, threading, native-library, callback, and security requirements. Absence from a binding should be deliberate and documented.
+
+### Authoring a package in C
+
+The [C implementation of ticks](../../../examples/extensions/ticks/ticks.h) uses the same [manifest](../../../examples/extensions/ticks/package.json) as the other hosts. It defines a signed 64-bit SQL type, a clock model, an indexed lookup and a migration. The [native client](../../../crates/uqa-ffi/tests/native/extensions.c) runs the package as both C11 and C++17.
+
+Build a `uqa_extension_package` for each package. Supply the manifest as UTF-8 and, for executable packages, pass the bytes of the implementation artifact. The engine hashes those bytes with the admitted manifest identity. An optional `expected_digest` checks the canonical manifest digest. SQL-only packages can omit the artifact and callback tables. Pass the entire array to `uqa_extension_registry_create(packages, count, &registry)` so one package can depend on another in the same set.
+
+```c
+#include <uqa/uqa_extension.h>
+
+uqa_status open_with_packages(const char *path, uqa_open_flags flags,
+                              uqa_extension_registry registry, uqa_engine *out) {
+    uqa_config config = NULL;
+    uqa_status status = uqa_config_create(&config);
+    if (status == UQA_OK) status = uqa_config_set_extension_registry(config, registry);
+    if (status == UQA_OK) status = uqa_engine_open(path, flags, config, out);
+    uqa_config_destroy(&config);
+    return status;
+}
+```
+
+Initialize the output handle to `NULL`. After opening, the host can call `uqa_extension_registry_destroy(&registry)` and run `CREATE EXTENSION ticks` on the new database. For a persistent database, supply a compatible registry on every open. For a full or incremental restore, set the registry on the destination configuration or let the restore inherit it from the authorizing engine. The archive contains the installed contracts and data. The host supplies the executable code.
+
+Each type descriptor binds an export ID to validation, text input and output, and any declared binary receive and send functions. Read the storage identity and optional type modifier from the callback context. Write output in chunks through `uqa_extension_writer_write_bytes` or `uqa_extension_writer_write_text_n`. The engine enforces the declared limits. A failed write invalidates the conversion, even when the callback ignores its status.
+
+A model's `begin` callback receives a create, scan, apply or migrate request. Store only the state needed for the next step. Each `resume` submits one read, one batch of mutations, one batch of rows or document IDs, or a completion. For a replacement, a null expected view requires an absent key and a null replacement deletes the record. The engine drives subsequent page, staging and consumption responses. For migration it supplies the source definition, reads the source data and stages writes in the target format. A rollback discards the target.
+
+Each `uqa_model_argument` reports its declared `builtin_oid` or package-local `export_id` at planning and execution time. Only `UQA_MODEL_ARGUMENT_KNOWN` supplies a value handle. Use `uqa_value_get_is_null` to distinguish a known SQL NULL from other known values. The declared type selects the accessor, so a `smallint` argument uses `uqa_value_get_int16`. A callback can return `uqa_callback_fail(UQA_ERROR_INVALID_ARGUMENT, message)` to explain a rejected input. A model reports SQLSTATE `22023`, a text input codec reports `22P02` and a binary receive codec reports `22P03`.
+
+Return an ordinary SQL value through the cell's `value` field. This includes handles created by `uqa_value_create_vector_f32` and `uqa_value_create_tensor_f32`. To emit an extension payload, leave `value` null and supply the export ID, format and bytes. The engine resolves the installed identity and validates the payload after the callback returns. An optimizer can declare unique keys, propose access paths and estimate work using argument kinds, requested order and available statistics. The planner compares costs and keeps the residual predicates.
+
+All views passed to callbacks expire on return. Copy any argument that must survive the call. A package may receive concurrent calls, while a single model state advances serially. Returning `UQA_OK` from `begin` transfers ownership of the state, even if the callback also recorded an error. The engine destroys that state once on completion, cancellation or failure. Keep host code loaded until the last user-data destructor runs. Report failures with `uqa_callback_fail` and keep exceptions inside the host.
 
 ### Authoring a package in Python or JavaScript
 

@@ -59,7 +59,7 @@ ffi_fn!(uqa_udf_context_set_result(context: *mut UQAUDFContext, value: *const UQ
     if context.result.is_some() { return Err(UQAError::state("function result is already assigned")); }
     let value = boundary::input(value)?;
     let value = execute::parameter(&context.session, value)?;
-    let value = UQAValue::owned(value, Some(Arc::clone(&context.session)))?;
+    let value = UQAValue::owned(value, Some(&context.session))?;
     context.result = Some(value);
     Ok(UQA_OK)
 });

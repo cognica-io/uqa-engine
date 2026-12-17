@@ -307,17 +307,18 @@ fn open(
     let defaults = UQAConfig::default();
     let config = config.unwrap_or(&defaults);
     let path = Path::new(path);
+    let startup = config.startup(uqa_engine::DatabaseStartup::default());
     let native = match backend {
         PersistentBackend::SQLiteNative { auto } => {
             let connection = sqlite_connection(path, config, auto)?;
             let provider = uqa_storage_sqlite::SQLiteStorageProvider::new(connection);
-            Engine::from_persistent_provider(Arc::new(provider))
+            startup.from_persistent_provider(Arc::new(provider), None, &[])
         }
         PersistentBackend::SQLiteKeyValue { auto } => {
             let connection = sqlite_connection(path, config, auto)?;
             let provider = uqa_storage_sqlite::SQLiteKeyValueStorage::from_connection(connection)
                 .map_err(|error| UQAError::display(UQA_ERROR_IO, &error))?;
-            Engine::from_persistent_provider(Arc::new(provider))
+            startup.from_persistent_provider(Arc::new(provider), None, &[])
         }
         PersistentBackend::Redb => {
             if config.key.is_some()
@@ -330,7 +331,7 @@ fn open(
             }
             let provider = uqa_storage_redb::RedbStorage::open(path)
                 .map_err(|error| UQAError::display(UQA_ERROR_IO, &error))?;
-            Engine::from_persistent_provider(Arc::new(provider))
+            startup.from_persistent_provider(Arc::new(provider), None, &[])
         }
     }
     .map_err(|error| UQAError::display(UQA_ERROR_IO, &error))?;
@@ -352,7 +353,8 @@ macro_rules! engine_open {
                 if config.key.is_some() || config.compression.is_some() || config.trusted_anchor.is_some() {
                     return Err(UQAError::invalid("memory databases do not accept encryption, compression or anchors"));
                 }
-                *out = publish_engine(Engine::new(), false, config.memory_limit)?;
+                let native = config.startup(uqa_engine::DatabaseStartup::default()).in_memory()?;
+                *out = publish_engine(native, false, config.memory_limit)?;
                 return Ok(UQA_OK);
             }
             let backend = PersistentBackend::from_flags(flags)?;

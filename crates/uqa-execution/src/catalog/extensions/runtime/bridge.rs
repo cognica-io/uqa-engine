@@ -14,6 +14,10 @@ mod planning;
 mod transport;
 mod values;
 
+/// Owned callback results shared by synchronous C callbacks and language
+/// generators. Only the model driver can validate and execute their effects.
+pub use effects::{Mutation, Output, Window};
+
 use super::{
     sql, ArtifactIdentity, Deployment, ExtensionRegistryBuilder, PackageError, TypeExportKey,
 };

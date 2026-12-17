@@ -18,6 +18,7 @@ mod copy;
 mod cursor;
 mod error;
 mod execute;
+mod extension;
 mod library;
 mod notice;
 mod notification;
@@ -48,6 +49,7 @@ pub use error::{
     uqa_error_get_statement_index, uqa_error_get_status, UQAError,
 };
 pub use execute::*;
+pub use extension::*;
 pub use library::*;
 pub use notice::*;
 pub use notification::*;

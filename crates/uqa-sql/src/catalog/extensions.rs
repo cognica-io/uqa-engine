@@ -238,10 +238,21 @@ impl ExtensionRegistryBuilder {
         input: &[u8],
         expected: Option<[u8; 32]>,
     ) -> Result<Self, PackageError> {
+        self.register_json_package(input, expected)
+            .map(|(registry, _)| registry)
+    }
+
+    /// Return the admitted identity so a native host can bind its executable
+    /// to the same normalized manifest without parsing or hashing it again.
+    pub fn register_json_package(
+        self,
+        input: &[u8],
+        expected: Option<[u8; 32]>,
+    ) -> Result<(Self, Arc<PackageIdentity>), PackageError> {
         if input.len() > self.remaining.bytes {
             return Err(PackageError::Limit("manifest bytes"));
         }
-        self.register_verified(serde_json::from_slice(input)?, expected)
+        self.register_package(serde_json::from_slice(input)?, expected)
     }
 
     pub fn register(self, package: PackageManifest) -> Result<Self, PackageError> {

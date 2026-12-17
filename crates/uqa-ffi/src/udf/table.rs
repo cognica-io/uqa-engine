@@ -88,17 +88,17 @@ impl SQLTableFunction for Table {
         })
         .map_err(sql_error)?;
         let callbacks = Callbacks::new(&session).map_err(sql_error)?;
-        let mut state = std::ptr::null_mut();
-        let status = callbacks.invoke(|| unsafe {
-            (self.create)(
-                arguments.pointer(),
-                arguments.count(),
-                self.data.pointer,
-                &raw mut state,
-            )
+        let status = callbacks.invoke(|| {
+            scan.resource.create(|out| unsafe {
+                (self.create)(
+                    arguments.pointer(),
+                    arguments.count(),
+                    self.data.pointer,
+                    out,
+                )
+            })
         });
         support::accept(&callbacks, status, false)?;
-        scan.resource.created(state);
         // Execution adopts these existing column and row buffers at its native boundary.
         Ok(SQLTableFunctionStream::from_source(
             columns.into_parts().0,
@@ -179,7 +179,7 @@ ffi_fn!(uqa_udf_row_sink_emit(sink: *mut UQAUDFRowSink, values: *const *const UQ
     row.reserve(values.len())?;
     for pointer in values {
         let parameter = execute::parameter(&sink.session, boundary::input(*pointer)?)?;
-        let value = UQAValue::owned(parameter, Some(Arc::clone(&sink.session)))?;
+        let value = UQAValue::owned(parameter, Some(&sink.session))?;
         row.push_produced((*value).into_native()?)?;
     }
     sink.row = Some(row.finish()?);

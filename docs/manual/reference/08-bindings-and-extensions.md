@@ -133,6 +133,44 @@ The [scalar C client](../../../crates/uqa-ffi/tests/native/udf.c) registers `c_s
 
 The C header `<uqa/uqa_arrow.h>` defines the standard Arrow C Data Interface. With the `arrow-export` Cargo feature, `uqa_result_export_arrow` exports an existing result and `uqa_cursor_fetch_arrow` consumes a bounded batch. `UQA_ARROW_LOSSLESS` preserves declared integer/float widths, text, bytes, UUID, JSON/JSONB identity and qualifying NUMERIC modifiers; unsupported types, unconstrained decimals and special decimal values return `UQA_ERROR_UNSUPPORTED`. `UQA_ARROW_SQL_TEXT` is the explicit alternative for SQL-formatted values. Column order, duplicate labels, NULL validity and empty descriptors are preserved. Schema and array releases are independent of the original handles and each other. Moved structs and detached children keep their required buffers and allowance leases. A failed cursor conversion is terminal. Builds without export retain unsupported stubs; enabling export alone does not enable Arrow or DuckDB FDW.
 
+### C extension packages
+
+Include [`<uqa/uqa_extension.h>`](../../../crates/uqa-ffi/include/uqa/uqa_extension.h) to [register packages before opening a database](../internals/08-extension-points.md#authoring-a-package-in-c). The [ticks example](../../../examples/extensions/ticks/ticks.h) implements type codecs, storage operations, planner callbacks and migration using C11 or C++17.
+
+| Operation | C API |
+| --- | --- |
+| Seal a set of manifests and callback tables | `uqa_extension_registry_create(packages, count, &registry)` |
+| Retain or clear a registry | `uqa_config_set_extension_registry(config, registry)` accepts `NULL` to clear the setting |
+| Retrieve an owned registry handle | `uqa_config_get_extension_registry(config, &registry)` returns `UQA_DONE` if unset |
+| Release a registry handle | `uqa_extension_registry_destroy(&registry)` |
+| Read an extension value | `uqa_value_get_extension(value, &view)` borrows the payload and reports the database, type incarnation and format |
+| Copy a value for parameter binding | `uqa_value_create_copy(value, &owned)` retains its type identity |
+
+Registry creation copies the descriptors and takes ownership of executable packages' user data only after the complete set passes validation. Each engine or restore job retains the selected registry. A restore configuration with no registry inherits the authorizing engine's registry. Supply a compatible package when reopening a database or resuming a persistent restore.
+
+For JSON and JSONB commands, `uqa_value_create_json_string_field(value, key, &field)` returns owned text. The `_n` form accepts the key length in bytes. JSON null produces a typed SQL NULL. An absent field returns `UQA_DONE` with no handle. A field of another kind returns `UQA_ERROR_TYPE`. Release the result with `uqa_value_destroy(&field)`.
+
+Read the string before destroying its owner. This program checks the unit supplied in a command.
+
+```c
+#include <uqa/uqa_extension.h>
+#include <string.h>
+
+int main(void) {
+    uqa_value command = NULL, field = NULL;
+    uqa_string_view text = {NULL, 0};
+    uqa_status status = uqa_value_create_jsonb("{\"unit\":\"ms\"}", &command);
+    if (status == UQA_OK)
+        status = uqa_value_create_json_string_field(command, "unit", &field);
+    if (status == UQA_OK)
+        status = uqa_value_get_text(field, &text);
+    int matched = status == UQA_OK && text.size == 2 && !memcmp(text.data, "ms", 2);
+    if (field) uqa_value_destroy(&field);
+    if (command) uqa_value_destroy(&command);
+    return matched ? 0 : 1;
+}
+```
+
 ## Native backup and restore
 
 C, Python and Node.js can capture an online backup of an embedded database, verify it, and restore it as a new writable Engine. C clients include `<uqa/uqa_backup.h>` and check the returned `uqa_status`. Create a local repository in a new directory or open an existing repository. A full capture needs only the source Engine and repository. To capture an incremental backup, pass the 16-byte ID of a completed compatible parent from that repository. Each child has a complete inventory and remains restorable after the parent is removed.

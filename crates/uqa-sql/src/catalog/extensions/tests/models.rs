@@ -47,6 +47,11 @@ fn model_package(model: ModelExport) -> PackageManifest {
     manifest
 }
 
+fn digest(manifest: PackageManifest) -> [u8; 32] {
+    let name = manifest.extensions[0].name.clone();
+    seal(manifest).unwrap().get(&name).unwrap().package().digest
+}
+
 #[test]
 fn registry_retains_typed_lookup_and_observable_column_order() {
     let id = NonZeroU32::MIN;
@@ -83,14 +88,6 @@ fn registry_retains_typed_lookup_and_observable_column_order() {
     let edge = original.migrations[0];
     assert_eq!(model.descriptor.migration(edge.from, edge.to), Some(edge));
     assert_eq!(model.descriptor.migration(edge.to, edge.from), None);
-    let digest = |manifest| {
-        seal(manifest)
-            .unwrap()
-            .get("Pack.test")
-            .unwrap()
-            .package()
-            .digest
-    };
     assert_eq!(
         model.extension.package().digest,
         digest(model_package(original.clone()))
@@ -160,4 +157,24 @@ fn invalid_contracts_are_rejected_before_exposure() {
     let mut manifest = model_package(descriptor());
     manifest.extensions[0].models.push(descriptor());
     assert!(seal(manifest).is_err());
+}
+
+#[test]
+fn packed_fields_keep_their_declared_dimensions_in_package_identity() {
+    for (kind, expected) in [
+        ("vector", crate::ColumnType::Vector(2)),
+        ("tensor", crate::ColumnType::Tensor(2)),
+    ] {
+        let domain = serde_json::from_value::<FieldDomain>(serde_json::json!({(kind): 2})).unwrap();
+        assert!(serde_json::from_value::<FieldDomain>(serde_json::json!({(kind): 0})).is_err());
+        assert_eq!(*domain.builtin_type().unwrap(), expected);
+        let mut model = descriptor();
+        model.formats[0].operations[0].arguments[0].domain = domain;
+        let manifest = model_package(model);
+        let original = digest(manifest.clone());
+        let mut other = manifest;
+        other.extensions[0].models[0].formats[0].operations[0].arguments[0].domain =
+            serde_json::from_value(serde_json::json!({(kind): 3})).unwrap();
+        assert_ne!(original, digest(other));
+    }
 }

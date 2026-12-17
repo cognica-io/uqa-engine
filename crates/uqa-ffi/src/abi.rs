@@ -28,6 +28,22 @@ pub const UQA_ERROR_NOTIFICATION: UQAStatus = -13;
 pub const UQA_ERROR_INTEGRITY: UQAStatus = -14;
 pub const UQA_ERROR_CANCELLED: UQAStatus = -15;
 
+pub const UQA_MODEL_ARGUMENT_KNOWN: u32 = 1;
+pub const UQA_MODEL_ARGUMENT_PARAMETER: u32 = 2;
+pub const UQA_MODEL_ARGUMENT_OUTER: u32 = 3;
+pub const UQA_MODEL_ARGUMENT_EXPRESSION: u32 = 4;
+pub const UQA_MODEL_PREDICATE_NONE: u32 = 0;
+pub const UQA_MODEL_PREDICATE_EQUAL: u32 = 1;
+pub const UQA_MODEL_PREDICATE_HALF_OPEN: u32 = 2;
+pub const UQA_MODEL_CREATE: u32 = 1;
+pub const UQA_MODEL_SCAN: u32 = 2;
+pub const UQA_MODEL_APPLY: u32 = 3;
+pub const UQA_MODEL_MIGRATE: u32 = 4;
+pub const UQA_MODEL_BEGIN: u32 = 1;
+pub const UQA_MODEL_PAGE: u32 = 2;
+pub const UQA_MODEL_STAGED: u32 = 3;
+pub const UQA_MODEL_CONSUMED: u32 = 4;
+
 pub const UQA_SUBSCRIPTION_OPTIONS_VERSION: u32 = 1;
 pub const UQA_SQL_NOTIFICATION_OPTIONS_VERSION: u32 = 1;
 
@@ -266,6 +282,15 @@ impl Default for UQAFieldDescriptor {
 pub struct UQABytesView {
     pub data: *const u8,
     pub size: usize,
+}
+
+impl From<&[u8]> for UQABytesView {
+    fn from(bytes: &[u8]) -> Self {
+        Self {
+            data: bytes.as_ptr(),
+            size: bytes.len(),
+        }
+    }
 }
 
 impl Default for UQABytesView {

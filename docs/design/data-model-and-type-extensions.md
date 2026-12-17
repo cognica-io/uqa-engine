@@ -15,7 +15,7 @@ An extension is a versioned package of definitions and implementations. A databa
 | Model definition | Package-local stable identifier, operations, formats, optimizer hooks, and carrier contracts |
 | Model instance | Database-incarnation-qualified, non-reused identity; schema name, owner, configuration, entity records, and indexes |
 | Type definition | Package-local semantic contract; installed catalog type identity, I/O, operations, and storage formats |
-| Implementation | Rust, Python, Node.js, or browser code implementing one exact contract revision; distinct from stored data |
+| Implementation | Rust, C, Python, Node.js or browser code implementing one exact contract revision; distinct from stored data |
 | Semantic revision | Meaning of operations, comparisons, codecs, and optimizer laws; distinct from a package's display version |
 
 Required outcomes are persistent user-defined models; transactional package installation, update, and removal; user-defined base, enum, composite, and range types and their dependent arrays/domains; user-defined functions, casts, operators, operator families, and optimizer contributions; and direct extension authoring through all four language surfaces. Ordinary SQL and model operations must compose in the same query and logical transaction. A second independently authored model or type must not require another core enum branch or an Engine algorithm.
@@ -70,7 +70,7 @@ Arrows in the diagram show data/control flow, not additional Cargo dependencies.
 
 A manifest contains a globally qualified ASCII package key, exported SQL extension names, opaque SQL version strings, SDK protocol version, canonical descriptor digest, semantic revision, storage-format compatibility, deployment implementation identities, required packages, and resource limits. Exported local IDs for models, types, functions, access paths, and rules are stable and never reused for a different meaning. SQL identifiers retain PostgreSQL quoting and namespace rules; a package key is not a SQL identifier.
 
-Each implementation has its own artifact digest and declared host/runtime requirements. The logical contract digest is independent of whether Rust, Python, or JavaScript implements it. Two implementations are interchangeable only when an explicit compatibility declaration and the contract's conformance evidence establish the same formats and semantics. A matching version label alone is insufficient. Binding a registry pins the selected implementation for the Engine lifetime and any retained sessions, plans, or cursors. Live replacement beneath an installed implementation is forbidden.
+Each implementation has its own artifact digest and declared host/runtime requirements. The logical contract digest is independent of whether Rust, C, Python or JavaScript implements it. Two implementations are interchangeable only when an explicit compatibility declaration and the contract's conformance evidence establish the same formats and semantics. A matching version label alone is insufficient. Binding a registry pins the selected implementation for the Engine lifetime and any retained sessions, plans, or cursors. Live replacement beneath an installed implementation is forbidden.
 
 Descriptors use a bounded, versioned canonical encoding. Their digest does not depend on JSON object order, whitespace, Python object identity, or a function address. Validation rejects duplicate IDs, reserved namespaces, unresolved signatures, illegal dependency cycles, inconsistent capability claims, oversized metadata, and missing hooks before activation. Cyclic type declarations use explicit shell/completion dependencies; they are not excused by disabling graph validation. Digest validation establishes identity and integrity, not the correctness or safety of arbitrary executable code.
 
@@ -196,7 +196,7 @@ The current in-memory `BTreeMap<Value, ...>` index and typed index-comparison va
 
 Storage encoding, SQL text I/O, PostgreSQL binary I/O, host-language conversion, equality/hash keys, and order keys are separate interfaces. None is inferred from another without a proof. Binary protocol output uses the registered send function and catalog type OID; parameter input resolves its declared OID before invoking receive. Describe/result metadata, COPY, arrays/composites, prepared statements, nulls, and format negotiation all need owner and protocol tests. `uqa-pg-server` resolves semantics; `uqa-pg-wire` only frames the resulting fields.
 
-Python can map a type to a Python class or return an immutable `ExtensionValue` wrapper. Node.js and browser SDKs provide the equivalent tagged wrapper and optional user conversion. Conversion of a parameter includes an explicit installed type reference; arbitrary objects are never implicitly pickled or stringified. Unknown client-side types remain lossless typed bytes/text with metadata when the server can produce that format. Unsupported server-side codecs fail explicitly. JavaScript transport uses tagged integers/decimals, byte buffers, nulls, temporal values, and nested shapes so that JSON numbers cannot round a 64-bit key or rational numerator.
+C exposes an identity and a borrowed payload through `uqa_value_get_extension`. A copy created by `uqa_value_create_copy` keeps that identity for parameter binding. Python can map a type to a Python class or return an immutable `ExtensionValue` wrapper. Node.js and browser SDKs provide the equivalent tagged wrapper and optional user conversion. Conversion of a parameter includes an explicit installed type reference; arbitrary objects are never implicitly pickled or stringified. Unknown client-side types remain lossless typed bytes/text with metadata when the server can produce that format. Unsupported server-side codecs fail explicitly. JavaScript transport uses tagged integers/decimals, byte buffers, nulls, temporal values, and nested shapes so that JSON numbers cannot round a 64-bit key or rational numerator.
 
 ## Owned data models and their SQL surface
 
@@ -388,19 +388,19 @@ An unwinding panic or language exception before publication fails and cleans up 
 
 ## Direct extension authoring in language bindings
 
-Python, Node.js, and browser JavaScript must each be able to define a persistent model, a new SQL base type, its codecs and operators, and optimizer hooks without modifying or rebuilding UQA's Rust sources. The SDK also supports declarative enum/composite/range definitions backed by those types. The installed SQL objects are normal catalog objects with the same dependencies and privileges as the Rust implementation. A language-specific class wrapper alone does not count as SQL type support.
+C, Python, Node.js and browser JavaScript must each be able to define a persistent model, a new SQL base type, its codecs and operators, and optimizer hooks without modifying or rebuilding UQA's Rust sources. The SDK also supports declarative enum/composite/range definitions backed by those types. The installed SQL objects are normal catalog objects with the same dependencies and privileges as the Rust implementation. A language-specific class wrapper alone does not count as SQL type support.
 
 Each binding exposes package builders, typed descriptors, pure function adapters, a resumable model/migration API, optimizer proposal builders, registry construction, and pre-open options. The SDK can generate an installation script from declarative builders, but generated DDL passes through the normal SQL/Execution validation path. Host function exports are bound by stable IDs and checked signatures through a documented UQA host-function mechanism; they are not misrepresented as PostgreSQL C-library symbols. Authoring a package requires no private Engine fields or unsafe foreign handle access.
 
-| Capability | Rust | Python | Node.js | Browser JavaScript |
-| --- | --- | --- | --- | --- |
-| Define model, type, operators, casts, and optimizer hooks | Native traits/builders | Python functions/classes/generators | JavaScript functions/generators | JavaScript functions/generators |
-| Register before create/open/restore | Owner registry/options | `ExtensionRegistry` and Engine options | Registry and Engine options | Registry after module initialization, before database open |
-| Persist definitions/data | Portable manifests and bytes | Same contract; no pickle | Same contract; no serialized closure | Same contract; no function in IndexedDB |
-| Reopen without native recompilation | Compatible crate artifact | Import and register compatible Python package | Import and register compatible JS package | Load and register compatible JS module |
-| Custom parameter/result value | Typed Rust value/envelope | Explicit class adapter or typed envelope | Explicit class adapter or typed envelope | Explicit class adapter or typed envelope |
-| Pure planner/type operations | Bound synchronous calls | Interpreter-affine synchronous calls | Owner-thread dispatch | Module-instance-affine synchronous calls |
-| Stateful model work | Resumable driver | Generator/equivalent continuation | Generator/equivalent continuation | Generator/equivalent continuation |
+| Capability | Rust | C11 and C++17 | Python | Node.js | Browser JavaScript |
+| --- | --- | --- | --- | --- | --- |
+| Define model, type, operators, casts, and optimizer hooks | Native traits/builders | Manifest and typed callback tables | Python functions/classes/generators | JavaScript functions/generators | JavaScript functions/generators |
+| Register before create/open/restore | Owner registry/options | Registry retained by the open or restore configuration | `ExtensionRegistry` and Engine options | Registry and Engine options | Registry after module initialization, before database open |
+| Persist definitions/data | Portable manifests and bytes | Portable manifests and bytes | Same contract; no pickle | Same contract; no serialized closure | Same contract; no function in IndexedDB |
+| Reopen without native recompilation | Compatible crate artifact | Register compatible callbacks and artifact bytes | Import and register compatible Python package | Import and register compatible JS package | Load and register compatible JS module |
+| Custom parameter/result value | Typed Rust value/envelope | Typed value copy and borrowed payload view | Explicit class adapter or typed envelope | Explicit class adapter or typed envelope | Explicit class adapter or typed envelope |
+| Pure planner/type operations | Bound synchronous calls | Scoped synchronous callbacks | Interpreter-affine synchronous calls | Owner-thread dispatch | Module-instance-affine synchronous calls |
+| Stateful model work | Resumable driver | Owned state and one effect per resume | Generator/equivalent continuation | Generator/equivalent continuation | Generator/equivalent continuation |
 
 ### Resumable host effects
 
@@ -907,7 +907,7 @@ No step imports an Engine handle, changes participant, or stores a callback in d
 
 ## Verification and completion criteria
 
-The feature is complete only when the same public contracts work through native Rust, Python, Node.js, and the actual browser WASM artifact. Compilation, manifest parsing, a registered callback, or one successful query is insufficient. Required behavior differences from PostgreSQL are fixed in their owners; a failing oracle expectation cannot be changed merely to agree with UQA. Package-specific semantics are independently specified and tested, not assumed to be PostgreSQL built-ins.
+The feature is complete only when the same public contracts work through native Rust, C11, C++17, Python, Node.js and the actual browser WASM artifact. Compilation, manifest parsing, a registered callback, or one successful query is insufficient. Required behavior differences from PostgreSQL are fixed in their owners; a failing oracle expectation cannot be changed merely to agree with UQA. Package-specific semantics are independently specified and tested, not assumed to be PostgreSQL built-ins.
 
 | Area and owner | Required evidence |
 | --- | --- |
@@ -974,7 +974,7 @@ This document does not start implementation or a release. The following units de
 | Storage and typed indexes | Storage, Execution, providers; evaluated changes and semantic dispatch | Both index paths, semantic reservations, observations, independent writers, and receipt-safe recovery |
 | Generic model execution | SQL, Execution, Operators; catalog and namespaced storage | Typed scan/command nodes, bounded resumable runtime, existing carrier adapters, and atomic operations |
 | Optimizer extensibility | Planner and SQL; stable model/type descriptors | Actual access and mixed-join changes, checked rewrites, pure language hooks, and selected-access execution |
-| SDK and host bridges | Proposed SDK and all bindings; owner interfaces | Python/Node.js/browser-authored types, models, and optimizer hooks; pre-open registries and actual artifact tests |
+| SDK and host bridges | Proposed SDK and all bindings; owner interfaces | Types, models and optimizer hooks authored in C, Python, Node.js and browser JavaScript, with registration before open and actual artifact tests |
 | Migration, wire, and restoration | Execution, Storage, Engine adapters, server/bindings; preceding contracts | Compatible cross-language reopen, atomic semantic upgrades, wire metadata/I/O, backup/restore, and lifetime tests |
 | Public acceptance and documentation | Owning maintainers; all relevant evidence | Independent reference package, second model/type, final policy checks, and manual examples matching implemented behavior |
 
@@ -995,7 +995,7 @@ Each unit starts by checking the actual target branch's crate manifests, enabled
 | Original time-series fixture | Compound identity, finite values, half-open ranges, both indexes, count deltas, migration, and reopen |
 | New package lifecycle | PostgreSQL extension SQL, control/update graph, members, catalogs, privileges, dump, and deployment separation |
 | New SQL types | Real value domains, casts/operators/families, all typed consumers, comparator indexes, wire, and durable formats |
-| Python and other language authoring | Direct Python/JavaScript implementations, resumable effects, before-open registries, and actual artifact acceptance |
+| Python and other language authoring | Direct C, Python and JavaScript implementations, resumable effects, before-open registries, and actual artifact acceptance |
 | Efficient verification | Deterministic correctness/cost fixtures; scoped owner checks; no uncontrolled performance or giant report dependency |
 
 ## Rejected approaches
@@ -1015,5 +1015,5 @@ The baseline inspection used the files below together with the relevant crate ma
 - [Planner API](../../crates/uqa-planner/src/optimizer/api.rs) and [Execution callbacks](../../crates/uqa-execution/src/functions.rs).
 - [Storage B-tree index](../../crates/uqa-storage/src/btree_index.rs), [typed index comparison](../../crates/uqa-execution/src/catalog/index/physical/comparison.rs), and [serializable predicates](../../crates/uqa-storage/src/mvcc/serializable/predicates.rs).
 - [Engine open lifecycle](../../crates/uqa-engine/src/open/lifecycle.rs) and [callback adapters](../../crates/uqa-engine/src/functions.rs).
-- [Python callbacks](../../crates/uqa-python/src/callbacks.rs), [Node.js callbacks](../../crates/uqa-node/src/callbacks.rs), and [WASM callbacks](../../crates/uqa-wasm/src/callbacks.rs).
+- [C extension callbacks](../../crates/uqa-ffi/include/uqa/uqa_extension.h), [Python callbacks](../../crates/uqa-python/src/callbacks.rs), [Node.js callbacks](../../crates/uqa-node/src/callbacks.rs), and [WASM callbacks](../../crates/uqa-wasm/src/callbacks.rs).
 - [Bindings and extensions manual](../manual/reference/08-bindings-and-extensions.md), [storage manual](../manual/internals/03-storage.md), [transaction design](concurrent-storage-transactions.md), and [completed transaction plan](../plans/0008-concurrent-storage-transactions.md).
