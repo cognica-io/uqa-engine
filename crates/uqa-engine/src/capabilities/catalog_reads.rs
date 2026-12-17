@@ -9,7 +9,7 @@
 use super::{CatalogEpochs, CatalogReadView, QueryRuntime, SessionContext};
 use std::sync::Arc;
 use uqa_core::memory::MemoryBudget;
-use uqa_execution::catalog::{GraphCatalogOverlay, WeakCatalogReadGeneration};
+use uqa_execution::catalog::{CachedCatalogReadGeneration, GraphCatalogOverlay};
 use uqa_sql::catalog::temporary_namespace::TemporaryNamespaceOids;
 
 #[derive(PartialEq, Eq)]
@@ -40,8 +40,8 @@ impl DefinitionRevision {
 
 #[derive(Default)]
 pub(crate) struct CatalogViewCache {
-    ordinary: Option<(DefinitionRevision, CatalogReadView)>,
-    charged: Option<(DefinitionRevision, WeakCatalogReadGeneration)>,
+    ordinary: Option<(DefinitionRevision, CachedCatalogReadGeneration)>,
+    charged: Option<(DefinitionRevision, CachedCatalogReadGeneration)>,
 }
 
 impl CatalogViewCache {
@@ -50,17 +50,16 @@ impl CatalogViewCache {
         revision: &DefinitionRevision,
         budget: Option<&MemoryBudget>,
     ) -> Option<CatalogReadView> {
-        if let Some(budget) = budget {
-            let (cached, generation) = self.charged.as_ref()?;
-            if cached == revision {
-                return generation.upgrade_for(budget);
-            }
+        let slot = if budget.is_some() {
+            &self.charged
+        } else {
+            &self.ordinary
+        };
+        let (cached, generation) = slot.as_ref()?;
+        if cached != revision {
             return None;
         }
-        self.ordinary
-            .as_ref()
-            .filter(|(cached, _)| cached == revision)
-            .map(|(_, view)| view.clone())
+        generation.read(budget)
     }
 
     pub(super) fn store(
@@ -68,15 +67,14 @@ impl CatalogViewCache {
         revision: DefinitionRevision,
         view: &CatalogReadView,
         budget: Option<&MemoryBudget>,
-    ) -> Option<CatalogReadView> {
-        if budget.is_some() {
-            self.charged = Some((revision, view.downgrade_generation()));
-            None
+    ) -> Option<CachedCatalogReadGeneration> {
+        let slot = if budget.is_some() {
+            &mut self.charged
         } else {
-            self.ordinary
-                .replace((revision, view.clone()))
-                .map(|(_, old)| old)
-        }
+            &mut self.ordinary
+        };
+        slot.replace((revision, view.cache_generation(budget)))
+            .map(|(_, previous)| previous)
     }
 }
 

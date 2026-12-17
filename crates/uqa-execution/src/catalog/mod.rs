@@ -117,14 +117,24 @@ impl std::ops::Deref for CatalogReadGeneration {
     }
 }
 
-/// A cache can find a generation while its reader owns the allowance. Session storage and read attribution are attached by the caller selecting the generation.
-pub struct WeakCatalogReadGeneration(std::sync::Weak<Produced<CatalogReadGeneration>>);
+/// Cached definitions have no session storage adapters. A graph overlay
+/// carries a transaction snapshot and a charged generation carries a reader's
+/// allowance. Both may be shared only while a live reader owns the generation.
+pub struct CachedCatalogReadGeneration(GenerationReference);
 
-impl WeakCatalogReadGeneration {
-    pub fn upgrade_for(&self, budget: &uqa_core::memory::MemoryBudget) -> Option<CatalogReadView> {
-        let generation = self.0.upgrade()?;
-        generation
-            .is_retained_by(budget)
+enum GenerationReference {
+    Shared(Arc<Produced<CatalogReadGeneration>>),
+    Scoped(std::sync::Weak<Produced<CatalogReadGeneration>>),
+}
+
+impl CachedCatalogReadGeneration {
+    pub fn read(&self, budget: Option<&uqa_core::memory::MemoryBudget>) -> Option<CatalogReadView> {
+        let generation = match &self.0 {
+            GenerationReference::Shared(generation) => Arc::clone(generation),
+            GenerationReference::Scoped(generation) => generation.upgrade()?,
+        };
+        budget
+            .is_none_or(|memory| generation.is_retained_by(memory))
             .then(|| CatalogReadView::from_generation(generation))
     }
 }
