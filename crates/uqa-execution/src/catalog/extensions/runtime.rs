@@ -202,12 +202,23 @@ impl ExtensionRegistryBuilder {
         }
     }
     pub fn register_json(
-        mut self,
+        self,
         input: &[u8],
         expected: Option<[u8; 32]>,
     ) -> Result<Self, PackageError> {
-        self.descriptors = self.descriptors.register_json(input, expected)?;
-        Ok(self)
+        self.register_json_package(input, expected)
+            .map(|(registry, _)| registry)
+    }
+
+    /// Select the contract for a native deployment from the validated descriptor.
+    pub fn register_json_package(
+        mut self,
+        input: &[u8],
+        expected: Option<[u8; 32]>,
+    ) -> Result<(Self, Arc<sql::PackageIdentity>), PackageError> {
+        let (descriptors, identity) = self.descriptors.register_json_package(input, expected)?;
+        self.descriptors = descriptors;
+        Ok((self, identity))
     }
     pub fn register(self, package: PackageManifest) -> Result<Self, PackageError> {
         self.register_verified(package, None)
