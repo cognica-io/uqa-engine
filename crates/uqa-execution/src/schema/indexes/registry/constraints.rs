@@ -46,29 +46,11 @@ pub(in crate::schema::indexes) fn prepare(
         let previous_owned = owned.remove(&owner.object_id);
         let method = if key.without_overlaps { GIST } else { BTREE };
         if method == BTREE {
-            let definitions = &catalog.snapshot().definitions;
-            for (position, ty) in definition.key_types.iter().enumerate() {
-                let retained = previous_owned.as_ref().and_then(|(_, previous)| {
-                    previous
-                        .column_order
-                        .get(position)
-                        .filter(|_| previous.key_types.get(position) == Some(ty))
-                        .and_then(|order| order.operator_class_oid)
-                });
-                let operator_class_oid = match retained {
-                    Some(oid) => Some(oid),
-                    None => definitions
-                        .index_support
-                        .default_key_class(method, ty, &definitions.casts)
-                        .map_err(invalid)?,
-                };
-                definition
-                    .column_order
-                    .push(uqa_sql::ast::IndexColumnOrder {
-                        operator_class_oid,
-                        ..Default::default()
-                    });
-            }
+            bind_constraint_classes(
+                catalog,
+                &mut definition,
+                previous_owned.as_ref().map(|(_, definition)| definition),
+            )?;
         }
         let retained = previous_owned
             .as_ref()
@@ -139,6 +121,39 @@ pub(in crate::schema::indexes) fn prepare(
         .removals
         .extend(owned.into_values().map(|(row, _)| row.clone()));
     Ok(change)
+}
+
+/// Reuse the original selection for unchanged keys. Newly bound constraint
+/// keys must carry the same class identities as standalone B-tree indexes.
+fn bind_constraint_classes(
+    catalog: &crate::catalog::CatalogReadView,
+    definition: &mut IndexDefinition,
+    previous: Option<&IndexDefinition>,
+) -> StorageBackendResult<()> {
+    let definitions = &catalog.snapshot().definitions;
+    for (position, ty) in definition.key_types.iter().enumerate() {
+        let retained = previous.and_then(|previous| {
+            previous
+                .column_order
+                .get(position)
+                .filter(|_| previous.key_types.get(position) == Some(ty))
+                .and_then(|order| order.operator_class_oid)
+        });
+        let operator_class_oid = match retained {
+            Some(oid) => Some(oid),
+            None => definitions
+                .index_support
+                .default_key_class(BTREE, ty, &definitions.casts)
+                .map_err(invalid)?,
+        };
+        definition
+            .column_order
+            .push(uqa_sql::ast::IndexColumnOrder {
+                operator_class_oid,
+                ..Default::default()
+            });
+    }
+    Ok(())
 }
 
 /// A key whose index is not registered yet binds the index identity reserved with the key, as `index_create` precedes `index_constraint_create`; a key recorded before that reservation allocates one now.
