@@ -7,6 +7,7 @@
 use super::*;
 use uqa_engine::backup::{
     BackupCapabilities, BackupCapturePhase, BackupError, BackupJob, BackupOptions,
+    RestoreDestination, RestoreOptions,
 };
 use uqa_storage::backup::{
     read_memory_image_address, BackupFunctionKind, BackupImageReader, BackupReadStep,
@@ -133,7 +134,7 @@ fn public_backup_jobs_preserve_committed_images_after_engine_and_source_loss(
         &original,
         &control,
     );
-    repository.remove_backup(full.backup(), &control).unwrap();
+    remove_and_verify_absence(&repository, full.backup(), &control);
     restore::verify_engine(
         &repository,
         child,
@@ -480,6 +481,59 @@ fn public_backup_admission_preserves_authority_and_failed_transaction_boundaries
 }
 
 #[rstest::rstest]
+#[case::plain(false)]
+#[case::encrypted(true)]
+fn memory_restore_preserves_copied_vectors_and_tensors(#[case] encrypted: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let control = StorageReadControl::with_limit(32 << 20);
+    let repository = repository(&directory.path().join("repository"), &control, encrypted);
+    let options = BackupOptions::new(16 << 20, 16 << 20);
+    let source = Engine::new();
+    create_embeddings(&source);
+    let original = observe_embeddings(&source);
+    let (parent, _) = capture_report(source.begin_backup(&repository, options, &control).unwrap());
+
+    change_embeddings(&source);
+    let changed = observe_embeddings(&source);
+    assert_ne!(original.rows, changed.rows);
+    assert_ne!(original.nearest, changed.nearest);
+    let incremental = BackupOptions {
+        parent: Some(parent.backup()),
+        ..options
+    };
+    let (child, report) = capture_report(
+        source
+            .begin_backup(&repository, incremental, &control)
+            .unwrap(),
+    );
+    let (full, _) = capture_report(source.begin_backup(&repository, options, &control).unwrap());
+    assert!(report.image.reused_units > 0);
+    assert!(report.image.written_units > 0);
+    assert_eq!(child.summary(), full.summary());
+    drop(source);
+
+    let authority = Engine::new();
+    for (root, expected) in [(parent, &original), (full, &changed), (child, &changed)] {
+        let restored = authority
+            .begin_restore(
+                &repository,
+                root.backup(),
+                RestoreDestination::Memory,
+                RestoreOptions::new(16 << 20, 8 << 20),
+                &control,
+            )
+            .unwrap()
+            .finish()
+            .unwrap();
+        assert_eq!(&observe_embeddings(&restored), expected);
+        drop(restored);
+        // The child must remain independently restorable after both full backups are gone.
+        remove_and_verify_absence(&repository, root.backup(), &control);
+    }
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[rstest::rstest]
 #[case::plain(false, false)]
 #[case::protected(true, false)]
 #[case::plain_changed(false, true)]
@@ -558,9 +612,7 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
         reference_report.image.written_units
     );
     for comparison in [unchanged, reference, root] {
-        repository
-            .remove_backup(comparison.backup(), &control)
-            .unwrap();
+        remove_and_verify_absence(&repository, comparison.backup(), &control);
     }
     let lease = repository
         .open_backup(child_root.backup(), &control)

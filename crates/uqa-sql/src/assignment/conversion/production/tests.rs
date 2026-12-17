@@ -385,3 +385,69 @@ fn failed_assignment_releases_partial_values_and_preserves_cancellation_kind() {
     assert_eq!(error.sqlstate(), Some("53200"));
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn dense_text_uses_the_numeric_array_conversion_and_owns_its_buffers() {
+    let budget = MemoryBudget::new(16_384);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let boundary = f64::from(f32::MAX);
+    let smallest = f64::from(f32::from_bits(1));
+    let text = format!(" [ {boundary}, {smallest}, -0.0, -2e+1 ] ");
+    let value = Value::Str(text);
+    let vector = convert_vector_with_control(&value, 4, &control).unwrap();
+    let Value::List(items) = &*vector else {
+        panic!("vector expected")
+    };
+    for (item, expected) in items.iter().zip([boundary, smallest, -0.0, -20.0]) {
+        let Value::Float(number) = item else {
+            panic!("number expected")
+        };
+        assert_eq!(number.to_bits(), expected.to_bits());
+    }
+    assert!(vector.reserved_bytes() > 0);
+    assert_eq!(budget.used(), vector.reserved_bytes());
+    drop(vector);
+    assert_eq!(budget.used(), 0);
+    let empty = convert_tensor_with_control(&Value::Str("[]".into()), 3, &control).unwrap();
+    assert_eq!(*empty, Value::List(vec![]));
+    drop(empty);
+    for bad in ["", "null", "[1,]", "[[1]]", "[1] [2]", "[true]", r#"["1"]"#] {
+        let error = convert_vector_with_control(&Value::Str(bad.into()), 1, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22P02"), "{bad}");
+        assert_eq!(budget.used(), 0);
+    }
+    for bad in [
+        "[[1],[2,3]]",
+        "[[1],[null]]",
+        "[[1],[1e999]]",
+        "[[1],[[2]]]",
+    ] {
+        assert!(convert_tensor_with_control(&Value::Str(bad.into()), 1, &control).is_err());
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
+fn dense_text_observes_both_cancellation_owners_and_releases_partial_rows() {
+    let value = Value::Str("[[1,2],[3,4],[5,6]]".into());
+    for (caller, origin, bytes, expected) in [
+        (true, false, 4096, "57014"),
+        (false, true, 4096, "57014"),
+        (false, false, 64, "53200"),
+    ] {
+        let budget = MemoryBudget::new(bytes);
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        let control = ProductionControl::new(&budget, &original, &invoking);
+        if caller {
+            invoking.cancel();
+        }
+        if origin {
+            original.cancel();
+        }
+        let error = convert_tensor_with_control(&value, 2, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(expected));
+        assert_eq!(budget.used(), 0);
+    }
+}

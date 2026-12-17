@@ -57,6 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `COPY FROM` now reads the numeric arrays that `COPY TO` writes for `VECTOR(N)` and `TENSOR(N)` columns in text and CSV files. SQL casts and assignments accept the same input. Invalid dimensions or non-finite elements roll back the entire import.
 - The C API now releases table and aggregate callback state when the factory returns `UQA_OK` after recording a callback error. The SQL operation still reports the original failure.
 - Completing a read transaction releases its storage snapshot even when its catalog definitions remain cached. A subsequent `VACUUM` can reclaim old versions without closing the reader session.
 - Changing an indexed column's type selects the new type's default operator class and preserves compatible nondefault classes. Attaching a partition can reuse a matching primary key or unique index.

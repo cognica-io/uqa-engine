@@ -19,6 +19,8 @@ use uqa_core::{
     ArrayValue, DecimalValue, Value,
 };
 
+mod dense_input;
+
 type Result<T> = std::result::Result<T, SQLError>;
 
 /// Preserve already admitted carriers without repeating their input function; new text input still follows the selected conversion.
@@ -359,7 +361,10 @@ pub(crate) fn convert_vector_with_control(
     dimensions: u32,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    let vector = value_to_vector_with_control(value, control)?;
+    let vector = match value {
+        Value::Str(text) => dense_input::vector(text, control)?,
+        _ => value_to_vector_with_control(value, control)?,
+    };
     validate_vector_dimensions(dimensions, vector.len())?;
     vector_value(&vector, control)
 }
@@ -369,7 +374,10 @@ pub(crate) fn convert_tensor_with_control(
     dimensions: u32,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    let tensor = value_to_tensor_with_control(value, control)?;
+    let tensor = match value {
+        Value::Str(text) => dense_input::tensor(text, control)?,
+        _ => value_to_tensor_with_control(value, control)?,
+    };
     for vector in &*tensor {
         control.check()?;
         validate_vector_dimensions(dimensions, vector.len())?;
