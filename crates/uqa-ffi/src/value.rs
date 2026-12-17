@@ -60,6 +60,7 @@ enum ValueSource {
     Argument {
         value: *const Value,
         ty: Option<Produced<ColumnType>>,
+        control: uqa_core::memory::OwnedProductionControl,
     },
 }
 
@@ -99,13 +100,21 @@ impl UQAValue {
     pub(crate) fn argument(
         value: &Value,
         ty: Option<Produced<ColumnType>>,
-        session: &Arc<Session>,
+        session: Option<&Arc<Session>>,
+        control: &ProductionControl<'_>,
     ) -> boundary::Result<Box<Self>> {
-        Self::boxed(
-            ValueSource::Argument { value, ty },
-            None,
-            Some(Arc::clone(session)),
-        )
+        let memory = control.reserve(size_of::<Self>())?;
+        boundary::boxed(Self {
+            source: ValueSource::Argument {
+                value,
+                ty,
+                control: control.capture(),
+            },
+            parameter_type: None,
+            session: session.cloned(),
+            extras: OnceLock::new(),
+            _memory: memory,
+        })
     }
 
     pub(crate) fn owned(
@@ -143,6 +152,9 @@ impl UQAValue {
     }
 
     pub(crate) fn control(&self) -> ProductionControl<'_> {
+        if let ValueSource::Argument { control, .. } = &self.source {
+            return control.control();
+        }
         self.session
             .as_ref()
             .map_or_else(ProductionControl::uncontrolled, |session| session.control())
@@ -278,6 +290,7 @@ impl UQAValue {
                     | ColumnType::ACLItem
             ),
             ScalarAccess::Bytes => matches!(ty, ColumnType::Bytea | ColumnType::Statistics(_)),
+            ScalarAccess::Extension => matches!(ty, ColumnType::Base(_)),
             ScalarAccess::Uuid => matches!(ty, ColumnType::Uuid),
             ScalarAccess::Bit => matches!(ty, ColumnType::Bit(_)),
             ScalarAccess::VarBit => matches!(ty, ColumnType::VarBit(_)),
@@ -508,6 +521,7 @@ enum ScalarAccess {
     JsonB,
     Text,
     Bytes,
+    Extension,
     Uuid,
     Bit,
     VarBit,
@@ -535,7 +549,8 @@ scalar_getter!(uqa_value_get_int64, i64, Integer, Value::Int(value) => *value);
 scalar_getter!(uqa_value_get_bool, u8, Bool, Value::Bool(value) => u8::from(*value));
 scalar_getter!(uqa_value_get_float64, f64, Float, Value::Float(value) => *value);
 scalar_getter!(uqa_value_get_text, UQAStringView, Text, Value::Str(value) | Value::FixedChar(value) => value.as_str().into());
-scalar_getter!(uqa_value_get_bytes, UQABytesView, Bytes, Value::Bytes(value) => UQABytesView { data: value.as_ptr(), size: value.len() });
+scalar_getter!(uqa_value_get_bytes, UQABytesView, Bytes, Value::Bytes(value) => value.as_slice().into());
+scalar_getter!(uqa_value_get_extension, crate::UQAExtensionValueView, Extension, Value::Extension(value) => value.into());
 scalar_getter!(uqa_value_get_json, UQAStringView, Json, Value::Json(value) => value.as_str().into());
 scalar_getter!(uqa_value_get_jsonb, UQAStringView, JsonB, Value::JsonB(value) => value.as_str().into());
 scalar_getter!(uqa_value_get_xml, UQAStringView, Xml, Value::Str(value) => value.as_str().into());

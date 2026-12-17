@@ -29,10 +29,10 @@ use uqa_core::memory::{Budgeted, MemoryBudget, MemoryReservation};
 use uqa_engine::{SQLFunctionOptions, SQLFunctionRegistration, SQLFunctionRegistrationError};
 
 pub type UQAUserDataDestroyFn = unsafe extern "C" fn(*mut c_void) -> UQAStatus;
-pub(super) type SharedData = Arc<Budgeted<UserData>>;
+pub(crate) type SharedData = Arc<Budgeted<UserData>>;
 
-pub(super) struct UserData {
-    pub(super) pointer: *mut c_void,
+pub(crate) struct UserData {
+    pub(crate) pointer: *mut c_void,
     destroy: Option<UQAUserDataDestroyFn>,
     owned: AtomicBool,
     session: Weak<Session>,
@@ -43,6 +43,30 @@ unsafe impl Send for UserData {}
 unsafe impl Sync for UserData {}
 
 impl UserData {
+    pub(crate) fn prepare(
+        session: Option<&Arc<Session>>,
+        memory: &MemoryBudget,
+        pointer: *mut c_void,
+        destroy: Option<UQAUserDataDestroyFn>,
+    ) -> boundary::Result<SharedData> {
+        Ok(Budgeted::new(
+            Self {
+                pointer,
+                destroy,
+                owned: AtomicBool::new(false),
+                session: session.map_or_else(Weak::new, Arc::downgrade),
+                memory: memory.clone(),
+                failure: error::retained_slot(memory)?,
+            },
+            memory.empty_reservation(),
+        )
+        .into_shared()?)
+    }
+
+    pub(crate) fn publish(&self) {
+        self.owned.store(true, Ordering::Release);
+    }
+
     fn retire(&self) -> UQAStatus {
         if !self.owned.swap(false, Ordering::AcqRel) {
             return UQA_OK;
@@ -82,19 +106,7 @@ impl UQAUDF {
         destroy: Option<UQAUserDataDestroyFn>,
     ) -> boundary::Result<Box<Self>> {
         let memory = session.memory.reserve(size_of::<Self>())?;
-        let failure = error::retained_slot(&session.memory)?;
-        let data = Budgeted::new(
-            UserData {
-                pointer: user_data,
-                destroy,
-                owned: AtomicBool::new(false),
-                session: Arc::downgrade(session),
-                memory: session.memory.clone(),
-                failure,
-            },
-            session.memory.empty_reservation(),
-        )
-        .into_shared()?;
+        let data = UserData::prepare(Some(session), &session.memory, user_data, destroy)?;
         boundary::boxed(Self {
             native: None,
             data,
@@ -104,7 +116,7 @@ impl UQAUDF {
 
     pub(super) fn publish(mut self: Box<Self>, native: SQLFunctionRegistration) -> *mut Self {
         self.native = Some(native);
-        self.data.owned.store(true, Ordering::Release);
+        self.data.publish();
         Box::into_raw(self)
     }
 }

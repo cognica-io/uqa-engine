@@ -249,8 +249,10 @@ fn notification_kind(kind: uqa_core::notifications::NotificationFailureKind) -> 
 /// never copies diagnostic text or loses fields when a later allocation cannot be satisfied.
 pub(crate) type RetainedError = Arc<Budgeted<OnceLock<UQAError>>>;
 
-pub(crate) fn retained_slot(memory: &MemoryBudget) -> Result<RetainedError> {
-    Ok(Budgeted::new(OnceLock::new(), memory.empty_reservation()).into_shared()?)
+pub(crate) fn retained_slot(
+    memory: &MemoryBudget,
+) -> std::result::Result<RetainedError, uqa_core::memory::MemoryError> {
+    Budgeted::new(OnceLock::new(), memory.empty_reservation()).into_shared()
 }
 
 pub(crate) enum CurrentError {
