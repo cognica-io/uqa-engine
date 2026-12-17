@@ -178,6 +178,16 @@ ffi_fn!(uqa_config_get_extension_registry(config: *mut UQAConfig, out: *mut *mut
     Ok(UQA_OK)
 });
 
+fn resource_error(error: &UQAError) -> Option<uqa_core::ValueRetentionError> {
+    error
+        .native()
+        .and_then(uqa_sql::SQLError::native_resource_error)
+        .or_else(|| {
+            (error.status == crate::abi::UQA_ERROR_CANCELLED)
+                .then(|| uqa_core::QueryCancelled::USER_REQUEST.into())
+        })
+}
+
 fn message(callbacks: &callback::Callbacks<'_>) -> String {
     callbacks
         .failure

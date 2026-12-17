@@ -92,7 +92,7 @@ ffi_fn!(uqa_type_get_field(ty: *const UQAType, index: u32, out: *mut UQAFieldDes
     let memory = control.reserve(size_of::<Field>())?;
     let field = boundary::boxed(Field {
         name: control.copy_text(&attribute.name)?,
-        ty: UQAType::new(&attribute.ty, ty.session.as_ref())?,
+        ty: UQAType::new(&attribute.ty, ty.session.as_ref(), &control)?,
         number: i32::from(attribute.number),
         collation_oid: attribute.collation_oid(),
         _memory: memory,

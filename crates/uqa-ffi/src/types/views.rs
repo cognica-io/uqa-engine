@@ -9,10 +9,13 @@
 use super::{boundary, Session, UQAType};
 use parking_lot::Mutex;
 use std::sync::Arc;
-use uqa_core::memory::{MemoryReservation, OwnedMap, ProductionControl};
+use uqa_core::memory::{MemoryReservation, OwnedMap, OwnedProductionControl, ProductionControl};
 use uqa_sql::ColumnType;
 
-pub(crate) struct TypeViews(Mutex<Views>);
+pub(crate) struct TypeViews {
+    control: OwnedProductionControl,
+    views: Mutex<Views>,
+}
 
 struct Views {
     values: OwnedMap<u64, Box<UQAType>>,
@@ -21,10 +24,17 @@ struct Views {
 
 impl TypeViews {
     pub(crate) fn new(control: &ProductionControl<'_>) -> Self {
-        Self(Mutex::new(Views {
-            values: OwnedMap::new(),
-            memory: control.empty_reservation(),
-        }))
+        Self {
+            control: control.capture(),
+            views: Mutex::new(Views {
+                values: OwnedMap::new(),
+                memory: control.empty_reservation(),
+            }),
+        }
+    }
+
+    pub(super) fn control(&self) -> ProductionControl<'_> {
+        self.control.control()
     }
 
     pub(crate) fn get(
@@ -33,15 +43,14 @@ impl TypeViews {
         ty: &ColumnType,
         session: Option<&Arc<Session>>,
     ) -> boundary::Result<*const UQAType> {
-        let control =
-            session.map_or_else(ProductionControl::uncontrolled, |session| session.control());
+        let control = self.control();
         control.check()?;
-        let mut views = self.0.lock();
+        let mut views = self.views.lock();
         if let Some(view) = views.values.get(&key) {
             return Ok(std::ptr::from_ref(&**view));
         }
         let node = control.reserve(OwnedMap::<u64, Box<UQAType>>::entry_bytes())?;
-        let view = UQAType::new(ty, session)?;
+        let view = UQAType::new(ty, session, &control)?;
         let pointer = std::ptr::from_ref(&*view);
         views.values.insert(key, view);
         views.memory = control.combine(views.memory.take(), node);

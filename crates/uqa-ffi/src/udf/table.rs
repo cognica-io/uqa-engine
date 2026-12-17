@@ -179,7 +179,7 @@ ffi_fn!(uqa_udf_row_sink_emit(sink: *mut UQAUDFRowSink, values: *const *const UQ
     row.reserve(values.len())?;
     for pointer in values {
         let parameter = execute::parameter(&sink.session, boundary::input(*pointer)?)?;
-        let value = UQAValue::owned(parameter, Some(Arc::clone(&sink.session)))?;
+        let value = UQAValue::owned(parameter, Some(&sink.session))?;
         row.push_produced((*value).into_native()?)?;
     }
     sink.row = Some(row.finish()?);

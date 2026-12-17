@@ -120,7 +120,7 @@ fn string_field(
         (Value::Str(text), memory)
     };
     let param = control.finish(SQLParam::typed_scalar(scalar, ColumnType::Text), memory)?;
-    *out = Box::into_raw(UQAValue::owned(param, value.session.clone())?);
+    *out = Box::into_raw(value.owned_child(param)?);
     Ok(UQA_OK)
 }
 

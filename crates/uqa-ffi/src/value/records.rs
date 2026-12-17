@@ -49,7 +49,7 @@ impl RecordViews {
                 .ok_or_else(|| {
                     UQAError::new(UQA_ERROR_RANGE, "record field index is out of range")
                 })?;
-            UQAValue::owned(parameter, parent.session.clone())
+            parent.owned_child(parameter)
         };
         let mut matching = None;
         for (key, generation) in &self.generations {

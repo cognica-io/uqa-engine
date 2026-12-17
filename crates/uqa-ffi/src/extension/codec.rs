@@ -180,9 +180,12 @@ struct Codec {
 }
 
 fn finish(callbacks: &Callbacks<'_>, status: UQAStatus) -> TypeResult<()> {
+    if let Some(error) = callbacks.failure.get().and_then(super::resource_error) {
+        return Err(error.into());
+    }
     match status {
         UQA_OK => Ok(()),
-        UQA_ERROR_INVALID_ARGUMENT => Err(TypeError::Invalid("C codec")),
+        UQA_ERROR_INVALID_ARGUMENT => Err(TypeError::Rejected(super::message(callbacks))),
         UQA_ERROR_RANGE => Err(TypeError::NumericOutOfRange),
         _ => Err(TypeError::Callback(super::message(callbacks))),
     }

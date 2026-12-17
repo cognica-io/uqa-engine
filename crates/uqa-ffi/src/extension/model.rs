@@ -160,14 +160,23 @@ impl UQAExtensionModel {
 }
 
 fn error(error: &UQAError) -> ModelError {
-    ModelError::Callback(error.message().to_owned())
+    let error = error.cause().unwrap_or(error);
+    super::resource_error(error).map_or_else(
+        || match error.status {
+            UQA_ERROR_INVALID_ARGUMENT => ModelError::Rejected(error.message().to_owned()),
+            _ => ModelError::Callback(error.message().to_owned()),
+        },
+        ModelError::from,
+    )
 }
 
 fn invoke(callbacks: &Callbacks<'_>, run: impl FnOnce() -> UQAStatus) -> ModelResult<()> {
     match callbacks.invoke(run) {
         UQA_OK => Ok(()),
-        UQA_ERROR_INVALID_ARGUMENT => Err(ModelError::Invalid("C model")),
-        _ => Err(ModelError::Callback(message(callbacks))),
+        _ => Err(callbacks
+            .failure
+            .get()
+            .map_or_else(|| ModelError::Callback(message(callbacks)), error)),
     }
 }
 
@@ -215,7 +224,14 @@ impl ModelImplementation for Model {
         control: &ModelControl,
     ) -> ModelResult<Box<dyn Invocation>> {
         let memory = control.memory();
+        let fields = match &call.action {
+            Action::Scan { operation, .. } | Action::Apply { operation } => {
+                operation.arguments.as_slice()
+            }
+            Action::Create | Action::Migrate { .. } => &[],
+        };
         let arguments = Arguments::new(
+            fields,
             call.arguments.iter().map(ModelArgument::Known),
             control.production(),
             memory,
@@ -272,10 +288,7 @@ impl Invocation for Frame {
             record_count: records.len(),
             more: u8::from(more),
         };
-        let state = self
-            .resource
-            .pointer()
-            .map_err(|e| ModelError::Callback(e.to_string()))?;
+        let state = self.resource.pointer().map_err(|e| error(&e.into()))?;
         let callbacks = Callbacks::detached(control.memory())?;
         let mut step = UQAModelStep::new(&callbacks, control);
         invoke(&callbacks, || unsafe {
@@ -288,10 +301,23 @@ impl Invocation for Frame {
         })?;
         let output = step.finish()?;
         if matches!(output, Output::Complete(_)) {
-            self.resource
-                .close()
-                .map_err(|e| ModelError::Callback(e.to_string()))?;
+            self.resource.close().map_err(|e| error(&e.into()))?;
         }
         self.output.insert(output).effect(control)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{error, ModelError, UQAError};
+    use uqa_core::QueryCancelled;
+    use uqa_sql::SQLError;
+
+    #[test]
+    fn model_preserves_native_cancellation_under_sql_position() {
+        let native = SQLError::from(QueryCancelled::USER_REQUEST).at_position(Some(3));
+        let failure = error(&UQAError::from(native));
+        assert!(matches!(failure, ModelError::Cancelled(_)));
+        assert_eq!(SQLError::from(failure).sqlstate(), Some("57014"));
     }
 }

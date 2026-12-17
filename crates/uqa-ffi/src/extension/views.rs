@@ -19,8 +19,8 @@ use crate::{
 };
 use uqa_core::memory::{BudgetedVec, MemoryBudget, ProductionControl};
 use uqa_engine::extensions::models::{
-    AccessPathID, AccessProposal, CandidateCondition, CandidatePredicate, Definition,
-    ModelArgument, ModelLimits, Record,
+    AccessPathID, AccessProposal, CandidateCondition, CandidatePredicate, Definition, FieldDomain,
+    ModelArgument, ModelField, ModelLimits, Record,
 };
 
 #[repr(C)]
@@ -75,6 +75,8 @@ impl From<&Record> for UQAModelRecord {
 #[repr(C)]
 pub struct UQAModelArgument {
     kind: u32,
+    builtin_oid: u32,
+    export_id: u32,
     value: *const UQAValue,
 }
 
@@ -84,20 +86,37 @@ pub(super) struct Arguments {
 }
 impl Arguments {
     pub(super) fn new<'a>(
-        values: impl Iterator<Item = ModelArgument<'a>>,
+        fields: &[ModelField],
+        values: impl ExactSizeIterator<Item = ModelArgument<'a>>,
         control: ProductionControl<'_>,
         memory: &MemoryBudget,
     ) -> boundary::Result<Self> {
+        if fields.len() != values.len() {
+            return Err(UQAError::state(
+                "model argument count differs from its declaration",
+            ));
+        }
         let mut views = BudgetedVec::new(memory);
         let mut slots = BudgetedVec::new(memory);
-        for argument in values {
+        for (field, argument) in fields.iter().zip(values) {
+            let (builtin_oid, export_id, declared) = match field.domain {
+                FieldDomain::Export(key) => (0, key.0.get(), None),
+                domain => {
+                    let ty = domain
+                        .builtin_type()
+                        .ok_or_else(|| UQAError::state("unknown built-in model argument type"))?;
+                    let oid = u32::try_from(uqa_sql::catalog::type_metadata::pg_type_oid(&ty))
+                        .map_err(|_| UQAError::state("model argument type OID is out of range"))?;
+                    (oid, 0, Some(ty))
+                }
+            };
             control.check()?;
             let mut value = std::ptr::null();
             let kind = match argument {
                 ModelArgument::Known(native) => {
-                    let ty = uqa_sql::type_resolution::runtime_value_type_with_control(
-                        native, None, &control,
-                    )?;
+                    let ty = declared
+                        .map(|ty| ty.clone_with_control(&control))
+                        .transpose()?;
                     let view = UQAValue::argument(native, ty, None, &control)?;
                     value = std::ptr::from_ref(&*view);
                     views.push(view)?;
@@ -107,7 +126,12 @@ impl Arguments {
                 ModelArgument::Outer => UQA_MODEL_ARGUMENT_OUTER,
                 ModelArgument::Expression => UQA_MODEL_ARGUMENT_EXPRESSION,
             };
-            slots.push(UQAModelArgument { kind, value })?;
+            slots.push(UQAModelArgument {
+                kind,
+                builtin_oid,
+                export_id,
+                value,
+            })?;
         }
         Ok(Self {
             _values: views,

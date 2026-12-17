@@ -167,8 +167,13 @@ fn plan<T>(
         let memory = control
             .budget()
             .expect("limited producer has a memory budget");
-        let arguments = Arguments::new(input.arguments.iter().copied(), control, memory)
-            .map_err(udf::sql_error)?;
+        let arguments = Arguments::new(
+            &definition.operation.arguments,
+            input.arguments.iter().copied(),
+            control,
+            memory,
+        )
+        .map_err(udf::sql_error)?;
         let mut order = BudgetedVec::new(memory);
         for column in input.order {
             order.push(UQAModelOrder {

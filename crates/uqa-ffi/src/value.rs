@@ -9,7 +9,9 @@
 use std::ffi::c_char;
 use std::sync::{Arc, OnceLock};
 use uqa_core::{
-    memory::{MemoryReservation, Produced, ProductionControl, ProductionVec},
+    memory::{
+        MemoryReservation, OwnedProductionControl, Produced, ProductionControl, ProductionVec,
+    },
     Value,
 };
 use uqa_sql::{ast::ColumnType, SQLParam};
@@ -60,12 +62,12 @@ enum ValueSource {
     Argument {
         value: *const Value,
         ty: Option<Produced<ColumnType>>,
-        control: uqa_core::memory::OwnedProductionControl,
     },
 }
 
 pub struct UQAValue {
     source: ValueSource,
+    control: OwnedProductionControl,
     extras: OnceLock<Box<UQAValueExtras>>,
     parameter_type: Option<ColumnType>,
     pub(crate) session: Option<Arc<Session>>,
@@ -78,48 +80,72 @@ impl UQAValue {
         ty: Option<&ColumnType>,
         session: &Arc<Session>,
     ) -> boundary::Result<Box<Self>> {
-        Self::borrowed_with_session(value, ty, Some(session))
+        Self::borrowed_in(value, ty, Some(session), &session.control())
     }
 
-    fn borrowed_with_session(
+    fn borrowed_child(
+        &self,
+        value: &Value,
+        ty: Option<&ColumnType>,
+    ) -> boundary::Result<Box<Self>> {
+        Self::borrowed_in(value, ty, self.session.as_ref(), &self.control())
+    }
+
+    fn borrowed_in(
         value: &Value,
         ty: Option<&ColumnType>,
         session: Option<&Arc<Session>>,
+        control: &ProductionControl<'_>,
     ) -> boundary::Result<Box<Self>> {
         Self::boxed(
             ValueSource::Borrowed {
                 value,
                 ty: ty.map(std::ptr::from_ref),
             },
-            None,
+            Self::dense_type(value, ty)?,
             session.cloned(),
+            control,
         )
     }
 
-    /// A callback borrows its value and owns the inferred type for the entire invocation.
+    fn dense_type(value: &Value, ty: Option<&ColumnType>) -> boundary::Result<Option<ColumnType>> {
+        let Some(ty) = ty else { return Ok(None) };
+        Ok(uqa_sql::params::dense_value_type(ty, value)?)
+    }
+
+    /// A callback borrows its value and owns the descriptor for the entire invocation.
     pub(crate) fn argument(
         value: &Value,
         ty: Option<Produced<ColumnType>>,
         session: Option<&Arc<Session>>,
         control: &ProductionControl<'_>,
     ) -> boundary::Result<Box<Self>> {
-        let memory = control.reserve(size_of::<Self>())?;
-        boundary::boxed(Self {
-            source: ValueSource::Argument {
-                value,
-                ty,
-                control: control.capture(),
-            },
-            parameter_type: None,
-            session: session.cloned(),
-            extras: OnceLock::new(),
-            _memory: memory,
-        })
+        let concrete = Self::dense_type(value, ty.as_deref())?;
+        Self::boxed(
+            ValueSource::Argument { value, ty },
+            concrete,
+            session.cloned(),
+            control,
+        )
     }
 
     pub(crate) fn owned(
         value: Produced<SQLParam>,
-        session: Option<Arc<Session>>,
+        session: Option<&Arc<Session>>,
+    ) -> boundary::Result<Box<Self>> {
+        let control =
+            session.map_or_else(ProductionControl::uncontrolled, |session| session.control());
+        Self::owned_in(value, session, &control)
+    }
+
+    fn owned_child(&self, value: Produced<SQLParam>) -> boundary::Result<Box<Self>> {
+        Self::owned_in(value, self.session.as_ref(), &self.control())
+    }
+
+    fn owned_in(
+        value: Produced<SQLParam>,
+        session: Option<&Arc<Session>>,
+        control: &ProductionControl<'_>,
     ) -> boundary::Result<Box<Self>> {
         let parameter_type = match &*value {
             SQLParam::TypedTensor(tensor) => Some(ColumnType::Tensor(tensor.dimensions())),
@@ -130,20 +156,24 @@ impl UQAValue {
             }
             _ => None,
         };
-        Self::boxed(ValueSource::Owned(value), parameter_type, session)
+        Self::boxed(
+            ValueSource::Owned(value),
+            parameter_type,
+            session.cloned(),
+            control,
+        )
     }
 
     fn boxed(
         source: ValueSource,
         parameter_type: Option<ColumnType>,
         session: Option<Arc<Session>>,
+        control: &ProductionControl<'_>,
     ) -> boundary::Result<Box<Self>> {
-        let memory = session
-            .as_ref()
-            .map(|session| session.memory.reserve(size_of::<Self>()))
-            .transpose()?;
+        let memory = control.reserve(size_of::<Self>())?;
         boundary::boxed(Self {
             source,
+            control: control.capture(),
             extras: OnceLock::new(),
             parameter_type,
             session,
@@ -152,12 +182,21 @@ impl UQAValue {
     }
 
     pub(crate) fn control(&self) -> ProductionControl<'_> {
-        if let ValueSource::Argument { control, .. } = &self.source {
-            return control.control();
+        self.control.control()
+    }
+
+    /// Copy a borrowed callback result using the SQL parameter conversion for packed values.
+    pub(crate) fn copy_native(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> boundary::Result<Produced<Value>> {
+        if let ValueSource::Owned(parameter) = &self.source {
+            return Ok(parameter.to_value_with_control(control)?);
         }
-        self.session
-            .as_ref()
-            .map_or_else(ProductionControl::uncontrolled, |session| session.control())
+        let native = self
+            .raw()
+            .ok_or_else(|| UQAError::state("missing native value"))?;
+        Ok(control.copy_value(native)?)
     }
 
     pub(crate) fn raw(&self) -> Option<&Value> {
@@ -174,10 +213,11 @@ impl UQAValue {
     }
 
     pub(crate) fn ty(&self) -> Option<&ColumnType> {
+        if let Some(ty) = &self.parameter_type {
+            return Some(ty);
+        }
         match &self.source {
-            ValueSource::Owned(parameter) => parameter
-                .declared_scalar_type()
-                .or(self.parameter_type.as_ref()),
+            ValueSource::Owned(parameter) => parameter.declared_scalar_type(),
             ValueSource::Argument { ty, .. } => ty.as_deref(),
             ValueSource::Borrowed { ty, .. } => ty.map(|ty| {
                 // Safety: the same owner keeps the immutable descriptor alive during observation.
@@ -375,10 +415,7 @@ impl UQAValue {
         let ValueSource::Owned(parameter) = self.source else {
             return Err(UQAError::state("callback result must own its value"));
         };
-        let control = self
-            .session
-            .as_ref()
-            .map_or_else(ProductionControl::uncontrolled, |session| session.control());
+        let control = self.control.control();
         let (parameter, memory) = parameter.into_parts();
         match parameter {
             SQLParam::Scalar(value) | SQLParam::TypedScalar { value, .. } => {
@@ -464,7 +501,7 @@ ffi_fn!(uqa_value_create_copy(value: *const UQAValue, out: *mut *mut UQAValue) {
     let out = boundary::new_handle(out)?;
     let value = boundary::input(value)?;
     let _call = value.session.as_ref().map(|session| session.enter_value()).transpose()?;
-    *out = Box::into_raw(UQAValue::owned(value.copy_parameter(&value.control())?, value.session.clone())?);
+    *out = Box::into_raw(value.owned_child(value.copy_parameter(&value.control())?)?);
     Ok(UQA_OK)
 });
 ffi_fn!(uqa_value_destroy(value: *mut *mut UQAValue) { boundary::release(value) });

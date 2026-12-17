@@ -38,6 +38,9 @@ pub enum TypeError {
     Output(OutputError),
     #[error("invalid extension value: {0}")]
     Invalid(&'static str),
+    /// A host rejected this value with a diagnostic supplied at runtime.
+    #[error("invalid extension value: {0}")]
+    Rejected(String),
     #[error("extension type has no {0:?} function")]
     Missing(TypeFunction),
     #[error("division by zero")]
@@ -61,11 +64,13 @@ impl TypeError {
             Self::Cancelled(error) => return error.into(),
             Self::Frame(EnvelopeError::Image(error)) => return error.into(),
             Self::Frame(_) => "XX001",
-            Self::Invalid(_) | Self::Output(OutputError::ZeroByte) => match operation {
-                TypeFunction::Input => "22P02",
-                TypeFunction::Receive => "22P03",
-                TypeFunction::Output | TypeFunction::Send => "XX001",
-            },
+            Self::Invalid(_) | Self::Rejected(_) | Self::Output(OutputError::ZeroByte) => {
+                match operation {
+                    TypeFunction::Input => "22P02",
+                    TypeFunction::Receive => "22P03",
+                    TypeFunction::Output | TypeFunction::Send => "XX001",
+                }
+            }
             Self::DivisionByZero => "22012",
             Self::NumericOutOfRange => "22003",
             Self::Output(OutputError::Size(_)) => "54000",

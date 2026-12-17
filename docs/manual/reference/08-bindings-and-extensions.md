@@ -150,6 +150,27 @@ Registry creation copies the descriptors and takes ownership of executable packa
 
 For JSON and JSONB commands, `uqa_value_create_json_string_field(value, key, &field)` returns owned text. The `_n` form accepts the key length in bytes. JSON null produces a typed SQL NULL. An absent field returns `UQA_DONE` with no handle. A field of another kind returns `UQA_ERROR_TYPE`. Release the result with `uqa_value_destroy(&field)`.
 
+Read the string before destroying its owner. This program checks the unit supplied in a command.
+
+```c
+#include <uqa/uqa_extension.h>
+#include <string.h>
+
+int main(void) {
+    uqa_value command = NULL, field = NULL;
+    uqa_string_view text = {NULL, 0};
+    uqa_status status = uqa_value_create_jsonb("{\"unit\":\"ms\"}", &command);
+    if (status == UQA_OK)
+        status = uqa_value_create_json_string_field(command, "unit", &field);
+    if (status == UQA_OK)
+        status = uqa_value_get_text(field, &text);
+    int matched = status == UQA_OK && text.size == 2 && !memcmp(text.data, "ms", 2);
+    if (field) uqa_value_destroy(&field);
+    if (command) uqa_value_destroy(&command);
+    return matched ? 0 : 1;
+}
+```
+
 ## Native backup and restore
 
 C, Python and Node.js can capture an online backup of an embedded database, verify it, and restore it as a new writable Engine. C clients include `<uqa/uqa_backup.h>` and check the returned `uqa_status`. Create a local repository in a new directory or open an existing repository. A full capture needs only the source Engine and repository. To capture an incremental backup, pass the 16-byte ID of a completed compatible parent from that repository. Each child has a complete inventory and remains restorable after the parent is removed.

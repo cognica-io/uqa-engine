@@ -109,10 +109,7 @@ impl Cell {
             .as_ref()
             .map(|s| s.enter_value())
             .transpose()?;
-        let native = value
-            .raw()
-            .ok_or_else(|| UQAError::invalid("expected a scalar model cell"))?;
-        Ok(Self::Value(control.production().copy_value(native)?))
+        Ok(Self::Value(value.copy_native(&control.production())?))
     }
     fn finish(self, control: &ModelControl) -> ModelResult<Produced<Value>> {
         match self {

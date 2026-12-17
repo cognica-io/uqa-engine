@@ -105,7 +105,7 @@ impl UQAError {
             .or_else(|| self.cause.as_ref()?.get()?.native())
     }
 
-    fn cause(&self) -> Option<&Self> {
+    pub(crate) fn cause(&self) -> Option<&Self> {
         self.cause
             .as_ref()
             .and_then(|cause| cause.get())

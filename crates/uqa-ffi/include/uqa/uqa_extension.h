@@ -85,9 +85,12 @@ typedef struct uqa_model_limits {
 #define UQA_MODEL_ARGUMENT_OUTER      UINT32_C(3)
 #define UQA_MODEL_ARGUMENT_EXPRESSION UINT32_C(4)
 
-/* Known SQL NULL has a value handle. Unbound planning slots have none. */
+/* Exactly one of builtin_oid and export_id identifies the declared domain.
+ * Known SQL NULL has a value handle. Unbound planning slots have none. */
 typedef struct uqa_model_argument {
     uint32_t kind;
+    uint32_t builtin_oid;
+    uint32_t export_id;
     uqa_value_view value;
 } uqa_model_argument;
 

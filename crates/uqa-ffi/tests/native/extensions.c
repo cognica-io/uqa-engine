@@ -10,6 +10,8 @@
 typedef struct observations {
     int releases, starts, ends, migrations, point_reads, proposals, estimates, properties;
     int bad_step, bad_writer, reject_plan, bad_begin;
+    uqa_status reject_begin;
+    int reject_input;
 } observations;
 
 static uqa_status UQA_CALL release_data(void *data) {
@@ -19,6 +21,8 @@ static uqa_status UQA_CALL release_data(void *data) {
 
 static uqa_status UQA_CALL begin(const uqa_model_call *call, void *data, void **state) {
     observations *seen = (observations *)data;
+    if (seen->reject_begin)
+        return uqa_callback_fail(seen->reject_begin, "model rejected the command");
     uqa_status status = ticks_begin(call, data, state);
     if (status != UQA_OK) return status;
     ++seen->starts;
@@ -48,6 +52,8 @@ static uqa_status UQA_CALL resume(uqa_model_step step, const uqa_model_response 
 
 static uqa_status UQA_CALL input(const uqa_extension_type_context *context, uqa_string_view text,
                                  uqa_extension_writer writer, void *data) {
+    if (((observations *)data)->reject_input)
+        return uqa_callback_fail(UQA_ERROR_INVALID_ARGUMENT, "codec rejected the literal");
     if (((observations *)data)->bad_writer) {
         uqa_engine other = NULL;
         assert(uqa_engine_open(NULL, UQA_OPEN_MEMORY, NULL, &other) == UQA_ERROR_BUSY);
@@ -80,14 +86,14 @@ static uqa_status UQA_CALL properties(const uqa_model_plan *plan, void *data, si
     return ticks_properties(plan, data, key_index);
 }
 
-static char *read_example(const char *name, size_t *size) {
+static char *read_source(const char *name, size_t *size) {
     const char *file = __FILE__;
     const char *base = file;
     for (const char *p = file; *p; ++p) {
         if (*p == '/' || *p == '\\') base = p + 1;
     }
     char path[4096];
-    int length = snprintf(path, sizeof(path), "%.*s../../../../examples/extensions/ticks/%s",
+    int length = snprintf(path, sizeof(path), "%.*s%s",
                           (int)(base - file), file, name);
     assert(length > 0 && (size_t)length < sizeof(path));
     FILE *stream = fopen(path, "rb");
@@ -101,13 +107,30 @@ static char *read_example(const char *name, size_t *size) {
     return bytes;
 }
 
-static uqa_config configure(observations *seen) {
+static void diagnostic(const char *sqlstate, const char *reason) {
+    uqa_error error = NULL;
+    uqa_string_view state, message;
+    CHECK(uqa_error_get_last(&error));
+    CHECK(uqa_error_get_sqlstate(error, &state));
+    CHECK(uqa_error_get_message(error, &message));
+    assert(state.size == strlen(sqlstate) && !memcmp(state.data, sqlstate, state.size));
+    if (!reason) return;
+    size_t size = strlen(reason);
+    for (size_t i = 0; i + size <= message.size; ++i)
+        if (!memcmp(message.data + i, reason, size)) return;
+    fprintf(stderr, "missing %s in %.*s\n", reason, (int)message.size, message.data);
+    abort();
+}
+
+#include "test_model_values.h"
+
+static uqa_config configure(observations *seen, model_samples *samples) {
     uqa_config config = NULL;
     uqa_extension_registry registry = NULL, copy = NULL;
     size_t length, size;
-    char *manifest = read_example("package.json", &length);
-    char *artifact = read_example("ticks.h", &size);
-    uqa_extension_package packages[2];
+    char *manifest = read_source("../../../../examples/extensions/ticks/package.json", &length);
+    char *artifact = read_source("../../../../examples/extensions/ticks/ticks.h", &size);
+    uqa_extension_package packages[3];
     packages[0] = ticks_package(manifest, length, (const uint8_t *)artifact, size);
     packages[0].user_data = seen;
     packages[0].destroy_user_data = release_data;
@@ -140,7 +163,11 @@ static uqa_config configure(observations *seen) {
         "\"extensions\":[{\"name\":\"utility\",\"default_version\":\"1.0\","
         "\"control\":{\"relocatable\":true},\"versions\":[{\"version\":\"1.0\","
         "\"install\":\"CREATE TABLE utility_items(n bigint);\"}]}]}";
-    CHECK(uqa_extension_registry_create(packages, 2, &registry));
+    char grid[2048];
+    char *source = read_source("test_model_values.h", &size);
+    packages[2] = sample_package(samples, grid, sizeof(grid), source, size);
+    CHECK(uqa_extension_registry_create(packages, sizeof(packages) / sizeof(packages[0]), &registry));
+    free(source);
     free(artifact);
     free(manifest);
     CHECK(uqa_config_create(&config));
@@ -270,6 +297,10 @@ static void codecs(uqa_engine engine, uqa_result result, observations *seen) {
     CHECK(uqa_error_get_last(&error));
     CHECK(uqa_error_get_sqlstate(error, &state));
     assert(state.size == 5 && !memcmp(state.data, "22P02", 5));
+    seen->reject_input = 1;
+    assert(uqa_engine_execute(engine, "SELECT '11'::tick", result) == UQA_ERROR_SQL);
+    diagnostic("22P02", "codec rejected the literal");
+    seen->reject_input = 0;
     seen->bad_writer = 1;
     assert(uqa_engine_execute(engine, "SELECT '11'::tick", result) == UQA_ERROR_SQL);
     seen->bad_writer = 0;
@@ -307,6 +338,7 @@ static void verify(uqa_engine engine, uqa_result result, int changed) {
     read_item(engine, result, 1, !changed, 7);
     read_item(engine, result, 17, 1, 7);
     read_item(engine, result, INT64_MAX, changed, INT64_MIN);
+    if (changed) sample_read(engine, result);
 }
 
 static void restore(uqa_engine authority, uqa_config config, uqa_backup_repository repository,
@@ -338,7 +370,8 @@ int main(void) {
     json_fields();
     observations seen;
     memset(&seen, 0, sizeof(seen));
-    uqa_config config = configure(&seen);
+    model_samples samples = {NULL, NULL, NULL, 0, 0};
+    uqa_config config = configure(&seen, &samples);
     uqa_engine engine = NULL, authority = NULL;
     uqa_result result = NULL;
     char path[4096], directory[4096];
@@ -350,6 +383,13 @@ int main(void) {
         "CREATE EXTENSION ticks; CALL uqa_data_model.create_instance('readings','ticks.clock','{}')", result));
     codecs(engine, result, &seen);
     assert(edit(engine, result, 0, "4.2") == UQA_ERROR_SQL);
+    seen.reject_begin = UQA_ERROR_INVALID_ARGUMENT;
+    assert(edit(engine, result, 0, "\"5\"") == UQA_ERROR_SQL);
+    diagnostic("22023", "model rejected the command");
+    seen.reject_begin = UQA_ERROR_CANCELLED;
+    assert(edit(engine, result, 0, "\"5\"") == UQA_ERROR_SQL);
+    diagnostic("57014", NULL);
+    seen.reject_begin = UQA_OK;
     seen.bad_begin = 1;
     int before = seen.starts;
     assert(edit(engine, result, 0, "\"5\"") == UQA_ERROR_SQL);
@@ -379,6 +419,7 @@ int main(void) {
     verify(engine, result, 0);
     CHECK(uqa_engine_execute(engine, upgrade, result));
     assert(seen.migrations == 2);
+    sample_install(engine, result, &samples);
     CHECK(edit(engine, result, 0, "\"-919\""));
     CHECK(edit(engine, result, 1, "null"));
     CHECK(edit(engine, result, INT64_MAX, "\"-9223372036854775808\""));
@@ -417,5 +458,8 @@ int main(void) {
     CHECK(uqa_backup_repository_close(&repository));
     CHECK(uqa_engine_close(&engine));
     assert(seen.starts == seen.ends && seen.releases == 1);
+    CHECK(uqa_value_destroy(&samples.vector));
+    CHECK(uqa_value_destroy(&samples.tensor));
+    CHECK(uqa_value_destroy(&samples.empty));
     return 0;
 }

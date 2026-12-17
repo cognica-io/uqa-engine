@@ -11,7 +11,7 @@ use crate::{
     abi::{UQAStatus, UQA_OK},
     session::UQAEngine,
 };
-use std::{ffi::c_char, sync::Arc};
+use std::ffi::c_char;
 use uqa_core::Value;
 use uqa_sql::SQLParam;
 
@@ -29,7 +29,7 @@ unsafe fn create(
     let fields = crate::execute::parameters(session, fields, count)?;
     let control = session.control();
     let empty = control.finish(SQLParam::Scalar(Value::Null), control.empty_reservation())?;
-    let mut value = UQAValue::owned(empty, Some(Arc::clone(session)))?;
+    let mut value = UQAValue::owned(empty, Some(session))?;
     let parameter = session.execute(|native| {
         native.create_record_parameter_with_control(type_name, &fields, &control)
     })?;
