@@ -56,6 +56,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Completing a read transaction releases its storage snapshot even when its catalog definitions remain cached. A subsequent `VACUUM` can reclaim old versions without closing the reader session.
+- Changing an indexed column's type selects the new type's default operator class and preserves compatible nondefault classes. Attaching a partition can reuse a matching primary key or unique index.
+- Stored views retain the operand conversions selected by numeric operators. `pg_get_viewdef` shows those conversions when reconstructing the expression.
+- Lowering a deep join tree uses a memory-bounded stack of pending joins, preserving the order of subqueries in `ON` clauses.
 - Mutation commands without RETURNING omit the row description. Enum comparison functions resolve unknown labels against the concrete enum type selected for the call.
 - `CREATE INDEX` again reports invalid storage parameters before errors in plain key columns, included columns and volatile key expressions. Errors in the predicate still take precedence.
 - Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
