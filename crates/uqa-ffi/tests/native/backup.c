@@ -4,27 +4,8 @@
  * Copyright (c) 2023-2026 Cognica, Inc.
  */
 
-#include <uqa/uqa_backup.h>
 #include <uqa/uqa_udf.h>
-#include "test_database.h"
-
-static void check(uqa_status status, int line) {
-    if (status != UQA_OK) {
-        uqa_error error = NULL;
-        uqa_string_view message = {NULL, 0};
-        if (uqa_error_get_last(&error) == UQA_OK)
-            (void)uqa_error_get_message(error, &message);
-        fprintf(stderr, "backup.c:%d: status %d: %.*s\n", line, (int)status,
-                (int)message.size, message.data == NULL ? "" : message.data);
-        abort();
-    }
-}
-#define CHECK(call) check((call), __LINE__)
-
-static void path_for(char *out, size_t size, const char *name) {
-    int length = snprintf(out, size, "%s/%s", getenv("UQA_TEST_DATABASE_DIR"), name);
-    assert(length > 0 && (size_t)length < size);
-}
+#include "test_backup.h"
 
 static void verify_rows(uqa_engine engine, uqa_result result, size_t count) {
     const int64_t expected[] = {7, 9, 12};
