@@ -301,6 +301,14 @@ impl Dispatch<'_> {
         let (names, types, variadic) = &*arguments;
         if let Some(operator) = operator {
             let selected = operator.types(types, Some(&resolver), control)?;
+            selected.coerce_stored_operands(
+                args,
+                self.schema,
+                self.params,
+                &resolver,
+                control,
+                &mut self.scope.stored_binding_memory,
+            )?;
             selected.retain_operator(
                 operator,
                 binding.as_mut().expect("structural operator"),
