@@ -252,6 +252,11 @@ impl<T> Produced<T> {
         self.memory.as_ref().map_or(0, MemoryReservation::bytes)
     }
 
+    /// Whether the value holds a reservation, including a zero-byte lease.
+    pub fn is_controlled(&self) -> bool {
+        self.memory.is_some()
+    }
+
     /// Whether this immutable value already retains the requested allowance.
     pub fn is_retained_by(&self, memory: &MemoryBudget) -> bool {
         self.memory

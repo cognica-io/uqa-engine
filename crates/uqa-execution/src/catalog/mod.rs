@@ -133,9 +133,11 @@ impl CachedCatalogReadGeneration {
             GenerationReference::Shared(generation) => Arc::clone(generation),
             GenerationReference::Scoped(generation) => generation.upgrade()?,
         };
-        budget
-            .is_none_or(|memory| generation.is_retained_by(memory))
-            .then(|| CatalogReadView::from_generation(generation))
+        let matches = match budget {
+            Some(memory) => generation.is_retained_by(memory),
+            None => !generation.is_controlled(),
+        };
+        matches.then(|| CatalogReadView::from_generation(generation))
     }
 }
 

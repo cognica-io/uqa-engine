@@ -61,13 +61,10 @@ impl CatalogReadView {
         }
     }
 
-    pub fn cache_generation(
-        &self,
-        budget: Option<&uqa_core::memory::MemoryBudget>,
-    ) -> super::CachedCatalogReadGeneration {
+    pub fn cache_generation(&self) -> super::CachedCatalogReadGeneration {
         use super::{CachedCatalogReadGeneration, GenerationReference};
         CachedCatalogReadGeneration(
-            if budget.is_some() || self.snapshot.graph_overlay.is_some() {
+            if self.snapshot.is_controlled() || self.snapshot.graph_overlay.is_some() {
                 GenerationReference::Scoped(Arc::downgrade(&self.snapshot))
             } else {
                 GenerationReference::Shared(Arc::clone(&self.snapshot))

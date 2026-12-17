@@ -73,7 +73,7 @@ impl CatalogViewCache {
         } else {
             &mut self.ordinary
         };
-        slot.replace((revision, view.cache_generation(budget)))
+        slot.replace((revision, view.cache_generation()))
             .map(|(_, previous)| previous)
     }
 }
