@@ -12,13 +12,6 @@ use super::{
 };
 use crate::plan::mutable::nodes::LocalSourceInput;
 
-#[derive(Clone, Copy)]
-pub(super) enum SourcePass {
-    Full,
-    Children,
-    Local,
-}
-
 pub(crate) trait ArenaEdit {
     fn set_arena(&mut self, width: Option<usize>);
     fn completed_query(
@@ -81,7 +74,7 @@ impl<E: ArenaEdit + Send> Mode<E> for Scoped {
     }
 }
 
-impl<'a, E, I, M> ArenaInput for Native<'a, E, I, M>
+impl<'a, E, I, M> ArenaInput for Native<'a, E, M>
 where
     E: for<'w> ScalarEdit<Work<'w>, Identity = I> + Send + 'a,
     I: Copy + Send + 'a,
@@ -116,18 +109,21 @@ where
     }
 }
 
-impl<'a, E, I, M> LocalSourceInput for Native<'a, E, I, M>
+impl<'a, E, I, M> LocalSourceInput for Native<'a, E, M>
 where
     E: for<'w> ScalarEdit<Work<'w>, Identity = I> + Send + 'a,
     I: Copy + Send + 'a,
     M: Mode<E> + 'a,
 {
     fn local_source<'v>(
-        &mut self,
+        &'v mut self,
         value: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<()>> + Send> {
-        Ok(self.source_part(value, memory, control, SourcePass::Local))
+        Ok(super::Read::new(
+            *control,
+            super::local_source_from(value, memory.and_then(Option::as_mut), control, self),
+        )?)
     }
 }

@@ -156,10 +156,10 @@ pub(super) fn local_source(
 
 pub(super) trait LocalSourceInput: roots::Input {
     fn local_source<'v>(
-        &mut self,
+        &'v mut self,
         source: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl std::future::Future<Output = Result<(), SQLError>> + Send, SQLError>;
 }
 

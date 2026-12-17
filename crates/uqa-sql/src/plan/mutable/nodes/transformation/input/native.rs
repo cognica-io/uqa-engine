@@ -20,8 +20,8 @@ use crate::{
         },
         retirement::construction::{Context, Prefix},
         scalar::{ScalarEdit, ScalarEditIdentity},
-        CommandPlan, MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan,
-        MutableSourcePlan, OwnedScalarExpr, QueryPlan, SourcePlan,
+        CommandPlan, MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan, OwnedScalarExpr,
+        QueryPlan, SourcePlan,
     },
     semantics::view_rewrite::DeferredOuterRewrite,
     SQLError, ScalarExpr,
@@ -30,32 +30,30 @@ use std::future::{ready, Future};
 
 mod scope;
 pub(crate) use scope::ArenaEdit;
-use scope::{Flat, Mode, Scoped, SourcePass};
+use scope::{Flat, Mode, Scoped};
 use uqa_core::{
     image_io::AsyncImageInput,
     memory::{OwnedProductionControl, ProductionControl},
 };
 
-struct Native<'a, E, I, M> {
+struct Native<'a, E, M> {
     mode: M,
     work: Work<'a>,
     retirement: Context,
     edit: Option<E>,
-    inline_identity: Option<I>,
 }
-enum Task<I> {
+enum Task {
     Query(Prefix<MutableQueryPlan>),
     Command(Prefix<MutableCommandPlan>),
-    Source(Prefix<MutableSourcePlan>, Option<I>, SourcePass),
 }
-type TaskRead<'a, E, I> = Read<'a, Result<(Task<I>, E)>>;
+type TaskRead<'a, E> = Read<'a, Result<(Task, E)>>;
 
 fn run<'a, E, I, M>(
-    mut task: Task<I>,
+    mut task: Task,
     owner: OwnedProductionControl,
     work: Work<'a>,
     edit: E,
-) -> Result<TaskRead<'a, E, I>>
+) -> Result<TaskRead<'a, E>>
 where
     E: for<'w> ScalarEdit<Work<'w>, Identity = I> + Send + 'a,
     I: Copy + Send + 'a,
@@ -66,19 +64,13 @@ where
         let retirement = match &task {
             Task::Query(value) => value.context(),
             Task::Command(value) => value.context(),
-            Task::Source(value, ..) => value.context(),
         }
         .clone();
-        let inline_identity = match &mut task {
-            Task::Source(_, identity, _) => identity.take(),
-            _ => None,
-        };
         let mut input = Native {
             mode: M::default(),
             work,
             retirement,
             edit: Some(edit),
-            inline_identity,
         };
         let control = owner.control();
         match &mut task {
@@ -114,25 +106,6 @@ where
                     .await?;
                 }
             }
-            Task::Source(value, _, pass) => {
-                let value = &mut **value;
-                let source = &mut value.source;
-                let memory = value.memory.as_mut();
-                let scan = match pass {
-                    SourcePass::Full => {
-                        Read::new(control, source_from(source, memory, &control, &mut input))?
-                    }
-                    SourcePass::Children => Read::new(
-                        control,
-                        source_children_from(source, memory, &control, &mut input),
-                    )?,
-                    SourcePass::Local => Read::new(
-                        control,
-                        local_source_from(source, memory, &control, &mut input),
-                    )?,
-                };
-                scan.await?;
-            }
         }
         control.check()?;
         Ok((
@@ -142,41 +115,13 @@ where
     })?)
 }
 
-impl<'a, E, I, M> Native<'a, E, I, M>
+impl<'a, E, I, M> Native<'a, E, M>
 where
     E: for<'w> ScalarEdit<Work<'w>, Identity = I> + Send + 'a,
     I: Copy + Send + 'a,
     M: Mode<E> + 'a,
 {
-    async fn source_part<'v>(
-        &mut self,
-        value: &'v mut SourcePlan,
-        memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
-        pass: SourcePass,
-    ) -> Result<()> {
-        // JOIN ON is inline in SourcePlan; its identity must travel with the detached source.
-        // Other scalar roots remain in their original boxes or vector allocations.
-        let identity = match value {
-            SourcePlan::Join { on: Some(on), .. } => Some(<E as ScalarEditIdentity>::identity(on)),
-            _ => None,
-        };
-        let mut slot = Slot::<MutableSourcePlan>::new(value, memory);
-        let task = Task::Source(self.retirement.retain(slot.take()), identity, pass);
-        let child = self.child(task, control)?;
-        let (task, edit) = child.await?;
-        self.edit = Some(edit);
-        let Task::Source(value, ..) = task else {
-            unreachable!("source scalar traversal")
-        };
-        slot.restore(value.take());
-        Ok(())
-    }
-    fn child(
-        &mut self,
-        task: Task<I>,
-        control: &ProductionControl<'_>,
-    ) -> Result<TaskRead<'a, E, I>> {
+    fn child(&mut self, task: Task, control: &ProductionControl<'_>) -> Result<TaskRead<'a, E>> {
         let owner = control.capture();
         let mut work = self.work.clone();
         let edit = self
@@ -193,7 +138,7 @@ where
     }
 }
 
-impl<'a, E, I, M> roots::Input for Native<'a, E, I, M>
+impl<'a, E, I, M> roots::Input for Native<'a, E, M>
 where
     E: for<'w> ScalarEdit<Work<'w>, Identity = I> + Send + 'a,
     I: Copy + Send + 'a,
@@ -209,10 +154,7 @@ where
         memory: Option<&mut Option<ScalarMemory>>,
         control: &ProductionControl<'_>,
     ) -> Result<()> {
-        let identity = self
-            .inline_identity
-            .take()
-            .unwrap_or_else(|| <E as ScalarEditIdentity>::identity(expression));
+        let identity = <E as ScalarEditIdentity>::identity(expression);
         let mut slot = Slot::<OwnedScalarExpr>::new(expression, memory);
         let value = slot.take();
         let mut edit = self.edit.take().expect("active traversal owns its editor");
@@ -229,7 +171,7 @@ where
         Ok(())
     }
 }
-impl<'a, E, I, M> Input for Native<'a, E, I, M>
+impl<'a, E, I, M> Input for Native<'a, E, M>
 where
     E: for<'w> ScalarEdit<Work<'w>, Identity = I> + Send + 'a,
     I: Copy + Send + 'a,
@@ -255,21 +197,20 @@ where
         })
     }
     fn source<'v>(
-        &mut self,
+        &'v mut self,
         value: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<()>> + Send> {
-        Ok(self.source_part(
-            value,
-            memory,
-            control,
-            if M::SCOPED {
-                SourcePass::Children
-            } else {
-                SourcePass::Full
-            },
-        ))
+        // The bounded walk borrows the original boxes and inline ON clauses
+        // until each scalar has supplied its own identity to the editor.
+        let memory = memory.and_then(Option::as_mut);
+        let scan = if M::SCOPED {
+            Read::new(*control, source_children_from(value, memory, control, self))?
+        } else {
+            Read::new(*control, source_from(value, memory, control, self))?
+        };
+        Ok(scan)
     }
     fn command<'v>(
         &mut self,
@@ -335,7 +276,6 @@ impl Prefix<MutableExecutablePlan> {
         let plan = match task {
             Task::Query(value) => value.map(MutableExecutablePlan::Query),
             Task::Command(value) => value.map(MutableExecutablePlan::Command),
-            Task::Source(..) => unreachable!("executable binding root"),
         };
         Ok((plan, edit))
     }
