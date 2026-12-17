@@ -1,6 +1,14 @@
 # Upgrading UQA Engine
 
-This page covers UQA Engine 0.7.5 and earlier releases. Use the guide paired with the version you install. [0.7.5 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.7.5/docs/manual/reference/10-upgrading.md)
+This page covers UQA Engine 0.8.0 and earlier releases. Use the guide paired with the version you install. [0.8.0 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/reference/10-upgrading.md)
+
+## 0.8.0
+
+Upgrade all applications that open the same database together. Close each process and keep a consistent copy of the database files before the first open. SQLite native upgrades its mapping from version 23 to 24 to store extension model records. SQLite native and SQLite Key/Value retain record format 71. redb retains record format 68.
+
+If the database uses [extension packages](../internals/08-extension-points.md#sql-package-registration), register the required packages and their host implementations before opening or restoring it. Keep the package definitions and implementations with your deployment. A backup contains the database state and does not include host code.
+
+Restore earlier backups with the release that created them. After opening the database with 0.8.0, take a new full backup and use it as the parent for subsequent incremental backups.
 
 ## 0.7.5
 
