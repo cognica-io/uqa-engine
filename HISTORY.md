@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- C11 and C++17 applications can [register extension packages](docs/manual/internals/08-extension-points.md#authoring-a-package-in-c) before opening or restoring a database. The C API supports type codecs, typed parameters and results, data models, optimizer callbacks and model migrations. Full and incremental restores use the destination registry or inherit it from the authorizing engine.
 - The Rust time-series example can store exact rational measurements and migrate existing binary64 values without rounding. Typed scans accept both stored and prepared bounds. Sorts preserve extension values in temporary files.
 - The PostgreSQL TCP listener supports prepared queries, portal descriptions, mixed text and binary parameters and results, and COPY streams. Rust and CLI COPY also support binary data, including registered extension types.
 - Python, Node.js and browser WASM applications can register extension packages before opening a database. Packages can implement SQL types, transactional data models and optimizer callbacks. The ticks example opens the same database from Python and Node.js.
@@ -56,6 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The C API now releases table and aggregate callback state when the factory returns `UQA_OK` after recording a callback error. The SQL operation still reports the original failure.
 - Completing a read transaction releases its storage snapshot even when its catalog definitions remain cached. A subsequent `VACUUM` can reclaim old versions without closing the reader session.
 - Changing an indexed column's type selects the new type's default operator class and preserves compatible nondefault classes. Attaching a partition can reuse a matching primary key or unique index.
 - Stored views retain the operand conversions selected by numeric operators. `pg_get_viewdef` shows those conversions when reconstructing the expression.

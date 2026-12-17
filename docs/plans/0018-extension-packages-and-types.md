@@ -4,7 +4,7 @@ The [delivery ledger](0018-extension-progress.md#original-items-and-current-stat
 
 ## Outcome and fixed boundaries
 
-Deliver the required outcomes of the design: user-defined enum, composite, range and base types with their generated arrays and domain composition; host-registered extension packages installed by PostgreSQL 18 `CREATE EXTENSION`, `ALTER EXTENSION` and `DROP EXTENSION`; functions, casts, operators, operator classes and families contributed by those packages; owned data models with generic source and command nodes; optimizer contributions consumed by normal planning; and direct authoring in Rust, Python, Node.js and browser WASM. Ordinary SQL and extension work must compose in the same query and logical transaction, and a second independently authored model or type must not require a new core enum branch or an Engine algorithm.
+Deliver the required outcomes of the design: user-defined enum, composite, range and base types with their generated arrays and domain composition; host-registered extension packages installed by PostgreSQL 18 `CREATE EXTENSION`, `ALTER EXTENSION` and `DROP EXTENSION`; functions, casts, operators, operator classes and families contributed by those packages; owned data models with generic source and command nodes; optimizer contributions consumed by normal planning; and direct authoring in Rust, C, Python, Node.js and browser WASM. Ordinary SQL and extension work must compose in the same query and logical transaction, and a second independently authored model or type must not require a new core enum branch or an Engine algorithm.
 
 PostgreSQL 18.4 is the oracle wherever PostgreSQL defines the construct, including values, catalog rows, diagnostics, validation order, transaction effects and persistence. A difference is a bug fixed in its owning crate. Each unit captures its PostgreSQL evidence from a pinned `postgres:18.4` image before implementing the behavior, and never derives expected results from UQA output.
 
@@ -57,7 +57,7 @@ A unit is complete only when its exit evidence is recorded against the actual so
 | Comparator indexes and semantic uniqueness | Operators, casts, operator classes and families | Storage, Execution, providers | PR #1669 merged comparison trees, class selection and uniqueness checks. See [record 70](0018-extension-progress.md). |
 | Generic data models | SQL extension lifecycle and comparator indexes | SQL, Execution, Operators, Storage | PRs #1671 and #1672 supply record persistence, typed scans, commands, analysis and transactional migration. The [Rust example](../../examples/rust/extensibility/src/series.rs) exercises binary64 and exact rational measurements. See [record 71](0018-extension-progress.md). |
 | Optimizer extensibility | Generic data models | Planner, SQL, Execution | Rust planning hooks, candidate predicates, checked estimates, ordered access, join decisions and executable paths are implemented. See [record 72](0018-extension-progress.md) for the acceptance cases. |
-| Language SDKs and host bridges | Optimizer extensibility | Python, Node.js, WASM bindings | PR #1674 merged as `397d4e240`. The [Python and JavaScript package](../manual/internals/08-extension-points.md#authoring-a-package-in-python-or-javascript) runs in a wheel, native Node.js module and browser WASM module. |
+| Language SDKs and host bridges | Optimizer extensibility | C, Python, Node.js, WASM bindings | [PR #1678](https://github.com/cognica-io/uqa-engine/pull/1678) adds the [C package interface](../manual/internals/08-extension-points.md#authoring-a-package-in-c). PR #1674 merged as `397d4e240`. The [Python and JavaScript package](../manual/internals/08-extension-points.md#authoring-a-package-in-python-or-javascript) runs in a wheel, native Node.js module and browser WASM module. |
 | Migration, wire and restoration | Language SDKs and host bridges | Execution, Storage, Engine adapters, pg-server, bindings | PR #1675 merged as `ce673e43a` with [typed parameters, arrays, composites and COPY](../../crates/uqa-pg-server/tests/server/extended.rs) and [atomic format migration on four providers](../../crates/uqa-engine/src/backup/restore/tests/extensions/deployment/migration.rs). |
 | Public acceptance and documentation | All preceding units | All owners | PR #1676 combines the model and exact type in the [public walkthrough](../manual/internals/08-extension-points.md#exact-measurements-in-a-time-series). See [record 75](0018-extension-progress.md) for verification. |
 
@@ -246,7 +246,7 @@ Implement pure model optimizer interfaces, checked rewrites, access alternatives
 
 ### Language SDKs and host bridges
 
-Implement Python, Node.js and browser WASM package builders, typed descriptors, pure adapters, resumable effects and pre-open registries. Exit evidence: each actual artifact authors, persists, reopens and queries a model, type and optimizer hook.
+Expose C callback tables and Python, Node.js and browser WASM package builders with typed descriptors, pure adapters, resumable effects and registries for database startup. Each binding must define, persist, reopen and query a model with a custom type and optimizer hook. C11 and C++17 clients must also restore a migrated model from a full backup and from its incremental chain.
 
 ### Migration, wire and restoration
 

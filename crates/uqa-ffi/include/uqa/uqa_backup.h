@@ -154,8 +154,10 @@ UQA_API uqa_status UQA_CALL uqa_backup_job_destroy(uqa_backup_job *job);
 
 /* flags selects MEMORY, SQLITE_NATIVE, SQLITE_KV or REDB. Memory requires a
  * NULL path. Persistent restore installs a new database directory. config
- * configures the destination and may be NULL. The authorizing Engine may close
- * after create or resume. Independent host resources are retained by the job. */
+ * configures the destination and may be NULL. A registry set on config
+ * selects the destination packages. Otherwise the job inherits the
+ * authorizing engine's registry. After create or resume the job retains
+ * the necessary resources and the authorizing engine may close. */
 UQA_API uqa_status UQA_CALL uqa_restore_job_create(
     uqa_engine engine, uqa_backup_repository repository, const uqa_backup_id *id,
     const char *path, uqa_open_flags flags, uqa_config config,

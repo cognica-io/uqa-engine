@@ -81,6 +81,8 @@ crates/uqa-ffi/
     uqa_export.h
     uqa.h
     uqa_udf.h
+    uqa_extension.h
+    uqa_backup.h
     uqa_arrow.h
     uqa_log.h
   tests/native/
@@ -158,7 +160,7 @@ Library metadata, diagnostics, result cells and descriptors, constructed values,
 
 The shared modes use [Windows export/import attributes](https://learn.microsoft.com/en-us/cpp/cpp/dllexport-dllimport?view=msvc-170) and [GCC-compatible default visibility](https://gcc.gnu.org/onlinedocs/gcc/Common-Attributes.html#index-visibility-attribute). `UQA_CALL` uses [the Windows C calling convention](https://learn.microsoft.com/en-us/cpp/cpp/cdecl?view=msvc-170); it is empty elsewhere. Public function declarations always use `UQA_API uqa_status UQA_CALL`. Callback typedefs use `UQA_CALL` but do not export the application's callback implementation.
 
-`uqa.h` includes `uqa_export.h`; the UDF, Arrow, and logging headers include `uqa.h`. Each public header has its own include guard and encloses function declarations in the `extern "C"` guard shown below. Consumers select a linkage mode through the package's build metadata, without defining `UQA_API` or `UQA_CALL` themselves.
+`uqa.h` includes `uqa_export.h`; the UDF, extension, backup, Arrow and logging headers include `uqa.h`. Each public header has its own include guard and encloses function declarations in the `extern "C"` guard shown below. Consumers select a linkage mode through the package's build metadata, without defining `UQA_API` or `UQA_CALL` themselves.
 
 ```c
 #include <uqa/uqa_export.h>
@@ -1273,6 +1275,16 @@ Host callback failures carry an owned native `SQLError::Host` cause with SQLSTAT
 Native `SQLFunctionContext` supplies the invoking session to contextual scalar/table calls and aggregate creation. Internal readers and portal workers share that session's installation cell; public sibling sessions receive their own C session context. The C adapter installs a weak session reference in the context and upgrades it only during invocation. Registrations and retained scan/state adapters must not capture the creating C session strongly.
 
 Shared `user_data` may be used concurrently across sessions. Per-scan and per-group states have serialized invocation but may move between workers. Document these requirements explicitly; do not infer single-threaded callbacks from a synchronous C query function.
+
+### Extension packages in uqa_extension.h
+
+The [extension header](../../crates/uqa-ffi/include/uqa/uqa_extension.h) accepts a complete collection of manifests and typed callback tables before open. The SQL registry admits each manifest and returns the same canonical identity that Execution uses to bind the artifact. The C adapter publishes the registry and takes ownership of executable packages' user data only after sealing and allocating the handle. A failed registration leaves all user data with the caller.
+
+An engine, persistent sibling or restore job retains the selected registry. An explicit destination registry overrides the one inherited from the authorizing engine for restore and resume. The runtime keeps the existing SQL function registrations and analyzer resources. Full and incremental backup use the same catalog and model records as the Rust implementation. Reopening and restoring require compatible implementations.
+
+A type writer appends to the native bounded output. A model continuation submits a single effect per resume, with a batch of mutations counting as one effect. The adapter retains its inputs before the callback returns and resolves result payloads through the installed type validator after leaving the callback scope. Planning receives distinct known, parameter, outer and expression arguments. The adapter forwards keys, access proposals and work estimates to the planner, which retains its cost model and residual predicates.
+
+A model, table or aggregate factory transfers its state by returning `UQA_OK`. The resource owner accepts it before evaluating any recorded failure, so even a failing invocation destroys a transferred state exactly once. A negative return leaves cleanup with the factory.
 
 ## 17. Arrow export in uqa_arrow.h
 
