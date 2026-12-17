@@ -44,6 +44,7 @@ class OwnershipTests(unittest.TestCase):
                          "crates/uqa-core/src/value/tests.rs",
                          "crates/uqa-core/src/value/tests/rows.rs",
                          "scripts/c_validation.py", "scripts/tests/test_c_validation.py",
+                         "examples/extensions/ticks/ticks.py", "examples/extensions/ticks/ticks.mjs",
                          "HISTORY.md", "docs/design/c-bindings.md"):
                 with self.subTest(kind=kind, path=path):
                     self.assertFalse(SCOPE.affected(kind, path))
@@ -52,6 +53,7 @@ class OwnershipTests(unittest.TestCase):
         for kind in SCOPE.WORKFLOWS:
             for path in ("crates/uqa-ffi/src/engine.rs", "crates/uqa-ffi/include/uqa/uqa.h",
                          "crates/uqa-ffi/src/tests/allocator.rs", "examples/c/transactions.c",
+                         "examples/extensions/ticks/ticks.h", "examples/extensions/ticks/package.json",
                          "Cargo.toml", "Cargo.lock", "build.rs", "rust-toolchain", "rust-toolchain.toml",
                          "crates/uqa-pg-query/build.rs", "crates/uqa-sql/build.rs",
                          "crates/uqa-storage/Cargo.toml", ".cargo/config.toml",
