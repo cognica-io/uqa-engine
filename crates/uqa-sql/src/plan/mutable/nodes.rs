@@ -7,8 +7,11 @@
 //! Scalar-root traversal keeps each syntax node beside its constructor owner during edits.
 
 use super::{
-    memory::RewriteMemory, sources::query_source_memory, MutableQueryPlan, MutableSourcePlan,
-    OwnedScalarExpr, QueryScalarSlot, RelationalPlan, SourceChildSlot, SourceScalarSlot,
+    memory::RewriteMemory,
+    sources::query_source_memory,
+    sources::traversal::{Field, Sources},
+    MutableQueryPlan, MutableSourcePlan, OwnedScalarExpr, QueryScalarSlot, RelationalPlan,
+    SourceScalarSlot,
 };
 use crate::{
     plan::{QueryPlan, SourcePlan},
@@ -160,45 +163,30 @@ pub(super) trait LocalSourceInput: roots::Input {
     ) -> Result<impl std::future::Future<Output = Result<(), SQLError>> + Send, SQLError>;
 }
 
-impl LocalSourceInput for roots::Immediate<'_, '_> {
-    fn local_source<'v>(
-        &mut self,
-        source: &'v mut SourcePlan,
-        memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
-    ) -> Result<impl std::future::Future<Output = Result<(), SQLError>> + Send, SQLError> {
-        Ok(std::future::ready(crate::catalog::work::inline(
-            local_source_from(source, memory.and_then(Option::as_mut), control, self),
-        )))
-    }
-}
-
-pub(super) async fn local_source_from<I: LocalSourceInput>(
+pub(super) async fn local_source_from<I: roots::Input>(
     source: &mut SourcePlan,
-    mut memory: Option<&mut RewriteMemory>,
+    memory: Option<&mut RewriteMemory>,
     control: &ProductionControl<'_>,
     input: &mut I,
 ) -> Result<(), SQLError> {
-    transformation::input::checkpoint(control, input).await?;
-    if let SourcePlan::Join { left, right, .. } = source {
-        input
-            .local_source(
-                left,
-                memory
-                    .as_deref_mut()
-                    .map(|memory| SourceChildSlot::Left.memory_mut(memory)),
-                control,
-            )?
-            .await?;
-        input
-            .local_source(
-                right,
-                memory
-                    .as_deref_mut()
-                    .map(|memory| SourceChildSlot::Right.memory_mut(memory)),
-                control,
-            )?
-            .await?;
+    let mut sources = Sources::new(source, memory, control)?;
+    while let Some(field) = sources.next()? {
+        roots::checkpoint(control, input).await?;
+        field.scalars(control, input).await?;
     }
-    roots::source(source, memory, control, input).await
+    Ok(())
+}
+
+impl Field<'_> {
+    async fn scalars<I: roots::Input>(
+        self,
+        control: &ProductionControl<'_>,
+        input: &mut I,
+    ) -> Result<(), SQLError> {
+        match self {
+            Self::Scalars(source, memory) => roots::source(source, memory, control, input).await,
+            Self::Predicate(on, memory) => input.scalar(on, memory, control).await,
+            Self::Join | Self::Query(..) => Ok(()),
+        }
+    }
 }

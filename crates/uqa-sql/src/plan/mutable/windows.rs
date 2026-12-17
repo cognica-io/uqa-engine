@@ -7,14 +7,16 @@
 //! Canonical window refresh retains the existing query-local order across ready and scheduled child work.
 
 use super::{
-    edits::BodySlot, CommandQuerySlot, MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan,
-    MutableSourcePlan, QueryChildSlot, SourceChildSlot,
+    edits::BodySlot,
+    edits::Slot,
+    sources::traversal::{Field, Sources},
+    CommandQuerySlot, MutableCommandPlan, MutableExecutablePlan, MutableQueryPlan,
+    MutableSourcePlan, QueryChildSlot,
 };
 use crate::{
     catalog::work::Work as CatalogWork,
     plan::{
         retirement::construction::Prefix, windows::ResolvedWindows, CommandPlan, RelationalPlan,
-        SourcePlan,
     },
     SQLError,
 };
@@ -268,23 +270,14 @@ async fn source<I: Input>(
     if let SourceScope::Roots(resolved) = scope {
         return roots::source(source, resolved, control, input).await;
     }
-    match &**source {
-        SourcePlan::Subquery { .. } => {
-            if let Some(mut slot) = source.query_slot()? {
-                let value = input.query(slot.take(), control)?.await?;
-                slot.restore(value);
-            }
+    let mut sources = Sources::new(&mut source.source, source.memory.as_mut(), control)?;
+    while let Some(field) = sources.next()? {
+        checkpoint(control, input).await?;
+        if let Field::Query(body, memory) = field {
+            let mut slot = Slot::<MutableQueryPlan>::new(body, memory);
+            let value = input.query(slot.take(), control)?.await?;
+            slot.restore(value);
         }
-        SourcePlan::Join { .. } => {
-            for child in [SourceChildSlot::Left, SourceChildSlot::Right] {
-                let mut slot = source.child_slot(child);
-                let value = input
-                    .source(slot.take(), SourceScope::Queries, control)?
-                    .await?;
-                slot.restore(value);
-            }
-        }
-        _ => {}
     }
     Ok(())
 }
