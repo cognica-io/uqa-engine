@@ -144,6 +144,24 @@ pub struct ModelField {
 pub enum FieldDomain {
     Builtin(u32),
     Export(TypeExportKey),
+    Vector(NonZeroU32),
+    Tensor(NonZeroU32),
+}
+
+impl FieldDomain {
+    /// Resolve a model field without a database. A local export needs its installed shell.
+    pub fn builtin_type(self) -> Option<std::borrow::Cow<'static, crate::ColumnType>> {
+        use crate::ColumnType;
+        use std::borrow::Cow;
+        match self {
+            Self::Builtin(oid) => {
+                crate::catalog::type_metadata::builtin_scalar_type(oid).map(Cow::Borrowed)
+            }
+            Self::Export(_) => None,
+            Self::Vector(dimensions) => Some(Cow::Owned(ColumnType::Vector(dimensions.get()))),
+            Self::Tensor(dimensions) => Some(Cow::Owned(ColumnType::Tensor(dimensions.get()))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

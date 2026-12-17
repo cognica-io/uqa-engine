@@ -8,6 +8,32 @@
 
 use super::{vector_value, Produced, ProductionControl, ProductionVec, SQLError, SQLParam, Value};
 
+/// A catalog OID alone has no dimension modifier. Specialize that descriptor
+/// from a non-null value before ordinary vector or tensor validation. Explicit
+/// declarations always win, including for an empty tensor.
+pub fn dense_value_type(
+    ty: &crate::ColumnType,
+    value: &Value,
+) -> Result<Option<crate::ColumnType>, SQLError> {
+    use crate::ColumnType;
+    if matches!(value, Value::Null) {
+        return Ok(None);
+    }
+    let row = match ty {
+        ColumnType::Vector(0) => value,
+        ColumnType::Tensor(0) => crate::expr::tensor_items(value)?.first().ok_or_else(|| {
+            SQLError::TypeMismatch("empty tensor requires a declared dimension".into())
+        })?,
+        _ => return Ok(None),
+    };
+    let dimensions = super::vector_dimension(crate::expr::vector_items(row)?.len())?;
+    Ok(Some(if matches!(ty, ColumnType::Vector(_)) {
+        ColumnType::Vector(dimensions)
+    } else {
+        ColumnType::Tensor(dimensions)
+    }))
+}
+
 #[derive(Debug, Clone)]
 pub struct SQLTensor {
     values: Vec<f32>,

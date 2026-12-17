@@ -150,23 +150,6 @@ impl ModelHost for Host<'_> {
         };
         let production = control.production();
         match (&field.domain, value) {
-            (FieldDomain::Builtin(oid), _) => {
-                let target = uqa_sql::catalog::type_metadata::builtin_scalar_type(*oid)
-                    .ok_or_else(invalid)?;
-                // Integer and floating carriers can represent several SQL widths.
-                // A declared field must admit the original value without a lossy conversion.
-                let checked =
-                    uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
-                        production.copy_value(value)?,
-                        target,
-                        &production,
-                    )?;
-                if std::mem::discriminant(value) != std::mem::discriminant(&*checked)
-                    || value != &*checked
-                {
-                    return Err(invalid());
-                }
-            }
             (FieldDomain::Export(key), Value::Extension(value)) => {
                 let shell = self
                     .catalog
@@ -195,6 +178,24 @@ impl ModelHost for Host<'_> {
                     .map_err(|_| invalid())?;
             }
             (FieldDomain::Export(_), _) => return Err(invalid()),
+            (domain, _) => {
+                let declared = domain.builtin_type().ok_or_else(invalid)?;
+                let actual = uqa_sql::params::dense_value_type(&declared, value)?;
+                let target = actual.as_ref().unwrap_or(&declared);
+                // Integer and floating carriers can represent several SQL widths.
+                // A declared field must admit the original value without a lossy conversion.
+                let checked =
+                    uqa_sql::assignment::conversion::convert_value_to_column_type_with_control(
+                        production.copy_value(value)?,
+                        target,
+                        &production,
+                    )?;
+                if std::mem::discriminant(value) != std::mem::discriminant(&*checked)
+                    || value != &*checked
+                {
+                    return Err(invalid());
+                }
+            }
         }
         Ok(())
     }
