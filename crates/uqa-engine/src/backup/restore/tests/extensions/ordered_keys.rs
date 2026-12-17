@@ -134,6 +134,82 @@ fn restored_index_and_class_keep_the_same_binding_when_the_name_is_reused(
     assert_eq!(before.1[0]["classes"], after.1[0]["classes"]);
 }
 
+#[rstest::rstest]
+fn type_rewrite_keeps_nondefault_identity_and_reselects_the_default_after_restore(
+    #[values(
+        Provider::Memory,
+        Provider::SQLiteNative,
+        Provider::SQLiteKeyValue,
+        Provider::Redb
+    )]
+    provider: Provider,
+) {
+    let (before, after) = compare_live_and_restored(
+        provider,
+        |path| {
+            let db = provider.open(path);
+            schema(&db);
+            execute(&db, "ALTER TABLE numbered ADD COLUMN m integer");
+            execute(
+                &db,
+                "CREATE UNIQUE INDEX selected ON numbered(n custom.rev, m pg_catalog.int4_ops)",
+            );
+            execute(&db, "INSERT INTO numbered VALUES (1,'a',3), (2,'b',4)");
+            (db, ())
+        },
+        |db| {
+            replace_class(db);
+            execute(db, "ALTER TABLE numbered ALTER m TYPE bigint");
+            execute(db, "INSERT INTO numbered VALUES (2,'c',5000000000)");
+            let error = db
+                .sql("ALTER TABLE numbered ALTER n TYPE bigint", &[])
+                .unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42804"));
+            assert!(error.to_string().contains("custom.other_order"), "{error}");
+            execute(
+                db,
+                "CREATE VIEW shifts AS SELECT (m # 1) << 2 AS l, 1 # m AS r FROM numbered",
+            );
+        },
+        |db, _| {
+            let identity = execute(db, IDENTITY);
+            assert_eq!(identity.len(), 1);
+            let class = execute(db, "SELECT opc.oid FROM pg_opclass opc JOIN pg_am am ON opc.opcmethod=am.oid JOIN pg_attribute a ON opc.opcintype=a.atttypid WHERE a.attrelid='numbered'::regclass AND a.attname='m' AND am.amname='btree' AND opc.opcdefault");
+            let (Value::Int(selected), Value::Int(default)) =
+                (&identity[0]["selected_oid"], &class[0]["oid"])
+            else {
+                panic!("expected selected and default class OIDs");
+            };
+            assert_eq!(
+                identity[0]["classes"],
+                Value::Str(format!("{selected} {default}"))
+            );
+            let rows = execute(db, "SELECT n,m FROM numbered ORDER BY n,m");
+            fails(db, "INSERT INTO numbered VALUES (1,'duplicate',3)", "23505");
+            (
+                definition(db),
+                *selected,
+                *default,
+                rows,
+                execute(db, "SELECT pg_get_viewdef(to_regclass('shifts')) AS def"),
+            )
+        },
+    );
+    assert!(before.0.contains("(n custom.rev, m)"));
+    assert!(after.0.contains("(n custom.other_order, m)"));
+    assert_eq!(before.1, after.1);
+    assert_ne!(before.2, after.2);
+    assert_eq!(before.3.len(), 2);
+    assert_eq!(after.3[2]["m"], Value::Int(5_000_000_000));
+    assert_eq!(
+        after.4[0]["def"],
+        Value::Str(
+            " SELECT ((m # (1)::bigint) << 2) AS l,\n    ((1)::bigint # m) AS r\n   FROM numbered;"
+                .into()
+        )
+    );
+}
+
 #[test]
 fn integer_support_routines_dispatch_on_the_selected_signature() {
     let db = DatabaseStartup::default().in_memory().unwrap();
