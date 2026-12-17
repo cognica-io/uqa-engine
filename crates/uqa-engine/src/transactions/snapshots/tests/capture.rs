@@ -281,9 +281,13 @@ fn committed_table_capture_admission_does_not_walk_or_freeze_the_table_corpus() 
 #[test]
 fn committed_table_selection_excludes_definitions_created_in_the_outer_message() {
     let engine = Engine::new();
+    // The fixed capture cost follows the registered catalog and resource families.
+    // A private definition must fit the same allowance as the empty committed database.
+    let baseline = engine.query_retention_control().unwrap();
+    drop(capture(&engine, &baseline));
+    assert_eq!(baseline.memory().used(), 0);
     sql(&engine, "CREATE TABLE private_data(id integer); INSERT INTO private_data VALUES(1); BEGIN; INSERT INTO private_data VALUES(2)");
-    // Fixed family keys now include all authority and immutable resource sources.
-    let control = StorageReadControl::with_limit(8192);
+    let control = StorageReadControl::with_limit(baseline.memory().peak());
     let selected = capture(&engine, &control);
     assert!(selected.names().unwrap().is_empty());
     sql(&engine, "COMMIT");
