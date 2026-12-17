@@ -69,6 +69,40 @@ fn retained_query_trees_bound_deep_children_and_late_metadata_failure() {
                 );
             }
             let source = Arc::new(Statement::Select(Box::new(source)));
+            if kind == 0 {
+                // Inline lowering uses the same join frames, including subqueries
+                // in each ON clause. Keep recursive syntax destruction on the caller.
+                std::thread::scope(|scope| {
+                    std::thread::Builder::new()
+                        .stack_size(512 << 10)
+                        .spawn_scoped(scope, || {
+                            let native = MemoryBudget::new(64 << 20);
+                            let token = CancellationToken::new();
+                            let control = ProductionControl::new(&native, &token, &token);
+                            let result = UnifiedPlan::lower_borrowed_for_rewrite(
+                                &source,
+                                &Aggregates,
+                                &control,
+                            );
+                            if fail {
+                                assert_eq!(
+                                    result.err().unwrap().to_string(),
+                                    "internal error: rejected aggregate classification"
+                                );
+                            } else {
+                                let plan = result.unwrap();
+                                assert_eq!(
+                                    allocation_counter::measure(|| drop(plan)).count_total,
+                                    0
+                                );
+                            }
+                            assert_eq!(native.used(), 0);
+                        })
+                        .unwrap()
+                        .join()
+                        .unwrap();
+                });
+            }
             let retained_source = source.clone();
             std::thread::Builder::new()
                 .stack_size(256 * 1024)

@@ -45,13 +45,6 @@ fn source_input<'s: 'a, 'c: 'a, 'a, I: source::Input<'s, 'c> + Send + 'a>(
 }
 
 impl<'s: 'a, 'c: 'a, 'a> source::Input<'s, 'c> for Native<'a, Arena<'a>> {
-    async fn source(
-        &mut self,
-        source: &'s FromClause,
-        copying: &mut Copying<'c>,
-    ) -> Result<Prefix<SourcePlan>> {
-        source_child(source, copying, self).await
-    }
     async fn query(
         &mut self,
         source: &'s SelectStmt,
