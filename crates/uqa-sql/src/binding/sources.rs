@@ -55,6 +55,16 @@ impl SchemaScope {
     ) -> Result<RowSchema, SQLError> {
         let control = self.control();
         let schema = alias_table_schema(schema, qualifier, column_aliases, &control)?;
+        self.relation_row_schema(schema, name, qualifier)
+    }
+
+    fn relation_row_schema(
+        &self,
+        schema: RowSchema,
+        name: &str,
+        qualifier: &str,
+    ) -> Result<RowSchema, SQLError> {
+        let control = self.control();
         match self
             .catalog
             .relation_row_type_with_control(&self.resolution, name, &control)?

@@ -19,6 +19,28 @@ use crate::{
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
+#[derive(Default)]
+struct LayoutChanges<'a> {
+    removed: Option<&'a [crate::ast::InternalColumnRef]>,
+    record_fields: Option<SchemaMap<usize, RecordMetadata>>,
+    binding_only: Option<SchemaMap<ColumnIdentity, Option<crate::ColumnType>>>,
+}
+
+pub(super) fn metadata_with_virtual_columns(
+    input: &RowSchema,
+    binding_only: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
+    control: &ProductionControl<'_>,
+) -> Result<SchemaBuildMetadata, SQLError> {
+    layout_metadata(
+        input,
+        LayoutChanges {
+            binding_only: Some(binding_only),
+            ..LayoutChanges::default()
+        },
+        control,
+    )
+}
+
 pub(in crate::schema) fn metadata(
     input: &RowSchema,
     control: &ProductionControl<'_>,
@@ -30,6 +52,22 @@ pub(in crate::schema) fn metadata_for_layout(
     input: &RowSchema,
     removed: Option<&[crate::ast::InternalColumnRef]>,
     record_fields: Option<SchemaMap<usize, RecordMetadata>>,
+    control: &ProductionControl<'_>,
+) -> Result<SchemaBuildMetadata, SQLError> {
+    layout_metadata(
+        input,
+        LayoutChanges {
+            removed,
+            record_fields,
+            ..LayoutChanges::default()
+        },
+        control,
+    )
+}
+
+fn layout_metadata(
+    input: &RowSchema,
+    changes: LayoutChanges<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
     let aliases = SchemaMap::from_produced(
@@ -46,8 +84,7 @@ pub(in crate::schema) fn metadata_for_layout(
         input.index.cold.collations.copy_with_control(control)?,
         aliases,
         identity_types(&input.index.cold.aliases, control)?,
-        removed,
-        record_fields,
+        changes,
         control,
     )
 }
@@ -59,7 +96,14 @@ pub(super) fn metadata_with_identity_maps(
     alias_types: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
-    build_metadata(input, collations, aliases, alias_types, None, None, control)
+    build_metadata(
+        input,
+        collations,
+        aliases,
+        alias_types,
+        LayoutChanges::default(),
+        control,
+    )
 }
 
 fn build_metadata(
@@ -67,11 +111,15 @@ fn build_metadata(
     collations: crate::schema::collations::Collations,
     aliases: SchemaMap<ColumnIdentity, usize>,
     alias_types: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
-    removed: Option<&[crate::ast::InternalColumnRef]>,
-    record_fields: Option<SchemaMap<usize, RecordMetadata>>,
+    changes: LayoutChanges<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
     control.check()?;
+    let LayoutChanges {
+        removed,
+        record_fields,
+        binding_only,
+    } = changes;
     let index = &input.index;
     let cold = &index.cold;
     let retains = |column: &crate::ast::InternalColumnRef| {
@@ -127,7 +175,10 @@ fn build_metadata(
                 .map(|position| inline(*position, control)),
             control,
         )?,
-        binding_only: identity_types(&cold.binding_only, control)?,
+        binding_only: match binding_only {
+            Some(fields) => fields,
+            None => identity_types(&cold.binding_only, control)?,
+        },
         open_qualifiers: SchemaSet::from_produced(
             cold.open_qualifiers
                 .iter()

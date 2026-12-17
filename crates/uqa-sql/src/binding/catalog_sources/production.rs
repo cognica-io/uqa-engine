@@ -53,5 +53,5 @@ fn relation_schema(
             .map(|column| (column.name.as_str(), Some(&column.ty), column.collation_oid)),
         control,
     )?;
-    super::analysis::with_table_pseudo_columns_with_control(&schema, &name, control)
+    super::analysis::with_table_pseudo_columns_with_control(schema, &name, control)
 }
