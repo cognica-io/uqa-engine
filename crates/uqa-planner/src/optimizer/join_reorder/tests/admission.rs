@@ -52,3 +52,80 @@ fn optimizer_routes_nested_join_search_through_request_admission() {
         }
     }
 }
+
+#[test]
+fn deep_join_planning_retains_both_input_orders_and_releases_work() {
+    use uqa_sql::plan::{RelationalPlan, SourcePlan};
+    let depth = 64;
+    for nested_right in [false, true] {
+        // Compose independently lowered sources so the optimizer depth does
+        // not depend on the parser's Protobuf message nesting limit.
+        let mut plan = UnifiedPlan::lower(uqa_sql::compile("SELECT * FROM t0").unwrap().remove(0));
+        let UnifiedPlan::Query(query) = &mut plan else {
+            panic!("query")
+        };
+        let RelationalPlan::QueryBlock(block) = &mut query.root else {
+            panic!("block")
+        };
+        for i in 1..=depth {
+            let sql = format!("SELECT * FROM t0 LEFT JOIN t{i} USING (id)");
+            let UnifiedPlan::Query(step) =
+                UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
+            else {
+                panic!("query")
+            };
+            let RelationalPlan::QueryBlock(step) = step.root else {
+                panic!("block")
+            };
+            let mut source = step.from.unwrap();
+            let SourcePlan::Join { left, right, .. } = &mut source else {
+                panic!("join")
+            };
+            **left = block.from.take().unwrap();
+            if nested_right {
+                std::mem::swap(left, right);
+            }
+            block.from = Some(source);
+        }
+        let (output, budget) = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(move || {
+                let budget = MemoryBudget::new(4 << 20);
+                let token = CancellationToken::new();
+                let mut config =
+                    OptimizerConfig::new(uqa_execution::scalar::eval_constant_scalar_with_control);
+                config.production = ProductionControl::new(&budget, &token, &token);
+                let output = crate::optimize(plan, &config).unwrap();
+                (output, budget)
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let UnifiedPlan::Query(query) = output.as_ref() else {
+            panic!("query")
+        };
+        let RelationalPlan::QueryBlock(block) = &query.root else {
+            panic!("block")
+        };
+        let mut source = block.from.as_ref().unwrap();
+        for i in (1..=depth).rev() {
+            let SourcePlan::Join { left, right, .. } = source else {
+                panic!("join")
+            };
+            let (next, leaf) = if nested_right {
+                (right, left)
+            } else {
+                (left, right)
+            };
+            let SourcePlan::Table { qualifier, .. } = &**leaf else {
+                panic!("table")
+            };
+            assert_eq!(qualifier, &format!("t{i}"));
+            source = next;
+        }
+        assert!(matches!(source, SourcePlan::Table { qualifier, .. } if qualifier == "t0"));
+        assert!(budget.peak() > 0);
+        drop(output);
+        assert_eq!(budget.used(), 0);
+    }
+}

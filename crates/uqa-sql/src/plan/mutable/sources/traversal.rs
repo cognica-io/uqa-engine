@@ -8,7 +8,8 @@
 //! and predicates stay in the owning plan even when a visitor yields or fails.
 
 use super::{
-    child_memory, predicate_memory, query_memory, RewriteMemory, SQLError, ScalarExpr, SourcePlan,
+    child_memory, predicate_memory, query_memory, MutableSourcePlan, RewriteMemory, SQLError,
+    ScalarExpr, SourceChildSlot, SourcePlan,
 };
 use crate::{
     construction::Stack,
@@ -76,5 +77,63 @@ impl<'a> Sources<'a> {
             }
             Pending::Source(source, memory) => Field::Scalars(source, memory),
         }))
+    }
+}
+
+struct Parent<S> {
+    source: MutableSourcePlan,
+    slot: SourceChildSlot,
+    state: S,
+}
+
+impl MutableSourcePlan {
+    /// Edit a source after its original join children, left to right. Capture
+    /// node-local state before either child changes. Only the root has no
+    /// parent slot. The parent retains both original boxes while the child
+    /// moves with its constructor records through the consuming callback.
+    pub fn try_map_postorder<S, E: From<SQLError>>(
+        mut self,
+        storage: &ProductionControl<'_>,
+        work: &ProductionControl<'_>,
+        mut enter: impl FnMut(&SourcePlan, Option<SourceChildSlot>) -> S,
+        mut map: impl FnMut(Self, S) -> Result<Self, E>,
+    ) -> Result<Self, E> {
+        let mut parents = Stack::<Parent<S>, 1>::new(*work);
+        'descend: loop {
+            work.check().map_err(SQLError::from)?;
+            self.assert_owner(storage);
+            let mut state = enter(&self, parents.last_mut().map(|parent| parent.slot));
+            if matches!(&*self, SourcePlan::Join { .. }) {
+                let slot = SourceChildSlot::Left;
+                let left = self.child_slot(slot).take();
+                parents
+                    .push(Parent {
+                        source: self,
+                        slot,
+                        state,
+                    })
+                    .map_err(SQLError::from)?;
+                self = left;
+                continue;
+            }
+            loop {
+                self = map(self, state)?;
+                self.assert_owner(storage);
+                storage.check().map_err(SQLError::from)?;
+                work.check().map_err(SQLError::from)?;
+                let Some(parent) = parents.last_mut() else {
+                    return Ok(self);
+                };
+                parent.source.child_slot(parent.slot).restore(self);
+                if matches!(parent.slot, SourceChildSlot::Left) {
+                    parent.slot = SourceChildSlot::Right;
+                    self = parent.source.child_slot(parent.slot).take();
+                    continue 'descend;
+                }
+                let parent = parents.pop().expect("finished right child");
+                self = parent.source;
+                state = parent.state;
+            }
+        }
     }
 }
