@@ -117,8 +117,9 @@ UQA_API uqa_status UQA_CALL uqa_udf_context_fail_n(
 /* next returns UQA_OK after emitting one row, or UQA_DONE without a row.
  * emit copies the values before returning; wrong width and a second row fail.
  * All other callbacks return UQA_OK or a negative failure status.
- * Every successful create has one destroy call, including on early stop or
- * failure. finish reads aggregate state without consuming it. Destruction
+ * A create returning UQA_OK transfers the state and has one destroy call,
+ * even if a helper failed or a scan stops early. Other returns leave cleanup
+ * to the caller. finish reads state without consuming it. Destruction
  * consumes ownership even when it fails; it is never retried. */
 UQA_API uqa_status UQA_CALL uqa_udf_row_sink_emit(
     uqa_udf_row_sink sink, const uqa_value_view *values, uint32_t count);

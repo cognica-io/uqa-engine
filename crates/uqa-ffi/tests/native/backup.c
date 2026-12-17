@@ -22,15 +22,6 @@ static void verify_rows(uqa_engine engine, uqa_result result, size_t count) {
     }
 }
 
-static void prepare_restore(uqa_restore_job job) {
-    uqa_restore_phase phase = 0;
-    CHECK(uqa_restore_job_get_phase(job, &phase));
-    while (phase == UQA_RESTORE_READING || phase == UQA_RESTORE_VALIDATING)
-        CHECK(uqa_restore_job_advance(job, 65536, &phase));
-    assert(phase == UQA_RESTORE_PREPARED || phase == UQA_RESTORE_PUBLISHING ||
-           phase == UQA_RESTORE_COMPLETE);
-}
-
 static uint64_t collect(uqa_backup_repository repository) {
     uqa_backup_collection_report report;
     uint64_t removed_objects = 0;

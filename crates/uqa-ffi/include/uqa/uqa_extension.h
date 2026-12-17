@@ -310,7 +310,8 @@ typedef struct uqa_extension_package {
  * On failure all user_data stays with the caller. Callback code must stay
  * loaded until destruction. Callbacks may run on concurrent workers. One
  * model state moves between workers serially and is destroyed exactly once
- * after a successful begin, including cancellation and early cursor close.
+ * when begin returns UQA_OK, even if a helper failed or a cursor stops
+ * early. On any other return the host owns cleanup.
  * Callback arguments, views, writers and sinks expire on return. Do not
  * reenter the engine or let exceptions or longjmp cross the ABI. Return
  * UQA_OK or a negative status. uqa_callback_fail retains a diagnostic.

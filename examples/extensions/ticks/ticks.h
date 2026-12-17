@@ -44,7 +44,7 @@ static uqa_status ticks_integer(uqa_string_view text, int64_t *out) {
             return UQA_ERROR_INVALID_ARGUMENT;
         magnitude = magnitude * 10 + digit;
     }
-    *out = magnitude > INT64_MAX ? INT64_MIN :
+    *out = magnitude > (uint64_t)INT64_MAX ? INT64_MIN :
            (negative ? -(int64_t)magnitude : (int64_t)magnitude);
     return UQA_OK;
 }
@@ -76,7 +76,7 @@ static uqa_status UQA_CALL ticks_output(const uqa_extension_type_context *contex
     if (status != UQA_OK) return status;
     uint64_t bits = 0;
     for (size_t i = 0; i < bytes.size; ++i) bits = (bits << 8) | bytes.data[i];
-    int64_t value = bits > INT64_MAX ? -1 - (int64_t)~bits : (int64_t)bits;
+    int64_t value = bits > (uint64_t)INT64_MAX ? -1 - (int64_t)~bits : (int64_t)bits;
     char text[sizeof("-9223372036854775808")];
     int size = snprintf(text, sizeof(text), "%" PRId64, value);
     if (size < 0 || (size_t)size >= sizeof(text)) return UQA_ERROR_RANGE;
@@ -99,12 +99,14 @@ static uqa_status UQA_CALL ticks_configuration(const uqa_model_definition *defin
                                                 void *data) {
     (void)data;
     uqa_string_view json = definition->configuration;
+    const char empty[] = "{}";
+    size_t matched = 0;
     for (size_t i = 0; i < json.size; ++i) {
         char c = json.data[i];
         if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
-        if (c != '{' && c != '}') return UQA_ERROR_INVALID_ARGUMENT;
+        if (matched == sizeof(empty) - 1 || c != empty[matched++]) return UQA_ERROR_INVALID_ARGUMENT;
     }
-    return UQA_OK;
+    return matched == sizeof(empty) - 1 ? UQA_OK : UQA_ERROR_INVALID_ARGUMENT;
 }
 
 static uqa_status UQA_CALL ticks_record(const uqa_model_definition *definition,

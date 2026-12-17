@@ -28,4 +28,13 @@ static void path_for(char *out, size_t size, const char *name) {
     assert(length > 0 && (size_t)length < size);
 }
 
+static void prepare_restore(uqa_restore_job job) {
+    uqa_restore_phase phase = 0;
+    CHECK(uqa_restore_job_get_phase(job, &phase));
+    while (phase == UQA_RESTORE_READING || phase == UQA_RESTORE_VALIDATING)
+        CHECK(uqa_restore_job_advance(job, 65536, &phase));
+    assert(phase == UQA_RESTORE_PREPARED || phase == UQA_RESTORE_PUBLISHING ||
+           phase == UQA_RESTORE_COMPLETE);
+}
+
 #endif

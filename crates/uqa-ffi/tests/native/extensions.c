@@ -9,7 +9,7 @@
 
 typedef struct observations {
     int releases, starts, ends, migrations, point_reads, proposals, estimates, properties;
-    int bad_step, bad_writer, reject_plan;
+    int bad_step, bad_writer, reject_plan, bad_begin;
 } observations;
 
 static uqa_status UQA_CALL release_data(void *data) {
@@ -22,6 +22,7 @@ static uqa_status UQA_CALL begin(const uqa_model_call *call, void *data, void **
     uqa_status status = ticks_begin(call, data, state);
     if (status != UQA_OK) return status;
     ++seen->starts;
+    if (seen->bad_begin) (void)uqa_callback_fail(UQA_ERROR_IO, "created with an error");
     if (call->kind == UQA_MODEL_MIGRATE) {
         assert(call->source.format == TICKS_PLAIN && call->definition.format == TICKS_TAGGED);
         ++seen->migrations;
@@ -220,6 +221,26 @@ static uqa_status UQA_CALL read_bytes(void *data, uint8_t *bytes, size_t capacit
     return UQA_OK;
 }
 
+static void json_fields(void) {
+    uqa_value object = NULL, field = NULL;
+    CHECK(uqa_value_create_json("{\"a\":false,\"\\u0061\":\"9\\u0038\",\"n\":null,\"b\":123}", &object));
+    CHECK(uqa_value_create_json_string_field_n(object, "abc", 1, &field));
+    CHECK(uqa_value_destroy(&object));
+    uqa_string_view text;
+    CHECK(uqa_value_get_text(field, &text));
+    assert(text.size == 2 && !memcmp(text.data, "98", text.size));
+    CHECK(uqa_value_destroy(&field));
+    CHECK(uqa_value_create_jsonb("{\"n\":null,\"b\":123}", &object));
+    assert(uqa_value_create_json_string_field(object, "missing", &field) == UQA_DONE && !field);
+    assert(uqa_value_create_json_string_field(object, "b", &field) == UQA_ERROR_TYPE && !field);
+    CHECK(uqa_value_create_json_string_field(object, "n", &field));
+    uint8_t is_null;
+    CHECK(uqa_value_get_is_null(field, &is_null));
+    assert(is_null);
+    CHECK(uqa_value_destroy(&object));
+    CHECK(uqa_value_destroy(&field));
+}
+
 static void codecs(uqa_engine engine, uqa_result result, observations *seen) {
     uqa_value_view value = NULL;
     uqa_value token = NULL;
@@ -229,6 +250,11 @@ static void codecs(uqa_engine engine, uqa_result result, observations *seen) {
     CHECK(uqa_result_get_value(result, 0, 0, &value));
     verify_payload(value, INT64_MIN);
     CHECK(uqa_value_create_copy(value, &token));
+    uqa_extension_value_view original, copied;
+    CHECK(uqa_value_get_extension(value, &original));
+    CHECK(uqa_value_get_extension(token, &copied));
+    assert(!memcmp(original.identity.database, copied.identity.database, sizeof(original.identity.database)));
+    assert(!memcmp(original.identity.object_id, copied.identity.object_id, sizeof(original.identity.object_id)));
     uqa_value_view params[] = {token};
     CHECK(uqa_engine_execute_params(engine, "SELECT $1::text, tick_send($1)", params, 1, result));
     CHECK(uqa_value_destroy(&token));
@@ -293,6 +319,14 @@ static void restore(uqa_engine authority, uqa_config config, uqa_backup_reposito
     uqa_result result = NULL;
     CHECK(uqa_restore_job_create(authority, repository, id, target, test_database_flags(),
                                  config, NULL, &job));
+    if (target && changed && config) {
+        uqa_restore_id request;
+        prepare_restore(job);
+        CHECK(uqa_restore_job_get_id(job, &request));
+        CHECK(uqa_restore_job_destroy(&job));
+        CHECK(uqa_restore_job_resume(authority, repository, &request, target,
+                                     test_database_flags(), config, NULL, &job));
+    }
     CHECK(uqa_restore_job_finish(&job, &engine));
     CHECK(uqa_result_create(&result));
     verify(engine, result, changed);
@@ -301,6 +335,7 @@ static void restore(uqa_engine authority, uqa_config config, uqa_backup_reposito
 }
 
 int main(void) {
+    json_fields();
     observations seen;
     memset(&seen, 0, sizeof(seen));
     uqa_config config = configure(&seen);
@@ -315,6 +350,11 @@ int main(void) {
         "CREATE EXTENSION ticks; CALL uqa_data_model.create_instance('readings','ticks.clock','{}')", result));
     codecs(engine, result, &seen);
     assert(edit(engine, result, 0, "4.2") == UQA_ERROR_SQL);
+    seen.bad_begin = 1;
+    int before = seen.starts;
+    assert(edit(engine, result, 0, "\"5\"") == UQA_ERROR_SQL);
+    assert(seen.starts == before + 1 && seen.starts == seen.ends);
+    seen.bad_begin = 0;
     seen.bad_step = 1;
     assert(edit(engine, result, 0, "\"5\"") == UQA_ERROR_SQL);
     seen.bad_step = 0;
@@ -350,11 +390,24 @@ int main(void) {
         CHECK(uqa_engine_close(&engine));
         assert(test_database_open_path(path, NULL, &engine) < 0 && !engine);
         CHECK(test_database_open_path(path, config, &engine));
+        uqa_engine sibling = NULL;
+        CHECK(uqa_engine_open_session(engine, &sibling));
+        CHECK(uqa_engine_close(&engine));
+        engine = sibling;
         CHECK(uqa_result_create(&result));
         verify(engine, result, 1);
         CHECK(uqa_result_destroy(&result));
     }
     CHECK(uqa_engine_open(NULL, UQA_OPEN_MEMORY, NULL, &authority));
+    char missing_path[4096];
+    path_for(missing_path, sizeof(missing_path), "missing");
+    uqa_restore_job missing = NULL;
+    uqa_engine rejected = NULL;
+    CHECK(uqa_restore_job_create(authority, repository, &incremental,
+        test_database_flags() == UQA_OPEN_MEMORY ? NULL : missing_path,
+        test_database_flags(), NULL, NULL, &missing));
+    assert(uqa_restore_job_finish(&missing, &rejected) < 0 && !rejected);
+    CHECK(uqa_restore_job_destroy(&missing));
     restore(authority, config, repository, &parent, "original", 0);
     restore(authority, config, repository, &incremental, "incremental", 1);
     CHECK(uqa_engine_close(&authority));

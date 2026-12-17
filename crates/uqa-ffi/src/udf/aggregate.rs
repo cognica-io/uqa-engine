@@ -65,11 +65,12 @@ impl SQLAggregateFactory for Aggregate {
         })
         .map_err(sql_error)?;
         let callbacks = Callbacks::new(&session).map_err(sql_error)?;
-        let mut pointer = std::ptr::null_mut();
-        let status =
-            callbacks.invoke(|| unsafe { (self.create)(self.data.pointer, &raw mut pointer) });
+        let status = callbacks.invoke(|| {
+            state
+                .resource
+                .create(|out| unsafe { (self.create)(self.data.pointer, out) })
+        });
         support::accept(&callbacks, status, false)?;
-        state.resource.created(pointer);
         Ok(state)
     }
 }

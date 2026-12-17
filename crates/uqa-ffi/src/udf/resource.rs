@@ -12,7 +12,7 @@ use super::{
     support::{accept, sql_error},
 };
 use crate::{
-    abi::UQAStatus,
+    abi::{UQAStatus, UQA_OK},
     boundary,
     callback::Callbacks,
     error::{self, RetainedError, UQAError},
@@ -67,8 +67,18 @@ impl Resource {
         })
     }
 
-    pub(crate) fn created(&mut self, state: *mut c_void) {
-        self.state = Some(state);
+    /// The factory's own return transfers the state. A sticky callback error
+    /// can still reject the invocation afterwards. Drop owns cleanup by then.
+    pub(crate) fn create(
+        &mut self,
+        factory: impl FnOnce(*mut *mut c_void) -> UQAStatus,
+    ) -> UQAStatus {
+        let mut pointer = std::ptr::null_mut();
+        let status = factory(&raw mut pointer);
+        if status == UQA_OK {
+            self.state = Some(pointer);
+        }
+        status
     }
 
     pub(crate) fn pointer(&self) -> Result<*mut c_void, SQLError> {

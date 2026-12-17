@@ -231,11 +231,11 @@ impl ModelImplementation for Model {
             output: None,
         })
         .map_err(|e| error(&e))?;
-        let mut pointer = std::ptr::null_mut();
-        invoke(&Callbacks::detached(memory)?, || unsafe {
-            (self.begin)(&raw const view, self.data.pointer, &raw mut pointer)
+        invoke(&Callbacks::detached(memory)?, || {
+            frame
+                .resource
+                .create(|out| unsafe { (self.begin)(&raw const view, self.data.pointer, out) })
         })?;
-        frame.resource.created(pointer);
         Ok(frame)
     }
 }

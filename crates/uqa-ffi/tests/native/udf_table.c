@@ -6,7 +6,7 @@
 
 #include "test_udf.h"
 
-enum mode { ROWS, CREATE_FAIL, NEXT_FAIL, NO_ROW, DONE_ROW, RETRY_EMIT, CANCEL, ENUM_ARGUMENT };
+enum mode { ROWS, CREATE_FAIL, CREATE_WITH_ERROR, NEXT_FAIL, NO_ROW, DONE_ROW, RETRY_EMIT, CANCEL, ENUM_ARGUMENT };
 struct data {
     enum mode mode;
     int created, destroyed, next, released, fail_destroy;
@@ -31,6 +31,8 @@ static uqa_status UQA_CALL create_scan(const uqa_value_view *arguments, uint32_t
     } else CHECK(uqa_value_get_int64(arguments[0], &scan->count));
     *out_scan = scan;
     ++data->created;
+    if (data->mode == CREATE_WITH_ERROR)
+        (void)uqa_callback_fail(UQA_ERROR_IO, "scan created with an error");
     return UQA_OK;
 }
 
@@ -152,6 +154,10 @@ int main(void) {
     assert(uqa_engine_execute(engine, "SELECT * FROM c_rows(3)", result) == UQA_ERROR_SQL);
     udf_failure("scan creation failed", UQA_ERROR_IO);
     assert(data.created == before && data.destroyed == before);
+    data.mode = CREATE_WITH_ERROR;
+    assert(uqa_engine_execute(engine, "SELECT * FROM c_rows(3)", result) == UQA_ERROR_SQL);
+    udf_failure("scan created with an error", UQA_ERROR_IO);
+    assert(data.created == before + 1 && data.destroyed == data.created);
     data.mode = NO_ROW;
     assert(uqa_engine_execute(engine, "SELECT * FROM c_rows(3)", result) == UQA_ERROR_SQL);
     udf_failure("table callback returned UQA_OK without a row", UQA_ERROR_STATE);
