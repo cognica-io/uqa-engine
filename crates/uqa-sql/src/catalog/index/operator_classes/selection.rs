@@ -86,6 +86,7 @@ impl IndexSupport {
         selection: ClassSelection<'_>,
         casts: &Casts,
         resolve: impl FnOnce(&str) -> Result<u32, SQLError>,
+        display: impl FnOnce(u32, &str) -> Result<String, SQLError>,
     ) -> Result<Option<u32>, SQLError> {
         let (oid, name) = match selection {
             ClassSelection::Default => return self.default_key_class(method, ty, casts),
@@ -103,13 +104,30 @@ impl IndexSupport {
             })?;
         let control = ProductionControl::uncontrolled();
         if !accepts(class, ty, casts, &control)? {
-            return Err(binding::input_error(
-                ty,
-                name.unwrap_or(class.identity.name),
-                &control,
-            )?);
+            let diagnostic;
+            let name = if let Some(written) = name {
+                written
+            } else {
+                diagnostic = display(oid, class.identity.name)?;
+                &diagnostic
+            };
+            return Err(binding::input_error(ty, name, &control)?);
         }
         Ok(Some(oid))
+    }
+
+    /// Only the class selected by default for this particular key can be omitted from a reconstructed declaration.
+    pub fn is_default_key_class(
+        &self,
+        method: AccessMethod,
+        ty: &ColumnType,
+        oid: u32,
+        casts: &Casts,
+    ) -> Result<bool, SQLError> {
+        Ok(
+            self.find_default_class(method, ty, casts, &ProductionControl::uncontrolled())?
+                == Some(oid),
+        )
     }
 
     pub fn default_key_class(

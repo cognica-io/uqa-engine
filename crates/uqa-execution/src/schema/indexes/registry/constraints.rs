@@ -11,6 +11,7 @@ use super::{
     CatalogObjectAllocator, CatalogOidClass, ColumnDef, IndexCatalogIdentity, IndexDefinition,
     IndexKey, IndexRegistryChange, RelationIdentity, StorageBackendResult, TableConstraintSet,
 };
+use uqa_sql::catalog::access_methods::{BTREE, GIST};
 
 pub(in crate::schema::indexes) fn prepare(
     catalog: &crate::catalog::CatalogReadView,
@@ -43,6 +44,32 @@ pub(in crate::schema::indexes) fn prepare(
         let name = RelationIdentity::new(&relation.schema, name);
         let mut definition = IndexDefinition::for_constraint(key, columns).map_err(invalid)?;
         let previous_owned = owned.remove(&owner.object_id);
+        let method = if key.without_overlaps { GIST } else { BTREE };
+        if method == BTREE {
+            let definitions = &catalog.snapshot().definitions;
+            for (position, ty) in definition.key_types.iter().enumerate() {
+                let retained = previous_owned.as_ref().and_then(|(_, previous)| {
+                    previous
+                        .column_order
+                        .get(position)
+                        .filter(|_| previous.key_types.get(position) == Some(ty))
+                        .and_then(|order| order.operator_class_oid)
+                });
+                let operator_class_oid = match retained {
+                    Some(oid) => Some(oid),
+                    None => definitions
+                        .index_support
+                        .default_key_class(method, ty, &definitions.casts)
+                        .map_err(invalid)?,
+                };
+                definition
+                    .column_order
+                    .push(uqa_sql::ast::IndexColumnOrder {
+                        operator_class_oid,
+                        ..Default::default()
+                    });
+            }
+        }
         let retained = previous_owned
             .as_ref()
             .map(|(_, definition)| {
@@ -87,12 +114,7 @@ pub(in crate::schema::indexes) fn prepare(
         let row = CatalogIndexRow {
             relation: name,
             table_name: table.to_string(),
-            index_type: if key.without_overlaps {
-                "gist"
-            } else {
-                "btree"
-            }
-            .into(),
+            index_type: method.name.into(),
             columns_json: serde_json::to_string(
                 &key.columns
                     .iter()

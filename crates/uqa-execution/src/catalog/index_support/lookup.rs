@@ -67,6 +67,13 @@ impl CatalogContext<'_> {
                     .resolve(self, &view)?
                     .oid)
             },
+            |oid, _| {
+                let resolution = self
+                    .session
+                    .relation_name_resolution_with_control(&ProductionControl::uncontrolled())?;
+                index_class_name(&view, &resolution, None, oid)?
+                    .ok_or_else(|| SQLError::Internal(format!("missing operator class {oid}")))
+            },
         )
     }
 }
@@ -306,8 +313,7 @@ pub(crate) fn index_class_name(
         let definitions = &view.snapshot().definitions;
         if definitions
             .index_support
-            .default_key_class(*method, ty, &definitions.casts)?
-            == Some(id)
+            .is_default_key_class(*method, ty, id, &definitions.casts)?
         {
             return Ok(None);
         }
