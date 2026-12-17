@@ -13,7 +13,7 @@ use uqa_graph::GraphStore;
 use uqa_sql::result::ResultRow;
 use uqa_storage::{
     backup::{
-        BackupCaptureReport, BackupCaptureStep, BackupCut, BackupImageSource, BackupKey,
+        BackupCaptureReport, BackupCaptureStep, BackupCut, BackupId, BackupImageSource, BackupKey,
         BackupLimits, BackupResult, BackupRoot, BackupSourceStatistics, BackupSourceStep,
         BackupSourceUnit, ImageProvider, LocalRepository, OwnedBackupImage, Protection,
         ProtectionId, UnitKind,
@@ -79,6 +79,18 @@ fn sql(engine: &Engine, statement: &str) -> Vec<ResultRow> {
         .sql(statement, &[])
         .unwrap_or_else(|error| panic!("{statement}: {error}"))
         .rows
+}
+
+fn remove_and_verify_absence(
+    repository: &LocalRepository,
+    backup: BackupId,
+    control: &StorageReadControl,
+) {
+    repository.remove_backup(backup, control).unwrap();
+    assert!(matches!(
+        repository.open_backup(backup, control),
+        Err(uqa_storage::backup::BackupError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound
+    ));
 }
 
 fn create_embeddings(engine: &Engine) {
@@ -409,11 +421,8 @@ fn common_provider_images_restore_engine_state_and_independent_incremental_roots
         &changed,
         &control,
     );
-    repository
-        .remove_backup(complete.backup(), &control)
-        .unwrap();
-    repository.remove_backup(full.backup(), &control).unwrap();
-    assert!(repository.open_backup(full.backup(), &control).is_err());
+    remove_and_verify_absence(&repository, complete.backup(), &control);
+    remove_and_verify_absence(&repository, full.backup(), &control);
     restore::verify(
         &repository,
         child,

@@ -134,7 +134,7 @@ fn public_backup_jobs_preserve_committed_images_after_engine_and_source_loss(
         &original,
         &control,
     );
-    repository.remove_backup(full.backup(), &control).unwrap();
+    remove_and_verify_absence(&repository, full.backup(), &control);
     restore::verify_engine(
         &repository,
         child,
@@ -528,7 +528,7 @@ fn memory_restore_preserves_copied_vectors_and_tensors(#[case] encrypted: bool) 
         assert_eq!(&observe_embeddings(&restored), expected);
         drop(restored);
         // The child must remain independently restorable after both full backups are gone.
-        repository.remove_backup(root.backup(), &control).unwrap();
+        remove_and_verify_absence(&repository, root.backup(), &control);
     }
     assert_eq!(control.memory().used(), 0);
 }
@@ -612,9 +612,7 @@ fn public_memory_backup_publishes_full_and_independent_incremental_roots(
         reference_report.image.written_units
     );
     for comparison in [unchanged, reference, root] {
-        repository
-            .remove_backup(comparison.backup(), &control)
-            .unwrap();
+        remove_and_verify_absence(&repository, comparison.backup(), &control);
     }
     let lease = repository
         .open_backup(child_root.backup(), &control)
