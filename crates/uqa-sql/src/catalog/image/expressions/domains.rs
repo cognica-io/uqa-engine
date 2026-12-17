@@ -21,15 +21,13 @@ impl CapturedTypeDefinitions<StoredDomain> {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        let mut reader = DefinitionImageReader::start(
-            Frame::NextDomain,
+        DefinitionImageReader::with_root(
+            super::Root::Domains(self.iter()),
             *b"UQADOM01",
             self.len(),
             memory,
             cancellation,
-        )?;
-        reader.domains = Some(self.iter());
-        Ok(reader)
+        )
     }
 }
 
@@ -56,19 +54,22 @@ impl crate::catalog::type_definitions::TypeDefinitions<StoredDomain> {
 }
 
 impl<'a> DefinitionImageReader<'a> {
+    pub(super) fn domain_entry(
+        &mut self,
+        name: &'a str,
+        value: &'a crate::catalog::domain::StoredDomain,
+    ) -> Result<(), SQLError> {
+        self.fields.text(name);
+        self.domain_header(value);
+        self.push(Frame::DomainDefinition(&value.definition))?;
+        if let Some(acl) = &value.usage_acl {
+            self.push(Frame::ObjectACLs(acl))?;
+        }
+        Ok(())
+    }
+
     pub(super) fn domain_part(&mut self, frame: Frame<'a>) -> Result<(), SQLError> {
         match frame {
-            Frame::NextDomain => {
-                if let Some((name, value)) = self.domains.as_mut().and_then(Iterator::next) {
-                    self.fields.text(name);
-                    self.domain_header(value);
-                    self.push(Frame::NextDomain)?;
-                    self.push(Frame::DomainDefinition(&value.definition))?;
-                    if let Some(acl) = &value.usage_acl {
-                        self.push(Frame::ObjectACLs(acl))?;
-                    }
-                }
-            }
             Frame::ObjectACLs(entries) => {
                 if let Some((first, rest)) = entries.split_first() {
                     self.fields.object_acl(first);

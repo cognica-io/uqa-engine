@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     ast::{ColumnType, Expr, FunctionBinding, OrderBy},
+    catalog::named_definitions::CapturedDefinitionIter,
     expr::composites::{
         CompositeAttribute, CompositeConstantSource, CompositeTypeDescriptor,
         DroppedCompositeAttribute,
@@ -50,16 +51,9 @@ enum Frame<'a> {
     Plan(plans::Frame<'a>),
     Scalar(scalars::Part<'a>),
     Table(tables::Part<'a>),
-    NextDomain,
-    NextStatisticsObject,
-    NextSubscription,
-    NextExtension,
-    NextModelInstance,
-    NextModelStatistics,
     ModelSections(&'a [crate::catalog::extensions::SectionStatistics]),
     ModelGrants(&'a [crate::catalog::extensions::ModelGrant]),
     ExtensionConfiguration(&'a [crate::catalog::extensions::ExtensionConfiguration]),
-    NextPrivileges,
     RightsEntries(
         &'a [uqa_core::catalog_role::BoundACLEntry<
             crate::catalog::security::rights::ObjectRights,
@@ -67,13 +61,8 @@ enum Frame<'a> {
     ),
     ExtensionMembers(&'a [crate::catalog::dependencies::ObjectAddress]),
     ExtensionPrerequisites(&'a [std::num::NonZeroU32]),
-    NextPublication,
-    NextReplicationOrigin,
     PublicationTables(&'a [crate::catalog::publications::PublishedTable]),
     PublicationSchemas(&'a [crate::catalog::publications::PublishedSchema]),
-    NextView,
-    NextRoutine,
-    NextRuleRelation,
     NextRule,
     DomainDefinition(&'a crate::ast::CreateDomain),
     DomainChecks(&'a [crate::ast::DomainCheck]),
@@ -92,6 +81,62 @@ enum Frame<'a> {
     Descriptors(&'a [CompositeTypeDescriptor]),
     Attributes(&'a [CompositeAttribute]),
     Dropped(&'a [DroppedCompositeAttribute]),
+}
+
+// The stream borrows exactly one root. Its cursor stays outside the
+// traversal stack, so adding a catalog never enlarges every pending frame.
+enum Root<'a> {
+    Single(Option<Frame<'a>>),
+    Domains(CapturedDefinitionIter<'a, String, crate::catalog::domain::StoredDomain>),
+    Extensions(CapturedDefinitionIter<'a, String, crate::catalog::extensions::StoredExtension>),
+    InitialPrivileges(
+        CapturedDefinitionIter<
+            'a,
+            crate::catalog::dependencies::ObjectAddress,
+            crate::catalog::extensions::ExtensionPrivileges,
+        >,
+    ),
+    ModelInstances(
+        CapturedDefinitionIter<'a, String, crate::catalog::extensions::StoredModelInstance>,
+    ),
+    ModelStatistics(
+        CapturedDefinitionIter<'a, String, crate::catalog::extensions::StoredModelStatistics>,
+    ),
+    Statistics(
+        CapturedDefinitionIter<
+            'a,
+            uqa_core::RelationIdentity,
+            crate::catalog::statistics::StatisticsObject,
+        >,
+    ),
+    Subscriptions(
+        CapturedDefinitionIter<'a, String, crate::catalog::subscriptions::StoredSubscription>,
+    ),
+    Publications(
+        CapturedDefinitionIter<'a, String, crate::catalog::publications::StoredPublication>,
+    ),
+    ReplicationOrigins(
+        CapturedDefinitionIter<
+            'a,
+            String,
+            crate::catalog::replication_origins::ReplicationOriginID,
+        >,
+    ),
+    Views(
+        CapturedDefinitionIter<
+            'a,
+            uqa_core::RelationIdentity,
+            crate::catalog::stored_view::StoredView,
+        >,
+    ),
+    Routines(CapturedDefinitionIter<'a, String, Vec<crate::routines::SQLRoutine>>),
+    Rules(
+        CapturedDefinitionIter<
+            'a,
+            uqa_core::RelationIdentity,
+            crate::catalog::events::EventDefinitions<crate::catalog::events::StoredRule>,
+        >,
+    ),
 }
 
 enum Child<'a> {
@@ -114,93 +159,9 @@ enum State {
 
 /// Stream captured definitions and native query plans without copying syntax or resolving names. Preparation borrows the root without visiting children; subsequent reads admit their traversal stack and return at most 16 KiB. AST query/window nodes remain outside the scalar-definition capture contract. Retained literals must expose their captured resident value.
 pub struct DefinitionImageReader<'a> {
-    first: Option<Frame<'a>>,
+    root: Root<'a>,
     statement_expressions: bool,
-    rules: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            uqa_core::RelationIdentity,
-            crate::catalog::events::EventDefinitions<crate::catalog::events::StoredRule>,
-        >,
-    >,
     rule_entries: Option<crate::catalog::events::EventIter<'a, crate::catalog::events::StoredRule>>,
-    routines: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            Vec<crate::routines::SQLRoutine>,
-        >,
-    >,
-    domains: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::domain::StoredDomain,
-        >,
-    >,
-    replication_origins: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::replication_origins::ReplicationOriginID,
-        >,
-    >,
-    subscriptions: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::subscriptions::StoredSubscription,
-        >,
-    >,
-    initial_privileges: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            crate::catalog::dependencies::ObjectAddress,
-            crate::catalog::extensions::ExtensionPrivileges,
-        >,
-    >,
-    extensions: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::extensions::StoredExtension,
-        >,
-    >,
-    model_instances: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::extensions::StoredModelInstance,
-        >,
-    >,
-    model_statistics: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::extensions::StoredModelStatistics,
-        >,
-    >,
-    publications: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            String,
-            crate::catalog::publications::StoredPublication,
-        >,
-    >,
-    statistics: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            uqa_core::RelationIdentity,
-            crate::catalog::statistics::StatisticsObject,
-        >,
-    >,
-    views: Option<
-        crate::catalog::named_definitions::CapturedDefinitionIter<
-            'a,
-            uqa_core::RelationIdentity,
-            crate::catalog::stored_view::StoredView,
-        >,
-    >,
     frames: BudgetedVec<Frame<'a>>,
     fields: Fields<'a>,
     field: Field<'a>,
@@ -247,26 +208,30 @@ impl<'a> DefinitionImageReader<'a> {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<Self, SQLError> {
+        Self::with_root(
+            Root::Single(Some(first)),
+            magic,
+            count,
+            memory,
+            cancellation,
+        )
+    }
+
+    fn with_root(
+        root: Root<'a>,
+        magic: [u8; 8],
+        count: usize,
+        memory: &'a MemoryBudget,
+        cancellation: &'a CancellationToken,
+    ) -> Result<Self, SQLError> {
         cancellation.check()?;
         let mut fields = Fields::new();
         fields.scalar(magic);
         fields.count(count);
         Ok(Self {
-            first: Some(first),
+            root,
             statement_expressions: false,
-            routines: None,
-            rules: None,
             rule_entries: None,
-            domains: None,
-            views: None,
-            subscriptions: None,
-            extensions: None,
-            model_instances: None,
-            model_statistics: None,
-            initial_privileges: None,
-            publications: None,
-            replication_origins: None,
-            statistics: None,
             frames: BudgetedVec::new(memory),
             fields,
             field: Field::Bytes(&[]),
@@ -321,18 +286,76 @@ impl<'a> DefinitionImageReader<'a> {
                     self.child = None;
                 }
             } else {
-                let next = self.first.take().or_else(|| self.frames.pop());
-                let Some(next) = next else {
+                self.fields = Fields::new();
+                if let Some(frame) = self.frames.pop() {
+                    self.advance(frame)?;
+                } else if self.advance_root().transpose()?.is_none() {
                     self.frames = BudgetedVec::new(self.memory);
                     self.state = State::Complete;
                     break;
-                };
-                self.fields = Fields::new();
-                self.advance(next)?;
+                }
             }
         }
         self.cancellation.check()?;
         Ok(written)
+    }
+
+    fn advance_root(&mut self) -> Option<Result<(), SQLError>> {
+        Some(match &mut self.root {
+            Root::Single(first) => {
+                let frame = first.take()?;
+                self.advance(frame)
+            }
+            Root::Domains(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.domain_entry(key, value)
+            }
+            Root::Extensions(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.extension_entry(key, value)
+            }
+            Root::InitialPrivileges(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.privileges_entry(key, value)
+            }
+            Root::ModelInstances(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.model_instance_entry(key, value)
+            }
+            Root::ModelStatistics(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.model_statistics_entry(key, value)
+            }
+            Root::Statistics(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.statistics_object_entry(key, value)
+            }
+            Root::Subscriptions(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.subscription_entry(key, value)
+            }
+            Root::Publications(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.publication_entry(key, value)
+            }
+            Root::ReplicationOrigins(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.replication_origin_entry(key, value);
+                Ok(())
+            }
+            Root::Views(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.view_entry(key, value)
+            }
+            Root::Routines(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.routine_entry(key, value)
+            }
+            Root::Rules(cursor) => {
+                let (key, value) = cursor.next()?;
+                self.rule_relation_entry(key, value)
+            }
+        })
     }
 
     fn push(&mut self, frame: Frame<'a>) -> Result<(), SQLError> {
@@ -349,12 +372,7 @@ impl<'a> DefinitionImageReader<'a> {
 
     fn fail(&mut self) {
         self.state = State::Failed;
-        self.first = None;
-        self.domains = None;
-        self.statistics = None;
-        self.views = None;
-        self.routines = None;
-        self.rules = None;
+        self.root = Root::Single(None);
         self.rule_entries = None;
         self.child = None;
         self.frames = BudgetedVec::new(self.memory);
