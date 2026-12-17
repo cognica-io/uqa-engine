@@ -28,7 +28,7 @@ use super::{values, Field, Node};
 use crate::ast::{BinaryOp, Expr, FunctionBinding, RoutineInvocationBinding};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::{
-    binary_operator_types, common_context_expression_type, named_binary_operator_catalog_entry,
+    common_context_expression_type, named_binary_operator_catalog_entry, BinaryOperatorInput,
     FunctionTypeResolver, RoutineCallDescriptor,
 };
 use crate::{ColumnType, SQLError};
@@ -442,23 +442,31 @@ impl Encoder<'_> {
     }
 
     fn scalar_binary(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<TypedNode, SQLError> {
-        let types = [self.expression_type(lhs)?, self.expression_type(rhs)?];
-        let types = binary_operator_types(op, types[0].as_ref(), types[1].as_ref())?;
-        Self::binary_with_inputs(op.sql(), types, |left, right| {
-            Ok([
-                self.encode(lhs, Some(left))?,
-                self.encode(rhs, Some(right))?,
-            ])
-        })
+        self.bound_binary(op.into(), lhs, rhs)
     }
 
-    fn binary_with_inputs(
-        name: &str,
-        [left, right, result]: [ColumnType; 3],
-        encode: impl FnOnce(&ColumnType, &ColumnType) -> Result<[TypedNode; 2], SQLError>,
+    fn bound_binary(
+        &self,
+        op: BinaryOperatorInput<'_>,
+        lhs: &Expr,
+        rhs: &Expr,
     ) -> Result<TypedNode, SQLError> {
-        let identity = named_binary_operator_catalog_entry(name, [&left, &right])?;
-        let arguments = encode(&left, &right)?;
+        // The operator is already bound. The database catalog supplies type
+        // relationships without reopening overload selection on the search path.
+        let [left, right, result] = op
+            .native_types(
+                self.expression_type(lhs)?.as_ref(),
+                self.expression_type(rhs)?.as_ref(),
+                self.context.types,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            .into_uncontrolled()
+            .expect("node tree operands");
+        let identity = named_binary_operator_catalog_entry(op.name(), [&left, &right])?;
+        let arguments = [
+            self.encode(lhs, Some(&left))?,
+            self.encode(rhs, Some(&right))?,
+        ];
         Ok(operator_node(
             identity.oid,
             identity.function_oid,

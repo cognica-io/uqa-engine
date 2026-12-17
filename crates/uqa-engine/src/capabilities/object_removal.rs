@@ -13,7 +13,7 @@ impl CatalogRemovalInputs for Engine {
     fn catalog_removal_context(&self) -> CatalogRemovalContext<'_> {
         CatalogRemovalContext {
             large_objects: self.large_object_context(),
-            transforms: self,
+            type_support: self,
             event_triggers: self,
             text_search: self,
             statistics: self,

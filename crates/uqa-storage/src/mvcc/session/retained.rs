@@ -101,18 +101,20 @@ impl VersionedKeyValueStore {
                 "committed read boundary has another serializable participant",
             ));
         }
-        let current = transaction
-            .view()
-            .map_err(VersionError::into_storage_error)?;
+        let current = transaction.committed_snapshot();
         if boundary.committed.sequence() > current.sequence() {
             return Err(invalid_boundary(
                 "committed read boundary is newer than the current command",
             ));
         }
-        let retained = current.with_committed_snapshot(
-            Arc::clone(&boundary.committed),
-            boundary.serializable.clone(),
-        );
+        let control = StorageReadControl::new(self.control.memory(), cancellation);
+        let retained = transaction
+            .view_at(
+                Arc::clone(&boundary.committed),
+                self.persistence.as_ref(),
+                &control,
+            )
+            .map_err(VersionError::into_storage_error)?;
         cancellation.check()?;
         Ok(self.read_session_at(retained, cancellation))
     }

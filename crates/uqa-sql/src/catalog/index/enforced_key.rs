@@ -12,7 +12,9 @@ use crate::ast::{Expr, IndexKey, TableKeyConstraint};
 pub struct EnforcedKey {
     pub constraint: TableKeyConstraint,
     pub keys: Vec<IndexKey>,
-    /// Attribute collations recorded by CREATE INDEX, in key order. A missing legacy entry inherits the indexed column or expression's collation.
+    /// Declared result types of the bound column and expression keys.
+    pub key_types: Vec<crate::ast::ColumnType>,
+    /// Classes and collations recorded by CREATE INDEX, in key order. A missing legacy entry inherits the indexed column or expression's collation.
     pub key_order: Vec<crate::ast::IndexColumnOrder>,
     /// Equality selections bound against the table generation that owns this key.
     pub equality_collations: crate::catalog::collations::KeyCollations,
@@ -41,6 +43,7 @@ impl From<TableKeyConstraint> for EnforcedKey {
                 .cloned()
                 .map(IndexKey::Column)
                 .collect(),
+            key_types: Vec::new(),
             key_order: Vec::new(),
             equality_collations: crate::catalog::collations::KeyCollations::default(),
             index: None,

@@ -31,7 +31,7 @@ fn catalog_events_match_only_selected_objects_until_global_invalidation() {
     assert!(log.affects(&dependencies));
     assert!(log.affects(&PreparedAnalysisDependencies::default()));
     log.record(PreparedCatalogChange::Routine([8; 16]));
-    assert_eq!(log.levels[0].len(), 1);
+    assert_eq!(log.levels[0].analysis.len(), 1);
 }
 
 #[test]
@@ -169,4 +169,42 @@ fn definition_events_still_discard_referenced_plans_and_analysis_invalidations_w
     PreparedCatalogChange::GlobalCatalog.invalidate([&mut constant]);
     assert!(constant.plan.is_none());
     assert!(constant.needs_analysis);
+}
+
+#[test]
+fn undo_replays_only_the_registry_work_from_reverted_levels() {
+    let mut log = PreparedInvalidationLog::default();
+    let routines = crate::routines::invocation::bodies::SessionRoutineBodies::default();
+    let mut constant = cached_entry("SELECT 'hello' AS value");
+    let mut unbound = cached_entry("SELECT lower('HELLO') AS value");
+    let outer = log.mark();
+    let inner = log.mark();
+    let mut child = PreparedInvalidationLog::default();
+    child.record_registry(CatalogRegistryChange::Definitions);
+    log.append(child);
+    log.release(inner);
+    log.invalidate_with_routines([&mut unbound], &routines);
+    assert!(unbound.plan.is_some());
+    let undone = log.rollback_to(outer);
+    log.undo_with_routines([&mut unbound], &routines);
+    assert!(unbound.plan.is_some());
+    undone.undo_with_routines([&mut constant, &mut unbound], &routines);
+    assert!(constant.plan.is_some());
+    assert!(unbound.plan.is_none());
+    assert!(!unbound.needs_analysis);
+    assert_eq!(unbound.generic_cost, None);
+}
+
+#[test]
+fn rolling_back_a_privilege_change_preserves_existing_executable_inputs() {
+    let mut log = PreparedInvalidationLog::default();
+    let routines = crate::routines::invocation::bodies::SessionRoutineBodies::default();
+    let mut plan = cached_entry("SELECT lower('HELLO') AS value");
+    log.record_registry(CatalogRegistryChange::BuiltinRoutinePrivileges);
+    log.undo_with_routines([&mut plan], &routines);
+    assert!(plan.plan.is_some());
+    log.record_registry(CatalogRegistryChange::DomainConstraintRemoval);
+    log.undo_with_routines([&mut plan], &routines);
+    assert!(plan.plan.is_none());
+    assert!(!plan.needs_analysis);
 }

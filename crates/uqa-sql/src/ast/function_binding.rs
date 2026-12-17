@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{EnumFunctionOperation, RangeSubtype};
+use super::{ColumnType, EnumFunctionOperation, RangeSubtype};
 
 mod input;
 mod legacy;
@@ -58,6 +58,13 @@ pub enum FunctionValueBinding {
     Assignment(super::AssignmentBinding),
     /// Actual argument type OIDs for routines that invoke `PostgreSQL` type output functions.
     OutputTypes(Vec<u32>),
+    /// The operator owns the expression dependency even when another operator uses the same procedure.
+    Operator(std::num::NonZeroU32),
+    /// Parser operation retained until the operand types select a particular operator.
+    OperatorSyntax(crate::catalog::operators::ScalarOperator),
+    /// Explicit namespace for operator syntax with a native dispatch.
+    OperatorNamespace(std::num::NonZeroU32),
+    ModelScan(crate::catalog::extensions::ModelScanBinding),
 }
 
 impl FunctionBinding {
@@ -66,6 +73,43 @@ impl FunctionBinding {
     pub fn has_packed_json_path(&self) -> bool {
         matches!(self.dispatch, Some(FunctionDispatch::JsonPath { .. }))
             && self.invocation.is_none()
+    }
+
+    pub(crate) fn bootstrap_operator_namespace() -> std::num::NonZeroU32 {
+        let oid = crate::catalog::oids::schema_oid(crate::catalog::PG_CATALOG_SCHEMA);
+        u32::try_from(oid)
+            .ok()
+            .and_then(std::num::NonZeroU32::new)
+            .expect("bootstrap namespace OID")
+    }
+
+    pub fn is_qualified_builtin_operator(&self) -> bool {
+        matches!(self.value_binding.as_deref(), Some(FunctionValueBinding::OperatorNamespace(oid)) if *oid == Self::bootstrap_operator_namespace())
+    }
+
+    pub fn model_scan(&self) -> Option<crate::catalog::extensions::BoundModelScan> {
+        self.model_binding().map(|scan| scan.target)
+    }
+
+    pub fn model_binding(&self) -> Option<&crate::catalog::extensions::ModelScanBinding> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::ModelScan(scan)) if self.builtin => Some(scan),
+            _ => None,
+        }
+    }
+
+    pub fn scalar_operator(&self) -> Option<crate::catalog::operators::ScalarOperator> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::OperatorSyntax(op)) => Some(*op),
+            _ => None,
+        }
+    }
+
+    pub fn operator_oid(&self) -> Option<std::num::NonZeroU32> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::Operator(oid)) => Some(*oid),
+            _ => None,
+        }
     }
 
     pub fn output_types(&self) -> Option<&[u32]> {
@@ -195,9 +239,11 @@ pub enum FunctionDispatch {
     /// The selected set-returning lock observation procedure.
     #[serde(rename = "LockObservation")]
     CatalogRecord(crate::catalog::record_function::CatalogRecord),
+    ModelReport(crate::catalog::extensions::ModelReport),
     Backend(crate::catalog::builtin_routines::BackendFunction),
     /// The build subphase declared by an index access method.
     IndexBuildPhaseName,
+    OperatorProcedure(std::num::NonZeroU32),
     /// Read the selected object's ACL in the statement's catalog snapshot.
     ObjectPrivilege(crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction),
     /// SQL pattern syntax, retaining its selected binary operator after escape processing.
@@ -288,6 +334,11 @@ pub enum FunctionDispatch {
         subtype: RangeSubtype,
         multirange: bool,
     },
+    /// A range operation bound to the selected catalog range or multirange input.
+    DeclaredRange {
+        operation: RangeFunctionOperation,
+        type_oid: u32,
+    },
     /// An `anyenum` support function bound to one concrete enum type.
     Enum {
         operation: EnumFunctionOperation,
@@ -303,6 +354,9 @@ pub enum FunctionDispatch {
     },
     /// A binary operator awaiting its operand types. Its token is in the call's name until the catalog selects the typed implementation.
     CatalogBinary,
+    /// The input and output type identities of a selected binary or I/O coercion.
+    BinaryCast(crate::catalog::casts::CastKey),
+    InputOutputCast(crate::catalog::casts::CastKey),
 }
 
 /// Operations provided by built-in scalar types to ordinary SQL callers.
@@ -450,12 +504,44 @@ pub enum RangeFunctionOperation {
     DoesNotExtendLeft,
 }
 
+impl From<crate::catalog::casts::CastOperation> for FunctionDispatch {
+    fn from(operation: crate::catalog::casts::CastOperation) -> Self {
+        use crate::catalog::casts::CastOperation;
+        match operation {
+            CastOperation::Binary(key) => Self::BinaryCast(key),
+            CastOperation::InputOutput(key) => Self::InputOutputCast(key),
+        }
+    }
+}
+
 impl FunctionDispatch {
+    /// Comparison syntax that retains the selected operator alongside the outer operation.
+    pub(crate) fn comparison_operands(self) -> bool {
+        matches!(
+            self,
+            Self::AnyOperator
+                | Self::AllOperator
+                | Self::IsDistinct
+                | Self::ValueIsDistinct
+                | Self::Conditional(ConditionalExpression::NullIf)
+        )
+    }
+
+    pub const fn cast_operation(self) -> Option<crate::catalog::casts::CastOperation> {
+        use crate::catalog::casts::CastOperation;
+        match self {
+            Self::BinaryCast(key) => Some(CastOperation::Binary(key)),
+            Self::InputOutputCast(key) => Some(CastOperation::InputOutput(key)),
+            _ => None,
+        }
+    }
+
     /// Operations with exactly one catalog procedure, including stored calls without explicit OIDs.
     pub(crate) fn fixed_procedure_oid(self) -> Option<std::num::NonZeroU32> {
         match self {
             Self::CatalogRecord(operation) => Some(operation.identity().nonzero_oid()),
             Self::Backend(operation) => Some(operation.entry().identity().nonzero_oid()),
+            Self::OperatorProcedure(oid) => Some(oid),
             Self::IndexBuildPhaseName => Some(
                 crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME
                     .identity()
@@ -487,6 +573,7 @@ impl FunctionDispatch {
                 | Self::ArraySortJson
                 | Self::JsonPath { .. }
                 | Self::Range { .. }
+                | Self::DeclaredRange { .. }
                 | Self::Enum { .. }
                 | Self::TypeSupport { .. }
         )
@@ -508,7 +595,9 @@ impl FunctionDispatch {
             Self::MergeAction => "merge_action",
             Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
+            Self::OperatorProcedure(_) => "operator procedure",
             Self::CatalogBinary => "binary operator",
+            Self::BinaryCast(_) | Self::InputOutputCast(_) => "CAST",
             Self::TypeSupport { .. } => "type support function",
             Self::Pattern { operator, .. } => operator.syntax(),
             Self::PatternEscape { similar: false } => "pg_catalog.like_escape",
@@ -535,6 +624,7 @@ impl FunctionDispatch {
             Self::ValueNullTest { negated: true } => "IS NOT NULL",
             Self::ObjectPrivilege(function) => function.name(),
             Self::CatalogRecord(observation) => observation.identity().name,
+            Self::ModelReport(report) => report.name(),
             Self::Backend(function) => function.entry().name,
             Self::BetweenSymmetric => "BETWEEN SYMMETRIC",
             Self::ToBinInt4 | Self::ToBinInt8 => "pg_catalog.to_bin",
@@ -567,7 +657,9 @@ impl FunctionDispatch {
             } => "pg_catalog.jsonb_extract_path_text",
             Self::JsonExtract { as_text: false, .. } => "JSON extraction operator",
             Self::JsonExtract { as_text: true, .. } => "JSON text extraction operator",
-            Self::Range { operation, .. } => operation.label(),
+            Self::Range { operation, .. } | Self::DeclaredRange { operation, .. } => {
+                operation.label()
+            }
             Self::Enum { operation, .. } => operation.label(),
         }
     }
@@ -575,6 +667,16 @@ impl FunctionDispatch {
     #[must_use]
     pub const fn is_call_argument_marker(self) -> bool {
         matches!(self, Self::NamedArgument | Self::VariadicArgument)
+    }
+
+    pub(crate) fn infix_symbol(self) -> Option<&'static str> {
+        match self {
+            Self::Pattern { operator, .. } => Some(operator.symbol()),
+            Self::Range { operation, .. } | Self::DeclaredRange { operation, .. } => {
+                operation.operator_symbol()
+            }
+            _ => self.json_extraction_symbol(),
+        }
     }
 
     /// The SQL spelling of a retained JSON extraction operator, independent of its diagnostic label.
@@ -654,6 +756,32 @@ impl NumericOperator {
 }
 
 impl RangeFunctionOperation {
+    pub(crate) const fn is_accessor(self) -> bool {
+        matches!(
+            self,
+            Self::Lower
+                | Self::Upper
+                | Self::IsEmpty
+                | Self::LowerInclusive
+                | Self::UpperInclusive
+                | Self::LowerInfinite
+                | Self::UpperInfinite
+        )
+    }
+
+    pub(crate) fn accepts_input(self, ty: &ColumnType, count: usize) -> bool {
+        let multi = matches!(
+            crate::type_resolution::base_type(ty),
+            ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
+        );
+        match self {
+            Self::Merge => count == if multi { 1 } else { 2 },
+            Self::Multirange => !multi && count == 1,
+            _ if self.is_accessor() => count == 1,
+            _ => count == 2,
+        }
+    }
+
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -854,6 +982,17 @@ impl FunctionBinding {
         if selected.input_collation.is_none() {
             selected.input_collation = binding.as_ref().and_then(|binding| binding.input_collation);
         }
+        // Resolving the procedure's invocation contract must keep the operator that selected it.
+        if let Some(previous) = binding {
+            if previous.operator_oid().is_some()
+                && selected.value_binding.is_none()
+                && ((previous.object_id.is_some() && previous.object_id == selected.object_id)
+                    || (previous.builtin_oid.is_some()
+                        && previous.builtin_oid == selected.builtin_oid))
+            {
+                selected.value_binding = previous.value_binding.take();
+            }
+        }
         *binding = Some(selected);
     }
 
@@ -868,6 +1007,15 @@ impl FunctionBinding {
             crate::catalog::builtin_routines::named_routine_oid(name),
             input_collation,
         )
+    }
+
+    /// Preserve the selected built-in identity while the resolver decorates its invocation.
+    pub fn catalog_procedure(
+        builtin: crate::catalog::builtin_routines::BuiltinRoutineIdentity,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Self>, crate::SQLError> {
+        let binding = Self::builtin_with_oid(builtin.name, Some(builtin.nonzero_oid()), None);
+        Ok(binding.clone_with_control(control)?)
     }
 
     pub(crate) fn builtin_with_oid(
@@ -948,16 +1096,15 @@ impl FunctionBinding {
             }
         }
         if let Some(oid) = self.builtin_oid {
+            let canonical =
+                crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(oid.get()));
             if !self.builtin
                 || self.object_id.is_some()
                 || self.resolution_error.is_some()
                 || crate::catalog::builtin_routines::builtin_routine_identity(oid.get()).is_none()
                 || (self.dispatch.is_some()
-                    && fixed_oid.is_none()
-                    && crate::catalog::builtin_routines::fixed_procedure_dispatch(i64::from(
-                        oid.get(),
-                    ))
-                    .is_some())
+                    && (fixed_oid.is_some() || canonical.is_some())
+                    && self.dispatch != canonical)
             {
                 return Err(super::stored_input::InputError::Invalid);
             }

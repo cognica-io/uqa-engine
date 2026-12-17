@@ -173,6 +173,10 @@ impl Deparser<'_> {
                     element.push_str(" COLLATE ");
                     element.push_str(name);
                 }
+                if let Some(name) = conflict.constraint.operator_class(position) {
+                    element.push(' ');
+                    element.push_str(name);
+                }
                 elements.push(element);
             }
             write!(rendered, "({})", elements.join(", ")).expect("writing to a String cannot fail");

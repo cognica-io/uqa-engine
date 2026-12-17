@@ -11,7 +11,7 @@ use crate::Engine;
 use uqa_execution::catalog::{
     context::CatalogContext,
     services::{CatalogNamespace, CatalogSession, RelationCounts},
-    RelationNameResolution,
+    CatalogRecordSnapshot, NamedTupleStorage, RelationNameResolution,
 };
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::catalog::session::{CursorMetadata, PreparedStatementMetadata};
@@ -91,20 +91,7 @@ impl Engine {
                 None => snapshot,
             });
         }
-        let boundary = self
-            .session
-            .transactions
-            .lock()
-            .first()
-            .and_then(|frame| frame.fixed_catalog_records.clone());
-        let source = match boundary {
-            Some(boundary) => backend
-                .open_read_session_with_private_changes(&boundary, &self.runtime.cancellation),
-            None => backend.open_retained_read_session(&self.runtime.cancellation),
-        }
-        .map_err(|error| {
-            uqa_execution::storage_errors::storage_error("retain physical catalog rows", &error)
-        })?;
+        let source = self.catalog_record_snapshot().retain(backend.as_ref())?;
         Ok(snapshot
             .with_retained_physical_catalog(source.catalog, control.clone())
             .with_large_object_pages(PageSource::Persistent(source.backend), control))
@@ -651,7 +638,20 @@ impl Engine {
     }
 }
 
-impl uqa_execution::catalog::NamedTupleStorage for Engine {
+impl NamedTupleStorage for Engine {
+    fn catalog_record_snapshot(&self) -> CatalogRecordSnapshot {
+        let boundary = self
+            .session
+            .transactions
+            .lock()
+            .first()
+            .and_then(|frame| frame.fixed_catalog_records.clone());
+        CatalogRecordSnapshot {
+            boundary,
+            cancellation: self.runtime.cancellation.clone(),
+        }
+    }
+
     fn named_tuple_storage(&self) -> Option<uqa_storage::PersistentStorageSession> {
         self.persistent_catalog_session()
     }

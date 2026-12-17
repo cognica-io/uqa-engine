@@ -13,6 +13,11 @@ use super::{
 use crate::{ast::BinaryOp, type_resolution::FunctionTypeResolver, ColumnType, SQLError};
 use uqa_core::memory::{Produced, ProductionControl};
 
+pub(crate) struct OperatorSignature {
+    pub types: Produced<[ColumnType; 3]>,
+    pub declared: Option<(std::num::NonZeroU32, std::num::NonZeroU32)>,
+}
+
 #[derive(Clone, Copy)]
 pub enum BinaryOperatorInput<'a> {
     Intrinsic(BinaryOp),
@@ -68,8 +73,8 @@ impl<'a> BinaryOperatorInput<'a> {
                 };
                 FunctionBinding::dispatched_with_control(dispatch, control)?
             }
-            OperatorLowering::Call(name) => {
-                FunctionBinding::builtin_by_name_with_control(name, collation, control)?
+            OperatorLowering::Call(operator) => {
+                FunctionBinding::builtin_by_name_with_control(operator.label(), collation, control)?
             }
             OperatorLowering::Catalog(name) => {
                 return Err(SQLError::Unsupported(format!("operator `{name}`")))
@@ -124,19 +129,87 @@ impl<'a> BinaryOperatorInput<'a> {
         resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
-        if let Self::Intrinsic(op) = self {
-            return binary_operator_types_with_control(op, left, right, control);
+        Ok(self.signature(left, right, resolver, control)?.types)
+    }
+
+    /// Select the scalar signature for an array comparison before inserting either operand cast.
+    pub(crate) fn quantified(
+        token: &str,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<OperatorSignature, SQLError> {
+        let op = crate::ast::ComparisonOperator::from_symbol(token).map_or_else(
+            || BinaryOperatorInput::from_token(token),
+            |op| BinaryOperatorInput::from(op.binary()),
+        );
+        let selection = op.signature(left, right, resolver, control)?;
+        crate::type_resolution::boolean::require_array_comparison(&selection.types[2])?;
+        Ok(selection)
+    }
+
+    pub(crate) fn signature(
+        self,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<OperatorSignature, SQLError> {
+        if let Some(row) = self.declared(&[left, right], resolver, control)? {
+            return Self::declared_signature(row, resolver, control);
         }
-        if let Some(schema) = self.schema() {
-            if let Some(resolver) = resolver {
-                resolver.require_namespace_usage_with_control(schema, control)?;
+        Ok(OperatorSignature {
+            types: self.native_types(left, right, resolver, control)?,
+            declared: None,
+        })
+    }
+
+    pub(crate) fn declared_signature(
+        row: crate::catalog::operators::declared::StoredOperator,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<OperatorSignature, SQLError> {
+        let catalog = resolver.and_then(|r| r.enum_labels());
+        let ty = |oid: std::num::NonZeroU32| {
+            crate::expr::type_by_oid_with_control(oid.get(), catalog, control)
+        };
+        let left = ty(row.arguments.left.expect("binary operator"))?;
+        let right = ty(row.arguments.right)?;
+        let implementation = row
+            .implementation
+            .ok_or_else(|| SQLError::Internal("operator is only a shell".into()))?;
+        let result = ty(implementation.result)?;
+        Ok(OperatorSignature {
+            types: super::resolution::finish_types(left, right, result, control)?,
+            declared: Some((row.oid, implementation.function)),
+        })
+    }
+
+    pub(crate) fn native_types(
+        self,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+        let catalog = resolver.and_then(|r| r.enum_labels()).filter(|c| {
+            c.value_has_casts() || super::resolution::declared_range_input(left, right)
+        });
+        if let Self::Intrinsic(op) = self {
+            if catalog.is_none() || super::embedding_operand(left, right).is_some() {
+                return binary_operator_types_with_control(op, left, right, control);
             }
-            if schema != crate::catalog::VirtualRelation::PgOperator.namespace() {
-                let name = format!("{}.{}", crate::expr::quote_ident(schema), self.name());
-                return Err(crate::type_resolution::undefined_binary_operator(
-                    left, &name, right,
-                ));
-            }
+        }
+        if catalog.is_some() {
+            // Database-local casts cannot share the immutable bootstrap operator cache.
+            return super::resolution::select_catalog_operator_types(
+                self.name(),
+                left,
+                right,
+                catalog,
+                control,
+            );
         }
         named_binary_operator_types_with_control(self.name(), left, right, control)
     }

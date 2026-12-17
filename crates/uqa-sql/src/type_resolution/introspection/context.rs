@@ -14,7 +14,7 @@ use crate::{
     ast::BinaryOp,
     type_resolution::{
         common::{base_type, unknown_input},
-        operators::binary_operator_types_with_control,
+        operators::BinaryOperatorInput,
         scalar_type_inner_with_control,
     },
 };
@@ -23,7 +23,7 @@ use uqa_core::memory::{Produced, ProductionControl};
 #[derive(Default)]
 pub(super) struct CastInputs {
     pub(super) source: Option<Produced<ColumnType>>,
-    pub(super) function: Option<Produced<crate::ast::FunctionBinding>>,
+    pub(super) function: Option<crate::type_resolution::SelectedCast>,
 }
 
 #[derive(Clone, Copy)]
@@ -197,26 +197,30 @@ impl BinderContext<'_> {
         implicit: bool,
         operand: &ScalarExpr,
     ) -> Result<CastInputs, SQLError> {
-        if implicit {
+        let has_casts = self
+            .resolver
+            .and_then(|resolver| resolver.enum_labels())
+            .is_some_and(|catalog| catalog.value_has_casts());
+        if implicit && !has_casts {
             return Ok(CastInputs::default());
         }
         let Some(target) = target else {
             return Ok(CastInputs::default());
         };
-        if !self.source_sensitive_cast_target(target)? {
+        if !has_casts && !self.source_sensitive_cast_target(target)? {
             return Ok(CastInputs::default());
         }
-        let source = self
-            .semantic(self.infer(operand))?
-            .flatten()
-            .map(|source| self.declared_source(target, source))
-            .transpose()?
-            .flatten();
+        let source = self.semantic(self.infer(operand))?.flatten();
         if let Some(resolver) = self.resolver {
-            if let Some(binding) = crate::type_resolution::declared_cast_function(
+            if let Some(binding) = crate::type_resolution::select_declared_cast(
                 source.as_deref(),
                 target,
                 resolver,
+                if implicit {
+                    crate::ast::CastContext::Implicit
+                } else {
+                    crate::ast::CastContext::Explicit
+                },
                 &self.control,
             )? {
                 return Ok(CastInputs {
@@ -225,10 +229,35 @@ impl BinderContext<'_> {
                 });
             }
         }
+        let source = if implicit || !self.source_sensitive_cast_target(target)? {
+            None
+        } else {
+            source
+                .map(|source| self.declared_source(target, source))
+                .transpose()?
+                .flatten()
+        };
         Ok(CastInputs {
-            source,
             function: None,
+            source,
         })
+    }
+
+    pub(super) fn implicit_cast(
+        &self,
+        source: &ColumnType,
+        target: &ColumnType,
+    ) -> Result<Option<crate::type_resolution::SelectedCast>, SQLError> {
+        let Some(resolver) = self.resolver else {
+            return Ok(None);
+        };
+        crate::type_resolution::select_declared_cast(
+            Some(source),
+            target,
+            resolver,
+            crate::ast::CastContext::Implicit,
+            &self.control,
+        )
     }
 
     fn source_sensitive_cast_target(&self, target: &ColumnType) -> Result<bool, SQLError> {
@@ -327,12 +356,70 @@ impl BinderContext<'_> {
         {
             return Ok(None);
         }
-        binary_operator_types_with_control(
-            op,
-            left_type.as_deref(),
-            right_type.as_deref(),
+        BinaryOperatorInput::from(op)
+            .types(
+                left_type.as_deref(),
+                right_type.as_deref(),
+                self.resolver,
+                &self.control,
+            )
+            .map(Some)
+    }
+}
+
+impl BinderContext<'_> {
+    /// Read operator syntax before any operand is replaced by a cast. Both scalar owners make the same selection.
+    pub(super) fn selected_operator(
+        &self,
+        expression: &ScalarExpr,
+    ) -> Result<Option<crate::type_resolution::SelectedOperator>, SQLError> {
+        let Some(resolver) = self.resolver else {
+            return Ok(None);
+        };
+        let catalog_call = matches!(expression, ScalarExpr::Func { binding: Some(binding), .. } if binding.dispatch == Some(crate::ast::FunctionDispatch::CatalogBinary));
+        if !catalog_call
+            && !resolver
+                .enum_labels()
+                .is_some_and(|catalog| catalog.value_has_operators())
+        {
+            return Ok(None);
+        }
+        let (operator, left, right) = match expression {
+            ScalarExpr::Binary { op, lhs, rhs } if lhs.row_subquery_operands(rhs).is_none() => (
+                BinaryOperatorInput::from(op.uncollated()),
+                Some(lhs.as_ref()),
+                rhs.as_ref(),
+            ),
+            ScalarExpr::UnaryMinus(argument) => {
+                (BinaryOp::Subtract.into(), None, argument.as_ref())
+            }
+            ScalarExpr::Func {
+                name,
+                binding,
+                args,
+                ..
+            } => {
+                let Some(operator) = BinaryOperatorInput::call(name, binding.as_ref()) else {
+                    return Ok(None);
+                };
+                match args.as_slice() {
+                    [one] => (operator, None, one),
+                    [one, two] => (operator, Some(one), two),
+                    _ => return Ok(None),
+                }
+            }
+            _ => return Ok(None),
+        };
+        let lhs = left
+            .map(|input| self.common_context(input))
+            .transpose()?
+            .flatten();
+        let rhs = self.common_context(right)?;
+        let types = [lhs.as_deref(), rhs.as_deref()];
+        operator.select_call(
+            &types[usize::from(left.is_none())..],
+            self.resolver,
             &self.control,
         )
-        .map(Some)
     }
 }

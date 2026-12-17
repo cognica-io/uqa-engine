@@ -418,8 +418,22 @@ impl UnifiedPlan {
             Statement::EventTrigger(value) => {
                 Self::Command(Box::new(CommandPlan::EventTrigger(value)))
             }
+            Statement::CreateCast(value) => Self::Command(Box::new(CommandPlan::CreateCast(value))),
+            Statement::IndexSupport(value) => {
+                Self::Command(Box::new(CommandPlan::IndexSupport(value)))
+            }
+            Statement::CreateOperator(value) => {
+                Self::Command(Box::new(CommandPlan::CreateOperator(value)))
+            }
             Statement::CreateTransform(value) => {
                 Self::Command(Box::new(CommandPlan::CreateTransform(value)))
+            }
+            Statement::DropCast(value) => Self::Command(Box::new(CommandPlan::DropCast(value))),
+            Statement::AlterOperator(value) => {
+                Self::Command(Box::new(CommandPlan::AlterOperator(value)))
+            }
+            Statement::DropOperator(value) => {
+                Self::Command(Box::new(CommandPlan::DropOperator(value)))
             }
             Statement::DropTransform(value) => {
                 Self::Command(Box::new(CommandPlan::DropTransform(value)))
@@ -603,6 +617,7 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::DoBlock { language, body }))
             }
             Statement::Call { name, args } => Self::Command(Box::new(CommandPlan::Call {
+                model: crate::catalog::extensions::ModelProcedure::resolve(&name),
                 name,
                 args: args
                     .into_iter()

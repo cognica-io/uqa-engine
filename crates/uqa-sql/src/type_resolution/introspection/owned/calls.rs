@@ -56,47 +56,33 @@ impl OwnedBinder<'_> {
 
     fn bind_call_types(&self, mut call: OwnedBindingCall) -> Result<OwnedScalarExpr, SQLError> {
         let control = &self.context.control;
-        if matches!(
-            call.binding().and_then(|binding| binding.dispatch),
-            Some(
-                FunctionDispatch::Concat { .. }
-                    | FunctionDispatch::ArrayConcat
-                    | FunctionDispatch::ArrayAppend
-                    | FunctionDispatch::ArrayPrepend
-            )
-        ) {
+        let dispatch = call.binding().and_then(|binding| binding.dispatch);
+        if dispatch.is_some_and(FunctionDispatch::is_concatenation) {
             return Ok(self.coerce_concat_call(call)?.into_expression());
         }
-        if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
-            call.name(),
-            call.binding().and_then(|binding| binding.dispatch),
-        )? {
-            call = crate::type_resolution::operators::numeric::bind_owned_call(
+        if let Some(operator) =
+            crate::type_resolution::OperatorCall::from_dispatch(call.name(), dispatch)?
+        {
+            let (bound, selected) = crate::type_resolution::operators::numeric::bind_owned_call(
                 operator,
                 call,
                 &mut |expression| self.context.common_context(expression),
+                self.context.resolver,
                 control,
             )?;
-            if call
-                .binding()
-                .is_some_and(|binding| binding.resolution_error.is_none())
-            {
-                for index in 0..call.arguments().len() {
-                    let Some(name) = call
-                        .binding()
-                        .and_then(|binding| binding.argument_types.get(index))
-                    else {
-                        break;
-                    };
-                    let target = ColumnType::from_sql_name_with_control(name, control)?;
+            call = bound;
+            if let Some(selected) = selected {
+                for (index, target) in selected.arguments.iter().enumerate() {
                     call = call.map_argument(index, control, |argument| {
-                        self.operand_cast(argument, &target)
+                        self.operand_cast(argument, target)
                     })?;
                 }
             }
             return Ok(call.into_expression());
         }
-        if crate::type_resolution::containment::is_operator(call.name()) {
+        if crate::catalog::operators::CollectionOperator::from_call(call.name(), call.binding())
+            .is_some()
+        {
             call = crate::type_resolution::containment::bind_owned_call(
                 call,
                 &mut |expression| self.context.infer(expression),

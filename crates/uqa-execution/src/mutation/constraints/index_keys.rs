@@ -13,6 +13,7 @@ use crate::mutation::{
 };
 use uqa_sql::catalog::{collations::KeyCollations, index::EnforcedKey};
 
+use crate::catalog::index::ordered::{comparison_order, IndexEquality};
 use uqa_core::{DocId, Value};
 use uqa_sql::{ast::Expr, SQLError};
 use uqa_storage::document_store::Document;
@@ -108,6 +109,12 @@ pub fn index_key_values(
         .collect()
 }
 
+pub(super) fn participates(key: &EnforcedKey, values: &[Value]) -> bool {
+    key.kind != uqa_sql::ast::TableKeyConstraintKind::Unique
+        || key.nulls_not_distinct
+        || !values.iter().any(|value| matches!(value, Value::Null))
+}
+
 pub trait EnforcedKeyExecution {
     fn comparison_values<'v>(
         &self,
@@ -160,13 +167,7 @@ impl EnforcedKeyExecution for EnforcedKey {
             return Ok(None);
         }
         let values = index_key_values(context.index_expressions(), table, &self.keys, document)?;
-        if self.kind == uqa_sql::ast::TableKeyConstraintKind::Unique
-            && !self.nulls_not_distinct
-            && values.iter().any(|value| matches!(value, Value::Null))
-        {
-            return Ok(None);
-        }
-        Ok(Some(values))
+        Ok(participates(self, &values).then_some(values))
     }
 
     fn find_conflict(
@@ -176,10 +177,14 @@ impl EnforcedKeyExecution for EnforcedKey {
         values: &[Value],
         ignored: Option<DocId>,
     ) -> Result<Option<DocId>, SQLError> {
-        if let Some(ignored) =
-            ignored.filter(|_| values.iter().any(uqa_sql::expr::value_comparison_can_fail))
-        {
-            return find_conflict_by_comparison(self, context, table, values, Some(ignored));
+        if comparison_order(&self.key_order, &self.key_types) {
+            let local = local_index(self, context, table)?;
+            let production = context.indexes.index_key_control()?;
+            let equality = IndexEquality::for_key(self, context.values, production.control())?;
+            return equality.matching(context.indexes, table, &local, values, ignored);
+        }
+        if ignored.is_some() && values.iter().any(uqa_sql::expr::value_comparison_can_fail) {
+            return find_conflict_by_comparison(self, context, table, values, ignored);
         }
         // A catalog-backed composite key has its complete tuple in both the stored index and the command cache. Column-only probes would repeatedly read every row sharing a prefix. Descriptors not yet attached to an index retain the evaluated column path.
         if self.keys.iter().any(|key| key.column().is_none())
@@ -228,7 +233,7 @@ fn find_physical_conflict(
     values: &[Value],
     ignored: Option<DocId>,
 ) -> Result<Option<DocId>, SQLError> {
-    let key = local_physical_key(key, context, table)?;
+    let key = uqa_storage::ValueIndexKey::Index(local_index(key, context, table)?.physical_key);
     let indexed = capture_index_candidates(
         context,
         table,
@@ -335,6 +340,7 @@ fn find_conflict_by_comparison(
 ) -> Result<Option<DocId>, SQLError> {
     // A probe would compare the excluded row with its own key before applying its identity filter. Only other visible rows participate in this uniqueness check; rewrite validation separately compares any retained old index entry.
     let production = context.indexes.index_key_control()?;
+    let equality = IndexEquality::for_key(key, context.values, production.control())?;
     let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
         context.memory.work_mem_bytes()?,
         context.cancellation,
@@ -353,13 +359,7 @@ fn find_conflict_by_comparison(
             continue;
         };
         if let Some(actual) = key.values(context, table, &document)? {
-            if key_values_equal_with_collations(
-                &actual,
-                values,
-                &key.equality_collations,
-                context.values,
-                &production.control(),
-            )? {
+            if equality.equal(&actual, values)? {
                 return Ok(Some(id));
             }
         }
@@ -413,11 +413,11 @@ pub(crate) fn key_values_equal_with_collations(
     Ok(left.len() == right.len())
 }
 
-fn local_physical_key(
+fn local_index(
     index: &EnforcedKey,
     context: ConstraintContext<'_>,
     table: &str,
-) -> Result<uqa_storage::ValueIndexKey, SQLError> {
+) -> Result<uqa_sql::catalog::index::IndexCatalogIdentity, SQLError> {
     let identity = index
         .index_catalog
         .as_ref()
@@ -435,7 +435,5 @@ fn local_physical_key(
         })
         .and_then(|key| key.index_catalog.as_ref())
         .ok_or_else(|| SQLError::Internal("partition arbiter has no local index".into()))?;
-    Ok(uqa_storage::ValueIndexKey::Index(
-        identity.physical_key.clone(),
-    ))
+    Ok(identity.clone())
 }

@@ -74,7 +74,7 @@ fn evaluate_with_resolution(
             "operator operand/type count differs".into(),
         ));
     }
-    let selected = operator.types(types, control)?;
+    let selected = operator.types(types, None, control)?;
     let dispatch = operator.dispatch(&selected, control)?;
     if let OperatorCall::Numeric(numeric) = operator {
         if let Some(resolved) = ResolvedNumericOperator::from_selection(numeric, types, &selected) {
@@ -121,9 +121,71 @@ fn evaluate_with_resolution(
             "missing selected binary implementation".into(),
         ));
     };
-    let value = evaluate_converted(operator, &arguments, &selected.result, control)?;
-    let target = selected.result.sql_name_with_control(control)?;
-    super::cast_value_from_with_control(&value, &target, None, control).map(|value| (value, None))
+    finish_numeric(operator, &arguments, &selected.result, control).map(|value| (value, None))
+}
+
+fn finish_numeric(
+    operator: NumericOperator,
+    arguments: &[Value],
+    result: &ColumnType,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let value = evaluate_converted(operator, arguments, result, control)?;
+    let target = result.sql_name_with_control(control)?;
+    super::cast_value_from_with_control(&value, &target, None, control)
+}
+
+/// Evaluate a selected bootstrap procedure through the same typed operation as its operator.
+pub(super) fn eval_procedure(
+    oid: std::num::NonZeroU32,
+    binding: &FunctionBinding,
+    arguments: &[Value],
+    context: &EvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::catalog::operators::{procedure, Kernel, Procedure};
+    let selected =
+        procedure(oid).ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
+    let (op, kernel) = match *selected {
+        Procedure::Operator { operator, kernel } => (operator, kernel),
+        Procedure::IntegerComparison { difference, .. } => {
+            let [Value::Int(left), Value::Int(right)] = arguments else {
+                return Err(SQLError::Internal(
+                    "invalid integer comparison inputs".into(),
+                ));
+            };
+            let result = if difference {
+                left - right
+            } else {
+                left.cmp(right) as i64
+            };
+            return Ok(control.finish(Value::Int(result), control.empty_reservation())?);
+        }
+    };
+    let result = crate::catalog::type_metadata::builtin_routine_type_with_control(
+        op.result as u32,
+        control,
+    )?
+    .ok_or_else(|| SQLError::Internal("missing operator result type".into()))?;
+    match (kernel, arguments) {
+        (Kernel::Binary(binary), [left, right]) => super::binary::eval_binary_values_with_engine(
+            binary.with_input_collation(binding.input_collation),
+            left,
+            right,
+            super::IntegerWidth::for_scalar(&result),
+            context.engine,
+            control,
+        ),
+        (Kernel::Negate, [value]) => {
+            super::casting::negate_value_with_control(value, Some(op.right.catalog_name()), control)
+        }
+        (Kernel::Numeric(operation), values) if operation.arity() == values.len() => {
+            finish_numeric(operation, values, &result, control)
+        }
+        _ => Err(SQLError::Internal(
+            "operator procedure argument count".into(),
+        )),
+    }
 }
 
 fn evaluate_converted(

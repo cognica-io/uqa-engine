@@ -532,6 +532,14 @@ pub(super) fn validate_table_function(
         params,
         control,
     )?;
+    if let Some(crate::semantics::SelectedTableFunction::Builtin(binding)) = &selected {
+        if binding.model_scan().is_some() {
+            return Ok(selected);
+        }
+        if crate::catalog::extensions::ModelReport::for_call(name, Some(binding)).is_some() {
+            return Ok(selected);
+        }
+    }
     if matches!(
         selected,
         Some(crate::semantics::SelectedTableFunction::User(_))

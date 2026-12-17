@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- C11 and C++17 applications can [register extension packages](docs/manual/internals/08-extension-points.md#authoring-a-package-in-c) before opening or restoring a database. The C API supports type codecs, typed parameters and results, data models, optimizer callbacks and model migrations. Full and incremental restores use the destination registry or inherit it from the authorizing engine.
+- The Rust time-series example can store exact rational measurements and migrate existing binary64 values without rounding. Typed scans accept both stored and prepared bounds. Sorts preserve extension values in temporary files.
+- The PostgreSQL TCP listener supports prepared queries, portal descriptions, mixed text and binary parameters and results, and COPY streams. Rust and CLI COPY also support binary data, including registered extension types.
+- Python, Node.js and browser WASM applications can register extension packages before opening a database. Packages can implement SQL types, transactional data models and optimizer callbacks. The ticks example opens the same database from Python and Node.js.
+- Rust data models can propose access paths and report keys, work and row estimates to the SQL planner. EXPLAIN shows the selected access, candidate predicates and costs. The examples cover indexed time-series windows and dictionary lookups.
+- SQL can create, rename, move and drop data model instances, transfer ownership and grant or revoke individual operations. A command can apply a JSONB batch atomically. A declared migration can replace the instance format and configuration. Both operations participate in transactions and incremental backups. The instance and operation catalogs are available as SQL table functions. Typed model scans support prepared parameters, LATERAL joins, views and operation grants. Instance owners can collect per-section record counts and byte totals with `uqa_data_model.analyze_instance`.
+- The Rust extensibility example includes a time-series package with compound keys, time and value indexes, transactional counts and an explicit upgrade that adds sample quality.
+- Rust extension packages can declare typed data models and register resumable implementations. Registration checks access paths, storage sections, limits and migration edges. Scans can return typed rows or ordered document IDs. Model records and counters participate in transactions and in full and incremental backups.
+- Ranges can select a user-defined B-tree operator class for their endpoints. Range and multirange comparisons, containment, ordering and unique indexes use the selected class even after it is renamed.
+- Added operator class selection for B-tree index keys. Index definitions, unique checks, conflict inference and clustering use the selected class, including after a class rename. Integer B-tree comparison routines can be called from SQL. A default B-tree class can supply ordering and grouping for a registered base type. Joins, row comparisons, membership tests, `IS DISTINCT FROM` and `NULLIF` resolve declared operators. Views retain selected array operators across search path changes. Unique indexes reserve equivalent keys until transaction completion, including keys removed by an update or delete.
+- Added `CREATE`, `ALTER` and `DROP` for operator classes and families. The access method catalogs and visibility functions include declared objects and their support routines. Full and incremental backups preserve membership and dependencies.
+- Added `CREATE OPERATOR`, `ALTER OPERATOR` and `DROP OPERATOR`, including extension members, prefix and binary overloads, commutators and negators. Views retain their operator references across procedure renames, reopen and full or incremental restoration.
+- Added `regoper`, `regoperator`, `to_regoper`, `to_regoperator` and `pg_operator_is_visible`. C type descriptors expose `UQA_TYPE_REGOPER` and `UQA_TYPE_REGOPERATOR`.
+- Added `CREATE CAST` and `DROP CAST` for SQL types, including extension types. Casts appear in `pg_cast` and retain their support functions across renames, reopening and incremental restore.
 - Added `array_to_json` and the optional line break argument to `row_to_json`. SQL quoting, array text conversion and JSON construction use the registered output function for extension values.
 - `CREATE TYPE name (...)` can complete a shell using registered package input and output functions. The type keeps its OID and acquires a generated array, storage attributes and dependencies on its support functions. Casts, table columns and array input and output use the registered type. Full and incremental backups preserve stored values. C type descriptors report `UQA_TYPE_EXTENSION` for the completed type.
 - Superusers can bind `LANGUAGE C` type functions to registered package symbols. An input function can pass its value directly to an output function while the type is still a shell. The catalog retains their module, symbol, operation and type dependencies across shell completion, reopen and backup restoration.
@@ -43,6 +57,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The C API now releases table and aggregate callback state when the factory returns `UQA_OK` after recording a callback error. The SQL operation still reports the original failure.
+- Completing a read transaction releases its storage snapshot even when its catalog definitions remain cached. A subsequent `VACUUM` can reclaim old versions without closing the reader session.
+- Changing an indexed column's type selects the new type's default operator class and preserves compatible nondefault classes. Attaching a partition can reuse a matching primary key or unique index.
+- Stored views retain the operand conversions selected by numeric operators. `pg_get_viewdef` shows those conversions when reconstructing the expression.
+- Deep joins now use bounded work stacks during plan construction, optimization, scalar rewrites and window normalization. Subqueries in `ON` clauses keep their original order.
+- Table binding reuses column lookup indexes when attaching system columns and publishes query metadata in a single pass.
+- Mutation commands without RETURNING omit the row description. Enum comparison functions resolve unknown labels against the concrete enum type selected for the call.
+- `CREATE INDEX` again reports invalid storage parameters before errors in plain key columns, included columns and volatile key expressions. Errors in the predicate still take precedence.
 - Native SQLite now checks `PRIMARY KEY` and `UNIQUE` constraints without loading entire indexes when automatic statistics collection finishes during an `INSERT`.
 - Fixed the case-insensitive ordering of parameter names in `SHOW ALL` and `pg_settings`.
 - Reclaimed disk space in the shared lock registry when a shorter relation identity replaces a large one.

@@ -201,6 +201,7 @@ fn read_name<C: OidAliasInput + ?Sized>(
                 ColumnType::Regtype => ("42704", "type"),
                 ColumnType::Regrole => ("42704", "role"),
                 ColumnType::Regproc | ColumnType::Regprocedure => ("42883", "function"),
+                ColumnType::Regoper | ColumnType::Regoperator => ("42883", "operator"),
                 ColumnType::Regcollation => ("42704", "collation"),
                 _ => ("3F000", "schema"),
             };

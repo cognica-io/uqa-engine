@@ -19,13 +19,13 @@ mergeInto(LibraryManager.library, {
     "$stringToUTF8",
     "malloc",
   ],
-  uqa_invoke_callback: function(callbackId, requestPtr) {
+  uqa_invoke_callback: function(callbackId, requestPtr, maximum) {
     var response;
     try {
       if (typeof Module["uqaInvokeCallback"] !== "function") {
         throw new Error("JavaScript SQL callback bridge is not installed");
       }
-      response = Module["uqaInvokeCallback"](callbackId, UTF8ToString(requestPtr));
+      response = Module["uqaInvokeCallback"](callbackId, UTF8ToString(requestPtr), maximum >>> 0);
       if (typeof response !== "string") {
         throw new Error("JavaScript SQL callback bridge must return JSON text");
       }
@@ -34,6 +34,7 @@ mergeInto(LibraryManager.library, {
       response = JSON.stringify({ error: message });
     }
     var length = lengthBytesUTF8(response) + 1;
+    if (length - 1 > (maximum >>> 0)) return 0;
     var result = _malloc(length);
     if (result === 0) {
       return 0;

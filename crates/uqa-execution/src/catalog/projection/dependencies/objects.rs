@@ -67,6 +67,9 @@ pub(super) enum MemberObject {
         publication: u32,
         target: ObjectAddress,
     },
+    IndexSupport,
+    Operator,
+    Cast(uqa_sql::catalog::casts::CastKey),
     RangeCast {
         source: u32,
         target: u32,
@@ -115,6 +118,7 @@ pub(super) struct CatalogObjects {
         uqa_sql::catalog::collations::registry::CollationDefinitions,
     >,
     pub(super) extensions: BTreeMap<u32, String>,
+    pub(super) model_instances: BTreeMap<u32, RelationIdentity>,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
     pub(super) text_search_definitions:
         uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
@@ -160,13 +164,7 @@ impl CatalogObjects {
                 oid,
             ));
         }
-        for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
-            objects.transforms.insert(row.oid.get(), key);
-            objects.unpin(ObjectAddress::whole(
-                uqa_sql::catalog::dependencies::TRANSFORM_CLASS,
-                row.oid.get(),
-            ));
-        }
+        objects.collect_type_support(catalog);
         for (&key, row) in catalog.snapshot().definitions.default_acls.iter() {
             objects.default_acls.insert(row.oid, key);
             objects.unpin(ObjectAddress::whole(
@@ -233,8 +231,40 @@ impl CatalogObjects {
             catalog_oid(uqa_sql::catalog::DATABASE_OID)?,
         ));
         objects.unpin(ObjectAddress::whole(LANGUAGE_CLASS, PLPGSQL_LANGUAGE));
-        objects.collect_extensions(catalog);
+        objects.collect_extensions(catalog)?;
         Ok(objects)
+    }
+
+    fn collect_type_support(&mut self, catalog: &CatalogReadView) {
+        for row in catalog.snapshot().definitions.index_support.values() {
+            let address = row.address();
+            self.add_member(
+                address.class_id,
+                address.object_id,
+                MemberObject::IndexSupport,
+            );
+        }
+        for (&oid, _) in catalog.snapshot().definitions.operators.iter() {
+            self.add_member(
+                uqa_sql::catalog::dependencies::OPERATOR_CLASS,
+                oid,
+                MemberObject::Operator,
+            );
+        }
+        for (&key, row) in catalog.snapshot().definitions.casts.iter() {
+            self.add_member(
+                uqa_sql::catalog::dependencies::CAST_CLASS,
+                row.oid.get(),
+                MemberObject::Cast(key),
+            );
+        }
+        for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
+            self.transforms.insert(row.oid.get(), key);
+            self.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::TRANSFORM_CLASS,
+                row.oid.get(),
+            ));
+        }
     }
 
     fn collect_collations(&mut self, catalog: &CatalogReadView) {
@@ -251,7 +281,21 @@ impl CatalogObjects {
         }
     }
 
-    fn collect_extensions(&mut self, catalog: &CatalogReadView) {
+    fn collect_extensions(&mut self, catalog: &CatalogReadView) -> Result<(), SQLError> {
+        for (key, row) in catalog.snapshot().definitions.model_instances.iter() {
+            let (namespace, local) =
+                uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
+                    .ok_or_else(|| SQLError::Internal("invalid model instance name".into()))?;
+            let schema = self
+                .namespace_name(namespace.get())
+                .ok_or_else(|| SQLError::Internal("missing model namespace".into()))?;
+            self.model_instances
+                .insert(row.oid.get(), RelationIdentity::new(schema, local));
+            self.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS,
+                row.oid.get(),
+            ));
+        }
         for (name, record) in catalog.snapshot().definitions.installed_extensions.iter() {
             self.extensions.insert(record.oid.get(), name.clone());
             self.unpin(ObjectAddress::whole(EXTENSION_CLASS, record.oid.get()));
@@ -261,6 +305,7 @@ impl CatalogObjects {
                 .insert(installed.oid, definition.name.clone());
             self.unpin(ObjectAddress::whole(EXTENSION_CLASS, installed.oid));
         }
+        Ok(())
     }
 
     fn collect_namespaces(&mut self, catalog: &CatalogReadView) {

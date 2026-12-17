@@ -70,6 +70,7 @@ pub(crate) enum RecordWriteKind {
     // A value is a complete typed replacement; absence is a raw invalidation that must not leave a stale population.
     DiskANNOrigin,
     DiskANNPopulationPreview,
+    ModelCounter,
 }
 
 impl RecordWriteKind {
@@ -88,6 +89,7 @@ impl RecordWriteKind {
             Self::IdempotentDelete => 9,
             Self::DiskANNOrigin => 10,
             Self::DiskANNPopulationPreview => 11,
+            Self::ModelCounter => 12,
         }
     }
 
@@ -106,6 +108,7 @@ impl RecordWriteKind {
             9 => Self::IdempotentDelete,
             10 => Self::DiskANNOrigin,
             11 => Self::DiskANNPopulationPreview,
+            12 => Self::ModelCounter,
             _ => return Err(VersionError::InvalidEncoding("unknown record write kind")),
         })
     }

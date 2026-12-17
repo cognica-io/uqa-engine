@@ -19,9 +19,9 @@ mod identities;
 mod values;
 pub use cache::{
     apply_cached_values, visit_stored_fields, CapturedValue, CapturedValueIndex,
-    CapturedValueIndexPolicy, CapturedValueIndexes, MemoryValueIndexesBuilder, ValueIndexBuilder,
-    ValueIndexCache, ValueIndexComparison, ValueIndexImageBuilder, ValueIndexImageMetadata,
-    ValueIndexes,
+    CapturedValueIndexPolicy, CapturedValueIndexes, ComparisonInput, ComparisonSnapshot,
+    MemoryValueIndexesBuilder, PreparedValueChange, ValueIndexBuilder, ValueIndexCache,
+    ValueIndexComparison, ValueIndexImageBuilder, ValueIndexImageMetadata, ValueIndexes,
 };
 use values::StoredValues;
 

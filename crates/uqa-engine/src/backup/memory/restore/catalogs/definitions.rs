@@ -17,16 +17,21 @@ use uqa_execution::catalog::{
     range_type::RangeRegistry, shell_type::ShellRegistry,
 };
 use uqa_sql::catalog::{
+    casts::Casts,
     collations::registry::CollationDefinitions,
     events::EventTriggers,
     events::{RuleCatalog, TriggerCatalog},
     extensions::InitialPrivileges,
     extensions::InstalledExtensions,
+    extensions::ModelInstances,
+    extensions::ModelStatistics,
     foreign_server::ForeignServers,
     foreign_user_mapping::UserMappings,
     foreign_wrapper::ForeignWrappers,
     graph_oids::GraphOidRegistry,
     image::CatalogImageInput,
+    index::operator_families::declared::IndexSupport,
+    operators::declared::Operators,
     publications::Publications,
     replication_origins::ReplicationOrigins,
     roles::settings::RoleSettings,
@@ -47,7 +52,8 @@ use uqa_sql::catalog::{
 };
 use uqa_sql::{routines::registry::RoutineRegistry, SQLError};
 use uqa_storage::{
-    backup::MemoryCatalogSlot, catalog::scoring_params::ScoringParameters, StorageBackendError,
+    backup::MemoryCatalogSlot, catalog::scoring_params::ScoringParameters,
+    model_records::MemoryModelRecords, StorageBackendError,
 };
 
 pub(super) enum DefinitionInput {
@@ -66,10 +72,15 @@ pub(super) enum DefinitionInput {
     RoleSettings(CatalogImageInput<RoleSettings>),
     ParameterGrants(CatalogImageInput<ParameterGrants>),
     SecurityLabels(CatalogImageInput<SecurityLabels>),
+    IndexSupport(CatalogImageInput<IndexSupport>),
+    Operators(CatalogImageInput<Operators>),
+    Casts(CatalogImageInput<Casts>),
     Transforms(CatalogImageInput<Transforms>),
     EventTriggers(CatalogImageInput<EventTriggers>),
     StatisticsObjects(CatalogImageInput<StatisticsObjects>),
     Extensions(CatalogImageInput<InstalledExtensions>),
+    ModelInstances(CatalogImageInput<ModelInstances>),
+    ModelStatistics(CatalogImageInput<ModelStatistics>),
     InitialPrivileges(CatalogImageInput<InitialPrivileges>),
     Publications(CatalogImageInput<Publications>),
     Subscriptions(CatalogImageInput<Subscriptions>),
@@ -85,6 +96,7 @@ pub(super) enum DefinitionInput {
     GraphOids(CatalogImageInput<GraphOidRegistry>),
     Indexes(ImageDecoder<CatalogIndexes, SQLError>),
     Comments(ImageDecoder<CommentRegistry, SQLError>),
+    ModelRecords(ImageDecoder<MemoryModelRecords, StorageBackendError>),
     Scoring(ImageDecoder<ScoringParameters, StorageBackendError>),
     Triggers(ImageDecoder<TriggerCatalog, SQLError>),
     Rules(ImageDecoder<RuleCatalog, SQLError>),
@@ -148,14 +160,22 @@ impl DefinitionInput {
             MemoryCatalogSlot::ForeignTables => input!(ForeignTables, ForeignCatalog),
             MemoryCatalogSlot::Indexes => input!(Indexes, CatalogIndexes),
             MemoryCatalogSlot::Comments => input!(Comments, CommentRegistry),
+            MemoryCatalogSlot::ModelRecords => {
+                Self::ModelRecords(MemoryModelRecords::image_input(control, mutations)?)
+            }
             MemoryCatalogSlot::ScoringParameters => {
                 Self::Scoring(ScoringParameters::image_input(control, mutations)?)
             }
             MemoryCatalogSlot::DefaultPrivileges => input!(DefaultACLs, DefaultACLs),
+            MemoryCatalogSlot::IndexSupport => input!(IndexSupport, IndexSupport),
+            MemoryCatalogSlot::Operators => input!(Operators, Operators),
+            MemoryCatalogSlot::Casts => input!(Casts, Casts),
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
             MemoryCatalogSlot::EventTriggers => input!(EventTriggers, EventTriggers),
             MemoryCatalogSlot::StatisticsObjects => input!(StatisticsObjects, StatisticsObjects),
             MemoryCatalogSlot::Extensions => input!(Extensions, InstalledExtensions),
+            MemoryCatalogSlot::ModelInstances => input!(ModelInstances, ModelInstances),
+            MemoryCatalogSlot::ModelStatistics => input!(ModelStatistics, ModelStatistics),
             MemoryCatalogSlot::InitialPrivileges => input!(InitialPrivileges, InitialPrivileges),
             MemoryCatalogSlot::Publications => input!(Publications, Publications),
             MemoryCatalogSlot::Subscriptions => input!(Subscriptions, Subscriptions),
@@ -185,13 +205,12 @@ impl DefinitionInput {
         destination: &Destination<'_>,
     ) -> StorageBackendResult<bool> {
         use super::super::metadata::sql_error;
-        let Destination {
-            registry,
-            control,
-            window,
-            ..
-        } = *destination;
+        let window = destination.window;
         macro_rules! publish {
+            (resource $input:ident, $field:ident, $ty:ty) => {{
+                let step = $input.advance(reader, window);
+                publish!(step, $field, $ty, capture_resource_with_control)
+            }};
             ($input:ident, $field:ident, $ty:ty) => {{
                 let step = $input.advance_with_window(reader, 1, window).map_err(sql_error);
                 publish!(step, $field, $ty, capture_source_with_control)
@@ -208,10 +227,10 @@ impl DefinitionInput {
                     return Ok(false);
                 };
                 state.$field = CatalogCell::$capture(
-                    CatalogGeneration::with_budget(value, control.memory())?,
-                    registry,
+                    CatalogGeneration::with_budget(value, destination.control.memory())?,
+                    destination.registry,
                     <$ty>::capture,
-                    Some(control),
+                    Some(destination.control),
                 )?;
             }};
         }
@@ -231,12 +250,17 @@ impl DefinitionInput {
             Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
             Self::ParameterGrants(input) => publish!(input, parameter_grants, ParameterGrants),
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
+            Self::IndexSupport(input) => publish!(input, index_support, IndexSupport),
+            Self::Operators(input) => publish!(input, operators, Operators),
+            Self::Casts(input) => publish!(input, casts, Casts),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::EventTriggers(input) => publish!(input, event_triggers, EventTriggers),
             Self::StatisticsObjects(input) => {
                 publish!(input, statistics_objects, StatisticsObjects);
             }
             Self::Extensions(input) => publish!(input, installed_extensions, InstalledExtensions),
+            Self::ModelInstances(input) => publish!(input, model_instances, ModelInstances),
+            Self::ModelStatistics(input) => publish!(input, model_statistics, ModelStatistics),
             Self::InitialPrivileges(input) => {
                 publish!(input, initial_privileges, InitialPrivileges);
             }
@@ -272,12 +296,10 @@ impl DefinitionInput {
             Self::ForeignTables(input) => publish!(native input, foreign_catalog, ForeignCatalog),
             Self::Rules(input) => publish!(native input, rules, RuleCatalog),
             Self::Comments(input) => publish!(native input, comments, CommentRegistry),
-            Self::Scoring(input) => publish!(
-                input.advance(reader, window),
-                scoring_params,
-                ScoringParameters,
-                capture_resource_with_control
-            ),
+            Self::ModelRecords(input) => {
+                publish!(resource input, model_records, MemoryModelRecords);
+            }
+            Self::Scoring(input) => publish!(resource input, scoring_params, ScoringParameters),
         }
         Ok(true)
     }

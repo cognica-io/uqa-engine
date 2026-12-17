@@ -27,12 +27,14 @@ pub struct UQAConfig {
     pub(crate) compression: Option<SQLiteCompressionOptions>,
     pub(crate) trusted_anchor: Option<UQAContainerAnchor>,
     pub(crate) memory_limit: usize,
+    pub(crate) extensions: Option<uqa_engine::extensions::ExtensionRegistry>,
 }
 
 impl Default for UQAConfig {
     fn default() -> Self {
         Self {
             key: None,
+            extensions: None,
             compression: None,
             trusted_anchor: None,
             memory_limit: 64 * 1024 * 1024,
@@ -41,6 +43,13 @@ impl Default for UQAConfig {
 }
 
 impl UQAConfig {
+    pub(crate) fn startup(&self, base: uqa_engine::DatabaseStartup) -> uqa_engine::DatabaseStartup {
+        match &self.extensions {
+            None => base,
+            Some(registry) => base.with_extensions(registry.clone()),
+        }
+    }
+
     fn set_key(&mut self, key: Zeroizing<String>) -> boundary::Result<UQAStatus> {
         if key.is_empty() {
             return Err(UQAError::invalid("encryption key must not be empty"));
@@ -55,7 +64,7 @@ ffi_fn!(uqa_config_create(out: *mut *mut UQAConfig) {
     *out = Box::into_raw(boundary::boxed(UQAConfig::default())?);
     Ok(UQA_OK)
 });
-ffi_fn!(uqa_config_destroy(config: *mut *mut UQAConfig) { boundary::release(config) });
+ffi_fn!(uqa_config_destroy(config: *mut *mut UQAConfig) { crate::callback::reject_reentry()?; boundary::release(config) });
 ffi_fn!(uqa_config_get_encryption_key(config: *mut UQAConfig, out: *mut UQAStringView) {
     let out = boundary::output(out)?;
     match boundary::input(config)?.key.as_ref() {

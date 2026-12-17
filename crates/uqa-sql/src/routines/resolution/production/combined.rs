@@ -88,7 +88,12 @@ pub(in crate::routines::resolution) fn resolve(
     for builtin in builtins {
         control.check()?;
         if builtin_name_matches(name, &builtin.name) {
-            if let Some(signature) = match_builtin_with_control(builtin, call, control)? {
+            if let Some(signature) = match_builtin_with_control(
+                builtin,
+                call,
+                resolver.catalog.routine_cast_catalog(),
+                control,
+            )? {
                 builtin_candidates.push(Candidate::Builtin {
                     declaration: builtin,
                     signature,

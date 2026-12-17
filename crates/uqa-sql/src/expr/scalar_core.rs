@@ -128,6 +128,7 @@ pub(super) fn unbound_selection(
         args,
         control,
         context,
+        None,
         CollationSelection::from_oid(collation),
     ))
 }
@@ -137,6 +138,7 @@ pub(super) fn selection_with_context(
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
 ) -> Result<Produced<Value>> {
     use crate::ast::ConditionalExpression as C;
@@ -157,15 +159,22 @@ pub(super) fn selection_with_context(
             if args.len() != 2 {
                 return Err(SQLError::TypeMismatch("nullif takes 2 args".into()));
             }
-            if eval_value_comparison_truth_with_engine(
-                BinaryOp::Equal.with_input_collation(collation),
-                &args[0],
-                &args[1],
-                control,
-                context.engine,
-                None,
-            )? == Some(true)
-            {
+            let equal = if let Some(oid) = operator {
+                let procedure = crate::expr::value_catalog::DeclaredComparison::select(
+                    oid, context, collation, control,
+                )?;
+                procedure.evaluate(&args[0], &args[1], control)?
+            } else {
+                eval_value_comparison_truth_with_engine(
+                    BinaryOp::Equal.with_input_collation(collation),
+                    &args[0],
+                    &args[1],
+                    control,
+                    context.engine,
+                    None,
+                )?
+            };
+            if equal == Some(true) {
                 &Value::Null
             } else {
                 &args[0]

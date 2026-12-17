@@ -13,7 +13,12 @@ use uqa_core::{
     Value,
 };
 use uqa_sql::{
-    catalog::{index::operator_classes, range_type::StoredRange, type_metadata},
+    ast::ExpressionPseudoType,
+    catalog::{
+        collations::CollationSelection,
+        index::{operator_classes::BTreeComparator, operator_families::slots},
+        range_type::StoredRange,
+    },
     expr::{enums::EnumComparisonState, SQLValueCatalog},
     SQLError,
 };
@@ -55,12 +60,21 @@ pub(crate) fn compare_definition_bounds(
     control: &ProductionControl<'_>,
 ) -> Result<std::cmp::Ordering, SQLError> {
     control.check()?;
-    let selected = selected(definition, control)?;
-    let state =
-        (type_metadata::routine_pseudo_type_name(i64::from(selected.class().input_type_oid))
-            == Some("anyenum"))
-        .then(|| states.map(|states| states.get(definition.oid)))
-        .flatten();
+    let selected = match comparison(definition, values, control)? {
+        BTreeComparator::Builtin(class) => {
+            class.bind_input(&definition.subtype, class.name, control)?
+        }
+        BTreeComparator::Procedure(binding) => {
+            let (mut binding, _memory) = binding.into_parts();
+            binding.input_collation = CollationSelection::from_oid(definition.collation_oid);
+            return values.invoke_btree_comparator(&binding, bounds, control);
+        }
+        BTreeComparator::Missing { family, input } => return Err(missing(family, input)),
+    };
+    let state = (ExpressionPseudoType::from_oid(selected.class().input_type_oid)
+        == Some(ExpressionPseudoType::AnyEnum))
+    .then(|| states.map(|states| states.get(definition.oid)))
+    .flatten();
     uqa_sql::expr::compare_btree_inputs_with_invocation_state(
         selected,
         bounds.0,
@@ -82,7 +96,17 @@ pub fn bound_equality_key(
 ) -> Result<Produced<Vec<u8>>, SQLError> {
     control.check()?;
     let definition = definition(view, range_oid)?;
-    let selected = selected(definition, control)?;
+    let selected = match comparison(definition, values, control)? {
+        BTreeComparator::Builtin(class) => {
+            class.bind_input(&definition.subtype, class.name, control)?
+        }
+        BTreeComparator::Procedure(_) => {
+            return Err(SQLError::Internal(
+                "range comparison has no exact key".into(),
+            ))
+        }
+        BTreeComparator::Missing { family, input } => return Err(missing(family, input)),
+    };
     crate::distinct::btree_input_key_with_collation_and_control(
         selected,
         value,
@@ -97,16 +121,17 @@ fn definition(view: &CatalogReadView, oid: u32) -> Result<&StoredRange, SQLError
         .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for range type {oid}")))
 }
 
-fn selected<'a>(
-    definition: &'a StoredRange,
+fn comparison(
+    definition: &StoredRange,
+    values: &dyn SQLValueCatalog,
     control: &ProductionControl<'_>,
-) -> Result<operator_classes::BoundBTreeOperatorClass<'a>, SQLError> {
-    let class = operator_classes::builtin_btree_operator_class(definition.subtype_operator_class)
-        .ok_or_else(|| {
-        SQLError::Internal(format!(
-            "cache lookup failed for operator class {}",
-            definition.subtype_operator_class
-        ))
-    })?;
-    class.bind_input(&definition.subtype, class.name, control)
+) -> Result<BTreeComparator, SQLError> {
+    BTreeComparator::select(definition.subtype_operator_class, Some(values), control)
+}
+
+fn missing(family: u32, input: u32) -> SQLError {
+    SQLError::Internal(format!(
+        "missing support function {}({input},{input}) in opfamily {family}",
+        slots::COMPARISON
+    ))
 }

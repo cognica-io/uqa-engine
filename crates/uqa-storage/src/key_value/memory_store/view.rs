@@ -62,6 +62,20 @@ impl KeyValueRead for MemoryRead<'_> {
         control: &StorageReadControl,
         visit: &mut KeyValueReadVisitor<'_>,
     ) -> StorageBackendResult<()> {
+        self.visit_prefix_while(prefix, after, limit, control, &mut |key, value| {
+            visit(key, value)?;
+            Ok(true)
+        })
+    }
+
+    fn visit_prefix_while(
+        &self,
+        prefix: &[u8],
+        after: Option<&[u8]>,
+        limit: usize,
+        control: &StorageReadControl,
+        visit: &mut crate::read_control::KeyValueWhileVisitor<'_>,
+    ) -> StorageBackendResult<()> {
         use std::ops::Bound::{Excluded, Included, Unbounded};
         control.check()?;
         let lower = match after {
@@ -78,7 +92,9 @@ impl KeyValueRead for MemoryRead<'_> {
                 break;
             }
             control.check()?;
-            visit(key, value)?;
+            if !visit(key, value)? {
+                break;
+            }
         }
         control.check()
     }

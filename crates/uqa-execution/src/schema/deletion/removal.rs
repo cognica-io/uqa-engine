@@ -8,11 +8,15 @@
 
 use super::plan::DeletionPlan;
 use super::CatalogRemovalContext;
-use crate::catalog::projection::{CatalogObject, RelationKind};
+use crate::catalog::{
+    casts, collations, extensions, operators,
+    projection::{CatalogObject, RelationKind},
+    statistics, transforms,
+};
 use crate::schema::domains::dependencies::{remove_domain_constraint, remove_types};
 use std::collections::BTreeSet;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
-use uqa_sql::ast::{DropRule, DropTrigger, FunctionBinding};
+use uqa_sql::ast::FunctionBinding;
 use uqa_sql::routines::lifecycle::RoutineDropTarget;
 use uqa_sql::SQLError;
 use uqa_storage::StorageBackendError;
@@ -102,36 +106,31 @@ fn remove_object(
         } => remove_column_default(context, relation, *kind, column)?,
         CatalogObject::Routine { .. } => remove_routine(context, routines.next())?,
         CatalogObject::Rule { relation, name, .. } => {
-            context.tables.events.drop_rule(&DropRule {
-                name: name.clone(),
-                table: relation.qualified_name(),
-                if_exists: false,
-                cascade: false,
-            })?;
+            context.tables.events.remove_dependent_rule(
+                relation.qualified_name(),
+                name.clone(),
+                false,
+            )?;
         }
         CatalogObject::Trigger { relation, name, .. } => {
-            context.tables.events.drop_trigger(&DropTrigger {
-                name: name.clone(),
-                table: relation.qualified_name(),
-                if_exists: false,
-                cascade: false,
-            })?;
+            context.tables.events.remove_dependent_trigger(
+                relation.qualified_name(),
+                name.clone(),
+                false,
+            )?;
         }
-        CatalogObject::Extension(oid) => {
-            crate::catalog::extensions::remove(context.extensions, *oid)?;
+        CatalogObject::ModelInstance(oid) => {
+            extensions::instances::remove(context.extensions, *oid)?;
         }
+        CatalogObject::Extension(oid) => extensions::remove(context.extensions, *oid)?,
         CatalogObject::Publication { oid, member } => crate::catalog::publications::remove(
             context.publications,
             *oid,
             *member,
             &context.catalog,
         )?,
-        CatalogObject::Statistics(oid) => {
-            crate::catalog::statistics::remove(context.statistics, *oid)?;
-        }
-        CatalogObject::Collation(oid) => {
-            crate::catalog::collations::remove(context.collations, *oid)?;
-        }
+        CatalogObject::Statistics(oid) => statistics::remove(context.statistics, *oid)?,
+        CatalogObject::Collation(oid) => collations::remove(context.collations, *oid)?,
         CatalogObject::Policy { relation, oid } => {
             crate::schema::table_alteration::row_security::remove_dependent(
                 &context.tables.sequences.dependencies.schema,
@@ -142,9 +141,12 @@ fn remove_object(
         CatalogObject::TextSearch(address) => {
             crate::catalog::text_search::remove(context.text_search, *address)?;
         }
-        CatalogObject::Transform(key) => {
-            crate::catalog::transforms::remove(context.transforms, *key)?;
+        CatalogObject::IndexSupport(address) => {
+            crate::catalog::index_support::remove(context.type_support, address.object_id)?;
         }
+        CatalogObject::Operator(oid) => operators::remove(context.type_support, *oid)?,
+        CatalogObject::Cast(key) => casts::remove(context.type_support, *key)?,
+        CatalogObject::Transform(key) => transforms::remove(context.type_support, *key)?,
         CatalogObject::EventTrigger { name, oid } => {
             crate::catalog::event_triggers::remove(context.event_triggers, name, *oid)?;
         }

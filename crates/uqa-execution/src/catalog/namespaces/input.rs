@@ -275,8 +275,9 @@ async fn select(
         {
             names.push_produced(source.text(&resolution.temporary_schema, control).await?)?;
         }
-        if !contains(&explicit, "pg_catalog", control, source).await? {
-            names.push_produced(source.text("pg_catalog", control).await?)?;
+        let catalog_schema = uqa_sql::catalog::VirtualRelation::PgNamespace.namespace();
+        if !contains(&explicit, catalog_schema, control, source).await? {
+            names.push_produced(source.text(catalog_schema, control).await?)?;
         }
     }
     for name in explicit.iter() {

@@ -59,8 +59,47 @@ impl<'a> ProductionControl<'a> {
         }
     }
 
+    /// Bound one nested producer without losing either cancellation owner.
+    /// Retained child results continue to charge their enclosing allowance.
+    pub fn with_limit<T>(&self, bytes: usize, run: impl FnOnce(ProductionControl<'_>) -> T) -> T {
+        let budget = self
+            .budget
+            .map_or_else(|| MemoryBudget::new(bytes), |parent| parent.child(bytes));
+        run(ProductionControl {
+            budget: Some(&budget),
+            original: self.original,
+            invoking: self.invoking,
+        })
+    }
+
     pub fn budget(&self) -> Option<&'a MemoryBudget> {
         self.budget
+    }
+
+    /// Decode a framed value with the producer's allocation limit and both
+    /// cancellation owners active at every input poll.
+    pub fn decode_image<T, E, F>(&self, reader: &mut dyn std::io::Read, create: F) -> Result<T, E>
+    where
+        E: From<crate::image_io::ImageIoError>,
+        F: for<'b> AsyncFnOnce(crate::image_io::AsyncImageInput<'b>) -> Result<T, E>,
+    {
+        use crate::image_io::decode_image;
+        let ordinary;
+        let memory = if let Some(memory) = self.budget {
+            memory
+        } else {
+            ordinary = MemoryBudget::new(usize::MAX);
+            &ordinary
+        };
+        match (self.original, self.invoking) {
+            (Some(owner), Some(caller)) if !owner.shares_signal(caller) => {
+                decode_image(reader, memory, owner, async |mut input| {
+                    input.with_scope(memory, caller, create).await
+                })
+            }
+            (Some(token), _) | (_, Some(token)) => decode_image(reader, memory, token, create),
+            (None, None) => decode_image(reader, memory, &CancellationToken::new(), create),
+        }
     }
 
     pub fn check_cancellation(&self) -> Result<(), crate::QueryCancelled> {
@@ -211,6 +250,11 @@ pub struct Produced<T> {
 impl<T> Produced<T> {
     pub fn reserved_bytes(&self) -> usize {
         self.memory.as_ref().map_or(0, MemoryReservation::bytes)
+    }
+
+    /// Whether the value holds a reservation, including a zero-byte lease.
+    pub fn is_controlled(&self) -> bool {
+        self.memory.is_some()
     }
 
     /// Whether this immutable value already retains the requested allowance.

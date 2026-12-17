@@ -29,6 +29,7 @@ mod derived_pullup;
 mod function_source;
 mod implicit_fusion;
 mod join_reorder;
+pub(crate) mod models;
 mod output_demand;
 mod owned;
 mod scalar;

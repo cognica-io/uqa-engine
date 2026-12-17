@@ -98,6 +98,16 @@ pub(super) fn name_list_node(node: &Node) -> Result<Vec<String>> {
     }
 }
 
+pub(super) fn option_object_name(option: &pg_query::protobuf::DefElem) -> Result<Option<String>> {
+    Ok(option_name_parts(option)?.map(|parts| {
+        parts
+            .iter()
+            .map(|part| render_relation_component(part))
+            .collect::<Vec<_>>()
+            .join(".")
+    }))
+}
+
 /// Object-valued options can carry a type name, an identifier list or one quoted string.
 pub(super) fn option_name_parts(
     option: &pg_query::protobuf::DefElem,

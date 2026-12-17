@@ -29,6 +29,7 @@ class BrowserExampleReportTests(unittest.TestCase):
             {"completed_examples": ["vector-knn"]},
             {"completed_examples": ["vector-knn"] * 5},
             {"restored_diskann": False},
+            {"restored_extensions": False},
             {"pages": ["first"]},
             {"pages": ["first", "first"]},
             {"pages": ["first", "second", "third"]},
@@ -43,7 +44,7 @@ class BrowserExampleReportTests(unittest.TestCase):
     def complete_report():
         return {
             "schema_version": 1,
-            "status": "Passed: five examples and fresh-page DiskANN restore",
+            "status": "Passed all examples and restored DiskANN and the extension after reload",
             "completed_examples": [
                 "unified-search", "vector-knn", "graph-cypher",
                 "storage-transactions", "extensibility",
@@ -51,6 +52,7 @@ class BrowserExampleReportTests(unittest.TestCase):
             "pages": ["first", "second"],
             "checkpoint_databases": ["/uqa"],
             "restored_diskann": True,
+            "restored_extensions": True,
         }
 
 

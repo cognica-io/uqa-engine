@@ -6,9 +6,11 @@
 
 //! Database-owned extension publication. Admission on reopen and restore verifies the deployment contract without executing package scripts.
 
+pub mod instances;
 pub mod persistence;
 pub mod privileges;
 pub mod runtime;
+pub mod statistics;
 use uqa_sql::catalog::extensions::{ExtensionRegistry, InstalledExtensions};
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
@@ -59,6 +61,7 @@ use uqa_sql::{
 pub trait ExtensionTransactions: ExtensionPublication {
     fn record_grants(&self, targets: &privileges::GrantTargets) -> Result<(), SQLError>;
     fn execute_extension(&self, command: &ExtensionStmt) -> Result<(), SQLError>;
+    fn execute_model_procedure(&self, command: &instances::ModelCommand) -> Result<(), SQLError>;
 }
 
 impl dyn ExtensionTransactions + '_ {
@@ -79,6 +82,13 @@ pub trait ExtensionPublication: NamedTupleStorage {
     fn script_state(&self) -> &ScriptState;
     fn installed_extensions(&self) -> InstalledExtensions;
     fn publish_extensions(&self, rows: InstalledExtensions);
+    fn model_instances(&self) -> uqa_sql::catalog::extensions::ModelInstances;
+    fn model_statistics(&self) -> uqa_sql::catalog::extensions::ModelStatistics;
+    fn publish_model_instances(&self, rows: uqa_sql::catalog::extensions::ModelInstances);
+    fn publish_model_statistics(&self, rows: uqa_sql::catalog::extensions::ModelStatistics);
+    fn memory_model_records(&self) -> uqa_storage::model_records::MemoryModelRecords;
+    fn publish_model_records(&self, rows: uqa_storage::model_records::MemoryModelRecords);
+    fn model_resources(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError>;
     fn initial_privileges(&self) -> uqa_sql::catalog::extensions::InitialPrivileges;
     fn publish_initial_privileges(&self, rows: uqa_sql::catalog::extensions::InitialPrivileges);
 }

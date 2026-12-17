@@ -4,14 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Rank catalog output procedures with visible user overloads and retain their input type identities.
+//! Retain concrete input types for catalog output procedures.
 
-use super::{
-    BuiltinFunctionOverload, FunctionTypeResolver, ResolvedFunctionOverload, RoutineCallDescriptor,
-};
+use super::FunctionTypeResolver;
 use crate::{
     ast::{ExpressionPseudoType, FunctionBinding, FunctionValueBinding},
-    catalog::builtin_routines::{bootstrap_candidates, ValueOutput},
+    catalog::builtin_routines::ValueOutput,
     ColumnType, SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
@@ -30,45 +28,6 @@ pub(crate) fn requires_binding(
     }) && !(binding.is_none()
         && resolver.is_some_and(|resolver| resolver.has_untyped_function(name)))
         && matches!(ValueOutput::for_call(name, binding), Some(operation) if operation != ValueOutput::Concatenate)
-}
-
-pub(crate) fn resolve_call(
-    name: &str,
-    binding: Option<&FunctionBinding>,
-    call: RoutineCallDescriptor<'_>,
-    resolver: Option<&dyn FunctionTypeResolver>,
-    control: &ProductionControl<'_>,
-) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
-    let entries = bootstrap_candidates(name, binding, control)?;
-    if !entries
-        .iter()
-        .any(|entry| ValueOutput::declared(entry.oid).is_some())
-        || binding.is_none()
-            && resolver
-                .map(|resolver| resolver.has_untyped_function_with_control(name, control))
-                .transpose()?
-                .unwrap_or(false)
-    {
-        return Ok(None);
-    }
-    let mut candidates = ProductionVec::new(*control);
-    for entry in entries {
-        if let Some(candidate) =
-            BuiltinFunctionOverload::from_catalog_entry(entry, call.argument_types.len(), control)?
-        {
-            candidates.push_produced(candidate)?;
-        }
-    }
-    let candidates = candidates.finish()?;
-    // Older name-only observations still need overload selection to acquire an invocation contract.
-    let binding = binding.filter(|entry| {
-        !entry.builtin
-            || entry.builtin_oid.is_some()
-            || entry.dispatch.is_some()
-            || !entry.argument_types.is_empty()
-    });
-    call.resolve_with_declarations(name, binding, &candidates, resolver, control)
-        .map(Some)
 }
 
 pub(super) fn argument_types(

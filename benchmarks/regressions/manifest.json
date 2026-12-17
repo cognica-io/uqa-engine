@@ -25241,12 +25241,12 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
-      "test": "scratch_refusal_and_unsupported_format_emit_no_bytes",
+      "test": "scratch_refusal_emits_no_partial_binary_or_text_field",
       "cases": 1,
       "source": "crates/uqa-sql/src/copy/output/tests.rs",
       "capability": "Incremental COPY output",
-      "workload": "Controlled text/CSV encoder over PostgreSQL fixtures and bounded, failing or cancelling sinks.",
-      "invariant": "Memory refusal and unsupported format report their original SQLSTATE without emitting bytes or retaining allocations.",
+      "workload": "Encode a bytea field in text and binary COPY under a zero-byte scratch allowance.",
+      "invariant": "Both encoders report 53200 before emitting bytes. The text encoder releases all scratch space.",
       "case_names": [
         ""
       ]
@@ -79749,6 +79749,159 @@
       "capability": "SQL schema lookup storage",
       "workload": "Construct, clone and drop empty hash and sorted schema indexes under a request memory limit.",
       "invariant": "Both indexes return empty lookups, allocate zero bytes after hasher initialization and honor cancellation from either caller.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-core",
+      "kind": "lib",
+      "test": "mismatched_layout_stops_before_body_allocation_or_domain_validation",
+      "cases": 1,
+      "source": "crates/uqa-core/src/extensions/tests.rs",
+      "capability": "Extension frame admission",
+      "workload": "Feed a frame to readers with different type and storage identities.",
+      "invariant": "Reject an incompatible header before allocating or validating its body.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-core",
+      "kind": "lib",
+      "test": "image_input_checks_both_production_owners_during_a_split_payload",
+      "cases": 1,
+      "source": "crates/uqa-core/src/memory/production/tests.rs",
+      "capability": "Cooperative image input",
+      "workload": "Cancel the retained owner or invoking reader during a multi-chunk payload.",
+      "invariant": "Stop before consuming the full stream and release every reservation.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "nested_extension_spills_match_size_and_retain_the_decoding_allowance",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/spill/format/binary/encode/value/tests.rs",
+      "capability": "Bounded extension spill",
+      "workload": "Round-trip empty and multi-chunk payloads nested inside a list under ordinary, tight and cancelled controls.",
+      "invariant": "The predicted byte count and both encoders agree. Decoded values retain their reservation until release.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "spill_rejects_corrupt_identity_format_payload_checksum_and_truncation",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/spill/format/binary/encode/value/tests.rs",
+      "capability": "Validated extension spill",
+      "workload": "Walk every proper prefix and independently corrupt each byte of a private record.",
+      "invariant": "No malformed record produces a value or leaves a reservation behind.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "callback_limits_follow_the_statement_and_drop_partial_output",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/catalog/extensions/runtime/tests.rs",
+      "capability": "Host type output limits",
+      "workload": "Invoke the selected type codec with constrained statement memory.",
+      "invariant": "No partial output or callback allocation escapes a failed invocation.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "read_yield_complete_and_cancel_release_all_invocation_leases",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/catalog/extensions/runtime/models/tests.rs",
+      "capability": "Resumable model reads",
+      "workload": "Drive a suspended model read through successful completion and cancellation.",
+      "invariant": "Retire the invocation and all outstanding leases on both paths.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "cardinality_covers_the_complete_invocation",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/catalog/extensions/runtime/models/tests.rs",
+      "capability": "Model scan cardinality",
+      "workload": "Produce a bounded scan across multiple resumptions.",
+      "invariant": "Enforce the operation limit over the whole invocation.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "nested_host_values_cannot_supply_physical_sql_datums",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/catalog/extensions/runtime/bridge/values.rs",
+      "capability": "Host value boundary",
+      "workload": "Send nested host values with a physical SQL carrier.",
+      "invariant": "A language callback cannot introduce an unvalidated physical datum.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "format_upgrade_is_atomic_across_restore",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/backup/restore/tests/extensions/deployment/migration.rs",
+      "capability": "Extension type migration",
+      "workload": "Change a type storage format and rebuild its index on memory, native SQLite, SQLite KV and redb.",
+      "invariant": "Full, changed and unchanged incremental restores expose the correct generation and semantic index.",
+      "case_names": [
+        "provider_1_Provider__Memory",
+        "provider_2_Provider__SQLiteNative",
+        "provider_3_Provider__SQLiteKeyValue",
+        "provider_4_Provider__Redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "failed_conversion_or_unique_rebuild_keeps_the_source",
+      "cases": 8,
+      "source": "crates/uqa-engine/src/backup/restore/tests/extensions/deployment/migration.rs",
+      "capability": "Extension type migration",
+      "workload": "Change a type storage format and rebuild its index on memory, native SQLite, SQLite KV and redb.",
+      "invariant": "Failed conversion and conflicting unique keys preserve the source type and index across rollback and reopen.",
+      "case_names": [
+        "case_1::provider_1_Provider__Memory",
+        "case_1::provider_2_Provider__SQLiteNative",
+        "case_1::provider_3_Provider__SQLiteKeyValue",
+        "case_1::provider_4_Provider__Redb",
+        "case_2::provider_1_Provider__Memory",
+        "case_2::provider_2_Provider__SQLiteNative",
+        "case_2::provider_3_Provider__SQLiteKeyValue",
+        "case_2::provider_4_Provider__Redb"
+      ]
+    },
+    {
+      "package": "uqa-pg-server",
+      "kind": "test",
+      "test": "binary_copy_preserves_nested_oids_bounds_and_one_message_per_row",
+      "cases": 1,
+      "source": "crates/uqa-pg-server/tests/server/extended.rs",
+      "capability": "Binary COPY of extension values",
+      "workload": "Split binary COPY across protocol messages and read nested fields back over TCP.",
+      "invariant": "Preserve type OIDs, array bounds and row framing.",
       "case_names": [
         ""
       ]

@@ -55,7 +55,7 @@ impl fmt::Display for HostError {
 }
 impl std::error::Error for HostError {}
 
-pub(super) fn sql_error(mut error: UQAError) -> SQLError {
+pub(crate) fn sql_error(mut error: UQAError) -> SQLError {
     // Library conversion/cancellation failures keep their native SQL identity;
     // host protocol failures have the external-routine cause instead.
     error
@@ -63,7 +63,7 @@ pub(super) fn sql_error(mut error: UQAError) -> SQLError {
         .unwrap_or_else(|| SQLError::Host(Arc::new(HostError::Owned(error))))
 }
 
-pub(super) fn accept(
+pub(crate) fn accept(
     callbacks: &Callbacks<'_>,
     status: UQAStatus,
     done: bool,
@@ -116,7 +116,7 @@ impl Arguments {
             )?)?;
         }
         for (value, ty) in values.iter().zip(types.iter_mut()) {
-            let view = UQAValue::argument(value, ty.take(), session)?;
+            let view = UQAValue::argument(value, ty.take(), Some(session), &session.control())?;
             pointers.push(std::ptr::from_ref(&*view))?;
             views.push(view)?;
         }

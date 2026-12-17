@@ -99,6 +99,10 @@ impl<'a> ProcedureCallAnalysis<'a> {
         })
     }
 
+    pub(crate) fn decoded(&self) -> &[ScalarCallArgument<'a>] {
+        &self.decoded
+    }
+
     pub fn result_schema(
         &self,
         name: &str,

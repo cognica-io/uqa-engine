@@ -30,15 +30,13 @@ impl CapturedViewDefinitions {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        let mut reader = DefinitionImageReader::start(
-            ImageFrame::NextView,
+        DefinitionImageReader::with_root(
+            super::super::Root::Views(self.iter()),
             crate::catalog::image::VIEWS,
             self.len(),
             memory,
             cancellation,
-        )?;
-        reader.views = Some(self.iter());
-        Ok(reader)
+        )
     }
 }
 
@@ -164,13 +162,14 @@ map_node!([u8; 16], Revisions);
 map_node!(TupleLocation, Locations);
 
 impl<'a> DefinitionImageReader<'a> {
-    pub(in super::super) fn next_view(&mut self) -> Result<(), SQLError> {
-        if let Some((key, value)) = self.views.as_mut().and_then(Iterator::next) {
-            self.fields.text(&key.schema);
-            self.fields.text(&key.name);
-            self.push(ImageFrame::NextView)?;
-            self.push(ImageFrame::Plan(Frame::Node(value, 0)))?;
-        }
+    pub(in super::super) fn view_entry(
+        &mut self,
+        key: &'a uqa_core::RelationIdentity,
+        value: &'a crate::catalog::stored_view::StoredView,
+    ) -> Result<(), SQLError> {
+        self.fields.text(&key.schema);
+        self.fields.text(&key.name);
+        self.push(ImageFrame::Plan(Frame::Node(value, 0)))?;
         Ok(())
     }
 

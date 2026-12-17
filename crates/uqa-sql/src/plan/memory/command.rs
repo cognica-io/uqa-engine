@@ -214,6 +214,13 @@ impl ObserveAllocations for crate::ast::ConflictTargetConstraint {
             Self::Unqualified => Ok(()),
             Self::Named(name) => observer.child(name),
             Self::Collations(names) => observer.child(names),
+            Self::Qualified {
+                collations,
+                classes,
+            } => {
+                observer.child(collations)?;
+                observer.child(classes)
+            }
         }
     }
 }

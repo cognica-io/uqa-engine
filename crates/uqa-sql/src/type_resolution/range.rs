@@ -6,6 +6,8 @@
 
 //! Bind range-polymorphic functions while declared range identity is available.
 
+mod declared;
+pub(super) use declared::declared_result;
 mod owned;
 pub(super) use owned::bind_owned_call;
 
@@ -38,8 +40,14 @@ pub(super) fn bind_call(
             })
             .transpose()
     };
-    if let Ok(Some(selected)) = select_binding(&name, binding.as_ref(), args, &mut infer, &control)
-    {
+    if let Ok(Some(selected)) = select_binding(
+        &name,
+        binding.as_ref(),
+        args,
+        &mut infer,
+        resolver,
+        &control,
+    ) {
         crate::ast::FunctionBinding::rebind(
             binding,
             selected
@@ -57,7 +65,7 @@ pub(super) fn bind_call_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<BindingCall>, SQLError> {
     let mut owner = super::call::CallOwner::new(call, control)?;
-    bind_call_in_place_with_control(&mut owner.call, &mut owner.memory, infer, control)?;
+    bind_call_in_place_with_control(&mut owner.call, &mut owner.memory, infer, None, control)?;
     owner.finish(control)
 }
 
@@ -66,6 +74,7 @@ pub(super) fn bind_call_in_place_with_control(
     call: &mut BindingCall,
     memory: &mut Option<MemoryReservation>,
     infer: &mut InferType<'_>,
+    resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     super::call::check_memory(memory.as_ref(), control)?;
@@ -74,6 +83,7 @@ pub(super) fn bind_call_in_place_with_control(
         call.binding.as_ref(),
         &call.arguments,
         infer,
+        resolver,
         control,
     )?;
     let Some(selected) = selected else {
@@ -91,6 +101,7 @@ fn select_binding(
     binding: Option<&FunctionBinding>,
     args: &[ScalarExpr],
     infer: &mut InferType<'_>,
+    resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<FunctionBinding>>, SQLError> {
     control.check()?;
@@ -104,11 +115,21 @@ fn select_binding(
             }) => Some(subtype),
             _ => None,
         });
-    if binding.is_some() && previous.is_none() {
+    let syntax = binding.and_then(FunctionBinding::scalar_operator);
+    if binding.is_some() && previous.is_none() && syntax.is_none() {
         return Ok(None);
     }
-    let containment = containment_name(name, binding);
-    let Some(operation) = function_operation(containment.unwrap_or(name)) else {
+    let containment = crate::catalog::operators::CollectionOperator::from_call(name, binding);
+    let operation = if let Some(collection) = containment {
+        collection.range()
+    } else if let Some(syntax) = syntax {
+        if syntax != crate::catalog::operators::ScalarOperator::Adjacent {
+            return Ok(None);
+        }
+        RangeFunctionOperation::Adjacent
+    } else if let Some(operation) = function_operation(name) {
+        operation
+    } else {
         return Ok(None);
     };
     let Some(first) = args.first() else {
@@ -119,7 +140,12 @@ fn select_binding(
         Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
         Ok(None) | Err(_) => return Ok(None),
     };
-    let second = if containment.is_some() && args.len() == 2 {
+    if !operation.accepts_input(&first_type, args.len()) {
+        return Ok(None);
+    }
+    let second = if (containment.is_some() || operation == RangeFunctionOperation::Adjacent)
+        && args.len() == 2
+    {
         match super::call::infer_with_control(&args[1], infer, control) {
             Ok(Some(ty)) => Some(ty),
             Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
@@ -128,7 +154,9 @@ fn select_binding(
     } else {
         None
     };
-    let Some(dispatch) = typed_dispatch(operation, &first_type, second.as_deref(), control)? else {
+    let Some(dispatch) =
+        typed_dispatch(operation, &first_type, second.as_deref(), resolver, control)?
+    else {
         return Ok(None);
     };
     if let FunctionDispatch::Range { subtype, .. } = dispatch {
@@ -144,48 +172,17 @@ fn select_binding(
     )?))
 }
 
-/// Retained compiler bindings keep their structural operator identity even when their diagnostic label is not a SQL call name.
-pub(super) fn containment_name<'a>(
-    name: &'a str,
-    binding: Option<&FunctionBinding>,
-) -> Option<&'a str> {
-    if super::containment::is_operator(name) {
-        return Some(name);
-    }
-    match binding.and_then(|binding| binding.dispatch) {
-        Some(FunctionDispatch::Range { operation, .. }) => match operation {
-            RangeFunctionOperation::Contains | RangeFunctionOperation::ContainsElement => {
-                Some(crate::catalog::operators::CollectionOperator::Contains.label())
-            }
-            RangeFunctionOperation::ContainedBy | RangeFunctionOperation::ElementContainedBy => {
-                Some(crate::catalog::operators::CollectionOperator::ContainedBy.label())
-            }
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Select the polymorphic signature before text carriers erase operand identity.
-pub(super) fn containment_dispatch_with_control(
-    name: &str,
-    left: &ColumnType,
-    right: &ColumnType,
-    control: &ProductionControl<'_>,
-) -> Result<Option<FunctionDispatch>, SQLError> {
-    let Some(operation) = function_operation(name) else {
-        return Ok(None);
-    };
-    typed_dispatch(operation, left, Some(right), control)
-}
-
 pub(super) fn typed_dispatch(
     operation: RangeFunctionOperation,
     left: &ColumnType,
     right: Option<&ColumnType>,
+    resolver: Option<&dyn FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<FunctionDispatch>, SQLError> {
     control.check()?;
+    if let Some(dispatch) = declared::selection(operation, left, right, resolver, control)? {
+        return Ok(Some(dispatch));
+    }
     let Some(right) = right.filter(|_| {
         matches!(
             operation,
@@ -258,7 +255,10 @@ pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
         ("upper_inf", RangeFunctionOperation::UpperInfinite),
         ("range_merge", RangeFunctionOperation::Merge),
         ("multirange", RangeFunctionOperation::Multirange),
-        ("range_adjacent", RangeFunctionOperation::Adjacent),
+        (
+            crate::catalog::operators::ScalarOperator::Adjacent.label(),
+            RangeFunctionOperation::Adjacent,
+        ),
     ]
     .into_iter()
     .find_map(|(candidate, operation)| local.eq_ignore_ascii_case(candidate).then_some(operation))
@@ -294,7 +294,7 @@ pub(super) fn function_type(
             | RangeFunctionOperation::DoesNotExtendLeft => ColumnType::Boolean,
         });
     }
-    let local = name.strip_prefix("pg_catalog.").unwrap_or(name);
+    let local = crate::semantics::native_routine_candidate(name);
     if let Some(subtype) = subtype_for_constructor(local) {
         return Some(if local.eq_ignore_ascii_case(subtype.range_name()) {
             ColumnType::Range(subtype)
@@ -304,7 +304,11 @@ pub(super) fn function_type(
     }
     let first = argument_types.first()?.as_ref()?;
     let (subtype, _, _) = range_identity(first)?;
-    Some(match function_operation(name)? {
+    let operation = function_operation(name)?;
+    if !operation.accepts_input(first, argument_types.len()) {
+        return None;
+    }
+    Some(match operation {
         RangeFunctionOperation::Lower | RangeFunctionOperation::Upper => subtype.scalar_type(),
         RangeFunctionOperation::Merge => ColumnType::Range(subtype),
         RangeFunctionOperation::Multirange => ColumnType::Multirange(subtype),

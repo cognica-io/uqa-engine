@@ -6,6 +6,12 @@
 
 //! Bootstrap operator identities shared by SQL overload resolution and `pg_operator`.
 
+pub mod declared;
+mod procedures;
+pub(crate) use procedures::{procedure, procedure_oid, Kernel, Procedure};
+mod row;
+pub use row::OperatorRow;
+
 macro_rules! operand_types {
     ($($variant:ident = $oid:literal => $name:literal),* $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,22 +124,35 @@ impl BuiltinOperator {
     }
 
     pub(crate) const fn operator_kind(&self) -> OperatorKind {
-        match (self.left, self.right) {
-            (OperandType::Absent, _) => OperatorKind::Prefix,
-            (_, OperandType::Absent) => OperatorKind::Postfix,
-            _ => OperatorKind::Binary,
+        OperatorKind::from_operands(self.left as u32, self.right as u32)
+    }
+    pub const fn kind(&self) -> &'static str {
+        self.operator_kind().code()
+    }
+}
+
+impl OperatorKind {
+    const fn from_operands(left: u32, right: u32) -> Self {
+        if left == OperandType::Absent as u32 {
+            Self::Prefix
+        } else if right == OperandType::Absent as u32 {
+            Self::Postfix
+        } else {
+            Self::Binary
         }
     }
 
-    pub const fn kind(&self) -> &'static str {
-        match self.operator_kind() {
-            OperatorKind::Binary => "b",
-            OperatorKind::Prefix => "l",
-            OperatorKind::Postfix => "r",
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Binary => "b",
+            Self::Prefix => "l",
+            Self::Postfix => "r",
         }
     }
 }
 
+mod scalar;
+pub use scalar::ScalarOperator;
 mod collection;
 pub(crate) use collection::CollectionOperator;
 mod data;

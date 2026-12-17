@@ -6,7 +6,11 @@
 
 //! Membership operands shared by access selection, cardinality and key reads.
 
-use crate::{ast::FunctionDispatch, ScalarExpr};
+use crate::{
+    ast::{ComparisonOperator, Quantifier},
+    ir::ArrayComparison,
+    ScalarExpr,
+};
 use uqa_core::Value;
 
 /// An equality set or its SQL three-valued negation. The operands still require the consumer's ordinary safety and constant checks.
@@ -72,10 +76,9 @@ pub fn membership_operands(expression: &ScalarExpr) -> Option<MembershipOperands
             args,
             ..
         } => {
-            let [value, array, ScalarExpr::Literal(Value::Str(operator))] = args.as_slice() else {
-                return None;
-            };
-            let items = match array {
+            let comparison = ArrayComparison::native(binding, args)?;
+            let value = comparison.operand;
+            let items = match comparison.array {
                 ScalarExpr::Array(items) => MembershipItems::Expressions(items),
                 ScalarExpr::Literal(Value::Array(array))
                 | ScalarExpr::TypedLiteral {
@@ -93,9 +96,9 @@ pub fn membership_operands(expression: &ScalarExpr) -> Option<MembershipOperands
                 }
                 _ => return None,
             };
-            let negated = match (binding.dispatch, operator.as_str()) {
-                (Some(FunctionDispatch::AnyOperator), "=") => false,
-                (Some(FunctionDispatch::AllOperator), "<>") if !items.is_empty() => true,
+            let negated = match (comparison.quantifier, comparison.operator) {
+                (Quantifier::Any, ComparisonOperator::Equal) => false,
+                (Quantifier::All, ComparisonOperator::NotEqual) if !items.is_empty() => true,
                 _ => return None,
             };
             Some(MembershipOperands {

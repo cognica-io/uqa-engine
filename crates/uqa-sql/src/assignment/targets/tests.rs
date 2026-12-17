@@ -159,6 +159,7 @@ fn field_assignments_walk_composite_fields_and_subscript_groups() {
         &target(vec![AssignmentStep::Field("x".into())]),
         &ColumnType::Integer,
         Some(&ColumnType::Boolean),
+        None,
     )
     .unwrap_err();
     assert_eq!(

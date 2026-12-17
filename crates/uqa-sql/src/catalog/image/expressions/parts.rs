@@ -13,26 +13,18 @@ impl<'a> DefinitionImageReader<'a> {
     pub(super) fn advance(&mut self, frame: Frame<'a>) -> Result<(), SQLError> {
         match frame {
             Frame::Plan(frame) => self.plan_part(frame)?,
-            Frame::NextStatisticsObject => self.next_statistics_object()?,
-            Frame::NextReplicationOrigin => self.next_replication_origin()?,
-            Frame::NextSubscription => self.next_subscription()?,
-            Frame::NextExtension => self.next_extension()?,
-            Frame::NextPrivileges => self.next_privileges()?,
+            Frame::ModelSections(entries) => self.model_sections(entries)?,
+            Frame::ModelGrants(entries) => self.model_grants(entries)?,
             Frame::RightsEntries(entries) => self.rights_entries(entries)?,
             Frame::ExtensionMembers(entries) => self.extension_members(entries)?,
             Frame::ExtensionConfiguration(entries) => self.extension_configuration(entries)?,
             Frame::ExtensionPrerequisites(entries) => self.extension_prerequisites(entries)?,
-            Frame::NextPublication => self.next_publication()?,
             Frame::PublicationTables(rows) => self.publication_tables(rows)?,
             Frame::PublicationSchemas(rows) => self.publication_schemas(rows)?,
-            Frame::NextView => self.next_view()?,
-            Frame::NextRuleRelation => self.next_rule_relation()?,
             Frame::NextRule => self.next_rule()?,
-            Frame::NextRoutine => self.next_routine()?,
             Frame::Scalar(part) => self.scalar_part(part)?,
             Frame::Table(part) => self.table_part(part)?,
-            Frame::NextDomain
-            | Frame::DomainDefinition(_)
+            Frame::DomainDefinition(_)
             | Frame::DomainChecks(_)
             | Frame::DomainNotNull(_)
             | Frame::ObjectACLs(_) => self.domain_part(frame)?,

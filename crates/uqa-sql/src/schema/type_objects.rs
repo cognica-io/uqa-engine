@@ -189,10 +189,7 @@ pub fn resolve_type_object(
         })?;
     let oid = u32::try_from(oid)
         .map_err(|_| SQLError::Internal(format!("type OID {oid} is out of range")))?;
-    Ok(ResolvedTypeObject {
-        oid,
-        kind: classify(context, oid),
-    })
+    Ok(ResolvedTypeObject::by_oid(context, oid))
 }
 
 fn classify(context: &TypeObjectBinding<'_>, oid: u32) -> ResolvedKind {
@@ -250,6 +247,14 @@ fn classify(context: &TypeObjectBinding<'_>, oid: u32) -> ResolvedKind {
 }
 
 impl ResolvedTypeObject {
+    /// Retain the catalog identity already selected by a declaration or dependency.
+    pub fn by_oid(context: &TypeObjectBinding<'_>, oid: u32) -> Self {
+        Self {
+            oid,
+            kind: classify(context, oid),
+        }
+    }
+
     /// Domain types include fixed catalog domains and exclude their generated arrays.
     pub fn is_domain(&self) -> bool {
         matches!(self.kind, ResolvedKind::User(TypeObject::Domain(_)))
@@ -382,11 +387,14 @@ impl ResolvedTypeObject {
     }
 
     /// `object_ownercheck` on the type: the current role must have the owner's privileges. An array type is owned by its element's owner.
-    pub fn require_owner(&self, context: &TypeObjectBinding<'_>) -> Result<(), SQLError> {
-        if context
+    pub fn owned_by_current_user(&self, context: &TypeObjectBinding<'_>) -> bool {
+        context
             .authority
             .current_user_has_role_privileges(&self.owner(context))
-        {
+    }
+
+    pub fn require_owner(&self, context: &TypeObjectBinding<'_>) -> Result<(), SQLError> {
+        if self.owned_by_current_user(context) {
             return Ok(());
         }
         Err(SQLError::Routine {

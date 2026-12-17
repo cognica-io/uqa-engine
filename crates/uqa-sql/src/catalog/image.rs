@@ -7,6 +7,7 @@
 //! Versioned native catalog images retain identities and evaluated authority without executing SQL.
 
 use super::{
+    casts::{CapturedCasts, Casts},
     collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     composite_type::StoredComposite,
     enum_type::StoredEnum,
@@ -14,6 +15,8 @@ use super::{
     foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::{CapturedForeignWrappers, ForeignWrappers},
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
+    index::operator_families::declared::{CapturedIndexSupport, IndexSupport},
+    operators::declared::{CapturedOperators, Operators},
     range_type::StoredRange,
     roles::{CapturedRoleDefinitions, CapturedRoleMemberships, RoleDefinitions, RoleMemberships},
     security::{
@@ -77,11 +80,16 @@ const DATABASE: [u8; 8] = *b"UQADBA01";
 const DATABASE_WITH_LOGIN_FLAG: [u8; 8] = *b"UQADBA02";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
+const INDEX_SUPPORT: [u8; 8] = *b"UQAIXS01";
+const OPERATORS: [u8; 8] = *b"UQAOPR01";
+const CASTS: [u8; 8] = *b"UQACST01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
 const REPLICATION_ORIGINS: [u8; 8] = *b"UQAORG01";
 const SUBSCRIPTIONS: [u8; 8] = *b"UQASUB01";
 const INITIAL_PRIVILEGES: [u8; 8] = *b"UQAIPR01";
 const EXTENSIONS: [u8; 8] = *b"UQAEXT01";
+const MODEL_INSTANCES: [u8; 8] = *b"UQAMI001";
+const MODEL_STATISTICS: [u8; 8] = *b"UQAMS001";
 const PUBLICATIONS: [u8; 8] = *b"UQAPUB01";
 const STATISTICS_OBJECTS: [u8; 8] = *b"UQASXO02";
 const EVENT_TRIGGERS: [u8; 8] = *b"UQAETG01";
@@ -289,6 +297,21 @@ catalog_image!(
     SECURITY_LABELS,
     security_labels
 );
+catalog_image!(
+    CapturedIndexSupport,
+    IndexSupport,
+    IndexSupport,
+    INDEX_SUPPORT,
+    index_support
+);
+catalog_image!(
+    CapturedOperators,
+    Operators,
+    Operators,
+    OPERATORS,
+    operators
+);
+catalog_image!(CapturedCasts, Casts, Casts, CASTS, casts);
 catalog_image!(
     CapturedTransforms,
     Transforms,

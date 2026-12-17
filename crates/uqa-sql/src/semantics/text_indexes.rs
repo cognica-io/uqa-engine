@@ -124,6 +124,12 @@ enum TextMatchField<'a> {
 
 /// The `_all` pseudo-field arrives either as a string literal or as a
 /// bare column reference, depending on how the query was written.
+// A physical column has an operand type even when an access path can use
+// the text index. Only the all-fields reference has no scalar declaration.
+pub(super) fn is_all_fields_reference(argument: &ScalarExpr) -> bool {
+    matches!(text_match_field_name(argument), Some(TextMatchField::All))
+}
+
 fn text_match_field_name(field_arg: &ScalarExpr) -> Option<TextMatchField<'_>> {
     match field_arg {
         ScalarExpr::Column(name) | ScalarExpr::QualifiedColumn { column: name, .. } => {

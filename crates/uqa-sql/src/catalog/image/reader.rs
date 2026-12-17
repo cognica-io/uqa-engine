@@ -14,12 +14,15 @@ use crate::catalog::security::{parameters::ParameterPermissions, rights::ObjectR
 use crate::{
     ast::{ColumnType, FunctionBinding, ObjectACLEntry},
     catalog::{
+        casts::{CastKey, StoredCast},
         composite_type::StoredComposite,
         enum_type::StoredEnum,
         foreign_server::ForeignServerDefinition,
         foreign_wrapper::ForeignWrapperDefinition,
         graph_oids::GraphCatalogOids,
+        index::operator_families::declared::StoredIndexSupport,
         named_definitions::CapturedDefinitionIter,
+        operators::declared::StoredOperator,
         range_type::StoredRange,
         roles::{RoleDefinition, RoleMembership, RoleMembershipKey},
         security::{
@@ -69,6 +72,9 @@ pub(super) enum Entries<'a> {
     DefaultACLs(CapturedDefinitionIter<'a, DefaultACLKey, DefaultACLRow>),
     ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
+    IndexSupport(CapturedDefinitionIter<'a, u32, StoredIndexSupport>),
+    Operators(CapturedDefinitionIter<'a, u32, StoredOperator>),
+    Casts(CapturedDefinitionIter<'a, CastKey, StoredCast>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
     EventTriggers(CapturedDefinitionIter<'a, String, crate::catalog::events::StoredEventTrigger>),
     CollationDefinitions(CapturedDefinitionIter<'a, u32, CollationChange>),
@@ -480,6 +486,9 @@ impl<'a> CatalogImageReader<'a> {
             Entries::FunctionBinding(_)
             | Entries::RoleSettings(_)
             | Entries::SecurityLabels(_)
+            | Entries::IndexSupport(_)
+            | Entries::Operators(_)
+            | Entries::Casts(_)
             | Entries::Transforms(_)
             | Entries::EventTriggers(_)
             | Entries::CollationDefinitions(_)

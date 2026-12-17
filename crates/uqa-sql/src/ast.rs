@@ -47,8 +47,11 @@ mod retained_literal;
 mod retained_rows;
 pub use retained_literal::RetainedInputLiteral;
 mod base_types;
+mod casts;
 mod collations;
 mod extensions;
+mod index_support;
+mod operator_declarations;
 mod publications;
 mod role_specification;
 mod routine_attributes;
@@ -76,6 +79,7 @@ pub use assignment_target::{
     MultipleAssignmentTargets,
 };
 pub use base_types::{BaseTypeAttribute, BaseTypeOption, CreateBaseType};
+pub use casts::*;
 pub use collations::{AlterCollationAction, CollationOption, CollationStmt};
 pub use command_tag::CommandTag;
 pub use composites::*;
@@ -93,11 +97,13 @@ pub use foreign_wrappers::*;
 pub use from::*;
 pub use function_binding::*;
 pub use identity_sequence::{DeferredSQLError, IdentitySequenceDeclaration, IdentitySequenceName};
+pub use index_support::*;
 pub use indexes::*;
 pub use interval::*;
 pub use locking::*;
 pub use namespaces::*;
 pub use object_acl::ObjectACLEntry;
+pub use operator_declarations::*;
 pub use overriding::OverridingKind;
 pub use pattern_operator::PatternOperator;
 pub use publications::{
@@ -165,6 +171,9 @@ pub struct IndexColumnOrder {
     /// The index ordering differs from the collation of the column or stored expression.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub overrides_collation: bool,
+    /// The selected access method class. Rebuilds retain this identity across renames.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator_class_oid: Option<u32>,
 }
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +238,9 @@ pub struct CreateIndex {
     /// Explicit names attached to index keys, resolved against the definition namespace.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub key_collations: Vec<Option<String>>,
+    /// Qualified operator class names on unbound keys, in declaration order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_operator_classes: Vec<Option<String>>,
     /// Names assigned to key and INCLUDE attributes from the original parser nodes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attribute_names: Vec<String>,
@@ -314,7 +326,7 @@ impl Default for ReturningAliases {
     }
 }
 
-/// A named constraint and explicit inference collations are alternative restrictions on the arbiter. Unqualified targets retain their original null encoding.
+/// A named constraint or the per-attribute collation and operator class restrict the arbiter. Unqualified targets retain their original null encoding.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ConflictTargetConstraint {
@@ -323,13 +335,27 @@ pub enum ConflictTargetConstraint {
     Named(String),
     /// One optional collation per inference expression, in written order.
     Collations(Vec<Option<String>>),
+    Qualified {
+        collations: Vec<Option<String>>,
+        classes: Vec<Option<String>>,
+    },
 }
 
 impl ConflictTargetConstraint {
     #[must_use]
+    pub fn operator_class(&self, position: usize) -> Option<&str> {
+        match self {
+            Self::Qualified { classes, .. } => classes.get(position)?.as_deref(),
+            _ => None,
+        }
+    }
+    #[must_use]
     pub fn collation(&self, position: usize) -> Option<&str> {
         match self {
-            Self::Collations(names) => names.get(position)?.as_deref(),
+            Self::Collations(names)
+            | Self::Qualified {
+                collations: names, ..
+            } => names.get(position)?.as_deref(),
             _ => None,
         }
     }
@@ -867,7 +893,13 @@ pub enum Statement {
     },
     /// Empty input retained by host preparation. Ordinary batch parsing returns no statements for this input.
     Empty,
+    CreateCast(CreateCast),
+    IndexSupport(IndexSupportCommand),
+    CreateOperator(CreateOperator),
     CreateTransform(CreateTransform),
+    DropCast(DropCast),
+    AlterOperator(AlterOperator),
+    DropOperator(DropOperator),
     DropTransform(DropTransform),
     SecurityLabel(SecurityLabelStmt),
     CommentObject(ObjectComment),

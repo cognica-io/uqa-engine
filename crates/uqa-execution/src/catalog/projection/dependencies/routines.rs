@@ -175,11 +175,7 @@ impl DependencyBuilder<'_> {
                 references.add_type(oid);
             }
         }
-        for binding in &routines {
-            if let Some(oid) = expressions.routine_oid(binding) {
-                references.add_routine(oid);
-            }
-        }
+        expressions.add_calls(&routines, references);
         for (ty, oid) in constants {
             super::expressions::add_constant_reference(&ty, oid, references);
         }

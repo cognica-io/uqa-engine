@@ -36,6 +36,16 @@ pub(super) fn required(
         needs_session(op, left.as_deref(), right.as_deref(), control)
     };
     match expression {
+        ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        } if binding
+            .dispatch
+            .and_then(FunctionDispatch::cast_operation)
+            .is_some() =>
+        {
+            Ok(true)
+        }
         ScalarExpr::Cast { expr, .. } => {
             let source = uqa_sql::scalar_type_with_control(expr, schema, params, control)?;
             let target = uqa_sql::scalar_type_with_control(expression, schema, params, control)?;
@@ -69,11 +79,8 @@ pub(super) fn required(
             Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)
         ) =>
         {
-            let Some(comparison) = binding
-                .dispatch
-                .and_then(|dispatch| uqa_sql::ir::ArrayComparison::from_call(dispatch, args))
-            else {
-                return Ok(false);
+            let Some(comparison) = uqa_sql::ir::ArrayComparison::native(binding, args) else {
+                return Ok(true);
             };
             let left =
                 uqa_sql::scalar_type_with_control(comparison.operand, schema, params, control)?;

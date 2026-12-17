@@ -64,6 +64,11 @@ pub fn bind_parameter_type_with_control(
     control.check()?;
     match parameter {
         SQLParam::Scalar(Value::Str(_) | Value::Null) => Ok(None),
+        SQLParam::Scalar(Value::Extension(value)) => types
+            .enum_labels()
+            .ok_or_else(crate::expr::missing_type_output)?
+            .value_extension_type(value, control)
+            .map(Some),
         SQLParam::TypedScalar { ty, .. } => declared_parameter_type(ty, types, control).map(Some),
         _ => crate::type_resolution::scalar_type_with_control(
             &ScalarExpr::Param(1),

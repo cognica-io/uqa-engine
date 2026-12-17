@@ -15,6 +15,22 @@ syntax_enum!(crate::ast::BooleanTest {
     IsNotUnknown
 });
 
+impl SyntaxCopy for crate::catalog::extensions::ModelChoice {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        copying.check()?;
+        Ok(self.clone())
+    }
+}
+
+syntax_struct!(crate::catalog::extensions::ModelScanBinding { target, access });
+
+syntax_struct!(crate::catalog::extensions::BoundModelScan {
+    oid,
+    object_id,
+    schema_generation,
+    operation
+});
+
 syntax_struct!(crate::ast::CompositeFieldBinding {
     type_oid,
     number,
@@ -49,14 +65,20 @@ impl SyntaxCopy for crate::ast::TypeSupportOperation {
     }
 }
 
+syntax_struct!(crate::catalog::casts::CastKey { source, target });
+
 syntax_enum!(crate::ast::FunctionDispatch {
+    BinaryCast(value0),
+    InputOutputCast(value0),
     NumericOperator(value0),
     CatalogBinary,
     TypeSupport { operation, type_oid },
     ObjectPrivilege(value0),
     CatalogRecord(value0),
+    ModelReport(value0),
     Backend(value0),
     IndexBuildPhaseName,
+    OperatorProcedure(value0),
     TextOutput(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
@@ -100,6 +122,7 @@ syntax_enum!(crate::ast::FunctionDispatch {
     JsonPath { as_text, jsonb },
     JsonExtract { as_text, path },
     Range { operation, subtype, multirange },
+    DeclaredRange { operation, type_oid },
     Enum { operation, type_oid },
     MergeAction,
     Conditional(value0)
@@ -116,6 +139,12 @@ syntax_enum!(crate::catalog::builtin_routines::TextOutputFunction {
     Concat,
     ConcatWithSeparator,
     Format
+});
+
+syntax_enum!(crate::catalog::extensions::ModelReport {
+    Instances,
+    Operations,
+    Statistics
 });
 
 syntax_enum!(crate::catalog::record_function::CatalogRecord {
@@ -184,9 +213,25 @@ syntax_enum!(crate::ast::FunctionResolutionError {
 syntax_enum!(crate::ast::FunctionValueBinding {
     CompositeField(value0),
     Assignment(value0),
-    OutputTypes(value0)
+    OutputTypes(value0),
+    Operator(value0),
+    OperatorSyntax(value0),
+    ModelScan(value0),
+    OperatorNamespace(value0)
 });
 
+syntax_enum!(crate::catalog::operators::ScalarOperator {
+    Overlap,
+    Contains,
+    ContainedBy,
+    Match,
+    PathExists,
+    Adjacent,
+    DeletePath,
+    HasKey,
+    HasAnyKey,
+    HasAllKeys
+});
 syntax_enum!(crate::ast::NumericOperator {
     Modulo,
     Power,

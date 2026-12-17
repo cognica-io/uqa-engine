@@ -21,6 +21,9 @@ use std::{
     },
 };
 
+mod migration;
+mod models;
+
 const PACKAGE: &str = "org.example.host";
 const KEY: TypeExportKey = TypeExportKey(NonZeroU32::MIN);
 
@@ -42,7 +45,26 @@ impl TypeCodec for Probe {
 }
 
 fn startup(revision: &str, artifact: &[u8], calls: &Arc<AtomicUsize>) -> DatabaseStartup {
+    with_model(revision, "1", artifact, calls)
+}
+
+fn with_model(
+    revision: &str,
+    model_revision: &str,
+    artifact: &[u8],
+    calls: &Arc<AtomicUsize>,
+) -> DatabaseStartup {
+    deployment(
+        host_package(revision, model_revision),
+        artifact,
+        calls,
+        Probe(Arc::clone(calls)),
+    )
+}
+
+fn host_package(revision: &str, model_revision: &str) -> SQLExtension {
     let mut ext = SQLExtension::new("host_values", "a", "CREATE TABLE host_item(id int)");
+    ext.models.push(models::descriptor(model_revision));
     let another = TypeExportKey(NonZeroU32::new(2).unwrap());
     ext.types.push(TypeExport {
         id: KEY,
@@ -80,15 +102,27 @@ fn startup(revision: &str, artifact: &[u8], calls: &Arc<AtomicUsize>) -> Databas
         to: "b".into(),
         sql: "INSERT INTO host_item VALUES (1)".into(),
     });
+    ext
+}
+
+fn deployment(
+    ext: SQLExtension,
+    artifact: &[u8],
+    calls: &Arc<AtomicUsize>,
+    alternative: impl TypeCodec + 'static,
+) -> DatabaseStartup {
+    let another = ext.types[1].id;
     let manifest = PackageManifest::new(PACKAGE, "a", vec![ext]);
     let digest = manifest
         .clone()
         .canonical_digest(RegistryLimits::default())
         .unwrap();
     let deployment = Deployment::new(PACKAGE, ArtifactIdentity::from_bytes(digest, artifact))
+        .with_model(models::MODEL, Probe(Arc::clone(calls)))
+        .unwrap()
         .with_type(KEY, TypeImplementation::new(Probe(Arc::clone(calls))))
         .unwrap()
-        .with_type(another, TypeImplementation::new(Probe(Arc::clone(calls))))
+        .with_type(another, TypeImplementation::new(alternative))
         .unwrap();
     let registry = ExtensionRegistryBuilder::default()
         .register(manifest)
@@ -165,10 +199,13 @@ fn full_and_incremental_installation_records_pin_the_selected_host(
             execute(db, cut.1);
         },
         |db, _| {
-            assert_eq!(
-                db.database_startup().extensions().artifact(PACKAGE),
-                Some(original)
-            );
+            let startup = db.database_startup();
+            assert_eq!(startup.extensions().artifact(PACKAGE), Some(original));
+            let selected = startup
+                .extensions()
+                .model_runtime(PACKAGE, models::MODEL)
+                .unwrap();
+            assert_eq!(selected.descriptor, &models::descriptor("1"));
             execute(
                 db,
                 "SELECT extversion FROM pg_extension WHERE extname = 'host_values'",

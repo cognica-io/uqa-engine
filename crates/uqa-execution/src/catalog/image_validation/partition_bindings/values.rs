@@ -203,6 +203,8 @@ impl SQLValueCatalog for PartitionValues<'_> {
             let descriptor = self.shared(self.control.finish(
                 RangeValueDescriptor {
                     cast_oid: definition.cast_oid,
+                    constructor_oids: definition.constructor_oids,
+                    subtype_operator_class: Some(definition.subtype_operator_class),
                     range_oid: definition.oid,
                     multirange_oid: definition.multirange.oid,
                     endpoint,

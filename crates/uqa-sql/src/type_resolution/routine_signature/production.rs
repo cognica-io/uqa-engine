@@ -18,7 +18,9 @@ mod matching;
 mod output;
 mod polymorphic;
 
-pub(crate) use matching::match_routine_candidate_with_control;
+pub(crate) use matching::{
+    match_routine_candidate_in_catalog, match_routine_candidate_with_control,
+};
 pub(crate) use output::RoutineInvocationParts;
 
 #[derive(Debug)]

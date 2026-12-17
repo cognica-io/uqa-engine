@@ -193,6 +193,16 @@ impl Engine {
 impl StatisticsTableState for crate::TableState {}
 
 impl PlannerStatisticsCatalog for Engine {
+    fn visit_model_source(
+        &self,
+        target: uqa_sql::catalog::extensions::BoundModelScan,
+        visit: &mut uqa_sql::catalog::extensions::models::ModelSourceVisitor<'_>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        self.catalog_execution()
+            .catalog_read_view()
+            .visit_model_source(target, visit)
+    }
+
     fn placed_filters(
         &self,
         block: &uqa_sql::plan::QueryBlockPlan,

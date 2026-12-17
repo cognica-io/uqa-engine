@@ -169,16 +169,80 @@ impl<W: Work + Send> crate::plan::ScalarEdit<ReferenceWork<'_, '_, W>, Pending<S
 }
 
 impl Dispatch<'_> {
+    fn store_operator(
+        &mut self,
+        expression: &mut ScalarExpr,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        // A scalar syntax operation has a native implementation even if
+        // no declared operator wins. Ordinary routine lookup does not apply.
+        let (structural, scalar) = match expression {
+            ScalarExpr::Func {
+                name,
+                binding: Some(binding),
+                ..
+            } => {
+                if binding.operator_oid().is_some() {
+                    return Ok(true);
+                }
+                if !binding
+                    .dispatch
+                    .is_some_and(crate::ast::FunctionDispatch::comparison_operands)
+                    && crate::type_resolution::BinaryOperatorInput::call(name, Some(binding))
+                        .is_none()
+                {
+                    return Ok(false);
+                }
+                (
+                    binding.dispatch == Some(crate::ast::FunctionDispatch::CatalogBinary),
+                    binding.scalar_operator().is_some(),
+                )
+            }
+            ScalarExpr::UnaryMinus(_) | ScalarExpr::Binary { .. } => (false, false),
+            _ => return Ok(false),
+        };
+        if !structural
+            && !self
+                .engine
+                .enum_labels()
+                .is_some_and(|catalog| catalog.value_has_operators())
+        {
+            return Ok(scalar);
+        }
+        let resolver = self.scope.query_function_type_resolver_for_subqueries(
+            self.engine,
+            std::slice::from_ref(expression),
+            self.schema,
+            self.subqueries,
+            self.params,
+        )?;
+        let selected = crate::type_resolution::bind_stored_operator(
+            expression,
+            self.schema,
+            self.params,
+            &resolver,
+            control,
+            &mut self.scope.stored_binding_memory,
+        )?;
+        Ok(selected || scalar)
+    }
+
+    fn is_ordered_call(expression: &ScalarExpr) -> bool {
+        matches!(expression, ScalarExpr::Func { order_syntax, name, binding, order_by, .. }
+            if crate::binding::ordered_calls::uses_ordered_arguments(*order_syntax, name, binding.as_ref(), order_by.len())
+                || crate::binding::ordered_calls::is_ordered_set(name, binding.as_ref()))
+    }
+
     async fn node<W: Work + Send>(
         &mut self,
         expression: &mut ScalarExpr,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<(), SQLError> {
-        if matches!(expression, ScalarExpr::Func { order_syntax, name, binding, order_by, .. }
-            if crate::binding::ordered_calls::uses_ordered_arguments(*order_syntax, name, binding.as_ref(), order_by.len())
-                || crate::binding::ordered_calls::is_ordered_set(name, binding.as_ref()))
-        {
+        if self.store_operator(expression, control)? {
+            return Ok(());
+        }
+        if Self::is_ordered_call(expression) {
             return self.scope.bind_ordered_function_for_storage(
                 self.engine,
                 expression,
@@ -236,16 +300,21 @@ impl Dispatch<'_> {
         .await?;
         let (names, types, variadic) = &*arguments;
         if let Some(operator) = operator {
-            let selected = operator.types(types, control)?;
-            let dispatch = operator.dispatch(&selected, control)?;
-            let (names, memory) = selected.argument_names(control)?.into_parts();
-            let binding = binding.as_mut().expect("structural operator");
-            if let Some(dispatch) = dispatch {
-                binding.dispatch = Some(dispatch);
-            }
-            binding.argument_types = names;
-            self.scope.stored_binding_memory =
-                control.combine(self.scope.stored_binding_memory.take(), memory);
+            let selected = operator.types(types, Some(&resolver), control)?;
+            selected.coerce_stored_operands(
+                args,
+                self.schema,
+                self.params,
+                &resolver,
+                control,
+                &mut self.scope.stored_binding_memory,
+            )?;
+            selected.retain_operator(
+                operator,
+                binding.as_mut().expect("structural operator"),
+                &mut self.scope.stored_binding_memory,
+                control,
+            )?;
             return Ok(());
         }
         let selected = select_overload(

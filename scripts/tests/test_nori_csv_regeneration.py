@@ -159,7 +159,7 @@ class NoriCsvRegenerationTest(unittest.TestCase):
                                            regenerate.ENTRYPOINT, ("/input", "/output"),
                                            output=Path("/result"), input_directory=Path("/source"))
         self.assertEqual(command[:3], ["docker", "run", "--rm"])
-        self.assertIn(manifest["docker_image"], command)
+        self.assertIn("public.ecr.aws/docker/library/" + manifest["docker_image"], command)
         self.assertIn("type=bind,source=/source,target=/input,readonly", command)
         self.assertEqual(command[command.index("--network") + 1], "none")
         self.assertEqual(command[command.index("--pull") + 1], "never")

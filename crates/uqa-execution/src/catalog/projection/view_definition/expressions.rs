@@ -463,6 +463,9 @@ impl Deparser<'_> {
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
+        if let Some(text) = self.selected_operator(binding, args, scope, subqueries)? {
+            return Ok(text);
+        }
         if let Some(
             dispatch @ (FunctionDispatch::ArraySubscripts
             | FunctionDispatch::ArraySlices
@@ -486,6 +489,13 @@ impl Deparser<'_> {
             return self.json_operator(symbol, args, scope, subqueries);
         }
         match binding.and_then(|binding| binding.dispatch) {
+            Some(FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key)) => {
+                let [argument] = args else {
+                    return Err(SQLError::Internal("invalid cast operand".into()));
+                };
+                let target = self.type_by_oid(key.target.get())?;
+                return self.cast(argument, &target.catalog_name(), scope, subqueries);
+            }
             Some(FunctionDispatch::DistinctNot) => {
                 let [argument] = args else {
                     return Err(SQLError::Internal("invalid distinct negation".into()));
@@ -507,22 +517,7 @@ impl Deparser<'_> {
             }
             // A `ScalarArrayOpExpr`: the operator, then `ANY` or `ALL` over the parenthesized array.
             Some(dispatch @ (FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)) => {
-                let [left, right, ScalarExpr::Literal(Value::Str(operator))] = args else {
-                    return Err(SQLError::Internal(
-                        "invalid quantified operator operands".into(),
-                    ));
-                };
-                // The array stands inside the parentheses `ANY` and `ALL` write, so it needs none of its own.
-                return Ok(self.parenthesize(format!(
-                    "{} {operator} {} ({})",
-                    self.operand(left, 80, false, scope, subqueries)?,
-                    if dispatch == FunctionDispatch::AnyOperator {
-                        "ANY"
-                    } else {
-                        "ALL"
-                    },
-                    self.expression(right, scope, subqueries)?
-                )));
+                return self.quantified_operator(dispatch, args, None, scope, subqueries);
             }
             _ => {}
         }
@@ -534,6 +529,20 @@ impl Deparser<'_> {
                     self.operand(right, precedence, true, scope, subqueries)?
                 )));
             }
+        }
+        self.function_call(name, binding, args, scope, subqueries)
+    }
+
+    fn function_call(
+        &self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
+        if let Some(target) = binding.and_then(FunctionBinding::model_scan) {
+            return self.model_call(target, name, args, scope, subqueries);
         }
         let name = self.function_name(name, binding)?;
         if binding.is_some_and(FunctionBinding::has_packed_json_path) {
@@ -563,6 +572,33 @@ impl Deparser<'_> {
         Ok(format!("{name}({})", arguments.join(", ")))
     }
 
+    fn model_call(
+        &self,
+        target: uqa_sql::catalog::extensions::BoundModelScan,
+        name: &str,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
+        let (key, _, scan) = self.catalog.bound_scan(target)?;
+        let (namespace, local) = uqa_sql::catalog::extensions::StoredModelInstance::split_key(key)
+            .ok_or_else(|| SQLError::Internal("invalid model instance name".into()))?;
+        let schema = crate::catalog::namespaces::schema_name(self.catalog, namespace)?;
+        let qualified = format!("{}.{}", quote_ident(&schema), quote_ident(local));
+        let mut values = vec![
+            literal(&Value::Str(qualified))?,
+            literal(&Value::Str(quote_ident(&scan.operation.name)))?,
+        ];
+        for expression in args.iter().skip(values.len()) {
+            values.push(self.expression(expression, scope, subqueries)?);
+        }
+        Ok(format!(
+            "{}({})",
+            self.function_name(name, None)?,
+            values.join(", ")
+        ))
+    }
+
     fn function_name(
         &self,
         name: &str,
@@ -588,10 +624,11 @@ impl Deparser<'_> {
         let (schema, local) =
             super::RelationIdentity::parse_reference(name).map_err(SQLError::Internal)?;
         if let Some(binding) = binding {
-            if let Some(schema) = schema
-                .as_deref()
-                .or_else(|| binding.builtin.then_some("pg_catalog"))
-            {
+            if let Some(schema) = schema.as_deref().or_else(|| {
+                binding
+                    .builtin
+                    .then_some(uqa_sql::catalog::PG_CATALOG_SCHEMA)
+            }) {
                 let argument_types = binding
                     .argument_types
                     .iter()
@@ -607,7 +644,7 @@ impl Deparser<'_> {
                         .collect::<Vec<_>>()
                         .join("."));
                 }
-                if binding.builtin && schema == "pg_catalog" {
+                if binding.builtin && schema == uqa_sql::catalog::PG_CATALOG_SCHEMA {
                     return Ok(quote_ident(&local));
                 }
             }
@@ -615,7 +652,7 @@ impl Deparser<'_> {
         let Some(schema) = schema else {
             return Ok(quote_ident(&local));
         };
-        if schema == "pg_catalog" && binding.is_none() {
+        if schema == uqa_sql::catalog::PG_CATALOG_SCHEMA && binding.is_none() {
             return Ok(quote_ident(&local));
         }
         if let Some(binding) = binding {
@@ -861,6 +898,10 @@ fn precedence(expression: &ScalarExpr) -> u8 {
     }
     // IS predicates bind below comparison operators and above NOT.
     match expression {
+        ScalarExpr::Func {
+            binding: Some(binding),
+            ..
+        } if binding.operator_oid().is_some() => 0,
         // PostgreSQL's isSimpleNode keeps a CollateExpr parenthesized when used as an operand.
         ScalarExpr::Func {
             binding: Some(binding),
@@ -970,6 +1011,9 @@ fn binary_function_operator(binding: Option<&FunctionBinding>) -> Option<(&'stat
 
 /// Whether a function node prints as a call, `name(arguments)`, rather than as subscripts or an operator.
 pub(super) fn prints_as_call(binding: Option<&FunctionBinding>, argument_count: usize) -> bool {
+    if binding.and_then(FunctionBinding::operator_oid).is_some() {
+        return false;
+    }
     let printed_otherwise = matches!(
         binding.and_then(|binding| binding.dispatch),
         Some(

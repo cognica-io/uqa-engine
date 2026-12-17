@@ -245,6 +245,15 @@ impl Copying<'_> {
             Statement::CreateRange(value) => CommandPlan::CreateRange(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::CreateCast(value) => {
+                CommandPlan::CreateCast(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
+            Statement::IndexSupport(value) => CommandPlan::IndexSupport(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
+            Statement::CreateOperator(value) => CommandPlan::CreateOperator(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::CreateTransform(value) => CommandPlan::CreateTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
@@ -269,6 +278,15 @@ impl Copying<'_> {
             Statement::TextSearch(value) => {
                 CommandPlan::TextSearch(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::DropCast(value) => {
+                CommandPlan::DropCast(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
+            Statement::AlterOperator(value) => CommandPlan::AlterOperator(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
+            Statement::DropOperator(value) => CommandPlan::DropOperator(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::DropTransform(value) => CommandPlan::DropTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
@@ -533,6 +551,7 @@ impl Copying<'_> {
                 })?,
             },
             Statement::Call { name, args } => CommandPlan::Call {
+                model: crate::catalog::extensions::ModelProcedure::resolve(name),
                 name: self.field("name", |copying| name.copy_syntax(copying))?,
                 args: self.field("args", |copying| {
                     copying.map_plans(args.iter(), |copying, expression| {

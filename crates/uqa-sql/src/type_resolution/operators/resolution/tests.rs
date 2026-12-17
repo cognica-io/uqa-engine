@@ -276,7 +276,13 @@ fn containment_operator_identities_and_bounded_types_match_postgresql() {
         ("int4range", "int8multirange"),
     ] {
         assert!(
-            named_binary_operator_types("@>", Some(&concrete(left)), Some(&concrete(right)))
+            crate::type_resolution::BinaryOperatorInput::from_token("@>")
+                .native_types(
+                    Some(&concrete(left)),
+                    Some(&concrete(right)),
+                    None,
+                    &ProductionControl::uncontrolled()
+                )
                 .is_err()
         );
     }

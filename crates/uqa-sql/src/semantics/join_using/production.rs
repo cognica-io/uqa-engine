@@ -11,7 +11,8 @@ use super::{
     RowSchema, SQLError,
 };
 use crate::type_resolution::{
-    common_type_in_with_control, equality_operand_type_with_control, CommonTypeContext,
+    common_type_in_with_control, equality_operand_type_with_control, BinaryOperatorInput,
+    CommonTypeContext,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionMap, ProductionVec};
 
@@ -127,6 +128,60 @@ pub fn resolve_join_using_with_control(
     right: &RowSchema,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ResolvedJoinUsing>>, SQLError> {
+    resolve(
+        explicit,
+        natural,
+        left,
+        right,
+        Selection::Operators(None),
+        control,
+    )
+}
+
+/// Derive the output columns for an already-bound join. Demand, correlation
+/// and nullability analysis do not own the comparison predicate.
+pub fn join_using_shape_with_control(
+    explicit: Option<&JoinUsing>,
+    natural: bool,
+    left: &RowSchema,
+    right: &RowSchema,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ResolvedJoinUsing>>, SQLError> {
+    resolve(explicit, natural, left, right, Selection::Shape, control)
+}
+
+pub fn resolve_join_using_with_resolver(
+    explicit: Option<&JoinUsing>,
+    natural: bool,
+    left: &RowSchema,
+    right: &RowSchema,
+    resolver: &dyn crate::FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ResolvedJoinUsing>>, SQLError> {
+    resolve(
+        explicit,
+        natural,
+        left,
+        right,
+        Selection::Operators(Some(resolver)),
+        control,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Selection<'a> {
+    Shape,
+    Operators(Option<&'a dyn crate::FunctionTypeResolver>),
+}
+
+fn resolve(
+    explicit: Option<&JoinUsing>,
+    natural: bool,
+    left: &RowSchema,
+    right: &RowSchema,
+    selection: Selection<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ResolvedJoinUsing>>, SQLError> {
     control.check()?;
     if explicit.is_none() && !natural {
         return Ok(None);
@@ -186,6 +241,7 @@ pub fn resolve_join_using_with_control(
             right_position,
             left,
             right,
+            selection,
             control,
         )?)?;
     }
@@ -207,27 +263,53 @@ fn column(
     right_position: usize,
     left: &RowSchema,
     right: &RowSchema,
+    selection: Selection<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedJoinColumn>, SQLError> {
-    let (comparison_type, output_type) = match (
+    let mut operator = None;
+    let mut comparison_type = None;
+    let output_type = if let (Some(a), Some(b)) = (
         left.column_type(left_position),
         right.column_type(right_position),
     ) {
-        (Some(left_type), Some(right_type)) => (
-            Some(equality_operand_type_with_control(
-                left_type, right_type, control,
-            )?),
-            Some(common_type_in_with_control(
-                CommonTypeContext::JoinUsing,
-                left_type,
-                right_type,
-                control,
-            )?),
-        ),
-        _ => (None, None),
+        if let Selection::Operators(resolver) = selection {
+            let equality = BinaryOperatorInput::from(crate::ast::BinaryOp::Equal);
+            if let Some(selected) = equality.select_call(&[Some(a), Some(b)], resolver, control)? {
+                crate::type_resolution::boolean::require_argument_type(
+                    Some(&selected.output),
+                    "JOIN/USING",
+                    resolver,
+                )?;
+                let allocation = control.reserve(size_of::<super::JoinOperator>())?;
+                let (procedure, identity) = selected.binding.into_parts();
+                let (arguments, signature) = selected.arguments.into_parts();
+                operator = Some(control.finish(
+                    Box::new(super::JoinOperator {
+                        procedure,
+                        arguments,
+                    }),
+                    control.combine(allocation, control.combine(identity, signature)),
+                )?);
+            } else {
+                comparison_type = Some(equality_operand_type_with_control(a, b, control)?);
+            }
+        }
+        Some(common_type_in_with_control(
+            CommonTypeContext::JoinUsing,
+            a,
+            b,
+            control,
+        )?)
+    } else {
+        None
     };
     let name = control.copy_text(name)?;
     let (name, mut memory) = name.into_parts();
+    let operator = operator.map(|op| {
+        let (op, lease) = op.into_parts();
+        memory = control.combine(memory.take(), lease);
+        op
+    });
     let comparison_type = comparison_type.map(|ty| {
         let (ty, lease) = ty.into_parts();
         memory = control.combine(memory.take(), lease);
@@ -244,6 +326,7 @@ fn column(
             left: left_position,
             right: right_position,
             comparison_type,
+            operator,
             output_type,
         },
         memory,

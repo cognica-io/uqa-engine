@@ -22,6 +22,7 @@ mod tests;
 #[cfg(test)]
 use crate::UnifiedPlan;
 
+mod alternatives;
 mod bindings;
 mod scope;
 mod selection;

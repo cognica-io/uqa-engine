@@ -1,0 +1,275 @@
+{
+  "protocol": 1,
+  "key": "io.cognica.examples.ticks",
+  "revision": "1",
+  "extensions": [
+    {
+      "name": "ticks",
+      "default_version": "1.0",
+      "control": {
+        "module_pathname": "io.cognica.examples.ticks",
+        "relocatable": true
+      },
+      "versions": [
+        {
+          "version": "1.0",
+          "install": "--\n-- Unified Query Algebra\n--\n-- Copyright (c) 2023-2026 Cognica, Inc.\n--\n\nCREATE TYPE tick;\nCREATE FUNCTION tick_in(cstring) RETURNS tick AS 'MODULE_PATHNAME', 'tick_in' LANGUAGE C IMMUTABLE STRICT;\nCREATE FUNCTION tick_out(tick) RETURNS cstring AS 'MODULE_PATHNAME', 'tick_out' LANGUAGE C IMMUTABLE STRICT;\nCREATE FUNCTION tick_recv(internal) RETURNS tick AS 'MODULE_PATHNAME', 'tick_recv' LANGUAGE C IMMUTABLE STRICT;\nCREATE FUNCTION tick_send(tick) RETURNS bytea AS 'MODULE_PATHNAME', 'tick_send' LANGUAGE C IMMUTABLE STRICT;\nCREATE TYPE tick (INPUT=tick_in, OUTPUT=tick_out, RECEIVE=tick_recv, SEND=tick_send, INTERNALLENGTH=VARIABLE, STORAGE=extended);\n\nCREATE FUNCTION tick_compare(a tick, b tick) RETURNS integer LANGUAGE SQL STRICT IMMUTABLE AS $$\n    SELECT sign(a::text::numeric - b::text::numeric)::integer\n$$;\nCREATE FUNCTION tick_lt(a tick, b tick) RETURNS boolean LANGUAGE SQL STRICT IMMUTABLE AS $$ SELECT tick_compare(a,b) < 0 $$;\nCREATE FUNCTION tick_le(a tick, b tick) RETURNS boolean LANGUAGE SQL STRICT IMMUTABLE AS $$ SELECT tick_compare(a,b) <= 0 $$;\nCREATE FUNCTION tick_eq(a tick, b tick) RETURNS boolean LANGUAGE SQL STRICT IMMUTABLE AS $$ SELECT tick_compare(a,b) = 0 $$;\nCREATE FUNCTION tick_ge(a tick, b tick) RETURNS boolean LANGUAGE SQL STRICT IMMUTABLE AS $$ SELECT tick_compare(a,b) >= 0 $$;\nCREATE FUNCTION tick_gt(a tick, b tick) RETURNS boolean LANGUAGE SQL STRICT IMMUTABLE AS $$ SELECT tick_compare(a,b) > 0 $$;\nCREATE OPERATOR < (LEFTARG=tick, RIGHTARG=tick, FUNCTION=tick_lt);\nCREATE OPERATOR <= (LEFTARG=tick, RIGHTARG=tick, FUNCTION=tick_le);\nCREATE OPERATOR = (LEFTARG=tick, RIGHTARG=tick, FUNCTION=tick_eq);\nCREATE OPERATOR >= (LEFTARG=tick, RIGHTARG=tick, FUNCTION=tick_ge);\nCREATE OPERATOR > (LEFTARG=tick, RIGHTARG=tick, FUNCTION=tick_gt);\nCREATE OPERATOR CLASS tick_ops DEFAULT FOR TYPE tick USING btree AS OPERATOR 1 <, OPERATOR 2 <=, OPERATOR 3 =, OPERATOR 4 >=, OPERATOR 5 >, FUNCTION 1 tick_compare(tick,tick);\nCREATE CAST (tick AS bigint) WITH INOUT;\nCREATE TYPE clock_kind AS ENUM ('wall', 'monotonic');\nCREATE TYPE measurement AS (clock clock_kind, reading tick);\nCREATE TYPE tick_span AS RANGE (SUBTYPE=tick);\n"
+        }
+      ],
+      "types": [
+        {
+          "id": 1,
+          "domain": "signed two's complement ticks, big-endian",
+          "semantic_revision": "1",
+          "formats": [
+            {
+              "number": 1,
+              "maximum_bytes": 8
+            }
+          ],
+          "writable": 1,
+          "io": {
+            "input": "tick_in",
+            "output": "tick_out",
+            "receive": "tick_recv",
+            "send": "tick_send"
+          },
+          "limits": {
+            "memory_bytes": 262144,
+            "text_bytes": 64,
+            "binary_bytes": 8
+          }
+        }
+      ],
+      "models": [
+        {
+          "id": 1,
+          "name": "clock",
+          "semantic_revision": "1",
+          "limits": {
+            "configuration_bytes": 1024,
+            "invocation_bytes": 1048576,
+            "batch_rows": 16,
+            "batch_bytes": 1024,
+            "steps": 10000
+          },
+          "formats": [
+            {
+              "id": 1,
+              "sections": [
+                {
+                  "id": 1,
+                  "kind": "entities",
+                  "key_bytes": 8,
+                  "value_bytes": 8
+                }
+              ],
+              "operations": [
+                {
+                  "id": 1,
+                  "name": "edit",
+                  "arguments": [
+                    {
+                      "name": "document",
+                      "domain": {
+                        "builtin": 3802
+                      },
+                      "nullable": false
+                    }
+                  ],
+                  "effect": {
+                    "command": {
+                      "result": {
+                        "name": "changed",
+                        "domain": {
+                          "builtin": 20
+                        },
+                        "nullable": false
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": 2,
+                  "name": "find",
+                  "arguments": [
+                    {
+                      "name": "needle",
+                      "domain": {
+                        "builtin": 20
+                      },
+                      "nullable": false
+                    }
+                  ],
+                  "effect": {
+                    "scan": {
+                      "columns": [
+                        {
+                          "name": "item",
+                          "domain": {
+                            "builtin": 20
+                          },
+                          "nullable": false
+                        },
+                        {
+                          "name": "reading",
+                          "domain": {
+                            "export": 1
+                          },
+                          "nullable": false
+                        }
+                      ],
+                      "paths": [
+                        {
+                          "id": 1,
+                          "section": 1,
+                          "ordering": [
+                            {
+                              "position": 0,
+                              "descending": false,
+                              "nulls_first": false
+                            }
+                          ],
+                          "required_arguments": [
+                            0
+                          ],
+                          "maximum_rows": 1
+                        },
+                        {
+                          "id": 2,
+                          "section": 1,
+                          "ordering": [
+                            {
+                              "position": 0,
+                              "descending": false,
+                              "nulls_first": false
+                            }
+                          ],
+                          "required_arguments": [
+                            0
+                          ],
+                          "maximum_rows": 1
+                        }
+                      ],
+                      "default_path": 1
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": 2,
+              "sections": [
+                {
+                  "id": 1,
+                  "kind": "entities",
+                  "key_bytes": 8,
+                  "value_bytes": 9
+                }
+              ],
+              "operations": [
+                {
+                  "id": 1,
+                  "name": "edit",
+                  "arguments": [
+                    {
+                      "name": "document",
+                      "domain": {
+                        "builtin": 3802
+                      },
+                      "nullable": false
+                    }
+                  ],
+                  "effect": {
+                    "command": {
+                      "result": {
+                        "name": "changed",
+                        "domain": {
+                          "builtin": 20
+                        },
+                        "nullable": false
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": 2,
+                  "name": "find",
+                  "arguments": [
+                    {
+                      "name": "needle",
+                      "domain": {
+                        "builtin": 20
+                      },
+                      "nullable": false
+                    }
+                  ],
+                  "effect": {
+                    "scan": {
+                      "columns": [
+                        {
+                          "name": "item",
+                          "domain": {
+                            "builtin": 20
+                          },
+                          "nullable": false
+                        },
+                        {
+                          "name": "reading",
+                          "domain": {
+                            "export": 1
+                          },
+                          "nullable": false
+                        }
+                      ],
+                      "paths": [
+                        {
+                          "id": 1,
+                          "section": 1,
+                          "ordering": [
+                            {
+                              "position": 0,
+                              "descending": false,
+                              "nulls_first": false
+                            }
+                          ],
+                          "required_arguments": [
+                            0
+                          ],
+                          "maximum_rows": 1
+                        },
+                        {
+                          "id": 2,
+                          "section": 1,
+                          "ordering": [
+                            {
+                              "position": 0,
+                              "descending": false,
+                              "nulls_first": false
+                            }
+                          ],
+                          "required_arguments": [
+                            0
+                          ],
+                          "maximum_rows": 1
+                        }
+                      ],
+                      "default_path": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "default_format": 1,
+          "migrations": [
+            {
+              "from": 1,
+              "to": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -11,8 +11,13 @@ pub use uqa_core::extensions::{
     StorageLayout,
 };
 pub use uqa_execution::catalog::extensions::runtime::{
-    ArtifactIdentity, ByteOutput, Deployment, ExtensionRegistry, ExtensionRegistryBuilder,
+    bridge, ArtifactIdentity, ByteOutput, Deployment, ExtensionRegistry, ExtensionRegistryBuilder,
     OutputError, TextOutput, TypeCodec, TypeContext, TypeError, TypeImplementation, TypeRequest,
     TypeResult, TypeRuntime,
 };
+pub mod models {
+    pub use uqa_execution::catalog::extensions::runtime::models::*;
+    pub use uqa_sql::catalog::extensions::models::*;
+    pub use uqa_storage::model_records::decode_counter;
+}
 pub use uqa_sql::catalog::extensions::*;

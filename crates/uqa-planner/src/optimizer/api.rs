@@ -168,6 +168,14 @@ impl OptimizerConfig<'_> {
 /// callers without a catalogue still get deterministic DPccp enumeration
 /// from the optimizer's fallback cardinality.
 pub trait SourceStatistics {
+    fn visit_model_source(
+        &self,
+        _target: uqa_sql::catalog::extensions::BoundModelScan,
+        _visit: &mut uqa_sql::catalog::extensions::models::ModelSourceVisitor<'_>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        Ok(())
+    }
+
     fn relation_statistics(&self, table: &str) -> Option<RelationStats>;
 
     /// Equality semantics and full unique-key access for a physical table attribute.
@@ -280,11 +288,12 @@ pub fn optimize_with_aggregates_and_statistics(
         config,
         aggregates,
     )?;
-    if config.enable_join_reordering {
-        super::join_reorder::reorder_caller_plan(plan, statistics, &config.production)
-    } else {
-        Ok(plan.finish(&uqa_core::memory::ProductionControl::uncontrolled())?)
-    }
+    super::join_reorder::reorder_caller_plan(
+        plan,
+        statistics,
+        &config.production,
+        config.enable_join_reordering,
+    )
 }
 
 /// Optimize a mutable admitted plan without converting its constructor owners to ordinary storage.
@@ -295,9 +304,10 @@ pub fn optimize_owned_with_aggregates_and_statistics(
     statistics: &dyn SourceStatistics,
 ) -> OptimizerResult<uqa_sql::plan::MutableExecutablePlan> {
     let plan = super::owned::optimize(plan, config, aggregates)?;
-    if config.enable_join_reordering {
-        super::join_reorder::reorder_owned_plan(plan, statistics, &config.production)
-    } else {
-        Ok(plan)
-    }
+    super::join_reorder::reorder_owned_plan(
+        plan,
+        statistics,
+        &config.production,
+        config.enable_join_reordering,
+    )
 }

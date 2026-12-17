@@ -12,8 +12,9 @@ use crate::SQLError;
 use crate::{
     ast::{ColumnType, ObjectACLEntry},
     catalog::{
-        composite_type::StoredCompositeAttribute, enum_type::StoredEnumLabel,
-        graph_oids::LabelCatalogOids, range_type::StoredMultirange,
+        casts::StoredCast, composite_type::StoredCompositeAttribute, enum_type::StoredEnumLabel,
+        graph_oids::LabelCatalogOids, index::operator_families::declared::StoredIndexSupport,
+        operators::declared::StoredOperator, range_type::StoredMultirange, transforms::Transform,
     },
 };
 use std::slice::Iter;
@@ -202,6 +203,17 @@ impl<'a> CatalogImageReader<'a> {
         }
     }
 
+    fn role_settings(
+        &mut self,
+        key: &crate::catalog::roles::settings::RoleSettingKey,
+        settings: &'a crate::catalog::roles::settings::RoleSettingValues,
+    ) {
+        self.fields.scalar(key.database.to_le_bytes());
+        self.fields.optional_role(key.role);
+        self.fields.count(settings.0.len());
+        self.tail = Tail::TextPairs(settings.0.iter());
+    }
+
     pub(super) fn next_metadata(&mut self) -> Option<()> {
         match &mut self.entries {
             Entries::FunctionBinding(entry) => {
@@ -214,10 +226,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::RoleSettings(entries) => {
                 let (key, settings) = entries.next()?;
-                self.fields.scalar(key.database.to_le_bytes());
-                self.fields.optional_role(key.role);
-                self.fields.count(settings.0.len());
-                self.tail = Tail::TextPairs(settings.0.iter());
+                self.role_settings(key, settings);
             }
             Entries::TextSearchDefinitions(entries) => {
                 let (&key, change) = entries.next()?;
@@ -232,11 +241,15 @@ impl<'a> CatalogImageReader<'a> {
                 let (name, row) = entries.next()?;
                 self.event_trigger(name, row);
             }
+            Entries::IndexSupport(entries) => self
+                .fields
+                .next_fixed(entries, StoredIndexSupport::fields)?,
+            Entries::Operators(entries) => {
+                self.fields.next_fixed(entries, StoredOperator::fields)?;
+            }
+            Entries::Casts(entries) => self.fields.next_fixed(entries, StoredCast::fields)?,
             Entries::Transforms(entries) => {
-                let (&key, row) = entries.next()?;
-                for field in row.catalog_oids(key) {
-                    self.fields.scalar(field.to_le_bytes());
-                }
+                self.fields.next_fixed(entries, Transform::catalog_oids)?;
             }
             Entries::Composites(entries) => {
                 let (key, value) = entries.next()?;

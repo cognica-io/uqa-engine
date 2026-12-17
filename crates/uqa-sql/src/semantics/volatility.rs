@@ -172,6 +172,12 @@ fn normalized_builtin_volatility(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> FunctionVolatility {
+    if let Some(operation) = binding
+        .and_then(|binding| binding.dispatch)
+        .and_then(crate::ast::FunctionDispatch::cast_operation)
+    {
+        return operation.volatility();
+    }
     if let Some(entry) = crate::catalog::builtin_routines::ValueOutput::for_signature(
         identity,
         binding,
@@ -261,13 +267,6 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "current_setting"
                 | "version"
                 | "pg_listening_channels"
-                | "to_regclass"
-                | "to_regcollation"
-                | "to_regnamespace"
-                | "to_regproc"
-                | "to_regprocedure"
-                | "to_regrole"
-                | "to_regtype"
                 | "current_database"
                 | "current_catalog"
                 | "current_user"

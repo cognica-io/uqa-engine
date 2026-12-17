@@ -10,30 +10,27 @@ use super::super::{
     helpers::rows::{bool_value, int_value, row, str_value},
     CatalogRequest,
 };
-use uqa_sql::{
-    catalog::{
-        index::operator_families::{FAMILY_OPERATORS, SUPPORT_PROCEDURES},
-        operators::OPERATORS,
-    },
-    ResultRow,
-};
+use uqa_sql::ResultRow;
 
-pub(in crate::catalog::projection) fn operators(request: &CatalogRequest) -> Vec<ResultRow> {
-    OPERATORS
-        .iter()
+pub(in crate::catalog::projection) fn operators(
+    catalog: &crate::catalog::CatalogReadView,
+    request: &CatalogRequest,
+) -> Vec<ResultRow> {
+    catalog
+        .operator_rows()
         .filter(|op| request.matches_name("oprname", op.name))
         .map(|op| {
             row([
                 ("oid", int_value(i64::from(op.oid))),
                 ("oprname", str_value(op.name)),
-                ("oprnamespace", int_value(11)),
-                ("oprowner", int_value(10)),
+                ("oprnamespace", int_value(op.namespace)),
+                ("oprowner", int_value(op.owner.oid)),
                 ("oprkind", str_value(op.kind())),
                 ("oprcanmerge", bool_value(op.can_merge)),
                 ("oprcanhash", bool_value(op.can_hash)),
-                ("oprleft", int_value(i64::from(op.left as u32))),
-                ("oprright", int_value(i64::from(op.right as u32))),
-                ("oprresult", int_value(i64::from(op.result as u32))),
+                ("oprleft", int_value(i64::from(op.left))),
+                ("oprright", int_value(i64::from(op.right))),
+                ("oprresult", int_value(i64::from(op.result))),
                 ("oprcom", int_value(i64::from(op.commutator))),
                 ("oprnegate", int_value(i64::from(op.negator))),
                 ("oprcode", int_value(i64::from(op.function))),
@@ -44,9 +41,14 @@ pub(in crate::catalog::projection) fn operators(request: &CatalogRequest) -> Vec
         .collect()
 }
 
-pub(in crate::catalog::projection) fn family_operators() -> Vec<ResultRow> {
-    FAMILY_OPERATORS
-        .iter()
+pub(in crate::catalog::projection) fn family_operators(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .index_support
+        .family_operators()
         .map(|m| {
             row([
                 ("oid", int_value(i64::from(m.oid))),
@@ -63,9 +65,14 @@ pub(in crate::catalog::projection) fn family_operators() -> Vec<ResultRow> {
         .collect()
 }
 
-pub(in crate::catalog::projection) fn support_procedures() -> Vec<ResultRow> {
-    SUPPORT_PROCEDURES
-        .iter()
+pub(in crate::catalog::projection) fn support_procedures(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .index_support
+        .support_procedures()
         .map(|p| {
             row([
                 ("oid", int_value(i64::from(p.oid))),
@@ -81,15 +88,15 @@ pub(in crate::catalog::projection) fn support_procedures() -> Vec<ResultRow> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::collections::BTreeSet;
+    use uqa_sql::catalog::index::operator_families::SUPPORT_PROCEDURES;
 
     #[test]
     fn operator_catalog_routines_resolve_to_pg_proc() {
         let known = crate::catalog::projection::builtin_routines::builtin_routine_identities()
             .map(|routine| routine.oid)
             .collect::<BTreeSet<_>>();
-        for operator in OPERATORS {
+        for operator in uqa_sql::catalog::operators::OPERATORS {
             assert!(known.contains(&operator.function));
             for oid in [operator.restrict, operator.join] {
                 assert!(oid == 0 || known.contains(&oid));

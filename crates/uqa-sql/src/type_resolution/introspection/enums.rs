@@ -9,7 +9,7 @@
 use super::{Binder, BindingCall, ColumnType, FunctionBinding, SQLError, ScalarExpr, Value};
 use crate::ast::{EnumFunctionOperation, FunctionDispatch};
 use crate::expr::enums::{fold_unknown_literal, is_enum_bearing};
-use crate::type_resolution::enums::{enum_argument_type, EnumArgumentType};
+use crate::type_resolution::enums::enum_argument_type;
 
 impl Binder<'_, '_> {
     /// Convert an `unknown` literal coerced to an enum or enum-array type into a typed constant. Invalid input is reported in strict mode and otherwise left to the evaluated cast, which reports the same error.
@@ -157,7 +157,7 @@ impl Binder<'_, '_> {
             types.push(self.semantic(self.common_context(argument))?.flatten());
         }
         let borrowed = types.iter().map(|ty| ty.as_deref()).collect::<Vec<_>>();
-        let EnumArgumentType::Enum(reference) = enum_argument_type(operation, &borrowed) else {
+        let Some(reference) = enum_argument_type(operation, &borrowed) else {
             return Ok(());
         };
         let target = ColumnType::Enum(reference.clone());

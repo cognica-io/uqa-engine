@@ -156,6 +156,17 @@ pub struct VisibleFunctionSetness {
 }
 
 pub trait RoutineResolution: FunctionTypeResolver {
+    fn model_signature(
+        &self,
+        _request: crate::catalog::extensions::ScanRequest<'_>,
+        _control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<crate::catalog::extensions::ModelSignature, SQLError> {
+        Err(SQLError::Routine {
+            sqlstate: "42704".into(),
+            message: "data model catalog is unavailable".into(),
+        })
+    }
+
     /// A call can name a visible type. A missing type leaves ordinary overload
     /// resolution in charge. Catalog-free contexts see only built-in types.
     fn lookup_type_call_with_control(

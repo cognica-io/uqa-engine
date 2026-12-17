@@ -151,6 +151,16 @@ fn builtin_types<'a>(
 ) -> Result<Types<'a>, SQLError> {
     let name =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
+    if let Some(bound) = request
+        .binding
+        .and_then(crate::ast::FunctionBinding::model_scan)
+    {
+        let model = routines.model_signature(
+            crate::catalog::extensions::ScanRequest::Bound(bound),
+            control,
+        )?;
+        return fixed(&model.types, control);
+    }
     if let Some(outputs) = super::FixedRecordOutput::for_call(name.as_str(), request.binding) {
         return fixed(outputs.types, control);
     }

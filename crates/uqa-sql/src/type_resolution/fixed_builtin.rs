@@ -243,7 +243,7 @@ pub(super) fn bind_call(
 ) -> String {
     if matches!(
         binding.as_ref().and_then(|b| b.dispatch),
-        Some(FunctionDispatch::Range { .. })
+        Some(FunctionDispatch::Range { .. } | FunctionDispatch::DeclaredRange { .. })
     ) {
         return name;
     }

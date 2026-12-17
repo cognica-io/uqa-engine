@@ -127,7 +127,7 @@ ffi_fn!(uqa_value_get_range_bounds(value: *const UQAValue, out: *mut UQARangeBou
     let ranges = observed(value, false)?;
     if ranges.bounds.get().is_none() {
         let native = ranges.native.bounds().ok_or_else(wrong_type)?;
-        let child = |bound| UQAValue::borrowed_with_session(bound, Some(&ranges.descriptor.endpoint), value.session.as_ref());
+        let child = |bound| value.borrowed_child(bound, Some(&ranges.descriptor.endpoint));
         let lower = native.lower.map(child).transpose()?;
         let upper = native.upper.map(child).transpose()?;
         let flags = if native.empty { UQA_RANGE_EMPTY } else {
@@ -163,7 +163,7 @@ ffi_fn!(uqa_value_get_range(value: *const UQAValue, index: u32, out: *mut *const
         let (native, memory) = native.into_parts();
         let (ty, type_memory) = ranges.range_type.clone_with_control(&control)?.into_parts();
         let parameter = control.finish(SQLParam::typed_scalar(native, ty), control.combine(memory, type_memory))?;
-        UQAValue::owned(parameter, value.session.clone())
+        value.owned_child(parameter)
     })?;
     Ok(UQA_OK)
 });

@@ -149,19 +149,27 @@ pub struct ResolvedTypeExport<'a> {
 /// Offsets refer to the final, sorted declaration order in this same
 /// immutable snapshot. No pointer into a movable descriptor is retained.
 #[derive(Debug, Default)]
-pub(super) struct TypeIndex {
+pub(super) struct ExportIndex {
+    pub(super) models: BTreeMap<super::models::ModelExportKey, (Arc<str>, usize)>,
     definitions: BTreeMap<TypeExportKey, (Arc<str>, usize)>,
     symbols: BTreeMap<String, (TypeExportKey, TypeFunction)>,
 }
 
-impl TypeIndex {
+impl ExportIndex {
     pub(super) fn build<'a>(
         entries: impl Iterator<Item = &'a RegisteredExtension>,
     ) -> BTreeMap<String, Self> {
         let mut packages = BTreeMap::<String, Self>::new();
-        for entry in entries.filter(|entry| !entry.definition().types.is_empty()) {
+        for entry in entries.filter(|entry| {
+            !entry.definition().types.is_empty() || !entry.definition().models.is_empty()
+        }) {
             let index = packages.entry(entry.package().key.clone()).or_default();
             let name = Arc::<str>::from(entry.definition().name.as_str());
+            for (offset, descriptor) in entry.definition().models.iter().enumerate() {
+                index
+                    .models
+                    .insert(descriptor.id, (Arc::clone(&name), offset));
+            }
             for (offset, descriptor) in entry.definition().types.iter().enumerate() {
                 index
                     .definitions
@@ -192,7 +200,7 @@ impl ExtensionRegistry {
     }
 
     pub fn type_export(&self, package: &str, id: TypeExportKey) -> Option<ResolvedTypeExport<'_>> {
-        let (name, offset) = self.type_index.get(package)?.definitions.get(&id)?;
+        let (name, offset) = self.export_index.get(package)?.definitions.get(&id)?;
         let extension = self.get(name)?;
         Some(ResolvedTypeExport {
             extension,
@@ -206,7 +214,7 @@ impl ExtensionRegistry {
         package: &str,
         symbol: &str,
     ) -> Option<(ResolvedTypeExport<'_>, TypeFunction)> {
-        let &(id, operation) = self.type_index.get(package)?.symbols.get(symbol)?;
+        let &(id, operation) = self.export_index.get(package)?.symbols.get(symbol)?;
         Some((self.type_export(package, id)?, operation))
     }
 }

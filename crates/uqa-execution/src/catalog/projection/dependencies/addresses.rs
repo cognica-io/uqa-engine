@@ -10,14 +10,15 @@ use super::objects::{CatalogObjects, ConstraintOwner, MemberObject, RelationKind
 use uqa_core::RelationIdentity;
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, FOREIGN_SERVER_CLASS,
-    FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS,
-    REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
+    FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, TYPE_CLASS,
+    USER_MAPPING_CLASS,
 };
 
 /// A user object of the catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogObject {
     Extension(u32),
+    ModelInstance(u32),
     EventTrigger {
         name: String,
         oid: u32,
@@ -37,6 +38,9 @@ pub enum CatalogObject {
     Type(u32),
     /// The explicit cast removed with its range declaration.
     RangeCast,
+    IndexSupport(ObjectAddress),
+    Operator(u32),
+    Cast(uqa_sql::catalog::casts::CastKey),
     /// A generated array type, which is part of its element type.
     ArrayType {
         element: u32,
@@ -121,6 +125,10 @@ impl CatalogObjects {
     /// The object `address` names; `None` for one that does not exist or is not a user object.
     pub(super) fn catalog_object(&self, address: ObjectAddress) -> Option<CatalogObject> {
         match address.class_id {
+            uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS if address.sub_id == 0 => self
+                .model_instances
+                .get(&address.object_id)
+                .map(|_| CatalogObject::ModelInstance(address.object_id)),
             uqa_sql::catalog::dependencies::EXTENSION_CLASS if address.sub_id == 0 => self
                 .extensions
                 .get(&address.object_id)
@@ -206,17 +214,7 @@ impl CatalogObjects {
             NAMESPACE_CLASS => self
                 .namespace_name(address.object_id)
                 .map(|name| CatalogObject::Schema(name.to_string())),
-            uqa_sql::catalog::dependencies::CAST_CLASS
-            | CONSTRAINT_CLASS
-            | ATTRIBUTE_DEFAULT_CLASS
-            | POLICY_CLASS
-            | REWRITE_CLASS
-            | TRIGGER_CLASS
-            | uqa_sql::catalog::dependencies::PUBLICATION_CLASS
-            | uqa_sql::catalog::dependencies::PUBLICATION_NAMESPACE_CLASS
-            | uqa_sql::catalog::dependencies::PUBLICATION_RELATION_CLASS
-            | uqa_sql::catalog::dependencies::EVENT_TRIGGER_CLASS => self.member_object(address),
-            _ => None,
+            _ => self.member_object(address),
         }
     }
 
@@ -308,6 +306,9 @@ impl CatalogObjects {
                 name: name.clone(),
                 oid: address.object_id,
             },
+            MemberObject::IndexSupport => CatalogObject::IndexSupport(address),
+            MemberObject::Operator => CatalogObject::Operator(address.object_id),
+            MemberObject::Cast(key) => CatalogObject::Cast(*key),
             MemberObject::RangeCast { .. } => CatalogObject::RangeCast,
             MemberObject::Membership { .. } => return None,
         })

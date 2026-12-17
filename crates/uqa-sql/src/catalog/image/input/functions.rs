@@ -8,8 +8,8 @@
 
 use super::super::function_dispatch::OperationTag;
 use super::super::function_dispatch::{
-    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, FIXED_PROCEDURE_TAG, OBJECT_PRIVILEGE_TAG,
-    TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
+    CATALOG_BINARY_TAG, CONDITIONAL_EXPRESSION_TAG, DECLARED_CAST_TAG, DECLARED_RANGE_TAG,
+    FIXED_PROCEDURE_TAG, MODEL_REPORT_TAG, OBJECT_PRIVILEGE_TAG, TEXT_OUTPUT_TAG, TYPE_SUPPORT_TAG,
 };
 use super::{invalid, Fields, Input};
 use crate::{
@@ -37,28 +37,81 @@ impl Fields<'_> {
             .ok_or_else(|| invalid("fixed procedure OID"))
     }
 
+    async fn cast_operation(&mut self) -> Result<FunctionDispatch, SQLError> {
+        use crate::catalog::casts::{CastKey, CastOperation};
+        let [method] = self.binary.array().await?;
+        let source = u32::from_le_bytes(self.binary.array().await?);
+        let target = u32::from_le_bytes(self.binary.array().await?);
+        CastKey::new(source, target)
+            .and_then(|key| CastOperation::from_code(key, method))
+            .map(FunctionDispatch::from)
+            .ok_or_else(|| invalid("declared cast operation"))
+    }
+
+    async fn typed_operation<T: OperationTag>(
+        &mut self,
+        dispatch: fn(T, u32) -> FunctionDispatch,
+    ) -> Result<FunctionDispatch, SQLError> {
+        let operation = self.operation().await?;
+        let type_oid = u32::from_le_bytes(self.binary.array().await?);
+        Ok(dispatch(operation, type_oid))
+    }
+
+    async fn pattern(&mut self) -> Result<FunctionDispatch, SQLError> {
+        Ok(FunctionDispatch::Pattern {
+            operator: self.operation().await?,
+            oid: self
+                .optional_number()
+                .await?
+                .map(|oid| {
+                    NonZeroU32::new(oid).ok_or_else(|| invalid("zero pattern operator identifier"))
+                })
+                .transpose()?,
+        })
+    }
+    async fn type_function(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
+        use FunctionDispatch as D;
+        Ok(match tag {
+            42 => D::Range {
+                operation: self.operation().await?,
+                subtype: self.operation().await?,
+                multirange: self.flag().await?,
+            },
+            DECLARED_RANGE_TAG => {
+                self.typed_operation(|operation, type_oid| D::DeclaredRange {
+                    operation,
+                    type_oid,
+                })
+                .await?
+            }
+            43 => {
+                self.typed_operation(|operation, type_oid| D::Enum {
+                    operation,
+                    type_oid,
+                })
+                .await?
+            }
+            _ => return Err(invalid("type function tag")),
+        })
+    }
+
     async fn dispatch_payload(&mut self, tag: u8) -> Result<FunctionDispatch, SQLError> {
         use FunctionDispatch as D;
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
             CATALOG_BINARY_TAG => D::CatalogBinary,
+            DECLARED_CAST_TAG => self.cast_operation().await?,
             TEXT_OUTPUT_TAG => D::TextOutput(self.operation().await?),
+            MODEL_REPORT_TAG => D::ModelReport(self.operation().await?),
             FIXED_PROCEDURE_TAG => self.fixed_procedure().await?,
-            TYPE_SUPPORT_TAG => D::TypeSupport {
-                operation: self.operation().await?,
-                type_oid: u32::from_le_bytes(self.binary.array().await?),
-            },
-            1 => D::Pattern {
-                operator: self.operation().await?,
-                oid: self
-                    .optional_number()
-                    .await?
-                    .map(|oid| {
-                        NonZeroU32::new(oid)
-                            .ok_or_else(|| invalid("zero pattern operator identifier"))
-                    })
-                    .transpose()?,
-            },
+            TYPE_SUPPORT_TAG => {
+                self.typed_operation(|operation, type_oid| D::TypeSupport {
+                    operation,
+                    type_oid,
+                })
+                .await?
+            }
+            1 => self.pattern().await?,
             2 => D::PatternEscape {
                 similar: self.flag().await?,
             },
@@ -120,15 +173,7 @@ impl Fields<'_> {
                 as_text: self.flag().await?,
                 path: self.flag().await?,
             },
-            42 => D::Range {
-                operation: self.operation().await?,
-                subtype: self.operation().await?,
-                multirange: self.flag().await?,
-            },
-            43 => D::Enum {
-                operation: self.operation().await?,
-                type_oid: u32::from_le_bytes(self.binary.array().await?),
-            },
+            42 | DECLARED_RANGE_TAG | 43 => self.type_function(tag).await?,
             44 => D::MergeAction,
             CONDITIONAL_EXPRESSION_TAG => D::Conditional(self.operation().await?),
             OBJECT_PRIVILEGE_TAG => D::ObjectPrivilege(self.operation().await?),

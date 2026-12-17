@@ -42,6 +42,7 @@ impl ObserveAllocations for crate::ast::BaseTypeReference {
 
 inline!(
     AssignmentPathStep,
+    crate::catalog::extensions::models::ModelOrder,
     IntervalFields,
     RangeSubtype,
     DroppedCompositeAttribute,
@@ -99,6 +100,8 @@ impl ObserveAllocations for FunctionValueBinding {
         observer: &mut AllocationObserver<'a, '_>,
     ) -> Result<(), ValueRetentionError> {
         match self {
+            Self::Operator(_) | Self::OperatorSyntax(_) | Self::OperatorNamespace(_) => {}
+            Self::ModelScan(scan) => observer.child(&scan.access)?,
             Self::OutputTypes(types) => observer.child(types)?,
             Self::CompositeField(value0) => {
                 observer.child(value0)?;
@@ -224,6 +227,8 @@ impl ObserveAllocations for ColumnType {
             Self::InternalChar => {}
             Self::Regproc => {}
             Self::Regprocedure => {}
+            Self::Regoper => {}
+            Self::Regoperator => {}
             Self::Regclass => {}
             Self::Regnamespace => {}
             Self::Regcollation => {}

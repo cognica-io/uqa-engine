@@ -14,6 +14,9 @@ use rusqlite::OptionalExtension;
 use uqa_sql::{plan::ConflictPlan, SQLError};
 use uqa_storage::document_store::Document;
 
+mod compared;
+use crate::catalog::index::ordered::comparison_order;
+
 pub enum CurrentInsertConflict {
     Overlay,
     Base(PhysicalDocumentIdentity),
@@ -22,11 +25,36 @@ pub enum CurrentInsertConflict {
 /// Disk-backed view of rows inserted or rewritten earlier by the same INSERT command. `PostgreSQL` resolves `ON CONFLICT` inputs sequentially: a key moved away by an earlier update becomes insertable, while a later `DO UPDATE` that reaches a row already inserted or updated by the command raises 21000. Keeping the exact key index in a temporary `SQLite` database preserves those semantics without retaining a cardinality-sized map above `work_mem`.
 pub struct InsertConflictOverlay {
     connection: rusqlite::Connection,
+    compared: compared::ComparedKeys,
     _directory: tempfile::TempDir,
     constraint_table: String,
     constraints: Vec<uqa_sql::catalog::index::EnforcedKey>,
     relevant_constraints: Vec<usize>,
     next_insert_identity: u64,
+}
+
+fn speculative_indexes(
+    catalog: &dyn uqa_sql::semantics::conflict::ConflictCatalog,
+    table: &str,
+    constraints: &[uqa_sql::catalog::index::EnforcedKey],
+    conflict: &ConflictPlan,
+) -> Result<Vec<usize>, SQLError> {
+    use uqa_sql::semantics::conflict::{conflict_key_indices, ArbiterReference};
+    let selected = conflict_key_indices(catalog, table, constraints, conflict)?;
+    // Opening the relation for speculative insertion requires equality support
+    // from every unique index, including ones outside the inference target.
+    for key in constraints {
+        if comparison_order(&key.key_order, &key.key_types) {
+            for id in key
+                .key_order
+                .iter()
+                .filter_map(|term| term.operator_class_oid)
+            {
+                catalog.arbiter_class(ArbiterReference::Speculative(id))?;
+            }
+        }
+    }
+    Ok(selected)
 }
 
 impl InsertConflictOverlay {
@@ -39,15 +67,12 @@ impl InsertConflictOverlay {
             .catalog
             .enforced_keys(table)
             .map_err(|error| dml_storage_error("INSERT conflict overlay", error))?;
-        let relevant_constraints = uqa_sql::semantics::conflict::conflict_key_indices(
-            context.catalog,
-            table,
-            &constraints,
-            on_conflict,
-        )?;
+        let relevant_constraints =
+            speculative_indexes(context.catalog, table, &constraints, on_conflict)?;
         let (connection, directory) = open_conflict_database()?;
         Ok(Self {
             connection,
+            compared: compared::ComparedKeys::default(),
             _directory: directory,
             constraint_table: table.to_owned(),
             constraints,
@@ -69,12 +94,8 @@ impl InsertConflictOverlay {
             .catalog
             .enforced_keys(table)
             .map_err(|error| dml_storage_error("INSERT conflict overlay", error))?;
-        let relevant_constraints = uqa_sql::semantics::conflict::conflict_key_indices(
-            context.catalog,
-            table,
-            &constraints,
-            on_conflict,
-        )?;
+        let relevant_constraints =
+            speculative_indexes(context.catalog, table, &constraints, on_conflict)?;
         self.constraints = constraints;
         self.relevant_constraints = relevant_constraints;
         table.clone_into(&mut self.constraint_table);
@@ -95,10 +116,14 @@ impl InsertConflictOverlay {
             let Some(values) = constraint.values(context, table, document)? else {
                 continue;
             };
-            let selected = constraint.comparison_values(context, &values)?;
-            let key = crate::distinct::canonical_constraint_key(&selected, Some(context.values))
-                .map_err(crate::physical::physical_exec_error)?;
-            let overlay = self
+            let present = if comparison_order(&constraint.key_order, &constraint.key_types) {
+                self.compared.contains(context, constraint, &values)?
+            } else {
+                let selected = constraint.comparison_values(context, &values)?;
+                let key =
+                    crate::distinct::canonical_constraint_key(&selected, Some(context.values))
+                        .map_err(crate::physical::physical_exec_error)?;
+                let overlay = self
                 .connection
                 .query_row(
                     "SELECT 1 FROM overlay_keys WHERE physical_table = ?1 AND constraint_index = ?2 AND key = ?3",
@@ -109,7 +134,9 @@ impl InsertConflictOverlay {
                 .map_err(|error| {
                     SQLError::Internal(format!("probe INSERT conflict overlay: {error}"))
                 })?;
-            if overlay.is_some() {
+                overlay.is_some()
+            };
+            if present {
                 return Ok(Some(CurrentInsertConflict::Overlay));
             }
             let Some(doc_id) = constraint.find_conflict(context, table, &values, None)? else {
@@ -191,6 +218,10 @@ impl InsertConflictOverlay {
             let Some(values) = constraint.values(context, table, document)? else {
                 continue;
             };
+            if comparison_order(&constraint.key_order, &constraint.key_types) {
+                self.compared.capture(context, constraint, values)?;
+                continue;
+            }
             let selected = constraint.comparison_values(context, &values)?;
             let key = crate::distinct::canonical_constraint_key(&selected, Some(context.values))
                 .map_err(crate::physical::physical_exec_error)?;
@@ -251,12 +282,8 @@ pub fn find_insert_conflict(
         .catalog
         .enforced_keys(constraint_table)
         .map_err(|err| dml_storage_error("INSERT conflict lookup", err))?;
-    for index in uqa_sql::semantics::conflict::conflict_key_indices(
-        context.catalog,
-        constraint_table,
-        &constraints,
-        on_conflict,
-    )? {
+    for index in speculative_indexes(context.catalog, constraint_table, &constraints, on_conflict)?
+    {
         let constraint = &constraints[index];
         let Some(values) = constraint.values(context, table, document)? else {
             continue;

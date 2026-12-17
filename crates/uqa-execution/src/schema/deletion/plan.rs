@@ -104,11 +104,15 @@ impl DeletionPlan {
                 | CatalogObject::DomainConstraint { .. }
                 | CatalogObject::Routine { .. }
                 | CatalogObject::Schema(_)
+                | CatalogObject::IndexSupport(_)
+                | CatalogObject::Operator(_)
+                | CatalogObject::Cast(_)
                 | CatalogObject::Transform(_)
                 | CatalogObject::EventTrigger { .. }
                 | CatalogObject::Collation(_)
                 | CatalogObject::Statistics(_)
                 | CatalogObject::Extension(_)
+                | CatalogObject::ModelInstance(_)
                 | CatalogObject::Publication { .. }
                 | CatalogObject::TextSearch(_)
                 | CatalogObject::LargeObject(_)
@@ -293,11 +297,15 @@ fn removed_with_another_target(
         | CatalogObject::Trigger { .. }
         | CatalogObject::Routine { .. }
         | CatalogObject::Schema(_)
+        | CatalogObject::IndexSupport(_)
+        | CatalogObject::Operator(_)
+        | CatalogObject::Cast(_)
         | CatalogObject::Transform(_)
         | CatalogObject::EventTrigger { .. }
         | CatalogObject::Collation(_)
         | CatalogObject::Statistics(_)
         | CatalogObject::Extension(_)
+        | CatalogObject::ModelInstance(_)
         | CatalogObject::Publication { .. }
         | CatalogObject::TextSearch(_)
         | CatalogObject::LargeObject(_)

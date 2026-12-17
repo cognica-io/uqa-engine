@@ -14,14 +14,16 @@ fn installed_headers_compile_independently_in_each_linkage_mode() {
     let source = output.path().join("headers.c");
     let copyright =
         "/*\n * Unified Query Algebra\n *\n * Copyright (c) 2023-2026 Cognica, Inc.\n */\n";
-    for header in [
-        "uqa_export.h",
-        "uqa.h",
-        "uqa_backup.h",
-        "uqa_udf.h",
-        "uqa_arrow.h",
-        "uqa_log.h",
-    ] {
+    let directory = root.join("include/uqa");
+    let mut headers = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "h"))
+        .collect::<Vec<_>>();
+    assert!(!headers.is_empty());
+    headers.sort();
+    for path in headers {
+        let header = path.file_name().unwrap().to_str().unwrap();
         std::fs::write(&source, format!("{copyright}\n#include <uqa/{header}>\n")).unwrap();
         for (compiler, language, standard) in [("cc", "c", "c11"), ("c++", "c++", "c++17")] {
             for mode in [None, Some("UQA_BUILD_SHARED"), Some("UQA_USE_SHARED")] {

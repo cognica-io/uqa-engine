@@ -8,7 +8,7 @@
 
 use super::{
     carrier_error,
-    traversal::{parameter, Frame, Input, Stack},
+    traversal::{Frame, Input, Stack},
     validate_type, ColumnType, Encoder, SQLError, Value,
 };
 use crate::expr::{RangeComparisonValue, RangeValueDescriptor, SQLRecordView};
@@ -61,7 +61,7 @@ impl Encoder<'_, '_> {
         if matches!(value, Value::Null) {
             self.bytes.as_mut_slice()[null_position + 3] = 1;
         }
-        let field = parameter(
+        let field = crate::SQLParam::typed_scalar_with_control(
             self.control.copy_value(value)?,
             element.clone_with_control(&self.control)?,
             &self.control,
@@ -151,7 +151,7 @@ impl Encoder<'_, '_> {
             };
             value
         };
-        let field = parameter(
+        let field = crate::SQLParam::typed_scalar_with_control(
             value,
             element.clone_with_control(&self.control)?,
             &self.control,

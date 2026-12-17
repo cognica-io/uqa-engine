@@ -262,9 +262,18 @@ pub fn validate_assignment_source<E>(
     target: &AssignmentTarget<E>,
     required: &ColumnType,
     source: Option<&ColumnType>,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
 ) -> Result<(), SQLError> {
     if let Some(source) = source {
-        if !crate::assignment_type_compatible(source, required) {
+        if !crate::assignment_type_compatible(source, required)
+            && crate::type_resolution::declared_cast(
+                source,
+                required,
+                catalog,
+                crate::ast::CastContext::Assignment,
+            )
+            .is_none()
+        {
             // `transformAssignmentIndirection` names the innermost field it assigns through.
             let levels = assignment_levels(&target.indirection);
             let name = levels

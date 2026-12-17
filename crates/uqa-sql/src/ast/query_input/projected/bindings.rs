@@ -11,13 +11,25 @@ use crate::ast::{
     RoutineVariadicMode,
 };
 use crate::catalog::builtin_routines::{BackendFunction, TextOutputFunction};
+use crate::catalog::extensions::{BoundModelScan, ModelReport};
 use crate::catalog::record_function::CatalogRecord;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
 projected_enum!(FunctionValueBinding {
     CompositeField as "composite_field"(value),
     Assignment as "assignment"(value),
-    OutputTypes as "output_types"(value)
+    OutputTypes as "output_types"(value),
+    Operator as "operator"(value),
+    OperatorSyntax as "operator_syntax"(value),
+    OperatorNamespace as "operator_namespace"(value),
+    ModelScan as "model_scan"(value)
+});
+
+projected_struct!(BoundModelScan {
+    oid: required,
+    object_id: required,
+    schema_generation: required,
+    operation: required
 });
 
 projected_struct!(CompositeFieldBinding {
@@ -39,14 +51,24 @@ projected_struct!(OperatorResolutionError {
     message: required
 });
 
+use crate::catalog::casts::CastKey;
+projected_struct!(CastKey {
+    source: required,
+    target: required
+});
+
 projected_enum!(FunctionDispatch {
+    BinaryCast(value),
+    InputOutputCast(value),
     NumericOperator(value),
     CatalogBinary,
     TypeSupport { operation: required, type_oid: required },
     ObjectPrivilege(value),
     CatalogRecord as "LockObservation"(value),
+    ModelReport(value),
     Backend(value),
     IndexBuildPhaseName,
+    OperatorProcedure(value),
     TextOutput(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
@@ -90,6 +112,7 @@ projected_enum!(FunctionDispatch {
     JsonPath { as_text: required, jsonb: required },
     JsonExtract { as_text: required, path: required },
     Range { operation: required, subtype: required, multirange: required },
+    DeclaredRange { operation: required, type_oid: required },
     Enum { operation: required, type_oid: required },
     MergeAction,
     Conditional(value)
@@ -121,6 +144,12 @@ projected_enum!(TextOutputFunction {
     Concat,
     ConcatWithSeparator,
     Format
+});
+
+projected_enum!(ModelReport {
+    Instances,
+    Operations,
+    Statistics
 });
 
 projected_enum!(CatalogRecord {
@@ -217,6 +246,19 @@ projected_enum!(RangeFunctionOperation {
     DoesNotExtendLeft
 });
 
+use crate::catalog::operators::ScalarOperator;
+projected_enum!(ScalarOperator {
+    Overlap,
+    Contains,
+    ContainedBy,
+    Match,
+    PathExists,
+    Adjacent,
+    DeletePath,
+    HasKey,
+    HasAnyKey,
+    HasAllKeys
+});
 projected_enum!(NumericOperator {
     Modulo,
     Power,

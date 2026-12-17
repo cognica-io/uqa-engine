@@ -6,8 +6,10 @@
 
 //! Run the extensibility scenario through the Rust engine API.
 
-#[cfg(test)]
+mod dictionary;
+mod model_support;
 mod rational;
+mod series;
 
 use uqa_core::Value;
 use uqa_engine::{
@@ -17,7 +19,8 @@ use uqa_engine::{
 use uqa_sql::SQLError;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let engine = Engine::new();
+    let engine = series::startup()?.in_memory()?;
+    series::run(&engine)?;
     load_samples(&engine)?;
     let options = SQLFunctionOptions::read_only(SQLFunctionVolatility::Immutable);
     engine.register_scalar_function_with_options("normalize_label", options, normalize_label)?;
@@ -31,6 +34,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         results.scalar.rows
     );
     engine.close()?;
+    let exact = uqa_engine::DatabaseStartup::default()
+        .with_extensions(rational::registry()?)
+        .in_memory()?;
+    series::run_exact(&exact)?;
+    exact.close()?;
+    let inventory = dictionary::startup()?.in_memory()?;
+    dictionary::run(&inventory)?;
+    inventory.close()?;
     Ok(())
 }
 

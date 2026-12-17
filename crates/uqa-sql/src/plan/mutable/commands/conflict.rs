@@ -30,6 +30,7 @@ impl MutableCommandPlan {
             if !matches!(
                 conflict.constraint,
                 crate::ast::ConflictTargetConstraint::Collations(_)
+                    | crate::ast::ConflictTargetConstraint::Qualified { .. }
             ) && conflict
                 .expressions
                 .iter()

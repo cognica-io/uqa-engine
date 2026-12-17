@@ -7,6 +7,7 @@
 use super::Engine;
 use crate::transactions::prepared::PreparedOperation;
 use std::sync::{Arc, Weak};
+use uqa_sql::copy::ClientStatement;
 use uqa_sql::{ColumnType, RowSchema, SQLError, SQLParam, SQLResult};
 
 /// A session-owned prepared definition's identity. Removing and recreating its catalog name never rebinds this handle.
@@ -43,6 +44,16 @@ impl Engine {
         sql: &str,
         declared: &[ColumnType],
     ) -> Result<PreparedStatement, SQLError> {
+        self.prepare_client_statement(sql, declared)?.into_sql()
+    }
+
+    /// Parse one protocol statement, retaining a validated stream command when
+    /// the caller can carry COPY bytes outside the SQL message.
+    pub fn prepare_client_statement(
+        &self,
+        sql: &str,
+        declared: &[ColumnType],
+    ) -> Result<ClientStatement<PreparedStatement>, SQLError> {
         self.with_prepared_registration(
             Some(sql),
             |engine| {
@@ -163,6 +174,58 @@ impl Engine {
         statement: &PreparedStatement,
         params: &[SQLParam],
     ) -> Result<SQLResult, SQLError> {
+        self.with_prepared_binding(
+            statement,
+            params.len(),
+            |entry| entry.source_sql.clone(),
+            |sql| {
+                let text = sql.as_ref().map(|sql| sql.as_str());
+                let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self, text);
+                uqa_execution::statement::batch::execute_prepared_statement(
+                    &self.batch_execution_context(),
+                    Arc::clone(&statement.source),
+                    &statement.name,
+                    text,
+                    params,
+                    nested,
+                )
+            },
+        )
+    }
+
+    /// Admit client parameter conversion only after validating the prepared identity,
+    /// parameter count and transaction state. Input hooks run in the statement context.
+    pub fn bind_prepared_input<T>(
+        &self,
+        statement: &PreparedStatement,
+        parameter_count: usize,
+        produce: impl FnOnce(
+            &[Option<ColumnType>],
+            &uqa_core::memory::ProductionControl<'_>,
+        ) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        self.with_prepared_binding(
+            statement,
+            parameter_count,
+            |entry| entry.parameter_types.clone(),
+            |types| {
+                let _thread = self.statement_thread_context().enter();
+                let resources =
+                <Self as uqa_execution::routines::context::RoutineStatements>::planning_resources(
+                    self,
+                )?;
+                produce(&types, &resources.control())
+            },
+        )
+    }
+
+    fn with_prepared_binding<I, T>(
+        &self,
+        statement: &PreparedStatement,
+        parameter_count: usize,
+        retain: impl FnOnce(&super::PreparedStatementPlan) -> I,
+        run: impl FnOnce(I) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
         crate::queries::SQLExecutionScope::command(self, || {
             self.run_prepared_operation(
                 || {
@@ -173,29 +236,18 @@ impl Engine {
                         .ok_or_else(|| statement.invalid())?;
                     uqa_sql::prepared::validate_host_parameter_count(
                         &statement.name,
-                        params.len(),
+                        parameter_count,
                         entry.parameter_types.len(),
                     )?;
                     Ok((
                         PreparedOperation::Bind {
                             statement: Arc::clone(&statement.source),
-                            parameter_count: params.len(),
+                            parameter_count,
                         },
-                        entry.source_sql.clone(),
+                        retain(entry),
                     ))
                 },
-                |sql| {
-                    let text = sql.as_ref().map(|sql| sql.as_str());
-                    let (_execution, nested) = crate::queries::SQLExecutionScope::enter(self, text);
-                    uqa_execution::statement::batch::execute_prepared_statement(
-                        &self.batch_execution_context(),
-                        Arc::clone(&statement.source),
-                        &statement.name,
-                        text,
-                        params,
-                        nested,
-                    )
-                },
+                run,
             )
         })
     }
@@ -219,7 +271,7 @@ impl Engine {
     ) -> Result<(), uqa_sql::SQLError> {
         self.with_prepared_registration(
             None,
-            |_| Ok(Arc::new(definition)),
+            |_| Ok(ClientStatement::SQL(Arc::new(definition))),
             |engine, definition| {
                 uqa_execution::statement::prepared::register_statement(
                     &engine.prepared_registration_context(),
@@ -227,7 +279,8 @@ impl Engine {
                     definition.as_ref().clone(),
                 )
             },
-        )
+        )?
+        .into_sql()
     }
 
     pub(crate) fn prepared_parameter_types(

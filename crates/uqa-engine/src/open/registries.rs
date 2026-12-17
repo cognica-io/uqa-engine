@@ -103,11 +103,16 @@ impl Engine {
             self.durable.security_labels.read().budget(),
         )?;
         self.durable.security_labels.write().replace_durable(labels);
-        let transforms = uqa_execution::catalog::transforms::persistence::restore(
-            catalog,
-            self.durable.transforms.read().budget(),
-        )?;
-        self.durable.transforms.write().replace_durable(transforms);
+        macro_rules! restore_support {
+            ($field:ident) => {{
+                let registry = uqa_execution::catalog::$field::persistence::restore(
+                    catalog,
+                    self.durable.$field.read().budget(),
+                )?;
+                self.durable.$field.write().replace_durable(registry);
+            }};
+        }
+        type_support_catalogs!(restore_support);
         let event_triggers = uqa_execution::catalog::event_triggers::persistence::restore(
             catalog,
             self.durable.event_triggers.read().budget(),
@@ -221,7 +226,7 @@ impl Engine {
         let restored = self.restored_catalog_read_view();
         uqa_execution::catalog::range_type::validate_catalog(&restored)
             .and_then(|()| {
-                uqa_execution::catalog::image_validation::validate_transforms(
+                uqa_execution::catalog::image_validation::validate_type_support(
                     &restored,
                     restored.snapshot().definitions.transforms.budget(),
                     &self.runtime.cancellation,

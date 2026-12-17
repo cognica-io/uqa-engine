@@ -86,15 +86,22 @@ pub(super) fn usize_from_u32(value: u32, context: &str) -> Result<usize> {
         .map_err(|_| Error::from_reason(format!("{context} exceeds the platform usize range")))
 }
 
-pub(super) type ParamInput<'env> = Either<ClassInstance<'env, SQLParam>, Unknown<'env>>;
+pub(super) type ParamInput<'env> = super::Either3<
+    ClassInstance<'env, SQLParam>,
+    ClassInstance<'env, super::ExtensionValue>,
+    Unknown<'env>,
+>;
 
 pub(super) fn params_from_input(params: Option<Vec<ParamInput<'_>>>) -> Result<Vec<CoreSQLParam>> {
     params
         .unwrap_or_default()
         .into_iter()
         .map(|param| match param {
-            Either::A(instance) => Ok(instance.inner.clone()),
-            Either::B(unknown) => Ok(CoreSQLParam::scalar(value_from_unknown(&unknown)?)),
+            super::Either3::A(instance) => Ok(instance.inner.clone()),
+            super::Either3::B(extension) => Ok(CoreSQLParam::scalar(uqa_core::Value::Extension(
+                extension.inner.clone(),
+            ))),
+            super::Either3::C(unknown) => Ok(CoreSQLParam::scalar(value_from_unknown(&unknown)?)),
         })
         .collect()
 }

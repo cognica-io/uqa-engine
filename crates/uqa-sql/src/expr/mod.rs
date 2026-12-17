@@ -123,9 +123,10 @@ mod temporal_input;
 mod text_output;
 mod value_catalog;
 pub mod variadic_any;
-pub(crate) use value_catalog::ValueCompositeCatalog;
+pub(crate) use value_catalog::{invoke_binary_support, invoke_support, ValueCompositeCatalog};
 pub use value_catalog::{
-    type_by_oid_with_control, EngineValueCatalog, SQLRecordFields, SQLRecordView, SQLValueCatalog,
+    invoke_comparison, type_by_oid_with_control, EngineValueCatalog, SQLRecordFields,
+    SQLRecordView, SQLValueCatalog,
 };
 
 #[cfg(test)]
@@ -210,18 +211,21 @@ pub use call_arguments::{
     call_argument_name, call_argument_value, evaluate_call_args, validate_named_argument_order,
     validate_named_argument_order_with_control, variadic_argument_value, wrap_variadic_argument,
 };
+pub use call_dispatch::resolve_oid_alias;
 pub use call_dispatch::{
     builtin_named_args, eval_bound_builtin_function_call, eval_builtin_function_call,
     eval_builtin_function_call_with_control, eval_function_call,
     eval_generated_function_call_with_control,
 };
+pub(crate) use context::convert_declared;
 pub use context::{
     cast_value_with_numeric_resolution_with_control, cast_value_with_resolution_with_control,
     cast_value_with_scoped_resolution, cast_value_with_type_resolution,
     cast_value_with_type_resolution_with_control, coercion_type_name, format_regtype_value,
     format_regtype_value_with_control, read_catalog_array_input, read_catalog_input,
-    read_catalog_input_with_control, CatalogCastScope, CatalogInputFunctions, EngineHook,
-    EvalContext, RetainedCatalogCast, RowKeySpace, RowLookup, ScopedCastResult,
+    read_catalog_input_with_control, read_postgres_text_with_control, CatalogCastScope,
+    CatalogInputFunctions, EngineHook, EvalContext, RetainedCatalogCast, RowKeySpace, RowLookup,
+    ScopedCastResult,
 };
 pub(crate) use context::{
     format_regtype_value_with_catalog_and_control, requires_catalog_constant_input,

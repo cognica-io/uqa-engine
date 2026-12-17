@@ -14,6 +14,27 @@ use super::{
 };
 
 #[test]
+fn stored_operator_dispatch_requires_a_matching_catalog_kernel() {
+    let different = FunctionDispatch::IndexBuildPhaseName
+        .fixed_procedure_oid()
+        .unwrap();
+    let wrong = FunctionBinding::dispatched(FunctionDispatch::OperatorProcedure(different));
+    let bytes = serde_json::to_vec(&wrong).unwrap();
+    assert!(serde_json::from_slice::<FunctionBinding>(&bytes).is_err());
+
+    let selected = crate::catalog::operators::OPERATORS
+        .iter()
+        .find_map(|operator| crate::catalog::operators::procedure_oid(i64::from(operator.function)))
+        .unwrap();
+    let valid = FunctionBinding::dispatched(FunctionDispatch::OperatorProcedure(selected));
+    let bytes = serde_json::to_vec(&valid).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<FunctionBinding>(&bytes).unwrap(),
+        valid
+    );
+}
+
+#[test]
 fn reg_alias_scalar_and_array_names_preserve_type_identity() {
     assert_eq!(
         ColumnType::from_sql_name("pg_catalog.regclass").unwrap(),

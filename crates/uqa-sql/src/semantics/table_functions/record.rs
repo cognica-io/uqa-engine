@@ -19,6 +19,10 @@ pub(crate) struct FixedRecordOutput {
 
 impl FixedRecordOutput {
     pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        if let Some(report) = crate::catalog::extensions::ModelReport::for_call(name, binding) {
+            let (names, types) = report.columns();
+            return Some(Self { names, types });
+        }
         if let Some(operation) =
             crate::catalog::record_function::CatalogRecord::for_call(name, binding)
         {

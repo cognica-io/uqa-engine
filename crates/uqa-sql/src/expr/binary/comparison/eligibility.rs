@@ -45,7 +45,7 @@ pub async fn value_comparison_can_fail_from(
 
 fn children(value: &Value) -> (bool, Option<std::slice::Iter<'_, Value>>) {
     match value {
-        Value::Datum(_) => (true, None),
+        Value::Datum(_) | Value::Extension(_) => (true, None),
         Value::LegacyVector(vector) => (
             vector.kind() == uqa_core::LegacyVectorKind::Oid && !vector.has_vector_layout(),
             None,

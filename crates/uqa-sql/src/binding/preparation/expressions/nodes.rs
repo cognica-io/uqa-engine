@@ -95,6 +95,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 None,
             );
         }
+        if let Some((ty, binding)) =
+            self.operator_selection(op.uncollated().into(), &mut [&mut left, &mut right])?
+        {
+            self.parameters.retain_call(expression, &binding)?;
+            return Ok(ExpressionType::combined_owned(Some(ty), &[left, right]));
+        }
         let [left_type, _, ty] = self.binary_types(op.uncollated(), &mut left, &mut right)?;
         if op.comparison().is_some() && crate::schema::composites::type_is_collatable(&left_type) {
             let derivation = left.derivation.combine(right.derivation);
@@ -130,9 +136,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let Some(width) = left.row_constructor.as_ref().map(|fields| fields.len()) else {
             crate::type_resolution::row_comparison::validate_subquery_width(1, schema.len())?;
             let mut right = self.subquery_output_expression(&schema, 0)?;
-            let [left_type, right_type, result] = self.binary_types(op, &mut left, &mut right)?;
-            crate::type_resolution::row_comparison::require_boolean(&result)?;
-            if let Some(target) = target {
+            let ([left_type, right_type], binding) =
+                self.comparison_selection(op, &mut left, &mut right)?;
+            if let Some(binding) = binding {
+                self.retain_operator_subquery_test(expression, binding)?;
+            } else if let Some(target) = target {
                 self.retain_scalar_subquery_test(
                     target,
                     op,
@@ -274,7 +282,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         input: &RowSchema,
         subqueries: &[QueryPlan],
     ) -> Result<ExpressionType, SQLError> {
-        let inner = self.expression(inner, input, subqueries)?;
+        let mut inner = self.expression(inner, input, subqueries)?;
+        if let Some((ty, binding)) =
+            self.operator_selection(BinaryOp::Subtract.into(), &mut [&mut inner])?
+        {
+            self.parameters.retain_call(expression, &binding)?;
+            return Ok(ExpressionType::independent_owned(Some(ty), &[inner]));
+        }
         if inner.ty.is_none() {
             return Err(crate::type_resolution::ambiguous_prefix_operator(
                 "-", "unknown",

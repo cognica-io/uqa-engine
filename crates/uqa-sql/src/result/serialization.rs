@@ -35,17 +35,24 @@ pub fn encode_postgres_row_with_control<'v>(
             super::binary::validate_type(ty.unwrap_or(const { &ColumnType::Text }), control)?;
         }
     }
+    encode_fields(fields, format, engine, control)
+}
+
+pub(crate) fn encode_fields<'v>(
+    fields: impl IntoIterator<Item = (Option<&'v Value>, Option<&'v ColumnType>)>,
+    format: ResultFormat,
+    engine: Option<&dyn EngineHook>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<u8>>, SQLError> {
     let mut output = ProductionVec::new(*control);
-    output.extend_from_slice(
-        &u16::try_from(fields.len())
-            .map_err(|_| super::binary::size_error())?
-            .to_be_bytes(),
-    )?;
+    let mut count = 0_u16;
+    output.extend_from_slice(&count.to_be_bytes())?;
     let catalog = engine.map(EngineValueCatalog);
     let catalog = catalog
         .as_ref()
         .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog);
     for (value, ty) in fields {
+        count = count.checked_add(1).ok_or_else(super::binary::size_error)?;
         control.check()?;
         let ty = ty.unwrap_or(const { &ColumnType::Text });
         let Some(value) = value.filter(|value| !matches!(value, Value::Null)) else {
@@ -73,5 +80,6 @@ pub fn encode_postgres_row_with_control<'v>(
         )?;
         output.extend_from_slice(bytes)?;
     }
+    output.as_mut_slice()[..size_of::<u16>()].copy_from_slice(&count.to_be_bytes());
     Ok(output.finish()?)
 }

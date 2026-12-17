@@ -19,7 +19,24 @@ use uqa_core::{memory::ProductionControl, Value};
 mod production;
 pub use production::prepare_inference_predicate_with_control;
 
+/// An inference element restricts an index by operator family and class input type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArbiterClass {
+    pub family: u32,
+    pub input: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum ArbiterReference<'a> {
+    Named(&'a str),
+    Stored(u32),
+    Speculative(u32),
+}
+
 pub trait ConflictCatalog {
+    fn arbiter_class(&self, _reference: ArbiterReference<'_>) -> Result<ArbiterClass, SQLError> {
+        Err(SQLError::Internal("missing operator class catalog".into()))
+    }
     /// Namespace and routines used to recover analysis metadata from an older index expression.
     fn inference_context(&self) -> InferenceContext<'_>;
     fn try_describe_table(&self, table: &str) -> Result<Option<Vec<ColumnDef>>, String>;
@@ -124,14 +141,65 @@ fn operand(expr: &Expr) -> Operand<'_> {
     }
 }
 
+struct InferenceKey<'a> {
+    operand: Operand<'a>,
+    collation: Option<u32>,
+    class: Option<ArbiterClass>,
+}
+
+fn attribute_class(
+    catalog: &dyn ConflictCatalog,
+    key: &EnforcedKey,
+    position: usize,
+    needed: bool,
+) -> Result<Option<ArbiterClass>, SQLError> {
+    if !needed {
+        return Ok(None);
+    }
+    key.key_order
+        .get(position)
+        .and_then(|order| order.operator_class_oid)
+        .map(|id| catalog.arbiter_class(ArbiterReference::Stored(id)))
+        .transpose()
+}
+
+impl ArbiterClass {
+    pub fn equality_operator(
+        self,
+        support: &crate::catalog::index::operator_families::declared::IndexSupport,
+    ) -> Result<u32, SQLError> {
+        let strategy = crate::catalog::index::operator_families::BTREE_EQUAL_STRATEGY;
+        support
+            .family_operators()
+            .find(|entry| {
+                entry.family == self.family
+                    && entry.strategy == strategy
+                    && entry.left_type == self.input
+                    && entry.right_type == self.input
+                    && entry.sort_family == 0
+            })
+            .map(|entry| entry.operator)
+            .ok_or_else(|| {
+                SQLError::Internal(format!(
+                    "missing operator {strategy}({},{}) in opfamily {}",
+                    self.input, self.input, self.family
+                ))
+            })
+    }
+}
+
 fn inference_target<'a>(
     catalog: &dyn ConflictCatalog,
     conflict: &'a ConflictPlan,
-) -> Result<Vec<(Operand<'a>, Option<u32>)>, SQLError> {
+) -> Result<Vec<InferenceKey<'a>>, SQLError> {
     let mut target = conflict
         .conflict_columns
         .iter()
-        .map(|column| (Operand::Column(column), None))
+        .map(|column| InferenceKey {
+            operand: Operand::Column(column),
+            collation: None,
+            class: None,
+        })
         .collect::<Vec<_>>();
     for (position, expr) in conflict.expressions.iter().enumerate() {
         let collation = conflict
@@ -146,7 +214,16 @@ fn inference_target<'a>(
                 )
             })
             .transpose()?;
-        target.push((operand(expr), collation));
+        let class = conflict
+            .constraint
+            .operator_class(position)
+            .map(|name| catalog.arbiter_class(ArbiterReference::Named(name)))
+            .transpose()?;
+        target.push(InferenceKey {
+            operand: operand(expr),
+            collation,
+            class,
+        });
     }
     Ok(target)
 }
@@ -166,7 +243,8 @@ pub fn conflict_key_indices(
     }
     let columns = validate_conflict_columns(catalog, table, &conflict.conflict_columns)?;
     let target = inference_target(catalog, conflict)?;
-    let needs_key_collation = target.iter().any(|(_, oid)| oid.is_some());
+    let needs_key_collation = target.iter().any(|item| item.collation.is_some());
+    let needs_key_class = target.iter().any(|item| item.class.is_some());
     let mut legacy_scope = None;
     let mut stored_identity = |syntax: &crate::ast::Expr, read_collation: bool| {
         let mut plan = ExpressionPlan::lower(syntax.clone());
@@ -220,10 +298,12 @@ pub fn conflict_key_indices(
             };
             // A duplicated expression can occur at several positions with different collations. Each inference element must match one attribute of this index.
             let mut named = false;
-            for ((wanted, qualifier), matched) in target.iter().zip(&mut satisfied) {
-                if *wanted == value {
+            let class = attribute_class(catalog, key, position, needs_key_class)?;
+            for (wanted, matched) in target.iter().zip(&mut satisfied) {
+                if wanted.operand == value {
                     named = true;
-                    *matched |= qualifier.is_none() || *qualifier == collation;
+                    *matched |= (wanted.collation.is_none() || wanted.collation == collation)
+                        && (wanted.class.is_none() || wanted.class == class);
                 }
             }
             all_attributes_named &= named;

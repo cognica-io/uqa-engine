@@ -158,7 +158,7 @@ fn constant_case_condition(
     )
 }
 
-fn constant_value(
+pub(crate) fn constant_value(
     expression: &ScalarExpr,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Value>>, SQLError> {

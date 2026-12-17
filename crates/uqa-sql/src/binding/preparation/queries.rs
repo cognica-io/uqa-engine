@@ -518,7 +518,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 )
                 .await?;
             if let Some(ty) = &value.ty {
-                crate::type_resolution::ComparisonSupport::Ordering
+                crate::type_resolution::ComparisonSupport::ordering(order.descending)
                     .require_in_catalog(ty, self.routines)?;
             }
             self.query_key(&order.expr, value.derivation, block, &input)?;

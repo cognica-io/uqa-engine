@@ -14,7 +14,7 @@ use crate::{
     },
     session::UQAEngine,
 };
-use std::{ffi::c_char, sync::Arc};
+use std::ffi::c_char;
 use uqa_core::Value;
 use uqa_sql::{params::RangeParameterBounds, SQLParam};
 
@@ -50,7 +50,7 @@ unsafe fn range(
         Some(crate::execute::parameter(session, boundary::input(upper)?)?)
     };
     let placeholder = control.finish(SQLParam::Scalar(Value::Null), control.empty_reservation())?;
-    let mut value = UQAValue::owned(placeholder, Some(Arc::clone(session)))?;
+    let mut value = UQAValue::owned(placeholder, Some(session))?;
     let bounds = if empty {
         RangeParameterBounds::Empty
     } else {
@@ -82,7 +82,7 @@ unsafe fn multirange(
     let control = session.control();
     let members = crate::execute::parameters(session, ranges, count)?;
     let placeholder = control.finish(SQLParam::Scalar(Value::Null), control.empty_reservation())?;
-    let mut value = UQAValue::owned(placeholder, Some(Arc::clone(session)))?;
+    let mut value = UQAValue::owned(placeholder, Some(session))?;
     let parameter = session.execute(|native| {
         native.create_multirange_parameter_with_control(type_name, &members, &control)
     })?;

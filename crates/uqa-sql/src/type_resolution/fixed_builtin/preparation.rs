@@ -40,6 +40,7 @@ pub(crate) fn resolve_fixed_builtin_call_with_control(
         return Ok(None);
     }
     if super::super::range::function_type(name, binding, types).is_some()
+        || super::super::range::declared_result(name, binding, types, resolver, control)?.is_some()
         || registry::lookup(name).is_none()
     {
         return Ok(None);

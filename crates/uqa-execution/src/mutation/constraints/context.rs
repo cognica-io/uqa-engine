@@ -45,6 +45,13 @@ pub trait MutationRead {
     ) -> Result<Option<crate::query::document_changes::DocumentChanges>, SQLError>;
 }
 pub trait MutationIndexRead {
+    /// Pin the exact evaluated tuples with their command overlay. The returned
+    /// handle holds no relation, transaction or provider guard.
+    fn comparison_input(
+        &self,
+        table: &str,
+        index: &uqa_sql::catalog::index::IndexCatalogIdentity,
+    ) -> Result<crate::catalog::index::value::ComparisonInput, SQLError>;
     /// Retain the statement's allowance while comparing and encoding index keys.
     fn index_key_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
         Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
@@ -110,6 +117,7 @@ pub trait MutationIndexRead {
     ) -> Result<bool, SQLError>;
 }
 pub trait ConstraintTransactions {
+    fn reservation_manager(&self) -> &crate::row_locks::RowLockManager;
     fn foreign_key_is_deferred(&self, table: &str, key: &ForeignKey) -> Result<bool, SQLError>;
     /// Whether the checks that a change to a referenced row fires are deferred, under the constraint `derived` names when the foreign key derives one on the firing partition.
     fn referenced_key_is_deferred(

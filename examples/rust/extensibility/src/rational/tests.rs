@@ -4,13 +4,46 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+mod casts;
+mod operators;
+mod ranges;
+
 use super::*;
 use uqa_core::{
     catalog_identity::DatabaseId,
     memory::{BudgetedVec, MemoryBudget},
-    CancellationToken,
+    CancellationToken, Value,
 };
 use uqa_engine::extensions::{ExtensionFrame, ExtensionTypeIdentity, TypeRequest};
+
+fn database() -> uqa_engine::Engine {
+    let db = DatabaseStartup::default()
+        .with_extensions(registry().unwrap())
+        .in_memory()
+        .unwrap();
+    db.sql("CREATE EXTENSION rational", &[]).unwrap();
+    db
+}
+
+fn fail(db: &uqa_engine::Engine, query: &str, expected: &str) {
+    match db.sql(query, &[]) {
+        Err(error) => assert_eq!(error.sqlstate(), Some(expected), "{query} {error:?}"),
+        Ok(_) => panic!("unexpected success for {query}"),
+    }
+}
+
+fn run(db: &uqa_engine::Engine, query: &str) {
+    db.sql(query, &[])
+        .unwrap_or_else(|error| panic!("{query} {error:?}"));
+}
+
+fn check(db: &uqa_engine::Engine, query: &str, expected: &Value) {
+    let result = db
+        .sql(query, &[])
+        .unwrap_or_else(|error| panic!("{query} {error:?}"));
+    assert_eq!(result.rows.len(), 1, "{query}");
+    assert_eq!(&result.rows[0]["v"], expected, "{query}");
+}
 
 fn ty() -> ExtensionTypeIdentity {
     ExtensionTypeIdentity::new(DatabaseId::from_bytes([1; 16]), [2; 16]).unwrap()
@@ -122,7 +155,6 @@ fn registration_and_sql_installation_have_distinct_lifetimes() {
 
 #[test]
 fn installed_type_reads_the_reference_through_sql_and_stored_rows() {
-    use uqa_core::Value;
     use uqa_sql::SQLParam::Scalar;
 
     let db = DatabaseStartup::default()
@@ -253,7 +285,6 @@ fn opaque_fields_require_semantic_operators() {
 
 #[test]
 fn scalar_and_array_output_apply_the_same_rational_codec() {
-    use uqa_core::Value;
     let db = DatabaseStartup::default()
         .with_extensions(registry().unwrap())
         .in_memory()
@@ -285,4 +316,14 @@ fn scalar_and_array_output_apply_the_same_rational_codec() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     db.close().unwrap();
+}
+
+fn printed(db: &uqa_engine::Engine, sql: &str, expected: &[Value]) {
+    let result = db
+        .sql(sql, &[])
+        .unwrap_or_else(|error| panic!("{sql} {error:?}"));
+    assert_eq!(result.rows.len(), expected.len(), "{sql}");
+    for (row, value) in result.rows.iter().zip(expected) {
+        assert_eq!(&row["printed"], value, "{sql}");
+    }
 }

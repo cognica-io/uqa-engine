@@ -54,7 +54,10 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
     call::check_memory(memory.as_ref(), control)?;
     if matches!(
         call.binding.as_ref().and_then(|b| b.dispatch),
-        Some(crate::ast::FunctionDispatch::Range { .. })
+        Some(
+            crate::ast::FunctionDispatch::Range { .. }
+                | crate::ast::FunctionDispatch::DeclaredRange { .. }
+        )
     ) {
         return Ok(());
     }

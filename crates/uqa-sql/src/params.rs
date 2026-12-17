@@ -31,7 +31,7 @@ mod tensor;
 pub use binding::{
     bind_declared_parameter_types, bind_parameter_type_with_control, bind_parameter_types,
 };
-pub use tensor::SQLTensor;
+pub use tensor::{dense_value_type, SQLTensor};
 
 /// Borrow SQL text and parameter slices from a host batch without copying either payload.
 pub fn borrow_sql_batch<Q: AsRef<str>, P: AsRef<[SQLParam]>>(
@@ -66,6 +66,20 @@ pub enum SQLParam {
 }
 
 impl SQLParam {
+    /// Move an admitted value and its declared type under one retained parameter owner.
+    pub fn typed_scalar_with_control(
+        value: Produced<Value>,
+        ty: Produced<ColumnType>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<SQLParam>, SQLError> {
+        let (value, value_memory) = value.into_parts();
+        let (ty, type_memory) = ty.into_parts();
+        Ok(control.finish(
+            SQLParam::typed_scalar(value, ty),
+            control.combine(value_memory, type_memory),
+        )?)
+    }
+
     /// Copy a parameter without evaluating its carrier or a deferred diagnostic, retaining its declared type and every private payload under the original allowance.
     pub fn clone_with_control(
         &self,
@@ -143,11 +157,7 @@ impl SQLParam {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>, SQLError> {
         control.check()?;
-        if values.is_empty() || u32::try_from(values.len()).is_err() {
-            return Err(SQLError::TypeMismatch(
-                "vector dimension must be a positive 32-bit integer".into(),
-            ));
-        }
+        vector_dimension(values.len())?;
         for value in values {
             crate::expr::vector_element_with_control(&Value::Float(f64::from(*value)), control)?;
         }
@@ -160,6 +170,12 @@ impl SQLParam {
     pub fn tensor(v: Vec<Vec<f32>>) -> Self {
         Self::Tensor(v)
     }
+}
+
+fn vector_dimension(count: usize) -> Result<u32, SQLError> {
+    u32::try_from(count).ok().filter(|n| *n > 0).ok_or_else(|| {
+        SQLError::TypeMismatch("vector dimension must be a positive 32-bit integer".into())
+    })
 }
 
 fn vector_value(

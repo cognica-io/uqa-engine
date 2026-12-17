@@ -344,3 +344,38 @@ fn external_value_handoff_checks_both_cancellation_scopes() {
         assert_eq!(budget.used(), 0);
     }
 }
+
+#[test]
+fn image_input_checks_both_production_owners_during_a_split_payload() {
+    use crate::image_io::{ImageIoError, CHUNK};
+    use std::io::Read;
+    struct Source<'a> {
+        cancel: &'a CancellationToken,
+        bytes: &'a [u8],
+    }
+    impl Read for Source<'_> {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            if self.bytes.len() <= CHUNK * 2 {
+                self.cancel.cancel();
+            }
+            self.bytes.read(output)
+        }
+    }
+    let count = CHUNK * 2;
+    let mut bytes = u64::try_from(count).unwrap().to_le_bytes().to_vec();
+    bytes.resize(bytes.len() + count, 0);
+    let memory = MemoryBudget::new(count);
+    for cancel_owner in [true, false] {
+        let owner = CancellationToken::new();
+        let caller = CancellationToken::new();
+        let control = ProductionControl::new(&memory, &owner, &caller);
+        let mut source = Source {
+            bytes: &bytes,
+            cancel: if cancel_owner { &owner } else { &caller },
+        };
+        let decoded = control.decode_image(&mut source, async |mut input| input.bytes().await);
+        assert!(matches!(decoded, Err(ImageIoError::Cancelled(_))));
+        assert!(!source.bytes.is_empty());
+        assert_eq!(memory.used(), 0);
+    }
+}

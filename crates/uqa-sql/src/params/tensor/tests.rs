@@ -98,3 +98,34 @@ fn tensor_input_and_observation_release_failed_admission_and_honor_both_cancella
     drop(held);
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn only_unmodified_dense_types_take_their_width_from_a_nonempty_value() {
+    use crate::ColumnType::{Tensor, Vector};
+    let row = Value::List(vec![Value::Float(1.0), Value::Float(-2.0)]);
+    let empty = Value::List(vec![]);
+    assert_eq!(dense_value_type(&Vector(0), &row).unwrap(), Some(Vector(2)));
+    assert!(dense_value_type(&Vector(3), &row).unwrap().is_none());
+    assert!(dense_value_type(&Vector(0), &empty).is_err());
+    assert!(dense_value_type(&Tensor(0), &empty).is_err());
+    assert!(dense_value_type(&Tensor(3), &empty).unwrap().is_none());
+    assert!(dense_value_type(&Tensor(0), &Value::Null)
+        .unwrap()
+        .is_none());
+    let rows = Value::List(vec![row, Value::List(vec![Value::Float(3.0)])]);
+    let target = dense_value_type(&Tensor(0), &rows).unwrap().unwrap();
+    assert_eq!(target, Tensor(2));
+    let control = ProductionControl::uncontrolled();
+    let result = crate::assignment::conversion::convert_value_to_column_type_with_control(
+        control.copy_value(&rows).unwrap(),
+        &target,
+        &control,
+    );
+    assert!(matches!(
+        result,
+        Err(SQLError::VectorDimMismatch {
+            expected: 2,
+            actual: 1
+        })
+    ));
+}

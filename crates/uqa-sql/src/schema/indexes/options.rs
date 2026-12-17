@@ -97,6 +97,11 @@ pub(super) fn validate_method_options(
             message: format!("unrecognized parameter namespace \"{namespace}\""),
         });
     }
+    // An empty option list needs no option parser. The physical builder is
+    // selected by index creation once the key operator classes are known.
+    if statement.options.is_empty() {
+        return Ok(());
+    }
     match IndexBuilder::for_method(method)? {
         IndexBuilder::BTree => relational::validate(&statement.options, false),
         IndexBuilder::GIN => relational::validate(&statement.options, true),

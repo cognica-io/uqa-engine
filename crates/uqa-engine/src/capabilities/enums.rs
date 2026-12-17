@@ -7,7 +7,7 @@
 //! Bind enum DDL and catalog-dependent SQL value observations to the session and its retained catalog.
 
 use crate::Engine;
-use uqa_core::memory::{Produced, ProductionControl, RetainedValue};
+use uqa_core::memory::{ProductionControl, RetainedValue};
 use uqa_execution::catalog::enum_type::{EnumRegistry, EnumRegistryPublication, EnumRegistryRead};
 use uqa_execution::schema::enums::{EnumLabelVisibility, EnumTypeContext};
 use uqa_execution::{
@@ -79,8 +79,8 @@ impl Engine {
         &self,
         catalog: &CatalogReadView,
         control: &ProductionControl<'_>,
-        action: impl FnOnce(&TypeIOContext<'_>) -> Result<Produced<T>, SQLError>,
-    ) -> Result<Produced<T>, SQLError> {
+        action: impl FnOnce(&TypeIOContext<'_>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
         control.check()?;
         let owner;
         let memory = if let Some(memory) = control.budget() {
@@ -98,6 +98,30 @@ impl Engine {
                 typmod: None,
             },
         })
+    }
+
+    /// Revalidate a binding parameter against this database and the installed codec.
+    /// The returned immutable payload retains its allocation.
+    ///
+    /// # Errors
+    ///
+    /// Rejects stale identities, unsupported formats and invalid payloads.
+    pub fn decode_extension(
+        &self,
+        identity: uqa_core::extensions::StorageIdentity,
+        payload: &[u8],
+    ) -> Result<uqa_core::extensions::ExtensionValue, SQLError> {
+        let owner = self.query_retention_control()?;
+        let control = owner.production_control();
+        self.with_type_io(&self.catalog_read_view(), &control, |io| {
+            io.decode_extension(identity, payload, &control)
+        })
+    }
+
+    /// Read physical fields and enum labels while preserving the database
+    /// and type identity of every extension value returned to a binding.
+    pub fn render_binding_values(&self, result: &mut uqa_sql::SQLResult) -> Result<(), SQLError> {
+        uqa_sql::result::render_binding_values(self, result)
     }
 
     /// Resolve deferred fields, enum labels and registered type output in a query result. Declared column types retain their identities.
@@ -119,6 +143,29 @@ impl EnumLabelCatalog for Engine {
     ) -> Result<uqa_core::memory::Produced<uqa_core::Value>, SQLError> {
         self.with_type_io(&self.catalog_read_view(), control, |io| {
             io.read_tuple(reference, bytes, control)
+        })
+    }
+
+    fn admit_base_payload(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_core::Value>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.admit_payload(reference, bytes, control)
+        })
+    }
+
+    fn append_base_binary(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        value: &uqa_core::extensions::ExtensionValue,
+        output: &mut uqa_core::memory::ProductionVec<'_, u8>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.send(reference, value, output, control)
         })
     }
 
@@ -176,7 +223,128 @@ impl EnumLabelCatalog for Engine {
         )
     }
 
-    fn value_range_cast_binding(
+    fn value_operators(
+        &self,
+        search: uqa_sql::catalog::operators::declared::OperatorSearch<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        uqa_core::memory::Produced<Vec<uqa_sql::catalog::operators::declared::StoredOperator>>,
+        uqa_sql::SQLError,
+    > {
+        let catalog = self.catalog_read_view();
+        if catalog.snapshot().definitions.operators.is_empty() {
+            return Ok(control.finish(Vec::new(), control.empty_reservation())?);
+        }
+        let resolution = uqa_execution::catalog::services::CatalogSession::relation_name_resolution_with_control(self, control)?;
+        catalog.operator_candidates(search, &resolution, control)
+    }
+
+    fn value_btree_operators(
+        &self,
+        ty: &uqa_sql::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<uqa_sql::catalog::index::operator_classes::DefaultBTreeOperators>, SQLError>
+    {
+        uqa_sql::expr::composites::CompositeTypeCatalog::default_btree_operators(self, ty, control)
+    }
+
+    fn value_extension_type(
+        &self,
+        value: &uqa_core::extensions::ExtensionValue,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_sql::ColumnType>, SQLError> {
+        Ok(self
+            .catalog_read_view()
+            .extension_owner(self.database_identity()?, value, control)?
+            .column_type_with_control(control)?)
+    }
+
+    fn value_btree_comparator(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_sql::catalog::index::operator_classes::BTreeComparator, SQLError> {
+        let view = self.catalog_read_view();
+        view.snapshot()
+            .definitions
+            .index_support
+            .comparison_for_class(oid, control, |function| {
+                view.support_binding(function, control)
+            })
+    }
+
+    fn invoke_btree_comparator(
+        &self,
+        binding: &uqa_sql::ast::FunctionBinding,
+        values: (&uqa_core::Value, &uqa_core::Value),
+        control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering, SQLError> {
+        uqa_sql::catalog::index::operator_classes::compare_procedure(self, binding, values, control)
+    }
+
+    fn value_row_strategies(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Vec<(i64, i64)>>, SQLError> {
+        let catalog = self.catalog_read_view();
+        let definitions = &catalog.snapshot().definitions;
+        definitions
+            .index_support
+            .row_comparison_strategies(oid, &definitions.operators, control)
+    }
+
+    fn value_operator(
+        &self,
+        oid: u32,
+    ) -> Option<uqa_sql::catalog::operators::declared::StoredOperator> {
+        self.catalog_read_view()
+            .snapshot()
+            .definitions
+            .operators
+            .get(&oid)
+            .copied()
+    }
+
+    fn value_operator_procedure(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>, uqa_sql::SQLError> {
+        self.catalog_read_view().support_binding(oid, control)
+    }
+
+    fn value_cast(
+        &self,
+        key: uqa_sql::catalog::casts::CastKey,
+    ) -> Option<uqa_sql::catalog::casts::StoredCast> {
+        self.catalog_read_view()
+            .snapshot()
+            .definitions
+            .casts
+            .get(&key)
+            .copied()
+    }
+
+    fn value_has_casts(&self) -> bool {
+        !self
+            .catalog_read_view()
+            .snapshot()
+            .definitions
+            .casts
+            .is_empty()
+    }
+
+    fn value_has_operators(&self) -> bool {
+        !self
+            .catalog_read_view()
+            .snapshot()
+            .definitions
+            .operators
+            .is_empty()
+    }
+
+    fn value_cast_binding(
         &self,
         source: u32,
         target: u32,
@@ -184,7 +352,7 @@ impl EnumLabelCatalog for Engine {
     ) -> Result<Option<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>>, uqa_sql::SQLError>
     {
         self.catalog_read_view()
-            .range_cast_binding(source, target, control)
+            .cast_binding(source, target, control)
     }
 
     fn value_range_type(

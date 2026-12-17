@@ -27,6 +27,11 @@ impl BinaryReader<'_> {
             return Err(spill_error("spill value nesting exceeds 128 levels"));
         }
         let value = match self.read_u8("value tag")? {
+            super::super::EXTENSION_TAG => {
+                let frame = self.read_bytes("extension frame")?;
+                let expected = self.read_exact("extension frame checksum")?;
+                Value::Extension(super::super::extension::read(frame, expected, control)?)
+            }
             0 => Value::Null,
             1 => match self.read_u8("boolean value")? {
                 0 => Value::Bool(false),

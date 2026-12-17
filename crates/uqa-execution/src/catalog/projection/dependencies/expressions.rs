@@ -200,11 +200,7 @@ impl ExpressionReferences<'_> {
                 references.add_type(oid);
             }
         }
-        for binding in &found.routines {
-            if let Some(oid) = self.routine_oid(binding) {
-                references.add_routine(oid);
-            }
-        }
+        self.add_calls(&found.routines, references);
         for oid in found.collations {
             references.add(ObjectAddress::whole(COLLATION_CLASS, oid));
         }
@@ -219,12 +215,31 @@ impl ExpressionReferences<'_> {
         u32::try_from(uqa_sql::catalog::type_metadata::pg_type_oid(&ty)).ok()
     }
 
-    /// The `pg_proc` OID of a user routine a call is bound to; built-in routines are pinned.
-    pub(super) fn routine_oid(&self, binding: &FunctionBinding) -> Option<u32> {
-        if binding.builtin {
-            return None;
+    /// A stored operator refers to its operator object. Only the operator itself depends on the procedure.
+    pub(super) fn add_calls(&self, bindings: &[FunctionBinding], references: &mut References) {
+        for binding in bindings {
+            if let Some(target) = binding.model_scan() {
+                references.add(ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS,
+                    target.oid.get(),
+                ));
+                continue;
+            }
+            if let Some(oid) = binding.operator_oid() {
+                if uqa_sql::catalog::operators::builtin_operator(oid.get()).is_none() {
+                    references.add(ObjectAddress::whole(
+                        uqa_sql::catalog::dependencies::OPERATOR_CLASS,
+                        oid.get(),
+                    ));
+                }
+            } else if let Some(oid) = binding
+                .object_id
+                .as_ref()
+                .and_then(|id| self.objects.routine_oid(id))
+            {
+                references.add_routine(oid);
+            }
         }
-        self.objects.routine_oid(binding.object_id.as_ref()?)
     }
 }
 

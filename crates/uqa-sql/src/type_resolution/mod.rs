@@ -27,12 +27,14 @@ pub use call::{FunctionBindingParts, OwnedBindingCall};
 mod cast_compatibility;
 mod checksum;
 mod common;
+pub(crate) use common::case::constant_value;
 pub(crate) mod pseudo_cast;
 pub(crate) use common::{common_context_expression_type_with_control, signature_with_work};
 pub(crate) use common::{function_arguments_have_runtime_types_with_control, runtime_input};
 pub(crate) use common::{parameter_type_matches, parameter_type_with_control};
 pub(crate) mod concatenation;
 pub(crate) use common::literal_input_type_with_control;
+pub(crate) use common::runtime_value_type_from;
 pub use common::runtime_value_type_with_control;
 pub(crate) use common::value_type;
 pub(crate) use common::value_type_with_control;
@@ -67,8 +69,8 @@ pub(crate) use inference::quantified_row_casts;
 mod production;
 use inference::scalar_type_inner_with_control;
 mod introspection;
-pub(crate) use introspection::bind_stored_inputs_owned;
 pub(crate) use introspection::common_input_keeps_type;
+pub(crate) use introspection::{bind_stored_inputs_owned, bind_stored_operator};
 pub(crate) mod json_path;
 mod json_strip;
 mod length;
@@ -89,6 +91,7 @@ pub use operators::comparison::{
     comparison_key_is_constant, equality_types_share_hash_key, type_supports_hashing,
     type_supports_ordering, ComparisonKeySupport,
 };
+pub(crate) use operators::declared::SelectedOperator;
 pub(crate) use operators::numeric::OperatorCall;
 mod overload_resolution;
 pub(crate) use overload_resolution::resolve_local_builtin_call_with_control;
@@ -129,8 +132,8 @@ pub use cast_compatibility::{
     CastCatalogEntry, CastCatalogRow, CastMethod,
 };
 pub(crate) use cast_compatibility::{
-    cast_catalog_entry_with_control, declared_cast_function, is_string_io_type,
-    preserves_record_identity, validate_explicit_cast_with_control,
+    cast_catalog_entry_with_control, declared_cast, is_string_io_type, preserves_record_identity,
+    select_declared_cast, validate_explicit_cast_with_control, CastArguments, SelectedCast,
 };
 #[doc(hidden)]
 pub use checksum::{resolve_checksum_overload, ResolvedChecksumOverload};
@@ -179,13 +182,13 @@ pub use operators::{
     binary_operator_types_with_control, binary_operator_volatility,
     binary_operator_volatility_with_control, binary_result_type, binary_result_type_with_control,
     numeric_operator_types, numeric_operator_types_with_control, require_equality_operator,
-    require_ordering_operator, unary_minus_catalog_entry, unary_operator_by_oid,
+    require_equality_operator_with_resolver, require_ordering_operator,
+    require_ordering_operator_with_catalog, unary_minus_catalog_entry, unary_operator_by_oid,
     BinaryOperatorCatalogEntry, BinaryOperatorInput, NumericOperatorTypes,
     UnaryOperatorCatalogEntry,
 };
 pub(crate) use operators::{
-    named_binary_operator_catalog_entry, named_binary_operator_types,
-    named_binary_operator_types_with_control,
+    named_binary_operator_catalog_entry, named_binary_operator_types_with_control,
 };
 #[doc(hidden)]
 pub use overload_resolution::{
@@ -204,7 +207,8 @@ pub(crate) use overload_resolution::{
 pub use reverse::{resolve_reverse_overload, ResolvedReverseOverload};
 #[doc(hidden)]
 pub(crate) use routine_signature::{
-    match_routine_candidate, match_routine_candidate_with_control, polymorphic_type_from_canonical,
+    match_routine_candidate, match_routine_candidate_in_catalog,
+    match_routine_candidate_with_control, polymorphic_type_from_canonical,
     routine_polymorphic_type_with_control, routine_polymorphic_type_with_work,
     RoutineInvocationParts, RoutineSignatureProductionError,
 };
@@ -586,6 +590,8 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
     match ty {
         ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
@@ -597,6 +603,8 @@ pub fn catalog_input_type(ty: &ColumnType) -> bool {
         | ColumnType::Named(_)
         | ColumnType::Shell(_)
         | ColumnType::Base(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)
         | ColumnType::Record
@@ -617,6 +625,8 @@ pub fn catalog_value_type(ty: &ColumnType) -> bool {
         ColumnType::Named(_)
         | ColumnType::Shell(_)
         | ColumnType::Base(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)
         | ColumnType::Record

@@ -360,7 +360,7 @@ fn sink_failure_and_write_zero_release_scratch_without_retrying() {
 }
 
 #[test]
-fn scratch_refusal_and_unsupported_format_emit_no_bytes() {
+fn scratch_refusal_emits_no_partial_binary_or_text_field() {
     let budget = MemoryBudget::new(0);
     let cancellation = CancellationToken::new();
     let control = ProductionControl::new(&budget, &cancellation, &cancellation);
@@ -377,9 +377,10 @@ fn scratch_refusal_and_unsupported_format_emit_no_bytes() {
     let mut binary = options;
     binary.format = CopyFormat::Binary;
     let error = CopyEncoder::new(&binary, &mut output, None, control)
-        .err()
-        .unwrap();
-    assert_eq!(error.sqlstate(), Some("0A000"));
+        .unwrap()
+        .write_row([(Some(&value), Some(&ColumnType::Bytea))])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("53200"));
     assert!(output.is_empty());
 }
 
@@ -410,24 +411,26 @@ fn custom_csv_options_preserve_null_quotes_and_escape_bytes() {
     assert_eq!(output, b"nil|~nil~|~a|b!~c!!~|\n");
 }
 
+use uqa_core::TemporalIntervalStyle;
+struct Session(std::cell::Cell<TemporalIntervalStyle>);
+impl EngineHook for Session {
+    fn nextval(&self, _: &str) -> Result<i64, SQLError> {
+        unreachable!()
+    }
+    fn currval(&self, _: &str) -> Result<i64, SQLError> {
+        unreachable!()
+    }
+    fn setval(&self, _: &str, _: i64, _: bool) -> Result<i64, SQLError> {
+        unreachable!()
+    }
+    fn temporal_interval_style(&self) -> Result<Option<TemporalIntervalStyle>, SQLError> {
+        Ok(Some(self.0.get()))
+    }
+}
+
 #[test]
 fn interval_output_reads_live_settings_and_restores_its_caller() {
-    use uqa_core::{TemporalIntervalStyle, TemporalValue};
-    struct Session(std::cell::Cell<TemporalIntervalStyle>);
-    impl EngineHook for Session {
-        fn nextval(&self, _: &str) -> Result<i64, SQLError> {
-            unreachable!()
-        }
-        fn currval(&self, _: &str) -> Result<i64, SQLError> {
-            unreachable!()
-        }
-        fn setval(&self, _: &str, _: i64, _: bool) -> Result<i64, SQLError> {
-            unreachable!()
-        }
-        fn temporal_interval_style(&self) -> Result<Option<TemporalIntervalStyle>, SQLError> {
-            Ok(Some(self.0.get()))
-        }
-    }
+    use uqa_core::TemporalValue;
     let _scope = crate::expr::IntervalStyleScope::enter(TemporalIntervalStyle::Postgres);
     let session = Session(std::cell::Cell::new(TemporalIntervalStyle::ISO8601));
     let budget = MemoryBudget::new(1024);
@@ -506,4 +509,72 @@ fn positional_duplicate_labels_and_zero_column_rows_are_preserved() {
     )
     .unwrap();
     assert_eq!(output, b"\n\n");
+}
+
+/// `PostgreSQL` 18.4 binary output of
+/// `COPY (SELECT (-13)::int4, -12.3400::numeric, '청'::text, decode('00ff','hex'), true, NULL::int8, DATE '2000-02-02') TO STDOUT (FORMAT binary)`.
+const BINARY: &[u8] = &[
+    80, 71, 67, 79, 80, 89, 10, 255, 13, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 4, 255, 255,
+    255, 243, 0, 0, 0, 12, 0, 2, 0, 0, 64, 0, 0, 4, 0, 12, 13, 72, 0, 0, 0, 3, 236, 178, 173, 0, 0,
+    0, 2, 0, 255, 0, 0, 0, 1, 1, 255, 255, 255, 255, 0, 0, 0, 4, 0, 0, 0, 32, 255, 255,
+];
+
+#[test]
+fn binary_fields_retain_their_numeric_scale_nulls_and_postgresql_representation() {
+    use crate::copy::BinaryCopyDecoder;
+    let session = Session(std::cell::Cell::new(TemporalIntervalStyle::Postgres));
+    let budget = MemoryBudget::new(64 * 1024);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let names = ["int4", "numeric", "text", "bytea", "bool", "int8", "date"];
+    let types = names.map(|s| ColumnType::from_sql_name(s).unwrap());
+    let options = options("binary");
+    let mut output = Vec::new();
+    {
+        let mut reader = BinaryCopyDecoder::new(BINARY, &types, &session, control).unwrap();
+        let record = reader.read_record().unwrap().unwrap();
+        assert_eq!(record.fields[0], Value::Int(-13));
+        assert_eq!(record.fields[2], Value::Str("청".into()));
+        assert_eq!(record.fields[5], Value::Null);
+        assert!(reader.read_record().unwrap().is_none());
+        let mut encoder = CopyEncoder::new(&options, &mut output, Some(&session), control).unwrap();
+        encoder
+            .write_typed_header(&names.map(str::to_owned), &types.clone().map(Some))
+            .unwrap();
+        encoder
+            .write_row(
+                record
+                    .fields
+                    .iter()
+                    .zip(&types)
+                    .map(|(v, t)| (Some(v), Some(t))),
+            )
+            .unwrap();
+        encoder.finish().unwrap();
+    }
+    assert_eq!(output, BINARY);
+    assert!(budget.peak() > 0);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn binary_decoder_releases_incomplete_rows_on_admission_failure_and_cancellation() {
+    use crate::copy::BinaryCopyDecoder;
+    let session = Session(std::cell::Cell::new(TemporalIntervalStyle::Postgres));
+    let types = ["int4", "numeric", "text", "bytea", "bool", "int8", "date"]
+        .map(|s| ColumnType::from_sql_name(s).unwrap());
+    for (bytes, cancel, expected) in [(0, false, "53200"), (65536, true, "57014")] {
+        let budget = MemoryBudget::new(bytes);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&budget, &token, &token);
+        let mut reader = BinaryCopyDecoder::new(BINARY, &types, &session, control).unwrap();
+        if cancel {
+            token.cancel();
+        }
+        let Err(error) = reader.read_record() else {
+            panic!("expected read failure")
+        };
+        assert_eq!(error.sqlstate(), Some(expected), "{error}");
+        assert_eq!(budget.used(), 0);
+    }
 }

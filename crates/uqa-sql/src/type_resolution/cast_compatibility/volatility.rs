@@ -80,6 +80,24 @@ pub fn pg_catalog_builtin_type(name: &str) -> Option<ColumnType> {
         .map(|ty| ty.into_uncontrolled().expect("ordinary builtin type"))
 }
 
+impl crate::catalog::casts::CastOperation {
+    /// Binary relabels invoke no SQL routine. User type I/O needs its catalog generation.
+    pub fn volatility(self) -> FunctionVolatility {
+        use crate::catalog::type_metadata::builtin_scalar_type;
+        match self {
+            Self::Binary(_) => FunctionVolatility::Immutable,
+            Self::InputOutput(key) => {
+                let Some((source, target)) = builtin_scalar_type(key.source.get())
+                    .zip(builtin_scalar_type(key.target.get()))
+                else {
+                    return FunctionVolatility::Stable;
+                };
+                input_output_volatility(source, target)
+            }
+        }
+    }
+}
+
 fn input_output_volatility(source: &ColumnType, target: &ColumnType) -> FunctionVolatility {
     if output_is_stable(source) || input_is_stable(target) {
         FunctionVolatility::Stable
@@ -101,6 +119,8 @@ fn output_is_stable(ty: &ColumnType) -> bool {
             | ColumnType::IntervalWithFields { .. }
             | ColumnType::Regproc
             | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator
             | ColumnType::Regclass
             | ColumnType::Regcollation
             | ColumnType::Regnamespace

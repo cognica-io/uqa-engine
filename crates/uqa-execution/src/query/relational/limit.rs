@@ -264,12 +264,20 @@ pub(super) fn resolved_order_keys<'a>(
         control.check()?;
         let expr = resolve_order_expression_with_control(order.expr, output_columns, control)?;
         if let Some(schema) = hidden_schema {
+            let require_order = |ty: &uqa_sql::ColumnType| {
+                uqa_sql::type_resolution::require_ordering_operator_with_catalog(
+                    ty,
+                    order.descending,
+                    evaluator.enum_labels(),
+                    control,
+                )
+            };
             if control.budget().is_some() {
                 if let Some(ty) = evaluator.expression_type_with_control(expr, schema, control)? {
-                    crate::require_ordering_operator(&ty)?;
+                    require_order(&ty)?;
                 }
             } else if let Some(ty) = evaluator.expression_type(expr, schema)? {
-                crate::require_ordering_operator(&ty)?;
+                require_order(&ty)?;
             }
         }
         for existing in keys.iter() {

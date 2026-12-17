@@ -136,7 +136,7 @@ fn evaluate(
                 .into_uncontrolled()
                 .expect("ordinary bound arguments");
             let value = super::eval_function_call_inner(
-                name, arguments, context, false, collation, sequence, output,
+                name, arguments, context, false, collation, binding,
             )?;
             control.finish(value, None)?
         }
@@ -244,6 +244,7 @@ fn eval_dispatched(
         arguments,
         control,
         context,
+        binding.operator_oid(),
         binding.input_collation,
     ) {
         return result;

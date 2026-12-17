@@ -8,6 +8,8 @@
 
 use super::*;
 
+mod models;
+
 fn package() -> PackageManifest {
     let mut extension = SQLExtension::new("Pack.test", "A", "SELECT 'A'");
     extension.default_version = "beta".into();

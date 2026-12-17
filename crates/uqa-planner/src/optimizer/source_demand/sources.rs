@@ -13,34 +13,30 @@ use uqa_sql::plan::{AnalyzedSource, MutableQueryPlan, MutableSourcePlan, SourceC
 impl<'catalog> Context<'_, 'catalog> {
     pub(super) fn source_queries(
         &self,
-        mut source: MutableSourcePlan,
+        source: MutableSourcePlan,
     ) -> Result<MutableSourcePlan, SQLError> {
-        self.config.production.check()?;
-        match &*source {
-            SourcePlan::Subquery { .. } => {
-                source.map_query(&self.storage, |query| self.query(query))
-            }
-            SourcePlan::Table {
-                name,
-                executable_query: Some(_),
-                ..
-            } => {
-                let context = Context {
-                    ctes: self.referenced_cte(name).and(self.ctes),
-                    ..*self
-                };
-                source.map_query(&self.storage, |query| context.query(query))
-            }
-            SourcePlan::Join { .. } => {
-                source = source.map_child(SourceChildSlot::Left, &self.storage, |source| {
-                    self.source_queries(source)
-                })?;
-                source.map_child(SourceChildSlot::Right, &self.storage, |source| {
-                    self.source_queries(source)
-                })
-            }
-            _ => Ok(source),
-        }
+        source.try_map_postorder(
+            &self.storage,
+            &self.config.production,
+            |_, _| (),
+            |source, ()| match &*source {
+                SourcePlan::Subquery { .. } => {
+                    source.map_query(&self.storage, |query| self.query(query))
+                }
+                SourcePlan::Table {
+                    name,
+                    executable_query: Some(_),
+                    ..
+                } => {
+                    let context = Context {
+                        ctes: self.referenced_cte(name).and(self.ctes),
+                        ..*self
+                    };
+                    source.map_query(&self.storage, |query| context.query(query))
+                }
+                _ => Ok(source),
+            },
+        )
     }
 
     pub(super) fn source(
@@ -159,7 +155,7 @@ impl<'catalog> Context<'_, 'catalog> {
         if let Some(on) = on {
             references::References::join(left, right, &mut demand)?.expression(on, subqueries)?;
         }
-        if let Some(using) = uqa_sql::semantics::resolve_join_using_with_control(
+        if let Some(using) = uqa_sql::semantics::join_using_shape_with_control(
             using.as_ref(),
             *natural,
             left,

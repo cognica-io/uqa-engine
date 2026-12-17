@@ -70,6 +70,7 @@ pub(crate) fn prepare_document_delete_excluding<S: Clone + 'static>(
     {
         return Ok(None);
     }
+    crate::mutation::constraints::lock_deleted_keys(context.constraints, table, doc_id, &document)?;
     defer_deleted_key_checks_excluding(context, table, doc_id, &document, root_deletes)?;
     Ok(Some(PreparedDocumentDelete {
         table: table.to_string(),

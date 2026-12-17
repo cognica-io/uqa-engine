@@ -290,6 +290,10 @@ fn values_equal_nullable_with_catalog(
     }
     let equal = match (a, b) {
         (Value::Null, _) | (_, Value::Null) => None,
+        (Value::Extension(left), Value::Extension(right)) => Some(
+            support::compare_extension(left, right, enums, control, ComparisonSupport::Equality)?
+                .is_eq(),
+        ),
         (Value::Datum(datum), _) => {
             return values_equal_nullable_with_catalog(
                 &*super::super::datums::read_with_value_catalog_and_control(datum, enums, control)?,
@@ -383,6 +387,13 @@ fn compare_nullable_with_catalog(
     }
     match (a, b) {
         (Value::Null, _) | (_, Value::Null) => Ok(None),
+        (Value::Extension(left), Value::Extension(right)) => Ok(Some(support::compare_extension(
+            left,
+            right,
+            enums,
+            control,
+            ComparisonSupport::Ordering,
+        )?)),
         (Value::Datum(datum), _) => compare_nullable_with_catalog(
             &*super::super::datums::read_with_value_catalog_and_control(datum, enums, control)?,
             b,
@@ -625,6 +636,15 @@ fn compare_typed_values_for_purpose(
         return Ok(order);
     }
     match (left, right) {
+        (Value::Extension(left), Value::Extension(right)) => {
+            return support::compare_extension(
+                left,
+                right,
+                enums,
+                control,
+                ComparisonSupport::Ordering,
+            )
+        }
         (Value::Datum(datum), _) => {
             return compare_typed_values_for_purpose(
                 &*super::super::datums::read_with_value_catalog_and_control(datum, enums, control)?,
@@ -740,7 +760,10 @@ pub fn validate_legacy_vector_comparison(vector: &uqa_core::LegacyVectorValue) -
 pub fn type_comparison_can_fail(ty: &crate::ast::ColumnType) -> bool {
     use crate::ast::ColumnType;
     match ty {
-        ColumnType::OidVector
+        ColumnType::Base(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
+        | ColumnType::OidVector
         | ColumnType::Record
         | ColumnType::Composite(_)
         | ColumnType::Array(_) => true,
@@ -787,6 +810,14 @@ pub(super) fn equal_values(
         return Ok(order.is_eq());
     }
     match (left, right) {
+        (Value::Extension(left), Value::Extension(right)) => Ok(support::compare_extension(
+            left,
+            right,
+            enums,
+            control,
+            ComparisonSupport::Equality,
+        )?
+        .is_eq()),
         (Value::Datum(datum), _) => equal_values(
             &*super::super::datums::read_with_value_catalog_and_control(datum, enums, control)?,
             right,

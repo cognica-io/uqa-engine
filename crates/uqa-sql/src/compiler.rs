@@ -21,6 +21,7 @@ use pg_query::protobuf::{Node, RangeVar};
 use pg_query::NodeEnum;
 
 mod administrative;
+mod casts;
 mod collations;
 mod composites;
 mod cursors;
@@ -36,9 +37,11 @@ mod foreign_servers;
 mod foreign_tables;
 mod foreign_wrappers;
 mod hierarchy;
+mod index_support;
 mod locking;
 mod merge;
 mod names;
+mod operator_declarations;
 mod publications;
 mod ranges;
 mod relations;
@@ -67,10 +70,10 @@ pub(crate) use types::compile_retained_type_declaration;
 pub use types::parse_regobject_name_with_control;
 pub(crate) use types::{compile_retained_type_reference, fixed_type_name_with_control};
 pub use types::{
-    parse_regobject_name, parse_regprocedure_name, parse_regprocedure_name_with_control,
-    parse_regprocedure_signature_with_control, parse_regtype_name, parse_regtype_name_from_input,
-    parse_regtype_name_with_control, ParsedRegprocedureName, ParsedRegtypeName,
-    RegprocedureArgument,
+    parse_regobject_name, parse_regoperator_signature_with_control, parse_regprocedure_name,
+    parse_regprocedure_name_with_control, parse_regprocedure_signature_with_control,
+    parse_regtype_name, parse_regtype_name_from_input, parse_regtype_name_with_control,
+    ParsedRegprocedureName, ParsedRegtypeName, RegprocedureArgument,
 };
 
 pub(crate) fn compile_pg_expression(node: &Node) -> Result<Expr> {

@@ -170,6 +170,8 @@ pub(crate) fn rewrite<T: MembershipSyntax>(
     }
     let array = build.retain(array.finish()?);
     let individual = build.retain(individual.finish()?);
+    let (operation, quantifier) = crate::ast::Quantifier::membership(negated);
+    let dispatch = quantifier.array_dispatch();
     let count = usize::from(!array.is_empty()) + individual.len();
     let mut left = Some(value);
     let mut comparisons = ProductionVec::new(*control);
@@ -178,20 +180,14 @@ pub(crate) fn rewrite<T: MembershipSyntax>(
         let lhs = build.left(&mut left, count > 1)?;
         args.push_produced(control.finish(*lhs, control.empty_reservation())?)?;
         args.push_produced(control.finish(T::array(array), control.empty_reservation())?)?;
-        let operator = build.retain(control.copy_text(if negated { "<>" } else { "=" })?);
+        let operator = build.retain(control.copy_text(operation.sql())?);
         args.push_produced(control.finish(
             T::literal(Value::Str(operator)),
             control.empty_reservation(),
         )?)?;
         let args = build.retain(args.finish()?);
-        let dispatch = if negated {
-            FunctionDispatch::AllOperator
-        } else {
-            FunctionDispatch::AnyOperator
-        };
         let binding = build.retain(FunctionBinding::dispatched_with_control(dispatch, control)?);
-        let name =
-            build.retain(control.copy_text(if negated { "__all_op" } else { "__any_op" })?);
+        let name = build.retain(control.copy_text(dispatch.label())?);
         comparisons.push_produced(control.finish(
             T::quantified(name, binding, args),
             control.empty_reservation(),
@@ -201,15 +197,7 @@ pub(crate) fn rewrite<T: MembershipSyntax>(
     for (index, item) in individual.into_iter().enumerate() {
         let lhs = build.left(&mut left, index + 1 < length)?;
         build.memory = control.combine(build.memory.take(), control.reserve(size_of::<T>())?);
-        let comparison = T::binary(
-            if negated {
-                BinaryOp::NotEqual
-            } else {
-                BinaryOp::Equal
-            },
-            lhs,
-            Box::new(item),
-        );
+        let comparison = T::binary(operation, lhs, Box::new(item));
         comparisons.push_produced(control.finish(comparison, control.empty_reservation())?)?;
     }
     let mut comparisons = build.retain(comparisons.finish()?);

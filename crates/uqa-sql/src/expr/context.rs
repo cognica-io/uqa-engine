@@ -23,9 +23,10 @@ pub use casting::{
     cast_value_with_numeric_resolution_with_control, cast_value_with_resolution_with_control,
     cast_value_with_scoped_resolution, cast_value_with_type_resolution,
     cast_value_with_type_resolution_with_control, coercion_type_name, read_catalog_array_input,
-    read_catalog_input, read_catalog_input_with_control, CatalogCastScope, CatalogInputFunctions,
-    RetainedCatalogCast, ScopedCastResult,
+    read_catalog_input, read_catalog_input_with_control, read_postgres_text_with_control,
+    CatalogCastScope, CatalogInputFunctions, RetainedCatalogCast, ScopedCastResult,
 };
+pub(crate) use casting::{convert_declared, execute_cast};
 pub(crate) use casting::{requires_catalog_constant_input, requires_domain_array_input};
 pub(crate) use regtype::format_regtype_value_with_catalog_and_control;
 pub use regtype::{
@@ -142,6 +143,17 @@ pub trait EngineHook {
         &self,
         _reference: &crate::ast::BaseTypeReference,
         _text: &str,
+        _control: &ProductionControl<'_>,
+    ) -> Result<Produced<Value>> {
+        Err(super::shell_input_error())
+    }
+
+    /// Receive a `PostgreSQL` binary parameter through the installed
+    /// receive procedure selected by its declared type.
+    fn receive_base_binary(
+        &self,
+        _reference: &crate::ast::BaseTypeReference,
+        _bytes: &[u8],
         _control: &ProductionControl<'_>,
     ) -> Result<Produced<Value>> {
         Err(super::shell_input_error())
@@ -289,6 +301,7 @@ pub trait EngineHook {
             ColumnType::Regtype => self.resolve_regtype_input(name),
             ColumnType::Regproc => self.resolve_regproc(name),
             ColumnType::Regprocedure => self.resolve_regprocedure_input(name),
+            ColumnType::Regoper | ColumnType::Regoperator => self.resolve_regobject(ty, name),
             ColumnType::Regnamespace => self.resolve_regnamespace(name),
             ColumnType::Regcollation => self.resolve_regcollation(name),
             ColumnType::Regrole => self.resolve_regrole(name),

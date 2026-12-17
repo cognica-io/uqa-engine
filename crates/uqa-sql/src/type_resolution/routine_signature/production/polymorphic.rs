@@ -17,7 +17,7 @@ use super::super::{RoutineCoercionTarget, RoutinePolymorphicType as P, RoutineTy
 use super::{
     array_type, inline_type, parsed_type, polymorphic_type, resource_failure, Components, Result,
 };
-use crate::ast::{ColumnType, RangeSubtype};
+use crate::{ast::ColumnType, expr::SQLValueCatalog};
 use uqa_core::memory::{Produced, ProductionControl};
 
 mod defaults;
@@ -95,9 +95,10 @@ pub(super) fn collect_polymorphic_actual(
     actual: &ColumnType,
     simple_element: &mut Option<Produced<ColumnType>>,
     simple_array: &mut Option<Produced<ColumnType>>,
-    simple_range_subtype: &mut Option<RangeSubtype>,
+    simple_range: &mut Option<RangeFamily>,
     compatible_element: &mut Option<Produced<ColumnType>>,
-    compatible_range_seen: &mut bool,
+    compatible_range: &mut Option<RangeFamily>,
+    catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<bool> {
     control.check()?;
@@ -131,31 +132,33 @@ pub(super) fn collect_polymorphic_actual(
             };
             merge_compatible(compatible_element, element, control)
         }
-        P::AnyRange | P::AnyMultirange => {
-            let Some(subtype) = range_actual(actual, polymorphic == P::AnyMultirange) else {
+        P::AnyRange | P::AnyMultirange | P::AnyCompatibleRange | P::AnyCompatibleMultirange => {
+            let multi = matches!(polymorphic, P::AnyMultirange | P::AnyCompatibleMultirange);
+            let Some(family) = range_actual(Some(actual), multi, catalog, control)? else {
                 return Ok(false);
             };
-            if simple_range_subtype.is_some_and(|current| current != subtype) {
+            let compatible = matches!(
+                polymorphic,
+                P::AnyCompatibleRange | P::AnyCompatibleMultirange
+            );
+            let slot = if compatible {
+                compatible_range
+            } else {
+                simple_range
+            };
+            if slot
+                .as_ref()
+                .is_some_and(|selected| *selected.range != *family.range)
+            {
                 return Ok(false);
             }
-            *simple_range_subtype = Some(subtype);
-            merge_same_identity(
-                simple_element,
-                subtype.scalar_type().clone_with_control(control)?,
-                control,
-            )
-        }
-        P::AnyCompatibleRange | P::AnyCompatibleMultirange => {
-            let Some(subtype) = range_actual(actual, polymorphic == P::AnyCompatibleMultirange)
-            else {
-                return Ok(false);
-            };
-            *compatible_range_seen = true;
-            merge_compatible(
-                compatible_element,
-                subtype.scalar_type().clone_with_control(control)?,
-                control,
-            )
+            let endpoint = family.endpoint.clone_with_control(control)?;
+            *slot = Some(family);
+            if compatible {
+                merge_compatible(compatible_element, endpoint, control)
+            } else {
+                merge_same_identity(simple_element, endpoint, control)
+            }
         }
         P::AnyEnum => {
             if !matches!(actual, ColumnType::Enum(_)) {
@@ -237,13 +240,41 @@ fn is_array_actual(actual: &ColumnType) -> bool {
     )
 }
 
-fn range_actual(actual: &ColumnType, multirange: bool) -> Option<RangeSubtype> {
-    match (base_type(actual), multirange) {
-        (ColumnType::Range(subtype), false) | (ColumnType::Multirange(subtype), true) => {
-            Some(*subtype)
-        }
-        _ => None,
+/// Two declarations over the same endpoint still represent different families.
+/// Retain both output types from the declaration that actually matched.
+pub(super) struct RangeFamily {
+    pub(super) range: Produced<ColumnType>,
+    pub(super) multi: Produced<ColumnType>,
+    pub(super) endpoint: Produced<ColumnType>,
+}
+
+fn range_actual(
+    actual: Option<&ColumnType>,
+    multirange: bool,
+    catalog: Option<&dyn SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<RangeFamily>> {
+    let Some(ty) = actual.map(base_type) else {
+        return Ok(None);
+    };
+    match (ty, multirange) {
+        (ColumnType::Range(_) | ColumnType::DeclaredRange(_), false)
+        | (ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_), true) => {}
+        _ => return Ok(None),
     }
+    let Some(descriptor) =
+        crate::expr::RangeValueDescriptor::from_type_with_control(ty, catalog, control)?
+    else {
+        return Ok(None);
+    };
+    let range = descriptor.range_type_with_control(catalog, control)?;
+    let multi = crate::expr::type_by_oid_with_control(descriptor.multirange_oid, catalog, control)?;
+    let (descriptor, memory) = descriptor.into_parts();
+    Ok(Some(RangeFamily {
+        range,
+        multi,
+        endpoint: control.finish(descriptor.endpoint, memory)?,
+    }))
 }
 
 pub(super) fn resolve_target(
@@ -306,16 +337,4 @@ pub(super) fn actual_accepts_polymorphic_target(
     Ok(*raw == *target.name
         || *base == *target.name
         || routine_type_accepts_implicit_cast(&base, &target.name))
-}
-
-pub(super) fn range_subtype_for_scalar(actual: &ColumnType) -> Option<RangeSubtype> {
-    match base_type(actual) {
-        ColumnType::Integer => Some(RangeSubtype::Integer),
-        ColumnType::BigInteger => Some(RangeSubtype::BigInteger),
-        ColumnType::Numeric { .. } => Some(RangeSubtype::Numeric),
-        ColumnType::Date => Some(RangeSubtype::Date),
-        ColumnType::Timestamp => Some(RangeSubtype::Timestamp),
-        ColumnType::TimestampTz => Some(RangeSubtype::TimestampTz),
-        _ => None,
-    }
 }

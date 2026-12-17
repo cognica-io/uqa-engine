@@ -1042,6 +1042,10 @@ impl Engine {
                 uqa_execution::serializable::vector::VectorChange::Delete,
             )?;
         }
+        let ordered = old_indexed
+            .is_some()
+            .then(|| self.prepare_value_index_change(&table_name, &t, doc_id, None))
+            .transpose()?;
         let mut store = t.document_store.write();
         self.with_heap_retirement(&t, retirement, || {
             store
@@ -1053,9 +1057,7 @@ impl Engine {
                 .record_heap_change(&self.statistics.cumulative, &t, HeapChange::Delete);
         }
         self.persist_value_indexes_apply_write(&table_name, doc_id, None, None)?;
-        if old_indexed.is_some() {
-            self.value_indexes_apply_write(&t, doc_id, None)?;
-        }
+        self.publish_value_index_change(&t, ordered)?;
         drop(store);
         if !matches!(deletion, DocumentDeletion::Prepared { index_text: false }) {
             uqa_execution::serializable::text::remove_document(

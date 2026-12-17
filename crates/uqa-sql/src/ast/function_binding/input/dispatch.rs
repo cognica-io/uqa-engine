@@ -23,14 +23,19 @@ impl<'a> Input<'a, '_> {
                 | "TextOutput"
                 | "ObjectPrivilege"
                 | "LockObservation"
+                | "ModelReport"
                 | "Backend"
+                | "OperatorProcedure"
                 | "BooleanTest"
                 | "Conditional"
                 | "ArraySlicesWithBounds"
                 | "Pattern"
                 | "Range"
+                | "DeclaredRange"
                 | "Enum"
                 | "TypeSupport"
+                | "BinaryCast"
+                | "InputOutputCast"
                 | "JsonPath"
                 | "JsonExtract"
                 | "CollationFor"
@@ -63,20 +68,30 @@ impl<'a> Input<'a, '_> {
     ) -> Result<FunctionDispatch, InputError> {
         use FunctionDispatch as D;
         match tag {
+            "OperatorProcedure" => number(token).map(D::OperatorProcedure),
             "TextOutput" => Ok(D::TextOutput(unit(&self.unit_tag(token)?)?)),
             "NumericOperator" => Ok(D::NumericOperator(unit(&self.unit_tag(token)?)?)),
             "ObjectPrivilege" => Ok(D::ObjectPrivilege(unit(&self.unit_tag(token)?)?)),
             "LockObservation" => Ok(D::CatalogRecord(unit(&self.unit_tag(token)?)?)),
+            "ModelReport" => Ok(D::ModelReport(unit(&self.unit_tag(token)?)?)),
             "Backend" => Ok(D::Backend(unit(&self.unit_tag(token)?)?)),
             "BooleanTest" => Ok(D::BooleanTest(unit(&self.unit_tag(token)?)?)),
             "Conditional" => Ok(D::Conditional(unit(&self.unit_tag(token)?)?)),
             "ArraySlicesWithBounds" => Ok(D::ArraySlicesWithBounds(self.slice_bounds(token)?)),
             "Pattern" => self.pattern_dispatch(token),
             "Range" => self.range_dispatch(token),
+            "DeclaredRange" => {
+                self.typed_operation(token, |operation, type_oid| D::DeclaredRange {
+                    operation,
+                    type_oid,
+                })
+            }
             "Enum" => self.typed_operation(token, |operation, type_oid| D::Enum {
                 operation,
                 type_oid,
             }),
+            "BinaryCast" => self.cast_key(token).map(FunctionDispatch::BinaryCast),
+            "InputOutputCast" => self.cast_key(token).map(FunctionDispatch::InputOutputCast),
             "TypeSupport" => self.typed_operation(token, |operation, type_oid| D::TypeSupport {
                 operation,
                 type_oid,
@@ -143,6 +158,18 @@ impl<'a> Input<'a, '_> {
             },
         )?;
         Ok(ArraySliceBounds::from_stored_masks(masks))
+    }
+
+    fn cast_key(
+        &mut self,
+        token: JsonToken<'a>,
+    ) -> Result<crate::catalog::casts::CastKey, InputError> {
+        let mut types = [0_u32; 2];
+        self.fields(token, &["source", "target"], 3, |_, index, value| {
+            types[index] = number(value)?;
+            Ok(())
+        })?;
+        crate::catalog::casts::CastKey::new(types[0], types[1]).ok_or_else(invalid)
     }
 
     fn pattern_dispatch(&mut self, token: JsonToken<'a>) -> Result<FunctionDispatch, InputError> {

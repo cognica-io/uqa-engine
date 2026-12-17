@@ -172,6 +172,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(self.routines),
             &control,
         )?;
+        self.apply_binary_types(left, right, &selected)
+    }
+
+    pub(super) fn apply_binary_types(
+        &mut self,
+        left: &mut ExpressionType,
+        right: &mut ExpressionType,
+        selected: &[ColumnType; 3],
+    ) -> Result<[AnalysisType; 3], SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
         self.parameters.coerce_unknown(left, &selected[0])?;
         self.parameters.coerce_unknown(right, &selected[1])?;
         Ok([
@@ -400,13 +411,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 return Ok(result);
             }
             ScalarExpr::InList { .. } => CatalogOperands::Membership,
-            ScalarExpr::InSubquery { expr, subquery, .. } => {
-                CatalogOperands::SubqueryComparison(SubqueryComparison {
-                    op: BinaryOp::Equal.into(),
-                    lhs: expr,
-                    index: *subquery,
-                })
-            }
+            ScalarExpr::InSubquery {
+                expr,
+                subquery,
+                negated,
+            } => CatalogOperands::SubqueryComparison(SubqueryComparison {
+                op: crate::ast::Quantifier::membership(*negated).0.into(),
+                lhs: expr,
+                index: *subquery,
+            }),
             ScalarExpr::QuantifiedSubquery {
                 expr,
                 subquery,
@@ -566,7 +579,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .and_then(|dispatch| dispatch.json_extraction_symbol())
         {
             return self
-                .json_extraction(symbol, args, input, subqueries)
+                .json_extraction(expression, symbol, args, input, subqueries)
                 .map(Some);
         }
         if let Some(access) = binding.dispatch.and_then(|dispatch| {
@@ -992,6 +1005,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<Option<uqa_core::memory::Produced<FunctionBinding>>, SQLError> {
         let mut arguments = self.observe_function_arguments(name, args, &[], input, subqueries)?;
         let types = arguments.types()?;
+        if let Some(model) = crate::catalog::extensions::ModelSignature::resolve(
+            self.routines,
+            name,
+            binding,
+            args,
+            &self.scope.control(),
+        )? {
+            for (input, ty) in arguments.values.iter_mut().zip(model.parameters.iter()) {
+                self.parameters.coerce_unknown(input, ty)?;
+            }
+            return model.bind(name, &types, &self.scope.control()).map(Some);
+        }
         if binding.is_none()
             && crate::type_resolution::function_arguments_have_runtime_types_with_control(
                 args,

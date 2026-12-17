@@ -53,11 +53,13 @@ pub(super) fn cast(
             }
             return engine.read_range_input(oid, text, control).map(Some);
         }
-        Value::Extension(value)
-            if matches!(target, ColumnType::Base(reference) if reference.object_id == value.identity().ty.object())
-                && source.is_none_or(same_type) =>
-        {
-            return Ok(Some(control.copy_value(&Value::Extension(value.clone()))?));
+        Value::Extension(typed) if source.is_none_or(same_type) => {
+            if let ColumnType::Base(reference) = target {
+                if reference.object_id == typed.identity().ty.object() {
+                    return crate::expr::datums::store_extension(reference, typed, control)
+                        .map(Some);
+                }
+            }
         }
         Value::Datum(datum) if datum.type_oid() == oid && source.is_none_or(same_type) => {
             return Ok(Some(control.copy_value(value)?))

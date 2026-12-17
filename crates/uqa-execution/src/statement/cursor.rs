@@ -62,9 +62,7 @@ fn execute_with_context<S: Clone + Send + Sync + 'static>(
                 .optimized_plan_for(params)
                 .map(|plan| (plan, &cached.parser))
         }) {
-            if !context.statements.notification_subscriptions_required()
-                || matches!(plan.as_ref(), UnifiedPlan::Query(_))
-            {
+            if super::batch::permits_implicit_read(context, plan.as_ref())? {
                 for notice in parser.notices.iter() {
                     context.runtime.notices.push(notice.clone());
                 }
@@ -73,7 +71,9 @@ fn execute_with_context<S: Clone + Send + Sync + 'static>(
                     params,
                     nested_statement,
                 );
-                return execute_spilled(&executor, plan.as_ref());
+                return super::batch::context::with_implicit_read(context.transactions, || {
+                    execute_spilled(&executor, plan.as_ref())
+                });
             }
         }
     }

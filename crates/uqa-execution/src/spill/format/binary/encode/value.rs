@@ -87,7 +87,10 @@ fn write_value(writer: &mut impl ValueWriter, value: &Value, depth: usize) -> Ex
         return Err(spill_error("spill value nesting exceeds 128 levels"));
     }
     match value {
-        Value::Extension(_) => Err(spill_error("type has no defined storage representation")),
+        Value::Extension(value) => {
+            write_tag(writer, super::super::EXTENSION_TAG)?;
+            super::super::extension::write(value, |part| write_raw(writer, part, "extension frame"))
+        }
         Value::Datum(value) => {
             write_tag(writer, 20)?;
             write_raw(writer, &value.type_oid().to_le_bytes(), "datum type OID")?;

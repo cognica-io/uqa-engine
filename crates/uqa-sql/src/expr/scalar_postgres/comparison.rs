@@ -7,8 +7,7 @@
 //! Bound comparison syntax uses shared SQL comparison and native array traversal owners.
 
 use super::super::{
-    eval_comparison_truth_with_engine, eval_value_comparison_truth_with_engine,
-    value_to_string_with_control, EvalContext,
+    eval_comparison_truth_with_engine, eval_value_comparison_truth_with_engine, EvalContext,
 };
 use crate::{
     ast::{BinaryOp, BooleanTest, FunctionDispatch, Quantifier},
@@ -64,7 +63,14 @@ pub(super) fn evaluate(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
-    evaluate_with_context(dispatch, args, control, &EvalContext::new(None, &[]), None)
+    evaluate_with_context(
+        dispatch,
+        args,
+        control,
+        &EvalContext::new(None, &[]),
+        None,
+        None,
+    )
 }
 
 pub(in crate::expr) fn evaluate_with_context(
@@ -72,6 +78,7 @@ pub(in crate::expr) fn evaluate_with_context(
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
 ) -> Option<Result<Produced<Value>>> {
     if let Some(result) =
@@ -83,13 +90,13 @@ pub(in crate::expr) fn evaluate_with_context(
     }
     let result = match dispatch {
         FunctionDispatch::AnyOperator => {
-            any_all(args, Quantifier::Any, control, context, collation)
+            any_all(args, Quantifier::Any, control, context, operator, collation)
         }
         FunctionDispatch::AllOperator => {
-            any_all(args, Quantifier::All, control, context, collation)
+            any_all(args, Quantifier::All, control, context, operator, collation)
         }
         FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
-            is_distinct(args, control, context, collation)
+            is_distinct(args, control, context, operator, collation)
         }
         FunctionDispatch::ValueNullTest { negated } => {
             let [value] = args else {
@@ -134,32 +141,48 @@ fn any_all(
     quantifier: Quantifier,
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
 ) -> Result<Value> {
     control.check()?;
     if args.len() != 3 {
         return Err(SQLError::TypeMismatch("ANY/ALL takes 3 args".into()));
     }
-    let symbol = value_to_string_with_control(&args[2], control)?;
-    let op = crate::ast::ComparisonOperator::from_symbol(&symbol)
-        .ok_or_else(|| {
-            SQLError::Unsupported(format!("operator `{}` with ANY/ALL", symbol.as_str()))
-        })?
-        .binary()
-        .with_input_collation(collation);
     let Some(array) = args[1].array_view() else {
         if matches!(args[1], Value::Null) {
             return Ok(Value::Null);
         }
         return Err(SQLError::TypeMismatch("ANY/ALL requires an array".into()));
     };
+    enum ElementTest<'a> {
+        Native(BinaryOp),
+        Procedure(&'a crate::expr::value_catalog::DeclaredComparison<'a>),
+    }
+    let procedure;
+    let test = if let Some(oid) = operator {
+        procedure = crate::expr::value_catalog::DeclaredComparison::select(
+            oid, context, collation, control,
+        )?;
+        ElementTest::Procedure(&procedure)
+    } else {
+        let Value::Str(token) = &args[2] else {
+            return Err(SQLError::Internal("missing array operator token".into()));
+        };
+        let input = crate::type_resolution::BinaryOperatorInput::from_token(token);
+        let op = crate::ast::ComparisonOperator::from_symbol(input.name())
+            .ok_or_else(|| SQLError::Unsupported(format!("operator `{token}` with ANY/ALL")))?
+            .binary()
+            .with_input_collation(collation);
+        ElementTest::Native(op)
+    };
     let mut truth = crate::expr::QuantifiedTruth::new(quantifier);
     let mut elements = array.elements_with_control(control)?;
     while let Some(item) = elements.next_element()? {
-        if truth
-            .observe(compare_value(op, &args[0], item, control, context, 0)?)
-            .is_break()
-        {
+        let value = match &test {
+            ElementTest::Native(op) => compare_value(*op, &args[0], item, control, context, 0)?,
+            ElementTest::Procedure(procedure) => procedure.evaluate(&args[0], item, control)?,
+        };
+        if truth.observe(value).is_break() {
             break;
         }
     }
@@ -170,6 +193,7 @@ fn is_distinct(
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
+    operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
 ) -> Result<Value> {
     control.check()?;
@@ -182,6 +206,14 @@ fn is_distinct(
         (Value::Null, Value::Null) => false,
         (Value::Null, _) | (_, Value::Null) => true,
         (left, right) => {
+            if let Some(oid) = operator {
+                let procedure = crate::expr::value_catalog::DeclaredComparison::select(
+                    oid, context, collation, control,
+                )?;
+                return Ok(procedure
+                    .evaluate(left, right, control)?
+                    .map_or(Value::Null, |equal| Value::Bool(!equal)));
+            }
             compare_value(
                 BinaryOp::Equal.with_input_collation(collation),
                 left,

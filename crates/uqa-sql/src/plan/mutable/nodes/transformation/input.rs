@@ -41,10 +41,10 @@ pub(in crate::plan::mutable) trait Input: roots::Input {
         control: &ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<()>> + Send>;
     fn source<'v>(
-        &mut self,
+        &'v mut self,
         value: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<()>> + Send>;
     fn command<'v>(
         &mut self,
@@ -107,10 +107,10 @@ impl Input for Immediate<'_, '_> {
         ))))
     }
     fn source<'v>(
-        &mut self,
+        &'v mut self,
         value: &'v mut SourcePlan,
         memory: Option<&'v mut Option<RewriteMemory>>,
-        control: &ProductionControl<'_>,
+        control: &'v ProductionControl<'_>,
     ) -> Result<impl Future<Output = Result<()>> + Send> {
         Ok(ready(inline(source_from(
             value,

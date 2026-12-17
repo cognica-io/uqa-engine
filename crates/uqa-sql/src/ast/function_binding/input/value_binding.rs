@@ -19,6 +19,12 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<FunctionValueBinding>, InputError> {
         let mut parts = Parts::new(self.control);
         let value = match tag {
+            "model_scan" => FunctionValueBinding::ModelScan(self.bound_model_scan(token)?.into()),
+            "operator_syntax" => FunctionValueBinding::OperatorSyntax(
+                crate::ast::stored_input::unit(&self.unit_tag(token)?)?,
+            ),
+            "operator" => FunctionValueBinding::Operator(number(token)?),
+            "operator_namespace" => FunctionValueBinding::OperatorNamespace(number(token)?),
             "output_types" => FunctionValueBinding::OutputTypes(
                 parts.take(self.array(token, |input, token| input.scalar(number::<u32>(token)?))?),
             ),
@@ -29,6 +35,35 @@ impl<'a> Input<'a, '_> {
             _ => return Err(invalid()),
         };
         parts.finish(value)
+    }
+
+    fn bound_model_scan(
+        &mut self,
+        token: JsonToken<'a>,
+    ) -> Result<crate::catalog::extensions::BoundModelScan, InputError> {
+        let (mut oid, mut object_id, mut schema_generation, mut operation) =
+            (None, None, None, None);
+        self.fields(
+            token,
+            &["oid", "object_id", "schema_generation", "operation"],
+            0b1111,
+            |input, index, token| {
+                match index {
+                    0 => oid = Some(number(token)?),
+                    1 => object_id = Some(input.identity(token)?),
+                    2 => schema_generation = Some(input.identity(token)?),
+                    3 => operation = Some(number(token)?),
+                    _ => unreachable!("declared model binding"),
+                }
+                Ok(())
+            },
+        )?;
+        Ok(crate::catalog::extensions::BoundModelScan {
+            oid: oid.ok_or_else(invalid)?,
+            object_id: object_id.ok_or_else(invalid)?,
+            schema_generation: schema_generation.ok_or_else(invalid)?,
+            operation: operation.ok_or_else(invalid)?,
+        })
     }
 
     fn composite_field(

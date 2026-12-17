@@ -39,6 +39,16 @@ pub struct CatalogIndexRelation {
 }
 
 impl CatalogIndexRelation {
+    pub(in crate::catalog::projection) fn key_operator_class(
+        &self,
+        position: usize,
+    ) -> Option<u32> {
+        self.definition
+            .column_order
+            .get(position)?
+            .operator_class_oid
+    }
+
     fn is_primary(&self) -> bool {
         self.constraint_kind == Some(uqa_sql::ast::TableKeyConstraintKind::PrimaryKey)
     }
@@ -310,7 +320,16 @@ pub fn build_pg_index(
                         classes.iter().copied().map(Value::Int).collect(),
                         "pg_index.indclass",
                     )?,
-                    None => Value::Null,
+                    None => (0..index.columns.len())
+                        .map(|pos| {
+                            index
+                                .key_operator_class(pos)
+                                .map(|oid| Value::Int(i64::from(oid)))
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .map(|ids| catalog_oidvector(ids, "pg_index.indclass"))
+                        .transpose()?
+                        .unwrap_or(Value::Null),
                 },
             ),
             ("indoption", index_options(index)?),

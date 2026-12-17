@@ -49,7 +49,7 @@ pub(super) fn parse_target(
         _ => Err(malformed()),
     };
     let type_name = || match body {
-        NodeEnum::TypeName(name) => Ok(super::routines::compile_transform_type(name)?.type_name),
+        NodeEnum::TypeName(name) => Ok(super::routines::compile_written_type(name)?.type_name),
         _ => Err(malformed()),
     };
     let target = match kind {
@@ -66,6 +66,13 @@ pub(super) fn parse_target(
             }
         }
         O::ObjectType => Target::Type(type_name()?),
+        O::ObjectOpclass | O::ObjectOpfamily => Target::IndexSupport(super::index_support::target(
+            super::index_support::kind(kind).expect("class or family"),
+            node,
+        )?),
+        O::ObjectOperator => Target::Operator(super::operator_declarations::target(node)?),
+        O::ObjectCast => Target::Cast(super::casts::cast_target(node)?),
+        O::ObjectTransform => Target::Transform(super::transforms::transform_target(node)?),
         O::ObjectDomain => Target::Domain(type_name()?),
         O::ObjectFunction => Target::Function(routine()?),
         O::ObjectProcedure => Target::Procedure(routine()?),

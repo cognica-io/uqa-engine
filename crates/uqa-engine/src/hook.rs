@@ -86,6 +86,17 @@ impl uqa_sql::expr::EngineHook for Engine {
         })
     }
 
+    fn receive_base_binary(
+        &self,
+        reference: &uqa_sql::ast::BaseTypeReference,
+        bytes: &[u8],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        self.with_type_io(&self.catalog_read_view(), control, |io| {
+            io.receive(reference, bytes, control)
+        })
+    }
+
     fn read_range_input(
         &self,
         oid: u32,
@@ -448,5 +459,29 @@ impl uqa_sql::expr::EngineHook for Engine {
         args: &[(Option<String>, Value)],
     ) -> Option<std::result::Result<Value, SQLError>> {
         crate::capabilities::routine_invocation::call_user_scalar_function(self, name, args)
+    }
+
+    fn call_bound_user_function(
+        &self,
+        binding: &uqa_sql::ast::FunctionBinding,
+        args: &[(Option<String>, Value)],
+    ) -> Option<std::result::Result<Value, SQLError>> {
+        crate::capabilities::routine_invocation::call_bound_user_scalar_function(
+            self, binding, args,
+        )
+    }
+
+    fn call_bound_user_function_with_control(
+        &self,
+        binding: &uqa_sql::ast::FunctionBinding,
+        args: &[(Option<String>, Value)],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Option<Result<uqa_core::memory::Produced<Value>, SQLError>> {
+        uqa_execution::routines::invocation::evaluate_bound_scalar_for_planning(
+            &self.routine_invocation_context(),
+            binding,
+            args,
+            control,
+        )
     }
 }

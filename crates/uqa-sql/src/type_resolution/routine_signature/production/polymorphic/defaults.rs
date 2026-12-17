@@ -12,11 +12,12 @@ use super::{
     array_actual, array_type, base_type, canonical, common_type_with_control, inline_type,
     is_array_actual, normalize, range_actual, resource_failure, Substitutions, P,
 };
-use crate::ColumnType;
+use crate::{expr::SQLValueCatalog, ColumnType};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub(in crate::type_resolution::routine_signature::production) fn default_substitutions(
     inputs: &[(P, Option<RoutineDefaultType>)],
+    catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Substitutions> {
     let mut simple = SimpleInputs::default();
@@ -33,13 +34,13 @@ pub(in crate::type_resolution::routine_signature::production) fn default_substit
         match declared.family() {
             RoutinePolymorphicFamily::Simple => simple.accept(*declared, actual, control)?,
             RoutinePolymorphicFamily::Compatible => {
-                compatible.accept(*declared, actual, control)?;
+                compatible.accept(*declared, actual, catalog, control)?;
             }
         }
     }
     let mut substitutions = Substitutions::default();
-    simple.finish(inputs, &mut substitutions, control)?;
-    compatible.finish(inputs, &mut substitutions, control)?;
+    simple.finish(inputs, &mut substitutions, catalog, control)?;
+    compatible.finish(inputs, &mut substitutions, catalog, control)?;
     Ok(substitutions)
 }
 
@@ -73,14 +74,11 @@ impl SimpleInputs {
         )
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "simple-family substitution checks preserve the order of array, range and element diagnostics"
-    )]
     fn finish(
         mut self,
         inputs: &[(P, Option<RoutineDefaultType>)],
         substitutions: &mut Substitutions,
+        catalog: Option<&dyn SQLValueCatalog>,
         control: &ProductionControl<'_>,
     ) -> Result<()> {
         let count = inputs
@@ -113,10 +111,9 @@ impl SimpleInputs {
             substitutions.simple_array = Some(array_type);
         }
         if let Some(multirange) = &self.multirange {
-            let subtype = concrete_actual(multirange)
-                .and_then(|actual| range_actual(actual, true))
+            let family = range_actual(concrete_actual(multirange), true, catalog, control)?
                 .ok_or_else(|| invalid_actual("anymultirange", multirange, control))?;
-            let range = inline_default(ColumnType::Range(subtype), control)?;
+            let range = range_default(family.range, control)?;
             if let Some(existing) = &self.range {
                 if !same_actual_type(existing, &range, control)? {
                     return Err(inconsistent_types(
@@ -132,19 +129,17 @@ impl SimpleInputs {
             }
         }
         if let Some(range) = &self.range {
-            let subtype = concrete_actual(range)
-                .and_then(|actual| range_actual(actual, false))
+            let family = range_actual(concrete_actual(range), false, catalog, control)?
                 .ok_or_else(|| invalid_actual("anyrange", range, control))?;
             Self::merge_element(
                 &mut self.element,
-                subtype.scalar_type().clone_with_control(control)?,
+                family.endpoint,
                 range,
                 "anyrange",
                 control,
             )?;
-            substitutions.simple_range = Some(inline_type(ColumnType::Range(subtype), control)?);
-            substitutions.simple_multirange =
-                Some(inline_type(ColumnType::Multirange(subtype), control)?);
+            substitutions.simple_range = Some(family.range);
+            substitutions.simple_multirange = Some(family.multi);
         }
         let Some(element) = self.element.as_deref().and_then(concrete_actual) else {
             return Err(signature_error(control, |_| {
@@ -229,6 +224,7 @@ impl CompatibleInputs<'_> {
         &mut self,
         declared: P,
         actual: &RoutineDefaultType,
+        catalog: Option<&dyn SQLValueCatalog>,
         control: &ProductionControl<'_>,
     ) -> Result<()> {
         match declared {
@@ -260,11 +256,10 @@ impl CompatibleInputs<'_> {
                     polymorphic_name(declared),
                     control,
                 )?;
-                let subtype = concrete_actual(actual)
-                    .and_then(|actual| range_actual(actual, multi))
+                let family = range_actual(concrete_actual(actual), multi, catalog, control)?
                     .ok_or_else(|| invalid_actual(polymorphic_name(declared), actual, control))?;
                 if !multi && first {
-                    self.push(subtype.scalar_type().clone_with_control(control)?, control)?;
+                    self.push(family.endpoint, control)?;
                 }
             }
             _ => unreachable!("compatible-family input"),
@@ -276,6 +271,7 @@ impl CompatibleInputs<'_> {
         mut self,
         inputs: &[(P, Option<RoutineDefaultType>)],
         substitutions: &mut Substitutions,
+        catalog: Option<&dyn SQLValueCatalog>,
         control: &ProductionControl<'_>,
     ) -> Result<()> {
         if !inputs
@@ -285,10 +281,9 @@ impl CompatibleInputs<'_> {
             return Ok(());
         }
         if let Some(multirange) = &self.multirange {
-            let subtype = concrete_actual(multirange)
-                .and_then(|actual| range_actual(actual, true))
+            let family = range_actual(concrete_actual(multirange), true, catalog, control)?
                 .ok_or_else(|| invalid_actual("anycompatiblemultirange", multirange, control))?;
-            let range = inline_default(ColumnType::Range(subtype), control)?;
+            let range = range_default(family.range, control)?;
             if let Some(existing) = &self.range {
                 if !same_actual_type(existing, &range, control)? {
                     return Err(inconsistent_types(
@@ -301,7 +296,7 @@ impl CompatibleInputs<'_> {
                 }
             } else {
                 self.range = Some(range);
-                self.push(subtype.scalar_type().clone_with_control(control)?, control)?;
+                self.push(family.endpoint, control)?;
             }
         }
         let mut elements = super::super::owned_iterator(self.elements.finish()?);
@@ -333,20 +328,18 @@ impl CompatibleInputs<'_> {
                         })
                     }));
                 };
-                let range_type = concrete_actual(range).expect("range inputs validated");
-                let subtype = range_actual(range_type, false).expect("range inputs validated");
-                if *canonical(&subtype.scalar_type(), control)? != *canonical(&common, control)? {
+                let family = range_actual(concrete_actual(range), false, catalog, control)?
+                    .expect("range inputs validated");
+                if *canonical(&family.endpoint, control)? != *canonical(&common, control)? {
                     let range_type = if *declared == P::AnyCompatibleMultirange {
-                        Some(ColumnType::Multirange(subtype))
+                        &family.multi
                     } else {
-                        None
+                        &family.range
                     };
                     return Err(signature_error(control, |fields| {
                         Ok(Error::IncompatibleRangeSubtype {
                             declared: fields.text(polymorphic_name(*declared))?,
-                            range: fields.boxed_type(range_type.as_ref().unwrap_or_else(|| {
-                                concrete_actual(range).expect("concrete range")
-                            }))?,
+                            range: fields.boxed_type(range_type)?,
                             common: fields.boxed_type(&common)?,
                         })
                     }));
@@ -362,11 +355,10 @@ impl CompatibleInputs<'_> {
             }
         }
         if let Some(range) = self.range.as_deref().and_then(concrete_actual) {
-            let subtype = range_actual(range, false).expect("range inputs validated");
-            substitutions.compatible_range =
-                Some(inline_type(ColumnType::Range(subtype), control)?);
-            substitutions.compatible_multirange =
-                Some(inline_type(ColumnType::Multirange(subtype), control)?);
+            let family = range_actual(Some(range), false, catalog, control)?
+                .expect("range inputs validated");
+            substitutions.compatible_range = Some(family.range);
+            substitutions.compatible_multirange = Some(family.multi);
         }
         substitutions.compatible_array = Some(array_type(&common, control)?);
         substitutions.compatible_element = Some(common);
@@ -396,11 +388,11 @@ fn normalized_actual(
     }
 }
 
-fn inline_default(
-    ty: ColumnType,
+fn range_default(
+    ty: Produced<ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<RoutineDefaultType>> {
-    let (ty, memory) = inline_type(ty, control)?.into_parts();
+    let (ty, memory) = ty.into_parts();
     Ok(control.finish(RoutineDefaultType::Concrete(ty), memory)?)
 }
 

@@ -38,12 +38,17 @@ pub enum TypeError {
     Output(OutputError),
     #[error("invalid extension value: {0}")]
     Invalid(&'static str),
+    /// A host rejected this value with a diagnostic supplied at runtime.
+    #[error("invalid extension value: {0}")]
+    Rejected(String),
     #[error("extension type has no {0:?} function")]
     Missing(TypeFunction),
     #[error("division by zero")]
     DivisionByZero,
     #[error("numeric value out of range")]
     NumericOutOfRange,
+    #[error("extension type callback failed: {0}")]
+    Callback(String),
     #[error("extension type callback panicked")]
     Panic,
 }
@@ -59,16 +64,18 @@ impl TypeError {
             Self::Cancelled(error) => return error.into(),
             Self::Frame(EnvelopeError::Image(error)) => return error.into(),
             Self::Frame(_) => "XX001",
-            Self::Invalid(_) | Self::Output(OutputError::ZeroByte) => match operation {
-                TypeFunction::Input => "22P02",
-                TypeFunction::Receive => "22P03",
-                TypeFunction::Output | TypeFunction::Send => "XX001",
-            },
+            Self::Invalid(_) | Self::Rejected(_) | Self::Output(OutputError::ZeroByte) => {
+                match operation {
+                    TypeFunction::Input => "22P02",
+                    TypeFunction::Receive => "22P03",
+                    TypeFunction::Output | TypeFunction::Send => "XX001",
+                }
+            }
             Self::DivisionByZero => "22012",
             Self::NumericOutOfRange => "22003",
             Self::Output(OutputError::Size(_)) => "54000",
             Self::Missing(_) => "42883",
-            Self::Panic => "XX000",
+            Self::Panic | Self::Callback(_) => "XX000",
         };
         SQLError::Routine {
             sqlstate: state.into(),
@@ -315,14 +322,41 @@ impl<'a> TypeRuntime<'a> {
         })
     }
 
+    /// Admit the payload of a binary cast without calling text input or wire receive.
+    pub(super) fn admit_payload(
+        &self,
+        request: TypeRequest<'_>,
+        bytes: &[u8],
+    ) -> TypeResult<ExtensionValue> {
+        self.encode(request, |_, out| out.write(bytes))
+    }
+
     fn encode(
         &self,
         request: TypeRequest<'_>,
         write: impl FnOnce(&TypeContext<'_>, &mut ByteOutput) -> TypeResult<()>,
     ) -> TypeResult<ExtensionValue> {
+        self.encode_format(request, self.descriptor.writable, write)
+    }
+
+    pub(super) fn decode_payload(
+        &self,
+        request: TypeRequest<'_>,
+        format: NonZeroU32,
+        bytes: &[u8],
+    ) -> TypeResult<ExtensionValue> {
+        self.encode_format(request, format, |_, output| output.write(bytes))
+    }
+
+    fn encode_format(
+        &self,
+        request: TypeRequest<'_>,
+        format: NonZeroU32,
+        write: impl FnOnce(&TypeContext<'_>, &mut ByteOutput) -> TypeResult<()>,
+    ) -> TypeResult<ExtensionValue> {
         let target = StorageIdentity {
             ty: self.ty,
-            format: self.descriptor.writable,
+            format,
         };
         self.invoke(request, target, |ctx, layout| {
             let mut output = ByteOutput::new(ctx.memory, layout.maximum_bytes);

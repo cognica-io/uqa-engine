@@ -18,6 +18,10 @@ use uqa_sql::{
 };
 
 impl RoutineOverloadCatalog for Engine {
+    fn routine_cast_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        Some(self)
+    }
+
     fn routine_type_snapshot(&self) -> RoutineTypeSnapshot {
         self.query_catalog_snapshot.as_ref().map_or_else(
             || self.durable.domains.snapshot(),
@@ -105,6 +109,14 @@ impl RoutineOverloadCatalog for Engine {
 }
 
 impl RoutineResolution for Engine {
+    fn model_signature(
+        &self,
+        request: uqa_sql::catalog::extensions::ScanRequest<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_sql::catalog::extensions::ModelSignature, SQLError> {
+        self.catalog_execution().model_signature(request, control)
+    }
+
     fn lookup_type_call_with_control(
         &self,
         name: &str,

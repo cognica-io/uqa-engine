@@ -357,21 +357,29 @@ pub fn runtime_value_type_with_control(
     catalog: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    runtime_value_type_from(value, control, |oid| match catalog {
+        Some(catalog) => catalog.value_type_by_oid_with_control(oid, control),
+        None => Ok(None),
+    })
+}
+
+pub(crate) fn runtime_value_type_from(
+    value: &Value,
+    control: &ProductionControl<'_>,
+    lookup: impl FnOnce(u32) -> Result<Option<Produced<ColumnType>>, SQLError>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
-    if let Value::Datum(datum) = value {
-        if let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type(datum.type_oid()) {
-            return Ok(Some(ty.clone_with_control(control)?));
-        }
-        let ty = catalog
-            .map(|catalog| catalog.value_type_by_oid(datum.type_oid()))
-            .transpose()?
-            .flatten();
-        control.check()?;
-        return Ok(ty
-            .map(|ty| ty.retain_external_with_control(control))
-            .transpose()?);
+    let oid = match value {
+        Value::Datum(datum) => datum.type_oid(),
+        Value::Enum(label) => label.type_oid(),
+        _ => return value_type_with_control(value, control),
+    };
+    if let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type(oid) {
+        return Ok(Some(ty.clone_with_control(control)?));
     }
-    value_type_with_control(value, control)
+    let ty = lookup(oid)?;
+    control.check()?;
+    Ok(ty)
 }
 
 pub(crate) fn value_type_with_control(

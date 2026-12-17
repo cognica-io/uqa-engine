@@ -23,7 +23,7 @@ pub fn indexdef(
     pretty: bool,
 ) -> Result<String, SQLError> {
     let method = if index.index_type.is_empty() {
-        "btree"
+        uqa_sql::catalog::access_methods::BTREE.name
     } else {
         &index.index_type
     };
@@ -51,6 +51,17 @@ pub fn indexdef(
                 .ok_or_else(|| uqa_sql::catalog::collations::missing_error(oid))?;
                 column.push_str(" COLLATE ");
                 column.push_str(&name);
+            }
+            if let Some(oid) = order.operator_class_oid {
+                if let Some(name) = crate::catalog::index_support::index_class_name(
+                    catalog,
+                    resolution,
+                    index.definition.key_types.get(position),
+                    oid,
+                )? {
+                    column.push(' ');
+                    column.push_str(&name);
+                }
             }
             if order.descending {
                 column.push_str(" DESC");

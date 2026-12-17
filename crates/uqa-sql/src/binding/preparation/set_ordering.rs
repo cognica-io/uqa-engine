@@ -48,7 +48,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 )
                 .map_err(|error| output.set_column_error(error))?;
             if let Some(ty) = value.ty {
-                crate::type_resolution::ComparisonSupport::Ordering
+                crate::type_resolution::ComparisonSupport::ordering(order.descending)
                     .require_in_catalog(&ty, self.routines)?;
             }
             self.parameters

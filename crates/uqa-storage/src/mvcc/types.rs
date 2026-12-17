@@ -36,6 +36,10 @@ pub enum VersionError {
     InvalidIdentifierBounds,
     #[error("identifier allocation space exhausted")]
     IdentifiersExhausted,
+    #[error("model counter is out of range")]
+    CounterOverflow,
+    #[error("model record no longer matches the expected value")]
+    ModelValueConflict,
     #[error("committed sequence space exhausted")]
     SequenceExhausted,
     #[error("record commit sequence {next:?} must follow {previous:?}")]

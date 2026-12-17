@@ -18,6 +18,16 @@ impl<'a> Fields<'a> {
         self.dispatch_payload(value);
     }
 
+    fn fixed_procedure(&mut self, value: FunctionDispatch) {
+        let oid = value.fixed_procedure_oid().expect("fixed procedure");
+        self.scalar(oid.get().to_le_bytes());
+    }
+
+    fn typed_operation<T: OperationTag>(&mut self, operation: T, type_oid: u32) {
+        self.scalar([operation.image_tag()]);
+        self.scalar(type_oid.to_le_bytes());
+    }
+
     fn dispatch_payload(&mut self, value: FunctionDispatch) {
         use FunctionDispatch as D;
         match value {
@@ -30,14 +40,12 @@ impl<'a> Fields<'a> {
             D::BooleanTest(test) => self.scalar([test.image_tag()]),
             D::Conditional(kind) => self.scalar([kind.image_tag()]),
             D::ObjectPrivilege(function) => self.scalar([function.image_tag()]),
-            D::CatalogRecord(_) | D::Backend(_) | D::IndexBuildPhaseName => {
-                self.scalar(
-                    value
-                        .fixed_procedure_oid()
-                        .expect("fixed procedure")
-                        .get()
-                        .to_le_bytes(),
-                );
+            D::ModelReport(report) => self.scalar([report.image_tag()]),
+            D::CatalogRecord(_)
+            | D::Backend(_)
+            | D::IndexBuildPhaseName
+            | D::OperatorProcedure(_) => {
+                self.fixed_procedure(value);
             }
             D::Collate { oid } | D::Concat { oid } => self.optional_u32(oid),
             D::CollationFor {
@@ -67,20 +75,23 @@ impl<'a> Fields<'a> {
                 self.scalar([operation.image_tag(), subtype.image_tag()]);
                 self.flag(multirange);
             }
+            cast @ (D::BinaryCast(key) | D::InputOutputCast(key)) => {
+                let operation = cast.cast_operation().expect("cast dispatch");
+                self.scalar([operation.conversion().code()]);
+                self.fixed_record([key.source.get(), key.target.get()]);
+            }
             D::TypeSupport {
                 operation,
                 type_oid,
-            } => {
-                self.scalar([operation.image_tag()]);
-                self.scalar(type_oid.to_le_bytes());
-            }
+            } => self.typed_operation(operation, type_oid),
+            D::DeclaredRange {
+                operation,
+                type_oid,
+            } => self.typed_operation(operation, type_oid),
             D::Enum {
                 operation,
                 type_oid,
-            } => {
-                self.scalar([operation.image_tag()]);
-                self.scalar(type_oid.to_le_bytes());
-            }
+            } => self.typed_operation(operation, type_oid),
             D::CatalogBinary
             | D::NamedArgument
             | D::VariadicArgument

@@ -138,6 +138,7 @@ fn extremum_compares_with_the_selected_collation_only_after_two_nonnull_inputs()
                 &args,
                 &control,
                 &context,
+                None,
                 CollationSelection::from_oid(oid),
             )
             .unwrap();
@@ -146,12 +147,19 @@ fn extremum_compares_with_the_selected_collation_only_after_two_nonnull_inputs()
     }
     let indeterminate = Some(CollationSelection::INDETERMINATE);
     assert_eq!(
-        *super::selection_with_context(Greatest, &args[..2], &control, &context, indeterminate)
-            .unwrap(),
+        *super::selection_with_context(
+            Greatest,
+            &args[..2],
+            &control,
+            &context,
+            None,
+            indeterminate
+        )
+        .unwrap(),
         text("a")
     );
     assert_eq!(
-        super::selection_with_context(Greatest, &args, &control, &context, indeterminate)
+        super::selection_with_context(Greatest, &args, &control, &context, None, indeterminate)
             .unwrap_err()
             .sqlstate(),
         Some("42P22")

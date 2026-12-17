@@ -896,19 +896,37 @@ impl crate::Engine {
         Ok(())
     }
 
-    /// Forward evaluated keys for atomic maintenance of every built index.
-    pub(crate) fn value_indexes_apply_write(
+    /// Release the catalog and key-map guards before ordering captured inputs.
+    pub(crate) fn prepare_value_index_change<'a>(
         &self,
-        t: &TableState,
-        doc_id: DocId,
-        new: Option<&BTreeMap<ValueIndexKey, Value>>,
-    ) -> Result<(), SQLError> {
-        uqa_execution::catalog::index::value::apply_cached_values(
-            &mut t.value_indexes.write(),
-            doc_id,
-            new,
+        table: &str,
+        state: &TableState,
+        id: DocId,
+        values: Option<&'a BTreeMap<ValueIndexKey, Value>>,
+    ) -> Result<uqa_execution::catalog::index::value::PreparedValueChange<'a>, SQLError> {
+        let definitions = self.physical_index_definitions().map_err(|error| {
+            uqa_execution::storage_errors::storage_error("select ordered indexes", &error)
+        })?;
+        let orders = definitions.capture_orders(table, &state.value_indexes.read());
+        orders.prepare(
+            id,
+            values,
+            &state.columns.snapshot(),
+            self,
             &self.query_retention_control()?,
         )
+    }
+
+    pub(crate) fn publish_value_index_change(
+        &self,
+        state: &TableState,
+        change: Option<uqa_execution::catalog::index::value::PreparedValueChange<'_>>,
+    ) -> Result<(), SQLError> {
+        if let Some(change) = change {
+            let control = self.query_retention_control()?;
+            change.publish(&mut state.value_indexes.write(), &control)?;
+        }
+        Ok(())
     }
 
     /// Names of every built value-index field, or `None` when no index

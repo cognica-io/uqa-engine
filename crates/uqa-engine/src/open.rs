@@ -13,6 +13,16 @@ use super::{
     TableState, VectorIndex, SQL_FUNCTION_DEPTH_LIMIT,
 };
 
+// Synchronous restore and transaction refresh visit the same fixed-width catalogs in input order.
+macro_rules! type_support_catalogs {
+    ($visit:ident) => {
+        $visit!(transforms);
+        $visit!(casts);
+        $visit!(operators);
+        $visit!(index_support);
+    };
+}
+
 mod authenticated_session;
 pub use authenticated_session::{ClientLogin, ClientLoginError, ClientSessionSource};
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]

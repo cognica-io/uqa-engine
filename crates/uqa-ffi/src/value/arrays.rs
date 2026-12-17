@@ -100,7 +100,7 @@ ffi_fn!(uqa_value_get_element(value: *const UQAValue, index: u64, out: *mut *con
         .ok_or_else(|| UQAError::new(UQA_ERROR_RANGE, "array element index is out of range"))?;
     *out = value.with_views(|extras| {
         extras.array_children.lock().get_or_create(index, &value.control(), || {
-            UQAValue::borrowed_with_session(element, element_type(value), value.session.as_ref())
+            value.borrowed_child(element, element_type(value))
         })
     })?;
     Ok(UQA_OK)

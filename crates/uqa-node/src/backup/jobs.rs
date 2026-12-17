@@ -8,8 +8,8 @@ use super::options::{
     backup_id, positive, restore_id, BackupOptions, RestoreDestination, RestoreOptions,
 };
 use super::{
-    core, release, with_job, work, Arc, AsyncTask, BackupRepository, BackupRoot, BackupTask,
-    BigInt, Buffer, Mutex, Result,
+    core, release, with_job, work, Arc, BackupRepository, BackupRoot, BackupTask, BigInt, Buffer,
+    Mutex, Result, TaskPromise,
 };
 use crate::engine::Engine;
 use crate::input::runtime_error;
@@ -105,7 +105,7 @@ fn restore_job(
     request: RestoreRequest,
     destination: RestoreDestination,
     options: Option<RestoreOptions>,
-) -> Result<AsyncTask<BackupTask<RestoreJob>>> {
+) -> Result<TaskPromise<BackupTask<RestoreJob>>> {
     let engine = authority.inner()?.clone();
     let (options, control) = options
         .unwrap_or_default()
@@ -154,7 +154,7 @@ impl Engine {
         &self,
         repository: &BackupRepository,
         options: Option<BackupOptions>,
-    ) -> Result<AsyncTask<BackupTask<BackupJob>>> {
+    ) -> Result<TaskPromise<BackupTask<BackupJob>>> {
         let engine = self.inner()?.clone();
         let (options, control) = options
             .unwrap_or_default()
@@ -177,7 +177,7 @@ impl Engine {
         backup: Buffer,
         destination: RestoreDestination,
         options: Option<RestoreOptions>,
-    ) -> Result<AsyncTask<BackupTask<RestoreJob>>> {
+    ) -> Result<TaskPromise<BackupTask<RestoreJob>>> {
         restore_job(
             self,
             repository,
@@ -194,7 +194,7 @@ impl Engine {
         id: Buffer,
         destination: RestoreDestination,
         options: Option<RestoreOptions>,
-    ) -> Result<AsyncTask<BackupTask<RestoreJob>>> {
+    ) -> Result<TaskPromise<BackupTask<RestoreJob>>> {
         restore_job(
             self,
             repository,
@@ -209,7 +209,7 @@ impl Engine {
 impl BackupJob {
     /// Release the capture and its repository leases. Use cancel to record cancellation.
     #[napi(ts_return_type = "Promise<void>")]
-    pub fn close(&self) -> AsyncTask<BackupTask<()>> {
+    pub fn close(&self) -> TaskPromise<BackupTask<()>> {
         release(&self.inner)
     }
 
@@ -219,12 +219,12 @@ impl BackupJob {
     }
 
     #[napi(ts_return_type = "Promise<BackupProgress>")]
-    pub fn progress(&self) -> AsyncTask<BackupTask<BackupProgress>> {
+    pub fn progress(&self) -> TaskPromise<BackupTask<BackupProgress>> {
         with_job(&self.inner, |job| Ok(job.progress().into()))
     }
 
     #[napi(ts_return_type = "Promise<BackupReport | null>")]
-    pub fn report(&self) -> AsyncTask<BackupTask<Option<BackupReport>>> {
+    pub fn report(&self) -> TaskPromise<BackupTask<Option<BackupReport>>> {
         with_job(&self.inner, |job| {
             Ok(job.report().map(|r| BackupReport {
                 units: r.inventory.units.into(),
@@ -240,7 +240,7 @@ impl BackupJob {
         &self,
         maximum_positions: f64,
         maximum_bytes: f64,
-    ) -> Result<AsyncTask<BackupTask<String>>> {
+    ) -> Result<TaskPromise<BackupTask<String>>> {
         let positions = positive(maximum_positions, "maximumPositions")?;
         let bytes = positive(maximum_bytes, "maximumBytes")?;
         Ok(with_job(&self.inner, move |job| {
@@ -253,21 +253,21 @@ impl BackupJob {
     }
 
     #[napi(ts_return_type = "Promise<BackupRoot>")]
-    pub fn publish(&self) -> AsyncTask<BackupTask<BackupRoot>> {
+    pub fn publish(&self) -> TaskPromise<BackupTask<BackupRoot>> {
         with_job(&self.inner, |job| {
             job.publish().map(Into::into).map_err(runtime_error)
         })
     }
 
     #[napi(ts_return_type = "Promise<BackupRoot>")]
-    pub fn finish(&self) -> AsyncTask<BackupTask<BackupRoot>> {
+    pub fn finish(&self) -> TaskPromise<BackupTask<BackupRoot>> {
         with_job(&self.inner, |job| {
             job.finish().map(Into::into).map_err(runtime_error)
         })
     }
 
     #[napi(ts_return_type = "Promise<BackupRoot | null>")]
-    pub fn cancel(&self) -> AsyncTask<BackupTask<Option<BackupRoot>>> {
+    pub fn cancel(&self) -> TaskPromise<BackupTask<Option<BackupRoot>>> {
         with_job(&self.inner, |job| {
             job.cancel()
                 .map(|r| r.map(Into::into))
@@ -280,7 +280,7 @@ impl BackupJob {
 impl RestoreJob {
     /// Release this handle and its leases. A durable restore can be resumed by ID.
     #[napi(ts_return_type = "Promise<void>")]
-    pub fn close(&self) -> AsyncTask<BackupTask<()>> {
+    pub fn close(&self) -> TaskPromise<BackupTask<()>> {
         release(&self.inner)
     }
 
@@ -295,12 +295,12 @@ impl RestoreJob {
     }
 
     #[napi(ts_return_type = "Promise<RestorePhase>")]
-    pub fn phase(&self) -> AsyncTask<BackupTask<String>> {
+    pub fn phase(&self) -> TaskPromise<BackupTask<String>> {
         with_job(&self.inner, |job| Ok(job.phase().as_str().to_owned()))
     }
 
     #[napi(ts_return_type = "Promise<RestorePhase>")]
-    pub fn advance(&self, maximum_object_bytes: f64) -> Result<AsyncTask<BackupTask<String>>> {
+    pub fn advance(&self, maximum_object_bytes: f64) -> Result<TaskPromise<BackupTask<String>>> {
         let bytes = positive(maximum_object_bytes, "maximumObjectBytes")?;
         Ok(with_job(&self.inner, move |job| {
             job.advance(bytes)
@@ -313,7 +313,7 @@ impl RestoreJob {
     pub fn advance_publication(
         &self,
         maximum_steps: f64,
-    ) -> Result<AsyncTask<BackupTask<Option<Engine>>>> {
+    ) -> Result<TaskPromise<BackupTask<Option<Engine>>>> {
         let steps = positive(maximum_steps, "maximumSteps")?;
         Ok(with_job(&self.inner, move |job| {
             job.advance_publication(steps)
@@ -323,7 +323,7 @@ impl RestoreJob {
     }
 
     #[napi(ts_return_type = "Promise<Engine>")]
-    pub fn publish(&self) -> AsyncTask<BackupTask<Engine>> {
+    pub fn publish(&self) -> TaskPromise<BackupTask<Engine>> {
         with_job(&self.inner, |job| {
             job.publish()
                 .map(Engine::from_restored)
@@ -332,7 +332,7 @@ impl RestoreJob {
     }
 
     #[napi(ts_return_type = "Promise<Engine>")]
-    pub fn finish(&self) -> AsyncTask<BackupTask<Engine>> {
+    pub fn finish(&self) -> TaskPromise<BackupTask<Engine>> {
         with_job(&self.inner, |job| {
             job.finish()
                 .map(Engine::from_restored)
@@ -341,7 +341,7 @@ impl RestoreJob {
     }
 
     #[napi(ts_return_type = "Promise<Engine | null>")]
-    pub fn cancel(&self) -> AsyncTask<BackupTask<Option<Engine>>> {
+    pub fn cancel(&self) -> TaskPromise<BackupTask<Option<Engine>>> {
         with_job(&self.inner, |job| {
             job.cancel()
                 .map(|r| r.map(Engine::from_restored))

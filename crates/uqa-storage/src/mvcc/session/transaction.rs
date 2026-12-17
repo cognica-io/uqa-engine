@@ -172,6 +172,27 @@ impl Transaction {
         Ok(view)
     }
 
+    pub(super) fn view_at(
+        &self,
+        committed: Arc<dyn CommittedRecordSnapshot>,
+        persistence: &dyn VersionedPersistence,
+        control: &StorageReadControl,
+    ) -> VersionResult<MergedRecordSnapshot> {
+        if self.committed.sequence() == committed.sequence() {
+            return self.view();
+        }
+        let private = self.index.snapshot_at(
+            &self.changes,
+            self.committed.as_ref(),
+            committed.as_ref(),
+            persistence.model_counter_layout(),
+            control,
+        )?;
+        // The private search index is derived from the command's newer base.
+        Ok(MergedRecordSnapshot::new(committed, private)
+            .with_serializable(self.serializable.clone()))
+    }
+
     pub(super) fn writable(&self) -> VersionResult<()> {
         if self.read_only {
             return Err(StorageBackendError::Other(
@@ -376,6 +397,7 @@ impl Transaction {
                 | RecordWriteKind::HNSWPreview
                 | RecordWriteKind::Marker
                 | RecordWriteKind::StatisticsMaintenance
+                | RecordWriteKind::ModelCounter
                 | RecordWriteKind::IdempotentDelete
                 | RecordWriteKind::DiskANNOrigin
                 | RecordWriteKind::DiskANNPopulationPreview

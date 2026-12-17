@@ -24,11 +24,15 @@ pub(super) async fn compare_with(
     right: &str,
     progress: &mut impl crate::image_io::work::Work,
 ) -> StorageBackendResult<Ordering> {
-    for (left, right) in left
-        .as_bytes()
-        .chunks(4096)
-        .zip(right.as_bytes().chunks(4096))
-    {
+    compare_bytes(left.as_bytes(), right.as_bytes(), progress).await
+}
+
+pub(super) async fn compare_bytes(
+    left: &[u8],
+    right: &[u8],
+    progress: &mut impl crate::image_io::work::Work,
+) -> StorageBackendResult<Ordering> {
+    for (left, right) in left.chunks(4096).zip(right.chunks(4096)) {
         progress.checkpoint().await?;
         let order = left.cmp(right);
         if order != Ordering::Equal {

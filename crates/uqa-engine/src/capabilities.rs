@@ -218,7 +218,7 @@ impl MutationCoordinator<'_> {
         }
         self.runtime.invalidate_catalog_views();
         self.runtime.bayesian_params_cache.write().clear();
-        if self.session.record_catalog_tuple_write() {
+        if self.session.record_catalog_write(Some(change)) {
             self.epochs
                 .catalog_registry
                 .dirty
@@ -290,10 +290,15 @@ impl Engine {
             role_settings: durable.role_settings.clone(),
             parameter_grants: durable.parameter_grants.clone(),
             security_labels: durable.security_labels.clone(),
+            index_support: durable.index_support.clone(),
+            operators: durable.operators.clone(),
+            casts: durable.casts.clone(),
             transforms: durable.transforms.clone(),
             event_triggers: durable.event_triggers.clone(),
             statistics_objects: durable.statistics_objects.clone(),
             installed_extensions: durable.installed_extensions.clone(),
+            model_instances: durable.model_instances.clone(),
+            model_statistics: durable.model_statistics.clone(),
             initial_privileges: durable.initial_privileges.clone(),
             publications: durable.publications.clone(),
             subscriptions: durable.subscriptions.clone(),

@@ -28,3 +28,42 @@ pub(crate) fn prefix(value: &str, reserved: usize) -> &str {
     }
     &value[..end]
 }
+
+/// Fixed-width catalog identifier, including the final zero and deterministic padding.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, PartialOrd, Ord)]
+pub struct StoredName([u8; STORAGE_BYTES]);
+
+impl StoredName {
+    #[must_use]
+    pub fn new(name: &str) -> Option<Self> {
+        if !valid_stored_identifier(name) {
+            return None;
+        }
+        let mut bytes = [0; STORAGE_BYTES];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        Some(Self(bytes))
+    }
+
+    pub(crate) fn from_bytes(bytes: [u8; STORAGE_BYTES]) -> Option<Self> {
+        let end = bytes.iter().position(|&byte| byte == 0)?;
+        if end == 0 || bytes[end..].iter().any(|&byte| byte != 0) {
+            return None;
+        }
+        std::str::from_utf8(&bytes[..end]).ok()?;
+        Some(Self(bytes))
+    }
+
+    pub(crate) fn bytes(&self) -> &[u8; STORAGE_BYTES] {
+        &self.0
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        let end = self
+            .0
+            .iter()
+            .position(|&byte| byte == 0)
+            .expect("terminated name");
+        std::str::from_utf8(&self.0[..end]).expect("validated catalog identifier")
+    }
+}

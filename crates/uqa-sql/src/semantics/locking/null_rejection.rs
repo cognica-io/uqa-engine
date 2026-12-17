@@ -6,7 +6,7 @@
 
 //! Determine nullable join sides from SQL predicates and strict function metadata.
 
-use crate::semantics::{join_alias_input_schemas_with_control, resolve_join_using_with_control};
+use crate::semantics::{join_alias_input_schemas_with_control, join_using_shape_with_control};
 use crate::{
     binding::{
         context::BindingContext,
@@ -149,7 +149,7 @@ fn reduce_null_rejected_outer_joins(
         right_scope,
         control,
     )?;
-    let resolved_using = resolve_join_using_with_control(
+    let resolved_using = join_using_shape_with_control(
         using.as_ref(),
         *natural,
         &left_schema,

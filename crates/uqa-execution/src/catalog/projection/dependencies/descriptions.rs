@@ -23,21 +23,21 @@ use uqa_sql::SQLError;
 
 /// Recognized catalog classes without a member in this catalog snapshot.
 fn has_no_members(class: u32) -> bool {
-    use uqa_sql::catalog::{
-        dependencies::{OPCLASS_CLASS, OPERATOR_CLASS, OPFAMILY_CLASS, TABLESPACE_CLASS},
-        VirtualRelation,
-    };
-    matches!(
-        class,
-        TABLESPACE_CLASS | OPCLASS_CLASS | OPERATOR_CLASS | OPFAMILY_CLASS
-    ) || [
-        VirtualRelation::PgAm,
-        VirtualRelation::PgAmop,
-        VirtualRelation::PgAmproc,
-        VirtualRelation::PgConversion,
-    ]
-    .iter()
-    .any(|relation| relation.oid() == i64::from(class))
+    use uqa_sql::catalog::{dependencies::TABLESPACE_CLASS, VirtualRelation};
+    class == TABLESPACE_CLASS
+        || [VirtualRelation::PgAm, VirtualRelation::PgConversion]
+            .iter()
+            .any(|relation| relation.oid() == i64::from(class))
+}
+
+fn subscription_description(context: &CatalogContext<'_>, oid: u32) -> Option<String> {
+    context
+        .catalog_read_view()
+        .snapshot()
+        .definitions
+        .subscriptions
+        .by_oid(oid)
+        .map(|(name, _)| format!("subscription {name}"))
 }
 
 pub(super) fn describe(
@@ -46,13 +46,9 @@ pub(super) fn describe(
     object: ObjectAddress,
 ) -> Result<Option<String>, SQLError> {
     Ok(match object.class_id {
-        uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => context
-            .catalog_read_view()
-            .snapshot()
-            .definitions
-            .subscriptions
-            .by_oid(object.object_id)
-            .map(|(name, _)| format!("subscription {name}")),
+        uqa_sql::catalog::dependencies::SUBSCRIPTION_CLASS => {
+            subscription_description(context, object.object_id)
+        }
         RELATION_CLASS => return relation_or_column(context, objects, object),
         PROCEDURE_CLASS => reg_output(context, &ColumnType::Regprocedure, object.object_id)?
             .map(|name| format!("function {name}")),
@@ -87,6 +83,10 @@ pub(super) fn describe(
         DATABASE_CLASS => (i64::from(object.object_id) == uqa_sql::catalog::DATABASE_OID)
             .then(|| format!("database {}", uqa_sql::catalog::DATABASE_NAME)),
         LANGUAGE_CLASS => language_name(object.object_id).map(|name| format!("language {name}")),
+        uqa_sql::catalog::dependencies::MODEL_INSTANCE_CLASS => objects
+            .model_instances
+            .get(&object.object_id)
+            .map(|name| format!("data model instance {}", name.qualified_name())),
         EXTENSION_CLASS => objects
             .extensions
             .get(&object.object_id)
@@ -98,12 +98,13 @@ pub(super) fn describe(
             super::text_search::describe(context, objects, object)?
         }
         uqa_sql::catalog::dependencies::TRANSFORM_CLASS => {
-            let Some(key) = objects.transforms.get(&object.object_id) else {
-                return Ok(None);
-            };
-            type_name(context, objects, key.type_oid.get())?
-                .zip(language_name(key.language_oid.get()))
-                .map(|(ty, language)| format!("transform for {ty} language {language}"))
+            transform_description(context, objects, object)?
+        }
+        class if uqa_sql::catalog::index::operator_families::declared::is_support_class(class) => {
+            support_description(context, objects, object)?
+        }
+        uqa_sql::catalog::dependencies::OPERATOR_CLASS => {
+            operator_description(context, objects, object)?
         }
         uqa_sql::catalog::dependencies::CAST_CLASS => cast_description(context, objects, object)?,
         CONSTRAINT_CLASS
@@ -167,12 +168,55 @@ fn statistics_description(
     Ok(Some(format!("statistics object {display}")))
 }
 
+fn transform_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    let Some(key) = objects.transforms.get(&object.object_id) else {
+        return Ok(None);
+    };
+    Ok(type_name(context, objects, key.type_oid.get())?
+        .zip(language_name(key.language_oid.get()))
+        .map(|(ty, language)| format!("transform for {ty} language {language}")))
+}
+
+fn operator_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    let view = context.catalog_read_view();
+    let Some(row) = view.operator_by_oid(object.object_id) else {
+        return Ok(None);
+    };
+    let operand = |oid: u32| -> Result<String, SQLError> {
+        if oid == 0 {
+            return Ok("NONE".into());
+        }
+        Ok(type_name(context, objects, oid)?.unwrap_or_else(|| oid.to_string()))
+    };
+    let Some(namespace) = u32::try_from(row.namespace)
+        .ok()
+        .and_then(|oid| objects.namespace_name(oid))
+    else {
+        return Ok(None);
+    };
+    let name = context.display_operator(&view, row, namespace)?;
+    Ok(Some(format!(
+        "operator {name}({},{})",
+        operand(row.left)?,
+        operand(row.right)?
+    )))
+}
+
 fn cast_description(
     context: &CatalogContext<'_>,
     objects: &CatalogObjects,
     object: ObjectAddress,
 ) -> Result<Option<String>, SQLError> {
     let types = match objects.member(object.class_id, object.object_id) {
+        Some(MemberObject::Cast(key)) => Some((key.source.get(), key.target.get())),
         Some(MemberObject::RangeCast { source, target }) => Some((*source, *target)),
         _ => uqa_sql::type_resolution::builtin_casts()
             .find(|cast| cast.oid == object.object_id)
@@ -275,7 +319,10 @@ fn member_description(
             subject.map(|s| format!("publication of {s} in publication {name}"))
         }
         MemberObject::EventTrigger(name) => Some(format!("event trigger {name}")),
-        MemberObject::RangeCast { .. } => None,
+        MemberObject::IndexSupport
+        | MemberObject::Operator
+        | MemberObject::Cast(_)
+        | MemberObject::RangeCast { .. } => None,
         MemberObject::Membership { member, role } => objects
             .role_name(*member)
             .zip(objects.role_name(*role))
@@ -373,4 +420,63 @@ fn reg_output(
     oid: u32,
 ) -> Result<Option<String>, SQLError> {
     super::super::resolve_regtype_output(context, ty, i64::from(oid)).map_err(SQLError::Internal)
+}
+
+fn support_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    use crate::catalog::index_support::description;
+    use uqa_sql::{
+        ast::{IndexMemberKind, IndexSupportKind},
+        catalog::dependencies::{OPCLASS_CLASS, OPFAMILY_CLASS},
+    };
+    let view = context.catalog_read_view();
+    let registry = &view.snapshot().definitions.index_support;
+    let id = object.object_id;
+    let (label, ty, referent, family, number, left, right) = match object.class_id {
+        OPCLASS_CLASS => return description(context, &view, IndexSupportKind::Class, id),
+        OPFAMILY_CLASS => return description(context, &view, IndexSupportKind::Family, id),
+        c if c == IndexMemberKind::Operator.catalog_class() => {
+            let Some(op) = registry.family_operators().find(|op| op.oid == id) else {
+                return Ok(None);
+            };
+            (
+                "operator",
+                ColumnType::Regoperator,
+                op.operator,
+                op.family,
+                op.strategy,
+                op.left_type,
+                op.right_type,
+            )
+        }
+        _ => {
+            let Some(proc) = registry.support_procedures().find(|p| p.oid == id) else {
+                return Ok(None);
+            };
+            (
+                "function",
+                ColumnType::Regprocedure,
+                proc.function,
+                proc.family,
+                proc.number,
+                proc.left_type,
+                proc.right_type,
+            )
+        }
+    };
+    let Some(family) = description(context, &view, IndexSupportKind::Family, family)? else {
+        return Ok(None);
+    };
+    let operand = |ty: u32| {
+        type_name(context, objects, ty).map(|name| name.unwrap_or_else(|| ty.to_string()))
+    };
+    let usage = reg_output(context, &ty, referent)?.unwrap_or_else(|| referent.to_string());
+    Ok(Some(format!(
+        "{label} {number} ({}, {}) of {family}: {usage}",
+        operand(left)?,
+        operand(right)?
+    )))
 }

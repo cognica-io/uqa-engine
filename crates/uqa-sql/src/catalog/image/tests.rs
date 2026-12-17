@@ -29,6 +29,7 @@ pub(super) mod byte_windows;
 mod continuation;
 mod event_triggers;
 mod functions;
+mod index_support;
 mod metadata;
 mod native;
 mod retention;

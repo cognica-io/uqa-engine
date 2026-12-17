@@ -184,6 +184,8 @@ fn input_requires_catalog(ty: &ColumnType) -> bool {
         | ColumnType::Composite(_)
         | ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
         | ColumnType::Regnamespace

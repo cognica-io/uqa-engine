@@ -472,6 +472,36 @@ fn numeric_transcendental_type(
     }
 }
 
+fn declared_operator_result(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    args: &[ScalarExpr],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    infer: &mut InferType<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    if let Some(input) = crate::type_resolution::BinaryOperatorInput::call(name, binding) {
+        if binding.and_then(|b| b.dispatch) == Some(FunctionDispatch::CatalogBinary)
+            || resolver
+                .and_then(|r| r.enum_labels())
+                .is_some_and(|catalog| catalog.value_has_operators())
+        {
+            let types = numeric_operands(binding.expect("operator input"), args, infer, control)?;
+            let selected = match types.as_slice() {
+                [one] => input.select_call(&[one.as_ref()], resolver, control)?,
+                [one, two] => {
+                    input.select_call(&[one.as_ref(), two.as_ref()], resolver, control)?
+                }
+                _ => None,
+            };
+            if let Some(selected) = selected {
+                return Ok(Some(selected.output));
+            }
+        }
+    }
+    Ok(None)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "type resolution preserves candidate order and ambiguity diagnostics atomically"
@@ -499,6 +529,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         // Analysis fixed this result type; runtime callers need no catalog to re-infer its retained operand.
         return inline(ColumnType::Regtype, control);
     }
+    if let Some(output) = declared_operator_result(name, binding, args, resolver, infer, control)? {
+        return Ok(Some(output));
+    }
     if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
         name,
         binding.and_then(|binding| binding.dispatch),
@@ -508,7 +541,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             return Err(error.sql_error());
         }
         let operand_types = numeric_operands(binding, args, infer, control)?;
-        let selected = operator.types(&operand_types, control)?;
+        let selected = operator.types(&operand_types, resolver, control)?;
         return copy(Some(&selected.result), control);
     }
 
@@ -637,11 +670,27 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return inline(ColumnType::Text, control)
             }
             FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
+            FunctionDispatch::OperatorProcedure(oid) => {
+                let selected = crate::catalog::operators::procedure(oid)
+                    .ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
+                return crate::catalog::type_metadata::builtin_routine_type_with_control(
+                    u32::try_from(selected.entry().return_type).expect("bootstrap type OID"),
+                    control,
+                );
+            }
             FunctionDispatch::Backend(function) => {
                 let oid = u32::try_from(function.entry().return_type).expect("bootstrap type OID");
                 return crate::catalog::type_metadata::builtin_routine_type_with_control(
                     oid, control,
                 );
+            }
+            FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key) => {
+                return crate::expr::type_by_oid_with_control(
+                    key.target.get(),
+                    resolver.and_then(|resolver| resolver.enum_labels()),
+                    control,
+                )
+                .map(Some);
             }
             FunctionDispatch::TypeSupport {
                 operation,
@@ -653,7 +702,17 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return match crate::type_resolution::CommonTypeContext::conditional(kind) {
                     Some(context) => common_argument_type(context, args, &argument_types, control),
                     None => {
-                        nullif::result_type(first(), &call_arguments, &effective_types, control)
+                        if binding.and_then(FunctionBinding::operator_oid).is_some() {
+                            copy(first(), control)
+                        } else {
+                            nullif::result_type(
+                                first(),
+                                &call_arguments,
+                                &effective_types,
+                                resolver,
+                                control,
+                            )
+                        }
                     }
                 };
             }
@@ -753,18 +812,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return copy(first(), control)
             }
             FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator => {
-                let operator = match args.get(2) {
-                    Some(ScalarExpr::Literal(Value::Str(operator))) => match operator.as_str() {
-                        "=" => Some(BinaryOp::Equal),
-                        "<>" | "!=" => Some(BinaryOp::NotEqual),
-                        "<" => Some(BinaryOp::Less),
-                        "<=" => Some(BinaryOp::LessEqual),
-                        ">" => Some(BinaryOp::Greater),
-                        ">=" => Some(BinaryOp::GreaterEqual),
-                        _ => None,
-                    },
-                    _ => None,
-                };
                 // The operator compares with the array's element type; an `unknown` array literal stays unknown until the operator selects its type.
                 let element = match effective(1).map(base_type) {
                     None => None,
@@ -778,13 +825,16 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                         })
                     }
                 };
-                if let Some(operator) = operator {
-                    super::super::operators::binary_result_type_with_control(
-                        operator,
-                        effective(0),
-                        element,
-                        control,
-                    )?;
+                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                    if let Some(ScalarExpr::Literal(Value::Str(token))) = args.get(2) {
+                        crate::type_resolution::BinaryOperatorInput::quantified(
+                            token,
+                            effective(0),
+                            element,
+                            resolver,
+                            control,
+                        )?;
+                    }
                 }
                 return inline(ColumnType::Boolean, control);
             }
@@ -796,12 +846,14 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
-                super::super::operators::binary_result_type_with_control(
-                    BinaryOp::Equal,
-                    effective(0),
-                    effective(1),
-                    control,
-                )?;
+                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                    crate::type_resolution::BinaryOperatorInput::from(BinaryOp::Equal).types(
+                        effective(0),
+                        effective(1),
+                        resolver,
+                        control,
+                    )?;
+                }
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::BetweenSymmetric => {
@@ -817,6 +869,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 return inline(ColumnType::Boolean, control);
             }
             FunctionDispatch::CatalogRecord(_)
+            | FunctionDispatch::ModelReport(_)
             | FunctionDispatch::ToBinInt4
             | FunctionDispatch::ToBinInt8
             | FunctionDispatch::ToHexInt4
@@ -830,16 +883,22 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             | FunctionDispatch::SimilarSubstring
             | FunctionDispatch::ArraySortJson
             | FunctionDispatch::Range { .. }
+            | FunctionDispatch::DeclaredRange { .. }
             | FunctionDispatch::Enum { .. } => {}
         }
     }
-    if let Some(name) = range::containment_name(name, binding) {
+    if let Some(operation) = crate::catalog::operators::CollectionOperator::from_call(name, binding)
+    {
         return containment::resolve_operator_type_with_control(
-            name,
+            operation,
             args,
             &argument_types,
+            resolver,
             control,
         );
+    }
+    if let Some(ty) = range::declared_result(name, binding, &argument_types, resolver, control)? {
+        return Ok(Some(ty));
     }
     if let Some(ty) = range::function_type(name, binding, &argument_types) {
         return inline(ty, control);

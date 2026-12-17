@@ -280,6 +280,8 @@ impl ColumnType {
             "\"char\"" => Ok(Self::InternalChar),
             "regproc" => Ok(Self::Regproc),
             "regprocedure" => Ok(Self::Regprocedure),
+            "regoper" => Ok(Self::Regoper),
+            "regoperator" => Ok(Self::Regoperator),
             "regclass" => Ok(Self::Regclass),
             "regcollation" => Ok(Self::Regcollation),
             "regnamespace" => Ok(Self::Regnamespace),

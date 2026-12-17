@@ -52,11 +52,17 @@ impl PrivateRecordIndexSnapshot {
 pub(super) struct PrivateIndex {
     layout: Option<&'static dyn PrivateRecordIndexLayout>,
     pub(super) root: Option<Arc<PrivateRecordIndexSnapshot>>,
+    // A fixed snapshot needs only the delta keys, even if the transaction
+    // staged millions of ordinary records or spilled them to disk.
+    counters: Option<uqa_core::memory::BudgetedSharedMap<super::key::RecordKey, ()>>,
 }
 
 impl PrivateIndex {
     pub(super) fn new(layout: Option<&'static dyn PrivateRecordIndexLayout>) -> Self {
-        Self { layout, root: None }
+        Self {
+            layout,
+            ..Self::default()
+        }
     }
 
     pub(super) fn selects(&self, key: &[u8]) -> bool {
@@ -64,6 +70,53 @@ impl PrivateIndex {
     }
 
     pub(super) fn updated(
+        &self,
+        write: &PreparedRecordWrite,
+        previously_live: bool,
+        control: &StorageReadControl,
+    ) -> VersionResult<Self> {
+        let mut next = self.updated_search(write, previously_live, control)?;
+        if write.kind() == super::commit::RecordWriteKind::ModelCounter {
+            let keys = next
+                .counters
+                .get_or_insert_with(|| uqa_core::memory::BudgetedSharedMap::new(control.memory()));
+            if keys.get(write.key()).is_none() {
+                keys.try_insert(write.shared_key(), ())?;
+            }
+        } else if let Some(keys) = &mut next.counters {
+            if keys.get(write.key()).is_some() {
+                *keys = keys.with_remove(write.key())?;
+            }
+        }
+        Ok(next)
+    }
+
+    pub(super) fn snapshot_at(
+        &self,
+        changes: &PrivateRecordChanges,
+        base: &dyn CommittedRecordSnapshot,
+        selected: &dyn CommittedRecordSnapshot,
+        layout: &dyn super::RecordDeltaLayout<i64>,
+        control: &StorageReadControl,
+    ) -> VersionResult<PrivateRecordSnapshot> {
+        let Some(keys) = self.counters.as_ref().filter(|keys| !keys.is_empty()) else {
+            return changes.snapshot();
+        };
+        let counter = super::maintenance::Delta::counter(layout);
+        let projected = changes.fork();
+        for (key, ()) in keys {
+            control.check()?;
+            let write = changes
+                .get(key.bytes(), control)?
+                .ok_or(VersionError::InvalidEncoding("missing private counter"))?;
+            if let Some(update) = counter.project(write, base, selected, control)? {
+                projected.apply_owned(&[update], control)?;
+            }
+        }
+        projected.snapshot()
+    }
+
+    fn updated_search(
         &self,
         write: &PreparedRecordWrite,
         previously_live: bool,
@@ -99,6 +152,7 @@ impl PrivateIndex {
             Ok(Some(root)) => Ok(Self {
                 layout: self.layout,
                 root: Some(root),
+                counters: self.counters.clone(),
             }),
             // A secondary index that cannot fit must never certify a partial population. Keep the authoritative writes and their existing fallback.
             Ok(None)
@@ -107,7 +161,10 @@ impl PrivateIndex {
                 | VersionError::Storage(crate::StorageBackendError::Memory(MemoryError::Limit {
                     ..
                 })),
-            ) => Ok(Self::default()),
+            ) => Ok(Self {
+                counters: self.counters.clone(),
+                ..Self::default()
+            }),
             Err(error) => Err(error),
         }
     }
@@ -119,6 +176,8 @@ impl PrivateIndex {
         control: &StorageReadControl,
     ) -> VersionResult<Self> {
         let mut next = Self::new(self.layout);
+        // Command refresh rebases counters and cannot add new model keys.
+        next.counters.clone_from(&self.counters);
         if next.layout.is_some() {
             let snapshot = writes.snapshot()?;
             let mut cursor = snapshot.cursor(&[], None, control)?;

@@ -674,3 +674,41 @@ fn a_small_subquery_rule_fits_the_ordinary_catalog_validation_allowance() {
         assert_eq!(memory.used(), 0);
     }
 }
+
+#[test]
+fn orphan_model_statistics_fail_without_any_installed_packages() {
+    use std::num::NonZeroU32;
+    use uqa_sql::catalog::extensions::{ModelStatistics, SectionStatistics, StoredModelStatistics};
+    let mut source = snapshot();
+    let mut stats = ModelStatistics::new();
+    let oid = NonZeroU32::MIN;
+    stats
+        .insert(
+            oid.to_string(),
+            StoredModelStatistics {
+                oid,
+                object_id: [1; 16],
+                index_generation: [2; 16],
+                generation: [3; 16],
+                sections: vec![SectionStatistics {
+                    section: oid,
+                    records: 0,
+                    key_bytes: 0,
+                    value_bytes: 0,
+                }],
+            },
+        )
+        .unwrap();
+    source.definitions.model_statistics = RetainedValue::new(stats);
+    let error = super::extensions::validate(
+        &crate::catalog::CatalogReadView::new(source),
+        &MemoryBudget::new(2 << 20),
+        &CancellationToken::new(),
+    )
+    .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("XX001"));
+    assert!(
+        error.to_string().contains("orphan model statistics"),
+        "{error}"
+    );
+}

@@ -36,6 +36,13 @@ macro_rules! operation_tags {
 }
 
 operation_tags!(
+    crate::catalog::extensions::ModelReport,
+    Instances = 0,
+    Operations = 1,
+    Statistics = 2
+);
+
+operation_tags!(
     NumericOperator,
     Modulo = 0,
     Power = 1,
@@ -127,6 +134,9 @@ pub(super) const CATALOG_BINARY_TAG: u8 = 47;
 pub(super) const TYPE_SUPPORT_TAG: u8 = 48;
 pub(super) const FIXED_PROCEDURE_TAG: u8 = 49;
 pub(super) const TEXT_OUTPUT_TAG: u8 = 50;
+pub(super) const DECLARED_CAST_TAG: u8 = 51;
+pub(super) const DECLARED_RANGE_TAG: u8 = 52;
+pub(super) const MODEL_REPORT_TAG: u8 = 53;
 
 operation_tags!(
     crate::catalog::builtin_routines::TextOutputFunction,
@@ -173,8 +183,12 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
     match value {
         D::NumericOperator(_) => 0,
         D::CatalogBinary => CATALOG_BINARY_TAG,
+        D::BinaryCast(_) | D::InputOutputCast(_) => DECLARED_CAST_TAG,
         D::TextOutput(_) => TEXT_OUTPUT_TAG,
-        D::CatalogRecord(_) | D::Backend(_) | D::IndexBuildPhaseName => FIXED_PROCEDURE_TAG,
+        D::ModelReport(_) => MODEL_REPORT_TAG,
+        D::CatalogRecord(_) | D::Backend(_) | D::IndexBuildPhaseName | D::OperatorProcedure(_) => {
+            FIXED_PROCEDURE_TAG
+        }
         D::TypeSupport { .. } => TYPE_SUPPORT_TAG,
         D::Pattern { .. } => 1,
         D::PatternEscape { .. } => 2,
@@ -218,6 +232,7 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
         D::JsonPath { .. } => 40,
         D::JsonExtract { .. } => 41,
         D::Range { .. } => 42,
+        D::DeclaredRange { .. } => DECLARED_RANGE_TAG,
         D::Enum { .. } => 43,
         D::MergeAction => 44,
         D::Conditional(_) => CONDITIONAL_EXPRESSION_TAG,

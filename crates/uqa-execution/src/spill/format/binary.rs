@@ -10,10 +10,12 @@
 const TYPED_ORIGINS: u64 = 1 << 63;
 const TUPLE_IDENTIFIER_TAG: u8 = 26;
 const LOG_SEQUENCE_NUMBER_TAG: u8 = 27;
+const EXTENSION_TAG: u8 = 28;
 
 mod collations;
 mod decode;
 mod encode;
+mod extension;
 mod presence;
 
 pub(crate) use decode::{

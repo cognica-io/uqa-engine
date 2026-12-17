@@ -28,13 +28,22 @@ use super::{
 use crate::ColumnType;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
+pub(crate) fn match_routine_candidate_with_control(
+    parameters: &[RoutineParameterDescriptor],
+    call: RoutineCallDescriptor<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<MatchedRoutineSignature>>> {
+    match_routine_candidate_in_catalog(parameters, call, None, control)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "ordered candidate matching retains each production failure and default diagnostic at its original decision"
 )]
-pub(crate) fn match_routine_candidate_with_control(
+pub(crate) fn match_routine_candidate_in_catalog(
     parameters: &[RoutineParameterDescriptor],
     call: RoutineCallDescriptor<'_>,
+    casts: Option<&dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<MatchedRoutineSignature>>> {
     let Some(mapping) = structural_mapping(parameters, call, control)? else {
@@ -61,9 +70,9 @@ pub(crate) fn match_routine_candidate_with_control(
     let mut inputs = ProductionVec::new(*control);
     let mut simple_element = None;
     let mut simple_array = None;
-    let mut simple_range_subtype = None;
+    let mut simple_range = None;
     let mut compatible_element = None;
-    let mut compatible_range_seen = false;
+    let mut compatible_range = None;
     for (argument, parameter) in mapping.argument_positions.iter().copied().enumerate() {
         let declared = effective_declared_type(
             &parameters[parameter],
@@ -88,9 +97,10 @@ pub(crate) fn match_routine_candidate_with_control(
             actual,
             &mut simple_element,
             &mut simple_array,
-            &mut simple_range_subtype,
+            &mut simple_range,
             &mut compatible_element,
-            &mut compatible_range_seen,
+            &mut compatible_range,
+            casts,
             control,
         )? {
             return Ok(None);
@@ -108,13 +118,11 @@ pub(crate) fn match_routine_candidate_with_control(
             });
             substitutions.simple_element = Some(element);
             if simple_range_used {
-                let Some(subtype) = simple_range_subtype else {
+                let Some(family) = simple_range else {
                     return Err(indeterminate(RoutinePolymorphicFamily::Simple, control));
                 };
-                substitutions.simple_range =
-                    Some(inline_type(ColumnType::Range(subtype), control)?);
-                substitutions.simple_multirange =
-                    Some(inline_type(ColumnType::Multirange(subtype), control)?);
+                substitutions.simple_range = Some(family.range);
+                substitutions.simple_multirange = Some(family.multi);
             }
         }
         if compatible_used {
@@ -124,16 +132,14 @@ pub(crate) fn match_routine_candidate_with_control(
             };
             substitutions.compatible_array = Some(array_type(&element, control)?);
             if compatible_range_used {
-                if !compatible_range_seen {
+                let Some(family) = compatible_range else {
                     return Err(indeterminate(RoutinePolymorphicFamily::Compatible, control));
-                }
-                let Some(subtype) = super::polymorphic::range_subtype_for_scalar(&element) else {
-                    return Ok(None);
                 };
-                substitutions.compatible_range =
-                    Some(inline_type(ColumnType::Range(subtype), control)?);
-                substitutions.compatible_multirange =
-                    Some(inline_type(ColumnType::Multirange(subtype), control)?);
+                if *element != *family.endpoint {
+                    return Ok(None);
+                }
+                substitutions.compatible_range = Some(family.range);
+                substitutions.compatible_multirange = Some(family.multi);
             }
             substitutions.compatible_element = Some(element);
         }
@@ -151,7 +157,7 @@ pub(crate) fn match_routine_candidate_with_control(
                 inputs.push_produced(fields.finish((polymorphic, value))?)?;
             }
         }
-        match default_substitutions(&inputs, control) {
+        match default_substitutions(&inputs, casts, control) {
             Ok(resolved) => substitutions = resolved,
             Err(RoutineSignatureProductionError::Signature(error)) => default_error = Some(error),
             Err(error) => return Err(error),
@@ -206,6 +212,13 @@ pub(crate) fn match_routine_candidate_with_control(
                         let target_base = canonical(base_type(ty), control)?;
                         *base == *target_base
                             || routine_type_accepts_implicit_cast(&base, &target_base)
+                            || crate::type_resolution::declared_cast(
+                                actual,
+                                ty,
+                                casts,
+                                crate::ast::CastContext::Implicit,
+                            )
+                            .is_some()
                     } else {
                         false
                     };

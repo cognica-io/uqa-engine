@@ -62,6 +62,29 @@ impl<'a> Binding<'a> {
                 *column_type = Some(&value.result_type);
                 BindingStep::ChangedType
             }
+            Some(FunctionValueBinding::OperatorSyntax(op)) => {
+                fields.scalar([5, *op as u8]);
+                BindingStep::Dispatch
+            }
+            Some(FunctionValueBinding::ModelScan(scan)) => {
+                let scan = &scan.target;
+                fields.scalar([7]);
+                fields.scalar(scan.oid.get().to_le_bytes());
+                fields.scalar(scan.object_id);
+                fields.scalar(scan.schema_generation);
+                fields.scalar(scan.operation.get().to_le_bytes());
+                BindingStep::Dispatch
+            }
+            Some(FunctionValueBinding::OperatorNamespace(oid)) => {
+                fields.scalar([6]);
+                fields.scalar(oid.get().to_le_bytes());
+                BindingStep::Dispatch
+            }
+            Some(FunctionValueBinding::Operator(oid)) => {
+                fields.scalar([4]);
+                fields.scalar(oid.get().to_le_bytes());
+                BindingStep::Dispatch
+            }
             Some(FunctionValueBinding::OutputTypes(types)) => {
                 fields.scalar([3]);
                 fields.count(types.len());

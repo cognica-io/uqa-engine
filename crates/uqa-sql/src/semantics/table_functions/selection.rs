@@ -24,6 +24,11 @@ pub(crate) fn resolve_table_function_binding_for_types_with_control(
     if let Some(binding) = binding {
         return Ok(Some(binding.clone_with_control(control)?));
     }
+    if let Some(report) =
+        crate::catalog::extensions::ModelReport::select(name, call.argument_types.len(), control)?
+    {
+        return Ok(Some(report));
+    }
     let identity = crate::semantics::lowercase_function_name_with_control(name, control)?;
     let builtin =
         crate::semantics::builtin_function_dispatch_name_with_control(&identity, control)?;

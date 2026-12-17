@@ -224,6 +224,26 @@ The six PostgreSQL built-in range families are implemented as declared SQL ident
 
 Use `CREATE TYPE ... AS RANGE` to define a range over a subtype with B-tree ordering. The declaration creates the range, its multirange, both array types, the constructor functions and an explicit cast from the range to its multirange in one transaction. The subtype supplies the default collation and operator class. Use `collation` or `subtype_opclass` to select a different one and `multirange_type_name` to choose the multirange name.
 
+The selected B-tree class determines the order of finite bounds. A descending class can make `[8,4)` a valid interval. An unqualified class name follows the search path. The catalog records the selected class in `pg_range.rngsubopc`, so renaming the class or reusing its old name leaves existing ranges unchanged. The range and multirange share this comparison.
+
+```sql execute
+CREATE SCHEMA range_order;
+CREATE FUNCTION range_order.reverse_int(a integer, b integer) RETURNS integer
+LANGUAGE SQL IMMUTABLE STRICT AS $$ SELECT btint4cmp(b, a) $$;
+CREATE OPERATOR CLASS range_order.descending FOR TYPE integer USING btree AS
+  OPERATOR 1 >, OPERATOR 2 >=, OPERATOR 3 =, OPERATOR 4 <=, OPERATOR 5 <,
+  FUNCTION 1 range_order.reverse_int(integer, integer);
+CREATE TYPE countdown AS RANGE (
+  subtype = integer,
+  subtype_opclass = range_order.descending,
+  multirange_type_name = countdowns
+);
+SELECT countdown(8, 4) @> 6 AS contains_six,
+       countdowns(countdown(5, 3), countdown(8, 5)) AS joined;
+DROP TYPE countdown;
+DROP SCHEMA range_order CASCADE;
+```
+
 A schema-qualified `multirange_type_name` creates the multirange and its array in the named schema. All five constructor functions belong to the range’s schema. A string literal for `subtype` names one type and preserves its case and punctuation.
 
 ```sql execute

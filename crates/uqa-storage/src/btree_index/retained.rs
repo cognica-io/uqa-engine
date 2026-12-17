@@ -14,6 +14,12 @@ use uqa_core::{
 };
 
 mod capture;
+mod edit;
+pub use edit::{
+    ComparisonIndex, EvaluatedChange, IndexPublication, IndexRecipe, KeyComparison, OrderedEdit,
+};
+mod range;
+pub use range::{OrderedRows, RangeSearch};
 mod records;
 mod tree;
 pub use capture::RetainedValueIndexSnapshot;
@@ -82,20 +88,7 @@ impl RetainedValueIndex {
         high: Bound<&Value>,
         control: &StorageReadControl,
     ) -> StorageBackendResult<usize> {
-        let records = Records::new(&self.records, &self.memory, control);
-        let _scope = records.read_scope()?;
-        let before = match low {
-            Bound::Included(value) => tree::rank(&records, self.root, value, false)?,
-            Bound::Excluded(value) => tree::rank(&records, self.root, value, true)?,
-            Bound::Unbounded => 0,
-        };
-        let through = match high {
-            Bound::Included(value) => tree::rank(&records, self.root, value, true)?,
-            Bound::Excluded(value) => tree::rank(&records, self.root, value, false)?,
-            Bound::Unbounded => self.len as u64,
-        };
-        usize::try_from(through.saturating_sub(before))
-            .map_err(|_| records::invalid("range count outside address space"))
+        Ok(self.core_range(low, high, control)?.remaining())
     }
 
     pub fn len(&self) -> usize {
@@ -125,7 +118,10 @@ impl RetainedValueIndex {
         let records = Records::new(&self.records, &self.memory, control);
         let _scope = records.read_scope()?;
         let snapshot = records.snapshot()?;
-        records.get(&snapshot, id)
+        Ok(records
+            .read
+            .get_owned(&snapshot, id)?
+            .map(|value| value.into_parts().0))
     }
 
     /// Insert, replace or delete one identity atomically. A failed spill, encoding or cancellation leaves this index and every earlier clone unchanged.
@@ -135,28 +131,7 @@ impl RetainedValueIndex {
         value: Option<&Value>,
         control: &StorageReadControl,
     ) -> StorageBackendResult<()> {
-        control.check()?;
-        let mut next = self.clone();
-        let records = Records::new(&next.records, &next.memory, control);
-        let scope = records.read_scope()?;
-        let old = records.get(&records.snapshot()?, id)?;
-        if let Some(old) = &old {
-            next.root = tree::remove(&records, next.root, id, old, 0)?;
-            records.remove_value(id)?;
-            next.len -= 1;
-        }
-        if let Some(value) = value {
-            records.put_value(id, value)?;
-            next.root = Some(tree::insert(&records, next.root, id, value, 0)?);
-            next.len = next
-                .len
-                .checked_add(1)
-                .ok_or_else(|| records::invalid("row count overflow"))?;
-        }
-        control.check()?;
-        drop(scope);
-        *self = next;
-        Ok(())
+        self.replace_core(id, value, control)
     }
 
     /// Visit an exact Core value interval in value/identity order. Equal values therefore yield distinct ascending identities without sorting or copying the complete bucket.
@@ -167,10 +142,12 @@ impl RetainedValueIndex {
         control: &StorageReadControl,
         visit: &mut dyn FnMut(DocId) -> StorageBackendResult<bool>,
     ) -> StorageBackendResult<()> {
-        let records = Records::new(&self.records, &self.memory, control);
-        let _scope = records.read_scope()?;
-        let snapshot = records.snapshot()?;
-        tree::visit(&records, &snapshot, self.root, low, high, visit, 0).map(|_| ())
+        for id in self.core_range(low, high, control)? {
+            if !visit(id?)? {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Physical identities are traversed independently of value order, preserving a caller's fallible SQL comparison order.
@@ -200,3 +177,6 @@ impl RetainedValueIndex {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod comparison_tests;

@@ -44,7 +44,10 @@ pub(super) fn unknown_constant(value: &Value) -> Result<Node, SQLError> {
     Ok(Node::new(
         "CONST",
         [
-            ("consttype", 705.into()),
+            (
+                "consttype",
+                (crate::ast::ExpressionPseudoType::Unknown as i64).into(),
+            ),
             ("consttypmod", (-1).into()),
             ("constcollid", 0.into()),
             ("constlen", (-2).into()),
@@ -118,10 +121,7 @@ pub fn constant_with_source(
 }
 
 fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Field, SQLError> {
-    let mut representation = ty;
-    while let ColumnType::Domain { base, .. } = representation {
-        representation = base;
-    }
+    let representation = crate::type_resolution::base_type(ty);
     let bytes = match (value, representation) {
         (Value::LogSequenceNumber(value), ColumnType::LogSequenceNumber) => {
             value.0.to_le_bytes().to_vec()
@@ -141,7 +141,9 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regproc
-            | ColumnType::Regprocedure,
+            | ColumnType::Regprocedure
+            | ColumnType::Regoper
+            | ColumnType::Regoperator,
         ) => value.to_le_bytes().to_vec(),
         (Value::Float(value), ColumnType::Real) => (*value as f32).to_le_bytes().to_vec(),
         (Value::Float(value), ColumnType::DoublePrecision) => value.to_le_bytes().to_vec(),

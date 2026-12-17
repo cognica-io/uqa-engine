@@ -65,6 +65,21 @@ impl<'sql> ParsedStatement<'sql> {
         )
     }
 
+    /// Keep client stream commands typed alongside ordinary statements.
+    pub fn copy_statement(&self) -> Result<Option<Box<crate::copy::CopyStatement>>> {
+        match self.node.node.as_ref() {
+            Some(NodeEnum::CopyStmt(statement)) => {
+                crate::parser::with_settings(self.settings, || {
+                    crate::copy::compile_statement(statement)
+                        .map(Box::new)
+                        .map(Some)
+                })
+                .0
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Compile this statement into the engine's internal SQL representation.
     pub fn compile(&self) -> Result<Statement> {
         crate::parser::with_settings(self.settings, || {
@@ -162,6 +177,9 @@ fn compile_create_foreign_table_statement(
 
 /// `ALTER TYPE | DOMAIN ... RENAME` changes a type object; other `RENAME` forms change relations, columns, constraints and routines.
 fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    if let Some(kind) = super::index_support::kind(statement.rename_type()) {
+        return super::index_support::rename(kind, statement).map(Statement::IndexSupport);
+    }
     if statement.rename_type() == ObjectType::ObjectEventTrigger {
         return super::event_triggers::rename(statement).map(Statement::EventTrigger);
     }
@@ -194,6 +212,12 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
 fn compile_alter_object_schema_statement(
     statement: &pg_query::protobuf::AlterObjectSchemaStmt,
 ) -> Result<Statement> {
+    if let Some(kind) = super::index_support::kind(statement.object_type()) {
+        return super::index_support::move_schema(kind, statement).map(Statement::IndexSupport);
+    }
+    if statement.object_type() == ObjectType::ObjectOperator {
+        return super::operator_declarations::move_schema(statement).map(Statement::AlterOperator);
+    }
     if statement.object_type() == ObjectType::ObjectExtension {
         return super::extensions::move_schema(statement).map(Statement::Extension);
     }
@@ -220,8 +244,14 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
+    if let Some(kind) = super::index_support::kind(statement.object_type()) {
+        return super::index_support::owner(kind, statement).map(Statement::IndexSupport);
+    }
     if statement.object_type() == ObjectType::ObjectStatisticExt {
         return super::statistics::owner(statement).map(Statement::Statistics);
+    }
+    if statement.object_type() == ObjectType::ObjectOperator {
+        return super::operator_declarations::owner(statement).map(Statement::AlterOperator);
     }
     if statement.object_type() == ObjectType::ObjectPublication {
         return super::publications::owner(statement).map(Statement::Publication);
@@ -304,6 +334,18 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::CreateForeignTableStmt(stmt) => compile_create_foreign_table_statement(stmt),
         NodeEnum::MergeStmt(stmt) => compile_merge(stmt).map(Statement::Merge),
+        NodeEnum::CreateOpFamilyStmt(stmt) => {
+            super::index_support::create_family(stmt).map(Statement::IndexSupport)
+        }
+        NodeEnum::CreateOpClassStmt(stmt) => {
+            super::index_support::create_class(stmt).map(Statement::IndexSupport)
+        }
+        NodeEnum::AlterOpFamilyStmt(stmt) => {
+            super::index_support::change_family(stmt).map(Statement::IndexSupport)
+        }
+        NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectOperator => {
+            super::operator_declarations::create(stmt).map(Statement::CreateOperator)
+        }
         NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectCollation => {
             super::collations::create(stmt).map(Statement::Collation)
         }
@@ -324,6 +366,7 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         | NodeEnum::CreateRangeStmt(_)
         | NodeEnum::CompositeTypeStmt(_)
         | NodeEnum::AlterEnumStmt(_) => type_lifecycle::compile_type_statement(inner),
+        NodeEnum::CreateCastStmt(stmt) => super::casts::create(stmt).map(Statement::CreateCast),
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
         }
@@ -385,6 +428,9 @@ fn compile_object_or_session_statement(node: &NodeEnum) -> Result<Statement> {
             compile_alter_routine(stmt).map(Statement::AlterRoutine)
         }
         NodeEnum::AlterOwnerStmt(stmt) => compile_alter_owner_statement(stmt),
+        NodeEnum::AlterOperatorStmt(stmt) => {
+            super::operator_declarations::alter(stmt).map(Statement::AlterOperator)
+        }
         NodeEnum::GrantStmt(stmt) => compile_grant_statement(stmt),
         other => compile_utility_statement(other),
     }

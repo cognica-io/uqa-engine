@@ -101,8 +101,9 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::Deallocate { .. }
         | CommandPlan::Explain { .. }
         | CommandPlan::DoBlock { .. }
-        | CommandPlan::Call { .. } => Ok(None),
-        CommandPlan::CreateTable(_)
+        | CommandPlan::Call { model: None, .. } => Ok(None),
+        CommandPlan::Call { model: Some(_), .. }
+        | CommandPlan::CreateTable(_)
         | CommandPlan::CreateTableIfNotExists(_)
         | CommandPlan::CreateTableAs { .. }
         | CommandPlan::CreateIndex(_)
@@ -127,6 +128,9 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::CreateEnum(_)
         | CommandPlan::CreateBaseType(_)
         | CommandPlan::CreateRange(_)
+        | CommandPlan::CreateCast(_)
+        | CommandPlan::IndexSupport(_)
+        | CommandPlan::CreateOperator(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::TextSearch(_)
         | CommandPlan::Collation(_)
@@ -135,6 +139,9 @@ pub(super) fn forbidden_command_tag(
         | CommandPlan::Publication(_)
         | CommandPlan::Subscription(_)
         | CommandPlan::EventTrigger(_)
+        | CommandPlan::DropCast(_)
+        | CommandPlan::AlterOperator(_)
+        | CommandPlan::DropOperator(_)
         | CommandPlan::DropTransform(_)
         | CommandPlan::SecurityLabel(_)
         | CommandPlan::CommentObject(_)

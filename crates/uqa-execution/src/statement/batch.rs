@@ -83,8 +83,24 @@ pub fn execute_nested<S: Clone + Send + Sync + 'static>(
     execute_with_context(context, sql, params, true, &mut None)
 }
 
+/// Receives a simple Query message in statement order. COPY uses a separate
+/// byte stream while its transaction segment is still open.
+pub trait ClientQueryReceiver {
+    fn result(&mut self, result: &SQLResult) -> Result<(), SQLError>;
+    fn copy(&mut self, statement: &uqa_sql::copy::CopyStatement) -> Result<u64, SQLError>;
+}
+
+impl ClientQueryReceiver for &mut dyn FnMut(&SQLResult) -> Result<(), SQLError> {
+    fn result(&mut self, result: &SQLResult) -> Result<(), SQLError> {
+        self(result)
+    }
+    fn copy(&mut self, _: &uqa_sql::copy::CopyStatement) -> Result<u64, SQLError> {
+        Err(SQLError::Unsupported("COPY requires a stream".into()))
+    }
+}
+
 enum ResultConsumer<'a> {
-    Completed(&'a mut dyn FnMut(&SQLResult) -> Result<(), SQLError>),
+    Completed(&'a mut dyn ClientQueryReceiver),
     WithinStatement(&'a mut dyn FnMut(StatementOutput) -> Result<(), SQLError>),
 }
 
@@ -146,7 +162,17 @@ pub fn execute_simple_query<S: Clone + Send + Sync + 'static>(
     sql: &str,
     params: &[SQLParam],
     nested_statement: bool,
-    consume: &mut dyn FnMut(&SQLResult) -> Result<(), SQLError>,
+    mut consume: &mut dyn FnMut(&SQLResult) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    execute_client_query(context, sql, params, nested_statement, &mut consume)
+}
+
+pub fn execute_client_query<S: Clone + Send + Sync + 'static>(
+    context: &BatchExecutionContext<'_, S>,
+    sql: &str,
+    params: &[SQLParam],
+    nested_statement: bool,
+    consume: &mut dyn ClientQueryReceiver,
 ) -> Result<(), SQLError> {
     let mut consumer = Some(ResultConsumer::Completed(consume));
     let result = execute_with_context(context, sql, params, nested_statement, &mut consumer)?;
@@ -163,10 +189,24 @@ fn consume_result<S: Clone + Send + Sync + 'static>(
             context.statements,
             context.runtime.cancellation,
         );
-        consume(result)
+        consume
+            .result(result)
             .map_err(|error| abort_explicit_statement_error(context.transactions, error))?;
     }
     Ok(())
+}
+
+pub(super) fn permits_implicit_read<S: Clone + Send + Sync + 'static>(
+    context: &BatchExecutionContext<'_, S>,
+    plan: &uqa_sql::plan::UnifiedPlan,
+) -> Result<bool, SQLError> {
+    match plan {
+        uqa_sql::plan::UnifiedPlan::Query(query) => Ok(!query_requires_statement_transaction(
+            &context.effects.query_effect_context(),
+            query,
+        )?),
+        uqa_sql::plan::UnifiedPlan::Command(_) => Ok(false),
+    }
 }
 
 fn execute_with_context<S: Clone + Send + Sync + 'static>(
@@ -204,14 +244,7 @@ fn execute_with_context<S: Clone + Send + Sync + 'static>(
             let _statement_deadline = (!nested_statement)
                 .then(|| context::statement_deadline(context))
                 .flatten();
-            let can_execute_without_transaction = match plan.as_ref() {
-                uqa_sql::plan::UnifiedPlan::Query(query) => !query_requires_statement_transaction(
-                    &context.effects.query_effect_context(),
-                    query,
-                )?,
-                uqa_sql::plan::UnifiedPlan::Command(_) => false,
-            };
-            if can_execute_without_transaction {
+            if permits_implicit_read(context, plan.as_ref())? {
                 for notice in parser.notices.iter() {
                     context.runtime.notices.push(notice.clone());
                 }
@@ -332,6 +365,13 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
         is_single_statement && !empty_request && source_sql.is_some() && source.prepared.is_none();
     let final_statement_index = statements.len() - 1;
     let simple_query_batch = !is_single_statement;
+    let begin_segment = |open: &mut bool| -> Result<(), SQLError> {
+        if simple_query_batch && !*open && context.transactions.transaction_depth() == 0 {
+            context.transactions.begin_simple_query_transaction()?;
+            *open = true;
+        }
+        Ok(())
+    };
     let mut implicit_segment_open = false;
     let execution = (|| -> Result<SQLResult, SQLError> {
         let mut last = SQLResult::empty();
@@ -360,6 +400,22 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
             let (parsed_statement, batch_statement) = match statement {
                 StatementInput::Cached(statement) => (Some(statement), None),
                 StatementInput::Parsed(statement) => {
+                    if let Some(ResultConsumer::Completed(client)) = consumer {
+                        if let Some(copy) = statement.copy_statement().map_err(|error| {
+                            abort_explicit_statement_error(context.transactions, error)
+                        })? {
+                            begin_segment(&mut implicit_segment_open)?;
+                            let rows = client.copy(&copy).map_err(|error| {
+                                abort_explicit_statement_error(context.transactions, error)
+                            })?;
+                            last = SQLResult::empty();
+                            last.command_tag = Some(format!("COPY {rows}"));
+                            if statement_index != final_statement_index {
+                                consume_result(context, &last, consumer)?;
+                            }
+                            continue;
+                        }
+                    }
                     let statement = statement.compile().map_err(|error| {
                         abort_explicit_statement_error(context.transactions, error)
                     })?;
@@ -419,13 +475,8 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                 }
                 continue;
             }
-            if simple_query_batch
-                && transaction.is_none()
-                && context.transactions.transaction_depth() == 0
-                && !implicit_segment_open
-            {
-                context.transactions.begin_simple_query_transaction()?;
-                implicit_segment_open = true;
+            if transaction.is_none() {
+                begin_segment(&mut implicit_segment_open)?;
             }
             if transaction.is_none() && context.transactions.transaction_depth() != 0 {
                 let mut row_lock_statement = None;

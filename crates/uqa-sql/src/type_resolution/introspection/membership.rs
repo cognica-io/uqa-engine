@@ -70,7 +70,7 @@ impl Binder<'_, '_> {
 
     fn coerce_membership_operands(&mut self, expression: &mut ScalarExpr) -> Result<(), SQLError> {
         match expression {
-            ScalarExpr::Func { args, .. } => self.coerce_quantified_comparison(args),
+            ScalarExpr::Func { args, binding, .. } => self.coerce_operator_operands(binding, args),
             ScalarExpr::Binary { op, lhs, rhs } => {
                 let types = self
                     .semantic(self.binary_operand_types(*op, lhs, rhs))?

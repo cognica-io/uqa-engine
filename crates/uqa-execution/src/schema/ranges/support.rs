@@ -11,9 +11,7 @@ use crate::catalog::projection;
 use uqa_core::{memory::ProductionControl, RelationIdentity, Value};
 use uqa_sql::{
     ast::FunctionVolatility,
-    catalog::index::operator_classes::{
-        builtin_btree_operator_classes, default_btree_operator_class,
-    },
+    catalog::{access_methods::BTREE, index::operator_classes::ClassSelection},
     ColumnType, SQLError,
 };
 
@@ -22,42 +20,22 @@ pub(super) fn operator_class(
     subtype: &ColumnType,
     name: Option<&str>,
 ) -> Result<u32, SQLError> {
-    if let Some(name) = name {
-        let (schema, local) =
-            RelationIdentity::parse_reference(name).map_err(SQLError::Internal)?;
-        if let Some(schema) = &schema {
-            if context
-                .catalog
-                .schema_security_for_privilege(schema)
-                .is_none()
-            {
-                return Err(error(
-                    "3F000",
-                    format!("schema \"{schema}\" does not exist"),
-                ));
-            }
-            context.catalog.require_schema_privilege(
-                schema,
-                &context.catalog.current_role(),
-                crate::catalog::security::schema::SchemaACLPrivilege::Usage,
-            )?;
-        }
-        let class = builtin_btree_operator_classes()
-            .iter()
-            .find(|class| {
-                class.name == local
-                    && schema
-                        .as_deref()
-                        .is_none_or(|schema| schema == "pg_catalog")
-            })
-            .ok_or_else(|| {
-                error(
-                    "42704",
-                    format!("operator class \"{name}\" does not exist for access method \"btree\""),
-                )
-            })?;
-        class.bind_input(subtype, name, &ProductionControl::uncontrolled())?;
-        Ok(class.oid)
+    let selected = if let Some(name) = name {
+        context
+            .catalog
+            .bind_index_class(BTREE, subtype, ClassSelection::Named(name))?
+    } else {
+        let view = context.catalog.catalog_read_view();
+        let definitions = &view.snapshot().definitions;
+        definitions.index_support.find_default_class(
+            BTREE,
+            subtype,
+            &definitions.casts,
+            &ProductionControl::uncontrolled(),
+        )?
+    };
+    if let Some(oid) = selected {
+        Ok(oid)
     } else {
         let display = context
             .routines
@@ -66,7 +44,7 @@ pub(super) fn operator_class(
             .analysis
             .types
             .format_type(subtype)?;
-        default_btree_operator_class(subtype).map(|class| class.oid).ok_or_else(|| SQLError::Diagnostic {
+        Err(SQLError::Diagnostic {
             sqlstate: "42704".into(), message: format!("data type {display} has no default operator class for access method \"btree\""),
             detail: None, hint: Some("You must specify an operator class for the range type or define a default operator class for the subtype.".into()),
         })

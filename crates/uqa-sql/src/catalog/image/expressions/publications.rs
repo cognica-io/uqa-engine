@@ -19,36 +19,35 @@ impl CapturedPublications {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        let mut reader = DefinitionImageReader::start(
-            Frame::NextPublication,
+        DefinitionImageReader::with_root(
+            super::Root::Publications(self.iter()),
             super::super::PUBLICATIONS,
             self.len(),
             memory,
             cancellation,
-        )?;
-        reader.publications = Some(self.iter());
-        Ok(reader)
+        )
     }
 }
 
 impl<'a> DefinitionImageReader<'a> {
-    pub(super) fn next_publication(&mut self) -> Result<(), SQLError> {
-        if let Some((name, row)) = self.publications.as_mut().and_then(Iterator::next) {
-            self.fields.text(name);
-            self.fields.scalar(row.oid.get().to_le_bytes());
-            self.fields.identity(row.owner);
-            self.fields.flag(row.all_tables);
-            for &event in crate::ast::PublishedActions::EVENTS {
-                self.fields.flag(row.actions.contains(event));
-            }
-            self.fields.flag(row.via_root);
-            self.fields.flag(row.stored_generated);
-            self.fields.count(row.tables.len());
-            self.fields.count(row.schemas.len());
-            self.push(Frame::NextPublication)?;
-            self.push(Frame::PublicationSchemas(&row.schemas))?;
-            self.push(Frame::PublicationTables(&row.tables))?;
+    pub(super) fn publication_entry(
+        &mut self,
+        name: &'a str,
+        row: &'a crate::catalog::publications::StoredPublication,
+    ) -> Result<(), SQLError> {
+        self.fields.text(name);
+        self.fields.scalar(row.oid.get().to_le_bytes());
+        self.fields.identity(row.owner);
+        self.fields.flag(row.all_tables);
+        for &event in crate::ast::PublishedActions::EVENTS {
+            self.fields.flag(row.actions.contains(event));
         }
+        self.fields.flag(row.via_root);
+        self.fields.flag(row.stored_generated);
+        self.fields.count(row.tables.len());
+        self.fields.count(row.schemas.len());
+        self.push(Frame::PublicationSchemas(&row.schemas))?;
+        self.push(Frame::PublicationTables(&row.tables))?;
         Ok(())
     }
 

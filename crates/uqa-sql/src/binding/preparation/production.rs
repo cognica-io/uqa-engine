@@ -214,7 +214,8 @@ pub fn read_procedure_inputs_owned(
     binding: ControlledBindingContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<(Option<crate::RowSchema>, PreparedOwnedInputs), SQLError> {
-    let PlanRef::Command(crate::plan::CommandPlan::Call { name, args }) = plan.as_plan_ref() else {
+    let PlanRef::Command(crate::plan::CommandPlan::Call { name, args, model }) = plan.as_plan_ref()
+    else {
         return Err(SQLError::Internal(
             "procedure input analysis requires CALL".into(),
         ));
@@ -255,28 +256,37 @@ pub fn read_procedure_inputs_owned(
         argument_types.push_produced(control.finish(ty, memory)?)?;
     }
     let argument_types = argument_types.finish()?;
-    let resolved = call.resolve_types(name, overloads, &argument_types, control)?;
-    drop(argument_types);
-    drop(call);
-    for (expression, target) in expressions
-        .iter_mut()
-        .zip(&resolved.invocation.argument_targets)
-    {
-        let target = types.resolve_catalog_column_type_name_with_control(target, control)?;
-        analysis.parameters.coerce_unknown(expression, &target)?;
-    }
-    let schema = crate::routines::invocation::call_output_schema_with_control(
-        types,
-        &resolved.function.def,
-        &resolved.invocation.parameter_types,
-        control,
-    )?;
+    let (schema, routine_id) = if let Some(procedure) = model {
+        let targets = procedure.parameters(call.decoded(), &argument_types)?;
+        for (expression, target) in expressions.iter_mut().zip(targets) {
+            analysis.parameters.coerce_unknown(expression, target)?;
+        }
+        (None, None)
+    } else {
+        let resolved = call.resolve_types(name, overloads, &argument_types, control)?;
+        drop(argument_types);
+        drop(call);
+        for (expression, target) in expressions
+            .iter_mut()
+            .zip(&resolved.invocation.argument_targets)
+        {
+            let target = types.resolve_catalog_column_type_name_with_control(target, control)?;
+            analysis.parameters.coerce_unknown(expression, &target)?;
+        }
+        let schema = crate::routines::invocation::call_output_schema_with_control(
+            types,
+            &resolved.function.def,
+            &resolved.invocation.parameter_types,
+            control,
+        )?;
+        (schema, resolved.function.def.object_id)
+    };
     let constants = analysis.parameters.take_input_constants();
     let parameter_types = analysis.parameters.finish_produced()?;
     let params = crate::prepared::analysis_parameters_with_control(&parameter_types, control)?;
     constants.apply_owned(&mut plan, context.routines, &params, control)?;
     let mut dependencies = scope.prepared_dependencies.take().unwrap_or_default();
-    if let Some(identity) = resolved.function.def.object_id {
+    if let Some(identity) = routine_id {
         dependencies.include_routine_identity_with_control(identity, control)?;
     }
     dependencies.include_plan_with_control(plan.as_plan_ref(), control)?;

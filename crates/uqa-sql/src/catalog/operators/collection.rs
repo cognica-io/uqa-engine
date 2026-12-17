@@ -17,8 +17,28 @@ pub(crate) enum CollectionOperator {
 impl CollectionOperator {
     const ALL: [Self; 3] = [Self::Overlap, Self::Contains, Self::ContainedBy];
 
-    pub(crate) fn from_symbol(symbol: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|op| op.symbol() == symbol)
+    /// A bound call is identified by its operation, even if the renderer changes its label.
+    pub(crate) fn from_call(
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> Option<Self> {
+        use crate::ast::{FunctionDispatch, RangeFunctionOperation as Range};
+        let Some(binding) = binding else {
+            return Self::from_label(name);
+        };
+        if let Some(syntax) = binding.scalar_operator() {
+            return syntax.collection();
+        }
+        match binding.dispatch? {
+            FunctionDispatch::Range { operation, .. }
+            | FunctionDispatch::DeclaredRange { operation, .. } => match operation {
+                Range::Contains | Range::ContainsElement => Some(Self::Contains),
+                Range::ContainedBy | Range::ElementContainedBy => Some(Self::ContainedBy),
+                Range::Overlap => Some(Self::Overlap),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     pub(crate) fn from_label(label: &str) -> Option<Self> {

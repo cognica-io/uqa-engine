@@ -939,11 +939,19 @@ pub enum CommandPlan {
     },
     Call {
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<crate::catalog::extensions::ModelProcedure>,
         args: Vec<ExpressionPlan>,
     },
     /// An empty prepared input, with neither rows nor a command completion tag.
     Empty,
+    CreateCast(crate::ast::CreateCast),
+    IndexSupport(crate::ast::IndexSupportCommand),
+    CreateOperator(crate::ast::CreateOperator),
     CreateTransform(crate::ast::CreateTransform),
+    DropCast(crate::ast::DropCast),
+    AlterOperator(crate::ast::AlterOperator),
+    DropOperator(crate::ast::DropOperator),
     DropTransform(crate::ast::DropTransform),
     SecurityLabel(crate::ast::SecurityLabelStmt),
     CommentObject(crate::ast::ObjectComment),

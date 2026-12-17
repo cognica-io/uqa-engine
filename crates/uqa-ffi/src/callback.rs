@@ -150,6 +150,12 @@ pub(crate) struct Callbacks<'a> {
 }
 
 impl<'a> Callbacks<'a> {
+    pub(crate) fn detached(
+        memory: &'a MemoryBudget,
+    ) -> std::result::Result<Self, uqa_core::memory::MemoryError> {
+        Ok(Self::retained(None, memory, error::retained_slot(memory)?))
+    }
+
     pub(crate) fn new(session: &'a Arc<Session>) -> Result<Self> {
         Ok(Self {
             session: Some(session),

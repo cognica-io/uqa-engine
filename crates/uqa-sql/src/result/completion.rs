@@ -170,7 +170,13 @@ pub fn command_tag(command: &CommandPlan) -> Option<CommandTag> {
             }
         }
         CommandPlan::CreateSequence(_) => CommandTag::CreateSequence,
+        CommandPlan::CreateCast(_) => CommandTag::CreateCast,
+        CommandPlan::IndexSupport(command) => command.command_tag(),
+        CommandPlan::CreateOperator(_) => CommandTag::CreateOperator,
         CommandPlan::CreateTransform(_) => CommandTag::CreateTransform,
+        CommandPlan::DropCast(_) => CommandTag::DropCast,
+        CommandPlan::AlterOperator(_) => CommandTag::AlterOperator,
+        CommandPlan::DropOperator(_) => CommandTag::DropOperator,
         CommandPlan::DropTransform(_) => CommandTag::DropTransform,
         CommandPlan::TextSearch(stmt) => stmt.resolved_tag(),
         CommandPlan::Collation(stmt) => stmt.resolved_tag(),

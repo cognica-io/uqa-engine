@@ -210,16 +210,35 @@ impl ExtensionValue {
     pub fn reserved_bytes(&self) -> usize {
         self.0.reserved_bytes()
     }
+}
 
+impl StorageIdentity {
+    /// Visit the canonical frame without a second payload allocation.
+    /// Size accounting and byte sinks see the identical fragments.
+    pub fn frame_parts<T>(
+        self,
+        payload: &[u8],
+        visit: impl FnOnce(&[&[u8]]) -> T,
+    ) -> Result<T, EnvelopeError> {
+        let length = u64::try_from(payload.len()).map_err(|_| MemoryError::SizeOverflow)?;
+        Ok(visit(&[
+            MAGIC,
+            &self.ty.database().as_bytes(),
+            &self.ty.object(),
+            &self.format.get().to_le_bytes(),
+            &length.to_le_bytes(),
+            payload,
+        ]))
+    }
+}
+
+impl ExtensionValue {
     /// Write the same representation for storage and spill. Host type input
     /// and output functions own their wire encoding separately.
     pub fn write_frame(&self, output: &mut ImageOutput<'_>) -> Result<(), EnvelopeError> {
-        let identity = self.identity();
-        output.bytes(MAGIC)?;
-        output.bytes(&identity.ty.database().as_bytes())?;
-        output.bytes(&identity.ty.object())?;
-        output.bytes(&identity.format.get().to_le_bytes())?;
-        output.sized(self.payload())?;
+        self.identity().frame_parts(self.payload(), |parts| {
+            parts.iter().try_for_each(|part| output.bytes(part))
+        })??;
         Ok(())
     }
 

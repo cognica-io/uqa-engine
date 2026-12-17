@@ -209,14 +209,69 @@ impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
         )
     }
 
-    fn value_range_cast_binding(
+    fn value_type_by_oid(&self, oid: u32) -> Result<Option<ColumnType>, uqa_sql::SQLError> {
+        Ok(self
+            .value_type_by_oid_with_control(
+                oid,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            .map(|ty| {
+                ty.into_uncontrolled()
+                    .expect("ordinary type OID descriptor")
+            }))
+    }
+
+    fn value_type_by_oid_with_control(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, uqa_sql::SQLError> {
+        oid::resolve_type_oid(self.catalog, oid, control)
+    }
+
+    fn value_operators(
+        &self,
+        search: uqa_sql::catalog::operators::declared::OperatorSearch<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        uqa_core::memory::Produced<Vec<uqa_sql::catalog::operators::declared::StoredOperator>>,
+        uqa_sql::SQLError,
+    > {
+        self.catalog
+            .operator_candidates(search, self.resolution, control)
+    }
+
+    fn value_operator_procedure(
+        &self,
+        oid: u32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>, uqa_sql::SQLError> {
+        self.catalog.support_binding(oid, control)
+    }
+
+    fn value_cast(
+        &self,
+        key: uqa_sql::catalog::casts::CastKey,
+    ) -> Option<uqa_sql::catalog::casts::StoredCast> {
+        self.catalog.snapshot().definitions.casts.get(&key).copied()
+    }
+
+    fn value_has_casts(&self) -> bool {
+        !self.catalog.snapshot().definitions.casts.is_empty()
+    }
+
+    fn value_has_operators(&self) -> bool {
+        !self.catalog.snapshot().definitions.operators.is_empty()
+    }
+
+    fn value_cast_binding(
         &self,
         source: u32,
         target: u32,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<uqa_core::memory::Produced<uqa_sql::ast::FunctionBinding>>, uqa_sql::SQLError>
     {
-        self.catalog.range_cast_binding(source, target, control)
+        self.catalog.cast_binding(source, target, control)
     }
 
     fn value_range_type(

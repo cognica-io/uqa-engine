@@ -14,6 +14,56 @@ use crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
 use crate::type_resolution::composite_rows::{row_cast_error, validate_width};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn comparison_selection(
+        &mut self,
+        op: crate::type_resolution::BinaryOperatorInput<'_>,
+        left: &mut ExpressionType,
+        right: &mut ExpressionType,
+    ) -> Result<
+        (
+            [super::ownership::AnalysisType; 2],
+            Option<uqa_core::memory::Produced<crate::ast::FunctionBinding>>,
+        ),
+        SQLError,
+    > {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let selection = op.signature(
+            left.ty.as_deref(),
+            right.ty.as_deref(),
+            Some(self.routines),
+            &control,
+        )?;
+        let binding = selection.declared_binding(self.routines, &control)?;
+        if let Some(binding) = &binding {
+            self.scope.record_routine_dependency(binding)?;
+        }
+        let [left, right, result] = self.apply_binary_types(left, right, &selection.types)?;
+        crate::type_resolution::row_comparison::require_boolean(&result)?;
+        Ok(([left, right], binding))
+    }
+
+    pub(super) fn retain_operator_subquery_test(
+        &mut self,
+        target: &crate::ScalarExpr,
+        binding: uqa_core::memory::Produced<crate::ast::FunctionBinding>,
+    ) -> Result<(), SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let (binding, memory) = binding.into_parts();
+        let operator = binding
+            .operator_oid()
+            .expect("selected subquery operator")
+            .get();
+        self.parameters.retain_subquery_test(
+            target,
+            control.finish(
+                crate::ir::BoundSubqueryTest::Function { operator, binding },
+                memory,
+            )?,
+        )
+    }
+
     pub(super) fn retain_scalar_subquery_test(
         &mut self,
         target: &crate::ScalarExpr,
@@ -46,20 +96,38 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             ));
         };
         crate::type_resolution::row_comparison::validate_width(left.len(), right.len(), distinct)?;
-        let mut interpretations = Vec::new();
-        let mut operator_name = "";
         let ordered = !distinct && left.len() > 1;
         let owner = self.scope.control().capture();
         let control = owner.control();
         let mut operators = uqa_core::memory::ProductionVec::new(control);
+        let mut interpretations = uqa_core::memory::ProductionVec::new(control);
         for (left, right) in left.iter_mut().zip(right) {
             let derivation = left.derivation.combine(right.derivation);
-            let [left, right, result] = self.binary_types(op, left, right)?;
-            crate::type_resolution::row_comparison::require_boolean(&result)?;
+            let ([left, right], binding) = self.comparison_selection(op, left, right)?;
+            if let Some(binding) = binding {
+                let oid = binding
+                    .operator_oid()
+                    .ok_or_else(|| SQLError::Internal("missing selected row operator".into()))?
+                    .get();
+                if ordered {
+                    let choices = self
+                        .routines
+                        .enum_labels()
+                        .ok_or_else(|| SQLError::Internal("missing row operator catalog".into()))?
+                        .value_row_strategies(oid, &control)?;
+                    interpretations.push_produced(choices)?;
+                    if target.is_some() {
+                        operators
+                            .push_produced(control.finish(oid, control.empty_reservation())?)?;
+                    }
+                } else if let Some(target) = target {
+                    self.retain_operator_subquery_test(target, binding)?;
+                }
+                continue;
+            }
             if ordered {
                 let operator = op.catalog_entry([&left, &right], &control)?;
-                operator_name = operator.name;
-                interpretations.push(operator.row_comparison_interpretations().collect());
+                interpretations.push_produced(builtin_interpretations(operator, &control)?)?;
                 if target.is_some() {
                     let oid = u32::try_from(operator.oid).expect("selected operator OID");
                     operators.push_produced(control.finish(oid, control.empty_reservation())?)?;
@@ -70,8 +138,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         if ordered {
             let selected = crate::type_resolution::row_comparison::interpretation(
-                operator_name,
-                &interpretations,
+                op.name(),
+                &interpretations.finish()?,
             )?;
             if let Some(target) = target {
                 let (operators, memory) = operators.finish()?.into_parts();
@@ -180,4 +248,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         )?;
         Ok(physical)
     }
+}
+
+fn builtin_interpretations(
+    operator: crate::type_resolution::BinaryOperatorCatalogEntry,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Vec<(i64, i64)>>, SQLError> {
+    let mut choices = uqa_core::memory::ProductionVec::new(*control);
+    for choice in operator.row_comparison_interpretations() {
+        choices.push_produced(control.finish(choice, control.empty_reservation())?)?;
+    }
+    Ok(choices.finish()?)
 }

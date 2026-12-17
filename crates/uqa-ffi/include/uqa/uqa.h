@@ -232,6 +232,8 @@ typedef struct uqa_container_anchor {
 #define UQA_TYPE_PG_MCV_LIST UINT32_C(57)
 #define UQA_TYPE_PG_LSN UINT32_C(58)
 #define UQA_TYPE_EXTENSION UINT32_C(59)
+#define UQA_TYPE_REGOPER UINT32_C(60)
+#define UQA_TYPE_REGOPERATOR UINT32_C(61)
 
 #define UQA_CAP_NORI (UINT64_C(1) << 0)
 #define UQA_CAP_KUROMOJI (UINT64_C(1) << 1)
@@ -607,6 +609,13 @@ UQA_API uqa_status UQA_CALL uqa_value_get_range(
     uqa_value_view value, uint32_t index, uqa_value_view *out);
 UQA_API uqa_status UQA_CALL uqa_value_create_copy(
     uqa_value_view value, uqa_value *out);
+/* Extract an owned text value from a JSON or JSONB object. JSON null
+ * produces typed SQL NULL. Missing keys return UQA_DONE with no value.
+ * Non-string fields and non-objects return UQA_ERROR_TYPE. */
+UQA_API uqa_status UQA_CALL uqa_value_create_json_string_field(
+    uqa_value_view value, const char *key, uqa_value *out);
+UQA_API uqa_status UQA_CALL uqa_value_create_json_string_field_n(
+    uqa_value_view value, const char *key, size_t key_size, uqa_value *out);
 UQA_API uqa_status UQA_CALL uqa_value_get_is_null(
     uqa_value_view value, uint8_t *out);
 /* The descriptor borrows the value's lifetime. Untyped NULL returns UQA_DONE

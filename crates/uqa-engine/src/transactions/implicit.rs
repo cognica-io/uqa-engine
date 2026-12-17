@@ -503,6 +503,16 @@ impl Engine {
             .map_err(SQLBatchError::into_error)
     }
 
+    /// Observe each result before the next statement runs. Keep extension
+    /// envelopes for clients that support typed input and output.
+    pub fn sql_batch_for_binding(
+        &self,
+        statements: &[(&str, &[SQLParam])],
+    ) -> Result<Vec<SQLResult>, SQLError> {
+        self.sql_batch_observed(statements, Engine::render_binding_values)
+            .map_err(SQLBatchError::into_error)
+    }
+
     fn sql_batch_observed(
         &self,
         statements: &[(&str, &[SQLParam])],

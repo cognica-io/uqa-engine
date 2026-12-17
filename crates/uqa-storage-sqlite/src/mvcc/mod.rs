@@ -559,6 +559,13 @@ impl VersionedPersistence for SQLiteRecordStore {
         }
     }
 
+    fn model_counter_layout(&self) -> &dyn uqa_storage::mvcc::RecordDeltaLayout<i64> {
+        if self.native.is_some() {
+            &native::NativeModelCounters
+        } else {
+            &uqa_storage::model_records::ModelRecordKey
+        }
+    }
     fn maintenance_record_layout(&self) -> &dyn uqa_storage::mvcc::MaintenanceRecordLayout {
         if self.native.is_some() {
             &native::NativeMaintenanceRecords

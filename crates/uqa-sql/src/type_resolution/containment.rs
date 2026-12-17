@@ -24,28 +24,23 @@ use super::common::base_type;
 use super::functions::named_argument_value;
 use super::{scalar_type_inner, FunctionTypeResolver};
 
-pub(super) fn is_operator(name: &str) -> bool {
-    CollectionOperator::from_label(name).is_some()
-}
-
 pub(super) fn resolve_operator_type_with_control(
-    name: &str,
+    operation: CollectionOperator,
     args: &[ScalarExpr],
     argument_types: &[Option<ColumnType>],
+    resolver: Option<&dyn super::FunctionTypeResolver>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
     if args.len() != 2 {
         return Err(SQLError::BadArity {
-            name: name.into(),
+            name: operation.label().into(),
             expected: "2".into(),
             actual: args.len(),
         });
     }
     let left = argument_type(&args[0], argument_types[0].as_ref());
     let right = argument_type(&args[1], argument_types[1].as_ref());
-    let operation = CollectionOperator::from_label(name)
-        .ok_or_else(|| SQLError::Internal("expected a containment operator".into()))?;
     let symbol = operation.symbol();
     let compatible = match (&left, &right) {
         (Some(left), Some(right)) => match (base_type(left), base_type(right)) {
@@ -56,8 +51,14 @@ pub(super) fn resolve_operator_type_with_control(
             {
                 super::common::same_operator_type_with_control(left, right, control)?
             }
-            _ => super::range::containment_dispatch_with_control(name, left, right, control)?
-                .is_some(),
+            _ => super::range::typed_dispatch(
+                operation.range(),
+                left,
+                Some(right),
+                resolver,
+                control,
+            )?
+            .is_some(),
         },
         (Some(known), None) | (None, Some(known)) if supported_type(known) => {
             operation != CollectionOperator::Overlap
@@ -224,5 +225,7 @@ fn supported_type(ty: &ColumnType) -> bool {
             | ColumnType::JsonB
             | ColumnType::Range(_)
             | ColumnType::Multirange(_)
+            | ColumnType::DeclaredRange(_)
+            | ColumnType::DeclaredMultirange(_)
     )
 }

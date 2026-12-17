@@ -139,13 +139,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "to_bin"
         | "to_hex"
         | "to_oct"
-        | "to_regclass"
-        | "to_regcollation"
-        | "to_regnamespace"
-        | "to_regproc"
-        | "to_regprocedure"
-        | "to_regrole"
-        | "to_regtype"
         | "to_timestamp"
         | "upper"
         | "uuid_extract_timestamp"
@@ -239,8 +232,12 @@ pub fn bound_scalar_function_strictness(
     }
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
+            FunctionDispatch::ModelReport(_) => Some(false),
             FunctionDispatch::CatalogRecord(operation) => Some(operation.entry().strict),
             FunctionDispatch::Backend(function) => Some(function.entry().strict),
+            FunctionDispatch::OperatorProcedure(oid) => {
+                crate::catalog::operators::procedure(oid).map(|selected| selected.entry().strict)
+            }
             FunctionDispatch::IndexBuildPhaseName => {
                 Some(crate::catalog::access_methods::INDEX_BUILD_PHASE_NAME.strict)
             }
@@ -250,6 +247,8 @@ pub fn bound_scalar_function_strictness(
             }),
             FunctionDispatch::NumericOperator(_)
             | FunctionDispatch::CatalogBinary
+            | FunctionDispatch::BinaryCast(_)
+            | FunctionDispatch::InputOutputCast(_)
             | FunctionDispatch::TypeSupport { .. }
             | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
@@ -275,7 +274,8 @@ pub fn bound_scalar_function_strictness(
             | FunctionDispatch::ArraySortJson
             | FunctionDispatch::JsonPath { .. }
             | FunctionDispatch::JsonExtract { .. }
-            | FunctionDispatch::Range { .. } => Some(true),
+            | FunctionDispatch::Range { .. }
+            | FunctionDispatch::DeclaredRange { .. } => Some(true),
             FunctionDispatch::ArraySubscripts
             | FunctionDispatch::AssignmentStore
             | FunctionDispatch::ArraySlices
@@ -328,13 +328,6 @@ pub(super) fn eval_dispatched_builtin_with_control(
         return result;
     }
     match dispatch {
-        FunctionDispatch::Conditional(kind) => super::scalar_core::selection_with_context(
-            kind,
-            evaluated,
-            control,
-            context,
-            binding.input_collation,
-        ),
         FunctionDispatch::MergeAction => {
             crate::semantics::runtime_scalars::merge_action_value_with_control(
                 evaluated.len(),
@@ -356,6 +349,10 @@ pub(super) fn eval_dispatched_builtin_with_control(
         }
         FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
             super::numeric_operator::eval_bound_operator_with_control(binding, evaluated, control)
+        }
+        cast @ (FunctionDispatch::BinaryCast(_) | FunctionDispatch::InputOutputCast(_)) => {
+            let operation = cast.cast_operation().expect("cast dispatch");
+            super::context::execute_cast(operation, evaluated, context.engine, control)
         }
         FunctionDispatch::TypeSupport {
             operation,
@@ -419,6 +416,28 @@ fn eval_bound_value_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>>> {
     match dispatch {
+        FunctionDispatch::DeclaredRange {
+            operation,
+            type_oid,
+        } => Some(scalar_range::eval_declared_range_operation(
+            operation,
+            type_oid,
+            evaluated,
+            catalog,
+            context.engine,
+            control,
+        )),
+        FunctionDispatch::Conditional(kind) => Some(super::scalar_core::selection_with_context(
+            kind,
+            evaluated,
+            control,
+            context,
+            binding.operator_oid(),
+            binding.input_collation,
+        )),
+        FunctionDispatch::OperatorProcedure(oid) => Some(super::numeric_operator::eval_procedure(
+            oid, binding, evaluated, context, control,
+        )),
         // Input evaluation precedes descriptor changes and their diagnostics.
         FunctionDispatch::FieldSelect => binding.composite_field().map(|field| {
             super::composites::fields::select_with_control(

@@ -8,7 +8,7 @@
 
 struct data {
     int attempts, created, observed, finished, destroyed, released;
-    int fail_create_at, fail_observe, fail_finish, fail_destroy, cancel, null_state;
+    int fail_create_at, created_with_error, fail_observe, fail_finish, fail_destroy, cancel, null_state;
     int fill_memory, retained;
     uqa_value copies[256];
     uqa_cancel_handle cancellation;
@@ -23,6 +23,8 @@ static uqa_status UQA_CALL create_state(void *user_data, void **out_state) {
     assert(state != NULL || data->null_state);
     *out_state = state;
     ++data->created;
+    if (data->created_with_error)
+        (void)uqa_callback_fail(UQA_ERROR_IO, "state created with an error");
     return UQA_OK;
 }
 
@@ -124,6 +126,12 @@ int main(void) {
     udf_failure("aggregate creation failed", UQA_ERROR_IO);
     assert(data.created == data.destroyed);
     data.fail_create_at = 0;
+    data.created_with_error = 1;
+    before = data.created;
+    assert(uqa_engine_execute(engine, "SELECT c_total(n) FROM (VALUES (1)) AS v(n)", result) == UQA_ERROR_SQL);
+    udf_failure("state created with an error", UQA_ERROR_IO);
+    assert(data.created == before + 1 && data.destroyed == data.created);
+    data.created_with_error = 0;
     data.fail_observe = 1;
     data.fail_destroy = 1;
     assert(uqa_engine_execute(engine, "SELECT c_total(n) FROM (VALUES (1), (2)) AS v(n)", result) == UQA_ERROR_SQL);

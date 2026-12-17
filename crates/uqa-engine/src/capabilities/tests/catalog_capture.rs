@@ -266,6 +266,10 @@ fn catalog_generations_reuse_selected_tables_within_their_own_allowance(
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
     let charged = engine.catalog_read_view_with_control(&control).unwrap();
+    let cached = charged.cache_generation();
+    assert!(cached.read(None).is_none());
+    assert!(first.cache_generation().read(Some(&memory)).is_none());
+    assert!(cached.read(Some(&memory)).is_some());
     let additional = engine.catalog_read_view_with_control(&control).unwrap();
     assert!(std::ptr::eq(charged.snapshot(), additional.snapshot()));
     assert_eq!(CATALOG_CAPTURES.get(), 2);
@@ -284,6 +288,7 @@ fn catalog_generations_reuse_selected_tables_within_their_own_allowance(
     assert_eq!(error.sqlstate(), Some("57014"));
     assert!(memory.used() > 0);
     drop((charged, additional));
+    assert!(cached.read(Some(&memory)).is_none());
     assert_eq!(memory.used(), 0);
 
     engine.sql("BEGIN; ALTER TABLE shared_catalog ADD COLUMN private_value text; SAVEPOINT before_second; ALTER TABLE shared_catalog ADD COLUMN second integer", &[]).unwrap();
@@ -368,6 +373,8 @@ fn cached_catalog_observes_peer_commits_and_keeps_session_overlays_private(
         .graph_names()
         .iter()
         .any(|name| name == "private_graph"));
+    let cached = graph.cache_generation();
+    assert!(cached.read(None).is_some());
     peer.sql("ROLLBACK", &[]).unwrap();
     let current = peer.catalog_read_view();
     assert!(!current
@@ -378,6 +385,8 @@ fn cached_catalog_observes_peer_commits_and_keeps_session_overlays_private(
         .graph_names()
         .iter()
         .any(|name| name == "private_graph"));
+    drop(graph);
+    assert!(cached.read(None).is_none());
 }
 
 #[rstest::rstest]

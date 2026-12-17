@@ -1,6 +1,6 @@
 # PostgreSQL TCP server
 
-The development workspace includes the unpublished `uqa-pg-server` crate. It exposes UQA Engine sessions through PostgreSQL's Simple Query protocol on a TCP listener. It is separate from the [HTTP Engine API](09-http-engine.md).
+The development workspace includes the unpublished `uqa-pg-server` crate. It exposes UQA Engine sessions through PostgreSQL's Simple Query and Extended Query protocols on a TCP listener. It is separate from the [HTTP Engine API](09-http-engine.md).
 
 ## Start a listener
 
@@ -25,7 +25,21 @@ Structured SQL diagnostics preserve separate primary-message, detail, and hint p
 
 Result descriptions include PostgreSQL type OIDs, lengths, and modifiers. Scalar domains use their base type in the wire descriptor; domain arrays retain the array type identity. Text output follows the result's declared type, including Boolean output, character padding, temporal precision, interval field restrictions, arrays, and catalog aliases such as `regtype`.
 
-The listener negotiates protocol versions 3.0 and 3.2. Extended Query execution, COPY streaming, binary result formats, source-table and source-column identities in row descriptions, password authentication, TLS, and multiple SQL databases remain unfinished. Extended Query messages currently report `0A000` and are discarded until `Sync`; clients must use Simple Query messages for this endpoint.
+The listener negotiates protocol versions 3.0 and 3.2. It serves one SQL database using trust authentication, without TLS or password authentication. Row descriptions currently omit source-table and source-column identifiers.
+
+## Prepared queries and extension types
+
+Send one statement per `Parse`. Supply the database's type OIDs for known parameters, or omit them and supply enough SQL context to infer each type. For instance, a cast in `SELECT $1::public.label` identifies the input type. `Describe` on the statement reports the selected parameter OIDs and result columns. `Bind` creates a portal with its own choice of text or binary formats. A single format code applies to every field, an empty list selects text and a full list chooses each field separately. SQL NULL uses a length of −1.
+
+The declared type selects the input and output routines. An extension can provide different text, storage and binary representations. Binary formats use the declared receive and send routines, including for values nested in arrays or named composites. A missing binary routine raises `42883`. Resolve user-defined type OIDs in the target database. They can differ between installations of the same package.
+
+`Execute` fetches rows from the portal. A positive row limit controls delivery and can suspend the portal. The server retains the executed result while the portal is suspended. Closing a statement keeps its bound portals usable. `Sync` completes an implicit transaction and releases its portals. An explicit transaction can keep a suspended portal across `Sync`. After a protocol operation fails, send `Sync` to resume processing and inspect `ReadyForQuery` for the transaction status.
+
+## COPY streams
+
+Both protocols support `COPY ... FROM STDIN` and `COPY ... TO STDOUT` with text, CSV and binary streams. For example, a client can export `COPY (SELECT * FROM inventory ORDER BY id) TO STDOUT (FORMAT binary)` and import it with `COPY inventory FROM STDIN (FORMAT binary)` into a table with the same ordered types. Binary COPY uses the column types to interpret each field. It carries no table definition or extension package.
+
+For input, wait for `CopyInResponse`, send `CopyData` frames and finish with `CopyDone`. A field may span frames. `CopyFail` aborts the input statement. For output, read `CopyOutResponse`, the `CopyData` frames and `CopyDone`, then check command completion. With Extended Query, issue `Sync` after the transfer. The [Rust COPY API](02-rust-engine-api.md) uses the same stream codecs and statement semantics.
 
 ## Embed a listener
 

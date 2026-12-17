@@ -44,8 +44,26 @@ impl OperatorCall {
     pub(crate) fn types(
         self,
         arguments: &[Option<ColumnType>],
+        resolver: Option<&dyn FunctionTypeResolver>,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<NumericOperatorTypes>, SQLError> {
+        if let [left, right] = arguments {
+            let (left, right) = (left.as_ref(), right.as_ref());
+            if super::resolution::declared_range_input(left, right) {
+                let name = match self {
+                    Self::Numeric(operator) => operator.symbol(),
+                    Self::Catalog(name) => name,
+                };
+                let types = super::resolution::select_catalog_operator_types(
+                    name,
+                    left,
+                    right,
+                    resolver.and_then(|resolver| resolver.enum_labels()),
+                    control,
+                )?;
+                return production::binary_selection(name, types, control);
+            }
+        }
         match self {
             Self::Numeric(operator) => {
                 numeric_operator_types_with_control(operator, arguments, control)
@@ -83,6 +101,38 @@ pub struct NumericOperatorTypes {
 }
 
 impl NumericOperatorTypes {
+    /// A retained operator keeps the signature that won in the defining search path.
+    /// A later shadow may require the namespace to re-create the same expression.
+    pub(crate) fn retain_operator(
+        &self,
+        operator: OperatorCall,
+        binding: &mut crate::ast::FunctionBinding,
+        memory: &mut Option<uqa_core::memory::MemoryReservation>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        use crate::ast::FunctionValueBinding;
+        let dispatch = operator.dispatch(self, control)?;
+        let (names, extra) = self.argument_names(control)?.into_parts();
+        let oid = u32::try_from(self.oid)
+            .ok()
+            .and_then(std::num::NonZeroU32::new)
+            .ok_or_else(|| SQLError::Internal("invalid operator identity".into()))?;
+        let value = FunctionValueBinding::Operator(oid);
+        if let Some(slot) = binding.value_binding.as_mut() {
+            **slot = value;
+        } else {
+            let lease = control.reserve(size_of::<FunctionValueBinding>())?;
+            binding.value_binding = Some(Box::new(value));
+            *memory = control.combine(memory.take(), lease);
+        }
+        *memory = control.combine(memory.take(), extra);
+        if let Some(dispatch) = dispatch {
+            binding.dispatch = Some(dispatch);
+        }
+        binding.argument_types = names;
+        Ok(())
+    }
+
     pub(crate) fn argument_names(
         &self,
         control: &ProductionControl<'_>,
@@ -118,7 +168,7 @@ pub(in crate::type_resolution) fn bind_call(
     schema: &dyn ScalarTypeSchema,
     params: &[SQLParam],
     resolver: Option<&dyn FunctionTypeResolver>,
-) {
+) -> Option<Produced<NumericOperatorTypes>> {
     let control = uqa_core::memory::ProductionControl::uncontrolled();
     let mut infer = |argument: &ScalarExpr| {
         crate::common_context_expression_type(argument, schema, params, resolver)?
@@ -130,9 +180,11 @@ pub(in crate::type_resolution) fn bind_call(
             .transpose()
     };
     // This legacy best-effort API leaves inference failures deferred, including errors returned by a custom resolver. The controlled entry propagates resource failures to its caller.
-    let _ = bind_call_in_place_with_control(
-        operator, binding, arguments, &mut None, &mut infer, &control,
-    );
+    bind_call_in_place_with_control(
+        operator, binding, arguments, &mut None, &mut infer, resolver, &control,
+    )
+    .ok()
+    .flatten()
 }
 
 mod binding;
@@ -142,6 +194,7 @@ pub(in crate::type_resolution) use owned::bind_owned_call;
 
 mod production;
 pub use production::numeric_operator_types_with_control;
+pub(super) use production::{append_prefix, binary_selection, prefix_operator_types};
 
 /// Select a built-in operator using its operands, without consulting the SQL routine namespace.
 pub fn numeric_operator_types(

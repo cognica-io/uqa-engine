@@ -170,6 +170,8 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::InternalChar => f.write_str("\"char\""),
             ColumnType::Regproc => f.write_str("regproc"),
             ColumnType::Regprocedure => f.write_str("regprocedure"),
+            ColumnType::Regoper => f.write_str("regoper"),
+            ColumnType::Regoperator => f.write_str("regoperator"),
             ColumnType::Regclass => f.write_str("regclass"),
             ColumnType::Regcollation => f.write_str("regcollation"),
             ColumnType::Regnamespace => f.write_str("regnamespace"),

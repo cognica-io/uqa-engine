@@ -33,6 +33,7 @@ mod cli;
 mod conversions;
 mod engine;
 mod errors;
+mod extensions;
 mod http_engine;
 mod inputs;
 mod migration;
@@ -75,6 +76,7 @@ struct PyEngine {
 
 impl PyEngine {
     fn inner(&self) -> PyResult<&RetainedValue<Engine>> {
+        extensions::admit()?;
         self.inner
             .as_ref()
             .ok_or_else(|| PyRuntimeError::new_err("engine is closed"))
@@ -85,6 +87,7 @@ impl PyEngine {
 #[pyo3(name = "_uqa")]
 fn uqa_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyEngine>()?;
+    extensions::register(m)?;
     backup::register(m)?;
     m.add_class::<PyHttpEngine>()?;
     m.add_class::<PyHttpSQLStream>()?;

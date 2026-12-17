@@ -19,5 +19,5 @@ runs:
           *) echo "Unsupported nextest runner: ${RUNNER_OS}" >&2; exit 1 ;;
         esac
         archive="cargo-nextest-${version}-${platform}.tar.gz"
-        bash "$GITHUB_ACTION_PATH/install.sh" \
-          "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${version}/${archive}" "$checksum"
+        bash "$GITHUB_ACTION_PATH/../../scripts/install-pinned-tool.sh" \
+          "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${version}/${archive}" "$checksum" cargo-nextest

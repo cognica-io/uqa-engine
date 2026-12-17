@@ -29,7 +29,7 @@ use uqa_sql::{SQLError, SQLNotice};
 /// The catalog services that remove each kind of object.
 pub struct CatalogRemovalContext<'a> {
     pub large_objects: crate::query::large_objects::LargeObjectContext<'a>,
-    pub transforms: &'a dyn crate::catalog::transforms::TransformPublication,
+    pub type_support: &'a dyn crate::catalog::type_support::TypeSupportPublication,
     pub event_triggers: &'a dyn crate::catalog::event_triggers::EventTriggerPublication,
     pub text_search: &'a dyn crate::catalog::text_search::TextSearchPublication,
     pub statistics: &'a dyn crate::catalog::statistics::StatisticsPublication,

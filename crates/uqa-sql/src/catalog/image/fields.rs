@@ -29,10 +29,12 @@ mod functions;
 mod metadata;
 mod structured_types;
 
+const SCALAR_BYTES: usize = 40;
+
 #[derive(Clone, Copy)]
 pub(super) enum Field<'a> {
     Bytes(&'a [u8]),
-    Scalar([u8; 40], usize),
+    Scalar([u8; SCALAR_BYTES], usize),
 }
 impl Field<'_> {
     pub fn bytes(&self) -> &[u8] {
@@ -43,15 +45,16 @@ impl Field<'_> {
     }
 }
 
+const FIELD_COUNT: usize = 24;
 pub(super) struct Fields<'a> {
-    values: [Field<'a>; 24],
+    values: [Field<'a>; FIELD_COUNT],
     count: usize,
     position: usize,
 }
 impl<'a> Fields<'a> {
     pub fn new() -> Self {
         Self {
-            values: [Field::Bytes(&[]); 24],
+            values: [Field::Bytes(&[]); FIELD_COUNT],
             count: 0,
             position: 0,
         }
@@ -60,8 +63,33 @@ impl<'a> Fields<'a> {
         self.values[self.count] = field;
         self.count += 1;
     }
+    pub(super) fn next_fixed<K: Copy + 'a, T: Copy + 'a, const N: usize>(
+        &mut self,
+        entries: &mut impl Iterator<Item = (&'a K, &'a T)>,
+        encode: impl FnOnce(T, K) -> [u32; N],
+    ) -> Option<()> {
+        let (&key, &record) = entries.next()?;
+        self.fixed_record(encode(record, key));
+        Some(())
+    }
+
+    pub(super) fn fixed_record<const N: usize>(&mut self, fields: [u32; N]) {
+        const WORD_BYTES: usize = std::mem::size_of::<u32>();
+        const WORDS: usize = SCALAR_BYTES / WORD_BYTES;
+        const {
+            assert!(N.div_ceil(WORDS) <= FIELD_COUNT);
+        }
+        for words in fields.chunks(WORDS) {
+            let mut bytes = [0; SCALAR_BYTES];
+            for (slot, word) in bytes.as_chunks_mut::<WORD_BYTES>().0.iter_mut().zip(words) {
+                *slot = word.to_le_bytes();
+            }
+            self.push(Field::Scalar(bytes, std::mem::size_of_val(words)));
+        }
+    }
+
     pub fn scalar<const N: usize>(&mut self, bytes: [u8; N]) {
-        let mut value = [0; 40];
+        let mut value = [0; SCALAR_BYTES];
         value[..N].copy_from_slice(&bytes);
         self.push(Field::Scalar(value, N));
     }

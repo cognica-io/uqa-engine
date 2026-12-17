@@ -26,9 +26,12 @@ mod image_input_tests;
 pub mod image_validation;
 pub mod large_objects;
 mod named_tuples;
-pub use named_tuples::NamedTupleStorage;
+pub use named_tuples::{CatalogRecordSnapshot, NamedTupleStorage};
+pub mod casts;
 pub mod extensions;
+pub mod index_support;
 pub mod object_annotation;
+pub mod operators;
 pub mod publications;
 pub mod range_type;
 pub mod replication_origins;
@@ -47,6 +50,7 @@ pub mod transforms;
 pub mod tuples;
 pub mod type_identity_restoration;
 pub(crate) mod type_records;
+pub mod type_support;
 pub mod value_restoration;
 pub mod view;
 
@@ -113,15 +117,27 @@ impl std::ops::Deref for CatalogReadGeneration {
     }
 }
 
-/// A cache can find a generation while its reader owns the allowance. Session storage and read attribution are attached by the caller selecting the generation.
-pub struct WeakCatalogReadGeneration(std::sync::Weak<Produced<CatalogReadGeneration>>);
+/// Cached definitions have no session storage adapters. A graph overlay
+/// carries a transaction snapshot and a charged generation carries a reader's
+/// allowance. Both may be shared only while a live reader owns the generation.
+pub struct CachedCatalogReadGeneration(GenerationReference);
 
-impl WeakCatalogReadGeneration {
-    pub fn upgrade_for(&self, budget: &uqa_core::memory::MemoryBudget) -> Option<CatalogReadView> {
-        let generation = self.0.upgrade()?;
-        generation
-            .is_retained_by(budget)
-            .then(|| CatalogReadView::from_generation(generation))
+enum GenerationReference {
+    Shared(Arc<Produced<CatalogReadGeneration>>),
+    Scoped(std::sync::Weak<Produced<CatalogReadGeneration>>),
+}
+
+impl CachedCatalogReadGeneration {
+    pub fn read(&self, budget: Option<&uqa_core::memory::MemoryBudget>) -> Option<CatalogReadView> {
+        let generation = match &self.0 {
+            GenerationReference::Shared(generation) => Arc::clone(generation),
+            GenerationReference::Scoped(generation) => generation.upgrade()?,
+        };
+        let matches = match budget {
+            Some(memory) => generation.is_retained_by(memory),
+            None => !generation.is_controlled(),
+        };
+        matches.then(|| CatalogReadView::from_generation(generation))
     }
 }
 
@@ -211,10 +227,16 @@ pub struct CatalogDefinitionSnapshot {
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub parameter_grants: RetainedValue<uqa_sql::catalog::security::parameters::ParameterGrants>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
+    pub index_support:
+        RetainedValue<uqa_sql::catalog::index::operator_families::declared::IndexSupport>,
+    pub operators: RetainedValue<uqa_sql::catalog::operators::declared::Operators>,
+    pub casts: RetainedValue<uqa_sql::catalog::casts::Casts>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub event_triggers: RetainedValue<uqa_sql::catalog::events::EventTriggers>,
     pub statistics_objects: RetainedValue<uqa_sql::catalog::statistics::StatisticsObjects>,
     pub installed_extensions: RetainedValue<uqa_sql::catalog::extensions::InstalledExtensions>,
+    pub model_instances: RetainedValue<uqa_sql::catalog::extensions::ModelInstances>,
+    pub model_statistics: RetainedValue<uqa_sql::catalog::extensions::ModelStatistics>,
     pub initial_privileges: RetainedValue<uqa_sql::catalog::extensions::InitialPrivileges>,
     pub publications: RetainedValue<uqa_sql::catalog::publications::Publications>,
     pub subscriptions: RetainedValue<uqa_sql::catalog::subscriptions::Subscriptions>,

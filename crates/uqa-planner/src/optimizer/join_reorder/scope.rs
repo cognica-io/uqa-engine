@@ -41,6 +41,14 @@ impl<'a> JoinStatistics<'a> {
 }
 
 impl SourceStatistics for JoinStatistics<'_> {
+    fn visit_model_source(
+        &self,
+        target: uqa_sql::catalog::extensions::BoundModelScan,
+        visit: &mut uqa_sql::catalog::extensions::models::ModelSourceVisitor<'_>,
+    ) -> Result<(), uqa_sql::SQLError> {
+        self.parent.visit_model_source(target, visit)
+    }
+
     fn relation_statistics(&self, name: &str) -> Option<RelationStats> {
         self.parent.relation_statistics(name)
     }

@@ -281,6 +281,119 @@ Open a database or restore a backup with the package that defines the stored typ
 
 A missing shell raises `42710`. A repeated option raises `42601`. A missing required I/O option, a mismatched return type or an incompatible storage layout raises `42P17`. A failed completion leaves an existing shell available for a corrected declaration.
 
+## Casts
+
+A cast defines a conversion from one SQL type to another. The pair of type identities identifies the cast in `pg_cast`. The reverse conversion needs its own declaration. The current role must own at least one endpoint and have `USAGE` on both types.
+
+```sql
+CREATE TYPE priority AS ENUM ('low', 'high');
+CREATE FUNCTION priority_number(priority) RETURNS integer
+    LANGUAGE SQL IMMUTABLE STRICT
+    AS $$ SELECT CASE WHEN $1::text = 'high' THEN 2 ELSE 1 END $$;
+CREATE CAST (priority AS integer)
+    WITH FUNCTION priority_number(priority) AS ASSIGNMENT;
+
+CREATE TABLE priority_log (level integer);
+INSERT INTO priority_log VALUES ('high'::priority);
+SELECT level FROM priority_log;
+SELECT 'low'::priority::integer;
+
+DROP CAST (priority AS integer);
+DROP FUNCTION priority_number(priority);
+DROP TABLE priority_log;
+DROP TYPE priority;
+```
+
+The insert stores `2` and the explicit cast returns `1`. Omitting `AS ASSIGNMENT` restricts the cast to explicit conversions. `AS IMPLICIT` also allows the resolver to consider the conversion when selecting functions and operators. An exact overload takes precedence over a candidate that needs a cast.
+
+A conversion function takes the source value. Its optional second argument is the destination type modifier as an integer and its optional third argument is a boolean indicating explicit syntax. Its return type must match the destination or be binary-coercible to it. `WITH INOUT` runs the source's output function and the destination's input function. `WITHOUT FUNCTION` requires superuser privileges and compatible physical representations. A cast on a domain generates a warning because coercion uses the base type.
+
+Use `DROP CAST [IF EXISTS] (source AS target) [RESTRICT | CASCADE]` to remove a cast. Dropping a referenced function or type requires resolving its dependent casts. A cast can belong to an extension through its installation script or through `ALTER EXTENSION name ADD CAST (source AS target)`. Use `ALTER EXTENSION name DROP CAST (source AS target)` to detach it before dropping it separately.
+
+## Operators
+
+An operator gives an existing function a prefix or infix spelling. The operator name, its schema and its input types identify one overload. The function supplies the result type and the behavior on null input. The role creating the operator needs `CREATE` on the schema, `USAGE` on the types and `EXECUTE` on the function.
+
+```sql
+CREATE SCHEMA arithmetic;
+CREATE FUNCTION arithmetic.blend(integer, integer) RETURNS integer
+    LANGUAGE SQL IMMUTABLE STRICT AS $$ SELECT $1 * 10 + $2 $$;
+CREATE OPERATOR arithmetic.+# (
+    LEFTARG = integer, RIGHTARG = integer,
+    FUNCTION = arithmetic.blend,
+    COMMUTATOR = OPERATOR(arithmetic.#+)
+);
+CREATE FUNCTION arithmetic.reverse_blend(integer, integer) RETURNS integer
+    LANGUAGE SQL IMMUTABLE STRICT AS $$ SELECT arithmetic.blend($2, $1) $$;
+CREATE OPERATOR arithmetic.#+ (
+    LEFTARG = integer, RIGHTARG = integer,
+    FUNCTION = arithmetic.reverse_blend
+);
+CREATE OPERATOR arithmetic.!! (
+    RIGHTARG = integer, FUNCTION = pg_catalog.int4um
+);
+SELECT 4 OPERATOR(arithmetic.+#) 2 AS blended,
+       OPERATOR(arithmetic.!!) 7 AS negated;
+SELECT 'arithmetic.!!(NONE,integer)'::regoperator::text;
+DROP OPERATOR arithmetic.!! (NONE, integer);
+DROP OPERATOR arithmetic.#+ (integer, integer);
+DROP OPERATOR arithmetic.+# (integer, integer);
+DROP FUNCTION arithmetic.reverse_blend(integer, integer);
+DROP FUNCTION arithmetic.blend(integer, integer);
+DROP SCHEMA arithmetic;
+```
+
+The first query returns `42` and `-7`. Use `OPERATOR(schema.symbol)` to select a namespace explicitly. Unqualified syntax searches the operator search path. A matching signature in an earlier schema hides that signature in later schemas. Other overloads remain eligible. The database checks `EXECUTE` on the implementation at invocation.
+
+A prefix operator declares only `RIGHTARG`. Use `NONE` in the left operand position when identifying it. A forward reference from `COMMUTATOR` or `NEGATOR` creates a shell operator when the peer is missing. Completing the shell retains its OID. An attempt to invoke an incomplete operator reports `42883`. The implementation of the commutator must give the same result with the inputs reversed. A negator must invert the boolean result on the same inputs.
+
+Use `ALTER OPERATOR schema.symbol (left_type, right_type)` with `OWNER TO`, `SET SCHEMA` or `SET (...)` to change the owner, namespace or supported properties. `pg_operator` records the selected function, links, restriction and join estimators and the hash and merge flags. Views and SQL-standard function bodies depend on the selected operator. Renaming its function preserves those references. `DROP OPERATOR` rejects a drop with dependents unless `CASCADE` is specified.
+
+## Operator classes and families
+
+An operator class tells an index access method which operators and support functions belong to one input type. A family groups related classes and can add comparisons between different types. The access method is part of the name lookup, so a B-tree class and a hash class can share a name in one schema.
+
+The following example declares a B-tree class for integers and adds a comparison between an integer and a bigint. The class uses the five B-tree strategy numbers for less than, less than or equal, equal, greater than or equal, and greater than. Support function 1 returns a negative integer, zero or a positive integer according to the ordering.
+
+```sql execute
+CREATE SCHEMA ordering;
+CREATE OPERATOR FAMILY ordering.numbers USING btree;
+CREATE OPERATOR CLASS ordering.whole FOR TYPE integer USING btree
+    FAMILY ordering.numbers AS
+    OPERATOR 1 <, OPERATOR 2 <=, OPERATOR 3 =,
+    OPERATOR 4 >=, OPERATOR 5 >,
+    FUNCTION 1 pg_catalog.btint4cmp(integer, integer);
+ALTER OPERATOR FAMILY ordering.numbers USING btree ADD
+    OPERATOR 1 < (integer, bigint),
+    FUNCTION 1 pg_catalog.btint48cmp(integer, bigint);
+SELECT c.opcname, f.opfname, a.amname, c.opcintype::regtype
+FROM pg_opclass AS c
+JOIN pg_opfamily AS f ON f.oid = c.opcfamily
+JOIN pg_am AS a ON a.oid = c.opcmethod
+WHERE c.opcnamespace = 'ordering'::regnamespace;
+CREATE TABLE ordering.items (n integer);
+CREATE UNIQUE INDEX item_number ON ordering.items (n ordering.whole);
+INSERT INTO ordering.items VALUES (2), (2)
+    ON CONFLICT (n ordering.whole) DO NOTHING;
+DROP TABLE ordering.items;
+DROP OPERATOR CLASS ordering.whole USING btree;
+SELECT m.amopopr::regoperator
+FROM pg_amop AS m JOIN pg_opfamily AS f ON f.oid = m.amopfamily
+WHERE f.opfnamespace = 'ordering'::regnamespace;
+ALTER OPERATOR FAMILY ordering.numbers USING btree DROP
+    OPERATOR 1 (integer, bigint), FUNCTION 1 (integer, bigint);
+DROP OPERATOR FAMILY ordering.numbers USING btree;
+DROP SCHEMA ordering;
+```
+
+The first query returns `whole`, `numbers`, `btree` and `integer`. Write the operator class after the column or parenthesized expression in each index key. The unique index keeps one copy of `2`. A class specified in the conflict target selects indexes with the same operator family and input type. Renaming a class changes its spelling in `pg_get_indexdef` while the index keeps the same class OID. Dropping the class removes its same-type operators and comparison procedure. The second query still finds `<(integer,bigint)` because the cross-type entry belongs to the family. The last three statements remove the cross-type entries, the family and the schema.
+
+A default B-tree class also supplies operators for queries. For example, the [rational type](../../../examples/rust/extensibility/postgresql/order.sql) orders fractions by comparing cross products. Ordering by a rational column places `1/3` before `1/2`. An index built on that column treats `1/2` and `-2/-4` as the same key. An ascending sort requires the less-than member and a descending sort requires the greater-than member. A comparison function alone does not supply either operator.
+
+Creating a class or family and changing a family's members requires superuser privileges. Omitting `FAMILY` selects or creates a family of the same name in the class's schema. A type can have one `DEFAULT` class per access method. The access method determines the valid strategy numbers, support procedures and storage types. Search operators must return boolean.
+
+Use `ALTER OPERATOR CLASS` or `ALTER OPERATOR FAMILY` with `USING method` and `RENAME TO`, `OWNER TO` or `SET SCHEMA` to change a declaration. An extension can own either object. Moving a relocatable extension preserves the links between its members. Removing a required member separately reports `2BP01`.
+
 ## Enum types
 
 ```sql
@@ -1253,7 +1366,7 @@ DROP INDEX orders_state_lookup;
 
 Expression keys and predicates see the indexed table's columns and named whole row. A table name used as an argument denotes its composite row unless a column has that same name. Partial-index predicates accept boolean values and domains over boolean, including values returned by declared routines. These row and type identities remain attached to the stored definition through type, routine and table renames, table schema moves and schema renames. Rolling back those changes restores the preceding index names and bound row references.
 
-Each B-tree key column or expression requires a default operator class for its resolved SQL type. Types such as `json`, `xid`, `refcursor` and `aclitem` report `42704`, including domains over such types; the diagnostic retains the declared domain's visible name. Arrays and composite records have generic operator classes, so their declaration does not require a scalar class for every element or field, although comparing actual values can still fail. `INCLUDE` values require no key operator class. The same rule applies to PRIMARY KEY and UNIQUE declarations and to affected indexes when `ALTER COLUMN TYPE` changes their input types; a rejected alteration preserves the original schema and data.
+Each B-tree key column or expression uses the specified operator class or the default class for its resolved SQL type. If no class is specified and there is no default, index creation reports `42704`. For example, this applies to `json`, `xid`, `refcursor`, `aclitem` and domains over those types. The diagnostic retains the declared domain's visible name. Arrays and composite records have generic operator classes, so their declaration does not require a scalar class for every element or field, although comparing actual values can still fail. `INCLUDE` values require no key operator class. The same rule applies to PRIMARY KEY and UNIQUE declarations and to affected indexes when `ALTER COLUMN TYPE` changes their input types; a rejected alteration preserves the original schema and data.
 
 An index belongs to its table's schema and has no independent owner: creation requires inherited ownership of the table, and `pg_class.relowner` always follows that table's owner. `CREATE INDEX` first applies schema `USAGE` during table lookup, then checks table ownership, schema `CREATE`, and the index name and definition in PostgreSQL order. `DROP INDEX` permits inherited table-owner authority or ownership of the containing schema, validates every named index before deleting any, and does not let `IF EXISTS` bypass authorization for an existing index. The durable index identity stores its schema and local name as separate components. Distinct schemas may therefore contain indexes with the same local name, while an index cannot share one schema-local relation name with a table, view, materialized view, sequence, or foreign table. Unnamed indexes allocate PostgreSQL-style schema-local names such as `orders_state_idx` and then `orders_state_idx1`. `DROP INDEX` resolves one exact identity through the effective `search_path`, skips inaccessible unqualified schemas, and applies qualified schema `USAGE`, missing-schema, missing-index, wrong-relation-kind, and owner-error precedence before mutation. Index `regclass` values and the corresponding `pg_class`, `pg_index`, and `pg_indexes` rows use the same identity and remain stable across owner transfer, transaction rollback, catalog refresh, and durable reopen. Indexes on temporary tables stay session-local and are never written to the durable catalog.
 

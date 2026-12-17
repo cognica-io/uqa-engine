@@ -174,6 +174,8 @@ impl SQLValueCatalog for Catalog {
             .map(|row| {
                 Arc::new(RangeValueDescriptor {
                     cast_oid: None,
+                    constructor_oids: None,
+                    subtype_operator_class: None,
                     range_oid: integer(&row[1]),
                     multirange_oid: integer(&row[6]),
                     endpoint: Self::endpoint(row),

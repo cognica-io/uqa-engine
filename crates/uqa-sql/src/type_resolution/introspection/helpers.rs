@@ -72,6 +72,7 @@ impl Binder<'_, '_> {
                 call,
                 self.memory,
                 infer,
+                resolver,
                 &control,
             )?;
             crate::type_resolution::fixed_builtin::bind_call_in_place_with_control(
@@ -129,6 +130,11 @@ impl Binder<'_, '_> {
             if *source == *target
                 || super::super::cast_compatibility::preserves_record_identity(&source, &target)
             {
+                return Ok(());
+            }
+            if let Some(cast) = self.context.implicit_cast(&source, &target)? {
+                let old = std::mem::replace(expression, ScalarExpr::Literal(uqa_core::Value::Null));
+                *expression = self.cast_call(old, cast)?;
                 return Ok(());
             }
         }

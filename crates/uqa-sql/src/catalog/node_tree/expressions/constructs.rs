@@ -58,24 +58,14 @@ impl Encoder<'_> {
             };
         }
         match binding.and_then(|binding| binding.dispatch) {
-            Some(FunctionDispatch::Pattern { operator, .. }) => {
-                return self
-                    .named_binary_operator(operator.symbol(), args)
-                    .map(Some);
-            }
-            Some(dispatch @ FunctionDispatch::JsonExtract { .. }) => {
-                return self
-                    .named_binary_operator(
-                        dispatch
-                            .json_extraction_symbol()
-                            .expect("JSON extraction dispatch"),
-                        args,
-                    )
-                    .map(Some);
-            }
-            Some(FunctionDispatch::Range { operation, .. }) => {
-                return operation
-                    .operator_symbol()
+            Some(
+                dispatch @ (FunctionDispatch::Pattern { .. }
+                | FunctionDispatch::JsonExtract { .. }
+                | FunctionDispatch::Range { .. }
+                | FunctionDispatch::DeclaredRange { .. }),
+            ) => {
+                return dispatch
+                    .infix_symbol()
                     .map(|symbol| self.named_binary_operator(symbol, args))
                     .transpose();
             }
@@ -93,9 +83,9 @@ impl Encoder<'_> {
             Some(FunctionDispatch::NumericOperator(operator)) => {
                 return self.numeric_operator(operator, args).map(Some);
             }
-            Some(dispatch @ (FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator)) => {
+            Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator) => {
                 return self
-                    .quantified_operator(args, dispatch == FunctionDispatch::AnyOperator)
+                    .quantified_operator(args, binding.expect("array comparison"))
                     .map(Some);
             }
             Some(dispatch @ (FunctionDispatch::DistinctNot | FunctionDispatch::RowDistinct)) => {
@@ -123,9 +113,18 @@ impl Encoder<'_> {
             return Ok(None);
         }
         use crate::catalog::operators::CollectionOperator;
-        let symbol = CollectionOperator::from_label(name)
+        use crate::catalog::operators::ScalarOperator;
+        let symbol = CollectionOperator::from_call(name, binding)
             .map(CollectionOperator::symbol)
-            .or_else(|| (name == "range_adjacent").then_some("-|-"));
+            .or_else(|| {
+                let adjacent = ScalarOperator::Adjacent;
+                binding
+                    .map_or_else(
+                        || name == adjacent.label(),
+                        |bound| bound.scalar_operator() == Some(adjacent),
+                    )
+                    .then(|| adjacent.symbol())
+            });
         if let Some(symbol) = symbol {
             return self.named_binary_operator(symbol, args).map(Some);
         }
@@ -182,26 +181,23 @@ impl Encoder<'_> {
         Ok(TypedNode { node, ty: Some(ty) })
     }
 
-    fn quantified_operator(&self, args: &[Expr], any: bool) -> Result<TypedNode, SQLError> {
+    fn quantified_operator(
+        &self,
+        args: &[Expr],
+        binding: &FunctionBinding,
+    ) -> Result<TypedNode, SQLError> {
         let [lhs, rhs, Expr::Literal(Value::Str(operator))] = args else {
             return Err(SQLError::Internal(
                 "invalid quantified operator arguments".into(),
             ));
         };
-        let op = match operator.as_str() {
-            "=" => BinaryOp::Equal,
-            "<>" | "!=" => BinaryOp::NotEqual,
-            "<" => BinaryOp::Less,
-            "<=" => BinaryOp::LessEqual,
-            ">" => BinaryOp::Greater,
-            ">=" => BinaryOp::GreaterEqual,
-            _ => {
-                return Err(SQLError::Unsupported(format!(
-                    "quantified operator {operator}"
-                )))
-            }
-        };
-        self.scalar_array(op, lhs, rhs, any)
+        self.scalar_array(
+            operator,
+            binding.operator_oid(),
+            lhs,
+            rhs,
+            binding.dispatch == Some(FunctionDispatch::AnyOperator),
+        )
     }
 
     fn boolean_test(

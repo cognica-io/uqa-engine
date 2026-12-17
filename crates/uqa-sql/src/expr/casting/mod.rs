@@ -269,7 +269,9 @@ pub fn cast_value_from_with_control(
             };
             return numeric::finish(value, modifier, control);
         }
-        "regproc" | "regprocedure" | "regrole" | "regtype" if matches!(v, Value::Int(_)) => {
+        "regoper" | "regoperator" | "regproc" | "regprocedure" | "regrole" | "regtype"
+            if matches!(v, Value::Int(_)) =>
+        {
             cast_oid(v, source_ty, control)
         }
         "text"
@@ -278,6 +280,8 @@ pub fn cast_value_from_with_control(
         | "name"
         | "regproc"
         | "regprocedure"
+        | "regoper"
+        | "regoperator"
         | "regtype"
         | "aclitem" => {
             let source = source_ty
@@ -304,8 +308,8 @@ pub fn cast_value_from_with_control(
                 }
                 (
                     Some(
-                        "regproc" | "regprocedure" | "regclass" | "regcollation" | "regnamespace"
-                        | "regrole" | "regtype",
+                        "regoper" | "regoperator" | "regproc" | "regprocedure" | "regclass"
+                        | "regcollation" | "regnamespace" | "regrole" | "regtype",
                     ),
                     Value::Int(0),
                 ) => control.copy_text("-")?,

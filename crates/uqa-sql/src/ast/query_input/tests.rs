@@ -32,6 +32,7 @@ pub(in crate::ast::query_input) const QUERIES: &[&str] = &[
     RECURSIVE_SEARCH_CYCLE,
     "WITH q AS (INSERT INTO t(a, b[1:2]) VALUES (1, ARRAY[2, 3]) ON CONFLICT (a) DO UPDATE SET b[1] = 4 WHERE t.a > 0 RETURNING a) SELECT * FROM q",
     r#"WITH q AS (INSERT INTO t(a, b) VALUES ('x', 'y') ON CONFLICT (a COLLATE "C", b) DO NOTHING RETURNING a) SELECT * FROM q"#,
+    r#"WITH q AS (INSERT INTO t(a, b) VALUES ('x', 'y') ON CONFLICT (a COLLATE "C" pg_catalog.text_pattern_ops, b) DO NOTHING RETURNING a) SELECT * FROM q"#,
     "WITH q AS (INSERT INTO t(a) VALUES (1) ON CONFLICT ON CONSTRAINT t_key DO NOTHING RETURNING a) SELECT * FROM q",
     UPDATE_CTE,
     "WITH q AS (DELETE FROM t USING u WHERE t.a = u.a RETURNING t.a) SELECT * FROM q",

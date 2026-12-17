@@ -122,7 +122,8 @@ macro_rules! restore_handle {
             *out = Box::into_raw(boundary::boxed_with(|| {
                 let native = OwnedRestoreJob::$method(
                     &session.native, repository.clone(), id, destination,
-                    options.native()?.with_runtime(&session.native), &control,
+                    options.native()?.with_runtime(&session.native)
+                        .with_database_startup(config.startup(session.native.database_startup())), &control,
                 ).map_err(super::admission)?;
                 Ok(UQARestoreJob {
                     native, persistent: flags != UQA_OPEN_MEMORY, ffi_memory_limit: config.memory_limit,

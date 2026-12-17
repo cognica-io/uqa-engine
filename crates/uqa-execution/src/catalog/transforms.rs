@@ -6,56 +6,22 @@
 
 //! Register and remove language transforms in the type's definition transaction.
 
-mod binding;
+use super::type_support::{self, error, TypeSupportContext, TypeSupportPublication};
 pub mod persistence;
 
 use crate::{
-    catalog::{context::CatalogContext, identity::reserve_new_catalog_oid, projection},
-    schema::{
-        deletion::{perform_deletion, CatalogRemovalInputs},
-        types::{lock_and_resolve, TypeLifecycleContext},
-    },
+    catalog::{identity::reserve_new_catalog_oid, projection},
+    schema::{deletion::perform_deletion, types::lock_and_resolve},
 };
 use uqa_sql::{
     ast::{CreateTransform, DropTransform, RelationPersistence},
     catalog::{
         dependencies::{ObjectAddress, TRANSFORM_CLASS},
         languages::{language_name, language_oid},
-        transforms::{
-            BoundTransform, TransformDirection, TransformKey, TransformRoutines, Transforms,
-        },
+        transforms::{BoundTransform, TransformDirection, TransformKey, TransformRoutines},
     },
-    routines::declaration::RoutineTypeCatalog,
     SQLError, SQLNotice,
 };
-use uqa_storage::CatalogFacade;
-
-pub trait TransformPublication {
-    fn transforms(&self) -> Transforms;
-    fn transform_catalog(&self) -> Option<&dyn CatalogFacade>;
-    fn publish_transforms(&self, transforms: Transforms);
-}
-
-pub struct TransformContext<'a> {
-    pub types: TypeLifecycleContext<'a>,
-    pub catalog: CatalogContext<'a>,
-    pub routine_types: &'a dyn RoutineTypeCatalog,
-    pub routine_names: &'a dyn uqa_sql::routines::lifecycle::names::RoutineNameCatalog,
-    pub publication: &'a dyn TransformPublication,
-    pub deletion: &'a dyn CatalogRemovalInputs,
-}
-
-pub type TransformWrite<'a> = Box<dyn FnOnce(&TransformContext<'_>) -> Result<(), SQLError> + 'a>;
-pub trait TransformTransactions {
-    fn with_transform_write(&self, write: TransformWrite<'_>) -> Result<(), SQLError>;
-}
-
-fn error(state: &str, message: impl Into<String>) -> SQLError {
-    SQLError::Routine {
-        sqlstate: state.into(),
-        message: message.into(),
-    }
-}
 
 pub(super) fn missing_language(name: &str) -> SQLError {
     error("42704", format!("language \"{name}\" does not exist"))
@@ -65,8 +31,8 @@ pub(super) fn find_language(name: &str) -> Option<u32> {
     language_oid(name).filter(|&oid| language_name(oid) == Some(name))
 }
 
-impl TransformContext<'_> {
-    pub fn create(&self, statement: &CreateTransform) -> Result<(), SQLError> {
+impl TypeSupportContext<'_> {
+    pub fn create_transform(&self, statement: &CreateTransform) -> Result<(), SQLError> {
         let target = &statement.target;
         let types = &self.types;
         types.writer.prepare_writer()?;
@@ -90,19 +56,31 @@ impl TransformContext<'_> {
             find_language(&target.language).ok_or_else(|| missing_language(&target.language))?;
         let key = TransformKey::new(ty.oid(), language)
             .ok_or_else(|| SQLError::Internal("zero transform target identity".into()))?;
+        let bind = |function: &uqa_sql::ast::RoutineTarget, direction| {
+            type_support::routine(
+                self,
+                function,
+                type_support::Usage::Transform,
+                |routine, catalog, _| {
+                    crate::catalog::selection_work::inline(routine.validate_transform(
+                        catalog,
+                        direction,
+                        key.type_oid,
+                        &uqa_core::memory::ProductionControl::uncontrolled(),
+                        &mut (),
+                    ))
+                },
+            )
+        };
         let from = statement
             .from_sql
             .as_ref()
-            .map(|function| {
-                binding::routine(self, function, key.type_oid, TransformDirection::FromSQL)
-            })
+            .map(|function| bind(function, TransformDirection::FromSQL))
             .transpose()?;
         let to = statement
             .to_sql
             .as_ref()
-            .map(|function| {
-                binding::routine(self, function, key.type_oid, TransformDirection::ToSQL)
-            })
+            .map(|function| bind(function, TransformDirection::ToSQL))
             .transpose()?;
         let routines =
             TransformRoutines::from_oids(from.map_or(0, |r| r.oid), to.map_or(0, |r| r.oid))
@@ -147,7 +125,7 @@ impl TransformContext<'_> {
             &target.language,
             || Ok(oid),
         )?;
-        if let Some(catalog) = self.publication.transform_catalog() {
+        if let Some(catalog) = self.publication.support_catalog() {
             if !row.temporary || old.is_some_and(|previous| !previous.temporary) {
                 persistence::write(catalog, key, (!row.temporary).then_some(row))?;
             }
@@ -156,7 +134,7 @@ impl TransformContext<'_> {
         Ok(())
     }
 
-    pub fn drop(&self, statement: &DropTransform) -> Result<(), SQLError> {
+    pub fn drop_transform(&self, statement: &DropTransform) -> Result<(), SQLError> {
         let target = &statement.target;
         self.types.writer.prepare_writer()?;
         let ty = match lock_and_resolve(&self.types, &target.data_type.type_name) {
@@ -205,7 +183,7 @@ impl TransformContext<'_> {
 }
 
 pub(crate) fn remove(
-    publication: &dyn TransformPublication,
+    publication: &dyn TypeSupportPublication,
     key: TransformKey,
 ) -> Result<(), SQLError> {
     let mut next = publication.transforms();
@@ -214,7 +192,7 @@ pub(crate) fn remove(
     };
     next.remove(&key)?;
     if !row.temporary {
-        if let Some(catalog) = publication.transform_catalog() {
+        if let Some(catalog) = publication.support_catalog() {
             persistence::write(catalog, key, None)?;
         }
     }

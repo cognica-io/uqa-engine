@@ -25,7 +25,9 @@ mod metadata;
 pub use metadata::{
     cast_value_with_scoped_resolution, CatalogCastScope, RetainedCatalogCast, ScopedCastResult,
 };
+mod declared;
 mod ranges;
+pub(crate) use declared::{convert as convert_declared, execute_cast};
 mod timezone;
 mod xml;
 
@@ -69,6 +71,51 @@ pub(crate) fn requires_catalog_constant_input(target: &ColumnType) -> bool {
             }
             _ => false,
         }
+}
+
+/// Invoke the input function of an already selected column or parameter type.
+/// Assignment modifiers reject overlong values. A domain also checks NULL.
+pub fn read_postgres_text_with_control(
+    text: Option<&str>,
+    target: &ColumnType,
+    engine: &dyn EngineHook,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::assignment::conversion::{
+        convert_value_to_column_type_with_control, type_requires_catalog_resolution,
+    };
+    control.check()?;
+    let value = if let Some(text) = text {
+        if let ColumnType::Base(reference) = target {
+            return engine.read_base_input(reference, text, control);
+        }
+        let (text, memory) = control.copy_text(text)?.into_parts();
+        control.finish(Value::Str(text), memory)?
+    } else {
+        let null = control.finish(Value::Null, control.empty_reservation())?;
+        if !matches!(target, ColumnType::Domain { .. }) {
+            return Ok(null);
+        }
+        null
+    };
+    if !type_requires_catalog_resolution(target) {
+        return convert_value_to_column_type_with_control(value, target, control);
+    }
+    let types = metadata::CastTypes {
+        target: Some(target.clone_with_control(control)?),
+        source: None,
+        parsed_target: None,
+    };
+    let name = target.catalog_name_with_control(control)?;
+    cast_with_resolved_types(
+        &value,
+        Some("unknown"),
+        &name,
+        Some(engine),
+        control,
+        &types,
+        &mut None,
+    )
 }
 
 /// Read a catalog-dependent constant once, retaining its typed datum in stored syntax.
@@ -383,6 +430,18 @@ fn cast_with_resolved_types(
     let _time_zone = timezone::input_scope(value, target_column_type, engine, control)?;
     let _interval_style = intervalstyle::cast_scope(value, target_column_type, engine, control)?;
     if let (Some(engine), Some(target)) = (engine, resolved_target.as_deref()) {
+        if let Some(source) = source_type {
+            if let Some(value) = convert_declared(
+                engine,
+                value,
+                source,
+                target,
+                crate::ast::CastContext::Explicit,
+                control,
+            )? {
+                return Ok(value);
+            }
+        }
         if let Some(value) = record_identity_cast(value, source_type, target, engine, control)? {
             return Ok(value);
         }
@@ -642,7 +701,7 @@ fn cast_resolved_value(
         }
     }
     if let (Some(engine), Value::Str(name) | Value::FixedChar(name)) = (engine, value) {
-        let oid = resolve_regobject_input(name, target_ty, target_column_type, engine, control)?;
+        let oid = resolve_regobject_input(name, target_column_type, engine, control)?;
         if let Some(oid) = oid {
             return Ok(control.finish(Value::Int(oid), control.empty_reservation())?);
         }
@@ -663,67 +722,32 @@ fn cast_resolved_value(
 
 fn resolve_regobject_input(
     name: &str,
-    target_ty: &str,
-    target_column_type: Option<&ColumnType>,
+    target: Option<&ColumnType>,
     engine: &dyn EngineHook,
     control: &ProductionControl<'_>,
 ) -> Result<Option<i64>> {
-    enum ObjectKind {
-        Relation,
-        RoutineName,
-        Routine,
-        Role,
-        Namespace,
-        Collation,
-        Type,
-    }
-    let kind = if target_ty.eq_ignore_ascii_case("regclass") {
-        ObjectKind::Relation
-    } else if matches!(target_column_type, Some(ColumnType::Regproc))
-        || target_ty.eq_ignore_ascii_case("regproc")
-    {
-        ObjectKind::RoutineName
-    } else if target_ty.eq_ignore_ascii_case("regprocedure") {
-        ObjectKind::Routine
-    } else if matches!(target_column_type, Some(ColumnType::Regrole))
-        || target_ty.eq_ignore_ascii_case("regrole")
-    {
-        ObjectKind::Role
-    } else if matches!(target_column_type, Some(ColumnType::Regnamespace)) {
-        ObjectKind::Namespace
-    } else if matches!(target_column_type, Some(ColumnType::Regcollation)) {
-        ObjectKind::Collation
-    } else if matches!(target_column_type, Some(ColumnType::Regtype)) {
-        ObjectKind::Type
-    } else {
+    let Some(ty) = target.filter(|ty| crate::catalog::regobject::zero_spelling(ty).is_some())
+    else {
         return Ok(None);
     };
-    let oid = match kind {
-        ObjectKind::Relation => engine.resolve_regclass_input(name)?,
-        // `regprocin` reports its own missing and ambiguous names.
-        ObjectKind::RoutineName => return engine.resolve_regproc(name),
-        ObjectKind::Routine => engine.resolve_regprocedure_input(name)?,
-        ObjectKind::Role => engine.resolve_regrole(name)?,
-        ObjectKind::Namespace => engine.resolve_regnamespace(name)?,
-        ObjectKind::Collation => engine.resolve_regcollation(name)?,
-        ObjectKind::Type => engine.resolve_regtype_input(name)?,
-    };
-    control.check()?;
-    if oid.is_some() || matches!(kind, ObjectKind::Type) {
+    let oid = engine.resolve_oid_alias_input_with_control(ty, name, control)?;
+    if oid.is_some() {
         return Ok(oid);
     }
-    let (sqlstate, message) = match kind {
-        ObjectKind::Relation => ("42P01", format!("relation \"{name}\" does not exist")),
-        ObjectKind::Routine => ("42883", format!("function \"{name}\" does not exist")),
-        ObjectKind::Role => ("42704", format!("role \"{name}\" does not exist")),
-        ObjectKind::Namespace => ("3F000", format!("schema \"{name}\" does not exist")),
-        ObjectKind::Collation => (
+    let (sqlstate, message) = match ty {
+        ColumnType::Regclass => ("42P01", format!("relation \"{name}\" does not exist")),
+        ColumnType::Regprocedure => ("42883", format!("function \"{name}\" does not exist")),
+        ColumnType::Regoper | ColumnType::Regoperator => {
+            ("42883", format!("operator does not exist: {name}"))
+        }
+        ColumnType::Regrole => ("42704", format!("role \"{name}\" does not exist")),
+        ColumnType::Regnamespace => ("3F000", format!("schema \"{name}\" does not exist")),
+        ColumnType::Regcollation => (
             "42704",
             format!("collation \"{name}\" for encoding \"UTF8\" does not exist"),
         ),
-        ObjectKind::Type | ObjectKind::RoutineName => {
-            unreachable!("regtype and regproc input return before reporting a missing object")
-        }
+        // These inputs own their missing and ambiguous name diagnostics.
+        _ => return Ok(None),
     };
     Err(SQLError::Routine {
         sqlstate: sqlstate.into(),
@@ -731,7 +755,6 @@ fn resolve_regobject_input(
     })
 }
 
-/// Whether an array cast needs the catalog for its elements: domains, enums, composites and the OID alias types whose input functions read catalog names. `regrole[]` has its own path above.
 fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
     match ty {
         ColumnType::Domain { .. }
@@ -741,6 +764,8 @@ fn requires_catalog_array_cast(ty: &ColumnType) -> bool {
         | ColumnType::Regclass
         | ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
         | ColumnType::Enum(_)

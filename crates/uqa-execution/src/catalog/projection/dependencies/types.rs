@@ -14,7 +14,31 @@ use uqa_sql::catalog::dependencies::{
 use uqa_sql::SQLError;
 
 impl DependencyBuilder<'_> {
-    pub(super) fn record_transforms(&mut self) {
+    pub(super) fn record_type_support(&mut self) {
+        use uqa_sql::catalog::dependencies::{NAMESPACE_CLASS, OPERATOR_CLASS};
+        for (&oid, row) in self.catalog.snapshot().definitions.operators.iter() {
+            let mut references = References::default();
+            references.add(ObjectAddress::whole(NAMESPACE_CLASS, row.namespace.get()));
+            for target in row.dependencies() {
+                references.add(target);
+            }
+            self.recorder.record_references(
+                ObjectAddress::whole(OPERATOR_CLASS, oid),
+                references,
+                DependencyKind::Normal,
+            );
+        }
+        for (&key, row) in self.catalog.snapshot().definitions.casts.iter() {
+            let mut references = References::default();
+            for target in row.references(key) {
+                references.add(target);
+            }
+            self.recorder.record_references(
+                ObjectAddress::whole(CAST_CLASS, row.oid.get()),
+                references,
+                DependencyKind::Normal,
+            );
+        }
         for (&key, row) in self.catalog.snapshot().definitions.transforms.iter() {
             let mut references = References::default();
             for target in row.references(key) {

@@ -109,8 +109,9 @@ pub fn current_schema_names(
         {
             out.push(resolution.temporary_schema.clone());
         }
-        if !explicit.iter().any(|name| name == "pg_catalog") {
-            out.push("pg_catalog".to_owned());
+        let catalog_schema = uqa_sql::catalog::VirtualRelation::PgNamespace.namespace();
+        if !explicit.iter().any(|name| name == catalog_schema) {
+            out.push(catalog_schema.to_owned());
         }
     }
     out.extend(explicit);
@@ -126,6 +127,15 @@ use crate::row_locks::{
 };
 use std::num::NonZeroU32;
 use uqa_sql::{catalog::dependencies::NAMESPACE_CLASS, SQLError};
+pub(super) fn schema_name(view: &CatalogReadView, oid: NonZeroU32) -> Result<String, SQLError> {
+    for name in view.all_schema_names() {
+        if schema_oid(view, &name)? == oid {
+            return Ok(name);
+        }
+    }
+    Err(SQLError::Internal(format!("missing namespace {oid}")))
+}
+
 pub(super) fn schema_oid(view: &CatalogReadView, schema: &str) -> Result<NonZeroU32, SQLError> {
     u32::try_from(super::projection::schema_object_oid(view, schema))
         .ok()

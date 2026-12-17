@@ -68,6 +68,75 @@ text_constructor!(
     ColumnType::Xml
 );
 
+fn string_field(
+    value: &UQAValue,
+    key: &str,
+    out: &mut *mut UQAValue,
+) -> boundary::Result<crate::abi::UQAStatus> {
+    use uqa_core::json::{decode_json_string_with_control, JsonObjectProjection, JsonReadError};
+
+    fn field_error(error: JsonReadError) -> UQAError {
+        match error {
+            JsonReadError::Memory(e) => e.into(),
+            JsonReadError::Cancelled(e) => uqa_core::ValueRetentionError::from(e).into(),
+            _ => UQAError::new(
+                crate::abi::UQA_ERROR_TYPE,
+                "expected a JSON object with a string or null field",
+            ),
+        }
+    }
+    let _call = value
+        .session
+        .as_ref()
+        .map(|session| session.enter_value())
+        .transpose()?;
+    let text = match value.observed()? {
+        Value::Json(text) => {
+            value.check_access(ScalarAccess::Json)?;
+            text.as_str()
+        }
+        Value::JsonB(text) => {
+            value.check_access(ScalarAccess::JsonB)?;
+            text.as_str()
+        }
+        other => return Err(wrong_type(other)),
+    };
+    let control = value.control();
+    let field = control
+        .with_limit(usize::MAX, |projection| {
+            JsonObjectProjection::read_with_control(text.as_bytes(), &projection)
+                .map(|fields| fields.get(key))
+        })
+        .map_err(field_error)?;
+    let Some(field) = field else {
+        return Ok(UQA_DONE);
+    };
+    let (scalar, memory) = if field == b"null" {
+        (Value::Null, control.empty_reservation())
+    } else {
+        let (text, memory) = decode_json_string_with_control(field, &control)
+            .map_err(field_error)?
+            .into_parts();
+        (Value::Str(text), memory)
+    };
+    let param = control.finish(SQLParam::typed_scalar(scalar, ColumnType::Text), memory)?;
+    *out = Box::into_raw(value.owned_child(param)?);
+    Ok(UQA_OK)
+}
+
+ffi_fn!(uqa_value_create_json_string_field(
+    value: *const UQAValue, key: *const c_char, out: *mut *mut UQAValue
+) {
+    let out = boundary::new_handle(out)?;
+    string_field(boundary::input(value)?, boundary::text(key)?, out)
+});
+ffi_fn!(uqa_value_create_json_string_field_n(
+    value: *const UQAValue, key: *const c_char, key_size: usize, out: *mut *mut UQAValue
+) {
+    let out = boundary::new_handle(out)?;
+    string_field(boundary::input(value)?, boundary::text_n(key, key_size)?, out)
+});
+
 ffi_fn!(uqa_value_create_void(out: *mut *mut UQAValue) {
     let out = boundary::new_handle(out)?;
     *out = super::scalar(Value::Void, Some(ColumnType::Void))?;

@@ -12,6 +12,7 @@ use super::common::{base_type, common_numeric_type, merge_value_types, numeric_r
 
 mod btree;
 mod catalog;
+pub(crate) mod declared;
 pub(super) use catalog::binary_overloads;
 pub(crate) mod comparison;
 pub(super) mod numeric;
@@ -23,10 +24,8 @@ pub use numeric::{
     numeric_operator_types, numeric_operator_types_with_control, NumericOperatorTypes,
 };
 pub use reference::BinaryOperatorInput;
+pub(crate) use resolution::named_binary_operator_types_with_control;
 pub use resolution::{binary_operator_types, binary_operator_types_with_control};
-pub(crate) use resolution::{
-    named_binary_operator_types, named_binary_operator_types_with_control,
-};
 pub use volatility::binary_operator_volatility_with_control;
 
 #[derive(Debug, Clone)]
@@ -130,9 +129,37 @@ pub fn require_equality_operator(ty: &ColumnType) -> Result<(), SQLError> {
     comparison::ComparisonSupport::Equality.require(ty, None, &ProductionControl::uncontrolled())
 }
 
+/// Resolve grouping equality in the same statement snapshot as the key's type.
+pub fn require_equality_operator_with_resolver(
+    ty: &ColumnType,
+    resolver: &dyn crate::FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    comparison::ComparisonSupport::Equality.require(ty, Some(resolver), control)
+}
+
 /// Require the ordering semantics used by ORDER BY and window ordering.
 pub fn require_ordering_operator(ty: &ColumnType) -> Result<(), SQLError> {
     comparison::ComparisonSupport::Ordering.require(ty, None, &ProductionControl::uncontrolled())
+}
+
+/// A resjunk key may be resolved during execution. Select its strategy from
+/// the same value catalog that evaluates the key.
+pub fn require_ordering_operator_with_catalog(
+    ty: &ColumnType,
+    descending: bool,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    let support = comparison::ComparisonSupport::ordering(descending);
+    let Some(catalog) = catalog else {
+        return support.require(ty, None, control);
+    };
+    let types = crate::expr::ValueCompositeCatalog(Some(catalog));
+    if support.available_for_type(ty, Some(&types), control)? {
+        return Ok(());
+    }
+    support.unavailable(ty, &ty.sql_name())
 }
 
 fn equality_operator_available(ty: &ColumnType) -> bool {

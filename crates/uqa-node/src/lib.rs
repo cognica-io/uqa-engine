@@ -41,9 +41,11 @@ mod api;
 mod backup;
 mod callbacks;
 mod engine;
+mod extensions;
 mod http_engine;
 mod input;
 mod notifications;
+mod promise;
 mod results;
 mod tasks;
 mod value;
@@ -52,6 +54,7 @@ pub use api::*;
 pub use backup::{create_backup_repository, open_backup_repository};
 pub use callbacks::{JSFunctionOptions, JSFunctionVolatility};
 pub use engine::Engine;
+pub use extensions::{ExtensionRegistry, ExtensionValue, PACKAGE_PROTOCOL};
 pub use http_engine::{
     HttpEngine, HttpEngineCloudOptions, HttpEngineLocalOptions, HttpSQLBatchExecution,
     HttpSQLExecution, HttpSQLStream, HttpSQLStreamFrame,

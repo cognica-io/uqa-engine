@@ -81,7 +81,7 @@ async fn validate_with_work(
     let d = &snapshot.definitions;
     let types = references_with_work(snapshot, memory, cancellation, work).await?;
     super::transform_links::validate_targets(
-        &d.transforms,
+        d,
         &types,
         &uqa_core::memory::ProductionControl::new(memory, cancellation, cancellation),
         work,

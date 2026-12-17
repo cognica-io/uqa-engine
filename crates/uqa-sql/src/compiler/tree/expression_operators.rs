@@ -134,7 +134,7 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
             ))
         }
         AExprKind::AexprOpAny | AExprKind::AexprOpAll => {
-            let op_name = extract_strings(&a.name)?.join("");
+            let op_name = extract_strings(&a.name)?.join(".");
             let lhs = a
                 .lexpr
                 .as_ref()
@@ -236,21 +236,17 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
 pub(crate) enum OperatorLowering {
     Binary(BinaryOp),
     Dispatched(FunctionDispatch),
-    Call(&'static str),
+    Call(crate::catalog::operators::ScalarOperator),
     Catalog(&'static str),
 }
 
 impl OperatorLowering {
-    pub(crate) fn select(name: &str) -> Result<Self> {
-        Self::from_syntax(name).ok_or_else(|| SQLError::Unsupported(format!("operator `{name}`")))
-    }
-
     pub(crate) fn from_syntax(name: &str) -> Option<Self> {
         if let Some(operator) = crate::ast::ComparisonOperator::from_symbol(name) {
             return Some(Self::Binary(operator.binary()));
         }
-        if let Some(operator) = crate::catalog::operators::CollectionOperator::from_symbol(name) {
-            return Some(Self::Call(operator.label()));
+        if let Some(operator) = crate::catalog::operators::ScalarOperator::from_symbol(name) {
+            return Some(Self::Call(operator));
         }
         if let Some(operator) = PatternOperator::from_symbol(name) {
             return Some(Self::Dispatched(FunctionDispatch::Pattern {
@@ -285,13 +281,6 @@ impl OperatorLowering {
                 as_text: name == "#>>",
                 path: true,
             }),
-            "@@" => Self::Call("fts_match"),
-            "@?" => Self::Call("jsonpath_exists"),
-            "-|-" => Self::Call("range_adjacent"),
-            "#-" => Self::Call("json_delete_path"),
-            "?" => Self::Call("json_has_key"),
-            "?|" => Self::Call("json_has_any_key"),
-            "?&" => Self::Call("json_has_all_keys"),
             _ => Self::Catalog(crate::ast::RangeFunctionOperation::catalog_token(name)?),
         })
     }
@@ -306,12 +295,15 @@ impl OperatorLowering {
                 }
             }
             Self::Dispatched(dispatch) => return dispatched_call(dispatch, vec![lhs, rhs]),
-            Self::Catalog(token) => {
-                let mut binding = FunctionBinding::dispatched(FunctionDispatch::CatalogBinary);
-                binding.name = token.into();
-                (token, Some(binding))
+            Self::Catalog(token) => return catalog_operator(token, vec![lhs, rhs]),
+            Self::Call(operator) => {
+                let label = operator.label();
+                let mut binding = FunctionBinding::builtin_with_oid(label, None, None);
+                binding.value_binding = Some(Box::new(
+                    crate::ast::FunctionValueBinding::OperatorSyntax(operator),
+                ));
+                (label, Some(binding))
             }
-            Self::Call(name) => (name, None),
         };
         Expr::Func {
             order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
@@ -327,17 +319,24 @@ impl OperatorLowering {
 
 fn compile_operator(a: &pg_query::protobuf::AExpr) -> Result<Expr> {
     let names = extract_strings(&a.name)?;
-    let op_name = match names.as_slice() {
-        [schema, operator] if schema == crate::catalog::VirtualRelation::PgOperator.namespace() => {
-            operator.clone()
-        }
-        _ => names.join("."),
+    let op_name = names.join(".");
+    let qualified = match names.as_slice() {
+        [schema, token] if schema == crate::catalog::PG_CATALOG_SCHEMA => Some(token.as_str()),
+        _ => None,
     };
     if a.lexpr.is_none() {
         let rhs = a
             .rexpr
             .as_ref()
             .ok_or_else(|| SQLError::Internal("AExpr missing rhs".into()))?;
+        if let Some(crate::catalog::operators::Kernel::Numeric(operator)) =
+            qualified.and_then(crate::catalog::operators::Kernel::prefix)
+        {
+            return Ok(qualified_dispatch(
+                FunctionDispatch::NumericOperator(operator),
+                vec![compile_expr(rhs)?],
+            ));
+        }
         return compile_unary_operator(&op_name, rhs);
     }
     let lhs = a
@@ -348,26 +347,74 @@ fn compile_operator(a: &pg_query::protobuf::AExpr) -> Result<Expr> {
         .rexpr
         .as_ref()
         .ok_or_else(|| SQLError::Internal("AExpr missing rhs".into()))?;
-    let target = OperatorLowering::select(&op_name)?;
     let left = compile_expr(lhs)?;
     let right = compile_expr(rhs)?;
-    Ok(target.finish(left, right))
+    match qualified.and_then(OperatorLowering::from_syntax) {
+        Some(OperatorLowering::Dispatched(dispatch)) => {
+            return Ok(qualified_dispatch(dispatch, vec![left, right]));
+        }
+        Some(OperatorLowering::Catalog(token)) => {
+            return Ok(qualified_operator(catalog_operator(
+                token,
+                vec![left, right],
+            )));
+        }
+        _ => {}
+    }
+    Ok(
+        if let Some(target) = OperatorLowering::from_syntax(&op_name) {
+            target.finish(left, right)
+        } else {
+            catalog_operator(&op_name, vec![left, right])
+        },
+    )
+}
+
+fn qualified_dispatch(dispatch: FunctionDispatch, args: Vec<Expr>) -> Expr {
+    qualified_operator(dispatched_call(dispatch, args))
+}
+
+fn qualified_operator(mut expression: Expr) -> Expr {
+    let Expr::Func {
+        binding: Some(binding),
+        ..
+    } = &mut expression
+    else {
+        unreachable!("operator call")
+    };
+    binding.value_binding = Some(Box::new(
+        crate::ast::FunctionValueBinding::OperatorNamespace(
+            FunctionBinding::bootstrap_operator_namespace(),
+        ),
+    ));
+    expression
+}
+
+fn catalog_operator(name: &str, args: Vec<Expr>) -> Expr {
+    let mut binding = FunctionBinding::dispatched(FunctionDispatch::CatalogBinary);
+    binding.name = name.into();
+    Expr::Func {
+        order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+        name: name.into(),
+        binding: Some(binding),
+        args,
+        distinct: false,
+        order_by: Vec::new(),
+        filter: None,
+    }
 }
 
 fn compile_unary_operator(name: &str, rhs: &pg_query::protobuf::Node) -> Result<Expr> {
     let rhs = compile_expr(rhs)?;
-    let numeric_operator = |operator, argument| {
-        dispatched_call(FunctionDispatch::NumericOperator(operator), vec![argument])
-    };
-    match name {
-        "+" => Ok(numeric_operator(NumericOperator::Plus, rhs)),
-        "-" => Ok(Expr::UnaryMinus(Box::new(rhs))),
-        "|/" => Ok(numeric_operator(NumericOperator::SquareRoot, rhs)),
-        "||/" => Ok(numeric_operator(NumericOperator::CubeRoot, rhs)),
-        "@" => Ok(numeric_operator(NumericOperator::Absolute, rhs)),
-        "~" => Ok(numeric_operator(NumericOperator::BitNot, rhs)),
-        other => Err(SQLError::Unsupported(format!("unary operator `{other}`"))),
-    }
+    use crate::catalog::operators::Kernel;
+    Ok(match Kernel::prefix(name) {
+        Some(Kernel::Numeric(operator)) => {
+            dispatched_call(FunctionDispatch::NumericOperator(operator), vec![rhs])
+        }
+        Some(Kernel::Negate) => Expr::UnaryMinus(Box::new(rhs)),
+        Some(Kernel::Binary(_)) => unreachable!("prefix operator"),
+        None => catalog_operator(name, vec![rhs]),
+    })
 }
 
 pub(in crate::compiler) fn compile_bool_expr(b: &pg_query::protobuf::BoolExpr) -> Result<Expr> {

@@ -24,6 +24,15 @@ impl TransactionFrame {
 impl crate::state::SessionContext {
     /// Record a catalog tuple write under the outer transaction, which also owns deferred publication.
     pub(crate) fn record_catalog_tuple_write(&self) -> bool {
+        self.record_catalog_write(None)
+    }
+
+    /// The outer frame publishes tuple changes. The active frame owns undo
+    /// of executable dependencies until its next release or rollback.
+    pub(crate) fn record_catalog_write(
+        &self,
+        registry: Option<uqa_execution::statement::prepared::invalidation::CatalogRegistryChange>,
+    ) -> bool {
         let mut stack = self.transactions.lock();
         let Some(outer) = stack.first_mut() else {
             return false;
@@ -32,6 +41,13 @@ impl crate::state::SessionContext {
             .tuple_commands
             .get_or_insert_default()
             .record_catalog_write();
+        if let Some(change) = registry {
+            stack
+                .last_mut()
+                .expect("transaction has an outer frame")
+                .prepared_changes
+                .record_registry(change);
+        }
         true
     }
 }
@@ -214,6 +230,43 @@ impl Engine {
             TransactionFrameKind::SimpleQuery,
             characteristics,
         )
+    }
+
+    /// One extended-protocol operation. Messages before Sync share a transaction.
+    /// Parse, Describe and Bind retain their own failed-frame admission rules.
+    /// Errors during conversion and delivery abort the same frame as SQL errors.
+    pub fn extended_query_message<T>(
+        &self,
+        operation: impl FnOnce() -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let _statement = self.lock_statement_gate();
+        if self.transaction_depth() == 0 {
+            self.begin_simple_query_transaction()?;
+        }
+        self.finish_transaction_operation(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation)),
+            std::convert::identity,
+        )
+    }
+
+    /// Complete only a segment that was never promoted to an explicit block.
+    pub fn sync_extended_query(&self) -> Result<(), SQLError> {
+        let _statement = self.lock_statement_gate();
+        let implicit = self
+            .session
+            .transactions
+            .lock()
+            .last()
+            .is_some_and(|frame| frame.kind == TransactionFrameKind::SimpleQuery);
+        if implicit {
+            if self.transaction_failed() {
+                self.rollback()
+            } else {
+                self.commit()
+            }
+        } else {
+            Ok(())
+        }
     }
 
     /// Promote the current simple-query transaction to an explicit block after `BEGIN`.

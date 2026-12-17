@@ -76,6 +76,7 @@ pub fn enforced_keys_for_columns(
                 &definition.column_order,
                 columns,
             );
+            key.key_types = definition.key_types;
             key.key_order = definition.column_order;
             key.index_catalog = definition.catalog;
             continue;
@@ -94,6 +95,7 @@ pub fn enforced_keys_for_columns(
                 index_catalog: definition.catalog,
                 index_ancestors: ancestors(catalog, table, definition.relationships.parent_index)?,
                 keys: index_keys.clone(),
+                key_types: definition.key_types,
                 key_order: definition.column_order,
                 predicate: definition.predicate,
                 constraint_owned: false,

@@ -9,6 +9,7 @@
 use uqa_execution::ColumnarBatch;
 
 use crate::{Engine, SQLCursor, SQLCursorSummary};
+use uqa_sql::copy::ClientStatement;
 use uqa_sql::{SQLError, SQLParam, SQLResult};
 
 pub(crate) struct SQLExecutionScope<'a> {
@@ -183,23 +184,33 @@ impl Engine {
     pub(crate) fn with_prepared_registration<R>(
         &self,
         sql: Option<&str>,
-        parse: impl FnOnce(&Self) -> Result<std::sync::Arc<uqa_sql::Statement>, SQLError>,
+        parse: impl FnOnce(
+            &Self,
+        )
+            -> Result<ClientStatement<std::sync::Arc<uqa_sql::Statement>>, SQLError>,
         register: impl FnOnce(&Self, std::sync::Arc<uqa_sql::Statement>) -> Result<R, SQLError>,
-    ) -> Result<R, SQLError> {
+    ) -> Result<ClientStatement<R>, SQLError> {
+        use crate::transactions::prepared::PreparedOperation;
         SQLExecutionScope::run(self, sql, |nested| {
             self.run_prepared_operation(
                 || {
                     self.runtime.cancellation.check()?;
                     let statement = parse(self)?;
-                    Ok((
-                        crate::transactions::prepared::PreparedOperation::Parse {
-                            statement: std::sync::Arc::clone(&statement),
+                    let operation = match &statement {
+                        ClientStatement::SQL(source) => PreparedOperation::Parse {
+                            statement: std::sync::Arc::clone(source),
                             outermost: !nested,
                         },
-                        statement,
-                    ))
+                        ClientStatement::Copy(_) => PreparedOperation::Copy,
+                    };
+                    Ok((operation, statement))
                 },
-                |statement| register(self, statement),
+                |statement| match statement {
+                    ClientStatement::SQL(source) => {
+                        register(self, source).map(ClientStatement::SQL)
+                    }
+                    ClientStatement::Copy(copy) => Ok(ClientStatement::Copy(copy)),
+                },
             )
         })
     }
@@ -218,6 +229,23 @@ impl Engine {
                 params,
                 nested,
                 &mut consume,
+            )
+        })
+    }
+
+    /// Deliver results and COPY streams from a single parsed simple-query message.
+    pub fn sql_client_query(
+        &self,
+        query: &str,
+        receiver: &mut dyn crate::ClientQueryReceiver,
+    ) -> Result<(), SQLError> {
+        SQLExecutionScope::run(self, Some(query), |nested| {
+            uqa_execution::statement::batch::execute_client_query(
+                &self.batch_execution_context(),
+                query,
+                &[],
+                nested,
+                receiver,
             )
         })
     }

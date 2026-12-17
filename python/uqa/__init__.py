@@ -14,6 +14,8 @@ from ._uqa import (
     BackupOptions,
     BackupRepository,
     Engine,
+    ExtensionRegistry,
+    ExtensionValue,
     HttpEngine,
     HttpEngineError,
     HttpSQLStream,
@@ -43,6 +45,7 @@ from ._uqa import (
 )
 
 from ._notifications import AsyncNotificationSubscription
+from .extensions import ExtensionPackage
 
 __all__ = [
     "BackupJob",
@@ -50,6 +53,9 @@ __all__ = [
     "BackupOptions",
     "BackupRepository",
     "Engine",
+    "ExtensionPackage",
+    "ExtensionRegistry",
+    "ExtensionValue",
     "HttpEngine",
     "HttpEngineError",
     "HttpSQLStream",

@@ -7,34 +7,32 @@
 //! Source planning moves each input and predicate owner in the original left-to-right sequence.
 
 use super::{Context, MutableSourcePlan, SQLError, SourcePlan};
-use uqa_sql::plan::{SourceChildSlot, SourceScalarSlot};
+use uqa_sql::plan::SourceScalarSlot;
 
 impl Context<'_, '_> {
-    pub(super) fn source(
+    pub(super) fn source(&self, source: MutableSourcePlan) -> Result<MutableSourcePlan, SQLError> {
+        let production = self.scalars();
+        source.try_map_postorder(
+            &production.storage,
+            &self.config.production,
+            |node, _| matches!(node, SourcePlan::Join { right, .. }
+                if matches!(&**right, SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. })),
+            |source, was_function| self.plan_source(source, was_function),
+        )
+    }
+
+    fn plan_source(
         &self,
         mut source: MutableSourcePlan,
+        was_function: bool,
     ) -> Result<MutableSourcePlan, SQLError> {
         let production = self.scalars();
         let control = &production.storage;
-        self.config.production.check()?;
         match &*source {
             SourcePlan::RetainedRows(_) | SourcePlan::Table { .. } => Ok(source),
             SourcePlan::Join { right, lateral, .. } => {
-                let was_function = matches!(
-                    &**right,
-                    SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. }
-                );
-                let lateral = *lateral;
-                source = source
-                    .map_child(SourceChildSlot::Left, control, |source| self.source(source))?;
-                source = source.map_child(SourceChildSlot::Right, control, |source| {
-                    self.source(source)
-                })?;
-                let SourcePlan::Join { right, .. } = &*source else {
-                    unreachable!()
-                };
                 let lateral =
-                    lateral || (was_function && matches!(&**right, SourcePlan::Subquery { .. }));
+                    *lateral || (was_function && matches!(&**right, SourcePlan::Subquery { .. }));
                 source = source.set_join_lateral(lateral, control)?;
                 // Hash joins consume strict keys in conjunct order. A later NULL can skip the row only after the earlier keys have been evaluated.
                 source.map_scalar(SourceScalarSlot::JoinOn, control, |expression| {

@@ -257,6 +257,8 @@ impl SQLValueCatalog for Reference {
                 (oid == integer(&row[1]) || oid == integer(&row[6])).then(|| {
                     Arc::new(crate::expr::range::RangeValueDescriptor {
                         cast_oid: None,
+                        constructor_oids: None,
+                        subtype_operator_class: None,
                         range_oid: integer(&row[1]),
                         multirange_oid: integer(&row[6]),
                         endpoint: self.endpoint(name),

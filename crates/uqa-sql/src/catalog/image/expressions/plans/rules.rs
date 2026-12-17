@@ -26,14 +26,13 @@ impl CapturedEventCatalog<StoredRule> {
         memory: &'a MemoryBudget,
         cancellation: &'a CancellationToken,
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
-        let mut reader = DefinitionImageReader::start(
-            ImageFrame::NextRuleRelation,
+        let mut reader = DefinitionImageReader::with_root(
+            super::super::Root::Rules(self.iter()),
             *b"UQARUL01",
             self.len(),
             memory,
             cancellation,
         )?;
-        reader.rules = Some(self.iter());
         reader.statement_expressions = true;
         Ok(reader)
     }
@@ -134,15 +133,16 @@ set_node!(RuleColumnDependency, Columns);
 set_node!(RuleRoutineDependency, Routines);
 
 impl<'a> DefinitionImageReader<'a> {
-    pub(in super::super) fn next_rule_relation(&mut self) -> Result<(), SQLError> {
-        if let Some((relation, entries)) = self.rules.as_mut().and_then(Iterator::next) {
-            self.fields.text(&relation.schema);
-            self.fields.text(&relation.name);
-            self.fields.count(entries.len());
-            self.rule_entries = Some(entries.iter());
-            self.push(ImageFrame::NextRuleRelation)?;
-            self.push(ImageFrame::NextRule)?;
-        }
+    pub(in super::super) fn rule_relation_entry(
+        &mut self,
+        relation: &'a uqa_core::RelationIdentity,
+        entries: &'a crate::catalog::events::EventDefinitions<crate::catalog::events::StoredRule>,
+    ) -> Result<(), SQLError> {
+        self.fields.text(&relation.schema);
+        self.fields.text(&relation.name);
+        self.fields.count(entries.len());
+        self.rule_entries = Some(entries.iter());
+        self.push(ImageFrame::NextRule)?;
         Ok(())
     }
 

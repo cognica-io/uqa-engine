@@ -22,6 +22,7 @@ use uqa_sql::{
 };
 
 mod metadata;
+mod models;
 mod query;
 mod source;
 mod vector;

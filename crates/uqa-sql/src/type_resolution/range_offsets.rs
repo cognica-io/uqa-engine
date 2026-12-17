@@ -81,6 +81,8 @@ fn ordering_class_input_name(ty: &ColumnType) -> String {
         ColumnType::Multirange(_) => "anymultirange".into(),
         ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regclass
         | ColumnType::Regcollation
         | ColumnType::Regnamespace

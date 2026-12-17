@@ -184,6 +184,8 @@ pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
         | ColumnType::Regtype
         | ColumnType::Regproc
         | ColumnType::Regprocedure
+        | ColumnType::Regoper
+        | ColumnType::Regoperator
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
         | ColumnType::Domain { .. }
@@ -235,8 +237,8 @@ fn textual_target(ty: &ColumnType) -> bool {
 mod production;
 pub(crate) use production::{convert_tensor_with_control, convert_vector_with_control};
 pub use production::{
-    convert_value_to_column_type_from_with_control, convert_value_to_column_type_with_control,
-    numeric_field_overflow,
+    convert_value_to_argument_with_control, convert_value_to_column_type_from_with_control,
+    convert_value_to_column_type_with_control, numeric_field_overflow,
 };
 
 pub fn convert_value_to_column_type(value: Value, ty: &ColumnType) -> Result<Value, SQLError> {

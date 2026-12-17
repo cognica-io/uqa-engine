@@ -54,6 +54,8 @@ pub struct SQLExtension {
     pub updates: Vec<UpdateScript>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub types: Vec<super::TypeExport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<super::models::ModelExport>,
 }
 
 /// Effective control metadata. The order of required extensions determines
@@ -149,6 +151,10 @@ impl PackageManifest {
             extension
                 .updates
                 .sort_unstable_by(|a, b| (&a.from, &a.to).cmp(&(&b.from, &b.to)));
+            extension.models.sort_unstable_by_key(|model| model.id);
+            for model in &mut extension.models {
+                model.normalize();
+            }
             extension.types.sort_unstable_by_key(|ty| ty.id);
             for ty in &mut extension.types {
                 ty.formats.sort_unstable_by_key(|format| format.number);
@@ -213,6 +219,7 @@ impl SQLExtension {
             }],
             updates: Vec::new(),
             types: Vec::new(),
+            models: Vec::new(),
         }
     }
 }

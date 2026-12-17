@@ -96,7 +96,7 @@ syntax_enum!(observe crate::plan::CommandPlan {
     RowPolicy(value0),
     DropRule(value0),
     DoBlock { language, body },
-    Call { name, args },
+    Call { name, model, args },
     Empty,
     TextSearch(value0),
     Collation(value0),
@@ -105,7 +105,13 @@ syntax_enum!(observe crate::plan::CommandPlan {
     Publication(value0),
     Subscription(value0),
     EventTrigger(value0),
+    CreateCast(value0),
+    IndexSupport(value0),
+    CreateOperator(value0),
     CreateTransform(value0),
+    DropCast(value0),
+    AlterOperator(value0),
+    DropOperator(value0),
     DropTransform(value0),
     SecurityLabel(value0),
     CommentObject(value0),
@@ -135,3 +141,7 @@ impl SyntaxCopy for crate::plan::MergePlan {
         copying.merge(self)
     }
 }
+
+syntax_enum!(observe crate::catalog::extensions::ModelProcedure {
+    Create, Apply, Analyze, Upgrade, Rename, SetSchema, SetOwner, Grant, Revoke, Drop
+});

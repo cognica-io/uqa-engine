@@ -115,12 +115,46 @@ impl TypeReferences<'_> {
             Some(FunctionDispatch::Enum { type_oid, .. }) => {
                 self.claim(type_oid, UserTypeKind::Enum)?;
             }
+            Some(FunctionDispatch::BinaryCast(key) | FunctionDispatch::InputOutputCast(key)) => {
+                self.type_oid(key.source.get())?;
+                self.type_oid(key.target.get())?;
+            }
             Some(FunctionDispatch::TypeOf { type_oid })
             | Some(FunctionDispatch::CollationFor {
                 noncollatable_type_oid: Some(type_oid),
                 ..
             }) => self.type_oid(type_oid)?,
             _ => {}
+        }
+        Ok(())
+    }
+
+    pub fn index_support_types(
+        &self,
+        row: &crate::catalog::index::operator_families::declared::StoredIndexSupport,
+    ) -> Result<(), SQLError> {
+        use crate::catalog::index::operator_families::declared::SupportObject;
+        let types = match row.object {
+            SupportObject::Class(class) => [Some(class.input), class.key],
+            SupportObject::Member(member) => [Some(member.slot.left), Some(member.slot.right)],
+            SupportObject::Family(_) => return Ok(()),
+        };
+        for ty in types.into_iter().flatten() {
+            self.type_oid(ty.get())?;
+        }
+        Ok(())
+    }
+
+    pub fn operator_types(
+        &self,
+        operator: &crate::catalog::operators::declared::StoredOperator,
+    ) -> Result<(), SQLError> {
+        for oid in operator
+            .arguments
+            .inputs()
+            .chain(operator.implementation.map(|op| op.result))
+        {
+            self.type_oid(oid.get())?;
         }
         Ok(())
     }

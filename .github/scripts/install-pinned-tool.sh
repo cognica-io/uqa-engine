@@ -3,10 +3,12 @@ set -euo pipefail
 
 url=$1
 checksum=$2
-cache="$RUNNER_TOOL_CACHE/cargo-nextest"
+member=$3
+tool="${member##*/}"
+cache="$RUNNER_TOOL_CACHE/$tool"
 mkdir -p "$cache"
 staging=$(mktemp -d "$cache/.install.XXXXXX")
-archive="$staging/nextest.tar.gz"
+archive="$staging/download.tar.gz"
 cached="$cache/$checksum.tar.gz"
 trap 'rm -f "$archive"; rmdir "$staging"' EXIT
 
@@ -20,7 +22,7 @@ download() {
   for attempt in 1 2 3; do
     remaining=$((deadline - SECONDS))
     if ((remaining <= 0)); then
-      echo "cargo-nextest download exceeded the nine-minute transfer budget" >&2
+      echo "$tool download exceeded the nine-minute transfer budget" >&2
       return 28
     fi
     status=0
@@ -29,7 +31,7 @@ download() {
       --output "$archive" "$url" || status=$?
     if verified; then return 0; fi
     if [[ "$status" == 0 ]]; then
-      echo "Downloaded cargo-nextest archive failed SHA-256 verification" >&2
+      echo "Downloaded $tool archive failed SHA-256 verification" >&2
       return 1
     fi
     if [[ "$attempt" == 3 ]]; then return "$status"; fi
@@ -41,16 +43,21 @@ download() {
 
 publish=false
 if [[ -f "$cached" ]] && cp "$cached" "$archive" && verified; then
-  echo "Using the verified cargo-nextest archive from the runner tool cache"
+  echo "Using the verified $tool archive from the runner tool cache"
 else
   download
   publish=true
 fi
 
-directory=$(mktemp -d "$RUNNER_TEMP/nextest.XXXXXX")
-tar -xzf "$archive" -C "$directory" cargo-nextest
+directory=$(mktemp -d "$RUNNER_TEMP/$tool.XXXXXX")
+tar -xzf "$archive" -C "$directory" "$member"
+executable="$directory/$member"
+test -f "$executable" && test -x "$executable" || {
+  echo "Missing executable $member in verified release" >&2
+  exit 1
+}
 if [[ "$publish" == true ]]; then
   # Readers see only a complete archive, even when jobs share the tool cache.
   mv -f "$archive" "$cached"
 fi
-printf '%s\n' "$directory" >> "$GITHUB_PATH"
+printf '%s\n' "$(dirname "$executable")" >> "$GITHUB_PATH"

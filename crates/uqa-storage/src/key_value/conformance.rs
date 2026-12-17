@@ -33,6 +33,8 @@ mod catalog_schema_input;
 pub use catalog_schema_input::verify_catalog_schema_input;
 mod catalog_statistics_input;
 pub use catalog_statistics_input::verify_catalog_statistics_input;
+mod model_records;
+pub use model_records::{verify_model_records, verify_model_reopen};
 mod catalog_revisions;
 mod catalog_table_input;
 mod catalog_text_input;
@@ -79,6 +81,8 @@ pub use origins::verify_diskann_runtime_adoption_conflicts;
 pub use origins::verify_diskann_selected_corruption;
 pub use origins::verify_vector_field_guard_attempts;
 pub use origins::verify_vector_field_guard_reclamation;
+#[cfg(feature = "test-support")]
+pub use origins::CommitFaults;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub use origins::{
     diskann_rebuild_until_process_loss, kill_diskann_publication_owner,

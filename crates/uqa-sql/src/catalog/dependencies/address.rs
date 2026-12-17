@@ -58,6 +58,9 @@ pub const COLLATION_CLASS: u32 = 3456;
 pub const LANGUAGE_CLASS: u32 = 2612;
 /// `pg_extension`.
 pub const EXTENSION_CLASS: u32 = 3079;
+/// UQA model instances have their own address space outside the `PostgreSQL` catalogs.
+pub const MODEL_INSTANCE_CLASS: u32 = u32::from_be_bytes(*b"UQMI");
+pub const MODEL_STATISTICS_CLASS: u32 = u32::from_be_bytes(*b"UQMS");
 /// `pg_authid`: roles, which every database shares.
 pub const ROLE_CLASS: u32 = 1260;
 /// `pg_auth_members`: role memberships, which every database shares.
@@ -123,6 +126,7 @@ impl ObjectAddress {
             ColumnType::Regclass => Some(RELATION_CLASS),
             ColumnType::Regtype => Some(TYPE_CLASS),
             ColumnType::Regproc | ColumnType::Regprocedure => Some(PROCEDURE_CLASS),
+            ColumnType::Regoper | ColumnType::Regoperator => Some(OPERATOR_CLASS),
             ColumnType::Regnamespace => Some(NAMESPACE_CLASS),
             ColumnType::Regcollation => Some(COLLATION_CLASS),
             _ => None,

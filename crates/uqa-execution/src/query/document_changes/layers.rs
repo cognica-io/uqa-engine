@@ -268,12 +268,16 @@ impl DocumentChanges {
 
     /// The change the newest command staged for `id`.
     fn staged_change(&self, id: DocId) -> StorageBackendResult<Option<Change>> {
+        Ok(self.staged_row(id)?.map(staged_change))
+    }
+
+    pub(crate) fn staged_row(&self, id: DocId) -> StorageBackendResult<Option<StagedRow>> {
         let Some(staged) = &self.staged else {
             return Ok(None);
         };
         for view in staged.views.iter().rev() {
             if let Some(row) = view.get(id, &staged.control)? {
-                return Ok(Some(staged_change(row)));
+                return Ok(Some(row));
             }
         }
         Ok(None)

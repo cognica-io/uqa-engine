@@ -145,23 +145,31 @@ impl CapturedValueIndex {
         &self,
         visitor: &mut dyn FnMut(DocId, &Value) -> StorageBackendResult<()>,
     ) -> StorageBackendResult<()> {
+        self.visit_while(&mut |id, value| visitor(id, value).map(|()| true))
+    }
+
+    /// Stop before decoding another record when the consumer has a result.
+    pub(super) fn visit_while(
+        &self,
+        visitor: &mut dyn FnMut(DocId, &Value) -> StorageBackendResult<bool>,
+    ) -> StorageBackendResult<()> {
         self.control.check()?;
         let mut visit = |id, value: &Value| {
             self.control.check()?;
-            visitor(id, value)?;
-            self.control.check()
+            let more = visitor(id, value)?;
+            self.control.check()?;
+            Ok(more)
         };
         match &self.values {
             CapturedValues::Resident(values) => {
                 for (&id, value) in values.iter() {
-                    visit(id, value)?;
+                    if !visit(id, value)? {
+                        break;
+                    }
                 }
             }
             CapturedValues::Spilled(values) => {
-                values.visit_values_owned(&self.control, &mut |id, value| {
-                    visit(id, &value)?;
-                    Ok(true)
-                })?;
+                values.visit_values_owned(&self.control, &mut |id, value| visit(id, &value))?;
             }
         }
         self.control.check()

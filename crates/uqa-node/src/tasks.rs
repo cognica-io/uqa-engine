@@ -6,13 +6,13 @@
 
 //! Asynchronous Node-API tasks executed on the libuv worker pool.
 
-use uqa_core::memory::RetainedValue;
+use super::engine::TaskSession;
 
 use super::input::{runtime_error, scoring_mode};
 use super::results::{cypher_result, search_hits, CalibrationReport, SQLResult, SearchHit};
 use super::{
-    BTreeMap, CoreCalibrationReport, CoreEngine, CoreSQLParam, CoreSQLResult, Env,
-    HybridSearchParams, Result, RobustHybridSearchParams, ScoredEntry, Task, Value,
+    BTreeMap, CoreCalibrationReport, CoreSQLParam, CoreSQLResult, Env, HybridSearchParams, Result,
+    RobustHybridSearchParams, ScoredEntry, Task, Value,
 };
 
 // ---------------------------------------------------------------------
@@ -20,7 +20,7 @@ use super::{
 // ---------------------------------------------------------------------
 
 pub struct SQLTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) query: String,
     pub(super) params: Vec<CoreSQLParam>,
 }
@@ -35,7 +35,7 @@ impl Task for SQLTask {
             .sql(&self.query, &self.params)
             .map_err(runtime_error)?;
         self.engine
-            .render_enum_labels(&mut result)
+            .render_binding_values(&mut result)
             .map_err(runtime_error)?;
         Ok(result)
     }
@@ -46,7 +46,7 @@ impl Task for SQLTask {
 }
 
 pub struct SQLBatchTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) statements: Vec<(String, Vec<CoreSQLParam>)>,
 }
 
@@ -57,7 +57,7 @@ impl Task for SQLBatchTask {
     fn compute(&mut self) -> Result<Self::Output> {
         let borrowed = uqa_sql::params::borrow_sql_batch(&self.statements);
         self.engine
-            .sql_batch_with_labels(&borrowed)
+            .sql_batch_for_binding(&borrowed)
             .map_err(runtime_error)
     }
 
@@ -67,7 +67,7 @@ impl Task for SQLBatchTask {
 }
 
 pub struct SearchTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) field: String,
     pub(super) query: String,
@@ -93,7 +93,7 @@ impl Task for SearchTask {
 }
 
 pub struct KNNSearchTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) field: String,
     pub(super) vector: Vec<f32>,
@@ -116,7 +116,7 @@ impl Task for KNNSearchTask {
 }
 
 pub struct VectorSimilarityTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) field: String,
     pub(super) vector: Vec<f32>,
@@ -144,7 +144,7 @@ impl Task for VectorSimilarityTask {
 }
 
 pub struct HybridSearchTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) text_field: String,
     pub(super) text_query: String,
@@ -180,7 +180,7 @@ impl Task for HybridSearchTask {
 }
 
 pub struct RobustHybridSearchTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) text_field: String,
     pub(super) text_query: String,
@@ -218,7 +218,7 @@ impl Task for RobustHybridSearchTask {
 }
 
 pub struct RunCypherTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) graph: String,
     pub(super) query: String,
     pub(super) params: BTreeMap<String, Value>,
@@ -240,7 +240,7 @@ impl Task for RunCypherTask {
 }
 
 pub struct EstimateScoringParamsTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) field: String,
     pub(super) n_samples: usize,
@@ -274,7 +274,7 @@ pub(super) enum ScoringJudgments {
     ByDocument(BTreeMap<String, BTreeMap<u64, u8>>),
 }
 pub struct LearnScoringParamsTask {
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) field: String,
     pub(super) judgments: ScoringJudgments,
@@ -305,7 +305,7 @@ impl Task for LearnScoringParamsTask {
 
 pub struct CalibrationReportTask {
     pub(super) expected_relevant: Option<f64>,
-    pub(super) engine: RetainedValue<CoreEngine>,
+    pub(super) engine: TaskSession,
     pub(super) table: String,
     pub(super) field: String,
     pub(super) query: String,

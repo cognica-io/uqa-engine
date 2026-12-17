@@ -409,6 +409,9 @@ impl KeyValueBatch for Batch<'_> {
     fn touch_marker(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
         self.typed_record(key, Some(value), RecordWriteKind::Marker)
     }
+    fn replace_model_counter(&mut self, key: &[u8], value: &[u8]) -> StorageBackendResult<()> {
+        self.typed_record(key, Some(value), RecordWriteKind::ModelCounter)
+    }
     fn replace_statistics_maintenance(
         &mut self,
         key: &[u8],

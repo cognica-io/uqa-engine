@@ -16,6 +16,9 @@ use uqa_storage::{
 };
 
 mod builder;
+mod ordered;
+pub(crate) use ordered::Replacement;
+pub use ordered::{ComparisonInput, ComparisonSnapshot};
 mod image;
 pub use image::ValueIndexImageBuilder;
 mod capture;
@@ -30,12 +33,13 @@ mod projection;
 mod publication;
 pub use builder::ValueIndexBuilder;
 pub use projection::visit_stored_fields;
-pub use publication::apply_cached_values;
+pub use publication::{apply_cached_values, PreparedValueChange};
 
 #[derive(Clone)]
 pub struct ValueIndexCache {
     // With retained storage this holds eligibility flags and no row population.
     policy: ColumnValueIndex,
+    comparison: ordered::ComparisonCache,
     retained: Option<RetainedValueIndex>,
     field: uqa_sql::catalog::table_metadata::SharedTableMetadata<String>,
     limit: usize,
@@ -106,7 +110,7 @@ impl ValueIndexCache {
         control: &StorageReadControl,
     ) -> Result<(), SQLError> {
         let prepared = self.prepare_replace(id, value, control)?;
-        self.apply_prepared(prepared);
+        self.apply_prepared(prepared, None);
         Ok(())
     }
 
@@ -124,7 +128,9 @@ impl ValueIndexCache {
             if let Some(value) = value {
                 observe(&mut replacement.policy, value);
             }
-            return Ok(publication::PreparedChange::Replacement(replacement));
+            return Ok(publication::PreparedChange::Replacement(Box::new(
+                replacement,
+            )));
         }
         let previous = self
             .policy
@@ -162,7 +168,9 @@ impl ValueIndexCache {
             {
                 replacement.policy.comparison = comparison::StoredComparison::TypedField;
             }
-            return Ok(publication::PreparedChange::Replacement(replacement));
+            return Ok(publication::PreparedChange::Replacement(Box::new(
+                replacement,
+            )));
         }
         Ok(publication::PreparedChange::Resident { id, value, bytes })
     }
@@ -187,6 +195,7 @@ impl ValueIndexCache {
     }
 
     pub fn clear(&mut self) {
+        self.comparison = ordered::ComparisonCache::default();
         self.policy.clear();
         if let Some(values) = &mut self.retained {
             values.clear();

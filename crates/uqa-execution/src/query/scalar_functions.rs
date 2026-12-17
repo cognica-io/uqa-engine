@@ -373,75 +373,12 @@ fn description(
     crate::catalog::comments::read_description(&context.catalog, arguments, shared, control)
 }
 
-fn catalog_operation(
+fn role_operation(
     context: &ScalarFunctionContext<'_>,
     operation: CatalogScalar,
-    name: &str,
     arguments: &[Value],
-    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Value, SQLError> {
     match operation {
-        CatalogScalar::TemporarySchema => no_scalar_arguments(name, arguments)
-            .map(|()| projection::pg_my_temp_schema_value(&context.catalog.catalog_read_view())),
-        CatalogScalar::OtherTemporarySchema => projection::pg_is_other_temp_schema_value(
-            &context.catalog.catalog_read_view(),
-            arguments,
-        ),
-        CatalogScalar::TriggerDepth => no_scalar_arguments(name, arguments)
-            .map(|()| Value::Int(crate::mutation::triggers::trigger_depth())),
-        CatalogScalar::Notify => notify(context.session, arguments),
-        CatalogScalar::NotificationQueueUsage => no_scalar_arguments(name, arguments)
-            .and_then(|()| context.session.notification_queue_usage())
-            .map(Value::Float),
-        CatalogScalar::Expression => projection::pg_get_expr_value(&context.catalog, arguments),
-        CatalogScalar::PartitionKey => {
-            projection::pg_get_partkeydef_value(&context.catalog, arguments)
-        }
-        CatalogScalar::Trigger => projection::pg_get_triggerdef_value(&context.catalog, arguments),
-        CatalogScalar::Rule => projection::pg_get_ruledef_value(&context.catalog, arguments),
-        CatalogScalar::View => projection::pg_get_viewdef_value(&context.catalog, arguments),
-        CatalogScalar::FormatType => projection::format_type_value(&context.catalog, arguments),
-        CatalogScalar::ObjectDescription => description(context, arguments, false, control),
-        CatalogScalar::SharedObjectDescription => description(context, arguments, true, control),
-        CatalogScalar::DescribeObject => {
-            projection::pg_describe_object_value(&context.catalog, arguments)
-        }
-        CatalogScalar::Constraint => {
-            projection::pg_get_constraintdef_value(&context.catalog, arguments)
-        }
-        CatalogScalar::FunctionArguments => {
-            projection::pg_get_function_arguments_value(&context.catalog, arguments)
-        }
-        CatalogScalar::FunctionIdentityArguments => {
-            projection::pg_get_function_identity_arguments_value(&context.catalog, arguments)
-        }
-        CatalogScalar::FunctionResult => {
-            projection::pg_get_function_result_value(&context.catalog, arguments)
-        }
-        CatalogScalar::Function => {
-            projection::pg_get_functiondef_value(&context.catalog, arguments)
-        }
-        CatalogScalar::FunctionSQLBody => {
-            projection::pg_get_function_sqlbody_value(&context.catalog, arguments)
-        }
-        CatalogScalar::Index => projection::pg_get_indexdef_value(&context.catalog, arguments),
-        CatalogScalar::ExtensionConfigDump => crate::catalog::extensions::configuration_dump(
-            &context.catalog,
-            context.session.extension_publication(),
-            name,
-            arguments,
-        ),
-        CatalogScalar::SerialSequence => context.sequences.pg_get_serial_sequence_value(arguments),
-        CatalogScalar::CollationActualVersion => {
-            projection::pg_collation_actual_version(&context.catalog, arguments, control)
-        }
-        CatalogScalar::SequenceData => context.sequences.pg_get_sequence_data_value(arguments),
-        CatalogScalar::SequenceLastValue => {
-            context.sequences.pg_sequence_last_value_value(arguments)
-        }
-        CatalogScalar::SequenceParameters => {
-            context.sequences.pg_sequence_parameters_value(arguments)
-        }
         CatalogScalar::RoleName => {
             uqa_sql::catalog::roles::inquiry::pg_get_userbyid_value(context.roles, arguments)
         }
@@ -467,14 +404,112 @@ fn catalog_operation(
             .sequence_privileges
             .has_sequence_privilege_value(arguments),
 
-        CatalogScalar::RelationPublishable => {
-            projection::relation_publishable(&context.catalog, arguments)
+        _ => unreachable!("role or privilege inquiry"),
+    }
+}
+
+fn catalog_operation(
+    context: &ScalarFunctionContext<'_>,
+    operation: CatalogScalar,
+    name: &str,
+    arguments: &[Value],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Value, SQLError> {
+    let catalog = &context.catalog;
+    match operation {
+        CatalogScalar::TemporarySchema => no_scalar_arguments(name, arguments)
+            .map(|()| projection::pg_my_temp_schema_value(&catalog.catalog_read_view())),
+        CatalogScalar::OtherTemporarySchema => {
+            projection::pg_is_other_temp_schema_value(&catalog.catalog_read_view(), arguments)
         }
+        CatalogScalar::TriggerDepth => no_scalar_arguments(name, arguments)
+            .map(|()| Value::Int(crate::mutation::triggers::trigger_depth())),
+        CatalogScalar::Notify => notify(context.session, arguments),
+        CatalogScalar::NotificationQueueUsage => no_scalar_arguments(name, arguments)
+            .and_then(|()| context.session.notification_queue_usage())
+            .map(Value::Float),
+        CatalogScalar::Expression => projection::pg_get_expr_value(catalog, arguments),
+        CatalogScalar::PartitionKey => projection::pg_get_partkeydef_value(catalog, arguments),
+        CatalogScalar::Trigger => projection::pg_get_triggerdef_value(catalog, arguments),
+        CatalogScalar::Rule => projection::pg_get_ruledef_value(catalog, arguments),
+        CatalogScalar::View => projection::pg_get_viewdef_value(catalog, arguments),
+        CatalogScalar::FormatType => projection::format_type_value(catalog, arguments),
+        CatalogScalar::ObjectDescription => description(context, arguments, false, control),
+        CatalogScalar::SharedObjectDescription => description(context, arguments, true, control),
+        CatalogScalar::DescribeObject => projection::pg_describe_object_value(catalog, arguments),
+        CatalogScalar::Constraint => projection::pg_get_constraintdef_value(catalog, arguments),
+        CatalogScalar::FunctionArguments => {
+            projection::pg_get_function_arguments_value(catalog, arguments)
+        }
+        CatalogScalar::FunctionIdentityArguments => {
+            projection::pg_get_function_identity_arguments_value(catalog, arguments)
+        }
+        CatalogScalar::FunctionResult => {
+            projection::pg_get_function_result_value(catalog, arguments)
+        }
+        CatalogScalar::Function => projection::pg_get_functiondef_value(catalog, arguments),
+        CatalogScalar::FunctionSQLBody => {
+            projection::pg_get_function_sqlbody_value(catalog, arguments)
+        }
+        CatalogScalar::Index => projection::pg_get_indexdef_value(catalog, arguments),
+        CatalogScalar::ExtensionConfigDump => crate::catalog::extensions::configuration_dump(
+            catalog,
+            context.session.extension_publication(),
+            name,
+            arguments,
+        ),
+        CatalogScalar::SerialSequence => context.sequences.pg_get_serial_sequence_value(arguments),
+        CatalogScalar::CollationActualVersion => {
+            projection::pg_collation_actual_version(catalog, arguments, control)
+        }
+        CatalogScalar::SequenceData => context.sequences.pg_get_sequence_data_value(arguments),
+        CatalogScalar::SequenceLastValue => {
+            context.sequences.pg_sequence_last_value_value(arguments)
+        }
+        CatalogScalar::SequenceParameters => {
+            context.sequences.pg_sequence_parameters_value(arguments)
+        }
+        CatalogScalar::RoleName
+        | CatalogScalar::RolePrivilege
+        | CatalogScalar::TablePrivilege
+        | CatalogScalar::AnyColumnPrivilege
+        | CatalogScalar::ColumnPrivilege
+        | CatalogScalar::DatabasePrivilege
+        | CatalogScalar::SchemaPrivilege
+        | CatalogScalar::FunctionPrivilege
+        | CatalogScalar::TypePrivilege
+        | CatalogScalar::SequencePrivilege => role_operation(context, operation, arguments),
+        CatalogScalar::OperatorClassVisible | CatalogScalar::OperatorFamilyVisible => {
+            let kind = if operation == CatalogScalar::OperatorClassVisible {
+                uqa_sql::ast::IndexSupportKind::Class
+            } else {
+                uqa_sql::ast::IndexSupportKind::Family
+            };
+            crate::catalog::index_support::visible(catalog, kind, arguments, control)
+        }
+        CatalogScalar::OperatorVisible => {
+            crate::catalog::operators::operator_is_visible(catalog, arguments, control)
+        }
+        CatalogScalar::ToRegproc
+        | CatalogScalar::ToRegprocedure
+        | CatalogScalar::ToRegoper
+        | CatalogScalar::ToRegoperator
+        | CatalogScalar::ToRegclass
+        | CatalogScalar::ToRegcollation
+        | CatalogScalar::ToRegnamespace
+        | CatalogScalar::ToRegrole
+        | CatalogScalar::ToRegtype => {
+            let ty = operation.regobject_type().expect("OID alias operation");
+            uqa_sql::expr::resolve_oid_alias(&ty, name, arguments, |ty, input| {
+                projection::resolve_regobject_oid(catalog, ty, input)
+            })
+        }
+        CatalogScalar::RelationPublishable => projection::relation_publishable(catalog, arguments),
         CatalogScalar::StatisticsDefinition
         | CatalogScalar::StatisticsColumns
         | CatalogScalar::StatisticsExpressions
         | CatalogScalar::StatisticsVisible => {
-            projection::statistics_value(&context.catalog, operation, arguments, control)
+            projection::statistics_value(catalog, operation, arguments, control)
         }
     }
 }

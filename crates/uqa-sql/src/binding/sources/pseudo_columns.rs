@@ -39,37 +39,35 @@ pub fn with_query_table_pseudo_columns_with_control(
     let Some(qualifier) = selected else {
         return Ok(schema.clone());
     };
-    let result = RowSchema::with_virtual_columns_with_control(
-        schema,
-        schema
-            .typed_virtual_identities()
-            .filter(|(identity, _)| {
-                identity.qualifier() == Some(qualifier)
-                    && matches!(
-                        identity.column(),
-                        crate::semantics::DOC_ID_COLUMN | crate::semantics::SCORE_COLUMN
-                    )
-            })
-            .map(|(identity, ty)| (None, identity.column(), ty)),
-        control,
-    )?;
-    if result.has_qualifier(crate::semantics::META_QUALIFIER) {
-        return Ok(result);
-    }
+    // Unqualified additions cannot introduce a range table qualifier. Select
+    // the metadata namespace against the same source and publish both together.
+    let unqualified = schema
+        .typed_virtual_identities()
+        .filter(|(identity, _)| {
+            identity.qualifier() == Some(qualifier)
+                && matches!(
+                    identity.column(),
+                    crate::semantics::DOC_ID_COLUMN | crate::semantics::SCORE_COLUMN
+                )
+        })
+        .map(|(identity, ty)| (None, identity.column(), ty));
+    let document_id = ColumnType::BigInteger;
+    let score = ColumnType::DoublePrecision;
+    let metadata = (!schema.has_qualifier(crate::semantics::META_QUALIFIER)).then_some([
+        (
+            Some(crate::semantics::META_QUALIFIER),
+            crate::semantics::META_DOC_ID_COLUMN,
+            Some(&document_id),
+        ),
+        (
+            Some(crate::semantics::META_QUALIFIER),
+            crate::semantics::META_SCORE_COLUMN,
+            Some(&score),
+        ),
+    ]);
     RowSchema::with_virtual_columns_with_control(
-        &result,
-        [
-            (
-                Some(crate::semantics::META_QUALIFIER),
-                crate::semantics::META_DOC_ID_COLUMN,
-                Some(&ColumnType::BigInteger),
-            ),
-            (
-                Some(crate::semantics::META_QUALIFIER),
-                crate::semantics::META_SCORE_COLUMN,
-                Some(&ColumnType::DoublePrecision),
-            ),
-        ],
+        schema,
+        unqualified.chain(metadata.into_iter().flatten()),
         control,
     )
 }

@@ -6,36 +6,28 @@
 
 //! `anyenum` support-function typing: every argument declared `anyenum` must share one enum type, and `unknown` arguments take it.
 
-use super::common::{base_type, polymorphic_unknown};
+use super::common::base_type;
 use crate::ast::{
     ColumnType, EnumFunctionOperation, EnumTypeReference, FunctionBinding, FunctionDispatch,
 };
 use crate::SQLError;
 use uqa_core::memory::{Produced, ProductionControl};
 
-/// The enum type selected by the `anyenum` arguments of one call.
-pub(crate) enum EnumArgumentType<'a> {
-    /// Every `anyenum` argument is `unknown`.
-    Unknown,
-    /// Every known `anyenum` argument has this enum type.
-    Enum(&'a EnumTypeReference),
-    /// A known argument is not an enum, the enum arguments disagree, or a non-enum argument has no implicit cast to its declared type.
-    Mismatch,
-}
-
+/// An overload with no concrete enum input cannot be selected. This includes
+/// all-unknown calls, which remain available to other visible overloads.
 /// Apply `PostgreSQL`'s polymorphic consistency rule to the `anyenum` arguments. `check_generic_type_consistency` does not flatten a domain for `anyenum`, so a domain over an enum is not an enum argument.
 pub(crate) fn enum_argument_type<'a>(
     operation: EnumFunctionOperation,
     argument_types: &[Option<&'a ColumnType>],
-) -> EnumArgumentType<'a> {
+) -> Option<&'a EnumTypeReference> {
     let count = operation.enum_argument_count();
     let mut selected: Option<&EnumTypeReference> = None;
     for ty in argument_types.iter().take(count).flatten() {
         let ColumnType::Enum(reference) = ty else {
-            return EnumArgumentType::Mismatch;
+            return None;
         };
         match selected {
-            Some(selected) if selected.oid != reference.oid => return EnumArgumentType::Mismatch,
+            Some(selected) if selected.oid != reference.oid => return None,
             _ => selected = Some(reference),
         }
     }
@@ -49,10 +41,10 @@ pub(crate) fn enum_argument_type<'a>(
             })
         });
         if !seed_accepted {
-            return EnumArgumentType::Mismatch;
+            return None;
         }
     }
-    selected.map_or(EnumArgumentType::Unknown, EnumArgumentType::Enum)
+    selected
 }
 
 /// Admit the selected enum metadata and array wrapper before allocating their result storage.
@@ -106,17 +98,23 @@ pub(super) fn function_type_with_control(
             ..
         }) => *operation,
         Some(binding) if !binding.builtin || binding.dispatch.is_some() => return Ok(None),
+        Some(FunctionBinding {
+            builtin_oid: Some(oid),
+            ..
+        }) => {
+            let Some(operation) = EnumFunctionOperation::by_oid(i64::from(oid.get())) else {
+                return Ok(None);
+            };
+            operation
+        }
         _ => match EnumFunctionOperation::from_call(name, arguments.len()) {
             Some(operation) => operation,
             None => return Ok(None),
         },
     };
     match enum_argument_type(operation, arguments) {
-        EnumArgumentType::Enum(reference) => {
-            result_type_with_control(operation, reference, control).map(Some)
-        }
-        EnumArgumentType::Unknown => Err(polymorphic_unknown()),
-        EnumArgumentType::Mismatch => Ok(None),
+        Some(reference) => result_type_with_control(operation, reference, control).map(Some),
+        None => Ok(None),
     }
 }
 

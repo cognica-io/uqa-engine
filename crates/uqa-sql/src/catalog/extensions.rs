@@ -10,10 +10,23 @@
 mod privileges;
 pub use privileges::{CapturedInitialPrivileges, ExtensionPrivileges, InitialPrivileges};
 mod installed;
+mod instances;
+mod procedures;
+mod reports;
+mod scans;
+mod statistics;
 pub use installed::{
     CapturedExtensions, ExtensionConfiguration, InstalledExtensions, StoredExtension,
 };
+pub use instances::{CapturedModelInstances, ModelGrant, ModelInstances, StoredModelInstance};
+pub use procedures::{ModelProcedure, MODEL_SCHEMA};
+pub use reports::ModelReport;
+pub use scans::{BoundModelScan, ModelChoice, ModelScanBinding, ModelSignature, ScanRequest};
+pub use statistics::{
+    CapturedModelStatistics, ModelStatistics, SectionStatistics, StoredModelStatistics,
+};
 mod manifest;
+pub mod models;
 mod paths;
 mod types;
 mod validation;
@@ -125,7 +138,7 @@ pub struct AvailableVersion<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct ExtensionRegistry {
     registered: Arc<BTreeMap<String, RegisteredExtension>>,
-    type_index: Arc<BTreeMap<String, types::TypeIndex>>,
+    export_index: Arc<BTreeMap<String, types::ExportIndex>>,
 }
 
 impl ExtensionRegistry {
@@ -209,6 +222,10 @@ pub struct ExtensionRegistryBuilder {
 }
 
 impl ExtensionRegistryBuilder {
+    pub fn remaining_limits(&self) -> RegistryLimits {
+        self.remaining
+    }
+
     pub fn with_limits(limits: RegistryLimits) -> Self {
         Self {
             remaining: limits,
@@ -221,10 +238,21 @@ impl ExtensionRegistryBuilder {
         input: &[u8],
         expected: Option<[u8; 32]>,
     ) -> Result<Self, PackageError> {
+        self.register_json_package(input, expected)
+            .map(|(registry, _)| registry)
+    }
+
+    /// Return the admitted identity so a native host can bind its executable
+    /// to the same normalized manifest without parsing or hashing it again.
+    pub fn register_json_package(
+        self,
+        input: &[u8],
+        expected: Option<[u8; 32]>,
+    ) -> Result<(Self, Arc<PackageIdentity>), PackageError> {
         if input.len() > self.remaining.bytes {
             return Err(PackageError::Limit("manifest bytes"));
         }
-        self.register_verified(serde_json::from_slice(input)?, expected)
+        self.register_package(serde_json::from_slice(input)?, expected)
     }
 
     pub fn register(self, package: PackageManifest) -> Result<Self, PackageError> {
@@ -232,10 +260,20 @@ impl ExtensionRegistryBuilder {
     }
 
     pub fn register_verified(
+        self,
+        package: PackageManifest,
+        expected: Option<[u8; 32]>,
+    ) -> Result<Self, PackageError> {
+        self.register_package(package, expected)
+            .map(|(registry, _)| registry)
+    }
+
+    /// Bind executable exports to the exact identity admitted by this builder.
+    pub fn register_package(
         mut self,
         mut package: PackageManifest,
         expected: Option<[u8; 32]>,
-    ) -> Result<Self, PackageError> {
+    ) -> Result<(Self, Arc<PackageIdentity>), PackageError> {
         let digest = package.prepare(&mut self.remaining)?;
         if expected.is_some_and(|expected| digest != expected) {
             return Err(PackageError::Digest(package.key));
@@ -269,14 +307,14 @@ impl ExtensionRegistryBuilder {
                 },
             );
         }
-        Ok(self)
+        Ok((self, identity))
     }
 
     /// Resolve forward references only after all packages are present.
     pub fn seal(self) -> Result<ExtensionRegistry, PackageError> {
         validation::dependencies(&self.packages, &self.registered)?;
         Ok(ExtensionRegistry {
-            type_index: Arc::new(types::TypeIndex::build(self.registered.values())),
+            export_index: Arc::new(types::ExportIndex::build(self.registered.values())),
             registered: Arc::new(self.registered),
         })
     }

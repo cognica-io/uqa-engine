@@ -131,6 +131,16 @@ impl uqa_sql::assignment::AssignmentContext for Engine {
 }
 
 impl uqa_sql::schema::SchemaExpressionCatalog for Engine {
+    fn bind_index_class(
+        &self,
+        method: uqa_sql::catalog::access_methods::AccessMethod,
+        ty: &uqa_sql::ColumnType,
+        selection: uqa_sql::catalog::index::operator_classes::ClassSelection<'_>,
+    ) -> Result<Option<u32>, SQLError> {
+        self.catalog_execution()
+            .bind_index_class(method, ty, selection)
+    }
+
     fn plan_schema_expression(
         &self,
         expression: &Expr,

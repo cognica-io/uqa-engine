@@ -17,21 +17,32 @@ pub mod input;
 pub fn declaration(
     row: &uqa_core::catalog_index::CatalogIndexRow,
 ) -> Result<CreateIndex, crate::SQLError> {
-    let definition = index_definition(row.definition_json.as_deref())?;
+    let mut definition = index_definition(row.definition_json.as_deref())?;
+    let columns = IndexKey::read_stored_uncontrolled(&row.columns_json)?;
+    declaration_from_parts(row, &mut definition, columns)
+}
+
+/// Rebuild from already decoded catalog attributes, including the selected class of each key.
+pub fn declaration_from_parts(
+    row: &uqa_core::catalog_index::CatalogIndexRow,
+    definition: &mut IndexDefinition,
+    columns: Vec<IndexKey>,
+) -> Result<CreateIndex, crate::SQLError> {
     let options: std::collections::BTreeMap<String, String> =
         serde_json::from_str(&row.parameters_json)
             .map_err(|error| crate::SQLError::Internal(error.to_string()))?;
     Ok(CreateIndex {
         mode: crate::ast::IndexBuildMode::Ordinary,
         key_collations: Vec::new(),
-        attribute_names: definition.key_names,
+        key_operator_classes: Vec::new(),
+        attribute_names: std::mem::take(&mut definition.key_names),
         name: Some(row.relation.name.clone()),
         table: row.table_name.clone(),
         access_method: row.index_type.clone(),
-        columns: IndexKey::read_stored_uncontrolled(&row.columns_json)?,
-        included_columns: definition.included_columns,
-        column_order: definition.column_order,
-        predicate: definition.predicate,
+        columns,
+        included_columns: std::mem::take(&mut definition.included_columns),
+        column_order: std::mem::take(&mut definition.column_order),
+        predicate: std::mem::take(&mut definition.predicate),
         unique: definition.unique,
         nulls_not_distinct: definition.nulls_not_distinct,
         if_not_exists: false,
@@ -66,17 +77,19 @@ pub fn references_column(
     column: &str,
 ) -> Result<bool, crate::SQLError> {
     let keys = IndexKey::read_stored_uncontrolled(keys)?;
-    Ok(keys
-        .iter()
-        .any(|key| schema_expr_references_column(&key.expression(), column))
-        || index_definition(definition)?
-            .included_columns
-            .iter()
-            .any(|name| name == column)
-        || index_definition(definition)?
-            .predicate
-            .as_deref()
-            .is_some_and(|expression| schema_expr_references_column(expression, column)))
+    Ok(index_definition(definition)?.references_column(&keys, column))
+}
+
+impl IndexDefinition {
+    pub fn references_column(&self, keys: &[IndexKey], column: &str) -> bool {
+        keys.iter()
+            .any(|key| schema_expr_references_column(&key.expression(), column))
+            || self.included_columns.iter().any(|name| name == column)
+            || self
+                .predicate
+                .as_deref()
+                .is_some_and(|expr| schema_expr_references_column(expr, column))
+    }
 }
 
 /// Preserve catalog identities and displayed key names while rebinding column references.

@@ -123,9 +123,8 @@ pub(super) fn canonical_type_category(canonical: &str) -> char {
         "bool" => 'B',
         "date" | "time" | "timetz" | "timestamp" | "timestamptz" => 'D',
         "int2" | "int4" | "int8" | "float4" | "float8" | "numeric" | "oid" | "regclass"
-        | "regcollation" | "regnamespace" | "regproc" | "regprocedure" | "regrole" | "regtype" => {
-            'N'
-        }
+        | "regcollation" | "regnamespace" | "regoper" | "regoperator" | "regproc"
+        | "regprocedure" | "regrole" | "regtype" => 'N',
         "int2vector" | "oidvector" => 'A',
         "inet" => 'I',
         "anyarray" | "record" => 'P',
@@ -193,7 +192,8 @@ pub(crate) use builtin::{
     builtin_binding_matches_with_control, resolve_local_builtin_call_with_control,
 };
 pub(super) use builtin::{
-    resolve_local_builtin_overload_with_control, select_local_builtin_with_control,
+    resolve_local_builtin_overload_with_control, select_local_builtin_in_catalog,
+    select_local_builtin_with_control,
 };
 
 pub(super) fn bound_function_resolution_error(binding: &FunctionBinding) -> SQLError {

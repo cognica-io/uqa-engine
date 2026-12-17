@@ -70,6 +70,24 @@ stored_struct!(ReturningAliases {
     old_explicit: default(false),
     new_explicit: default(false)
 });
+pub(super) struct InferenceQualifiers {
+    pub(super) collations: Vec<Option<String>>,
+    pub(super) classes: Vec<Option<String>>,
+}
+
+impl From<InferenceQualifiers> for crate::ast::ConflictTargetConstraint {
+    fn from(value: InferenceQualifiers) -> Self {
+        Self::Qualified {
+            collations: value.collations,
+            classes: value.classes,
+        }
+    }
+}
+
+stored_struct!(InferenceQualifiers {
+    collations: required,
+    classes: required
+});
 impl Stored for crate::ast::ConflictTargetConstraint {
     fn read<'a>(
         input: &mut Input<'a, '_>,
@@ -80,6 +98,9 @@ impl Stored for crate::ast::ConflictTargetConstraint {
         let value = match token {
             JsonToken::Null => Self::Unqualified,
             JsonToken::String(_) => Self::Named(parts.take(input.stored(token, values)?)),
+            JsonToken::StartObject => {
+                Self::from(parts.take(input.stored::<InferenceQualifiers>(token, values)?))
+            }
             _ => Self::Collations(parts.take(input.stored(token, values)?)),
         };
         parts.finish(value)

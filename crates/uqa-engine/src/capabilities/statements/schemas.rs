@@ -96,11 +96,35 @@ impl SchemaOwnerTransactions for Engine {
     }
 }
 
-impl uqa_execution::catalog::transforms::TransformPublication for Engine {
+impl uqa_execution::catalog::type_support::TypeSupportPublication for Engine {
+    fn index_support(&self) -> uqa_sql::catalog::index::operator_families::declared::IndexSupport {
+        self.durable.index_support.read().clone()
+    }
+    fn publish_index_support(
+        &self,
+        next: uqa_sql::catalog::index::operator_families::declared::IndexSupport,
+    ) {
+        *self.durable.index_support.write() = next;
+        self.note_catalog_registry_changed();
+    }
+    fn operators(&self) -> uqa_sql::catalog::operators::declared::Operators {
+        self.durable.operators.read().clone()
+    }
+    fn publish_operators(&self, next: uqa_sql::catalog::operators::declared::Operators) {
+        *self.durable.operators.write() = next;
+        self.note_catalog_registry_changed();
+    }
+    fn casts(&self) -> uqa_sql::catalog::casts::Casts {
+        self.durable.casts.read().clone()
+    }
+    fn publish_casts(&self, next: uqa_sql::catalog::casts::Casts) {
+        *self.durable.casts.write() = next;
+        self.note_catalog_registry_changed();
+    }
     fn transforms(&self) -> uqa_sql::catalog::transforms::Transforms {
         self.durable.transforms.read().clone()
     }
-    fn transform_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+    fn support_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
         self.storage.catalog.as_deref()
     }
     fn publish_transforms(&self, next: uqa_sql::catalog::transforms::Transforms) {
@@ -109,13 +133,13 @@ impl uqa_execution::catalog::transforms::TransformPublication for Engine {
     }
 }
 
-impl uqa_execution::catalog::transforms::TransformTransactions for Engine {
-    fn with_transform_write(
+impl uqa_execution::catalog::type_support::TypeSupportTransactions for Engine {
+    fn with_type_support_write(
         &self,
-        write: uqa_execution::catalog::transforms::TransformWrite<'_>,
+        write: uqa_execution::catalog::type_support::TypeSupportWrite<'_>,
     ) -> Result<(), SQLError> {
         self.with_implicit_definition_transaction(|engine| {
-            write(&uqa_execution::catalog::transforms::TransformContext {
+            write(&uqa_execution::catalog::type_support::TypeSupportContext {
                 types: engine.type_lifecycle_context(),
                 catalog: engine.catalog_execution(),
                 routine_types: engine,
@@ -258,7 +282,9 @@ use uqa_execution::catalog::{
 };
 use uqa_sql::{
     ast::ExtensionStmt,
-    catalog::extensions::{InitialPrivileges, InstalledExtensions},
+    catalog::extensions::{
+        InitialPrivileges, InstalledExtensions, ModelInstances, ModelStatistics,
+    },
 };
 
 impl ExtensionPublication for Engine {
@@ -278,6 +304,32 @@ impl ExtensionPublication for Engine {
         self.note_catalog_registry_changed();
     }
 
+    fn model_instances(&self) -> ModelInstances {
+        self.durable.model_instances.read().clone()
+    }
+    fn publish_model_instances(&self, rows: ModelInstances) {
+        *self.durable.model_instances.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+
+    fn model_statistics(&self) -> ModelStatistics {
+        self.durable.model_statistics.read().clone()
+    }
+    fn publish_model_statistics(&self, rows: ModelStatistics) {
+        *self.durable.model_statistics.write() = rows;
+        self.note_catalog_registry_changed();
+    }
+
+    fn memory_model_records(&self) -> uqa_storage::model_records::MemoryModelRecords {
+        self.durable.model_records.read().clone()
+    }
+    fn publish_model_records(&self, rows: uqa_storage::model_records::MemoryModelRecords) {
+        *self.durable.model_records.write() = rows;
+    }
+    fn model_resources(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError> {
+        self.query_retention_control()
+    }
+
     fn publish_extensions(&self, rows: InstalledExtensions) {
         *self.durable.installed_extensions.write() = rows;
         self.note_catalog_registry_changed();
@@ -292,10 +344,28 @@ impl ExtensionTransactions for Engine {
         targets.publish(&self.catalog_execution(), self, self)
     }
     fn execute_extension(&self, command: &ExtensionStmt) -> Result<(), SQLError> {
+        self.with_extension_context(|context| context.execute(command))
+    }
+
+    fn execute_model_procedure(
+        &self,
+        command: &uqa_execution::catalog::extensions::instances::ModelCommand,
+    ) -> Result<(), SQLError> {
+        self.with_extension_context(|context| context.execute_model(command))
+    }
+}
+
+impl Engine {
+    fn with_extension_context(
+        &self,
+        execute: impl FnOnce(&ExtensionContext<'_>) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
         self.with_definition_publication(|engine| {
             let catalog = engine.catalog_execution();
-            ExtensionContext {
+            execute(&ExtensionContext {
                 relocation: &|| uqa_execution::catalog::extensions::MemberRelocation {
+                    catalog: &catalog,
+                    support: engine,
                     routines: engine.routine_rename_context(),
                     types: engine.type_lifecycle_context(),
                     text_search: engine.text_search_context(),
@@ -321,8 +391,7 @@ impl ExtensionTransactions for Engine {
                 notices: engine,
                 statements: engine,
                 session: engine,
-            }
-            .execute(command)
+            })
         })
     }
 }

@@ -184,6 +184,20 @@ fn projected_statement_input_preserves_every_statement_body_and_query_shape() {
 }
 
 #[test]
+fn conflict_inference_reports_the_untagged_constraint_diagnostic() {
+    for value in [
+        json!({}),
+        json!({"collations": []}),
+        json!({"classes": []}),
+        json!({"classes": [false], "collations": [null]}),
+        json!([["C"], ["text_pattern_ops"]]),
+        json!({"classes": ["text_pattern_ops"], "collations": [null]}),
+    ] {
+        compare::<crate::ast::ConflictTargetConstraint>(value);
+    }
+}
+
+#[test]
 fn projected_statement_input_preserves_omissions_types_and_exact_diagnostic_order() {
     let mut differences = std::collections::BTreeMap::new();
     for sql in super::super::declarations::tests::STATEMENTS

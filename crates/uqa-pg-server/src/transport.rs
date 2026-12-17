@@ -14,13 +14,15 @@ use crate::ServerError;
 pub(crate) struct Transport {
     socket: TcpStream,
     input: Vec<u8>,
+    max_message_bytes: usize,
     pub version: ProtocolVersion,
 }
 
 impl Transport {
-    pub fn new(socket: TcpStream) -> Self {
+    pub fn new(socket: TcpStream, max_message_bytes: usize) -> Self {
         Self {
             socket,
+            max_message_bytes,
             input: Vec::new(),
             version: ProtocolVersion::V3_0,
         }
@@ -28,6 +30,11 @@ impl Transport {
 
     pub fn peer_addr(&self) -> io::Result<std::net::SocketAddr> {
         self.socket.peer_addr()
+    }
+
+    pub fn frontend(&mut self) -> Result<Option<uqa_pg_wire::FrontendMessage>, ServerError> {
+        let max = self.max_message_bytes;
+        self.read(|bytes| uqa_pg_wire::decode_frontend_with_max(bytes, max))
     }
 
     pub fn read<T>(

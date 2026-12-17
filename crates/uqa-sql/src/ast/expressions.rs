@@ -763,6 +763,22 @@ pub enum Quantifier {
 }
 
 impl Quantifier {
+    /// Scalar membership uses equality ANY, and its negation uses inequality ALL.
+    pub(crate) const fn membership(negated: bool) -> (BinaryOp, Self) {
+        if negated {
+            (BinaryOp::NotEqual, Self::All)
+        } else {
+            (BinaryOp::Equal, Self::Any)
+        }
+    }
+
+    pub(crate) const fn array_dispatch(self) -> super::FunctionDispatch {
+        match self {
+            Self::Any => super::FunctionDispatch::AnyOperator,
+            Self::All => super::FunctionDispatch::AllOperator,
+        }
+    }
+
     pub const fn sql(self) -> &'static str {
         match self {
             Self::Any => "ANY",

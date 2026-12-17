@@ -54,6 +54,8 @@ pub(super) fn image(
         MemoryCatalogSlot::Views => sql_catalog!(views, memory),
         MemoryCatalogSlot::StatisticsObjects => sql_catalog!(statistics_objects, memory),
         MemoryCatalogSlot::Extensions => sql_catalog!(installed_extensions, memory),
+        MemoryCatalogSlot::ModelInstances => sql_catalog!(model_instances, memory),
+        MemoryCatalogSlot::ModelStatistics => sql_catalog!(model_statistics, memory),
         MemoryCatalogSlot::InitialPrivileges => sql_catalog!(initial_privileges, memory),
         MemoryCatalogSlot::Publications => sql_catalog!(publications, memory),
         MemoryCatalogSlot::PreparedTransactions => source.prepared.reader(control)?,
@@ -87,8 +89,12 @@ pub(super) fn image(
             })?
         }
         MemoryCatalogSlot::Comments => native!(&source.comments),
+        MemoryCatalogSlot::ModelRecords => native!(&source.resources.model_records),
         MemoryCatalogSlot::ScoringParameters => native!(&source.resources.scoring_params),
         MemoryCatalogSlot::DefaultPrivileges => sql_catalog!(default_acls),
+        MemoryCatalogSlot::IndexSupport => sql_catalog!(index_support),
+        MemoryCatalogSlot::Operators => sql_catalog!(operators),
+        MemoryCatalogSlot::Casts => sql_catalog!(casts),
         MemoryCatalogSlot::Transforms => sql_catalog!(transforms),
         MemoryCatalogSlot::EventTriggers => sql_catalog!(event_triggers),
         MemoryCatalogSlot::RoleSettings => sql_catalog!(role_settings),

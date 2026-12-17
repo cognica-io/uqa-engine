@@ -25,6 +25,7 @@ mod diskann;
 mod identifiers;
 mod metadata;
 mod migration;
+mod model_records;
 mod occurrence_commits;
 mod read;
 mod receipts;

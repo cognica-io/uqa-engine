@@ -10,9 +10,10 @@ mod jobs;
 mod options;
 mod retention;
 
+use crate::promise::TaskPromise;
 use std::sync::{Arc, Mutex};
 
-use napi::bindgen_prelude::{AsyncTask, BigInt, Buffer, ToNapiValue, TypeName};
+use napi::bindgen_prelude::{BigInt, Buffer, ToNapiValue, TypeName};
 use napi::{Env, Error, Result, Task};
 use napi_derive::napi;
 use uqa_engine::backup as core;
@@ -40,14 +41,14 @@ impl<T: ToNapiValue + TypeName + Send + 'static> Task for BackupTask<T> {
 
 fn work<T: ToNapiValue + TypeName + Send + 'static>(
     action: impl FnOnce() -> Result<T> + Send + 'static,
-) -> AsyncTask<BackupTask<T>> {
-    AsyncTask::new(BackupTask(Some(Box::new(action))))
+) -> TaskPromise<BackupTask<T>> {
+    TaskPromise::new(BackupTask(Some(Box::new(action))))
 }
 
 fn locked<J: Send + 'static, T: ToNapiValue + TypeName + Send + 'static>(
     job: &Arc<Mutex<J>>,
     action: impl FnOnce(&mut J) -> Result<T> + Send + 'static,
-) -> AsyncTask<BackupTask<T>> {
+) -> TaskPromise<BackupTask<T>> {
     let job = Arc::clone(job);
     work(move || {
         let mut owner = job
@@ -60,7 +61,7 @@ fn locked<J: Send + 'static, T: ToNapiValue + TypeName + Send + 'static>(
 fn with_job<J: Send + 'static, T: ToNapiValue + TypeName + Send + 'static>(
     handle: &Arc<Mutex<Option<J>>>,
     action: impl FnOnce(&mut J) -> Result<T> + Send + 'static,
-) -> AsyncTask<BackupTask<T>> {
+) -> TaskPromise<BackupTask<T>> {
     locked(handle, |slot| {
         action(
             slot.as_mut()
@@ -69,7 +70,7 @@ fn with_job<J: Send + 'static, T: ToNapiValue + TypeName + Send + 'static>(
     })
 }
 
-fn release<J: Send + 'static>(handle: &Arc<Mutex<Option<J>>>) -> AsyncTask<BackupTask<()>> {
+fn release<J: Send + 'static>(handle: &Arc<Mutex<Option<J>>>) -> TaskPromise<BackupTask<()>> {
     locked(handle, |slot| {
         *slot = None;
         Ok(())
@@ -111,7 +112,7 @@ pub struct BackupRepository {
 pub fn create_backup_repository(
     path: String,
     options: Option<BackupRepositoryOptions>,
-) -> Result<AsyncTask<BackupTask<BackupRepository>>> {
+) -> Result<TaskPromise<BackupTask<BackupRepository>>> {
     repository(path, options, true)
 }
 
@@ -119,7 +120,7 @@ pub fn create_backup_repository(
 pub fn open_backup_repository(
     path: String,
     options: Option<BackupRepositoryOptions>,
-) -> Result<AsyncTask<BackupTask<BackupRepository>>> {
+) -> Result<TaskPromise<BackupTask<BackupRepository>>> {
     repository(path, options, false)
 }
 
@@ -127,7 +128,7 @@ fn repository(
     path: String,
     options: Option<BackupRepositoryOptions>,
     create: bool,
-) -> Result<AsyncTask<BackupTask<BackupRepository>>> {
+) -> Result<TaskPromise<BackupTask<BackupRepository>>> {
     let (protection, limits, memory_bytes) = options.unwrap_or_default().convert()?;
     Ok(work(move || {
         let control = core::StorageReadControl::with_limit(memory_bytes);
@@ -157,7 +158,7 @@ impl BackupRepository {
 impl BackupRepository {
     /// Release this handle. Active jobs and listings retain their own repository resources.
     #[napi(ts_return_type = "Promise<void>")]
-    pub fn close(&mut self) -> AsyncTask<BackupTask<()>> {
+    pub fn close(&mut self) -> TaskPromise<BackupTask<()>> {
         let owned = self.inner.take();
         work(move || {
             drop(owned);
@@ -175,7 +176,7 @@ impl BackupRepository {
         &self,
         id: Buffer,
         maximum_workspace_bytes: Option<f64>,
-    ) -> Result<AsyncTask<BackupTask<BackupRoot>>> {
+    ) -> Result<TaskPromise<BackupTask<BackupRoot>>> {
         let id = backup_id(&id)?;
         let workspace = optional_workspace(maximum_workspace_bytes)?;
         let repo = self.owner()?;
@@ -188,7 +189,7 @@ impl BackupRepository {
     }
 
     #[napi(ts_return_type = "Promise<void>")]
-    pub fn remove(&self, id: Buffer) -> Result<AsyncTask<BackupTask<()>>> {
+    pub fn remove(&self, id: Buffer) -> Result<TaskPromise<BackupTask<()>>> {
         let id = backup_id(&id)?;
         let repo = self.owner()?;
         let control = core::StorageReadControl::with_limit(self.memory_bytes);
@@ -201,7 +202,7 @@ impl BackupRepository {
     pub fn list(
         &self,
         maximum_workspace_bytes: Option<f64>,
-    ) -> Result<AsyncTask<BackupTask<BackupListing>>> {
+    ) -> Result<TaskPromise<BackupTask<BackupListing>>> {
         let repo = self.owner()?;
         let workspace = optional_workspace(maximum_workspace_bytes)?;
         let control = core::StorageReadControl::with_limit(self.memory_bytes);
@@ -224,7 +225,7 @@ pub struct BackupListing {
 #[napi]
 impl BackupListing {
     #[napi(ts_return_type = "Promise<BackupRoot | null>")]
-    pub fn next(&self) -> AsyncTask<BackupTask<Option<BackupRoot>>> {
+    pub fn next(&self) -> TaskPromise<BackupTask<Option<BackupRoot>>> {
         locked(&self.inner, |slot| {
             let Some(listing) = slot.as_mut() else {
                 return Ok(None);
@@ -238,7 +239,7 @@ impl BackupListing {
     }
 
     #[napi(ts_return_type = "Promise<void>")]
-    pub fn close(&self) -> AsyncTask<BackupTask<()>> {
+    pub fn close(&self) -> TaskPromise<BackupTask<()>> {
         release(&self.inner)
     }
 }
