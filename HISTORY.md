@@ -6,9 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
+UQA Engine 0.8.0 adds SQL extension packages with custom types, transactional data models and planner integration. It also adds two-phase commit, PostgreSQL server statistics and binary COPY. SQLite native upgrades its storage mapping on first open. Before upgrading, keep a consistent copy of the database files and read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/reference/10-upgrading.md#080).
+
 ### Added
 
-- C11 and C++17 applications can [register extension packages](docs/manual/internals/08-extension-points.md#authoring-a-package-in-c) before opening or restoring a database. The C API supports type codecs, typed parameters and results, data models, optimizer callbacks and model migrations. Full and incremental restores use the destination registry or inherit it from the authorizing engine.
+- C11 and C++17 applications can [register extension packages](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/internals/08-extension-points.md#authoring-a-package-in-c) before opening or restoring a database. The C API supports type codecs, typed parameters and results, data models, optimizer callbacks and model migrations. Full and incremental restores use the destination registry or inherit it from the authorizing engine.
 - The Rust time-series example can store exact rational measurements and migrate existing binary64 values without rounding. Typed scans accept both stored and prepared bounds. Sorts preserve extension values in temporary files.
 - The PostgreSQL TCP listener supports prepared queries, portal descriptions, mixed text and binary parameters and results, and COPY streams. Rust and CLI COPY also support binary data, including registered extension types.
 - Python, Node.js and browser WASM applications can register extension packages before opening a database. Packages can implement SQL types, transactional data models and optimizer callbacks. The ticks example opens the same database from Python and Node.js.
@@ -57,6 +61,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `GROUP BY` now recognizes `IS NULL` and `IS NOT NULL` tests on scalar and row values when the key is written as an expression, an output alias or a column number. Grouping also matches the complete conditions of `BETWEEN`, `IN` and `CASE` expressions.
 - `COPY FROM` now reads the numeric arrays that `COPY TO` writes for `VECTOR(N)` and `TENSOR(N)` columns in text and CSV files. SQL casts and assignments accept the same input. Invalid dimensions or non-finite elements roll back the entire import.
 - The C API now releases table and aggregate callback state when the factory returns `UQA_OK` after recording a callback error. The SQL operation still reports the original failure.
 - Completing a read transaction releases its storage snapshot even when its catalog definitions remain cached. A subsequent `VACUUM` can reclaim old versions without closing the reader session.
