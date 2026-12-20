@@ -412,7 +412,7 @@ fn compile_unary_operator(name: &str, rhs: &pg_query::protobuf::Node) -> Result<
             dispatched_call(FunctionDispatch::NumericOperator(operator), vec![rhs])
         }
         Some(Kernel::Negate) => Expr::UnaryMinus(Box::new(rhs)),
-        Some(Kernel::Binary(_)) => unreachable!("prefix operator"),
+        Some(Kernel::Binary(_) | Kernel::JSONExists(_)) => unreachable!("prefix operator"),
         None => catalog_operator(name, vec![rhs]),
     })
 }

@@ -255,10 +255,50 @@ fn any_contains(left: &[Node], right: &Node, control: &ProductionControl<'_>) ->
     Ok(false)
 }
 
+pub(super) fn has_keys(
+    node: &Node,
+    keys: &Value,
+    all: bool,
+    control: &ProductionControl<'_>,
+) -> Result<bool> {
+    control.check()?;
+    let values = match keys {
+        Value::Array(array) => array.elements(),
+        Value::List(values) => values.as_slice(),
+        Value::Datum(datum) => {
+            return has_keys(
+                node,
+                &*crate::expr::datums::read_with_control(datum, control)?,
+                all,
+                control,
+            )
+        }
+        _ => return Err(SQLError::TypeMismatch("expected text array".into())),
+    };
+    for key in values {
+        control.check()?;
+        let present = match key {
+            Value::Null => continue,
+            Value::List(_) => has_keys(node, key, all, control)?,
+            Value::Str(text) => has_key(node, text, control)?,
+            other => has_key(
+                node,
+                &value_to_string_with_control(other, control)?,
+                control,
+            )?,
+        };
+        if present != all {
+            return Ok(!all);
+        }
+    }
+    Ok(all)
+}
+
 pub(super) fn has_key(node: &Node, key: &str, control: &ProductionControl<'_>) -> Result<bool> {
     control.check()?;
     match node {
         Node::Object(fields) => Ok(field_index(fields, key, control)?.is_some()),
+        Node::String(value) => Ok(keys_equal(value, key, control)?),
         Node::Array(values) => {
             for value in values.iter() {
                 control.check()?;

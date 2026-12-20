@@ -203,9 +203,8 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         {
             Some(true)
         }
-        "json_contains" | "json_contained_by" | "json_delete_path" | "json_has_key"
-        | "json_has_any_key" | "json_has_all_keys" | "jsonb_path_exists" | "jsonpath_exists"
-        | "jsonb_path_match" | "jsonpath_match"
+        "json_contains" | "json_contained_by" | "json_delete_path" | "jsonb_path_exists"
+        | "jsonpath_exists" | "jsonb_path_match" | "jsonpath_match"
             if argument_count == 2 =>
         {
             Some(true)
