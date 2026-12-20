@@ -33,7 +33,7 @@ pub(in crate::key_value) fn decode_stored_document_slots(
         // values, exactly as in the complete retained-document decoder.
         let (input, _) = current_field_input(record.body, control)?;
         decoder(control)
-            .with_depth_limit(126)
+            .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT - 1)
             .visit_fields(text(input)?, &mut |name, value| {
                 builder.push(name, value).map_err(Into::into)
             })

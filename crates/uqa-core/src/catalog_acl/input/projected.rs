@@ -148,7 +148,8 @@ pub(super) fn decode<'a, 'c, T>(
     cancellation: &'c CancellationToken,
     operation: impl for<'r> FnOnce(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<T>,
 ) -> Result<T> {
-    let mut validation = JsonReader::from_slice(bytes, memory, cancellation).with_depth_limit(127);
+    let mut validation = JsonReader::from_slice(bytes, memory, cancellation)
+        .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
     while validation.next_event()?.is_some() {}
     drop(validation);
     let mut tokens = JsonReader::from_slice(bytes, memory, cancellation);

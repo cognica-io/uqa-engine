@@ -167,7 +167,8 @@ fn lexical_rows(
     source: &str,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
-    let mut reader = JsonReader::with_control(source, control).with_depth_limit(127);
+    let mut reader = JsonReader::with_control(source, control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let root = lexical_access::next(&mut reader, source, control)?;
     let end = match (function.operation, root.token) {
         (Elements { .. }, JsonToken::StartArray) => JsonToken::EndArray,

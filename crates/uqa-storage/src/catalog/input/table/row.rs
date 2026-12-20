@@ -95,7 +95,11 @@ pub fn row(
         if selected.is_none() {
             let value = &bytes[start..end];
             // Flattened fields were retained as strict serde content while the enclosing table object occupied one recursion level.
-            super::super::strings::validate_content(value, 126, control)?;
+            super::super::strings::validate_content(
+                value,
+                uqa_core::json::SERDE_CONTAINER_LIMIT - 1,
+                control,
+            )?;
             authority.insert_admitted_key(name, value)?;
         }
     }

@@ -90,7 +90,7 @@ impl<'a> Decoder<'a> {
         let control = self.control();
         control.check()?;
         if let Some(raw) = raw.filter(|text| text.len() <= limits::ENCODED_VALUE_BYTES) {
-            let value = self.value(raw, 127)?;
+            let value = self.value(raw, uqa_core::json::SERDE_CONTAINER_LIMIT)?;
             if !matches!(*value, Value::Null) && limits::accepts_with_control(&value, &control)? {
                 let (value, memory) = value.into_parts();
                 return Ok(control.finish(Some(value), memory)?);
@@ -111,7 +111,7 @@ impl<'a> Decoder<'a> {
         let mut count = 0;
         array(raw, self.control(), |raw| {
             let value = self
-                .value(raw, 126)?
+                .value(raw, uqa_core::json::SERDE_CONTAINER_LIMIT - 1)?
                 .into_budgeted()
                 .expect("admitted list item");
             count += 1;
@@ -153,7 +153,8 @@ impl<'a> Decoder<'a> {
         mut visit: impl FnMut(&str, &'raw str) -> Result<()>,
     ) -> Result<()> {
         let control = self.control();
-        let mut input = JsonReader::with_control(raw, &control).with_depth_limit(127);
+        let mut input = JsonReader::with_control(raw, &control)
+            .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
         if input
             .next_event()?
             .is_none_or(|event| event.token != JsonToken::StartObject)
@@ -210,7 +211,8 @@ fn array(
     control: ProductionControl<'_>,
     mut visit: impl FnMut(&str) -> Result<()>,
 ) -> Result<()> {
-    let mut input = JsonReader::with_control(raw, &control).with_depth_limit(127);
+    let mut input = JsonReader::with_control(raw, &control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     if input
         .next_event()?
         .is_none_or(|event| event.token != JsonToken::StartArray)

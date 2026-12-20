@@ -24,7 +24,8 @@ pub(super) fn read(
 ) -> StorageBackendResult<Budgeted<PersistedForeignTableSchema>> {
     let production = ProductionControl::new(control.memory(), control.cancellation(), invoking);
     // The original untagged decoder validates all generic content before trying either typed variant. Arbitrary-precision numeric text stays borrowed; no normalized JSON tree is needed.
-    let mut reader = JsonReader::with_control(text, &production).with_depth_limit(127);
+    let mut reader = JsonReader::with_control(text, &production)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let first = reader
         .next_event()
         .map_err(json_error)?
@@ -43,7 +44,7 @@ pub(super) fn read(
     {
         let columns = uqa_sql::ast::read_stored_columns_content_json(
             text,
-            128,
+            uqa_core::json::SERDE_RECURSION_LIMIT,
             control.memory(),
             control.cancellation(),
             invoking,
@@ -86,7 +87,7 @@ fn current(
         schema.catalog_oids = Some(
             *uqa_sql::ast::read_stored_relation_oids_content_json(
                 value,
-                127,
+                uqa_core::json::SERDE_CONTAINER_LIMIT,
                 control.memory(),
                 control.cancellation(),
                 invoking,
@@ -107,7 +108,7 @@ fn current(
         retained(
             uqa_sql::ast::read_stored_columns_content_json(
                 fields[6].expect("required columns"),
-                127,
+                uqa_core::json::SERDE_CONTAINER_LIMIT,
                 control.memory(),
                 control.cancellation(),
                 invoking,
@@ -121,7 +122,7 @@ fn current(
             retained(
                 uqa_sql::ast::read_stored_dropped_attributes_content_json(
                     value,
-                    127,
+                    uqa_core::json::SERDE_CONTAINER_LIMIT,
                     control.memory(),
                     control.cancellation(),
                     invoking,
@@ -136,7 +137,7 @@ fn current(
             retained(
                 uqa_sql::ast::read_stored_checks_content_json(
                     value,
-                    127,
+                    uqa_core::json::SERDE_CONTAINER_LIMIT,
                     control.memory(),
                     control.cancellation(),
                     invoking,

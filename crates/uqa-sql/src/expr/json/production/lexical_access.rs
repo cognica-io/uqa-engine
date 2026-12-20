@@ -25,7 +25,8 @@ pub(super) fn extract<K: std::borrow::Borrow<Value>>(
     array_index: Option<bool>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    let mut reader = JsonReader::with_control(text, control).with_depth_limit(127);
+    let mut reader = JsonReader::with_control(text, control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let first = next(&mut reader, text, control)?;
     let scalar = !matches!(first.token, JsonToken::StartArray | JsonToken::StartObject);
     let mut selected = value_range(&mut reader, first, text, control)?;
@@ -80,7 +81,8 @@ fn child_range(
     array_index: Option<bool>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Range<usize>>, SQLError> {
-    let mut reader = JsonReader::with_control(text, control).with_depth_limit(127);
+    let mut reader = JsonReader::with_control(text, control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let root = next(&mut reader, text, control)?;
     match root.token {
         JsonToken::StartObject if array_index != Some(true) => {

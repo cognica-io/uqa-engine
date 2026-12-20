@@ -11,7 +11,8 @@ fn compare(bytes: &[u8]) {
     let expected = serde_json::from_slice::<serde_json::Value>(bytes);
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
-    let mut reader = JsonReader::from_slice(bytes, &memory, &token).with_depth_limit(127);
+    let mut reader = JsonReader::from_slice(bytes, &memory, &token)
+        .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
     let actual = loop {
         match reader.next_event() {
             Ok(Some(_)) => (),
@@ -78,7 +79,8 @@ fn native_json_diagnostics_preserve_original_syntax_messages_positions_and_eof()
     ] {
         compare(text.as_bytes());
     }
-    for depth in [126, 127, 128, 129] {
+    let limit = crate::json::SERDE_CONTAINER_LIMIT;
+    for depth in [limit - 1, limit, limit + 1, limit + 2] {
         compare(format!("{}0{}", "[".repeat(depth), "]".repeat(depth)).as_bytes());
     }
 }

@@ -71,7 +71,7 @@ impl Frame {
 }
 
 pub(super) fn generic_container_depth(reader: &mut JsonReader<'_, '_>) -> JsonResult<()> {
-    if reader.stack.frames().len() > 127 {
+    if reader.stack.frames().len() > crate::json::SERDE_CONTAINER_LIMIT {
         return Err(JsonDiagnostic::from(JsonSyntaxError {
             kind: JsonSyntaxKind::DepthLimit,
             position: reader.position(),

@@ -24,7 +24,8 @@ pub(super) struct Reader<'a, 'c> {
 impl<'a, 'c> Reader<'a, 'c> {
     pub(super) fn new(text: &'a str, control: ProductionControl<'c>) -> Self {
         Self {
-            reader: JsonReader::with_control(text, &control).with_depth_limit(127),
+            reader: JsonReader::with_control(text, &control)
+                .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT),
             text,
             range: 0..0,
             control,

@@ -79,8 +79,8 @@ fn ordered_primitives<'a>(
     input: &'a str,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<PrimitiveMembers<'a>>> {
-    let mut reader =
-        JsonReader::new(input, control.memory(), control.cancellation()).with_depth_limit(127);
+    let mut reader = JsonReader::new(input, control.memory(), control.cancellation())
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     if !matches!(
         reader
             .next_event()

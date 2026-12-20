@@ -59,7 +59,7 @@ impl Expr {
             original,
             invoking,
         };
-        Ok(read(text, 128, &values)?)
+        Ok(read(text, uqa_core::json::SERDE_RECURSION_LIMIT, &values)?)
     }
 
     /// Decode stored expression syntax, including query, mutation-CTE and window children, without executing SQL or resolving catalog names. The returned native tree retains the supplied allocation allowance.
@@ -74,7 +74,7 @@ impl Expr {
             original,
             invoking,
         };
-        Ok(read_query(text, 128, &values)?.into())
+        Ok(read_query(text, uqa_core::json::SERDE_RECURSION_LIMIT, &values)?.into())
     }
 
     /// Decode stored expression syntax without an external allocation or cancellation scope.

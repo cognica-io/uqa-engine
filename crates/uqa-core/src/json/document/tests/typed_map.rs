@@ -13,8 +13,8 @@ fn compare_map(text: &str) {
     let memory = MemoryBudget::new(8 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
-    let mut reader =
-        JsonReader::from_slice_with_control(text.as_bytes(), &control).with_depth_limit(127);
+    let mut reader = JsonReader::from_slice_with_control(text.as_bytes(), &control)
+        .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
     let actual = crate::json::work::inline(async {
         let document =
             JsonDocument::read_map_with_work(&mut reader, &control, &mut (), protocol()).await?;

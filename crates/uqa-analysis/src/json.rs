@@ -98,7 +98,7 @@ impl<'a> Input<'a> {
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
             reader: JsonReader::from_slice_with_control(bytes, &ProductionControl::uncontrolled())
-                .with_depth_limit(127),
+                .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT),
         }
     }
 

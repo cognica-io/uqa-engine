@@ -15,7 +15,7 @@ use uqa_core::{
 };
 
 fn read<T: Stored>(text: &str, values: &Values<'_>) -> Result<Produced<T>, InputError> {
-    read_at_depth(text, 128, values)
+    read_at_depth(text, uqa_core::json::SERDE_RECURSION_LIMIT, values)
 }
 
 fn read_at_depth<T: Stored>(
@@ -77,7 +77,10 @@ macro_rules! entry {
 
             /// Construct native stored syntax without an external allocation or cancellation scope.
             pub fn from_stored_json_uncontrolled(text: &str) -> Result<Self, SQLError> {
-                Self::from_stored_json_uncontrolled_at_depth(text, 128)
+                Self::from_stored_json_uncontrolled_at_depth(
+                    text,
+                    uqa_core::json::SERDE_RECURSION_LIMIT,
+                )
             }
 
             pub(crate) fn from_stored_json_uncontrolled_at_depth(

@@ -11,6 +11,14 @@ use crate::{
     CancellationToken, QueryCancelled,
 };
 
+/// Initial recursion allowance for formats decoded like `serde_json`. The
+/// decoder consumes a level before entering an array or object and rejects
+/// a zero remainder. Scalar values do not consume a level.
+pub const SERDE_RECURSION_LIMIT: usize = 128;
+
+/// Maximum simultaneous open containers in an ordinary `serde_json` value.
+pub const SERDE_CONTAINER_LIMIT: usize = SERDE_RECURSION_LIMIT - 1;
+
 mod diagnostics;
 mod document;
 pub use document::{JsonDocument, JsonValue, JsonValueKind};
