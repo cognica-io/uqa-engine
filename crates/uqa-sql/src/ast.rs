@@ -73,7 +73,9 @@ mod type_privileges;
 mod types;
 
 pub use acl_role_specification::RoleRecipient;
-pub use array_access::{ArrayAccess, ArraySliceBounds, MAX_ARRAY_SUBSCRIPT_DIMENSIONS};
+pub use array_access::{
+    validate_array_dimensions, ArrayAccess, ArraySliceBounds, MAX_ARRAY_SUBSCRIPT_DIMENSIONS,
+};
 pub use assignment_target::{
     AssignmentBinding, AssignmentPathStep, AssignmentStep, AssignmentTarget, AssignmentTargets,
     MultipleAssignmentTargets,

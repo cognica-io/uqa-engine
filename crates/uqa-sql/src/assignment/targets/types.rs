@@ -104,15 +104,7 @@ fn next_type<E>(
                     ));
                 }
             };
-            if steps.len() > 6 {
-                return Err(error(
-                    "54000",
-                    format!(
-                        "number of array dimensions ({}) exceeds the maximum allowed (6)",
-                        steps.len()
-                    ),
-                ));
-            }
+            crate::ast::validate_array_dimensions(steps.len())?;
             if steps
                 .iter()
                 .any(|step| matches!(step, AssignmentStep::Slice { .. }))

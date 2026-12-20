@@ -12,7 +12,18 @@ use super::FunctionDispatch;
 use crate::SQLError;
 
 /// `PostgreSQL`'s admitted array-subscript rank, checked after input analysis.
-pub const MAX_ARRAY_SUBSCRIPT_DIMENSIONS: usize = 6;
+pub const MAX_ARRAY_SUBSCRIPT_DIMENSIONS: usize = uqa_core::ArrayValue::MAX_DIMENSIONS;
+
+/// Validate a PostgreSQL array's rank when parsing, constructing or accessing it.
+pub fn validate_array_dimensions(rank: usize) -> Result<(), SQLError> {
+    if rank > MAX_ARRAY_SUBSCRIPT_DIMENSIONS {
+        return Err(SQLError::Routine{
+            sqlstate:"54000".into(),
+            message:format!("number of array dimensions ({rank}) exceeds the maximum allowed ({MAX_ARRAY_SUBSCRIPT_DIMENSIONS})"),
+        });
+    }
+    Ok(())
+}
 
 /// Only absent syntax sets a bit. A supplied NULL is an ordinary bound expression.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,13 +114,7 @@ impl ArrayAccess {
     }
 
     pub fn validate_dimensions(self) -> Result<(), SQLError> {
-        if self.dimensions > MAX_ARRAY_SUBSCRIPT_DIMENSIONS {
-            return Err(SQLError::Routine {
-                sqlstate: "54000".into(),
-                message: format!("number of array dimensions ({}) exceeds the maximum allowed ({MAX_ARRAY_SUBSCRIPT_DIMENSIONS})", self.dimensions),
-            });
-        }
-        Ok(())
+        validate_array_dimensions(self.dimensions)
     }
 
     #[must_use]

@@ -271,15 +271,7 @@ impl<'a> Cursor<'a> {
 
     fn shape(&mut self, element: &ColumnType) -> Result<Shape> {
         let rank = self.length()?;
-        if rank > ArrayValue::MAX_DIMENSIONS {
-            return Err(SQLError::Routine {
-                sqlstate: "54000".into(),
-                message: format!(
-                    "number of array dimensions ({rank}) exceeds the maximum allowed ({})",
-                    ArrayValue::MAX_DIMENSIONS
-                ),
-            });
-        }
+        crate::ast::validate_array_dimensions(rank)?;
         if !matches!(self.i32()?, 0 | 1) {
             return Err(invalid("invalid array flags"));
         }
