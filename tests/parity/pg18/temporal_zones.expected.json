@@ -1,0 +1,302 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SET TIME ZONE 'America/New_York'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ny"
+    },
+    {
+      "sql": "SELECT timestamptz '2024-02-01 01:00+00' AS winter, timestamptz '2024-07-01 01:00+00' AS summer, timestamptz 'infinity' AS forever, timestamptz '-infinity' AS before",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "winter",
+            "summer",
+            "forever",
+            "before"
+          ],
+          "type_oids": [
+            1184,
+            1184,
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-01-31 20:00:00-05",
+              "2024-06-30 21:00:00-04",
+              "infinity",
+              "-infinity"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "season"
+    },
+    {
+      "sql": "SELECT '2024-02-01 01:00+00'::timestamptz::text AS result, CAST(to_timestamp(0) AS text) AS epoch_value, format('%s',to_timestamp('2024-03-05 10:20','YYYY-MM-DD HH24:MI')) AS picture",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result",
+            "epoch_value",
+            "picture"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "2024-01-31 20:00:00-05",
+              "1969-12-31 19:00:00-05",
+              "2024-03-05 10:20:00-05"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cast"
+    },
+    {
+      "sql": "SELECT ARRAY['2024-02-01 01:00+00'::timestamptz,'2024-07-01 01:00+00'::timestamptz] AS instants",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "instants"
+          ],
+          "type_oids": [
+            1185
+          ],
+          "rows": [
+            [
+              "{\"2024-01-31 20:00:00-05\",\"2024-06-30 21:00:00-04\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array"
+    },
+    {
+      "sql": "SELECT to_json(timestamptz '2024-02-01 01:00+00') AS winter, to_json(timestamp '2024-02-01 01:00') AS plain, to_jsonb(timestamptz '2024-03-10 07:00+00') AS summer",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "winter",
+            "plain",
+            "summer"
+          ],
+          "type_oids": [
+            114,
+            114,
+            3802
+          ],
+          "rows": [
+            [
+              "\"2024-01-31T20:00:00-05:00\"",
+              "\"2024-02-01T01:00:00\"",
+              "\"2024-03-10T03:00:00-04:00\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json"
+    },
+    {
+      "sql": "SELECT '2024-12-31 23:59:59'::timestamp AS plain, '23:45:00-01'::timetz AS with_offset, '24:00'::time AS no_zone",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "plain",
+            "with_offset",
+            "no_zone"
+          ],
+          "type_oids": [
+            1114,
+            1266,
+            1083
+          ],
+          "rows": [
+            [
+              "2024-12-31 23:59:59",
+              "23:45:00-01",
+              "24:00:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "literal"
+    },
+    {
+      "sql": "SET TIME ZONE 'Asia/Kathmandu'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nepal"
+    },
+    {
+      "sql": "SELECT timestamptz '1900-01-01 00:00+00' AS historic_offset, timestamptz '2024-02-01 23:50+00' AS this_century, timestamptz '294276-12-31 23:59:59.999999+00' AS last",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "historic_offset",
+            "this_century",
+            "last"
+          ],
+          "type_oids": [
+            1184,
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "1900-01-01 05:41:16+05:41:16",
+              "2024-02-02 05:35:00+05:45",
+              "294277-01-01 05:44:59.999999+05:45"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "historical"
+    },
+    {
+      "sql": "SELECT to_timestamp('294277-01-01 00:00:00+01','YYYY-MM-DD HH24:MI:SSTZH') AS after_end",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "after_end"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "294277-01-01 04:45:00+05:45"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "max_local"
+    },
+    {
+      "sql": "SELECT to_timestamp('4714-11-23 BC 23:00-02','YYYY-MM-DD BC HH24:MITZH') AS before_start",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "before_start"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "4714-11-24 06:41:16+05:41:16 BC"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "min_local"
+    },
+    {
+      "sql": "SET TIME ZONE 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    }
+  ]
+}

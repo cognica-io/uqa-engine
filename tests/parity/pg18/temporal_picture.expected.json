@@ -1,0 +1,811 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SET TIME ZONE 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "utc"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-05 10:20', 'YYYY-MM-DD HH24:MI') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 10:20:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "basic"
+    },
+    {
+      "sql": "SELECT to_timestamp('05 Mar 2024 10:20:30.5 PM', 'DD Mon YYYY HH12:MI:SS.MS AM') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 22:20:30.5+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pm"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024', 'YYYY') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-01-01 00:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "year"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-06-22 12:57 A.M.', 'YYYY-MM-DD HH:MI A.M.') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-06-22 00:57:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "midnight"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-06-22 12:00 PM', 'YYYY-MM-DD HH12:MI PM') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-06-22 12:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "noon"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-02-29T23:45:56.123456', 'FXYYYY-MM-DD\"T\"HH24:MI:SS.US') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-02-29 23:45:56.123456+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "literal"
+    },
+    {
+      "sql": "SELECT to_timestamp('20240305 123456.512349', 'YYYYMMDD HH24MISS.FF5') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 12:34:56.51235+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fifth"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024 060 12:30:00.123 000456', 'YYYY DDD HH24:MI:SS.MS US') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-02-29 12:30:00.123456+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinal"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-01 45678', 'YYYY-MM-DD SSSSS') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-01 12:41:18+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "daytime"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-2 07:32', 'IYYY-IW-ID HH24:MI') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-01-16 07:32:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "iso"
+    },
+    {
+      "sql": "SELECT to_timestamp('2451545 00:01', 'J HH24:MI') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2000-01-01 00:01:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "jday"
+    },
+    {
+      "sql": "SELECT to_timestamp('1999 December 1st', 'YYYY FMMonth FMDDth') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "1999-12-01 00:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "full"
+    },
+    {
+      "sql": "SELECT to_timestamp('0001-03-04 BC', 'YYYY-MM-DD BC') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "0001-03-04 00:00:00+00 BC"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "era"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 +05:30', 'YYYY-MM-DD HH24:MI TZH:TZM') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 06:30:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zone"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 -00:45', 'YYYY-MM-DD HH24:MI TZH:TZM') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 12:45:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "negative"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 -07:45', 'YYYY-MM-DD HH24:MI OF') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 19:45:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "offset"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 est', 'YYYY-MM-DD HH24:MI TZ') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-05 17:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "abbr"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-07-01 12:00 PDT', 'YYYY-MM-DD HH24:MI TZ') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-07-01 19:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dstzone"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-07-01 12:00 +03:30', 'YYYY-MM-DD HH24:MI TZ') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-07-01 08:30:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zone_digits"
+    },
+    {
+      "sql": "SELECT to_timestamp('2000 -10', 'YYYY TZH') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2000-01-01 10:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "neg_sep"
+    },
+    {
+      "sql": "SELECT to_timestamp('2000 -10', 'YYYY  TZH') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "1999-12-31 14:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "neg_extra"
+    },
+    {
+      "sql": "SELECT to_timestamp('x', 'YYYY') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22007",
+        "message": "invalid value \"x\" for \"YYYY\"",
+        "detail": "Value must be an integer.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-02-30', 'YYYY-MM-DD') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "date/time field value out of range: \"2024-02-30\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-01-12 13', 'YYYY-MM-DD HH12') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22007",
+        "message": "hour \"13\" is invalid for the 12-hour clock",
+        "detail": null,
+        "hint": "Use the 24-hour clock, or give an hour between 1 and 12."
+      },
+      "results": [],
+      "notices": [],
+      "id": "hour"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-01-01 24', 'YYYY-MM-DD HH24') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "date/time field value out of range: \"2024-01-01 24\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "half"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-01-12 -16:00', 'YYYY-MM-DD TZH:TZM') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22009",
+        "message": "time zone displacement out of range: \"2024-01-12 -16:00\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_offset"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-01-12 04:60', 'YYYY-MM-DD TZH:TZM') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22009",
+        "message": "time zone displacement out of range: \"2024-01-12 04:60\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_minute"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-01-12 Abc 1', 'YYYY-MM-DD TZ') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22007",
+        "message": "invalid value \"Abc 1\" for \"TZ\"",
+        "detail": "Time zone abbreviation is not recognized.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_zone"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024 1996', 'YYYY YYYY') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22007",
+        "message": "conflicting values for \"YYYY\" field in formatting string",
+        "detail": "This value contradicts a previous setting for the same field type.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "inconsistent"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024 01', 'YYYY IW') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22007",
+        "message": "invalid combination of date conventions",
+        "detail": null,
+        "hint": "Do not mix Gregorian and ISO week date conventions in a formatting template."
+      },
+      "results": [],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT to_timestamp('300000-01-01', 'YYYY-MM-DD') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "timestamp out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "big"
+    },
+    {
+      "sql": "SELECT to_timestamp('', '') AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "0001-01-01 00:00:00+00 BC"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zero"
+    },
+    {
+      "sql": "SELECT to_timestamp(NULL::text, 'YYYY') AS missing, to_timestamp('invalid', NULL) AS no_format, to_timestamp(1700000000) AS epoch, to_date('2024-03-05','YYYY-MM-DD') AS date_value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "missing",
+            "no_format",
+            "epoch",
+            "date_value"
+          ],
+          "type_oids": [
+            1184,
+            1184,
+            1184,
+            1082
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              "2023-11-14 22:13:20+00",
+              "2024-03-05"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed"
+    },
+    {
+      "sql": "SELECT to_timestamp(1, 'YYYY') AS invalid",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function to_timestamp(integer, unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong"
+    },
+    {
+      "sql": "SET TIME ZONE 'America/New_York'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ny"
+    },
+    {
+      "sql": "SELECT to_timestamp('2024-03-10 02:30','YYYY-MM-DD HH24:MI') AS gap, to_timestamp('2024-11-03 01:30','YYYY-MM-DD HH24:MI') AS fold, to_timestamp('2024-03-10 02:30 UTC','YYYY-MM-DD HH24:MI TZ') AS specified",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "gap",
+            "fold",
+            "specified"
+          ],
+          "type_oids": [
+            1184,
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-10 03:30:00-04",
+              "2024-11-03 01:30:00-05",
+              "2024-03-09 21:30:00-05"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dst"
+    },
+    {
+      "sql": "SET TIME ZONE 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    }
+  ]
+}

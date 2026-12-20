@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "set_zone",
+      "sql": "SET TimeZone = 'UTC'"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid, proname, prosrc, prorettype, proargtypes, proisstrict, provolatile, proparallel FROM pg_proc WHERE proname IN ('date_bin','to_timestamp','to_date') ORDER BY oid"
+    },
+    {
+      "id": "positive",
+      "sql": "SELECT date_bin('15 minutes', '2024-01-01 10:23'::timestamp, '2024-01-01') AS bucket, pg_catalog.date_bin('15 minutes', '2024-01-01 10:23'::timestamp, '2024-01-01 00:05') AS offset_bucket"
+    },
+    {
+      "id": "negative",
+      "sql": "SELECT date_bin('15 min', timestamp '1999-12-31 23:59:59.999999', '2000-01-01') AS pre, date_bin('1 day', timestamp '2024-01-01 00:00', '2100-01-01') AS boundary, date_bin('3 microseconds',timestamp '1999-12-31 23:59:59.999999','2000-01-01') AS micros"
+    },
+    {
+      "id": "tz",
+      "sql": "SELECT date_bin('15 minutes', '2024-01-01 10:23:00+00'::timestamptz, '2024-01-01 00:00:00+00') AS bucket, date_bin('1 day',date '2024-01-01','2000-01-01') AS from_date, date_bin('1 hour','2024-01-01 03:12','2024-01-01') AS literals"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT date_bin('1 day -23 hours',timestamp '2024-02-05 01:20',timestamptz '2020-01-01') AS zoned, date_bin('1 second',timestamp '2024-02-05 01:20',date '2000-01-01') AS civil"
+    },
+    {
+      "id": "nulls",
+      "sql": "SELECT date_bin(NULL,timestamp '2000-01-01','2000-01-01') AS stride, date_bin('0',NULL::timestamp,'2000-01-01') AS value, date_bin('1 month','infinity'::timestamptz,NULL) AS origin"
+    },
+    {
+      "id": "ny",
+      "sql": "SET TIME ZONE 'America/New_York'"
+    },
+    {
+      "id": "dst",
+      "sql": "SELECT date_bin('1 day',timestamptz '2024-03-11 01:10','2024-03-09 00:00') AS spring, date_bin('1 day',timestamptz '2024-11-04 01:10','2024-11-02 00:00') AS fall"
+    },
+    {
+      "id": "reset",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "infinite",
+      "sql": "SELECT date_bin('0','infinity'::timestamp,'-infinity') AS positive, date_bin('1 month','-infinity'::timestamptz,'infinity') AS negative"
+    },
+    {
+      "id": "origin",
+      "sql": "SELECT date_bin('1 second',timestamp '2001-01-01','-infinity') AS result"
+    },
+    {
+      "id": "infinity",
+      "sql": "SELECT date_bin('infinity'::interval,'2001-01-01'::timestamptz,'2000-01-01') AS result"
+    },
+    {
+      "id": "months",
+      "sql": "SELECT date_bin('1 month','2001-01-01'::timestamp,'2000-01-01') AS result"
+    },
+    {
+      "id": "bad_stride",
+      "sql": "SELECT date_bin('-1 min','2001-01-01'::timestamptz,'2000-01-01') AS result"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT date_bin('0 min','2001-01-01'::timestamp,'2000-01-01') AS result"
+    },
+    {
+      "id": "overflow",
+      "sql": "SELECT date_bin('107000000 days','2001-01-01'::timestamp,'2000-01-01') AS result"
+    },
+    {
+      "id": "diff",
+      "sql": "SELECT date_bin('1 second',timestamp '294276-12-30','4713-01-01 BC') AS result"
+    },
+    {
+      "id": "underflow",
+      "sql": "SELECT date_bin('10000 days','4713-01-01 BC'::timestamp,'2001-02-03') AS result"
+    },
+    {
+      "id": "wrong",
+      "sql": "SELECT date_bin(1,timestamp '2000-01-01','2000-01-01') AS result"
+    }
+  ]
+}

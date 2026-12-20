@@ -451,6 +451,7 @@ mod shared_memory;
 mod statistics_and_catalogs;
 mod subscriptions;
 mod table_placement;
+mod temporal_routines;
 mod temporary_search_path;
 mod text_search_catalogs;
 mod timezones;

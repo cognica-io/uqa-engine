@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ny",
+      "sql": "SET TIME ZONE 'America/New_York'"
+    },
+    {
+      "id": "season",
+      "sql": "SELECT timestamptz '2024-02-01 01:00+00' AS winter, timestamptz '2024-07-01 01:00+00' AS summer, timestamptz 'infinity' AS forever, timestamptz '-infinity' AS before"
+    },
+    {
+      "id": "cast",
+      "sql": "SELECT '2024-02-01 01:00+00'::timestamptz::text AS result, CAST(to_timestamp(0) AS text) AS epoch_value, format('%s',to_timestamp('2024-03-05 10:20','YYYY-MM-DD HH24:MI')) AS picture"
+    },
+    {
+      "id": "array",
+      "sql": "SELECT ARRAY['2024-02-01 01:00+00'::timestamptz,'2024-07-01 01:00+00'::timestamptz] AS instants"
+    },
+    {
+      "id": "json",
+      "sql": "SELECT to_json(timestamptz '2024-02-01 01:00+00') AS winter, to_json(timestamp '2024-02-01 01:00') AS plain, to_jsonb(timestamptz '2024-03-10 07:00+00') AS summer"
+    },
+    {
+      "id": "literal",
+      "sql": "SELECT '2024-12-31 23:59:59'::timestamp AS plain, '23:45:00-01'::timetz AS with_offset, '24:00'::time AS no_zone"
+    },
+    {
+      "id": "nepal",
+      "sql": "SET TIME ZONE 'Asia/Kathmandu'"
+    },
+    {
+      "id": "historical",
+      "sql": "SELECT timestamptz '1900-01-01 00:00+00' AS historic_offset, timestamptz '2024-02-01 23:50+00' AS this_century, timestamptz '294276-12-31 23:59:59.999999+00' AS last"
+    },
+    {
+      "id": "max_local",
+      "sql": "SELECT to_timestamp('294277-01-01 00:00:00+01','YYYY-MM-DD HH24:MI:SSTZH') AS after_end"
+    },
+    {
+      "id": "min_local",
+      "sql": "SELECT to_timestamp('4714-11-23 BC 23:00-02','YYYY-MM-DD BC HH24:MITZH') AS before_start"
+    },
+    {
+      "id": "reset",
+      "sql": "SET TIME ZONE 'UTC'"
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT 'date_bin(interval,timestamp,timestamp)'::regprocedure::oid AS plain_oid, 'date_bin(interval,timestamptz,timestamptz)'::regprocedure::oid AS zoned_oid, 'to_timestamp(text,text)'::regprocedure::oid AS picture_oid, 'to_timestamp(float8)'::regprocedure::oid AS epoch_oid"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE clock_events(id int PRIMARY KEY, local_time timestamp, raw text, CONSTRAINT on_day CHECK (date_bin('1 day',local_time, timestamp '2000-01-01') = to_date(raw,'YYYY-MM-DD')::timestamp))"
+    },
+    {
+      "id": "index",
+      "sql": "CREATE INDEX clock_bucket ON clock_events (date_bin('1 hour', local_time, timestamp '2000-01-01'))"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW clock_summary AS SELECT id, date_bin('15 min', local_time, timestamp '2000-01-01 00:05') AS plain, date_bin('15 min', to_timestamp(raw,'YYYY-MM-DD HH24:MI TZH:TZM'), timestamptz '2000-01-01 00:05 +00') AS zoned FROM clock_events"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO clock_events VALUES (1,'2024-02-29 12:37:03','2024-02-29 12:37 +05:30'),(2,'1999-12-31 23:50','1999-12-31 23:50 -04:00')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM clock_summary ORDER BY id"
+    },
+    {
+      "id": "reject",
+      "sql": "INSERT INTO clock_events VALUES (3,'2024-06-14','2024-06-15 16:50 +00:00')"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA clock_shadow"
+    },
+    {
+      "id": "user_bin",
+      "sql": "CREATE FUNCTION clock_shadow.date_bin(interval, timestamp, timestamp) RETURNS text LANGUAGE SQL IMMUTABLE RETURN 'user bin'::text"
+    },
+    {
+      "id": "user_picture",
+      "sql": "CREATE FUNCTION clock_shadow.to_timestamp(text, text) RETURNS text LANGUAGE SQL IMMUTABLE RETURN 'user picture'::text"
+    },
+    {
+      "id": "shadow",
+      "sql": "SET search_path = clock_shadow, pg_catalog, public"
+    },
+    {
+      "id": "local",
+      "sql": "SELECT date_bin('1 min'::interval, timestamp '2001-01-01', timestamp '2000-01-01') AS custom_bin, pg_catalog.date_bin('1 min',timestamp '2001-01-01',timestamp '2000-01-01') AS builtin_bin, to_timestamp('bad'::text,'YYYY'::text) AS custom_time, pg_catalog.to_timestamp('2024','YYYY') AS builtin_time, to_timestamp(0) AS epoch"
+    },
+    {
+      "id": "stored",
+      "sql": "SELECT * FROM clock_summary ORDER BY id"
+    },
+    {
+      "id": "restore_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "prepare",
+      "sql": "PREPARE stamp_read(text) AS SELECT to_timestamp($1, 'YYYY-MM-DD HH24:MI') AS value"
+    },
+    {
+      "id": "utc",
+      "sql": "EXECUTE stamp_read('2024-05-07 09:05')"
+    },
+    {
+      "id": "zone",
+      "sql": "SET TIME ZONE 'Asia/Kathmandu'"
+    },
+    {
+      "id": "nepal",
+      "sql": "EXECUTE stamp_read('2024-05-07 09:05')"
+    },
+    {
+      "id": "done",
+      "sql": "DEALLOCATE stamp_read"
+    },
+    {
+      "id": "reset",
+      "sql": "SET TIME ZONE 'UTC'"
+    }
+  ]
+}

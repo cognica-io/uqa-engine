@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "utc",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "basic",
+      "sql": "SELECT to_timestamp('2024-03-05 10:20', 'YYYY-MM-DD HH24:MI') AS result"
+    },
+    {
+      "id": "pm",
+      "sql": "SELECT to_timestamp('05 Mar 2024 10:20:30.5 PM', 'DD Mon YYYY HH12:MI:SS.MS AM') AS result"
+    },
+    {
+      "id": "year",
+      "sql": "SELECT to_timestamp('2024', 'YYYY') AS result"
+    },
+    {
+      "id": "midnight",
+      "sql": "SELECT to_timestamp('2024-06-22 12:57 A.M.', 'YYYY-MM-DD HH:MI A.M.') AS result"
+    },
+    {
+      "id": "noon",
+      "sql": "SELECT to_timestamp('2024-06-22 12:00 PM', 'YYYY-MM-DD HH12:MI PM') AS result"
+    },
+    {
+      "id": "literal",
+      "sql": "SELECT to_timestamp('2024-02-29T23:45:56.123456', 'FXYYYY-MM-DD\"T\"HH24:MI:SS.US') AS result"
+    },
+    {
+      "id": "fifth",
+      "sql": "SELECT to_timestamp('20240305 123456.512349', 'YYYYMMDD HH24MISS.FF5') AS result"
+    },
+    {
+      "id": "ordinal",
+      "sql": "SELECT to_timestamp('2024 060 12:30:00.123 000456', 'YYYY DDD HH24:MI:SS.MS US') AS result"
+    },
+    {
+      "id": "daytime",
+      "sql": "SELECT to_timestamp('2024-03-01 45678', 'YYYY-MM-DD SSSSS') AS result"
+    },
+    {
+      "id": "iso",
+      "sql": "SELECT to_timestamp('2024-03-2 07:32', 'IYYY-IW-ID HH24:MI') AS result"
+    },
+    {
+      "id": "jday",
+      "sql": "SELECT to_timestamp('2451545 00:01', 'J HH24:MI') AS result"
+    },
+    {
+      "id": "full",
+      "sql": "SELECT to_timestamp('1999 December 1st', 'YYYY FMMonth FMDDth') AS result"
+    },
+    {
+      "id": "era",
+      "sql": "SELECT to_timestamp('0001-03-04 BC', 'YYYY-MM-DD BC') AS result"
+    },
+    {
+      "id": "zone",
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 +05:30', 'YYYY-MM-DD HH24:MI TZH:TZM') AS result"
+    },
+    {
+      "id": "negative",
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 -00:45', 'YYYY-MM-DD HH24:MI TZH:TZM') AS result"
+    },
+    {
+      "id": "offset",
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 -07:45', 'YYYY-MM-DD HH24:MI OF') AS result"
+    },
+    {
+      "id": "abbr",
+      "sql": "SELECT to_timestamp('2024-03-05 12:00 est', 'YYYY-MM-DD HH24:MI TZ') AS result"
+    },
+    {
+      "id": "dstzone",
+      "sql": "SELECT to_timestamp('2024-07-01 12:00 PDT', 'YYYY-MM-DD HH24:MI TZ') AS result"
+    },
+    {
+      "id": "zone_digits",
+      "sql": "SELECT to_timestamp('2024-07-01 12:00 +03:30', 'YYYY-MM-DD HH24:MI TZ') AS result"
+    },
+    {
+      "id": "neg_sep",
+      "sql": "SELECT to_timestamp('2000 -10', 'YYYY TZH') AS result"
+    },
+    {
+      "id": "neg_extra",
+      "sql": "SELECT to_timestamp('2000 -10', 'YYYY  TZH') AS result"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT to_timestamp('x', 'YYYY') AS result"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT to_timestamp('2024-02-30', 'YYYY-MM-DD') AS result"
+    },
+    {
+      "id": "hour",
+      "sql": "SELECT to_timestamp('2024-01-12 13', 'YYYY-MM-DD HH12') AS result"
+    },
+    {
+      "id": "half",
+      "sql": "SELECT to_timestamp('2024-01-01 24', 'YYYY-MM-DD HH24') AS result"
+    },
+    {
+      "id": "bad_offset",
+      "sql": "SELECT to_timestamp('2024-01-12 -16:00', 'YYYY-MM-DD TZH:TZM') AS result"
+    },
+    {
+      "id": "bad_minute",
+      "sql": "SELECT to_timestamp('2024-01-12 04:60', 'YYYY-MM-DD TZH:TZM') AS result"
+    },
+    {
+      "id": "bad_zone",
+      "sql": "SELECT to_timestamp('2024-01-12 Abc 1', 'YYYY-MM-DD TZ') AS result"
+    },
+    {
+      "id": "inconsistent",
+      "sql": "SELECT to_timestamp('2024 1996', 'YYYY YYYY') AS result"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT to_timestamp('2024 01', 'YYYY IW') AS result"
+    },
+    {
+      "id": "big",
+      "sql": "SELECT to_timestamp('300000-01-01', 'YYYY-MM-DD') AS result"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT to_timestamp('', '') AS result"
+    },
+    {
+      "id": "typed",
+      "sql": "SELECT to_timestamp(NULL::text, 'YYYY') AS missing, to_timestamp('invalid', NULL) AS no_format, to_timestamp(1700000000) AS epoch, to_date('2024-03-05','YYYY-MM-DD') AS date_value"
+    },
+    {
+      "id": "wrong",
+      "sql": "SELECT to_timestamp(1, 'YYYY') AS invalid"
+    },
+    {
+      "id": "ny",
+      "sql": "SET TIME ZONE 'America/New_York'"
+    },
+    {
+      "id": "dst",
+      "sql": "SELECT to_timestamp('2024-03-10 02:30','YYYY-MM-DD HH24:MI') AS gap, to_timestamp('2024-11-03 01:30','YYYY-MM-DD HH24:MI') AS fold, to_timestamp('2024-03-10 02:30 UTC','YYYY-MM-DD HH24:MI TZ') AS specified"
+    },
+    {
+      "id": "reset",
+      "sql": "SET TIME ZONE 'UTC'"
+    }
+  ]
+}

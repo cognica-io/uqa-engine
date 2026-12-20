@@ -134,6 +134,8 @@ mod sql_window;
 mod sql_window_frame;
 #[path = "queries/sql_window_frames.rs"]
 mod sql_window_frames;
+#[path = "queries/temporal_routines.rs"]
+mod temporal_routines;
 #[path = "queries/values_where_predicates_oracle.rs"]
 mod values_where_predicates_oracle;
 #[path = "queries/within_group_calls_oracle.rs"]
