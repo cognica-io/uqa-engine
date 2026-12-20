@@ -117,6 +117,15 @@ pub(super) struct SelectedFunctionArguments {
 }
 
 impl SelectedFunctionArguments {
+    fn range_input_types<'a>(&'a self, written: Option<&'a FunctionBinding>) -> Option<&'a [u32]> {
+        self.overload
+            .as_ref()
+            .map(|selected| &selected.binding)
+            .or(written)
+            .filter(|selected| selected.is_range_predicate_call())
+            .and_then(FunctionBinding::output_types)
+    }
+
     pub(super) fn is_runtime_callback(&self) -> bool {
         matches!(self.source, FunctionSource::Callback(_))
     }
@@ -740,14 +749,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
             return Ok(output.finish()?);
         }
-        if let Some(inputs) = selection
-            .overload
-            .as_ref()
-            .map(|selected| &selected.binding)
-            .or(binding)
-            .filter(|selected| selected.is_range_predicate_call())
-            .and_then(FunctionBinding::output_types)
-        {
+        if let Some(inputs) = selection.range_input_types(binding) {
             output.reserve(inputs.len())?;
             for &oid in inputs {
                 let ty = crate::expr::type_by_oid_with_control(
