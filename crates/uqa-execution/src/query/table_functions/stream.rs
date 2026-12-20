@@ -95,7 +95,15 @@ impl crate::SQLRowSource<crate::PhysicalRow> for CancellableRows {
 pub fn deferred_table_function_columns(
     call: &TableFunctionCall<'_>,
 ) -> Option<Result<Vec<String>, SQLError>> {
-    deferred_table_function_columns_with_control(call, &ProductionControl::uncontrolled())
+    // A named array element needs the descriptor from the invoking catalog.
+    if call
+        .binding
+        .and_then(uqa_sql::ast::FunctionBinding::composite_element_oid)
+        .is_some()
+    {
+        return None;
+    }
+    deferred_table_function_columns_with_control(call, None, &ProductionControl::uncontrolled())
         .transpose()
         .map(|result| {
             result.map(|columns| {
@@ -108,10 +116,11 @@ pub fn deferred_table_function_columns(
 
 pub(crate) fn deferred_table_function_columns_with_control(
     call: &TableFunctionCall<'_>,
+    catalog: Option<&dyn uqa_sql::expr::composites::CompositeTypeCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Vec<String>>>, SQLError> {
     streaming_builtin(call, control)?
-        .map(|name| builtin_columns(&name, call, call.ordinality, control))
+        .map(|name| builtin_columns(&name, call, catalog, control))
         .transpose()
 }
 
@@ -159,9 +168,19 @@ fn streaming_builtin<'a>(
 fn builtin_columns(
     lower: &str,
     call: &TableFunctionCall<'_>,
-    include_ordinality: bool,
+    catalog: Option<&dyn uqa_sql::expr::composites::CompositeTypeCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
+    if let Some(columns) = uqa_sql::semantics::element_columns_with_control(
+        catalog,
+        call.binding,
+        call.column_aliases,
+        !call.column_types.is_empty(),
+        call.ordinality,
+        control,
+    )? {
+        return Ok(columns);
+    }
     let width = match (
         CatalogRecord::for_call(call.name, call.binding),
         ModelReport::for_call(call.name, call.binding),
@@ -192,7 +211,7 @@ fn builtin_columns(
         call.alias,
         call.column_aliases,
         call.args.len(),
-        include_ordinality,
+        call.ordinality,
         control,
     )
 }
@@ -342,7 +361,12 @@ fn stream_catalog_overload(
         context.eval_hook.require_builtin_execute(binding)?;
     }
     let call = TableFunctionCall { binding, ..call };
-    let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
+    let columns = builtin_columns(
+        name,
+        &call,
+        context.routines.lookup.composite_types(),
+        &names.control,
+    )?;
     if let Some(function) = JSONFunction::table(call.name, binding) {
         let [(_, argument)] = call_args.as_slice() else {
             return Err(uqa_sql::expr::unknown_function_error(name, &call_args));
@@ -386,6 +410,7 @@ fn stream_catalog_overload(
             context,
             &call,
             row.map_or(&empty, |row| &row.schema),
+            columns.len().saturating_sub(usize::from(call.ordinality)),
             evaluated,
         )?
     } else if name == "ts_token_type" {

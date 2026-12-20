@@ -24,9 +24,10 @@ pub(crate) use record::FixedRecordOutput;
 mod selection;
 mod types;
 pub use production::{
-    apply_table_function_aliases_with_control, user_function_composite_result_with_control,
-    user_function_declared_columns_with_control, user_function_output_columns_with_control,
-    user_table_function_columns_with_control, validate_table_function_alias_count_with_control,
+    apply_table_function_aliases_with_control, element_columns_with_control,
+    user_function_composite_result_with_control, user_function_declared_columns_with_control,
+    user_function_output_columns_with_control, user_table_function_columns_with_control,
+    validate_table_function_alias_count_with_control,
 };
 pub(crate) use selection::resolve_table_function_binding_for_types_with_control;
 pub use types::table_function_column_types_with_control;
@@ -105,7 +106,7 @@ pub fn user_function_composite_result(
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
     .map(|ty| {
-        let ColumnType::Composite(reference) = &*ty else {
+        let Some(reference) = ty.composite_reference() else {
             unreachable!("selected composite result")
         };
         crate::expr::composites::descriptor(routines.composite_types(), reference.oid)

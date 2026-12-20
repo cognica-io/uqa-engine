@@ -82,6 +82,11 @@ async fn trigger_handler_type_with_work(
 }
 
 pub trait RoutineTypeCatalog {
+    /// Type conversions visible in the same retained statement catalog.
+    fn routine_cast_catalog(&self) -> Option<&dyn crate::expr::SQLValueCatalog> {
+        None
+    }
+
     /// The registered transform for this type in this language, if present in the current catalog.
     fn transform_oid(
         &self,

@@ -142,3 +142,14 @@ impl CompositeTypeReference {
         )
     }
 }
+
+impl ColumnType {
+    /// The named tuple that supplies this value's physical attributes. A domain
+    /// retains its own identity for coercion, constraints and whole-row results.
+    pub fn composite_reference(&self) -> Option<&CompositeTypeReference> {
+        match crate::type_resolution::base_type(self) {
+            Self::Composite(reference) => Some(reference),
+            _ => None,
+        }
+    }
+}

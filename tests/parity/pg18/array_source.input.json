@@ -1,0 +1,300 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1027_1",
+      "sql": "CREATE TYPE pt AS (x int, y text);"
+    },
+    {
+      "id": "i1027_2",
+      "sql": "CREATE DOMAIN dpt AS pt CHECK ((VALUE).x > 0);"
+    },
+    {
+      "id": "i1027_3",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 'a')::pt]);"
+    },
+    {
+      "id": "i1027_4",
+      "sql": "SELECT x FROM unnest(ARRAY[ROW(1, 'a')::pt]);"
+    },
+    {
+      "id": "i1027_5",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 'a')::pt]) AS u(p, q);"
+    },
+    {
+      "id": "i1027_6",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 'a')::dpt]);"
+    },
+    {
+      "id": "i1027_7",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 'a')::pt], ARRAY[7]);"
+    },
+    {
+      "id": "i1027_8",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 'a')::pt]) WITH ORDINALITY;"
+    },
+    {
+      "id": "i1027_9",
+      "sql": "SELECT * FROM (VALUES (1)) v(n), LATERAL unnest(ARRAY[ROW(n, 'a')::pt]);"
+    },
+    {
+      "id": "i1027_10",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 2)]) AS u(x int, y int);"
+    },
+    {
+      "id": "i1027_11",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 2)]) AS u(x int, y bigint);"
+    },
+    {
+      "id": "i1027_12",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 2)]) AS u(x int);"
+    },
+    {
+      "id": "i1027_13",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1, 2)]);"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT u,pg_typeof(u),u.k,(u).l FROM pg_catalog.unnest(ARRAY[ROW(1,'a')::pt,NULL]) u(k,l)"
+    },
+    {
+      "id": "domain",
+      "sql": "SELECT u,pg_typeof(u),u.x,u.y FROM unnest(ARRAY[ROW(5,'e')::dpt]) AS u"
+    },
+    {
+      "id": "domain_violation",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(-1,'no')::dpt])"
+    },
+    {
+      "id": "both",
+      "sql": "SELECT pg_typeof(g), g.* FROM ROWS FROM (unnest(ARRAY[ROW(1,'a')::pt]), unnest(ARRAY[ROW(3,'c')::dpt,ROW(4,'d')::dpt])) WITH ORDINALITY AS g(x1,y1,x2,y2,n)"
+    },
+    {
+      "id": "ordinal",
+      "sql": "SELECT u,pg_typeof(u),u.x,u.y,u.ordinality FROM unnest(ARRAY[ROW(1,'a')::pt,NULL]) WITH ORDINALITY AS u"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT * FROM unnest(ARRAY[]::pt[]) u"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT * FROM unnest(NULL::dpt[]) u"
+    },
+    {
+      "id": "null_array",
+      "sql": "SELECT * FROM unnest(ARRAY[NULL::pt,NULL,ROW(2,'b')::pt]) u"
+    },
+    {
+      "id": "record_ord",
+      "sql": "SELECT * FROM ROWS FROM (unnest(ARRAY[ROW(3,4)]) AS (a int,b int)) WITH ORDINALITY AS u"
+    },
+    {
+      "id": "record_anon",
+      "sql": "SELECT u,pg_typeof(u),u.x FROM unnest(ARRAY[ROW(1,'a'::text)]) AS u(x int,y text)"
+    },
+    {
+      "id": "record_null",
+      "sql": "SELECT * FROM unnest(ARRAY[NULL::record, ROW(1,2)]) AS u(x int,y int)"
+    },
+    {
+      "id": "record_long",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,2)]) AS u(x int,y int,z int)"
+    },
+    {
+      "id": "record_empty",
+      "sql": "SELECT * FROM unnest(ARRAY[]::record[]) AS u(x int)"
+    },
+    {
+      "id": "record_mixed",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,2),ROW(1,'y'::text)]) AS u(x int,y int)"
+    },
+    {
+      "id": "record_unknown",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,'y')]) AS u(x int,y text)"
+    },
+    {
+      "id": "record_type_mod",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,'y'::varchar(2))]) AS u(x int,y varchar(3))"
+    },
+    {
+      "id": "record_alias",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,2)]) AS u(x,y)"
+    },
+    {
+      "id": "record_duplicated",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,2)]) AS u(x int,x int)"
+    },
+    {
+      "id": "invalid_list",
+      "sql": "SELECT * FROM unnest(ARRAY[]::pt[]) AS u(x int,y text)"
+    },
+    {
+      "id": "invalid_alias",
+      "sql": "SELECT * FROM unnest(ARRAY[]::pt[]) AS u(x,y,z)"
+    },
+    {
+      "id": "onefield",
+      "sql": "CREATE TYPE loc AS (x int)"
+    },
+    {
+      "id": "single",
+      "sql": "SELECT u,pg_typeof(u),u.p FROM unnest(ARRAY[ROW(4)::loc]) AS u(p)"
+    },
+    {
+      "id": "collated",
+      "sql": "CREATE TYPE entry AS (k text COLLATE \"C\", v text)"
+    },
+    {
+      "id": "collation",
+      "sql": "SELECT pg_collation_for(k), pg_collation_for(v) FROM unnest(ARRAY[ROW('a','b')::entry]) u"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE t (id int, items pt[])"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO t VALUES (1,ARRAY[ROW(5,'e')::pt]),(2,ARRAY[]::pt[]),(3,NULL)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW tv AS SELECT t.id, u AS val, u.x, u.y FROM t LEFT JOIN LATERAL unnest(t.items) AS u ON true"
+    },
+    {
+      "id": "stored_pair",
+      "sql": "CREATE VIEW named AS SELECT (u).label FROM unnest(ARRAY[ROW(1,'a')::pt]) AS u(n,label)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT id, val, pg_typeof(val),x,y FROM tv ORDER BY id"
+    },
+    {
+      "id": "limit",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,2)]) AS u(x int) LIMIT 0"
+    },
+    {
+      "id": "lateral",
+      "sql": "SELECT t.id,pg_typeof(g),g,g.a,g.b FROM t LEFT JOIN LATERAL unnest(items) AS g(a,b) ON true ORDER BY t.id"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION xs(a pt[]) RETURNS SETOF integer LANGUAGE SQL AS $$ SELECT u.x FROM unnest(a) AS u $$"
+    },
+    {
+      "id": "stored",
+      "sql": "SELECT * FROM xs(ARRAY[ROW(8,'z')::pt])"
+    },
+    {
+      "id": "base_alias",
+      "sql": "SELECT (u).x FROM unnest(ARRAY[ROW(1,'a')::pt]) AS u(k,l)"
+    },
+    {
+      "id": "field_alias",
+      "sql": "SELECT (u).l,u.l,(u).k,u.k FROM unnest(ARRAY[ROW(1,'a')::pt]) AS u(k,l)"
+    },
+    {
+      "id": "swapped",
+      "sql": "SELECT (u).x,u.x,(u).y,u.y FROM unnest(ARRAY[ROW(1,'a')::pt]) AS u(y,x)"
+    },
+    {
+      "id": "record_wide",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW('abc'::varchar(3))]) AS g(k varchar(2))"
+    },
+    {
+      "id": "record_wide2",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW('abc'::text)]) AS g(k varchar(2))"
+    },
+    {
+      "id": "record_binary",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW('abc'::varchar)]) AS g(k text)"
+    },
+    {
+      "id": "record_numeric",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(4.123::numeric(8,3))]) AS g(k numeric(2,1))"
+    },
+    {
+      "id": "record_oid",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::int)]) AS g(k oid)"
+    },
+    {
+      "id": "record_char",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW('xyz'::char(3))]) AS g(k text)"
+    },
+    {
+      "id": "record_counts",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,2),ROW('x'::text,2)]) AS g(k text,l int)"
+    },
+    {
+      "id": "aliased_view",
+      "sql": "SELECT * FROM named"
+    },
+    {
+      "id": "make_hole",
+      "sql": "CREATE TYPE gap AS (a integer, lost int, b text)"
+    },
+    {
+      "id": "remove",
+      "sql": "ALTER TYPE gap DROP ATTRIBUTE lost"
+    },
+    {
+      "id": "expand",
+      "sql": "SELECT pg_typeof(t), t.*, t FROM unnest(ARRAY[(10,'ten')::gap,NULL]) t"
+    },
+    {
+      "id": "multi",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1,'a')::pt,ROW(2,'b')::pt],ARRAY[ROW(4,'k')::dpt]) WITH ORDINALITY"
+    },
+    {
+      "id": "multi_nested",
+      "sql": "SELECT * FROM unnest(ARRAY[[ROW(1,'a')::pt,NULL],[ROW(2,'b')::pt,ROW(3,'c')::pt]]) AS u"
+    },
+    {
+      "id": "d",
+      "sql": "CREATE DOMAIN allowed AS varchar(10)"
+    },
+    {
+      "id": "dc",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW('abc'::allowed)]) AS t(v text)"
+    },
+    {
+      "id": "cd",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW('abc'::text)]) AS t(v allowed)"
+    },
+    {
+      "id": "rec",
+      "sql": "CREATE FUNCTION fr() RETURNS record LANGUAGE SQL AS $$SELECT ROW('abc'::text)$$"
+    },
+    {
+      "id": "record_v",
+      "sql": "SELECT * FROM fr() AS t(x varchar(1))"
+    },
+    {
+      "id": "record_b",
+      "sql": "SELECT * FROM fr() AS t(x char(2))"
+    },
+    {
+      "id": "record_implicit",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(42)]) AS g(k bigint)"
+    },
+    {
+      "id": "order_alias",
+      "sql": "SELECT g,g.y,g.x,(g).x,(g).y FROM unnest(ARRAY[ROW(2,'z')::dpt]) g(y,x)"
+    },
+    {
+      "id": "record_only_null",
+      "sql": "SELECT * FROM unnest(ARRAY[NULL::record]) AS g(k int)"
+    },
+    {
+      "id": "inner_alias",
+      "sql": "SELECT * FROM ROWS FROM (unnest(ARRAY[ROW(5,'z')::pt]), unnest(ARRAY[ROW(6,7)]) AS (u int,v int)) WITH ORDINALITY AS r (a,b,c,d,e)"
+    },
+    {
+      "id": "scalar",
+      "sql": "SELECT (a).name AS y FROM (SELECT x AS a FROM unnest(ARRAY[ROW(2,'z')::pt]) x(id,name)) t"
+    }
+  ]
+}

@@ -136,6 +136,18 @@ JOIN (VALUES (1), (3)) AS b(m) ON r.n = b.m
 ORDER BY 1;
 ```
 
+Use `FROM f() AS g(a,b)` to give the two fields of a composite domain result the names `a` and `b`. The aliases follow the live attributes of the base composite in declaration order. In an expression, `g` still has the domain type when no column has that name. A NULL result supplies NULL for every field. Expanding a result leaves the stored value unchanged.
+
+The function returns one domain value per result and applies its constraints before field expansion. The final statement of a SQL function declared to return this domain must return one assignable column. Returning the individual fields as separate columns raises `42P13`.
+
+```sql execute
+CREATE TYPE line_item AS (sku text, quantity integer);
+CREATE DOMAIN positive_item AS line_item CHECK ((VALUE).quantity > 0);
+CREATE FUNCTION sample_item() RETURNS positive_item LANGUAGE SQL AS
+    $$ SELECT ROW('pen', 2)::line_item::positive_item $$;
+SELECT g.a, g.b, pg_typeof(g) FROM sample_item() AS g(a, b);
+```
+
 For a single function with a scalar result, `FROM function(arguments) AS g(v)` exposes each value as `g.v`. An expression can also use `g` itself when no input column has that name. Both references preserve the result type, collation and NULLs. The alias of a function that returns a named composite keeps the composite type even when it has only one field. Multiple functions in `ROWS FROM` and sources with `WITH ORDINALITY` expose an anonymous record. A parenthesized field selection such as `(g).v` requires a composite value and reports `42809` for a scalar.
 
 ```sql execute

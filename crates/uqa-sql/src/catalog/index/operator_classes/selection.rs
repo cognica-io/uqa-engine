@@ -239,5 +239,5 @@ fn accepts(
             cast.context == CastContext::Implicit && cast.conversion == CastConversion::Binary
         );
     }
-    binding::accepts_input(row.input, ty, control)
+    crate::type_resolution::binary_coercible_to_oid(row.input, ty, control)
 }

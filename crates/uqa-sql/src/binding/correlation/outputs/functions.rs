@@ -43,7 +43,16 @@ pub(super) fn columns(
         && crate::semantics::is_builtin_table_function(
             &crate::semantics::builtin_function_dispatch_name_with_control(name, control)?,
         );
-    let names = if builtin {
+    let names = if let Some(columns) = crate::semantics::element_columns_with_control(
+        context.routines.composite_types(),
+        binding,
+        aliases,
+        typed,
+        ordinality,
+        control,
+    )? {
+        columns
+    } else if builtin {
         crate::semantics::bound_table_function_empty_schema_with_control(
             name,
             binding,

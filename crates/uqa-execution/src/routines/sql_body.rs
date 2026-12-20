@@ -296,7 +296,8 @@ fn result_value(
                             validate_sql_function_record(types, source, &target)?;
                         }
                     }
-                    let fields = row_fields(value, expected.len(), Some(expressions))?;
+                    let mut fields = row_fields(value, expected.len(), Some(expressions))?;
+                    uqa_sql::routines::result_check::relabel_record_fields(&mut fields, expected);
                     return Ok(Value::Record(
                         expected
                             .iter()
@@ -372,7 +373,7 @@ fn output_values(
     }
 }
 
-pub(super) fn row_fields(
+pub(crate) fn row_fields(
     value: Value,
     expected: usize,
     engine: Option<&dyn uqa_sql::expr::EngineHook>,

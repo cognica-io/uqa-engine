@@ -25,6 +25,7 @@ pub use anonymous::run_do_block;
 pub use execution::{
     execute_event_trigger_routine, execute_trigger_routine, execute_trigger_routine_with_tuple,
 };
+pub(crate) use handlers::record_element_rows;
 pub use handlers::{
     call_bound_user_scalar_function, call_bound_user_scalar_function_with_descriptions,
     call_bound_user_table_function, call_bound_user_table_function_with_descriptions,

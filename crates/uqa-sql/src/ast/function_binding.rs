@@ -65,6 +65,9 @@ pub enum FunctionValueBinding {
     /// Explicit namespace for operator syntax with a native dispatch.
     OperatorNamespace(std::num::NonZeroU32),
     ModelScan(crate::catalog::extensions::ModelScanBinding),
+    /// Named tuple descriptor selected by an array range function. The
+    /// expression still supplies the element type, including any domain.
+    CompositeElement(std::num::NonZeroU32),
 }
 
 impl FunctionBinding {
@@ -85,6 +88,13 @@ impl FunctionBinding {
 
     pub fn is_qualified_builtin_operator(&self) -> bool {
         matches!(self.value_binding.as_deref(), Some(FunctionValueBinding::OperatorNamespace(oid)) if *oid == Self::bootstrap_operator_namespace())
+    }
+
+    pub fn composite_element_oid(&self) -> Option<u32> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::CompositeElement(oid)) if self.builtin => Some(oid.get()),
+            _ => None,
+        }
     }
 
     pub fn model_scan(&self) -> Option<crate::catalog::extensions::BoundModelScan> {

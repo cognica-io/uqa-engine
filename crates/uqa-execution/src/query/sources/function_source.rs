@@ -441,7 +441,9 @@ fn function_rows<'a>(
                 ),
                 None => {
                     crate::query::table_functions::deferred_table_function_columns_with_control(
-                        &call, control,
+                        &call,
+                        catalog.composite_types(),
+                        control,
                     )?
                 }
             };

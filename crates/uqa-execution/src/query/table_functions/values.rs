@@ -13,29 +13,7 @@ use uqa_sql::SQLError;
 pub fn unnest_rows(evaluated: Vec<Value>) -> Result<crate::PhysicalProjectRows, SQLError> {
     let arrays = evaluated
         .into_iter()
-        .map(|value| match value {
-            Value::Array(array) => {
-                fn flatten(values: &[Value], output: &mut Vec<Value>) {
-                    for value in values {
-                        if let Value::List(nested) = value {
-                            flatten(nested, output);
-                        } else {
-                            output.push(value.clone());
-                        }
-                    }
-                }
-
-                let mut values = Vec::new();
-                flatten(array.elements(), &mut values);
-                Ok(values)
-            }
-            Value::LegacyVector(vector) => Ok(vector.into_array().into_elements()),
-            Value::List(items) => Ok(items),
-            Value::Null => Ok(Vec::new()),
-            _ => Err(SQLError::UnknownFunction(
-                "unnest requires array arguments".into(),
-            )),
-        })
+        .map(|value| array_elements(value, &uqa_core::memory::ProductionControl::uncontrolled()))
         .collect::<Result<Vec<_>, _>>()?;
     let row_count = arrays.iter().map(Vec::len).max().unwrap_or(0);
     Ok(crate::SQLRowStream::new((0..row_count).map(
@@ -48,6 +26,29 @@ pub fn unnest_rows(evaluated: Vec<Value>) -> Result<crate::PhysicalProjectRows, 
             ))
         },
     )))
+}
+
+pub(super) fn array_elements(
+    value: Value,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Vec<Value>, SQLError> {
+    match value {
+        Value::Array(array) if array.dimensions().len() <= 1 => Ok(array.into_elements()),
+        Value::Array(array) => {
+            let mut values = Vec::new();
+            let mut elements = array.elements_with_control(control)?;
+            while let Some(value) = elements.next_element()? {
+                values.push(value.clone());
+            }
+            Ok(values)
+        }
+        Value::LegacyVector(vector) => Ok(vector.into_array().into_elements()),
+        Value::List(items) => Ok(items),
+        Value::Null => Ok(Vec::new()),
+        _ => Err(SQLError::UnknownFunction(
+            "unnest requires array arguments".into(),
+        )),
+    }
 }
 
 pub fn generate_series_values(
@@ -155,5 +156,26 @@ impl Iterator for LiteralSplitValues {
         }
         self.done = true;
         Some(Value::Str(self.source[self.cursor..].to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uqa_core::{memory::ProductionControl, ArrayValue};
+
+    #[test]
+    fn array_elements_follow_storage_order_across_dimensions_and_nulls() {
+        let first = Value::Row(vec![Value::Int(1), Value::Int(2)].into());
+        let last = Value::Row(vec![Value::Int(3), Value::Int(4)].into());
+        let array = ArrayValue::try_new(vec![
+            Value::List(vec![first.clone(), Value::Null]),
+            Value::List(vec![Value::Null, last.clone()]),
+        ])
+        .unwrap();
+        let control = ProductionControl::uncontrolled();
+        let values = array_elements(Value::Array(array), &control).unwrap();
+        assert_eq!(values, [first, Value::Null, Value::Null, last]);
+        assert!(array_elements(Value::Null, &control).unwrap().is_empty());
     }
 }

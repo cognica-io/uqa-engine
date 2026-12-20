@@ -212,7 +212,6 @@ fn builtin_result_class(
         | "regexp_matches"
         | "regexp_split_to_table"
         | "string_to_table" => ResultClass::Scalar,
-        // `unnest` returns its array's element type; an array of anonymous records produces one record column, which this check leaves unclassified.
         _ if crate::catalog::builtin_routines::UnnestFunction::for_call(
             request.name,
             request.binding,
@@ -222,13 +221,7 @@ fn builtin_result_class(
             match request.args {
                 [argument] => {
                     super::types::element_type(argument, input_schema, params, resolver, control)?
-                        .map_or(
-                            ResultClass::Unclassified,
-                            |element| match type_result_class(&element) {
-                                ResultClass::Record => ResultClass::Unclassified,
-                                class => class,
-                            },
-                        )
+                        .map_or(ResultClass::Unclassified, |ty| type_result_class(&ty))
                 }
                 _ => ResultClass::Unclassified,
             }
@@ -239,8 +232,7 @@ fn builtin_result_class(
 
 /// The class of a result of type `ty`; a domain takes its base type's class, as a domain over a composite type does.
 pub(super) fn type_result_class(ty: &ColumnType) -> ResultClass {
-    match ty {
-        ColumnType::Domain { base, .. } => type_result_class(base),
+    match crate::type_resolution::base_type(ty) {
         ColumnType::Composite(_) => ResultClass::NamedComposite,
         ColumnType::Record => ResultClass::Record,
         _ => ResultClass::Scalar,

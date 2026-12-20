@@ -23,6 +23,7 @@ impl<'a> Input<'a, '_> {
             "operator_syntax" => FunctionValueBinding::OperatorSyntax(
                 crate::ast::stored_input::unit(&self.unit_tag(token)?)?,
             ),
+            "composite_element" => FunctionValueBinding::CompositeElement(number(token)?),
             "operator" => FunctionValueBinding::Operator(number(token)?),
             "operator_namespace" => FunctionValueBinding::OperatorNamespace(number(token)?),
             "output_types" => FunctionValueBinding::OutputTypes(

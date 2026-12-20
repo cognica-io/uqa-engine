@@ -18,10 +18,6 @@ use uqa_sql::{
 };
 
 impl RoutineOverloadCatalog for Engine {
-    fn routine_cast_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
-        Some(self)
-    }
-
     fn routine_type_snapshot(&self) -> RoutineTypeSnapshot {
         self.query_catalog_snapshot.as_ref().map_or_else(
             || self.durable.domains.snapshot(),

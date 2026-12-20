@@ -102,7 +102,7 @@ impl RoutineTypeCatalog for Types {
                 name: "pair_domain".into(),
                 array_oid: Some(16396),
                 oid: 16386,
-                base: Box::new(pair(16384)),
+                base: Box::new(self.resolve_catalog_column_type_name("rb.pair")?),
             }),
             _ => ColumnType::from_sql_name(name),
         }
@@ -457,4 +457,115 @@ fn a_whole_returned_record_preserves_integer_width_and_unknown_field_identity() 
         assert_eq!(error.sqlstate(), Some("42804"));
         assert_eq!(error.detail(), Some(detail));
     }
+}
+
+#[test]
+fn composite_domains_keep_one_body_value_and_the_live_tuple_descriptor() {
+    for header in [
+        "FUNCTION f() RETURNS rb.pair_domain",
+        "FUNCTION f() RETURNS SETOF rb.pair_domain",
+        "FUNCTION f(OUT result rb.pair_domain)",
+    ] {
+        let definition = definition(header);
+        let domain = Types
+            .resolve_catalog_column_type_name("rb.pair_domain")
+            .unwrap();
+        let single = AnalyzedResult::Rows(vec![Some(domain.clone())]);
+        let layout = sql_function_result_layout(&Types, &definition, Some(&single)).unwrap();
+        assert_eq!(layout.kind, SQLFunctionResultKind::Value);
+        assert_eq!(layout.declared_type, domain);
+        assert_eq!(
+            layout.declared_type.composite_reference(),
+            Types
+                .resolve_catalog_column_type_name("rb.pair")
+                .unwrap()
+                .composite_reference()
+        );
+        let columns = layout.columns.unwrap();
+        assert_eq!(columns.len(), 2);
+        assert_eq!(columns[0].name, "a");
+        assert_eq!(columns[0].ty, ColumnType::Integer);
+        assert_eq!(columns[1].name, "b");
+        assert_eq!(columns[1].ty, ColumnType::Text);
+    }
+}
+
+#[test]
+fn whole_record_fields_use_implicit_binary_casts_and_ignore_type_modifiers() {
+    let source = [
+        Some(ColumnType::Varchar(Some(5))),
+        Some(ColumnType::Varchar(Some(3))),
+        Some(ColumnType::Text),
+        Some(ColumnType::Integer),
+    ];
+    let target = [
+        ColumnType::Varchar(Some(2)),
+        ColumnType::Text,
+        ColumnType::Varchar(Some(2)),
+        ColumnType::Oid,
+    ];
+    let descriptor = source
+        .each_ref()
+        .map(|ty| crate::catalog::type_metadata::record_field_type(ty.as_ref(), None));
+    super::validate_sql_function_record(&Types, &source, &target).unwrap();
+    super::validate_sql_function_record_identity(&Types, &descriptor, &target).unwrap();
+
+    // An implicit conversion that calls a function cannot reinterpret the existing field.
+    let target = [ColumnType::BigInteger];
+    for result in [
+        super::validate_sql_function_record(&Types, &source[3..], &target),
+        super::validate_sql_function_record_identity(&Types, &descriptor[3..], &target),
+    ] {
+        assert_eq!(result.unwrap_err().sqlstate(), Some("42804"));
+    }
+}
+
+#[test]
+fn record_relabeling_preserves_unsigned_bits_and_text_modifiers() {
+    use uqa_core::{memory::ProductionControl, Value};
+    let target = [
+        ColumnType::Oid,
+        ColumnType::Regclass,
+        ColumnType::Integer,
+        ColumnType::Varchar(Some(1)),
+    ]
+    .map(|ty| super::SQLFunctionResultColumn {
+        name: String::new(),
+        ty,
+    });
+    let mut fields = [
+        Value::Int(-1),
+        Value::Int(i64::from(i32::MIN)),
+        Value::Int(-1),
+        Value::Str("long".into()),
+    ];
+    super::relabel_record_fields(&mut fields, &target);
+    assert_eq!(fields[0], Value::Int(i64::from(u32::MAX)));
+    assert_eq!(fields[1], Value::Int(i64::from(i32::MIN.cast_unsigned())));
+    assert_eq!(fields[2], Value::Int(-1));
+    assert_eq!(fields[3], Value::Str("long".into()));
+    for (i, bits) in [u32::MAX, i32::MIN.cast_unsigned()].into_iter().enumerate() {
+        let binary = crate::result::format_postgres_binary_with_catalog_and_control(
+            &fields[i],
+            &target[i].ty,
+            None,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+        assert_eq!(binary.as_slice(), bits.to_be_bytes());
+    }
+}
+
+#[test]
+fn named_rows_match_retained_records_only_for_the_same_type() {
+    use uqa_core::{DatumValue, RecordValue, Value};
+    let record = Value::Record(RecordValue::from_parts(
+        vec![("x".into(), Value::Int(1))],
+        Some(16400),
+    ));
+    // Identity checks must not decode physical fields before validating the set.
+    let physical = |oid| Value::Datum(DatumValue::new(oid, 0, vec![]));
+    super::validate_record_values([&record, &Value::Null, &physical(16400)]).unwrap();
+    let error = super::validate_record_values([&physical(16401), &record]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42804"));
 }

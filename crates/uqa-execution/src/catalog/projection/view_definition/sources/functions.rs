@@ -63,6 +63,20 @@ impl RangeFunction<'_> {
                 ordinality,
             ));
         }
+        if let Some(oid) = self
+            .binding
+            .and_then(FunctionBinding::composite_element_oid)
+        {
+            let ty = deparser.type_by_oid(oid)?;
+            let reference = ty.composite_reference().ok_or_else(|| {
+                SQLError::Internal("stored array element has no composite descriptor".into())
+            })?;
+            return Ok(apply_table_function_aliases(
+                Self::attribute_names(deparser, reference)?,
+                self.aliases,
+                ordinality,
+            ));
+        }
         if let Some(binding) = self.binding.filter(|binding| binding.object_id.is_some()) {
             let routines = &deparser.catalog.snapshot().definitions.sql_user_functions;
             let routine = uqa_sql::routines::lifecycle::lookup::select_bound_function_with_control(
@@ -81,17 +95,12 @@ impl RangeFunction<'_> {
                 .as_deref()
                 .and_then(|invocation| invocation.return_type.as_deref())
                 .unwrap_or_else(|| uqa_sql::routines::declaration::result_type_name(&routine.def));
-            let names = if let Some(uqa_sql::ColumnType::Composite(ref reference)) =
-                deparser.resolved_type(result)
+            let result_type = deparser.resolved_type(result);
+            let names = if let Some(reference) = result_type
+                .as_ref()
+                .and_then(uqa_sql::ColumnType::composite_reference)
             {
-                if let Some(ty) = deparser.catalog.composite_by_type_oid(reference.oid) {
-                    ty.live_attributes()
-                        .map(|attribute| attribute.name.clone())
-                        .collect()
-                } else {
-                    let relation = RelationIdentity::new(&reference.schema, &reference.name);
-                    deparser.table_columns(&relation.qualified_name(), &Scope::default())?
-                }
+                Self::attribute_names(deparser, reference)?
             } else {
                 uqa_sql::semantics::user_function_output_columns_for(&routine).unwrap_or_else(
                     || {
@@ -119,6 +128,21 @@ impl RangeFunction<'_> {
         )?
         .into_uncontrolled()
         .expect("uncontrolled range-function descriptor"))
+    }
+    fn attribute_names(
+        deparser: &Deparser<'_>,
+        reference: &uqa_sql::ast::CompositeTypeReference,
+    ) -> Result<Vec<String>, SQLError> {
+        Ok(
+            if let Some(ty) = deparser.catalog.composite_by_type_oid(reference.oid) {
+                ty.live_attributes()
+                    .map(|attribute| attribute.name.clone())
+                    .collect()
+            } else {
+                let relation = RelationIdentity::new(&reference.schema, &reference.name);
+                deparser.table_columns(&relation.qualified_name(), &Scope::default())?
+            },
+        )
     }
 }
 

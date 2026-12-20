@@ -28,8 +28,12 @@ pub trait ScalarTypeSchema {
         None
     }
     fn scalar_function_source(&self, qualifier: &str) -> bool {
-        self.whole_row_type(qualifier)
-            .is_some_and(|ty| !matches!(ty, ColumnType::Composite(_) | ColumnType::Record))
+        self.whole_row_type(qualifier).is_some_and(|ty| {
+            !matches!(
+                crate::type_resolution::base_type(ty),
+                ColumnType::Composite(_) | ColumnType::Record
+            )
+        })
     }
     fn has_qualified_column(&self, qualifier: &str, name: &str) -> bool;
     fn qualified_column_is_ambiguous(&self, qualifier: &str, name: &str) -> bool;

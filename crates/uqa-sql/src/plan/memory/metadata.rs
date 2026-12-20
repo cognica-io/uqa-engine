@@ -100,7 +100,10 @@ impl ObserveAllocations for FunctionValueBinding {
         observer: &mut AllocationObserver<'a, '_>,
     ) -> Result<(), ValueRetentionError> {
         match self {
-            Self::Operator(_) | Self::OperatorSyntax(_) | Self::OperatorNamespace(_) => {}
+            Self::CompositeElement(_)
+            | Self::Operator(_)
+            | Self::OperatorSyntax(_)
+            | Self::OperatorNamespace(_) => {}
             Self::ModelScan(scan) => observer.child(&scan.access)?,
             Self::OutputTypes(types) => observer.child(types)?,
             Self::CompositeField(value0) => {

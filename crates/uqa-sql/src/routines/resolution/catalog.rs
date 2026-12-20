@@ -18,10 +18,6 @@ pub type RoutineTypeSnapshot =
     RetainedValue<crate::catalog::type_definitions::TypeDefinitions<StoredDomain>>;
 pub trait RoutineOverloadCatalog: RoutineTypeCatalog + Send + Sync {
     fn routine_type_snapshot(&self) -> RoutineTypeSnapshot;
-    /// Type conversions visible in the same retained statement catalog.
-    fn routine_cast_catalog(&self) -> Option<&dyn crate::expr::SQLValueCatalog> {
-        None
-    }
     fn routine_search_path(&self) -> Vec<String>;
     /// Observe namespace precedence without copying session state in native catalogs.
     fn routine_schema_precedes_pg_catalog(

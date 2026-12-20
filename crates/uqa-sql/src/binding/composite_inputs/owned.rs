@@ -115,6 +115,9 @@ fn retain_field(
     resolver: &dyn FunctionTypeResolver,
     control: &ProductionControl<'_>,
 ) -> Result<OwnedScalarExpr, SQLError> {
+    if let Some(selected) = super::relation_field(&expression, schema, control)? {
+        return Ok(selected);
+    }
     let ScalarExpr::Func {
         binding: Some(binding),
         args,
@@ -141,7 +144,7 @@ fn retain_field(
     else {
         return Ok(expression);
     };
-    let ColumnType::Composite(reference) = crate::type_resolution::base_type(&ty) else {
+    let Some(reference) = ty.composite_reference() else {
         return Ok(expression);
     };
     let descriptor = crate::expr::composites::descriptor_with_control(

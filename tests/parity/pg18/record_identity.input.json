@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "type_a",
+      "sql": "CREATE TYPE a AS (x integer)"
+    },
+    {
+      "id": "type_b",
+      "sql": "CREATE TYPE b AS (x integer)"
+    },
+    {
+      "id": "same",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1)::a]::record[] || ARRAY[ROW(2)::a]::record[]) AS u(x integer)"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1)::a]::record[] || ARRAY[ROW(2)::b]::record[]) AS u(x integer)"
+    },
+    {
+      "id": "mixed_anon",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1)::a]::record[] || ARRAY[ROW(2)]::record[]) AS u(x integer)"
+    },
+    {
+      "id": "oid",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(-1::integer)]) AS g(k oid)"
+    },
+    {
+      "id": "oid_p",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW((-1)::integer)]) AS g(k oid)"
+    },
+    {
+      "id": "reverse",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(4294967295::oid)]) AS g(k integer)"
+    },
+    {
+      "id": "type_oid",
+      "sql": "CREATE TYPE oidbox AS (k oid)"
+    },
+    {
+      "id": "f",
+      "sql": "CREATE FUNCTION f() RETURNS record LANGUAGE SQL AS $$SELECT ROW((-1)::integer)$$"
+    },
+    {
+      "id": "body",
+      "sql": "SELECT * FROM f() AS g(k oid)"
+    },
+    {
+      "id": "named_func",
+      "sql": "CREATE FUNCTION oidf() RETURNS oidbox LANGUAGE SQL AS $$ SELECT ROW((-1)::integer) $$"
+    },
+    {
+      "id": "named_call",
+      "sql": "SELECT * FROM oidf()"
+    },
+    {
+      "id": "d0",
+      "sql": "CREATE DOMAIN d0 AS integer"
+    },
+    {
+      "id": "d1",
+      "sql": "CREATE DOMAIN d1 AS d0"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::d1)]) AS g(k d0)"
+    },
+    {
+      "id": "base",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::d1)]) AS g(k integer)"
+    },
+    {
+      "id": "original",
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::d1)]) AS g(k d1)"
+    }
+  ]
+}

@@ -75,6 +75,11 @@ impl<'a> Binding<'a> {
                 fields.scalar(scan.operation.get().to_le_bytes());
                 BindingStep::Dispatch
             }
+            Some(FunctionValueBinding::CompositeElement(oid)) => {
+                fields.scalar([crate::catalog::image::COMPOSITE_ELEMENT_TAG]);
+                fields.scalar(oid.get().to_le_bytes());
+                BindingStep::Dispatch
+            }
             Some(FunctionValueBinding::OperatorNamespace(oid)) => {
                 fields.scalar([6]);
                 fields.scalar(oid.get().to_le_bytes());

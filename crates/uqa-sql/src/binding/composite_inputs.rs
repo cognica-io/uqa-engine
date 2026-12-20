@@ -81,6 +81,14 @@ fn retain_field(
     params: &[SQLParam],
     types: &dyn crate::type_resolution::FunctionTypeResolver,
 ) -> Result<(), SQLError> {
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    if let Some(selected) = relation_field(expression, schema, &control)? {
+        *expression = selected
+            .finish(&control)?
+            .into_uncontrolled()
+            .expect("ordinary field");
+        return Ok(());
+    }
     let ScalarExpr::Func {
         binding: Some(binding),
         args,
@@ -101,11 +109,7 @@ fn retain_field(
     else {
         return Ok(());
     };
-    let mut base = &ty;
-    while let crate::ColumnType::Domain { base: nested, .. } = base {
-        base = nested;
-    }
-    let crate::ColumnType::Composite(reference) = base else {
+    let Some(reference) = ty.composite_reference() else {
         return Ok(());
     };
     let descriptor = crate::expr::composites::descriptor(types.composite_types(), reference.oid)?;
@@ -120,4 +124,25 @@ fn retain_field(
         });
     }
     Ok(())
+}
+
+/// A parenthesized reference to a range entry uses its visible columns.
+/// Resolving the name against the constructed tuple instead would lose
+/// aliases and could select a different attribute when aliases swap names.
+fn relation_field(
+    expression: &ScalarExpr,
+    schema: &RowSchema,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<crate::plan::OwnedScalarExpr>, SQLError> {
+    let Some(column) = crate::type_resolution::relation_field_column_ref(expression, schema) else {
+        return Ok(None);
+    };
+    Ok(Some(crate::plan::OwnedScalarExpr::column(
+        control.copy_text(column.column())?,
+        column
+            .qualifier()
+            .map(|name| control.copy_text(name))
+            .transpose()?,
+        control,
+    )?))
 }

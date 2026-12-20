@@ -1,0 +1,19 @@
+# Composite function sources
+
+## Result identity
+
+Let T be the result type of a call or the element type of an array. Removing the domain wrappers from T gives the type that supplies the tuple descriptor. The ordered live attributes of that descriptor define the range columns. Binding preserves T for references to the complete value. A one-field composite therefore has one output slot and a distinct whole-row type. Aliases replace the labels on these slots without changing the descriptor.
+
+A function returning a domain checks a single value against its declaration before the range scan reads its fields. Expanding the fields of its body as independent return expressions would lose the domain check. This is why the result layout records a value return even when the range entry has several columns.
+
+## Row production
+
+For each array position, the scan produces the live fields of that element in descriptor order. A null element emits one null for every field. The empty prefix produces no rows. Extending the prefix by one element therefore extends the result by exactly one row of the same width. A null or empty array has no positions. The same argument applies to each function of a grouped source, where the existing group scan supplies nulls for exhausted members and appends the ordinal after combining their outputs.
+
+For anonymous records, the caller supplies a descriptor. All non-null records must first agree on a descriptor. The function result check compares the returned arity and tests each field for binary compatibility with the declared type. Equal type identities and implicit binary casts preserve the existing value. Type modifiers do not transform a whole returned tuple. A conversion that calls a function would change the representation and fails this check. Empty input requires a valid declaration but has no record to compare. A scan whose rows are never requested performs no value comparison.
+
+## Stored expressions and recovery
+
+A field of a whole range entry resolves to the same visible slot as a qualified column. Renaming or exchanging two column labels therefore affects both spellings in the same way, including in stored views.
+
+The selected array call retains the underlying composite type OID. A stored definition can recover its live attributes by this identity and obtains the declared element type, including domains, from the argument. The catalog image, stored expression reader and plan copy preserve the identity. Restoring the catalog and array data from a full snapshot or from its incremental chain therefore supplies the same inputs to the row construction above. No per-scan state participates in recovery.

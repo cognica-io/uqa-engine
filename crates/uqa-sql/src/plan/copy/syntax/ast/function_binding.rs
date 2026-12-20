@@ -217,7 +217,8 @@ syntax_enum!(crate::ast::FunctionValueBinding {
     Operator(value0),
     OperatorSyntax(value0),
     ModelScan(value0),
-    OperatorNamespace(value0)
+    OperatorNamespace(value0),
+    CompositeElement(value0)
 });
 
 syntax_enum!(crate::catalog::operators::ScalarOperator {

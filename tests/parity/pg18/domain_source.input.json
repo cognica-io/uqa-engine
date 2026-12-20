@@ -1,0 +1,180 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1026_1",
+      "sql": "CREATE TYPE pt AS (x int, y text);"
+    },
+    {
+      "id": "i1026_2",
+      "sql": "CREATE DOMAIN dpt AS pt CHECK ((VALUE).x > 0);"
+    },
+    {
+      "id": "i1026_3",
+      "sql": "CREATE FUNCTION f() RETURNS dpt LANGUAGE sql AS $$ SELECT ROW(1, 'a')::dpt $$;"
+    },
+    {
+      "id": "i1026_4",
+      "sql": "CREATE FUNCTION fs() RETURNS SETOF dpt LANGUAGE sql AS $$ SELECT ROW(1, 'a')::dpt UNION ALL SELECT ROW(2, 'b')::dpt $$;"
+    },
+    {
+      "id": "i1026_5",
+      "sql": "CREATE FUNCTION fp() RETURNS dpt LANGUAGE plpgsql AS $$ BEGIN RETURN ROW(1, 'a')::dpt; END $$;"
+    },
+    {
+      "id": "i1026_6",
+      "sql": "SELECT * FROM f();"
+    },
+    {
+      "id": "i1026_7",
+      "sql": "SELECT x, y FROM f();"
+    },
+    {
+      "id": "i1026_8",
+      "sql": "SELECT g.x FROM f() AS g;"
+    },
+    {
+      "id": "i1026_9",
+      "sql": "SELECT * FROM f() AS g(p, q);"
+    },
+    {
+      "id": "i1026_10",
+      "sql": "SELECT * FROM fs();"
+    },
+    {
+      "id": "i1026_11",
+      "sql": "SELECT * FROM fp();"
+    },
+    {
+      "id": "i1026_12",
+      "sql": "SELECT * FROM f() WITH ORDINALITY;"
+    },
+    {
+      "id": "i1026_13",
+      "sql": "SELECT * FROM ROWS FROM (f(), generate_series(1, 2));"
+    },
+    {
+      "id": "i1026_14",
+      "sql": "SELECT * FROM (VALUES (1)) v(n), LATERAL f();"
+    },
+    {
+      "id": "i1026_15",
+      "sql": "CREATE VIEW v AS SELECT * FROM f();"
+    },
+    {
+      "id": "i1026_16",
+      "sql": "SELECT * FROM v;"
+    },
+    {
+      "id": "identity",
+      "sql": "SELECT pg_typeof(g),g,g.a,(g).b FROM f() AS g(a,b)"
+    },
+    {
+      "id": "ordinal_identity",
+      "sql": "SELECT pg_typeof(g),g,g.n FROM f() WITH ORDINALITY AS g(a,b,n)"
+    },
+    {
+      "id": "single_member",
+      "sql": "SELECT pg_typeof(g),g FROM ROWS FROM (f()) AS g"
+    },
+    {
+      "id": "nested",
+      "sql": "CREATE DOMAIN ddpt AS dpt"
+    },
+    {
+      "id": "nested_f",
+      "sql": "CREATE FUNCTION fd() RETURNS ddpt LANGUAGE sql AS $$ SELECT ROW(5,'d')::ddpt $$"
+    },
+    {
+      "id": "nested_whole",
+      "sql": "SELECT pg_typeof(g),g,g.x,g.y FROM fd() AS g"
+    },
+    {
+      "id": "null_f",
+      "sql": "CREATE FUNCTION fn() RETURNS dpt LANGUAGE sql AS $$ SELECT NULL::dpt $$"
+    },
+    {
+      "id": "nulls",
+      "sql": "SELECT pg_typeof(g),g,g IS NULL,g.x,g.y FROM fn() AS g"
+    },
+    {
+      "id": "null_left",
+      "sql": "SELECT pg_typeof(g),g,g.x,g.y FROM (VALUES (1)) v(id) LEFT JOIN f() AS g ON false"
+    },
+    {
+      "id": "out_f",
+      "sql": "CREATE FUNCTION fo(OUT result dpt) LANGUAGE sql AS $$ SELECT ROW(6,'o')::dpt $$"
+    },
+    {
+      "id": "out",
+      "sql": "SELECT pg_typeof(g),g,g.x,g.y FROM fo() AS g"
+    },
+    {
+      "id": "strict_f",
+      "sql": "CREATE FUNCTION ft(a int) RETURNS dpt STRICT LANGUAGE sql AS $$ SELECT ROW(a,'t')::pt $$"
+    },
+    {
+      "id": "strict",
+      "sql": "SELECT v.id,g,g.x,g.y FROM (VALUES (NULL::int),(8)) AS v(id) CROSS JOIN LATERAL ft(v.id) AS g"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT * FROM ft(-1)"
+    },
+    {
+      "id": "invalid_columns",
+      "sql": "CREATE FUNCTION too_many() RETURNS dpt LANGUAGE sql AS $$ SELECT 1, 't'::text $$"
+    },
+    {
+      "id": "invalid_list",
+      "sql": "SELECT * FROM f() AS g(x int, y text)"
+    },
+    {
+      "id": "too_many_aliases",
+      "sql": "SELECT * FROM f() AS g(a,b,c)"
+    },
+    {
+      "id": "pl_setof",
+      "sql": "CREATE FUNCTION fps() RETURNS SETOF dpt LANGUAGE plpgsql AS $$ BEGIN RETURN NEXT ROW(1,'c')::dpt; RETURN NEXT ROW(3,'e')::dpt; END $$"
+    },
+    {
+      "id": "setof",
+      "sql": "SELECT g.*,pg_typeof(g),g FROM fps() AS g"
+    },
+    {
+      "id": "stored_f",
+      "sql": "CREATE FUNCTION saved() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT g.x FROM f() AS g; END"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW vd AS SELECT g AS val, g.* FROM f() AS g"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_typeof(val),val,(val).x,x,y FROM vd"
+    },
+    {
+      "id": "stored",
+      "sql": "SELECT saved()"
+    },
+    {
+      "id": "single_type",
+      "sql": "CREATE TYPE single_point AS (v int)"
+    },
+    {
+      "id": "single_domain",
+      "sql": "CREATE DOMAIN dp AS single_point"
+    },
+    {
+      "id": "single_return",
+      "sql": "CREATE FUNCTION lone() RETURNS dp LANGUAGE sql AS $$ SELECT ROW(18)::dp $$"
+    },
+    {
+      "id": "single_output",
+      "sql": "SELECT pg_typeof(g),g,g.k FROM lone() AS g(k)"
+    }
+  ]
+}

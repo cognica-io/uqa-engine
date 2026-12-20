@@ -240,9 +240,11 @@ fn materialize_qualified_whole_row(
             }
         }
     }
-    let declared = schema.whole_row_type(qualifier);
+    let composite = schema
+        .whole_row_type(qualifier)
+        .and_then(ColumnType::composite_reference);
     let registry = engine
-        .filter(|_| !matches!(declared, Some(ColumnType::Composite(_))))
+        .filter(|_| composite.is_none())
         .and_then(uqa_sql::expr::EngineHook::composite_types)
         .and_then(uqa_sql::expr::composites::CompositeTypeCatalog::anonymous_record_types);
     let layout = schema.whole_row_fields_with_control(qualifier, control)?;
@@ -272,7 +274,7 @@ fn materialize_qualified_whole_row(
         .iter()
         .map(|field| Ok((field.name.to_owned(), read(field)?.clone())))
         .collect::<Result<Vec<_>, SQLError>>()?;
-    if let (Some(ColumnType::Composite(reference)), Some(engine)) = (declared, engine) {
+    if let (Some(reference), Some(engine)) = (composite, engine) {
         let catalog = engine.composite_types();
         let descriptor = uqa_sql::expr::composites::descriptor(catalog, reference.oid)?;
         if descriptor.attributes.len() != fields.len() {
