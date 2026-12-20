@@ -277,17 +277,11 @@ fn generate_series_empty_range() {
 }
 
 #[test]
-fn generate_series_rejects_fractional_and_non_finite_float_bounds() {
-    let eng = Engine::new();
-
-    for sql in [
-        "SELECT * FROM generate_series(1.5, 3.0)",
-        "SELECT * FROM generate_series('NaN'::REAL, 3.0)",
-        "SELECT * FROM generate_series(1.0, 'Infinity'::REAL)",
-    ] {
-        eng.sql(sql, &[])
-            .expect_err("float-to-integer series coercion must not truncate or saturate");
-    }
+fn generate_series_preserves_decimal_literals_and_rejects_floating_point_bounds() {
+    crate::pg18_oracle::verify(
+        &Engine::new(),
+        include_str!("../../../tests/parity/pg18/series_numeric_bounds.expected.json"),
+    );
 }
 
 #[test]
