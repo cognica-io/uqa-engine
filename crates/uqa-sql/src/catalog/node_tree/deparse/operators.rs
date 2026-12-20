@@ -102,10 +102,16 @@ impl Renderer<'_> {
             return self.cast(arg, node.integer("funcresulttype")?, modifier);
         }
         if format == CoercionForm::CoerceSqlSyntax {
-            if crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
-                == Some(crate::ast::FunctionCallSyntax::Extract)
+            if let Some(syntax) =
+                crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
             {
-                return self.extract(args);
+                return crate::render::standard_function_sql(
+                    syntax,
+                    args,
+                    |item| self.field(item, false),
+                    Self::syntax_literal,
+                    false,
+                );
             }
             return Err(SQLError::Unsupported(format!(
                 "catalog function syntax format {}",
@@ -147,26 +153,22 @@ impl Renderer<'_> {
         Ok(())
     }
 
-    fn extract(&self, arguments: &[Field]) -> Result<String, SQLError> {
-        let [Field::Node(field), source] = arguments else {
-            return Err(invalid("invalid EXTRACT operands"));
+    fn syntax_literal(item: &Field) -> Result<&str, SQLError> {
+        let Field::Node(field) = item else {
+            return Err(invalid("invalid SQL syntax operand"));
         };
         if field.kind != "CONST"
             || field.integer("consttype")? != 25
             || field.boolean("constisnull")?
             || field.boolean("constbyval")?
         {
-            return Err(invalid("EXTRACT field is not a text constant"));
+            return Err(invalid("SQL syntax operand is not a text constant"));
         }
         let Field::Datum { length, bytes } = field.field("constvalue")? else {
-            return Err(invalid("EXTRACT field has no Datum"));
+            return Err(invalid("SQL syntax operand has no Datum"));
         };
-        let field = std::str::from_utf8(values::varlena_payload(*length, bytes)?)
-            .map_err(|_| invalid("invalid UTF-8 in EXTRACT field"))?;
-        Ok(format!(
-            "EXTRACT({field} FROM {})",
-            self.field(source, false)?
-        ))
+        std::str::from_utf8(values::varlena_payload(*length, bytes)?)
+            .map_err(|_| invalid("invalid UTF-8 in SQL syntax operand"))
     }
 
     pub(super) fn boolean(&self, node: &Node, outer: bool) -> Result<String, SQLError> {

@@ -88,6 +88,9 @@ pub(super) fn eval_core_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(result) = super::collation::unicode_call(name, None, args.iter(), control) {
+        return Some(result);
+    }
     let integral = matches!(args, [Value::Int(_), Value::Int(_)]);
     if let Some(signature) =
         crate::catalog::builtin_routines::exact::ExactSignature::lookup(name, integral)

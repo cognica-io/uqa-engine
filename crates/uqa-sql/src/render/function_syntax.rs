@@ -10,11 +10,7 @@ use uqa_core::Value;
 
 use crate::{ast::Expr, SQLError};
 
-pub(crate) fn extract_fields(args: &[Expr]) -> Result<(&str, &Expr), SQLError> {
-    let [field, source] = args else {
-        return Err(SQLError::Internal("EXTRACT requires two operands".into()));
-    };
-    let mut field = field;
+pub(crate) fn syntax_literal(mut field: &Expr) -> Result<&str, SQLError> {
     while let Expr::Cast { expr, .. } = field {
         field = expr;
     }
@@ -25,10 +21,10 @@ pub(crate) fn extract_fields(args: &[Expr]) -> Result<(&str, &Expr), SQLError> {
     }) = field
     else {
         return Err(SQLError::Internal(
-            "EXTRACT field is not a text constant".into(),
+            "SQL syntax operand is not a text constant".into(),
         ));
     };
-    Ok((field, source))
+    Ok(field)
 }
 
 pub(crate) fn ordinary_function_name(name: &str) -> &str {
@@ -67,4 +63,40 @@ pub(crate) fn call_sql(
         write!(call, " FILTER (WHERE {filter})").expect("String write");
     }
     call
+}
+
+/// Render the SQL-standard spelling shared by the parser tree, executable
+/// expressions and catalog nodes. The caller supplies scope-aware operands.
+pub fn standard_function_sql<'a, T>(
+    syntax: crate::ast::FunctionCallSyntax,
+    arguments: &'a [T],
+    mut operand: impl FnMut(&'a T) -> Result<String, SQLError>,
+    literal: impl Fn(&'a T) -> Result<&'a str, SQLError>,
+    quote_field: bool,
+) -> Result<String, SQLError> {
+    use crate::ast::FunctionCallSyntax as S;
+    match (syntax, arguments) {
+        (S::Extract, [field, source]) => {
+            let field = literal(field)?;
+            let field = if quote_field {
+                super::string_literal(field)
+            } else {
+                field.to_owned()
+            };
+            Ok(format!("EXTRACT({field} FROM {})", operand(source)?))
+        }
+        (S::Normalize | S::IsNormalized, [source, tail @ ..]) if tail.len() <= 1 => {
+            let source = operand(source)?;
+            let form = tail.first().map(literal).transpose()?;
+            Ok(match (syntax, form) {
+                (S::Normalize, Some(form)) => format!("NORMALIZE({source}, {form})"),
+                (S::Normalize, None) => format!("NORMALIZE({source})"),
+                (_, Some(form)) => format!("({source} IS {form} NORMALIZED)"),
+                (_, None) => format!("({source} IS NORMALIZED)"),
+            })
+        }
+        _ => Err(SQLError::Internal(
+            "invalid arguments for SQL function syntax".into(),
+        )),
+    }
 }

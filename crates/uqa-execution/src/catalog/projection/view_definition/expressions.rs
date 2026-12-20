@@ -700,28 +700,28 @@ impl Deparser<'_> {
         else {
             unreachable!()
         };
-        if *order_syntax == uqa_sql::ast::FunctionCallSyntax::Extract {
-            let [field, source] = args.as_slice() else {
-                return Err(SQLError::Internal("EXTRACT requires two operands".into()));
-            };
-            let mut field = field;
-            while let ScalarExpr::Cast { expr, .. } = field {
-                field = expr;
-            }
-            let (ScalarExpr::Literal(Value::Str(field))
-            | ScalarExpr::TypedLiteral {
-                value: Value::Str(field),
-                ..
-            }) = field
-            else {
-                return Err(SQLError::Internal(
-                    "EXTRACT field is not a text constant".into(),
-                ));
-            };
-            return Ok(format!(
-                "EXTRACT({field} FROM {})",
-                self.expression(source, scope, subqueries)?
-            ));
+        if order_syntax.is_sql_syntax() {
+            return uqa_sql::render::standard_function_sql(
+                *order_syntax,
+                args,
+                |source| self.expression(source, scope, subqueries),
+                |mut field| {
+                    while let ScalarExpr::Cast { expr, .. } = field {
+                        field = expr;
+                    }
+                    match field {
+                        ScalarExpr::Literal(Value::Str(value))
+                        | ScalarExpr::TypedLiteral {
+                            value: Value::Str(value),
+                            ..
+                        } => Ok(value.as_str()),
+                        _ => Err(SQLError::Internal(
+                            "SQL syntax operand is not a text constant".into(),
+                        )),
+                    }
+                },
+                false,
+            );
         }
         let mut rendered = self.function(name, binding.as_ref(), args, scope, subqueries)?;
         if *distinct {

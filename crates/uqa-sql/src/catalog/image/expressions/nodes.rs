@@ -7,7 +7,7 @@
 //! Scalar syntax retains structural operation tags, original names and child order.
 
 use super::{invalid, DefinitionImageReader, Frame, SQLError};
-use crate::ast::{BinaryOp, Expr, FunctionCallSyntax};
+use crate::ast::{BinaryOp, Expr};
 
 impl<'a> DefinitionImageReader<'a> {
     pub(super) fn node(&mut self, value: &'a Expr) -> Result<(), SQLError> {
@@ -148,12 +148,7 @@ impl<'a> DefinitionImageReader<'a> {
         self.fields.text(name);
         self.fields.flag(binding.is_some());
         self.fields.flag(*distinct);
-        self.fields.scalar([match order_syntax {
-            FunctionCallSyntax::Legacy => 0,
-            FunctionCallSyntax::Ordinary => 1,
-            FunctionCallSyntax::WithinGroup => 2,
-            FunctionCallSyntax::Extract => 3,
-        }]);
+        self.fields.scalar([order_syntax.image_tag()]);
         self.fields.count(args.len());
         self.fields.count(order_by.len());
         self.fields.flag(filter.is_some());

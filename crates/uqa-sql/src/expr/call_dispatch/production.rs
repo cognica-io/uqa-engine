@@ -238,6 +238,14 @@ fn selected_scalar(
     {
         return Some(result.and_then(|value| Ok(control.retain_external_value(value)?)));
     }
+    if let Some(value) = super::super::collation::unicode_call(
+        name,
+        binding,
+        arguments.iter().map(|(_, value)| value),
+        control,
+    ) {
+        return Some(value);
+    }
     if let Some(operation) = crate::catalog::builtin_routines::NullCount::for_call(name, binding) {
         return Some(super::super::scalar_postgres::count_nulls(
             operation,

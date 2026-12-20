@@ -217,7 +217,7 @@ impl Encoder<'_> {
                     ("funcvariadic", variadic.into()),
                     (
                         "funcformat",
-                        if syntax == FunctionCallSyntax::Extract {
+                        if syntax.is_sql_syntax() {
                             CoercionForm::CoerceSqlSyntax.into()
                         } else {
                             CoercionForm::CoerceExplicitCall.into()

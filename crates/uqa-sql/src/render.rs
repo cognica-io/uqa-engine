@@ -26,6 +26,7 @@ pub use window::frame_clause_sql;
 mod expressions;
 use expressions::{render_expr, render_expr_in};
 pub(crate) mod function_syntax;
+pub use function_syntax::standard_function_sql;
 
 pub(crate) fn pattern_sql<'a, T: 'a>(
     operator: crate::ast::PatternOperator,

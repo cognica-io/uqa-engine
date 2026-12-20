@@ -74,12 +74,14 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
                     schema_expr_text(right)?
                 ));
             }
-            if *order_syntax == crate::ast::FunctionCallSyntax::Extract {
-                let (field, source) = crate::render::function_syntax::extract_fields(args)?;
-                return Ok(format!(
-                    "EXTRACT({field} FROM {})",
-                    schema_expr_text(source)?
-                ));
+            if order_syntax.is_sql_syntax() {
+                return crate::render::standard_function_sql(
+                    *order_syntax,
+                    args,
+                    schema_expr_text,
+                    crate::render::function_syntax::syntax_literal,
+                    false,
+                );
             }
             if let Some(crate::ast::FunctionDispatch::NumericOperator(operator)) =
                 binding.as_ref().and_then(|binding| binding.dispatch)

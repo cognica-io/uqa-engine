@@ -297,6 +297,7 @@ fn resolve_bootstrap_scalar(
     if !entries.iter().any(|entry| {
         crate::catalog::builtin_routines::JSONFunction::by_oid(entry.oid)
             .is_some_and(|function| !function.returns_set())
+            || crate::catalog::builtin_routines::UnicodeFunction::by_oid(entry.oid).is_some()
             || crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
             || entry.has_variadic_any()
             || entry.output_type().is_some()

@@ -297,13 +297,8 @@ impl Fields<'_> {
         let name = payload(self.binary.text().await?, memory);
         let bound = self.flag().await?;
         let distinct = self.flag().await?;
-        let order_syntax = match self.binary.array::<1>().await?[0] {
-            0 => FunctionCallSyntax::Legacy,
-            1 => FunctionCallSyntax::Ordinary,
-            2 => FunctionCallSyntax::WithinGroup,
-            3 => FunctionCallSyntax::Extract,
-            _ => return Err(invalid("function call syntax tag")),
-        };
+        let order_syntax = FunctionCallSyntax::from_image(self.binary.array::<1>().await?[0])
+            .ok_or_else(|| invalid("function call syntax tag"))?;
         let args = self.binary.count().await?;
         let orders = self.binary.count().await?;
         let filter = self

@@ -128,13 +128,14 @@ pub(super) fn render_expr_in(
             filter,
             ..
         } => {
-            if *order_syntax == crate::ast::FunctionCallSyntax::Extract {
-                let (field, source) = super::function_syntax::extract_fields(args)?;
-                return Ok(format!(
-                    "EXTRACT({} FROM {})",
-                    super::string_literal(field),
-                    render_expr(source)?
-                ));
+            if order_syntax.is_sql_syntax() {
+                return crate::render::standard_function_sql(
+                    *order_syntax,
+                    args,
+                    render_expr,
+                    crate::render::function_syntax::syntax_literal,
+                    true,
+                );
             }
             if let Some(crate::ast::FunctionDispatch::NumericOperator(operator)) =
                 binding.as_ref().and_then(|binding| binding.dispatch)

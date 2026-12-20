@@ -77,7 +77,9 @@ projected_enum!(FunctionCallSyntax {
     Legacy,
     Ordinary,
     WithinGroup,
-    Extract
+    Extract,
+    Normalize,
+    IsNormalized
 });
 
 projected_enum!(BinaryOp {

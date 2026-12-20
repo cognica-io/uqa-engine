@@ -560,6 +560,15 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         return Ok(None);
     }
     if let Some(function) =
+        crate::catalog::builtin_routines::UnicodeFunction::for_call(original_name, binding)
+    {
+        let oid = u32::try_from(function.entry.return_type).expect("Unicode procedure type OID");
+        return copy(
+            crate::catalog::type_metadata::builtin_scalar_type(oid),
+            control,
+        );
+    }
+    if let Some(function) =
         crate::catalog::builtin_routines::JSONFunction::for_call(original_name, binding)
     {
         if let [ty] = function.columns() {
