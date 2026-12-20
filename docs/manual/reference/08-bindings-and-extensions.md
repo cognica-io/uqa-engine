@@ -290,11 +290,13 @@ HTTP-only applications can use `npm install --omit=optional @cognica-io/uqa`. Im
 
 In Next.js, use the Node.js runtime and import `HttpEngine` from `@cognica-io/uqa/http` in server code. This entry point needs no `serverExternalPackages` configuration. For embedded use, install the optional addon for the server platform, list `@cognica-io/uqa` in `serverExternalPackages`, and import `server-only` in the module that opens the database. Next.js rejects imports of that module from Client Components. The Linux x64 and ARM64 addons published for version 0.8.0 require glibc 2.39 or newer.
 
-`new Engine()` creates an in-memory database. It accepts one optional `ExtensionRegistry`. Omitting it or passing `null` or `undefined` selects the default registry. A path, any other argument type, or extra arguments raise a `TypeError` before the constructor opens a database.
+`new Engine()` creates an in-memory database. Its optional argument is an `ExtensionRegistry`. Omitting the argument or passing `null` or `undefined` selects the default registry.
 
-Use `Engine.open(path)` for a plain SQLite database, `Engine.openEncrypted(path, key)` for SQLCipher, or `Engine.openAuto(path, key)` to detect an existing file's format. The key is optional for automatic detection of plain files. Close the handle with `engine.close()` when finished.
+For a file, use `Engine.open(path)` for plain SQLite, `Engine.openEncrypted(path, key)` for SQLCipher or `Engine.openAuto(path, key)` to detect an existing file's format. The key is optional for automatic detection of plain files.
 
-Each successful open returns an independent `Engine`. Opening a database does not start a SQL transaction. Automatic detection requires a key for an encrypted or unrecognized header. A compressed container distinguishes an unsupported version from failed header authentication. SQLCipher can report the same invalid database error for an incorrect key and an unreadable file. A constructor argument error gives no information about file ownership or encryption.
+Each successful call returns an independent `Engine` handle. Opening a database does not start a SQL transaction. Close the handle with `engine.close()` when finished.
+
+Passing a path, an argument of the wrong type or more than one argument to `new Engine()` raises a `TypeError` before the constructor opens a database. Automatic detection requires a key for an encrypted or unrecognized header. A compressed container distinguishes an unsupported version from failed header authentication. SQLCipher can report the same invalid database error for an incorrect key and an unreadable file. A constructor argument error gives no information about file ownership or encryption.
 
 ```sh
 npm install @cognica-io/uqa
