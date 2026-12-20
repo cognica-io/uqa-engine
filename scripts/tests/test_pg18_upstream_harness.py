@@ -6,12 +6,13 @@
 
 from __future__ import annotations
 
-import copy
 import argparse
+import copy
 import importlib.util
 import io
 from pathlib import Path
 import re
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -24,6 +25,60 @@ SPEC = importlib.util.spec_from_file_location("pg18_upstream_harness", HERE / "h
 assert SPEC is not None and SPEC.loader is not None
 HARNESS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(HARNESS)
+
+
+class UpstreamImageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        recipe = (HERE / "Dockerfile").read_text(encoding="utf-8")
+        self.primary = re.search(r"^ARG POSTGRES_IMAGE=(.+)$", recipe, re.MULTILINE).group(1)
+        self.assertRegex(self.primary, r"@sha256:[0-9a-f]{64}$")
+        self.assertIn("FROM ${POSTGRES_IMAGE}", recipe)
+        self.fallback = "docker.io/library/postgres@" + self.primary.split("@")[1]
+        self.miss = subprocess.CompletedProcess([], 1)
+        self.success = subprocess.CompletedProcess([], 0, stderr="")
+
+    def test_primary_pull_needs_no_secondary_download(self) -> None:
+        with mock.patch.object(subprocess, "run", side_effect=[self.miss, self.miss, self.success]) as run:
+            self.assertEqual(HARNESS.postgres_image("docker"), self.primary)
+        self.assertEqual(run.call_args.args[0], ["docker", "pull", self.primary])
+
+    def test_unpinned_image_cannot_reach_docker(self) -> None:
+        with mock.patch.object(Path, "read_text", return_value="ARG POSTGRES_IMAGE=postgres:latest"), \
+                mock.patch.object(subprocess, "run") as run, self.assertRaises(ValueError):
+            HARNESS.postgres_image("docker")
+        run.assert_not_called()
+
+    def test_cached_manifest_needs_no_registry_access(self) -> None:
+        with mock.patch.object(subprocess, "run", side_effect=[self.miss, self.success]) as run:
+            self.assertEqual(HARNESS.postgres_image("docker"), self.fallback)
+        self.assertEqual([call.args[0] for call in run.call_args_list],
+                         [["docker", "image", "inspect", image] for image in (self.primary, self.fallback)])
+
+    @mock.patch("sys.stderr", new_callable=io.StringIO)
+    def test_rate_limited_pull_preserves_the_exact_manifest(self, stderr: io.StringIO) -> None:
+        for diagnostic in ("429 Too Many Requests", "toomanyrequests: Data limit exceeded"):
+            limited = subprocess.CompletedProcess([], 1, stderr=diagnostic)
+            with mock.patch.object(subprocess, "run", side_effect=[self.miss, self.miss, limited, self.success]) as run:
+                self.assertEqual(HARNESS.postgres_image("docker"), self.fallback)
+            self.assertIn(diagnostic, stderr.getvalue())
+            self.assertEqual([call.args[0] for call in run.call_args_list[2:]],
+                             [["docker", "pull", image] for image in (self.primary, self.fallback)])
+
+    @mock.patch("sys.stderr", new_callable=io.StringIO)
+    def test_bad_digest_and_second_registry_failure_stop_the_build(self, stderr: io.StringIO) -> None:
+        for rate_limited in (False, True):
+            def docker(command, **kwargs):
+                if command[1] == "image":
+                    return self.miss
+                result = subprocess.CompletedProcess(command, 1, stderr="429 Too Many Requests" if rate_limited else "digest mismatch")
+                if kwargs.get("check"):
+                    result.check_returncode()
+                return result
+
+            with mock.patch.object(subprocess, "run", side_effect=docker) as run, self.assertRaises(subprocess.CalledProcessError):
+                HARNESS.postgres_image("docker")
+            self.assertEqual(run.call_count, 4 if rate_limited else 3)
+            self.assertIn("429" if rate_limited else "digest mismatch", stderr.getvalue())
 
 
 class UpstreamInventoryTest(unittest.TestCase):
