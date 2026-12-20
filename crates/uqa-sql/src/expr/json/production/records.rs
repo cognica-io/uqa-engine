@@ -66,7 +66,7 @@ impl<'a> Input<'a> {
         let descriptor = if let Some(value) = base {
             let oid = match value {
                 Value::Null | Value::Row(_) => {
-                    binding.and_then(FunctionBinding::composite_element_oid)
+                    binding.and_then(FunctionBinding::composite_input_oid)
                 }
                 Value::Record(record) => record.type_oid(),
                 Value::Datum(datum) => Some(datum.type_oid()),

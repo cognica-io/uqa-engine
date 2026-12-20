@@ -556,24 +556,16 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     {
         return Ok(None);
     }
-    if let Some(function) =
-        crate::catalog::builtin_routines::JSONFunction::for_call(original_name, binding)
-    {
-        if function.returns_record()
-            && !function
-                .record()
-                .is_some_and(crate::catalog::builtin_routines::JSONRecordOperation::has_base)
-        {
-            return copy(Some(&ColumnType::Record), control);
-        }
-        if let [ty] = function.columns() {
-            return copy(Some(ty), control);
-        }
+    let json = crate::catalog::builtin_routines::JSONFunction::for_call(original_name, binding);
+    if let Some([ty]) = json.map(|function| function.columns()) {
+        return copy(Some(ty), control);
     }
+    let record = json.filter(|f| f.returns_record());
     let aggregate = crate::catalog::aggregates::AggregateOperation::resolve(original_name, binding);
     if aggregate.is_none()
         && name.contains('.')
         && resolver.is_none()
+        && record.is_none()
         && binding.and_then(|binding| binding.dispatch).is_none()
     {
         return Ok(None);
@@ -587,15 +579,12 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         infer,
         control,
     )?;
-    if let Some(binding) = binding {
-        if let Some(function) =
-            crate::catalog::builtin_routines::JSONFunction::for_call(original_name, Some(binding))
-                .filter(|f| f.returns_record())
-        {
-            if let Some(index) = function.base_argument(binding) {
-                return copy(argument_types.get(index).and_then(Option::as_ref), control);
-            }
-        }
+    if let Some(function) = record {
+        let base = binding
+            .and_then(|binding| function.base_argument(binding))
+            .and_then(|index| argument_types.get(index))
+            .and_then(Option::as_ref);
+        return copy(Some(base.unwrap_or(&ColumnType::Record)), control);
     }
     if aggregate.is_none()
         && (name.contains('.')

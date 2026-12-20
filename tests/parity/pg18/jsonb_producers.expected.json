@@ -533,9 +533,9 @@
       "id": "ordered_index"
     },
     {
-      "sql": "SELECT source,v,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint),count(*) FROM produced GROUP BY source,v ORDER BY source,v",
+      "sql": "SELECT source,v::text,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint) FROM produced WHERE v='1'::jsonb ORDER BY source,v::text COLLATE \"C\"",
       "command_tags": [
-        "SELECT 55"
+        "SELECT 22"
       ],
       "error": null,
       "results": [
@@ -544,12 +544,171 @@
             "source",
             "v",
             "jsonb_hash",
+            "jsonb_hash_extended"
+          ],
+          "type_oids": [
+            25,
+            25,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "array",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "array",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "each",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "each",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_populate_record",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_populate_record",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_populate_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_populate_recordset",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_to_record",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_to_record",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_to_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "json_to_recordset",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_populate_record",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_populate_record",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_to_record",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_to_record",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_to_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "jsonb_to_recordset",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "path",
+              "1",
+              "-822615224",
+              "128554050065834836"
+            ],
+            [
+              "path",
+              "1.0",
+              "-822615224",
+              "128554050065834836"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scale"
+    },
+    {
+      "sql": "SELECT source,min(v::text COLLATE \"C\") AS representative,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint),count(*) FROM produced GROUP BY source,v ORDER BY source,v",
+      "command_tags": [
+        "SELECT 55"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source",
+            "representative",
+            "jsonb_hash",
             "jsonb_hash_extended",
             "count"
           ],
           "type_oids": [
             25,
-            3802,
+            25,
             23,
             20,
             20
@@ -844,7 +1003,7 @@
             ],
             [
               "jsonb_to_record",
-              "1.0",
+              "1",
               "-822615224",
               "128554050065834836",
               "2"
@@ -914,7 +1073,7 @@
             ],
             [
               "path",
-              "1.0",
+              "1",
               "-822615224",
               "128554050065834836",
               "2"

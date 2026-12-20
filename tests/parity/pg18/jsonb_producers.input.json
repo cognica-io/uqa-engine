@@ -81,8 +81,12 @@
       "sql": "SELECT DISTINCT v FROM produced WHERE v>'1'::jsonb ORDER BY v"
     },
     {
+      "id": "scale",
+      "sql": "SELECT source,v::text,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint) FROM produced WHERE v='1'::jsonb ORDER BY source,v::text COLLATE \"C\""
+    },
+    {
       "id": "hash",
-      "sql": "SELECT source,v,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint),count(*) FROM produced GROUP BY source,v ORDER BY source,v"
+      "sql": "SELECT source,min(v::text COLLATE \"C\") AS representative,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint),count(*) FROM produced GROUP BY source,v ORDER BY source,v"
     },
     {
       "id": "matching",

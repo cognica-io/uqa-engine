@@ -65,8 +65,8 @@ pub enum FunctionValueBinding {
     /// Explicit namespace for operator syntax with a native dispatch.
     OperatorNamespace(std::num::NonZeroU32),
     ModelScan(crate::catalog::extensions::ModelScanBinding),
-    /// Named tuple descriptor selected by an array range function. The
-    /// expression still supplies the element type, including any domain.
+    /// Named tuple descriptor of an array element or a JSON base row.
+    /// A typed NULL retains the same descriptor as a populated value.
     CompositeElement(std::num::NonZeroU32),
 }
 
@@ -92,7 +92,13 @@ impl FunctionBinding {
         matches!(self.value_binding.as_deref(), Some(FunctionValueBinding::OperatorNamespace(oid)) if *oid == Self::bootstrap_operator_namespace())
     }
 
+    /// Validation consumes a named row but returns a scalar boolean.
     pub fn composite_element_oid(&self) -> Option<u32> {
+        self.composite_input_oid()
+            .filter(|_| self.scalar_source_entry().is_none())
+    }
+
+    pub(crate) fn composite_input_oid(&self) -> Option<u32> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::CompositeElement(oid)) if self.builtin => Some(oid.get()),
             _ => None,

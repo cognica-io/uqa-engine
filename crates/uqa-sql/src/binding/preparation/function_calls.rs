@@ -702,6 +702,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             // Runtime values cannot recover a selected procedure's polymorphic inputs.
             if binding.is_none()
                 && (selected.binding.is_range_predicate_call()
+                    || crate::catalog::builtin_routines::JSONFunction::for_call(name,Some(&selected.binding)).and_then(crate::catalog::builtin_routines::JSONFunction::record).is_some()
                     || crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(
                         name, Some(&selected.binding),
                     ).is_some())

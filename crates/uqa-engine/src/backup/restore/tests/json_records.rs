@@ -7,7 +7,7 @@
 use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
-use uqa_sql::ColumnType;
+use uqa_sql::{result::format_postgres_text, ColumnType};
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -69,8 +69,10 @@ fn json_records_keep_fields_defaults_and_indexes_after_restore(#[case] provider:
     assert_eq!(before.0.len(), 3);
     assert_eq!(after.0.len(), 4);
     assert_eq!(before.0[2], after.0[2]);
-    assert_eq!(after.0[2]["n"], Value::Int(7));
-    assert_eq!(after.0[0]["n"], Value::Int(4));
+    // A field inherited from the base can still reference its tuple bytes.
+    let integer = |value: &Value| format_postgres_text(value, &ColumnType::Integer, None).unwrap();
+    assert_eq!(integer(&after.0[2]["n"]), "7");
+    assert_eq!(integer(&after.0[0]["n"]), "4");
     assert_eq!(after.0[3]["v"], Value::JsonB("[1, 2]".into()));
     assert_eq!(before.1, Value::Int(1));
     assert_eq!(after.1, Value::Int(2));
