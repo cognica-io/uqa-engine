@@ -144,6 +144,16 @@ fn postgres_json_keeps_object_keys_emitted_by_host_scalar_serializers() {
 }
 
 #[test]
+fn json_preserves_an_instant_in_nested_arrays_with_the_postgresql_offset() {
+    let value = Value::List(vec![Value::Temporal(
+        TemporalValue::parse_timestamp_tz("2024-01-01T01:02:03+09:00").unwrap(),
+    )]);
+    let control = ProductionControl::uncontrolled();
+    let output = format_value_as_json_with_control(&value, &control).unwrap();
+    assert_eq!(output.as_str(), r#"["2023-12-31T16:02:03+00:00"]"#);
+}
+
+#[test]
 fn admitted_compact_json_matches_existing_value_conversion_for_nested_carriers() {
     let memory = MemoryBudget::new(1024 * 1024);
     let original = CancellationToken::new();

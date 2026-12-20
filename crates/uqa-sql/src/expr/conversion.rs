@@ -44,6 +44,54 @@ pub fn value_to_string(value: &Value) -> Result<String> {
         .map(|text| text.into_uncontrolled().expect("ordinary value text"))
 }
 
+pub(super) fn temporal_output(
+    value: &uqa_core::TemporalValue,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>> {
+    temporal_text(
+        value,
+        control,
+        uqa_core::TemporalValue::to_sql_string_at_offset_with_control,
+    )
+}
+
+pub(super) fn temporal_json(
+    value: &uqa_core::TemporalValue,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>> {
+    temporal_text(
+        value,
+        control,
+        uqa_core::TemporalValue::to_json_string_at_offset_with_control,
+    )
+}
+
+fn temporal_text(
+    value: &uqa_core::TemporalValue,
+    control: &ProductionControl<'_>,
+    render: impl FnOnce(
+        &uqa_core::TemporalValue,
+        i32,
+        &ProductionControl<'_>,
+    ) -> std::result::Result<Produced<String>, uqa_core::ValueRetentionError>,
+) -> Result<Produced<String>> {
+    let offset = match value {
+        uqa_core::TemporalValue::Interval { .. } => {
+            return Ok(value.to_sql_string_in_interval_style_with_control(
+                super::temporal_interval_style(),
+                control,
+            )?)
+        }
+        uqa_core::TemporalValue::TimestampTz { postgres_micros } if value.is_finite() => {
+            super::temporal_time_zone()
+                .offset_at_postgres_micros(*postgres_micros)
+                .ok_or_else(|| super::datetime_out_of_range("timestamp"))?
+        }
+        _ => 0,
+    };
+    Ok(render(value, offset, control)?)
+}
+
 pub fn value_to_string_with_control(
     value: &Value,
     control: &ProductionControl<'_>,
@@ -57,10 +105,7 @@ pub fn value_to_string_with_control(
         Value::Str(value) | Value::Json(value) | Value::JsonB(value) => control.copy_text(value)?,
         Value::FixedChar(value) => control.copy_text(value.trim_end_matches(' '))?,
         Value::Bool(value) => control.copy_text(if *value { "true" } else { "false" })?,
-        Value::Temporal(value) => value.to_sql_string_in_interval_style_with_control(
-            super::temporal_interval_style(),
-            control,
-        )?,
+        Value::Temporal(value) => temporal_output(value, control)?,
         Value::Array(value) => array_value_to_string_with_control(value, control)?,
         Value::LegacyVector(_) => {
             vector_value_to_string_with_control(value, control)?.expect("validated legacy vector")

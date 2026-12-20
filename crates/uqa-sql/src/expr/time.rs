@@ -22,6 +22,8 @@ mod calendar;
 mod construct;
 pub(super) use construct::{make_date, make_timestamp};
 mod date_trunc;
+mod datetime;
+pub(super) use datetime::datetime;
 mod extract;
 mod format;
 pub(super) use format::parse_date;
@@ -271,15 +273,18 @@ fn subtract_timestamps(x: &TemporalValue, y: &TemporalValue) -> Result<Value> {
     }))
 }
 
+/// A civil coordinate can cross the timestamp endpoints before zone conversion.
+fn civil_micros(days: i32, time: i64) -> i128 {
+    (i128::from(days) - i128::from(uqa_core::POSTGRES_EPOCH_DAYS)) * i128::from(MICROS_PER_DAY)
+        + i128::from(time)
+}
+
 /// The instant at `time` of day on the date `days` after the epoch, `offset` microseconds east of UTC, or `timestamp out of range` when it leaves the carrier.
 fn date_time_micros(days: i32, time: i64, offset: i64) -> Result<i64> {
     if let Some(infinity) = (TemporalValue::Date { days }).infinity() {
         return Ok(infinite::timestamp_micros(infinity));
     }
-    let micros = (i128::from(days) - i128::from(uqa_core::POSTGRES_EPOCH_DAYS))
-        * i128::from(MICROS_PER_DAY)
-        + i128::from(time)
-        - i128::from(offset);
+    let micros = civil_micros(days, time) - i128::from(offset);
     i64::try_from(micros)
         .ok()
         .filter(|value| TemporalValue::timestamp_micros_in_range(*value))

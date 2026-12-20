@@ -437,7 +437,7 @@ SELECT json_strip_nulls(strip_in_arrays => true, target => '{"keep":1,"drop":nul
 | --- | --- |
 | Current time | `now`, `transaction_timestamp`, `statement_timestamp`, `clock_timestamp`, `current_date`, `current_time`, `current_timestamp`, `localtime`, `localtimestamp`, `timeofday` |
 | Conversion | `to_timestamp`, `to_date`, `to_char` |
-| Parts and truncation | `extract`, `date_part`, `date_trunc` |
+| Parts and truncation | `extract`, `date_part`, `date_trunc`, `date_bin` |
 | Arithmetic and construction | `age`, `make_timestamp`, `make_date`, `make_interval`, `justify_hours`, `justify_days`, `justify_interval` |
 | Validation | `isfinite` |
 
@@ -453,7 +453,7 @@ SELECT pg_typeof(CURRENT_TIME)::text AS time_type,
        CURRENT_TIMESTAMP(3) = CURRENT_TIMESTAMP::timestamptz(3) AS same_precision;
 ```
 
-The results are `time with time zone`, `timestamp without time zone`, `true`, and `true`. The differential clock transcript uses UTC; session time-zone conversion and display, complete catalog signatures, and precision-reduction diagnostics remain open PostgreSQL compatibility bugs tracked in the [compatibility ledger](09-compatibility.md).
+The results are `time with time zone`, `timestamp without time zone`, `true`, and `true`. The clock example uses UTC. See the [compatibility ledger](09-compatibility.md) for other clock signatures and precision diagnostics.
 
 `EXTRACT(field FROM source)` returns `numeric`, and `date_part(field text, source)` returns `double precision`. Each has overloads for `date`, `time`, `time with time zone`, `timestamp`, `timestamp with time zone` and `interval`. Fields are case-insensitive values, including PostgreSQL unit aliases. Numeric extraction preserves exact microseconds and PostgreSQL decimal scales; date_part uses PostgreSQL floating-point evaluation. Interval epoch counts whole stored years as 365.25 days and remaining months as 30 days while retaining the separate day and time fields. Calendar years, centuries and millennia have no year zero in BC output.
 
@@ -466,6 +466,36 @@ SELECT extract(epoch FROM interval '1 year') AS exact_seconds,
 ```
 
 The results are `31557600.000000`, `3093527980799.123456` and `0`, with numeric, numeric and double-precision result types.
+
+`date_bin(stride, source, origin)` takes three positional values. Supply an `interval` for the bin width and two `timestamp` or two `timestamp with time zone` values for the instant to locate and the alignment point. The argument labels describe the values and cannot be used for named notation.
+
+The result has the timestamp type of the selected overload. It is the start of the half-open bin containing the source, aligned to the origin in either direction. A day in the stride spans 24 hours, including across daylight saving transitions. Any NULL argument gives NULL. Both overloads are immutable and leave the session and transaction unchanged.
+
+An infinite source passes through unchanged. For a finite source the origin must be finite and the stride must be finite and positive. A stride with a month or year component raises `0A000`. Other invalid strides, a nonfinite origin and arithmetic overflow raise `22008`.
+
+```sql execute
+SELECT date_bin('15 minutes', timestamp '2024-01-01 10:23', timestamp '2024-01-01 10:05') AS start_time,
+       date_bin('15 minutes', timestamp '2024-01-01 09:59', timestamp '2024-01-01 10:05') AS earlier;
+```
+
+The two bins start at `10:20` and `09:50` on January 1, 2024.
+
+`to_timestamp(input_text, template)` and `to_date(input_text, template)` take two positional text values. The first contains the date or timestamp and the second describes how to read it. `to_timestamp(epoch_seconds)` takes a single double-precision value in seconds since the Unix epoch. The argument labels describe values and cannot be used for named notation.
+
+`to_timestamp` returns `timestamp with time zone` and `to_date` returns `date`. All three overloads return NULL for any NULL argument. The template functions are stable and the epoch conversion is immutable. None changes session or transaction state.
+
+Use `HH24` for a 24-hour clock or `HH12` with `AM` or `PM`. `MS` and `US` read fractional seconds. `FF1` through `FF6` select fractional precision. A template can specify an abbreviation with `TZ` or an offset with `TZH:TZM` or `OF`. Without a zone, timestamp input uses the session's `TimeZone`. An explicit zone identifies the instant. SQL output displays that instant in the session zone using the offset in force at that time.
+
+Invalid field syntax raises `22007`, out-of-range dates and times raise `22008`, and an invalid numeric time zone displacement raises `22009`.
+
+```sql execute
+SET TIME ZONE 'UTC';
+SELECT to_timestamp('05 Mar 2024 10:20:30.5 PM +05:30', 'DD Mon YYYY HH12:MI:SS.MS AM TZH:TZM') AS instant,
+       to_date('2024 060', 'YYYY DDD') AS leap_day,
+       to_timestamp(0) AS epoch;
+```
+
+The results are `2024-03-05 16:50:30.5+00`, `2024-02-29` and `1970-01-01 00:00:00+00`.
 
 `date_trunc(unit text, source timestamp)` returns a timestamp, and `date_trunc(unit text, source interval)` returns an interval. The unit is a value naming the retained precision, from millennium through microseconds; PostgreSQL unit aliases are accepted case-insensitively. Interval truncation retains separate month, day and time fields, truncates negative fields toward zero and does not convert months into days or hours into days. Timestamp truncation follows calendar boundaries, including Monday-based weeks and BC centuries and millennia. These functions do not mutate state, and a NULL argument produces NULL. An unrecognized unit reports `22023`; a recognized but unsupported unit reports `0A000`, including `week` for intervals because an interval has no calendar date. A timestamp truncation result before PostgreSQL's minimum date reports `22008` instead of returning an out-of-range value.
 

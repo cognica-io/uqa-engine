@@ -241,7 +241,7 @@ fn round_temporal(value: &mut Value, precision: &str) -> Result<()> {
     round_temporal_precision(value, precision)
 }
 
-pub(super) fn round_temporal_precision(value: &mut Value, precision: u32) -> Result<()> {
+pub(in crate::expr) fn round_temporal_precision(value: &mut Value, precision: u32) -> Result<()> {
     let precision = precision.min(6);
     let Value::Temporal(value) = value else {
         return Ok(());

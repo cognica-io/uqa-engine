@@ -155,10 +155,19 @@ pub(super) fn container_text(
         Value::Bytes(value) => {
             serde_json::Value::String(format!("0x{}", hex_encode(value))).to_string()
         }
-        Value::Temporal(_)
-        | Value::BitString(_)
-        | Value::TupleIdentifier(_)
-        | Value::LogSequenceNumber(_) => {
+        Value::Temporal(value) => {
+            let rendered = super::conversion::temporal_json(
+                value,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?;
+            serde_json::Value::String(
+                rendered
+                    .into_uncontrolled()
+                    .expect("ordinary timestamp JSON"),
+            )
+            .to_string()
+        }
+        Value::BitString(_) | Value::TupleIdentifier(_) | Value::LogSequenceNumber(_) => {
             serde_json::Value::String(super::value_to_string(value)?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),
@@ -481,7 +490,15 @@ pub(super) fn value_to_json(v: &Value) -> serde_json::Value {
         Value::BitString(_) | Value::TupleIdentifier(_) | Value::LogSequenceNumber(_) => {
             serde_json::Value::String(super::value_to_string(v).expect("test bit-string output"))
         }
-        Value::Temporal(t) => serde_json::Value::String(t.to_sql_string()),
+        Value::Temporal(t) => serde_json::Value::String(
+            super::conversion::temporal_json(
+                t,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )
+            .expect("test JSON timestamp output")
+            .into_uncontrolled()
+            .expect("ordinary JSON timestamp"),
+        ),
         Value::Json(text) | Value::JsonB(text) => {
             parse_json(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
         }

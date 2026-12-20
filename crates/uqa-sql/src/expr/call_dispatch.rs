@@ -76,7 +76,7 @@ fn eval_function_call_inner(
     let output = crate::catalog::builtin_routines::ValueOutput::for_call(name, binding);
     let identity = lowercase_function_name(name);
     let lower = native_routine_candidate(&identity);
-    let _interval_style = super::interval_style::call_scope(
+    let _output_scope = super::temporal_output::call_scope(
         output,
         &call_args,
         ctx.engine,

@@ -37,6 +37,13 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         return (argument_count == signature.entry.argument_types.len())
             .then_some(signature.entry.strict);
     }
+    if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
+        &folded,
+        None,
+        argument_count,
+    ) {
+        return Some(signature.entry.strict);
+    }
     if let Some(operation) = crate::catalog::builtin_routines::UnaryFunction::lookup(&folded) {
         let entry = operation.entry();
         return (argument_count == entry.argument_types.len()).then_some(entry.strict);
@@ -148,7 +155,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "to_bin"
         | "to_hex"
         | "to_oct"
-        | "to_timestamp"
         | "upper"
         | "uuid_extract_timestamp"
         | "uuid_extract_version"
@@ -168,8 +174,8 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_length" | "array_lower" | "array_upper" | "atan2" | "date_part" | "decode"
         | "encode" | "extract" | "get_byte" | "hashtextextended" | "hashbpcharextended"
         | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with" | "position"
-        | "strpos" | "to_char" | "to_date" | "to_number" | "trim_array" | "point"
-        | "st_distance" | "st_within"
+        | "strpos" | "to_char" | "to_number" | "trim_array" | "point" | "st_distance"
+        | "st_within"
             if argument_count == 2 =>
         {
             Some(true)

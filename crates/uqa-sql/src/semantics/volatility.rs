@@ -178,6 +178,14 @@ fn normalized_builtin_volatility(
     {
         return operation.volatility();
     }
+    if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
+        identity,
+        binding,
+        argument_count,
+    ) {
+        return FunctionVolatility::from_catalog_code(signature.entry.volatility)
+            .expect("bootstrap date and time volatility");
+    }
     if let Some(entry) = crate::catalog::builtin_routines::ValueOutput::for_signature(
         identity,
         binding,
@@ -252,7 +260,6 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "pg_collation_for"
                 | "typeof"
                 | "to_char"
-                | "to_date"
                 | "to_number"
                 | "now"
                 | "current_date"
@@ -288,7 +295,6 @@ fn builtin_overload_is_stable(
     (matches!(name, "age" | "timezone") && argument_count == 1)
         || (name == "ts_token_type"
             && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
-        || (name == "to_timestamp" && argument_count == 2)
         || (name == "overlaps"
             && binding.is_none_or(|binding| {
                 binding.argument_types.first().is_some_and(|ty| {

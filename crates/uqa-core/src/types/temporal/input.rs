@@ -750,13 +750,9 @@ fn decode_zone(token: &str, abbreviations: &TimeZoneAbbreviations) -> Input<Inpu
             (number, 0, 0)
         }
     };
-    if !(0..=59).contains(&minutes) || !(0..=59).contains(&seconds) || hours > 15 {
-        return Err(TemporalInputError::ZoneDisplacement);
-    }
-    Ok(InputZone::Offset(
-        i32::try_from(sign * ((hours * 60 + minutes) * 60 + seconds))
-            .map_err(|_| TemporalInputError::ZoneDisplacement)?,
-    ))
+    let magnitude = TemporalValue::time_zone_displacement(hours, minutes, seconds)
+        .ok_or(TemporalInputError::ZoneDisplacement)?;
+    Ok(InputZone::Offset(sign * magnitude))
 }
 
 #[cfg(test)]

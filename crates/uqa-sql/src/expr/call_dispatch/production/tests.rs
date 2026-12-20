@@ -307,3 +307,34 @@ fn selected_bytea_procedure_takes_precedence_over_the_display_name() {
     assert_eq!(*result, Value::Bytes(sha2::Sha384::digest(b"abc").to_vec()));
     assert_eq!(budget.used(), result.reserved_bytes());
 }
+
+#[test]
+fn date_time_signatures_reject_named_arguments_before_moving_values() {
+    let control = ProductionControl::uncontrolled();
+    let context = crate::expr::EvalContext::new(None, &[]);
+    for (name, arguments) in [
+        (
+            "to_timestamp",
+            vec![(Some("seconds".to_owned()), Value::Float(0.0))],
+        ),
+        (
+            "pg_catalog.to_date",
+            vec![
+                (None, Value::Str("2024".to_owned())),
+                (Some("picture".to_owned()), Value::Str("YYYY".to_owned())),
+            ],
+        ),
+    ] {
+        let admitted = eval_builtin_function_call_with_control(
+            name,
+            None,
+            control.finish(arguments.clone(), None).unwrap(),
+            &control,
+            &context,
+        )
+        .unwrap_err();
+        assert_eq!(admitted.sqlstate(), Some("42883"));
+        let session = super::super::eval_function_call(name, arguments, &context).unwrap_err();
+        assert_eq!(session.sqlstate(), Some("42883"));
+    }
+}

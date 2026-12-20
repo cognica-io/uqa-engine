@@ -24,16 +24,30 @@ impl TemporalValue {
             .then_some(Self::Time { micros })
     }
 
+    const MAX_OFFSET_HOURS: i64 = 15;
+
+    /// Convert the unsigned components of a SQL time zone displacement to seconds.
+    #[must_use]
+    pub fn time_zone_displacement(hours: i64, minutes: i64, seconds: i64) -> Option<i32> {
+        if !(0..=Self::MAX_OFFSET_HOURS).contains(&hours)
+            || !(0..60).contains(&minutes)
+            || !(0..60).contains(&seconds)
+        {
+            return None;
+        }
+        Some(((hours * 60 + minutes) * 60 + seconds) as i32)
+    }
+
     /// Construct time with seconds east of UTC, including the complete ±15:59:59 zone range.
     #[must_use]
     pub fn from_time_tz_micros(micros: i64, offset_seconds: i32) -> Option<Self> {
         Self::from_time_micros(micros)?;
-        (-57_599..=57_599)
-            .contains(&offset_seconds)
-            .then_some(Self::TimeTz {
+        (i64::from(offset_seconds).abs() < (Self::MAX_OFFSET_HOURS + 1) * 3600).then_some(
+            Self::TimeTz {
                 micros,
                 offset_seconds,
-            })
+            },
+        )
     }
 
     /// Construct a finite timestamp in the complete `PostgreSQL` microsecond domain.

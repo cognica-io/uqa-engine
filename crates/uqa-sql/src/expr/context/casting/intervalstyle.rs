@@ -30,9 +30,9 @@ pub(super) fn cast_scope(
     );
     if may_read_text && input_can_contain_interval(target)
         || super::is_string_type(target)
-            && crate::expr::interval_style::output_can_contain_interval(value)
+            && crate::expr::temporal_output::output_can_contain_interval(value)
     {
-        crate::expr::interval_style::live_scope(engine, control)
+        crate::expr::temporal_output::interval_scope(engine, control)
     } else {
         Ok(None)
     }

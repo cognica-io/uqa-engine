@@ -36,7 +36,7 @@ const DAYS: [&str; 7] = [
     "Saturday",
 ];
 mod input;
-pub(in crate::expr) use input::parse_date;
+pub(in crate::expr) use input::{parse_date, parse_timestamp};
 
 const TOKENS: &[&str] = &[
     "HH24", "HH12", "IYYY", "IDDD", "YYYY", "MONTH", "IYY", "YYY", "DDD", "MON", "DAY", "IW", "ID",
@@ -60,6 +60,7 @@ enum Item<'a> {
 struct Template<'a> {
     rest: &'a str,
     quoted: bool,
+    parsing: bool,
 }
 
 impl<'a> Template<'a> {
@@ -67,17 +68,25 @@ impl<'a> Template<'a> {
         Self {
             rest,
             quoted: false,
+            parsing: false,
         }
     }
 
-    fn field(s: &str) -> Option<(&'static str, &str, bool)> {
+    fn field(s: &str, parsing: bool) -> Option<(Item<'_>, &str)> {
         let fill = s.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("FM"));
-        let s = if fill { &s[2..] } else { s };
-        TOKENS.iter().find_map(|name| {
+        let translate = parsing && s.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("TM"));
+        let s = if fill || translate { &s[2..] } else { s };
+        let extra = if parsing { input::INPUT_TOKENS } else { &[] };
+        extra.iter().chain(TOKENS).find_map(|name| {
             let spelling = s.get(..name.len())?;
-            spelling
-                .eq_ignore_ascii_case(name)
-                .then_some((*name, spelling, fill))
+            spelling.eq_ignore_ascii_case(name).then_some((
+                Item::Field {
+                    name,
+                    spelling,
+                    fill,
+                },
+                &s[name.len()..],
+            ))
         })
     }
     fn next(
@@ -95,13 +104,9 @@ impl<'a> Template<'a> {
                 continue;
             }
             if !self.quoted {
-                if let Some((name, spelling, fill)) = Self::field(self.rest) {
-                    self.rest = &self.rest[spelling.len() + if fill { 2 } else { 0 }..];
-                    return Ok(Some(Item::Field {
-                        name,
-                        spelling,
-                        fill,
-                    }));
+                if let Some((field, rest)) = Self::field(self.rest, self.parsing) {
+                    self.rest = rest;
+                    return Ok(Some(field));
                 }
             }
             self.rest = &self.rest[ch.len_utf8()..];

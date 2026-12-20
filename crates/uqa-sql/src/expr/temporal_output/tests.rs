@@ -136,7 +136,7 @@ fn style_lookup_needs_no_allocation_and_preserves_both_cancellation_scopes() {
         cancel: None,
     };
     {
-        let _style = live_scope(
+        let _style = interval_scope(
             Some(&session),
             &ProductionControl::new(&empty, &original, &invoking),
         )
@@ -156,7 +156,7 @@ fn style_lookup_needs_no_allocation_and_preserves_both_cancellation_scopes() {
             style: Cell::new("iso_8601"),
             cancel: Some(if original_scope { &original } else { &invoking }),
         };
-        let error = live_scope(
+        let error = interval_scope(
             Some(&session),
             &ProductionControl::new(&memory, &original, &invoking),
         )

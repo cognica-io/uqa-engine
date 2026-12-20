@@ -51,7 +51,7 @@ macro_rules! declaration {
             },
         }
     };
-    (Exact, $first:expr $(, $other:expr)*) => {
+    (Signatures, $first:expr $(, $other:expr)*) => {
         Declaration {
             names: &[$first.entry.name],
             overloads: || {
@@ -82,12 +82,25 @@ macro_rules! declaration {
         declaration!(@signature $operation.entry(), $operation.default_arguments(), FunctionDispatch::CatalogRecord($operation))
     };
 }
-use crate::catalog::builtin_routines::{definitions, exact, namespaces};
+use crate::catalog::builtin_routines::{datetime, definitions, exact, namespaces};
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
+    declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
+    declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),
+    declaration!(@entry datetime::PARSE_DATE.entry),
     declaration!(@entry exact::DIV.entry),
-    declaration!(Exact, exact::GCD_INT4, exact::GCD_INT8, exact::GCD_NUMERIC),
-    declaration!(Exact, exact::LCM_INT4, exact::LCM_INT8, exact::LCM_NUMERIC),
+    declaration!(
+        Signatures,
+        exact::GCD_INT4,
+        exact::GCD_INT8,
+        exact::GCD_NUMERIC
+    ),
+    declaration!(
+        Signatures,
+        exact::LCM_INT4,
+        exact::LCM_INT8,
+        exact::LCM_NUMERIC
+    ),
     declaration!(@entry UnaryFunction::CRC32.entry()),
     declaration!(@entry UnaryFunction::CRC32C.entry()),
     declaration!(@entry UnaryFunction::SHA224.entry()),

@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "quarter",
+      "sql": "SELECT to_timestamp('2024 3', 'YYYY Q') AS result"
+    },
+    {
+      "id": "last",
+      "sql": "SELECT to_timestamp('2024 53', 'YYYY WW') AS result"
+    },
+    {
+      "id": "roman",
+      "sql": "SELECT to_timestamp('2024 XII 2', 'YYYY RM W') AS result"
+    },
+    {
+      "id": "century",
+      "sql": "SELECT to_timestamp('21 00', 'CC YY') AS result"
+    },
+    {
+      "id": "plain_century",
+      "sql": "SELECT to_timestamp('21', 'CC') AS result"
+    },
+    {
+      "id": "spaced",
+      "sql": "SELECT to_timestamp('2,024-2-29', 'Y,YYY-MM-DD') AS result"
+    },
+    {
+      "id": "bad_group",
+      "sql": "SELECT to_timestamp('not-123', 'Y,YYY') AS result"
+    },
+    {
+      "id": "short_group",
+      "sql": "SELECT to_timestamp('2,24', 'Y,YYY') AS result"
+    },
+    {
+      "id": "short_hour",
+      "sql": "SELECT to_timestamp('2024 356 12.2344', 'YYYY DDD HH24.FF2') AS result"
+    },
+    {
+      "id": "ordinal_time",
+      "sql": "SELECT to_timestamp('21st Mar 2024 7:12pm', 'DDth TMMon YYYY FMHH12:MIam') AS result"
+    },
+    {
+      "id": "twelve",
+      "sql": "SELECT to_timestamp('2024 01 12:01 AM', 'YYYY MM HH:MI AM') AS result"
+    },
+    {
+      "id": "ignored",
+      "sql": "SELECT to_timestamp('2024 0101', 'YYYY MMDD TZ') AS result"
+    },
+    {
+      "id": "of_minutes",
+      "sql": "SELECT to_timestamp('2024 12 +0030', 'YYYY HH24 OF') AS result"
+    },
+    {
+      "id": "hhmm",
+      "sql": "SELECT to_timestamp('2024 12 +0030', 'YYYY HH24 TZHTZM') AS result"
+    },
+    {
+      "id": "min_only",
+      "sql": "SELECT to_timestamp('2024 12 30', 'YYYY HH24 TZM') AS result"
+    },
+    {
+      "id": "alt_zone",
+      "sql": "SELECT to_timestamp('2024 05 EST UTC', 'YYYY HH24 TZ TZ') AS result"
+    },
+    {
+      "id": "adjacent",
+      "sql": "SELECT to_timestamp('2024 13:03:03UTC', 'YYYY HH24:MI:SSTZ') AS result"
+    },
+    {
+      "id": "style",
+      "sql": "SELECT to_timestamp('2024 12:03:03Z', 'YYYY HH24:MI:SSTZ') AS result"
+    },
+    {
+      "id": "wrong_zone",
+      "sql": "SELECT to_timestamp('2024 UTC', 'YYYY OF') AS result"
+    },
+    {
+      "id": "tz_suffix",
+      "sql": "SELECT to_timestamp('2024 ESTx', 'YYYY TZ') AS result"
+    },
+    {
+      "id": "late",
+      "sql": "SELECT to_timestamp('2024 86400', 'YYYY SSSSS') AS result"
+    },
+    {
+      "id": "fraction_over",
+      "sql": "SELECT to_timestamp('20240101 23:59:59.99999', 'YYYYMMDD HH24:MI:SS.FF2') AS result"
+    },
+    {
+      "id": "zz",
+      "sql": "SELECT to_timestamp('2000 23:59:58.956550', 'YYYY HH24:MI:SS.FF3') AS result"
+    },
+    {
+      "id": "fa",
+      "sql": "SELECT to_timestamp('2024 12.5', 'YYYY SS.FF1') AS result"
+    },
+    {
+      "id": "fb",
+      "sql": "SELECT to_timestamp('2024 12.5123', 'YYYY SS.FF4') AS result"
+    },
+    {
+      "id": "fc",
+      "sql": "SELECT to_timestamp('2024 12.512345', 'YYYY SS.FF6') AS result"
+    },
+    {
+      "id": "ff_fixed",
+      "sql": "SELECT to_timestamp('2024-01-01 59.3456', 'YYYY-MM-DD SS.FF2MI') AS result"
+    },
+    {
+      "id": "invalid_day",
+      "sql": "SELECT to_timestamp('99999999-12-21', 'YYYY-MM-DD') AS result"
+    },
+    {
+      "id": "ff_mix",
+      "sql": "SELECT to_timestamp('2024 12 20', 'YYYY FF2 US') AS result"
+    },
+    {
+      "id": "spaces",
+      "sql": "SELECT to_timestamp('2024-03-27   +01:00', 'YYYY-MM-DD OF') AS result"
+    },
+    {
+      "id": "noampm",
+      "sql": "SELECT to_timestamp('2024 PM', 'YYYY PM') AS result"
+    },
+    {
+      "id": "input_nonascii",
+      "sql": "SELECT to_timestamp('2024 é', 'YYYY TZ') AS result"
+    },
+    {
+      "id": "leap",
+      "sql": "SELECT to_timestamp('2024 59:60', 'YYYY MI:SS') AS result"
+    }
+  ]
+}

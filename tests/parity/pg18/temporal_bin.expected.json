@@ -1,0 +1,477 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SET TimeZone = 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_zone"
+    },
+    {
+      "sql": "SELECT oid, proname, prosrc, prorettype, proargtypes, proisstrict, provolatile, proparallel FROM pg_proc WHERE proname IN ('date_bin','to_timestamp','to_date') ORDER BY oid",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prosrc",
+            "prorettype",
+            "proargtypes",
+            "proisstrict",
+            "provolatile",
+            "proparallel"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            26,
+            30,
+            16,
+            18,
+            18
+          ],
+          "rows": [
+            [
+              "1158",
+              "to_timestamp",
+              "float8_timestamptz",
+              "1184",
+              "701",
+              "t",
+              "i",
+              "s"
+            ],
+            [
+              "1778",
+              "to_timestamp",
+              "to_timestamp",
+              "1184",
+              "25 25",
+              "t",
+              "s",
+              "s"
+            ],
+            [
+              "1780",
+              "to_date",
+              "to_date",
+              "1082",
+              "25 25",
+              "t",
+              "s",
+              "s"
+            ],
+            [
+              "6177",
+              "date_bin",
+              "timestamp_bin",
+              "1114",
+              "1186 1114 1114",
+              "t",
+              "i",
+              "s"
+            ],
+            [
+              "6178",
+              "date_bin",
+              "timestamptz_bin",
+              "1184",
+              "1186 1184 1184",
+              "t",
+              "i",
+              "s"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog"
+    },
+    {
+      "sql": "SELECT date_bin('15 minutes', '2024-01-01 10:23'::timestamp, '2024-01-01') AS bucket, pg_catalog.date_bin('15 minutes', '2024-01-01 10:23'::timestamp, '2024-01-01 00:05') AS offset_bucket",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bucket",
+            "offset_bucket"
+          ],
+          "type_oids": [
+            1114,
+            1114
+          ],
+          "rows": [
+            [
+              "2024-01-01 10:15:00",
+              "2024-01-01 10:20:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "positive"
+    },
+    {
+      "sql": "SELECT date_bin('15 min', timestamp '1999-12-31 23:59:59.999999', '2000-01-01') AS pre, date_bin('1 day', timestamp '2024-01-01 00:00', '2100-01-01') AS boundary, date_bin('3 microseconds',timestamp '1999-12-31 23:59:59.999999','2000-01-01') AS micros",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pre",
+            "boundary",
+            "micros"
+          ],
+          "type_oids": [
+            1114,
+            1114,
+            1114
+          ],
+          "rows": [
+            [
+              "1999-12-31 23:45:00",
+              "2024-01-01 00:00:00",
+              "1999-12-31 23:59:59.999997"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "negative"
+    },
+    {
+      "sql": "SELECT date_bin('15 minutes', '2024-01-01 10:23:00+00'::timestamptz, '2024-01-01 00:00:00+00') AS bucket, date_bin('1 day',date '2024-01-01','2000-01-01') AS from_date, date_bin('1 hour','2024-01-01 03:12','2024-01-01') AS literals",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bucket",
+            "from_date",
+            "literals"
+          ],
+          "type_oids": [
+            1184,
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-01-01 10:15:00+00",
+              "2024-01-01 00:00:00+00",
+              "2024-01-01 03:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "tz"
+    },
+    {
+      "sql": "SELECT date_bin('1 day -23 hours',timestamp '2024-02-05 01:20',timestamptz '2020-01-01') AS zoned, date_bin('1 second',timestamp '2024-02-05 01:20',date '2000-01-01') AS civil",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "zoned",
+            "civil"
+          ],
+          "type_oids": [
+            1184,
+            1114
+          ],
+          "rows": [
+            [
+              "2024-02-05 01:00:00+00",
+              "2024-02-05 01:20:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT date_bin(NULL,timestamp '2000-01-01','2000-01-01') AS stride, date_bin('0',NULL::timestamp,'2000-01-01') AS value, date_bin('1 month','infinity'::timestamptz,NULL) AS origin",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stride",
+            "value",
+            "origin"
+          ],
+          "type_oids": [
+            1114,
+            1114,
+            1184
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nulls"
+    },
+    {
+      "sql": "SET TIME ZONE 'America/New_York'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ny"
+    },
+    {
+      "sql": "SELECT date_bin('1 day',timestamptz '2024-03-11 01:10','2024-03-09 00:00') AS spring, date_bin('1 day',timestamptz '2024-11-04 01:10','2024-11-02 00:00') AS fall",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "spring",
+            "fall"
+          ],
+          "type_oids": [
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-11 01:00:00-04",
+              "2024-11-03 23:00:00-05"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dst"
+    },
+    {
+      "sql": "SET TIME ZONE 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT date_bin('0','infinity'::timestamp,'-infinity') AS positive, date_bin('1 month','-infinity'::timestamptz,'infinity') AS negative",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "positive",
+            "negative"
+          ],
+          "type_oids": [
+            1114,
+            1184
+          ],
+          "rows": [
+            [
+              "infinity",
+              "-infinity"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "infinite"
+    },
+    {
+      "sql": "SELECT date_bin('1 second',timestamp '2001-01-01','-infinity') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "origin out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "origin"
+    },
+    {
+      "sql": "SELECT date_bin('infinity'::interval,'2001-01-01'::timestamptz,'2000-01-01') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "timestamps cannot be binned into infinite intervals",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "infinity"
+    },
+    {
+      "sql": "SELECT date_bin('1 month','2001-01-01'::timestamp,'2000-01-01') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "timestamps cannot be binned into intervals containing months or years",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "months"
+    },
+    {
+      "sql": "SELECT date_bin('-1 min','2001-01-01'::timestamptz,'2000-01-01') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "stride must be greater than zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_stride"
+    },
+    {
+      "sql": "SELECT date_bin('0 min','2001-01-01'::timestamp,'2000-01-01') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "stride must be greater than zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "zero"
+    },
+    {
+      "sql": "SELECT date_bin('107000000 days','2001-01-01'::timestamp,'2000-01-01') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "interval out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "overflow"
+    },
+    {
+      "sql": "SELECT date_bin('1 second',timestamp '294276-12-30','4713-01-01 BC') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "interval out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "diff"
+    },
+    {
+      "sql": "SELECT date_bin('10000 days','4713-01-01 BC'::timestamp,'2001-02-03') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "timestamp out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "underflow"
+    },
+    {
+      "sql": "SELECT date_bin(1,timestamp '2000-01-01','2000-01-01') AS result",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function date_bin(integer, timestamp without time zone, unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong"
+    }
+  ]
+}
