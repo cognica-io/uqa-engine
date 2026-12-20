@@ -286,7 +286,13 @@ The Node-API package requires Node.js 16 or newer. Expensive query and search me
 
 Install the `@cognica-io/uqa` package from npm. npm selects the matching exact-version native optional package published under `@cognica-io` for the current supported operating system and CPU.
 
-HTTP-only applications can use `npm install --omit=optional @cognica-io/uqa`. Importing `HttpEngine`, its streaming class, and SQL parameter helpers from either `@cognica-io/uqa` or `@cognica-io/uqa/http` works without a native addon. Embedded engine constructors and operations load the addon when first used.
+HTTP-only applications can use `npm install --omit=optional @cognica-io/uqa`. Importing `HttpEngine`, its streaming class, and SQL parameter helpers from either `@cognica-io/uqa` or `@cognica-io/uqa/http` works without a native addon. Embedded operations load the addon on first use.
+
+`new Engine()` creates an in-memory database. It accepts one optional `ExtensionRegistry`. Omitting it or passing `null` or `undefined` selects the default registry. A path, any other argument type, or extra arguments raise a `TypeError` before the constructor opens a database.
+
+Use `Engine.open(path)` for a plain SQLite database, `Engine.openEncrypted(path, key)` for SQLCipher, or `Engine.openAuto(path, key)` to detect an existing file's format. The key is optional for automatic detection of plain files. Close the handle with `engine.close()` when finished.
+
+Each successful open returns an independent `Engine`. Opening a database does not start a SQL transaction. Automatic detection requires a key for an encrypted or unrecognized header. A compressed container distinguishes an unsupported version from failed header authentication. SQLCipher can report the same invalid database error for an incorrect key and an unreadable file. A constructor argument error gives no information about file ownership or encryption.
 
 ```sh
 npm install @cognica-io/uqa

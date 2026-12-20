@@ -6,8 +6,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -470,6 +471,119 @@ test("value round-trip through documents", async () => {
   assert.equal(engine.documentCount("docs"), 1);
   engine.deleteDocument("docs", 1);
   assert.equal(engine.getDocument("docs", 1), null);
+});
+
+test("the in-memory constructor accepts only an optional extension registry and never opens a path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "uqa-node-constructor-"));
+  try {
+    const file = join(dir, "should-stay-absent.db");
+    const secret = "value-that-must-not-be-printed";
+    const registry = new uqa.ExtensionRegistry([]);
+    for (const args of [[file], [{}], [file, secret], [null, file], [undefined, file], [registry, file]]) {
+      assert.throws(() => new uqa.Engine(...args), (error) => {
+        assert.ok(error instanceof TypeError);
+        assert.match(error.message, /new Engine\(\) accepts only an optional ExtensionRegistry/);
+        for (const method of ["open", "openAuto", "openEncrypted"]) {
+          assert.ok(error.message.includes("Engine." + method + "("));
+        }
+        assert.ok(!error.message.includes(file) && !error.message.includes(secret));
+        return true;
+      });
+    }
+    assert.equal(existsSync(file), false);
+    class Derived extends uqa.Engine {}
+    for (const [Constructor, args] of [
+      [uqa.Engine, []], [uqa.Engine, [null]], [uqa.Engine, [undefined]],
+      [uqa.Engine, [registry]], [Derived, [registry]],
+    ]) {
+      const memory = new Constructor(...args);
+      try {
+        assert.ok(memory instanceof Constructor);
+        assert.ok(memory instanceof uqa.Engine);
+        assert.deepEqual(memory.sqlSync("SELECT 1 AS n").rows, [{ n: 1 }]);
+      } finally {
+        memory.close();
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("persistent handles reopen the same data and rejected opens preserve the input", () => {
+  const dir = mkdtempSync(join(tmpdir(), "uqa-node-opening-"));
+  try {
+    const plain = join(dir, "plain.db");
+    const encrypted = join(dir, "encrypted.db");
+    const invalid = join(dir, "invalid.db");
+    const key = "synthetic-key";
+    const sql = "SELECT body FROM notes WHERE id = 1";
+    function write(engine) {
+      try {
+        engine.sqlSync("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)");
+        engine.sqlSync("INSERT INTO notes VALUES (1, 'saved')");
+      } finally {
+        engine.close();
+      }
+    }
+    function read(engine) {
+      try {
+        assert.deepEqual(engine.sqlSync(sql).rows, [{ body: "saved" }]);
+      } finally {
+        engine.close();
+      }
+    }
+    function rejected(path, open, matcher) {
+      const before = readFileSync(path);
+      assert.throws(open, matcher);
+      assert.deepEqual(readFileSync(path), before);
+    }
+
+    write(uqa.Engine.open(plain));
+    rejected(plain, () => new uqa.Engine(plain), TypeError);
+    read(uqa.Engine.openAuto(plain));
+    const owner = uqa.Engine.open(plain);
+    try {
+      read(uqa.Engine.open(plain));
+      const result = execFileSync(process.execPath, ["-e", [
+        "const { Engine } = require(process.argv[1]);",
+        "const db = Engine.open(process.argv[2]);",
+        "try { process.stdout.write(JSON.stringify(db.sqlSync(process.argv[3]).rows)); }",
+        "finally { db.close(); }",
+      ].join("\n"), packagePath, plain, sql], { encoding: "utf8" });
+      assert.deepEqual(JSON.parse(result), [{ body: "saved" }]);
+      assert.deepEqual(owner.sqlSync(sql).rows, [{ body: "saved" }]);
+    } finally {
+      owner.close();
+    }
+    read(uqa.Engine.open(plain));
+
+    write(uqa.Engine.openEncrypted(encrypted, key));
+    rejected(encrypted, () => new uqa.Engine(encrypted, key), TypeError);
+    rejected(encrypted, () => uqa.Engine.openAuto(encrypted), /encryption key/i);
+    rejected(encrypted, () => uqa.Engine.openEncrypted(encrypted, "other-key"), /file is not a database/i);
+    read(uqa.Engine.openAuto(encrypted, key));
+    read(uqa.Engine.openEncrypted(encrypted, key));
+
+    writeFileSync(invalid, "synthetic invalid content".repeat(80));
+    rejected(invalid, () => uqa.Engine.open(invalid), /file is not a database/i);
+
+    const container = join(dir, "compressed.db");
+    write(uqa.Engine.openCompressedEncrypted(container, key));
+    rejected(container, () => uqa.Engine.openAuto(container), /requires an encryption key/i);
+    rejected(container, () => uqa.Engine.openAuto(container, "other-key"), /header authentication failed/i);
+    read(uqa.Engine.openAuto(container, key));
+
+    // The little-endian version follows the NUL-terminated container magic.
+    const header = readFileSync(container);
+    const versionOffset = header.indexOf(0) + 1;
+    assert.ok(versionOffset > 0);
+    header.writeUInt32LE(header.readUInt32LE(versionOffset) + 1, versionOffset);
+    writeFileSync(container, header);
+    rejected(container, () => uqa.Engine.openAuto(container, key), /unsupported compressed container version/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("persistent open, batch, and format detection", async () => {

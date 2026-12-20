@@ -41,6 +41,19 @@ export function register(script: string, descriptor: TypeDescriptor, codec: Type
   return new ExtensionRegistry([pkg.bindType(descriptor.id, codec).bindModel(model.id, body, planner)]);
 }
 
+export function memory(database: string, registry: ExtensionRegistry) {
+  new Engine();
+  new Engine(registry);
+  new Engine(null);
+  new Engine(undefined);
+  // @ts-expect-error A file path must go through a persistent factory.
+  new Engine(database);
+  // @ts-expect-error A plain object cannot substitute for a native registry.
+  new Engine({});
+  // @ts-expect-error A registry cannot be followed by a path.
+  new Engine(registry, database);
+}
+
 export async function bind(database: string, registry: ExtensionRegistry, value: ExtensionValue) {
   const db = Engine.open(database, registry);
   const result = await db.sql("SELECT $1 AS v", [value]);

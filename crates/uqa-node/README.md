@@ -34,6 +34,10 @@ An explicit URL and token or `fromEnv()` needs no CLI. The asynchronous `local()
 
 ## Use
 
+`new Engine()` creates an in-memory database. It accepts one optional `ExtensionRegistry`. Omitting it or passing `null` or `undefined` selects the default registry. A path, any other argument type, or extra arguments raise a `TypeError` before the constructor opens a database.
+
+Use `Engine.open(path)` for a plain SQLite database, `Engine.openEncrypted(path, key)` for SQLCipher, or `Engine.openAuto(path, key)` to detect an existing file's format. The key is optional for automatic detection of plain files. Close the handle with `engine.close()` when finished.
+
 ```javascript
 import { Engine } from "@cognica-io/uqa";
 
