@@ -111,6 +111,29 @@ impl FunctionBinding {
         }
     }
 
+    /// A keyword and an ordinary invocation can share a procedure. Preserve the
+    /// parser's choice whenever overload selection rebuilds that same binding.
+    pub(crate) fn selected_keyword(
+        previous: Option<&Self>,
+        oid: Option<std::num::NonZeroU32>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        uqa_core::memory::Produced<Option<Box<FunctionValueBinding>>>,
+        uqa_core::ValueRetentionError,
+    > {
+        let Some(value) = previous
+            .filter(|b| oid.is_some() && b.builtin_oid == oid)
+            .and_then(Self::sql_value)
+        else {
+            return control.finish(None, control.empty_reservation());
+        };
+        let memory = control.reserve(size_of::<FunctionValueBinding>())?;
+        control.finish(
+            Some(Box::new(FunctionValueBinding::SQLValue(value))),
+            memory,
+        )
+    }
+
     pub(crate) fn sql_value(&self) -> Option<super::SQLValueExpression> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::SQLValue(value)) => Some(*value),
