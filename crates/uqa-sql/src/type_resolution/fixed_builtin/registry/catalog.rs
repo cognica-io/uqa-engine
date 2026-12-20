@@ -102,6 +102,13 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
         SeriesFunction::TIMESTAMPTZ,
         SeriesFunction::TIMESTAMPTZ_ZONE
     ),
+    declaration!(
+        Signatures,
+        datetime::AGE,
+        datetime::AGE_ZONED,
+        datetime::AGE_TODAY,
+        datetime::AGE_TODAY_ZONED
+    ),
     declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
     declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),
     declaration!(@entry datetime::PARSE_DATE.entry),

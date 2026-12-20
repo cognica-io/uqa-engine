@@ -143,6 +143,20 @@ fn eval_function_call_inner(
         }
     }
 
+    if let Some(signature) =
+        crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
+            name,
+            binding,
+            evaluated.len(),
+        )
+        .filter(|_| !named)
+    {
+        return Ok(
+            super::time::datetime(signature.operation, evaluated, ctx.engine, &control)?
+                .into_uncontrolled()
+                .expect("ordinary date and time result"),
+        );
+    }
     if let Some(result) = super::current_time::eval_current_time(lower, evaluated, Some(ctx)) {
         return result;
     }

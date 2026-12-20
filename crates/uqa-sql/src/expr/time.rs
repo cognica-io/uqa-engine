@@ -437,7 +437,7 @@ fn temporal_fields(t: &TemporalValue) -> Result<TemporalDateTime> {
 }
 
 /// The one-argument overload compares against midnight in the operand's calendar.
-pub(super) fn age_at_midnight(midnight: i64, value: &TemporalValue) -> Result<Value> {
+fn age_at_midnight(midnight: i64, value: &TemporalValue) -> Result<Value> {
     let today = if matches!(value, TemporalValue::TimestampTz { .. }) {
         TemporalValue::TimestampTz {
             postgres_micros: timezone::local_to_utc(super::temporal_time_zone(), midnight)?,
@@ -453,7 +453,7 @@ pub(super) fn age_at_midnight(midnight: i64, value: &TemporalValue) -> Result<Va
 /// `age(a, b)`: symbolic year/month/day decomposition of `a - b`,
 /// borrowing across fields exactly like `PostgreSQL`'s
 /// `timestamp_age`.
-pub(super) fn age_between(a: &TemporalValue, b: &TemporalValue) -> Result<Value> {
+fn age_between(a: &TemporalValue, b: &TemporalValue) -> Result<Value> {
     let am = temporal_timestamp_micros(a)?;
     let bm = temporal_timestamp_micros(b)?;
     if let Some(infinity) = infinite::subtract(a.infinity(), b.infinity())? {

@@ -515,7 +515,13 @@ SELECT json_strip_nulls(strip_in_arrays => true, target => '{"keep":1,"drop":nul
 
 Table and domain `CHECK` constraints retain the SQL value expression and its specified precision. For example, `CHECK (created_on <= CURRENT_DATE)` compares a new or changed row with the date at the start of the transaction. A later transaction evaluates the expression using its own start time.
 
-`age(later, earlier)` returns an `interval` in calendar years, months, days and time. For `timestamp with time zone`, each input uses its own offset in the session time zone. The one-argument form `age(earlier)` uses midnight on `CURRENT_DATE` as the later argument. Either form returns NULL for a NULL input.
+Use `age(later, earlier)` or `age(earlier)` with timestamp values. Both forms accept `timestamp without time zone` and `timestamp with time zone`. With mixed types, the session time zone determines which instant the unzoned timestamp represents.
+
+The result is an `interval` in calendar years, months, days and time. For zoned timestamps, each input uses its own offset in the session time zone. Either form returns NULL for a NULL input.
+
+The one-argument form uses midnight on the transaction's `CURRENT_DATE` as the later argument. Neither form changes session or transaction state.
+
+An argument list that matches no visible overload raises `42883`. Subtracting two infinities of the same sign raises `22008`. A single infinite operand or two infinities of opposite signs yield a signed infinite interval.
 
 ```sql execute
 SELECT age(TIMESTAMP '2025-03-15 10:30:00', TIMESTAMP '2024-01-10 09:00:00') AS elapsed;

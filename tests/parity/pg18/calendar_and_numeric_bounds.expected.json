@@ -230,6 +230,296 @@
       ],
       "notices": [],
       "id": "numeric_proj"
+    },
+    {
+      "sql": "SELECT age(NULL::timestamp), age(NULL::timestamptz), age(NULL::timestamp,now()::timestamp)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "age",
+            "age",
+            "age"
+          ],
+          "type_oids": [
+            1186,
+            1186,
+            1186
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "single_null"
+    },
+    {
+      "sql": "SELECT age()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function age() does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT pg_catalog.age(42::integer, '1'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.age(integer, text) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "unmatched"
+    },
+    {
+      "sql": "SELECT age(true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function age(boolean) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bool"
+    },
+    {
+      "sql": "SELECT age(TIMESTAMP 'not a time')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22007",
+        "message": "invalid input syntax for type timestamp: \"not a time\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid"
+    },
+    {
+      "sql": "SELECT age(TIMESTAMP 'infinity', TIMESTAMP 'infinity')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22008",
+        "message": "interval out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "infinite"
+    },
+    {
+      "sql": "SELECT age(TIMESTAMP '-infinity', TIMESTAMP 'infinity')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "age"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "-infinity"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "infinite_minus"
+    },
+    {
+      "sql": "SELECT age(TIMESTAMPTZ 'infinity')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "age"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "-infinity"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "infinite_tz"
+    },
+    {
+      "sql": "SELECT age(TIMESTAMP '2001-01-01', TIMESTAMP '-infinity')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "age"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "infinity"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "finite_minus"
+    },
+    {
+      "sql": "SELECT age(TIMESTAMP '2024-01-21',TIMESTAMPTZ '2024-01-19 00:00+00')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "age"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "2 days"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT age(DATE '2025-03-15',DATE '2024-01-10') AS v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "1 year 2 mons 5 days"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dates"
+    },
+    {
+      "sql": "CREATE FUNCTION public.age(boolean) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$SELECT 17$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT public.age(true),age(false),pg_catalog.age(timestamp '2003-02-02',timestamp '2003-01-02')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "age",
+            "age",
+            "age"
+          ],
+          "type_oids": [
+            23,
+            23,
+            1186
+          ],
+          "rows": [
+            [
+              "17",
+              "17",
+              "1 mon"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT pg_catalog.age(false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.age(boolean) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "shadowerr"
+    },
+    {
+      "sql": "DROP FUNCTION public.age(boolean)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clean"
     }
   ]
 }
