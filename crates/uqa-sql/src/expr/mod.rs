@@ -109,6 +109,7 @@ mod scalar_core;
 pub(crate) use scalar_core::binds_input_collation_by_name;
 mod scalar_dispatch;
 mod scalar_geospatial;
+pub(crate) use scalar_geospatial::output as point_output;
 mod scalar_helpers;
 mod scalar_json;
 mod scalar_math;

@@ -25,6 +25,7 @@ enum Source {
     Real,
     InternalChar,
     Inet,
+    Point,
     Statistics(crate::ast::StatisticsKind),
     Scalar,
     Temporal,
@@ -40,6 +41,7 @@ enum Target {
     Boolean,
     Uuid,
     Inet,
+    Point,
     Json { binary: bool },
     Temporal(TemporalCast),
 }
@@ -55,6 +57,7 @@ impl Target {
             Self::Boolean => ColumnType::Boolean,
             Self::Uuid => ColumnType::Uuid,
             Self::Inet => ColumnType::Inet,
+            Self::Point => ColumnType::Point,
             Self::Json { binary: false } => ColumnType::Json,
             Self::Json { binary: true } => ColumnType::JsonB,
             Self::Temporal(cast) => cast.column_type(),
@@ -74,6 +77,7 @@ impl ResolvedCast {
             ColumnType::Boolean => Target::Boolean,
             ColumnType::Uuid => Target::Uuid,
             ColumnType::Inet => Target::Inet,
+            ColumnType::Point => Target::Point,
             ColumnType::Json => Target::Json { binary: false },
             ColumnType::JsonB => Target::Json { binary: true },
             _ => match TemporalCast::select(target) {
@@ -192,6 +196,7 @@ impl ResolvedCast {
             }
             Target::Uuid => super::cast_uuid(value, control),
             Target::Inet => super::inet::cast(value, control),
+            Target::Point => super::point::cast(value, control),
             Target::Json { binary } => {
                 super::super::json::cast_json_value_with_control(value, binary, control)
             }
@@ -205,6 +210,7 @@ impl ResolvedCast {
             Source::Real => Some(ColumnType::Real),
             Source::InternalChar => Some(ColumnType::InternalChar),
             Source::Inet => Some(ColumnType::Inet),
+            Source::Point => Some(ColumnType::Point),
             Source::Statistics(kind) => Some(ColumnType::Statistics(kind)),
             Source::Numeric | Source::Scalar | Source::Temporal => None,
         };
@@ -247,6 +253,7 @@ fn scalar_source(source: &ColumnType) -> Option<Source> {
         | ColumnType::Json
         | ColumnType::JsonB
         | ColumnType::Bytea => Source::Scalar,
+        ColumnType::Point => Source::Point,
         ColumnType::Inet => Source::Inet,
         ColumnType::Statistics(kind) => Source::Statistics(*kind),
         temporal if TemporalCast::select(temporal).is_some() => Source::Temporal,

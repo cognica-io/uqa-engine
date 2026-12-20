@@ -72,6 +72,7 @@ impl Fields<'_> {
             TypeTag::Name => ColumnType::Name,
             TypeTag::Uuid => ColumnType::Uuid,
             TypeTag::Inet => ColumnType::Inet,
+            TypeTag::Point => ColumnType::Point,
             TypeTag::Bpchar => ColumnType::Bpchar,
             TypeTag::Real => ColumnType::Real,
             TypeTag::DoublePrecision => ColumnType::DoublePrecision,

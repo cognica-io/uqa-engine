@@ -79,7 +79,8 @@ projected_enum!(ColumnType {
     Base(value),
     Enum(value),
     Composite(value),
-    Inet
+    Inet,
+    Point
 });
 
 use crate::ast::ExpressionPseudoType;

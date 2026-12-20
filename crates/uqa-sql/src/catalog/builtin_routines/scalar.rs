@@ -9,7 +9,20 @@ use super::{
     BuiltinRoutineCatalogEntry, FALSE_NODE,
 };
 
+pub(crate) const POINT: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    source: "construct_point",
+    ..super::strict_scalar(
+        1440,
+        crate::catalog::operators::OperandType::Point.catalog_name(),
+        &[crate::catalog::operators::OperandType::Float8 as i64; 2],
+        crate::catalog::operators::OperandType::Point as i64,
+        "i",
+        false,
+    )
+};
+
 catalog_routines! {
+    POINT,
     BuiltinRoutineCatalogEntry {
         oid: 721,
         name: "get_byte",

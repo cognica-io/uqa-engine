@@ -81,6 +81,7 @@ pub enum ColumnType {
     Name,
     Uuid,
     Inet,
+    Point,
     Varchar(Option<u32>),
     Bpchar,
     Character(u32),

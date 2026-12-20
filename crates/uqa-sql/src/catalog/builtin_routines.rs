@@ -433,6 +433,7 @@ mod ranges;
 mod records;
 mod regular_expressions;
 mod scalar;
+pub(crate) use scalar::POINT;
 mod scalar_signatures;
 mod sequences;
 pub use sequences::SequenceFunction;

@@ -126,6 +126,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::RefCursor => 1790,
         ColumnType::Name => 19,
         ColumnType::Inet => OperandType::Inet as i64,
+        ColumnType::Point => OperandType::Point as i64,
         ColumnType::Uuid => 2950,
         ColumnType::Varchar(_) => 1043,
         ColumnType::Bpchar | ColumnType::Character(_) => 1042,
@@ -457,6 +458,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ColumnType::Name => i64::try_from(crate::catalog::name::STORAGE_BYTES)
             .expect("name storage width fits pg_type.typlen"),
         ColumnType::Uuid
+        | ColumnType::Point
         | ColumnType::Interval
         | ColumnType::IntervalWithFields { .. }
         | ColumnType::ACLItem => 16,
@@ -531,6 +533,7 @@ pub fn pg_type_align(ty: &ColumnType) -> &'static str {
         ColumnType::SmallInteger | ColumnType::TupleIdentifier => "s",
         ColumnType::BigInteger
         | ColumnType::LogSequenceNumber
+        | ColumnType::Point
         | ColumnType::DoublePrecision
         | ColumnType::ACLItem
         | ColumnType::AnyArray
@@ -627,6 +630,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::RefCursor => 2201,
         ColumnType::Name => NAME_ARRAY_OID,
         ColumnType::Inet => 1041,
+        ColumnType::Point => 1017,
         ColumnType::Uuid => 2951,
         ColumnType::Varchar(_) => 1015,
         ColumnType::Bpchar | ColumnType::Character(_) => 1014,
@@ -708,6 +712,7 @@ pub fn pg_type_element_oid(ty: &ColumnType) -> i64 {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Name => 18,
+        ColumnType::Point => pg_type_oid(&ColumnType::DoublePrecision),
         ColumnType::Int2Vector => 21,
         ColumnType::OidVector => 26,
         ColumnType::Array(_) => pg_type_oid(ty.array_element_type().expect("array element")),
@@ -962,6 +967,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::AnyArray => PgTypeRoutineOids::new(2296, 2297, 2502, 2503),
         ColumnType::Pseudo(pseudo) => pseudo_routine_oids(*pseudo),
         ColumnType::Inet => PgTypeRoutineOids::new(910, 911, 2496, 2497),
+        ColumnType::Point => PgTypeRoutineOids::new(117, 118, 2428, 2429),
         ColumnType::Uuid => PgTypeRoutineOids::new(2952, 2953, 2961, 2962),
         ColumnType::JsonB => PgTypeRoutineOids::new(3806, 3804, 3805, 3803),
         ColumnType::Range(_) | ColumnType::DeclaredRange(_) => {
@@ -1017,6 +1023,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::RefCursor => "refcursor",
         ColumnType::Name => "name",
         ColumnType::Inet => OperandType::Inet.catalog_name(),
+        ColumnType::Point => OperandType::Point.catalog_name(),
         ColumnType::Uuid => "uuid",
         ColumnType::Varchar(_) => "character varying",
         ColumnType::Bpchar => "character",

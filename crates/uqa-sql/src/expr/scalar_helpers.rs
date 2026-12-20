@@ -67,21 +67,13 @@ pub(super) fn point_xy(v: &Value, control: &ProductionControl<'_>) -> Result<(f6
             to_f64_with_control(&items[1], control)?,
         )),
         Value::Str(s) | Value::FixedChar(s) => {
-            let cleaned = s.trim_matches(|c: char| c == '(' || c == ')' || c == '[' || c == ']');
-            let mut parts = cleaned.split(',').map(str::trim);
-            let (Some(x), Some(y), None) = (parts.next(), parts.next(), parts.next()) else {
-                return Err(SQLError::TypeMismatch(format!("point: cannot parse {s:?}")));
-            };
-            control.check()?;
-            let x: f64 = x
-                .parse()
-                .map_err(|e| SQLError::TypeMismatch(format!("point.x: {e}")))?;
-            control.check()?;
-            let y: f64 = y
-                .parse()
-                .map_err(|e| SQLError::TypeMismatch(format!("point.y: {e}")))?;
-            control.check()?;
-            Ok((x, y))
+            // Distance predicates also accept a bracketed coordinate pair.
+            let text = s.trim_ascii();
+            let pair = text
+                .strip_prefix('[')
+                .and_then(|inner| inner.strip_suffix(']'))
+                .unwrap_or(text);
+            super::scalar_geospatial::coordinates(pair, control)
         }
         other => Err(SQLError::TypeMismatch(format!(
             "point: not coercible {other:?}"

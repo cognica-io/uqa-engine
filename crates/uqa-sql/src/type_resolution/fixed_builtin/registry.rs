@@ -222,6 +222,24 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
 
 static DYNAMIC_SIGNATURES: &[Declaration] = &[
     Declaration {
+        names: &[crate::catalog::builtin_routines::POINT.name],
+        overloads: || {
+            static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
+                std::sync::LazyLock::new(|| {
+                    [Signature::new(
+                        const { &[ColumnType::DoublePrecision, ColumnType::DoublePrecision] },
+                        ColumnType::Point,
+                    )
+                    .with_catalog_oid(
+                        crate::catalog::builtin_routines::POINT
+                            .identity()
+                            .nonzero_oid(),
+                    )]
+                });
+            overloads!(&*SIGNATURES, 1)
+        },
+    },
+    Declaration {
         names: &["pg_collation_for"],
         overloads: || {
             static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =

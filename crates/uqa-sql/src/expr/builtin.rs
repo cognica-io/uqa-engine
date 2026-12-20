@@ -24,11 +24,14 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
     reason = "builtin dispatch preserves arity, NULL, and error precedence"
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
-    let sample = crate::catalog::builtin_routines::ARRAY_SAMPLE;
-    if argument_count == sample.argument_types.len() && name == sample.name {
-        return Some(sample.strict);
-    }
+    use crate::catalog::builtin_routines::{ARRAY_SAMPLE, POINT};
     let folded = lowercase_function_name(name);
+    let local = native_routine_candidate(&folded);
+    for entry in [&ARRAY_SAMPLE, &POINT] {
+        if entry.name == local && entry.argument_types.len() == argument_count {
+            return Some(entry.strict);
+        }
+    }
     if let Some(signature) = crate::catalog::builtin_routines::ValueOutput::signature(
         native_routine_candidate(&folded),
         argument_count,
@@ -178,8 +181,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_length" | "array_lower" | "array_upper" | "atan2" | "date_part" | "decode"
         | "encode" | "extract" | "get_byte" | "hashtextextended" | "hashbpcharextended"
         | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with" | "position"
-        | "strpos" | "to_char" | "to_number" | "trim_array" | "point" | "st_distance"
-        | "st_within"
+        | "strpos" | "to_char" | "to_number" | "trim_array" | "st_distance" | "st_within"
             if argument_count == 2 =>
         {
             Some(true)
@@ -315,6 +317,9 @@ pub fn bound_scalar_function_strictness(
             FunctionDispatch::Enum { operation, .. } => Some(operation.is_strict()),
             FunctionDispatch::NamedArgument | FunctionDispatch::VariadicArgument => None,
         };
+    }
+    if let Some(entry) = binding.scalar_source_entry() {
+        return Some(entry.strict);
     }
     binding
         .builtin

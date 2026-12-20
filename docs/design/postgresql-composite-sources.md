@@ -23,3 +23,9 @@ For anonymous records, the caller supplies a descriptor. All non-null records mu
 A field of a whole range entry resolves to the same visible slot as a qualified column. Renaming or exchanging two column labels therefore affects both spellings in the same way, including in stored views.
 
 The selected array call retains the underlying composite type OID. A stored definition can recover its live attributes by this identity and obtains the declared element type, including domains, from the argument. The catalog image, stored expression reader and plan copy preserve the identity. Restoring the catalog and array data from a full snapshot or from its incremental chain therefore supplies the same inputs to the row construction above. No per-scan state participates in recovery.
+
+## Geometric points
+
+The point constructor returns a single base type. Its two coordinates occupy a pair in the value representation. The result descriptor carries the catalog identity of `point`, so an array of points has one array dimension per enclosing SQL array dimension. Neither coordinate becomes a separate range column. The output operation visits x and y once and uses the same double precision formatter as each scalar coordinate. For a NULL point the SQL null indicator is sufficient.
+
+The catalog image encodes the point type independently of the row payload. Restoring the image selects the same descriptor, and each coordinate is retained by the ordinary value codec. An unchanged row supplies both coordinates from the parent snapshot. In a changed row the replacement supplies the complete pair. Removing a row removes both coordinates. These cases exhaust the transitions between a full snapshot and its successor, which gives the same projection and formatted output after either restore path.

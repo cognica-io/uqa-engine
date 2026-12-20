@@ -10,6 +10,7 @@ mod array;
 mod binary_oid;
 mod bit_string;
 mod inet;
+use super::scalar_geospatial as point;
 mod legacy_vector;
 pub(crate) mod numeric;
 pub(crate) mod resolved;
@@ -367,6 +368,7 @@ pub fn cast_value_from_with_control(
         }
         "uuid" => return cast_uuid(v, control),
         "inet" => return inet::cast(v, control),
+        "point" => return point::cast(v, control),
         // Every row is a record; `record_in` cannot read text without a composite type to read it as.
         "record" => {
             return match v {
@@ -836,6 +838,9 @@ fn cast_text_from_type(
     source: Option<&crate::ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>> {
+    if matches!(source, Some(crate::ColumnType::Point)) {
+        return point::output(value, control);
+    }
     if matches!(source, Some(crate::ColumnType::Inet)) {
         return inet::text(value, control);
     }
