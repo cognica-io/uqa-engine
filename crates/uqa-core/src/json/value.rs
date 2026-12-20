@@ -7,8 +7,8 @@
 //! Generic value validation retains unsigned scalars and an optional field observation of the root object.
 
 use super::{
-    decode_json_string_with_work, JsonDiagnostic, JsonInputError, JsonReadError, JsonReadWork,
-    JsonReader, JsonSyntaxError, JsonSyntaxKind, JsonToken,
+    decode_json_string_with_work, JSONReadError, JSONReadWork, JSONReader, JSONToken,
+    JsonDiagnostic, JsonInputError, JsonSyntaxError, JsonSyntaxKind,
 };
 use crate::memory::{Budgeted, BudgetedVec, ProductionControl};
 use std::{future::Future, pin::Pin};
@@ -17,7 +17,7 @@ mod protocol;
 pub use protocol::{JsonScalarProtocol, ScalarKind};
 
 type JsonResult<T> = Result<T, JsonInputError>;
-type Token<'a> = JsonToken<'a, &'a [u8]>;
+type Token<'a> = JSONToken<'a, &'a [u8]>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct JsonFieldProjection {
@@ -64,13 +64,13 @@ enum Frame {
 }
 
 impl Frame {
-    fn enter(self, reader: &mut JsonReader<'_, '_>) -> JsonResult<Self> {
+    fn enter(self, reader: &mut JSONReader<'_, '_>) -> JsonResult<Self> {
         generic_container_depth(reader)?;
         Ok(self)
     }
 }
 
-pub(super) fn generic_container_depth(reader: &mut JsonReader<'_, '_>) -> JsonResult<()> {
+pub(super) fn generic_container_depth(reader: &mut JSONReader<'_, '_>) -> JsonResult<()> {
     if reader.stack.frames().len() > crate::json::SERDE_CONTAINER_LIMIT {
         return Err(JsonDiagnostic::from(JsonSyntaxError {
             kind: JsonSyntaxKind::DepthLimit,
@@ -82,9 +82,9 @@ pub(super) fn generic_container_depth(reader: &mut JsonReader<'_, '_>) -> JsonRe
 }
 
 /// Validate one generic value, including every overwritten child, and return its unsigned scalar observation. The reader's enclosing owner checks trailing input; the control must carry allocation admission.
-pub async fn read_json_unsigned<'a, W: JsonReadWork<Error = JsonReadError>>(
+pub async fn read_json_unsigned<'a, W: JSONReadWork<Error = JSONReadError>>(
     token: Token<'a>,
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
     keys: JsonScalarProtocol,
@@ -95,9 +95,9 @@ pub async fn read_json_unsigned<'a, W: JsonReadWork<Error = JsonReadError>>(
 }
 
 /// Validate one generic value without constructing its tree. A root field observation retains presence, other-field membership and the selected field's last unsigned value. Public number/raw scalar representations retain their original first-key interpretation.
-pub async fn observe_json_value<'a, W: JsonReadWork<Error = JsonReadError>>(
+pub async fn observe_json_value<'a, W: JSONReadWork<Error = JSONReadError>>(
     mut token: Token<'a>,
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
     keys: JsonScalarProtocol,
@@ -105,7 +105,7 @@ pub async fn observe_json_value<'a, W: JsonReadWork<Error = JsonReadError>>(
 ) -> JsonResult<JsonValueObservation> {
     let mut frames = BudgetedVec::new(control.budget().expect("admitted generic JSON input"));
     loop {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         let pending = match frames.last() {
             Some(Frame::Scalar { kind, projected }) => Some((*kind, *projected)),
             _ => None,
@@ -125,11 +125,11 @@ pub async fn observe_json_value<'a, W: JsonReadWork<Error = JsonReadError>>(
             Some(value)
         } else {
             match token {
-                JsonToken::StartArray => {
+                JSONToken::StartArray => {
                     frames.push(Frame::Array.enter(reader)?)?;
                     None
                 }
-                JsonToken::StartObject => {
+                JSONToken::StartObject => {
                     let projection =
                         (frames.is_empty() && field.is_some()).then(JsonFieldProjection::default);
                     frames.push(
@@ -142,7 +142,7 @@ pub async fn observe_json_value<'a, W: JsonReadWork<Error = JsonReadError>>(
                     )?;
                     None
                 }
-                JsonToken::Key(encoded) => {
+                JSONToken::Key(encoded) => {
                     key(
                         encoded,
                         frames.last_mut().ok_or_else(invalid)?,
@@ -154,22 +154,22 @@ pub async fn observe_json_value<'a, W: JsonReadWork<Error = JsonReadError>>(
                     .await?;
                     None
                 }
-                JsonToken::EndArray => {
+                JSONToken::EndArray => {
                     if !matches!(frames.pop(), Some(Frame::Array)) {
                         return Err(invalid());
                     }
                     Some(JsonValueObservation::Other)
                 }
-                JsonToken::EndObject => Some(match frames.pop() {
+                JSONToken::EndObject => Some(match frames.pop() {
                     Some(Frame::Object { projection, .. }) => {
                         projection.map_or(JsonValueObservation::Other, JsonValueObservation::Object)
                     }
                     _ => return Err(invalid()),
                 }),
-                JsonToken::Number(bytes) => {
+                JSONToken::Number(bytes) => {
                     Some(JsonValueObservation::from_unsigned(unsigned(bytes)))
                 }
-                JsonToken::Null | JsonToken::Bool(_) | JsonToken::String(_) => {
+                JSONToken::Null | JSONToken::Bool(_) | JSONToken::String(_) => {
                     Some(JsonValueObservation::Other)
                 }
             }
@@ -191,16 +191,16 @@ pub async fn observe_json_value<'a, W: JsonReadWork<Error = JsonReadError>>(
     }
 }
 
-async fn scalar<'a, W: JsonReadWork<Error = JsonReadError>>(
+async fn scalar<'a, W: JSONReadWork<Error = JSONReadError>>(
     kind: ScalarKind,
     token: Token<'a>,
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
     keys: JsonScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<JsonValueObservation> {
-    let JsonToken::String(encoded) = token else {
+    let JSONToken::String(encoded) = token else {
         let expected = match kind {
             ScalarKind::Number => "string containing a number",
             ScalarKind::Raw => "raw value",
@@ -234,7 +234,7 @@ async fn scalar<'a, W: JsonReadWork<Error = JsonReadError>>(
     Ok(value)
 }
 
-async fn key<W: JsonReadWork<Error = JsonReadError>>(
+async fn key<W: JSONReadWork<Error = JSONReadError>>(
     encoded: &[u8],
     frame: &mut Frame,
     control: &ProductionControl<'_>,
@@ -276,7 +276,7 @@ fn unsigned(bytes: &[u8]) -> Option<u64> {
     }
 }
 
-async fn number_text<W: JsonReadWork<Error = JsonReadError>>(
+async fn number_text<W: JSONReadWork<Error = JSONReadError>>(
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -285,7 +285,7 @@ async fn number_text<W: JsonReadWork<Error = JsonReadError>>(
 }
 
 /// Validate the text supplied by a public numeric scalar representation. Original scalar suffix precedence and inner positions survive through the caller's work/error channel.
-pub async fn read_json_number_text<W: JsonReadWork>(
+pub async fn read_json_number_text<W: JSONReadWork>(
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -293,7 +293,7 @@ pub async fn read_json_number_text<W: JsonReadWork>(
 where
     W::Error: From<JsonDiagnostic>,
 {
-    let mut reader = JsonReader::with_control(text, control);
+    let mut reader = JSONReader::with_control(text, control);
     let result = match reader.peek() {
         Some(b'-' | b'0'..=b'9') => reader.number(work).await,
         Some(_) => Err(reader.reject(JsonSyntaxKind::InvalidNumber, true).into()),
@@ -319,7 +319,7 @@ where
 type Raw<'a> =
     Budgeted<Pin<Box<dyn Future<Output = JsonResult<JsonValueObservation>> + Send + 'a>>>;
 
-fn raw<'a, W: JsonReadWork<Error = JsonReadError> + 'a>(
+fn raw<'a, W: JSONReadWork<Error = JSONReadError> + 'a>(
     text: &'a str,
     control: ProductionControl<'a>,
     work: &'a mut W,
@@ -334,7 +334,7 @@ fn raw<'a, W: JsonReadWork<Error = JsonReadError> + 'a>(
             crate::json::JsonPosition::unlocated(),
         )
         .await?;
-        let mut reader = JsonReader::with_control(text, &control);
+        let mut reader = JSONReader::with_control(text, &control);
         let first = next(&mut reader, work).await?;
         let value = observe_json_value(first, &mut reader, &control, work, keys, field).await?;
         if reader
@@ -354,8 +354,8 @@ fn raw<'a, W: JsonReadWork<Error = JsonReadError> + 'a>(
     Ok(Budgeted::new(Box::pin(future), memory))
 }
 
-async fn next<'a, W: JsonReadWork<Error = JsonReadError>>(
-    reader: &mut JsonReader<'a, '_>,
+async fn next<'a, W: JSONReadWork<Error = JSONReadError>>(
+    reader: &mut JSONReader<'a, '_>,
     work: &mut W,
 ) -> JsonResult<Token<'a>> {
     reader
@@ -377,16 +377,16 @@ pub(super) fn scalar_error(error: JsonInputError, position: super::JsonPosition)
     }
 }
 
-impl JsonReader<'_, '_> {
+impl JSONReader<'_, '_> {
     /// A scalar visitor has consumed its only value. Retire the object at this boundary without requesting another key or inspecting a later value.
-    pub async fn finish_scalar_object<W: JsonReadWork>(
+    pub async fn finish_scalar_object<W: JSONReadWork>(
         &mut self,
         work: &mut W,
     ) -> Result<(), W::Error> {
         self.skip_whitespace(work).await?;
         match self.peek() {
             Some(b'}') => {
-                self.close(JsonToken::EndObject)?;
+                self.close(JSONToken::EndObject)?;
                 Ok(())
             }
             Some(b',') => Err(self.reject(JsonSyntaxKind::TrailingComma, true).into()),
@@ -412,14 +412,14 @@ pub fn observe_json_text_with_control(
 }
 
 /// Observe the same generic JSON document through an enclosing work scheduler.
-pub async fn observe_json_text<W: JsonReadWork<Error = JsonReadError>>(
+pub async fn observe_json_text<W: JSONReadWork<Error = JSONReadError>>(
     text: &[u8],
     control: &ProductionControl<'_>,
     work: &mut W,
     protocol: JsonScalarProtocol,
     field: Option<&'static str>,
 ) -> JsonResult<JsonValueObservation> {
-    let mut reader = JsonReader::from_slice_with_control(text, control);
+    let mut reader = JSONReader::from_slice_with_control(text, control);
     let first = next(&mut reader, work).await?;
     let observation =
         observe_json_value(first, &mut reader, control, work, protocol, field).await?;
@@ -431,7 +431,7 @@ pub async fn observe_json_text<W: JsonReadWork<Error = JsonReadError>>(
     {
         return Err(invalid());
     }
-    control.check().map_err(JsonReadError::from)?;
+    control.check().map_err(JSONReadError::from)?;
     Ok(observation)
 }
 

@@ -7,7 +7,7 @@
 //! `PostgreSQL` 18 signatures and textual JSON handling for null stripping.
 
 use uqa_core::{
-    json::{decode_json_string_with_control, JsonReadError},
+    json::{decode_json_string_with_control, JSONReadError},
     memory::{Produced, ProductionControl, ProductionString, ProductionVec},
     Value,
 };
@@ -273,11 +273,11 @@ impl JsonStripParser<'_, '_> {
                     let source = &self.input[start..self.position];
                     let decoded = decode_json_string_with_control(source.as_bytes(), &self.control)
                         .map_err(|error| match error {
-                            JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => {
+                            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
                                 invalid_json_input(self.input)
                             }
-                            JsonReadError::Memory(error) => error.into(),
-                            JsonReadError::Cancelled(error) => error.into(),
+                            JSONReadError::Memory(error) => error.into(),
+                            JSONReadError::Cancelled(error) => error.into(),
                         })?;
                     return super::json::quote_with_control(&decoded, &self.control);
                 }

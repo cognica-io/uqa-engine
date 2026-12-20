@@ -12,7 +12,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, Produced, ProductionControl},
 };
 
@@ -57,7 +57,7 @@ impl StoredSecurity {
 impl<'a> Input<'a, '_> {
     fn stored_builtin_security(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<BuiltinRoutineSecurity>, InputError> {
         let mut parts = Parts::new(self.control);
         let (mut revision, mut execute_acl) = ([0; 16], Vec::new());

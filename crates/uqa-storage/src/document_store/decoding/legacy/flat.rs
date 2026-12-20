@@ -11,7 +11,7 @@ use super::{
     StorageBackendResult, StorageReadControl, Value,
 };
 use uqa_core::{
-    json::{decode_json_string, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReader, JSONToken},
     memory::BudgetedVec,
 };
 
@@ -58,14 +58,14 @@ fn primitive_members<'a>(
     input: &'a str,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<BudgetedVec<Member<'a>>>> {
-    let mut reader = JsonReader::new(input, control.memory(), control.cancellation())
+    let mut reader = JSONReader::new(input, control.memory(), control.cancellation())
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     if !matches!(
         reader
             .next_event()
             .map_err(read_error)?
             .map(|event| event.token),
-        Some(JsonToken::StartObject)
+        Some(JSONToken::StartObject)
     ) {
         return Ok(None);
     }
@@ -75,10 +75,10 @@ fn primitive_members<'a>(
             .next_event()
             .map_err(read_error)?
             .ok_or_else(|| invalid_json("missing document object field"))?;
-        if event.token == JsonToken::EndObject {
+        if event.token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(encoded_name) = event.token else {
+        let JSONToken::Key(encoded_name) = event.token else {
             return Err(invalid_json("expected document object field"));
         };
         let name = decode_json_string(encoded_name, control.memory(), control.cancellation())
@@ -96,7 +96,7 @@ fn primitive_members<'a>(
             .next_event()
             .map_err(read_error)?
             .ok_or_else(|| invalid_json("missing document field value"))?;
-        if matches!(event.token, JsonToken::StartObject | JsonToken::StartArray) {
+        if matches!(event.token, JSONToken::StartObject | JSONToken::StartArray) {
             return Ok(None);
         }
         members.push(Member {

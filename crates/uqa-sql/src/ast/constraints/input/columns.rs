@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{ColumnDef, Input, InputError, JsonToken, Parts, Produced, Values};
+use super::{ColumnDef, Input, InputError, JSONToken, Parts, Produced, Values};
 use crate::ast::{
     stored_input::{boolean, optional, unit},
     ColumnType, GeneratedColumn,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn column_definition(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<ColumnDef>, InputError> {
         // The partial declaration drops before the combined lease on every failed field read.
@@ -113,7 +113,7 @@ impl<'a> Input<'a, '_> {
 
     fn generated_column(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<GeneratedColumn>, InputError> {
         let (mut kind, mut expression, mut dependencies) = (None, None, None);

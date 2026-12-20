@@ -15,7 +15,7 @@ use crate::{
     error::{Result, SQLError},
 };
 use uqa_core::{
-    json::{decode_json_string_with_control, JSONStringPolicy, JsonReader, JsonToken},
+    json::{decode_json_string_with_control, JSONReader, JSONStringPolicy, JSONToken},
     memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
@@ -48,21 +48,21 @@ pub(in crate::expr) fn inspect(
     match function.operation {
         TypeOf => {
             let name = match root {
-                JsonToken::Null => "null",
-                JsonToken::Bool(_) => "boolean",
-                JsonToken::Number(_) => "number",
-                JsonToken::String(_) => "string",
-                JsonToken::StartArray => "array",
-                JsonToken::StartObject => "object",
+                JSONToken::Null => "null",
+                JSONToken::Bool(_) => "boolean",
+                JSONToken::Number(_) => "number",
+                JSONToken::String(_) => "string",
+                JSONToken::StartArray => "array",
+                JSONToken::StartObject => "object",
                 _ => return Err(SQLError::Internal("invalid JSON root token".into())),
             };
             text_value(control.copy_text(name)?, None, control)
         }
-        ArrayLength if root == JsonToken::StartArray => inline(
+        ArrayLength if root == JSONToken::StartArray => inline(
             Value::Int(i64::try_from(length).expect("JSON array length fits i64")),
             control,
         ),
-        ArrayLength => Err(shape_error(function, root != JsonToken::StartObject)),
+        ArrayLength => Err(shape_error(function, root != JSONToken::StartObject)),
         _ => Err(SQLError::Internal("JSON set used as a scalar".into())),
     }
 }
@@ -190,17 +190,17 @@ fn lexical_rows(
     } else {
         JSONStringPolicy::NulFreeText
     };
-    let mut reader = JsonReader::with_control(source, control)
+    let mut reader = JSONReader::with_control(source, control)
         .with_string_policy(strings)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let root = lexical_access::next(&mut reader, source, control)?;
     let end = match (function.operation, root.token) {
-        (Elements { .. }, JsonToken::StartArray) => JsonToken::EndArray,
-        (Each { .. } | Keys, JsonToken::StartObject) => JsonToken::EndObject,
+        (Elements { .. }, JSONToken::StartArray) => JSONToken::EndArray,
+        (Each { .. } | Keys, JSONToken::StartObject) => JSONToken::EndObject,
         _ => {
             return Err(shape_error(
                 function,
-                !matches!(root.token, JsonToken::StartObject | JsonToken::StartArray),
+                !matches!(root.token, JSONToken::StartObject | JSONToken::StartArray),
             ))
         }
     };
@@ -209,7 +209,7 @@ fn lexical_rows(
         if first.token == end {
             break;
         }
-        let key = if let JsonToken::Key(encoded) = first.token {
+        let key = if let JSONToken::Key(encoded) = first.token {
             let name = decode_json_string_with_control(encoded, control)
                 .map_err(|e| lexical_access::read_error(e, source))?;
             first = lexical_access::next(&mut reader, source, control)?;

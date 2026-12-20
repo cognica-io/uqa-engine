@@ -9,7 +9,7 @@
 use super::{
     decode_json_string_with_work,
     work::{inline, Work},
-    JsonReadError, JsonReader, JsonToken,
+    JSONReadError, JSONReader, JSONToken,
 };
 use crate::{
     image_io::AsyncImageInput,
@@ -28,7 +28,7 @@ impl<'a> JsonObjectProjection<'a> {
         bytes: &'a [u8],
         memory: &MemoryBudget,
         cancellation: &CancellationToken,
-    ) -> Result<Self, JsonReadError> {
+    ) -> Result<Self, JSONReadError> {
         let control = ProductionControl::new(memory, cancellation, cancellation);
         inline(Self::read_with_work(bytes, &control, &mut ()))
     }
@@ -37,7 +37,7 @@ impl<'a> JsonObjectProjection<'a> {
     pub fn read_with_control(
         bytes: &'a [u8],
         control: &ProductionControl<'_>,
-    ) -> Result<Self, JsonReadError> {
+    ) -> Result<Self, JSONReadError> {
         inline(Self::read_with_work(bytes, control, &mut ()))
     }
 
@@ -47,37 +47,37 @@ impl<'a> JsonObjectProjection<'a> {
         memory: &MemoryBudget,
         original: &CancellationToken,
         input: &mut AsyncImageInput<'_>,
-    ) -> Result<Self, JsonReadError> {
+    ) -> Result<Self, JSONReadError> {
         let control = ProductionControl::new(memory, original, input.cancellation);
         Self::read_with_work(bytes, &control, input).await
     }
 
-    async fn read_with_work<W: Work<Error = JsonReadError>>(
+    async fn read_with_work<W: Work<Error = JSONReadError>>(
         bytes: &'a [u8],
         control: &ProductionControl<'_>,
         work: &mut W,
-    ) -> Result<Self, JsonReadError> {
-        let mut reader = JsonReader::from_slice_with_control(bytes, control)
+    ) -> Result<Self, JSONReadError> {
+        let mut reader = JSONReader::from_slice_with_control(bytes, control)
             .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
         if reader
             .next_event_with_work(work)
             .await?
             .map(|event| event.token)
-            != Some(JsonToken::StartObject)
+            != Some(JSONToken::StartObject)
         {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
         let mut fields = OwnedMap::new();
         loop {
             let event = reader
                 .next_event_with_work(work)
                 .await?
-                .ok_or(JsonReadError::InvalidJson)?;
-            if event.token == JsonToken::EndObject {
+                .ok_or(JSONReadError::InvalidJson)?;
+            if event.token == JSONToken::EndObject {
                 break;
             }
-            let JsonToken::Key(name) = event.token else {
-                return Err(JsonReadError::InvalidJson);
+            let JSONToken::Key(name) = event.token else {
+                return Err(JSONReadError::InvalidJson);
             };
             let name = decode_json_string_with_work(name, control, work)
                 .await?
@@ -86,21 +86,21 @@ impl<'a> JsonObjectProjection<'a> {
             let event = reader
                 .next_event_with_work(work)
                 .await?
-                .ok_or(JsonReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJson)?;
             let start = event.range.start;
             let mut end = event.range.end;
             let mut depth = usize::from(matches!(
                 event.token,
-                JsonToken::StartArray | JsonToken::StartObject
+                JSONToken::StartArray | JSONToken::StartObject
             ));
             while depth != 0 {
                 let event = reader
                     .next_event_with_work(work)
                     .await?
-                    .ok_or(JsonReadError::InvalidJson)?;
+                    .ok_or(JSONReadError::InvalidJson)?;
                 match event.token {
-                    JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                    JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                    JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                    JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                     _ => (),
                 }
                 end = event.range.end;
@@ -108,7 +108,7 @@ impl<'a> JsonObjectProjection<'a> {
             fields.insert_admitted_key(name, &bytes[start..end])?;
         }
         if reader.next_event_with_work(work).await?.is_some() {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
         control.check()?;
         Ok(Self { fields })

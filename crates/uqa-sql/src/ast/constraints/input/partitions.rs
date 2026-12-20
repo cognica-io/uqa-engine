@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced, Values};
+use super::{Input, InputError, JSONToken, Parts, Produced, Values};
 use crate::ast::{
     stored_input::{invalid, number, unit},
     PartitionBound, PartitionRangeDatum, PartitionSpec,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn partition_spec(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<PartitionSpec>, InputError> {
         let (mut strategy, mut keys) = (None, None);
@@ -37,13 +37,13 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn partition_bound(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<PartitionBound>, InputError> {
         let (tag, object) = self.tag(token)?;
         let mut parts = Parts::new(self.control);
         let value = if tag.as_str() == "Default" {
-            if object && self.next()? != JsonToken::Null {
+            if object && self.next()? != JSONToken::Null {
                 return Err(invalid());
             }
             PartitionBound::Default
@@ -94,14 +94,14 @@ impl<'a> Input<'a, '_> {
 
     fn partition_datum(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<PartitionRangeDatum>, InputError> {
         let (tag, object) = self.tag(token)?;
         let mut parts = Parts::new(self.control);
         let value = match tag.as_str() {
             "MinValue" | "MaxValue" => {
-                if object && self.next()? != JsonToken::Null {
+                if object && self.next()? != JSONToken::Null {
                     return Err(invalid());
                 }
                 if tag.as_str() == "MinValue" {

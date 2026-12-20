@@ -290,7 +290,7 @@ fn stored_distribution_admission_retires_every_failed_prefix() {
                     Err(
                         StoredColumnStatsError::Resource(ValueRetentionError::Memory(
                             MemoryError::Limit { .. }
-                        )) | StoredColumnStatsError::Input(JsonReadError::Memory(
+                        )) | StoredColumnStatsError::Input(JSONReadError::Memory(
                             MemoryError::Limit { .. }
                         ))
                     )
@@ -657,7 +657,7 @@ fn extensions_escaped_key_decoding_is_charged_to_production_control() {
             error,
             StoredColumnStatsError::Resource(ValueRetentionError::Memory(
                 MemoryError::Limit { .. }
-            )) | StoredColumnStatsError::Input(JsonReadError::Memory(MemoryError::Limit { .. }))
+            )) | StoredColumnStatsError::Input(JSONReadError::Memory(MemoryError::Limit { .. }))
         ),
         "unexpected error: {error}"
     );

@@ -14,7 +14,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_role::RoleIdentity,
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, Produced, ProductionControl},
     RelationIdentity,
 };
@@ -48,7 +48,7 @@ fn decode(
     let mut input = Input::new(text, *control);
     let mut parts = Parts::new(*control);
     let first = input.next()?;
-    let change = if first == JsonToken::Null {
+    let change = if first == JSONToken::Null {
         CollationChange::Removed
     } else {
         let mut stored = StoredCollation {
@@ -94,7 +94,7 @@ fn decode(
 
 fn text(
     input: &Input<'_, '_>,
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
     parts: &mut Parts<'_>,
 ) -> Result<String, InputError> {
     let value = input.text(token)?;
@@ -109,10 +109,10 @@ fn text(
 
 fn optional_text(
     input: &Input<'_, '_>,
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
     parts: &mut Parts<'_>,
 ) -> Result<Option<String>, InputError> {
-    if token == JsonToken::Null {
+    if token == JSONToken::Null {
         Ok(None)
     } else {
         text(input, token, parts).map(Some)
@@ -121,7 +121,7 @@ fn optional_text(
 
 fn read_locale<'a>(
     input: &mut Input<'a, '_>,
-    token: JsonToken<'a>,
+    token: JSONToken<'a>,
     parts: &mut Parts<'_>,
 ) -> Result<CollationLocale<String>, InputError> {
     let (tag, object) = input.tag(token)?;

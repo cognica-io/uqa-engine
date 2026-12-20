@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::{AlterCollationAction, CollationOption, CollationStmt};
 
 stored_enum!(CollationOption {

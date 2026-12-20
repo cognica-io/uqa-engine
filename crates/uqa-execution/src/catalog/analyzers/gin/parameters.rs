@@ -10,8 +10,8 @@ use std::ops::Range;
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, JsonDiagnostic, JsonInputError, JsonReadError, JsonReader,
-        JsonToken,
+        decode_json_string_from, JSONReadError, JSONReader, JSONToken, JsonDiagnostic,
+        JsonInputError,
     },
     memory::Budgeted,
 };
@@ -28,13 +28,13 @@ impl GinAnalyzerParameter {
         text: &str,
         input: &mut AsyncImageInput<'_>,
     ) -> Result<Option<Self>, JsonInputError> {
-        let mut reader = JsonReader::new(text, input.memory, input.cancellation);
+        let mut reader = JSONReader::new(text, input.memory, input.cancellation);
         let first = reader
             .next_event_from(input)
             .await
             .map_err(|error| JsonInputError::from_reader(&reader, error))?
             .ok_or(JsonInputError::Invalid)?;
-        if first.token != JsonToken::StartObject {
+        if first.token != JSONToken::StartObject {
             return Err(JsonDiagnostic::invalid_type_from(
                 first.token,
                 reader.position(),
@@ -51,10 +51,10 @@ impl GinAnalyzerParameter {
                 .await
                 .map_err(|error| JsonInputError::from_reader(&reader, error))?
                 .ok_or(JsonInputError::Invalid)?;
-            if event.token == JsonToken::EndObject {
+            if event.token == JSONToken::EndObject {
                 break;
             }
-            let JsonToken::Key(key) = event.token else {
+            let JSONToken::Key(key) = event.token else {
                 return Err(JsonInputError::Invalid);
             };
             let key = decode_json_string_from(key, input).await?;
@@ -64,7 +64,7 @@ impl GinAnalyzerParameter {
                 .map_err(|error| JsonInputError::from_reader(&reader, error))?
                 .ok_or(JsonInputError::Invalid)?;
             // The strict reader validates every original string before it can be discarded, including escaped Unicode in overwritten and unrelated values.
-            let JsonToken::String(value) = event.token else {
+            let JSONToken::String(value) = event.token else {
                 return Err(JsonDiagnostic::invalid_type_from(
                     event.token,
                     reader.position(),
@@ -107,7 +107,7 @@ impl GinAnalyzerParameter {
     }
 }
 
-async fn trim(text: &str, input: &mut AsyncImageInput<'_>) -> Result<Range<usize>, JsonReadError> {
+async fn trim(text: &str, input: &mut AsyncImageInput<'_>) -> Result<Range<usize>, JSONReadError> {
     let mut start = 0;
     for (position, character) in text.chars().enumerate() {
         if position.is_multiple_of(1024) {

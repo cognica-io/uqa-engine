@@ -43,7 +43,7 @@ pub use value::{
 mod work;
 pub use object::JsonObjectProjection;
 use work::Work;
-pub use work::Work as JsonReadWork;
+pub use work::Work as JSONReadWork;
 
 pub use string::{
     decode_json_string, decode_json_string_from, decode_json_string_with_control,
@@ -51,7 +51,7 @@ pub use string::{
 };
 
 #[derive(Debug, thiserror::Error)]
-pub enum JsonReadError {
+pub enum JSONReadError {
     #[error("invalid JSON text")]
     InvalidJson,
     #[error(transparent)]
@@ -64,7 +64,7 @@ pub enum JsonReadError {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JsonToken<'a, N = &'a str> {
+pub enum JSONToken<'a, N = &'a str> {
     Null,
     Bool(bool),
     Number(N),
@@ -78,15 +78,15 @@ pub enum JsonToken<'a, N = &'a str> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct JsonEvent<'a, N = &'a str> {
-    pub token: JsonToken<'a, N>,
+pub struct JSONEvent<'a, N = &'a str> {
+    pub token: JSONToken<'a, N>,
     /// Byte offsets in the original text, including quotes or a container delimiter.
     pub range: std::ops::Range<usize>,
 }
 
 /// The structural token expected when a reader rejects malformed input. Consumers choose their own diagnostic wording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JsonExpected {
+pub enum JSONExpected {
     Value,
     End,
     ArrayValueOrEnd,
@@ -110,7 +110,7 @@ enum Frame {
 
 enum ReadStep<'a> {
     End,
-    Event(JsonEvent<'a, &'a [u8]>),
+    Event(JSONEvent<'a, &'a [u8]>),
     Value,
 }
 
@@ -128,7 +128,7 @@ impl Stack {
         }
     }
 
-    fn push(&mut self, frame: Frame) -> Result<(), JsonReadError> {
+    fn push(&mut self, frame: Frame) -> Result<(), JSONReadError> {
         match self {
             Self::Unbounded(values) => values.push(frame),
             Self::Bounded(values) => values.push(frame)?,
@@ -167,7 +167,7 @@ pub enum JSONStringError {
 }
 
 /// Iterative structural decoding charges its nesting stack before allocation. Event payloads borrow the input; consumers own and charge their chosen value representation separately.
-pub struct JsonReader<'a, 'c> {
+pub struct JSONReader<'a, 'c> {
     input: &'a [u8],
     position: usize,
     line: usize,
@@ -178,7 +178,7 @@ pub struct JsonReader<'a, 'c> {
     cancellation: Option<&'c CancellationToken>,
     production: Option<ProductionControl<'c>>,
     root_started: bool,
-    expected: JsonExpected,
+    expected: JSONExpected,
     depth_limit: Option<usize>,
     string_policy: JSONStringPolicy,
     string_error: Option<JSONStringError>,
@@ -186,7 +186,7 @@ pub struct JsonReader<'a, 'c> {
     validated_utf8: bool,
 }
 
-impl<'a, 'c> JsonReader<'a, 'c> {
+impl<'a, 'c> JSONReader<'a, 'c> {
     pub fn new(input: &'a str, memory: &MemoryBudget, cancellation: &'c CancellationToken) -> Self {
         Self {
             validated_utf8: true,
@@ -210,7 +210,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             cancellation: Some(cancellation),
             production: None,
             root_started: false,
-            expected: JsonExpected::Value,
+            expected: JSONExpected::Value,
             depth_limit: None,
             string_policy: JSONStringPolicy::Unicode,
             string_error: None,
@@ -230,7 +230,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             cancellation: None,
             production: None,
             root_started: false,
-            expected: JsonExpected::Value,
+            expected: JSONExpected::Value,
             depth_limit: None,
             string_policy: JSONStringPolicy::Unicode,
             string_error: None,
@@ -262,7 +262,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             cancellation: None,
             production: Some(*control),
             root_started: false,
-            expected: JsonExpected::Value,
+            expected: JSONExpected::Value,
             depth_limit: None,
             string_policy: JSONStringPolicy::Unicode,
             string_error: None,
@@ -304,13 +304,13 @@ impl<'a, 'c> JsonReader<'a, 'c> {
     }
 
     /// Borrow the failure position and expected structural token after `next_event` returns `InvalidJson`. No additional traversal or allocation is required.
-    pub const fn syntax_position(&self) -> (usize, JsonExpected) {
+    pub const fn syntax_position(&self) -> (usize, JSONExpected) {
         (self.position, self.expected)
     }
 
-    pub fn next_event(&mut self) -> Result<Option<JsonEvent<'a>>, JsonReadError> {
+    pub fn next_event(&mut self) -> Result<Option<JSONEvent<'a>>, JSONReadError> {
         work::inline(self.next_event_with_work(&mut ()))?
-            .map(JsonEvent::text_number)
+            .map(JSONEvent::text_number)
             .transpose()
     }
 
@@ -318,7 +318,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
     pub async fn next_event_from(
         &mut self,
         input: &mut crate::image_io::AsyncImageInput<'_>,
-    ) -> Result<Option<JsonEvent<'a, &'a [u8]>>, JsonReadError> {
+    ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, JSONReadError> {
         self.next_event_with_work(input).await
     }
 
@@ -326,7 +326,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
     pub async fn next_event_with_work<W: Work>(
         &mut self,
         work: &mut W,
-    ) -> Result<Option<JsonEvent<'a, &'a [u8]>>, W::Error> {
+    ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, W::Error> {
         self.next_event_with_policy(work, false).await
     }
 
@@ -334,7 +334,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
         &mut self,
         work: &mut W,
         raw: bool,
-    ) -> Result<Option<JsonEvent<'a, &'a [u8]>>, W::Error> {
+    ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, W::Error> {
         match self.next_step(work, raw).await? {
             ReadStep::End => Ok(None),
             ReadStep::Event(event) => Ok(Some(event)),
@@ -352,14 +352,14 @@ impl<'a, 'c> JsonReader<'a, 'c> {
         self.skip_whitespace(work).await?;
         let frame = self.stack.frames().last().copied();
         self.expected = match frame {
-            None if self.root_started => JsonExpected::End,
-            None | Some(Frame::ArrayValue) => JsonExpected::Value,
-            Some(Frame::ArrayFirst) => JsonExpected::ArrayValueOrEnd,
-            Some(Frame::ArrayAfter) => JsonExpected::ArraySeparator,
-            Some(Frame::ObjectFirst) => JsonExpected::ObjectKeyOrEnd,
-            Some(Frame::ObjectKey) => JsonExpected::Key,
-            Some(Frame::ObjectValue) => JsonExpected::Colon,
-            Some(Frame::ObjectAfter) => JsonExpected::ObjectSeparator,
+            None if self.root_started => JSONExpected::End,
+            None | Some(Frame::ArrayValue) => JSONExpected::Value,
+            Some(Frame::ArrayFirst) => JSONExpected::ArrayValueOrEnd,
+            Some(Frame::ArrayAfter) => JSONExpected::ArraySeparator,
+            Some(Frame::ObjectFirst) => JSONExpected::ObjectKeyOrEnd,
+            Some(Frame::ObjectKey) => JSONExpected::Key,
+            Some(Frame::ObjectValue) => JSONExpected::Colon,
+            Some(Frame::ObjectAfter) => JSONExpected::ObjectSeparator,
         };
         match frame {
             None if self.root_started => {
@@ -376,15 +376,15 @@ impl<'a, 'c> JsonReader<'a, 'c> {
                 }
             }
             Some(Frame::ObjectFirst) if self.peek() == Some(b'}') => {
-                return self.close_step(JsonToken::EndObject).map_err(Into::into)
+                return self.close_step(JSONToken::EndObject).map_err(Into::into)
             }
             Some(Frame::ObjectAfter) => match self.peek() {
-                Some(b'}') => return self.close_step(JsonToken::EndObject).map_err(Into::into),
+                Some(b'}') => return self.close_step(JSONToken::EndObject).map_err(Into::into),
                 Some(b',') => {
                     self.advance(work).await?;
                     self.skip_whitespace(work).await?;
                     self.replace(Frame::ObjectKey);
-                    self.expected = JsonExpected::Key;
+                    self.expected = JSONExpected::Key;
                 }
                 None => return Err(self.reject(JsonSyntaxKind::EndOfObject, false).into()),
                 _ => {
@@ -411,7 +411,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
                 self.advance(work).await?;
                 self.skip_whitespace(work).await?;
                 self.replace(Frame::ObjectAfter);
-                self.expected = JsonExpected::Value;
+                self.expected = JSONExpected::Value;
             }
             Some(Frame::ArrayValue) if self.peek() == Some(b']') => {
                 let kind = if raw {
@@ -429,8 +429,8 @@ impl<'a, 'c> JsonReader<'a, 'c> {
 
     fn close_step(
         &mut self,
-        token: JsonToken<'a, &'a [u8]>,
-    ) -> Result<ReadStep<'a>, JsonReadError> {
+        token: JSONToken<'a, &'a [u8]>,
+    ) -> Result<ReadStep<'a>, JSONReadError> {
         self.close(token)
             .map(|event| ReadStep::Event(event.expect("closing delimiter event")))
     }
@@ -439,10 +439,10 @@ impl<'a, 'c> JsonReader<'a, 'c> {
         &mut self,
         work: &mut W,
         raw: bool,
-    ) -> Result<JsonEvent<'a, &'a [u8]>, W::Error> {
+    ) -> Result<JSONEvent<'a, &'a [u8]>, W::Error> {
         if self.peek() != Some(b'"') {
             let kind = match self.peek() {
-                None if self.expected == JsonExpected::Key && !raw => JsonSyntaxKind::EndOfValue,
+                None if self.expected == JSONExpected::Key && !raw => JsonSyntaxKind::EndOfValue,
                 None => JsonSyntaxKind::EndOfObject,
                 Some(b'}') if !raw => JsonSyntaxKind::TrailingComma,
                 _ => JsonSyntaxKind::ExpectedKey,
@@ -457,14 +457,14 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             )
             .await?;
         self.replace(Frame::ObjectValue);
-        Ok(self.event(start, JsonToken::Key(key)))
+        Ok(self.event(start, JSONToken::Key(key)))
     }
 
     async fn value<W: Work>(
         &mut self,
         work: &mut W,
         raw: bool,
-    ) -> Result<JsonEvent<'a, &'a [u8]>, W::Error> {
+    ) -> Result<JSONEvent<'a, &'a [u8]>, W::Error> {
         let start = self.position;
         let Some(byte) = self.peek() else {
             return Err(self.reject(JsonSyntaxKind::EndOfValue, false).into());
@@ -472,24 +472,24 @@ impl<'a, 'c> JsonReader<'a, 'c> {
         let token = match byte {
             b'n' => {
                 self.keyword(b"null", work).await?;
-                JsonToken::Null
+                JSONToken::Null
             }
             b't' => {
                 self.keyword(b"true", work).await?;
-                JsonToken::Bool(true)
+                JSONToken::Bool(true)
             }
             b'f' => {
                 self.keyword(b"false", work).await?;
-                JsonToken::Bool(false)
+                JSONToken::Bool(false)
             }
-            b'"' => JsonToken::String(
+            b'"' => JSONToken::String(
                 self.string(
                     work,
                     raw || self.string_policy == JSONStringPolicy::PreserveEscapes,
                 )
                 .await?,
             ),
-            b'-' | b'0'..=b'9' => JsonToken::Number(self.number_with_policy(work, raw).await?),
+            b'-' | b'0'..=b'9' => JSONToken::Number(self.number_with_policy(work, raw).await?),
             b'[' | b'{' => {
                 if !raw
                     && self
@@ -506,9 +506,9 @@ impl<'a, 'c> JsonReader<'a, 'c> {
                 })?;
                 self.advance(work).await?;
                 if array {
-                    JsonToken::StartArray
+                    JSONToken::StartArray
                 } else {
-                    JsonToken::StartObject
+                    JSONToken::StartObject
                 }
             }
             _ => return Err(self.reject(JsonSyntaxKind::ExpectedValue, true).into()),
@@ -523,8 +523,8 @@ impl<'a, 'c> JsonReader<'a, 'c> {
 
     fn close(
         &mut self,
-        token: JsonToken<'a, &'a [u8]>,
-    ) -> Result<Option<JsonEvent<'a, &'a [u8]>>, JsonReadError> {
+        token: JSONToken<'a, &'a [u8]>,
+    ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, JSONReadError> {
         let start = self.position;
         self.position += 1;
         self.check()?;
@@ -532,14 +532,14 @@ impl<'a, 'c> JsonReader<'a, 'c> {
         Ok(Some(self.event(start, token)))
     }
 
-    fn event(&self, start: usize, token: JsonToken<'a, &'a [u8]>) -> JsonEvent<'a, &'a [u8]> {
-        JsonEvent {
+    fn event(&self, start: usize, token: JSONToken<'a, &'a [u8]>) -> JSONEvent<'a, &'a [u8]> {
+        JSONEvent {
             token,
             range: start..self.position,
         }
     }
 
-    fn check(&self) -> Result<(), JsonReadError> {
+    fn check(&self) -> Result<(), JSONReadError> {
         if let Some(cancellation) = self.cancellation {
             cancellation.check()?;
         }
@@ -550,29 +550,29 @@ impl<'a, 'c> JsonReader<'a, 'c> {
     }
 }
 
-impl<'a> JsonEvent<'a, &'a [u8]> {
-    fn text_number(self) -> Result<JsonEvent<'a>, JsonReadError> {
+impl<'a> JSONEvent<'a, &'a [u8]> {
+    fn text_number(self) -> Result<JSONEvent<'a>, JSONReadError> {
         let token = match self.token {
-            JsonToken::Null => JsonToken::Null,
-            JsonToken::Bool(value) => JsonToken::Bool(value),
-            JsonToken::Number(value) => JsonToken::Number(
-                std::str::from_utf8(value).map_err(|_| JsonReadError::InvalidJson)?,
+            JSONToken::Null => JSONToken::Null,
+            JSONToken::Bool(value) => JSONToken::Bool(value),
+            JSONToken::Number(value) => JSONToken::Number(
+                std::str::from_utf8(value).map_err(|_| JSONReadError::InvalidJson)?,
             ),
-            JsonToken::String(value) => JsonToken::String(value),
-            JsonToken::Key(value) => JsonToken::Key(value),
-            JsonToken::StartArray => JsonToken::StartArray,
-            JsonToken::EndArray => JsonToken::EndArray,
-            JsonToken::StartObject => JsonToken::StartObject,
-            JsonToken::EndObject => JsonToken::EndObject,
+            JSONToken::String(value) => JSONToken::String(value),
+            JSONToken::Key(value) => JSONToken::Key(value),
+            JSONToken::StartArray => JSONToken::StartArray,
+            JSONToken::EndArray => JSONToken::EndArray,
+            JSONToken::StartObject => JSONToken::StartObject,
+            JSONToken::EndObject => JSONToken::EndObject,
         };
-        Ok(JsonEvent {
+        Ok(JSONEvent {
             token,
             range: self.range,
         })
     }
 }
 
-impl From<crate::image_io::ImageIoError> for JsonReadError {
+impl From<crate::image_io::ImageIoError> for JSONReadError {
     fn from(error: crate::image_io::ImageIoError) -> Self {
         use crate::image_io::ImageIoError;
         match error {

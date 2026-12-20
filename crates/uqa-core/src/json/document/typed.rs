@@ -7,7 +7,7 @@
 use super::JsonValue;
 use crate::{
     json::{
-        JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork, JsonValueKind,
+        JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonPosition, JsonValueKind,
     },
     memory::{Produced, ProductionControl, ProductionString},
 };
@@ -18,14 +18,14 @@ mod tests;
 
 impl JsonValue<'_> {
     /// Decode a unit enum after generic-value construction. Object cardinality precedes variant selection, and a known object variant requires a unit payload.
-    pub async fn read_unit_variant_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_unit_variant_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         variants: &'static [&'static str],
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<usize, JsonInputError> {
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         let (name, payload) = if let Some(name) = self.as_str() {
             (name, None)
         } else if let Some(mut fields) = self.fields() {
@@ -58,11 +58,11 @@ impl JsonValue<'_> {
                     end -= 1;
                 }
                 text.push_str(&name[begin..end])
-                    .map_err(JsonReadError::from)?;
+                    .map_err(JSONReadError::from)?;
                 begin = end;
             }
             return Err(JsonDiagnostic::unknown_variant(
-                text.finish().map_err(JsonReadError::from)?,
+                text.finish().map_err(JSONReadError::from)?,
                 variants,
                 JsonPosition::unlocated(),
             )
@@ -79,12 +79,12 @@ impl JsonValue<'_> {
     }
 
     /// Adopt an independently admitted string from a complete generic value; a type failure retains its original unlocated diagnostic.
-    pub async fn read_string_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_string_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Produced<String>, JsonInputError> {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
         let Some(value) = self.as_str() else {
             return Err(
@@ -94,7 +94,7 @@ impl JsonValue<'_> {
             );
         };
         let mut output = ProductionString::new(*control);
-        output.reserve(value.len()).map_err(JsonReadError::from)?;
+        output.reserve(value.len()).map_err(JSONReadError::from)?;
         let mut begin = 0;
         while begin < value.len() {
             work.checkpoint().await?;
@@ -104,21 +104,21 @@ impl JsonValue<'_> {
             }
             output
                 .push_str(&value[begin..end])
-                .map_err(JsonReadError::from)?;
+                .map_err(JSONReadError::from)?;
             begin = end;
         }
-        Ok(output.finish().map_err(JsonReadError::from)?)
+        Ok(output.finish().map_err(JSONReadError::from)?)
     }
 
     /// Observe a typed boolean after generic decoding without a physical source position.
-    pub async fn read_bool_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_bool_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<bool, JsonInputError> {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         if let Some(value) = self.as_bool() {
             return Ok(value);
         }

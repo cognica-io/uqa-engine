@@ -5,7 +5,7 @@
 //
 
 use super::{
-    Input, InputError, JsonToken, Parts, Produced, RelationIdentity, RoleIdentity, StoredRange,
+    Input, InputError, JSONToken, Parts, Produced, RelationIdentity, RoleIdentity, StoredRange,
 };
 use crate::ast::stored_input::number;
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
 impl<'a> Input<'a, '_> {
     pub(super) fn stored_range(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<StoredRange>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = StoredRange {
@@ -80,7 +80,7 @@ impl<'a> Input<'a, '_> {
                     14 => value.cast_oid = optional(token)?,
                     13 => {
                         value.constructor_oids = match token {
-                            JsonToken::Null => None,
+                            JSONToken::Null => None,
                             _ => Some(input.integer_array(token)?),
                         }
                     }
@@ -94,7 +94,7 @@ impl<'a> Input<'a, '_> {
 
     fn stored_multirange(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<StoredMultirange>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = StoredMultirange {

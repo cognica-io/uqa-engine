@@ -10,14 +10,14 @@ use super::LegacyRoutineACLEntry;
 use uqa_core::{
     catalog_acl::ACLGrantee,
     json::{
-        JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork, JsonValue,
+        JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonPosition, JsonValue,
         JsonValueKind,
     },
     memory::{Produced, ProductionControl, ProductionVec},
 };
 
 /// Construct the complete optional legacy ACL from a projected generic value. Missing and null ACLs remain absent; all entry syntax is checked before any named role is bound.
-pub async fn read_legacy_acl_with_work<W: JsonReadWork<Error = JsonReadError>>(
+pub async fn read_legacy_acl_with_work<W: JSONReadWork<Error = JSONReadError>>(
     value: Option<JsonValue<'_>>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -26,7 +26,7 @@ pub async fn read_legacy_acl_with_work<W: JsonReadWork<Error = JsonReadError>>(
     let Some(value) = value.filter(|value| value.kind() != JsonValueKind::Null) else {
         return Ok(control
             .finish(None, control.empty_reservation())
-            .map_err(JsonReadError::from)?);
+            .map_err(JSONReadError::from)?);
     };
     let Some(items) = value.elements() else {
         return Err(
@@ -40,12 +40,12 @@ pub async fn read_legacy_acl_with_work<W: JsonReadWork<Error = JsonReadError>>(
         checkpoint(control, work).await?;
         entries
             .push_produced(read_entry(value, control, work).await?)
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
     }
-    let (entries, memory) = entries.finish().map_err(JsonReadError::from)?.into_parts();
+    let (entries, memory) = entries.finish().map_err(JSONReadError::from)?.into_parts();
     Ok(control
         .finish(Some(entries), memory)
-        .map_err(JsonReadError::from)?)
+        .map_err(JSONReadError::from)?)
 }
 
 #[derive(Default)]
@@ -55,7 +55,7 @@ struct Fields {
     grant_option: Option<bool>,
 }
 
-async fn read_entry<W: JsonReadWork<Error = JsonReadError>>(
+async fn read_entry<W: JSONReadWork<Error = JSONReadError>>(
     value: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -110,7 +110,7 @@ async fn read_entry<W: JsonReadWork<Error = JsonReadError>>(
 }
 
 impl Fields {
-    async fn read<W: JsonReadWork<Error = JsonReadError>>(
+    async fn read<W: JSONReadWork<Error = JSONReadError>>(
         &mut self,
         index: usize,
         value: JsonValue<'_>,
@@ -155,15 +155,15 @@ impl Fields {
                 },
                 memory,
             )
-            .map_err(JsonReadError::from)?)
+            .map_err(JSONReadError::from)?)
     }
 }
 
-async fn checkpoint<W: JsonReadWork<Error = JsonReadError>>(
+async fn checkpoint<W: JSONReadWork<Error = JSONReadError>>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<(), JsonInputError> {
-    control.check().map_err(JsonReadError::from)?;
+    control.check().map_err(JSONReadError::from)?;
     work.checkpoint().await?;
     Ok(())
 }

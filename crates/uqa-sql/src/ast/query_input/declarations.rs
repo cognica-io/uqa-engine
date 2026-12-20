@@ -6,7 +6,7 @@
 
 //! Complete stored statements preserve declarations until their owning semantic checks.
 
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 
 mod base_types;
 mod collations;

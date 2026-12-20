@@ -8,7 +8,7 @@
 
 use rusqlite::types::ValueRef;
 use uqa_core::{
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, BudgetedVec, MemoryReservation},
     Value,
 };
@@ -167,7 +167,7 @@ impl NativeDocumentRead<'_> {
                     })?;
                     controlled::decode_blob(bytes, marker, self.control).map_err(
                         |error| match error {
-                            JsonReadError::InvalidJson => {
+                            JSONReadError::InvalidJson => {
                                 controlled::corrupt(self.table, id, field, marker.invalid_reason())
                             }
                             error => controlled::read_error(error),

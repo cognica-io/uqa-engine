@@ -6,7 +6,7 @@
 
 //! Both drivers execute one grammar; inline checkpoints are immediately ready.
 
-use super::JsonReadError;
+use super::JSONReadError;
 use std::{
     future::Future,
     task::{Context, Poll, Waker},
@@ -14,23 +14,23 @@ use std::{
 
 /// Schedule borrowed JSON construction while preserving the enclosing operation's errors.
 pub trait Work: Send {
-    type Error: From<JsonReadError>;
+    type Error: From<JSONReadError>;
 
     fn checkpoint(&mut self) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 impl Work for () {
-    type Error = JsonReadError;
+    type Error = JSONReadError;
 
-    async fn checkpoint(&mut self) -> Result<(), JsonReadError> {
+    async fn checkpoint(&mut self) -> Result<(), JSONReadError> {
         Ok(())
     }
 }
 
 impl Work for crate::image_io::AsyncImageInput<'_> {
-    type Error = JsonReadError;
+    type Error = JSONReadError;
 
-    async fn checkpoint(&mut self) -> Result<(), JsonReadError> {
+    async fn checkpoint(&mut self) -> Result<(), JSONReadError> {
         crate::image_io::AsyncImageInput::checkpoint(self)
             .await
             .map_err(Into::into)
@@ -39,7 +39,7 @@ impl Work for crate::image_io::AsyncImageInput<'_> {
 
 pub(super) struct InputWork<'a, W>(pub &'a mut W);
 
-impl<W: Work<Error = super::JsonReadError>> Work for InputWork<'_, W> {
+impl<W: Work<Error = super::JSONReadError>> Work for InputWork<'_, W> {
     type Error = super::JsonInputError;
 
     async fn checkpoint(&mut self) -> Result<(), Self::Error> {

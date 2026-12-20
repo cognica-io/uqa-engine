@@ -17,18 +17,18 @@ fn compare(text: &str) {
     let expected = serde_json::from_str::<Box<RawValue>>(text);
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
-    let mut reader = JsonReader::new(text, &memory, &token).with_depth_limit(1);
+    let mut reader = JSONReader::new(text, &memory, &token).with_depth_limit(1);
     let actual = inline(async {
         let span = reader.read_raw_value_with_work(&mut ()).await?;
         assert!(reader.next_event()?.is_none());
-        Ok::<_, JsonReadError>(span)
+        Ok::<_, JSONReadError>(span)
     });
     match (expected, actual) {
         (Ok(expected), Ok(actual)) => {
             assert_eq!(expected.get().as_bytes(), actual);
             assert_eq!(actual.as_ptr(), text.trim_start().as_ptr());
         }
-        (Err(expected), Err(JsonReadError::InvalidJson)) => {
+        (Err(expected), Err(JSONReadError::InvalidJson)) => {
             let actual = reader.syntax_error().expect("retained raw syntax cause");
             assert_eq!(actual.to_string(), expected.to_string(), "{text:?}");
             assert_eq!(actual.kind.is_eof(), expected.is_eof());
@@ -94,10 +94,10 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
         let expected = serde_json::from_str::<serde_json::Value>(text).unwrap_err();
         let memory = MemoryBudget::new(65536);
         let token = CancellationToken::new();
-        let mut reader = JsonReader::new(text, &memory, &token);
+        let mut reader = JSONReader::new(text, &memory, &token);
         assert!(matches!(
             inline(reader.read_value_span_with_work(&mut ())),
-            Err(JsonReadError::InvalidJson)
+            Err(JSONReadError::InvalidJson)
         ));
         assert_eq!(
             reader.syntax_error().unwrap().to_string(),
@@ -110,10 +110,10 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
         let expected = serde_json::from_str::<(Box<RawValue>, String)>(&text).unwrap_err();
         let memory = MemoryBudget::new(65536);
         let token = CancellationToken::new();
-        let mut reader = JsonReader::new(&text, &memory, &token).with_depth_limit(1);
+        let mut reader = JSONReader::new(&text, &memory, &token).with_depth_limit(1);
         assert_eq!(
             reader.next_event().unwrap().unwrap().token,
-            JsonToken::StartArray
+            JSONToken::StartArray
         );
         assert_eq!(
             inline(reader.read_raw_value_with_work(&mut ())).unwrap(),
@@ -121,7 +121,7 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
         );
         assert!(matches!(
             reader.next_event(),
-            Err(JsonReadError::InvalidJson)
+            Err(JSONReadError::InvalidJson)
         ));
         assert_eq!(
             reader.syntax_error().unwrap().to_string(),
@@ -132,7 +132,7 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
     }
     let memory = MemoryBudget::new(65536);
     let token = CancellationToken::new();
-    let mut reader = JsonReader::new("[[[0]],[]]", &memory, &token).with_depth_limit(1);
+    let mut reader = JSONReader::new("[[[0]],[]]", &memory, &token).with_depth_limit(1);
     reader.next_event().unwrap();
     assert_eq!(
         inline(reader.read_raw_value_with_work(&mut ())).unwrap(),
@@ -140,7 +140,7 @@ fn raw_json_completion_restores_enclosing_typed_string_and_depth_rules() {
     );
     assert!(matches!(
         reader.next_event(),
-        Err(JsonReadError::InvalidJson)
+        Err(JSONReadError::InvalidJson)
     ));
     assert_eq!(
         reader.syntax_error().unwrap().kind,
@@ -155,7 +155,7 @@ fn decoder(
 ) -> ImageDecoder<usize, JsonInputError> {
     ImageDecoder::new(memory, token, |mut channel| async move {
         let mut work = channel.input();
-        let mut reader = JsonReader::new(&text, work.memory, work.cancellation);
+        let mut reader = JSONReader::new(&text, work.memory, work.cancellation);
         let raw = reader
             .read_raw_value_with_work(&mut work)
             .await

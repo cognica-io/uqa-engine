@@ -22,11 +22,11 @@ fn durable_acl_token_input_preserves_the_enclosing_stream_and_original_admission
     let bytes = format!("[{encoded},null,\"tail\"]");
     let memory = MemoryBudget::new(65536);
     let cancellation = CancellationToken::new();
-    let mut reader = JsonReader::from_slice(bytes.as_bytes(), &memory, &cancellation)
+    let mut reader = JSONReader::from_slice(bytes.as_bytes(), &memory, &cancellation)
         .with_ignored_string_escapes();
     assert_eq!(
         reader.next_event().unwrap().unwrap().token,
-        JsonToken::StartArray
+        JSONToken::StartArray
     );
     let first = reader.next_event().unwrap().unwrap().token;
     let value = entries_from_token(first, &mut reader, &memory, &cancellation).unwrap();
@@ -38,11 +38,11 @@ fn durable_acl_token_input_preserves_the_enclosing_stream_and_original_admission
     assert_eq!(absent.reserved_bytes(), 0);
     assert_eq!(
         reader.next_event().unwrap().unwrap().token,
-        JsonToken::String(br#""tail""#)
+        JSONToken::String(br#""tail""#)
     );
     assert_eq!(
         reader.next_event().unwrap().unwrap().token,
-        JsonToken::EndArray
+        JSONToken::EndArray
     );
     assert!(reader.next_event().unwrap().is_none());
     drop(value);
@@ -54,12 +54,12 @@ fn durable_acl_token_input_rejects_cancellation_after_the_parent_reads_its_first
     for bytes in [b"null".as_slice(), b"[]"] {
         let memory = MemoryBudget::new(65536);
         let cancellation = CancellationToken::new();
-        let mut reader = JsonReader::from_slice(bytes, &memory, &cancellation);
+        let mut reader = JSONReader::from_slice(bytes, &memory, &cancellation);
         let first = reader.next_event().unwrap().unwrap().token;
         cancellation.cancel();
         assert!(matches!(
             entries_from_token(first, &mut reader, &memory, &cancellation),
-            Err(JsonReadError::Cancelled(_))
+            Err(JSONReadError::Cancelled(_))
         ));
         assert_eq!(memory.used(), 0);
     }
@@ -236,7 +236,7 @@ fn durable_column_acl_input_retains_exact_buffers_and_releases_replaced_paths() 
     let observed = allocation_counter::measure(|| {
         assert!(matches!(
             column_entries(text.as_bytes(), &limited, &cancellation),
-            Err(JsonReadError::Memory(_))
+            Err(JSONReadError::Memory(_))
         ));
     });
     assert!(observed.bytes_total < 4096, "{observed:?}");
@@ -263,7 +263,7 @@ fn durable_column_acl_input_retires_truncation_cancellation_and_partial_admissio
         let occupied = memory.reserve(memory.available() - available).unwrap();
         assert!(matches!(
             column_entries(text.as_bytes(), &memory, &CancellationToken::new()),
-            Err(JsonReadError::Memory(_))
+            Err(JSONReadError::Memory(_))
         ));
         assert_eq!(memory.used(), sibling.bytes() + occupied.bytes());
         drop(occupied);
@@ -275,7 +275,7 @@ fn durable_column_acl_input_retires_truncation_cancellation_and_partial_admissio
     cancellation.cancel();
     assert!(matches!(
         column_entries(text.as_bytes(), &memory, &cancellation),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), 0);
     for text in [

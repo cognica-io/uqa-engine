@@ -7,7 +7,7 @@
 //! Controlled document decoding preserves each durable format's value semantics and transfers its field lease to immutable readers.
 
 use uqa_core::{
-    json::{JsonReader, JsonToken},
+    json::{JSONReader, JSONToken},
     memory::Budgeted,
 };
 
@@ -115,14 +115,14 @@ fn decode_metadata_number(
     input: &[u8],
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<u32>> {
-    let mut reader = JsonReader::from_slice(input, control.memory(), control.cancellation());
+    let mut reader = JSONReader::from_slice(input, control.memory(), control.cancellation());
     let event = reader
         .next_event()
         .map_err(read_error)?
         .ok_or_else(|| invalid_json("missing tuple header value"))?;
     let value = match event.token {
-        JsonToken::Null => None,
-        JsonToken::Number(number) => Some(
+        JSONToken::Null => None,
+        JSONToken::Number(number) => Some(
             number
                 .parse::<u32>()
                 .map_err(|_| invalid_json("tuple header value is outside the u32 range"))?,

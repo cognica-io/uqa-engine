@@ -48,13 +48,13 @@ impl From<QueryCancelled> for InputError {
     }
 }
 
-impl From<uqa_core::json::JsonReadError> for InputError {
-    fn from(error: uqa_core::json::JsonReadError) -> Self {
-        use uqa_core::json::JsonReadError;
+impl From<uqa_core::json::JSONReadError> for InputError {
+    fn from(error: uqa_core::json::JSONReadError) -> Self {
+        use uqa_core::json::JSONReadError;
         match error {
-            JsonReadError::Memory(error) => error.into(),
-            JsonReadError::Cancelled(error) => error.into(),
-            JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => Self::Invalid,
+            JSONReadError::Memory(error) => error.into(),
+            JSONReadError::Cancelled(error) => error.into(),
+            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => Self::Invalid,
         }
     }
 }

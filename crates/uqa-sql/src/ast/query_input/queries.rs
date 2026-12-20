@@ -6,7 +6,7 @@
 
 use super::{
     invalid, CTEBody, CTECycleClause, CTESearchClause, FrameBound, FrameExclusion, Input,
-    InputError, JsonToken, LockingClause, Native, OrderBy, Parts, Projection, SelectStmt, SetOp,
+    InputError, JSONToken, LockingClause, Native, OrderBy, Parts, Projection, SelectStmt, SetOp,
     Stored, Values, WindowCallModifiers, WindowDefinition, WindowFrame, WindowReference,
     WindowSpec, CTE,
 };
@@ -101,7 +101,7 @@ stored_enum!(FrameBound {
 impl Stored for CTE {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let (mut name, mut columns, mut recursive, mut materialization, mut search, mut cycle) =

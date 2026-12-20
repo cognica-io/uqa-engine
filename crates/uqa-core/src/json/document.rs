@@ -6,7 +6,7 @@
 
 //! Generic JSON values retain admitted native nodes without recursive ownership.
 
-use super::{JsonInputError, JsonReadError, JsonReadWork, JsonScalarProtocol};
+use super::{JSONReadError, JSONReadWork, JsonInputError, JsonScalarProtocol};
 use crate::{
     image_io::AsyncImageInput,
     memory::{Budgeted, BudgetedMap, BudgetedVec, MemoryBudget, OwnedMap, ProductionControl},
@@ -79,7 +79,7 @@ impl JsonDocument {
         Self::read_with_work(bytes, &control, input, protocol).await
     }
 
-    pub async fn read_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_with_work<W: JSONReadWork<Error = JSONReadError>>(
         bytes: &[u8],
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -91,7 +91,7 @@ impl JsonDocument {
             root: 0,
         };
         document.root = read::text(&mut document, bytes, control, work, protocol).await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         Ok(document)
     }
 
@@ -103,7 +103,7 @@ impl JsonDocument {
     }
 
     /// Release a completed temporary generation through the same work owner as its construction, including overwritten and ignored typed fields.
-    pub async fn retire_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn retire_with_work<W: JSONReadWork<Error = JSONReadError>>(
         mut self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -112,8 +112,8 @@ impl JsonDocument {
     }
 
     /// Read a typed string-keyed map of generic values. Scalar protocol names remain ordinary keys in the outer map; each value retains its original generic decoding rules and last-value replacement.
-    pub async fn read_map_with_work<W: JsonReadWork<Error = JsonReadError>>(
-        reader: &mut super::JsonReader<'_, '_>,
+    pub async fn read_map_with_work<W: JSONReadWork<Error = JSONReadError>>(
+        reader: &mut super::JSONReader<'_, '_>,
         control: &ProductionControl<'_>,
         work: &mut W,
         protocol: JsonScalarProtocol,
@@ -124,7 +124,7 @@ impl JsonDocument {
             root: 0,
         };
         document.root = read::map(&mut document, reader, control, work, protocol).await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         Ok(document)
     }
 
@@ -135,7 +135,7 @@ impl JsonDocument {
         Ok(index)
     }
 
-    async fn retire<W: JsonReadWork<Error = JsonReadError>>(
+    async fn retire<W: JSONReadWork<Error = JSONReadError>>(
         &mut self,
         index: usize,
         control: &ProductionControl<'_>,
@@ -144,14 +144,14 @@ impl JsonDocument {
         let mut pending = Some(index);
         while let Some(index) = pending {
             work.checkpoint().await?;
-            control.check().map_err(JsonReadError::from)?;
+            control.check().map_err(JSONReadError::from)?;
             let Node { value, next } = self.nodes.remove(&index).expect("private JSON subtree");
             pending = next;
             match value {
                 Value::Array(children) => {
                     for &child in children.iter() {
                         work.checkpoint().await?;
-                        control.check().map_err(JsonReadError::from)?;
+                        control.check().map_err(JSONReadError::from)?;
                         self.nodes.get_mut(&child).expect("JSON array child").next = pending;
                         pending = Some(child);
                     }
@@ -159,7 +159,7 @@ impl JsonDocument {
                 Value::Object(children) => {
                     for (_, child) in children {
                         work.checkpoint().await?;
-                        control.check().map_err(JsonReadError::from)?;
+                        control.check().map_err(JSONReadError::from)?;
                         self.nodes.get_mut(&child).expect("JSON object child").next = pending;
                         pending = Some(child);
                     }
@@ -173,7 +173,7 @@ impl JsonDocument {
 
 impl<'a> JsonValue<'a> {
     /// Construct a native UQA literal directly from this generic generation. Tagged carriers share their ordinary conversion rules; admitted traversal and owner loops resume through the supplied scheduler without serializing or imposing a second physical JSON depth limit.
-    pub async fn read_native_value_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_native_value_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -183,7 +183,7 @@ impl<'a> JsonValue<'a> {
     }
 
     /// Reproduce generic-value deserialization after physical input has completed. Sorted scalar-protocol fields and number visitor conversion are interpreted at this distinct boundary.
-    pub async fn project_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn project_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -193,7 +193,7 @@ impl<'a> JsonValue<'a> {
     }
 
     /// Buffer a complete generic value for flattened or untagged declarations. Numeric visitors preserve signed, unsigned and canonical finite float observations; arbitrary-precision fallback maps remain ordinary maps, and unsupported 128-bit visitors fail before typed alternatives.
-    pub async fn buffer_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn buffer_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -286,7 +286,7 @@ impl<'a> JsonValue<'a> {
         super::work::inline(self.to_json_with_work(control, &mut ()))
     }
 
-    pub async fn to_json_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn to_json_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,

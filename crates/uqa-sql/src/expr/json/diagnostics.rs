@@ -9,14 +9,14 @@
 use crate::error::{Result, SQLError};
 use uqa_core::{
     json::{
-        JSONStringError, JsonExpected, JsonPosition, JsonReadError, JsonReader, JsonSyntaxKind,
+        JSONExpected, JSONReadError, JSONReader, JSONStringError, JsonPosition, JsonSyntaxKind,
     },
     memory::ProductionControl,
 };
 
 pub(super) fn invalid_input(
     input: &str,
-    reader: &JsonReader<'_, '_>,
+    reader: &JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> SQLError {
     let position = reader.token_start();
@@ -63,7 +63,7 @@ fn word(byte: u8) -> bool {
 
 fn describe(
     input: &str,
-    reader: &JsonReader<'_, '_>,
+    reader: &JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> Result<(usize, String)> {
     let position = reader.token_start();
@@ -79,7 +79,7 @@ fn describe(
     // A structural rejection (such as a missing colon) precedes lexical
     // consumption. Ask the same reader for just the unexpected token.
     if start == end && matches!(first, b'"' | b'-' | b'0'..=b'9') {
-        let mut token = JsonReader::with_control(&input[start..], control)
+        let mut token = JSONReader::with_control(&input[start..], control)
             .with_string_policy(reader.string_policy());
         match token.next_event() {
             Ok(Some(event)) => {
@@ -88,8 +88,8 @@ fn describe(
                     return Ok((end, unexpected_token(expected, &input[start..end])));
                 }
             }
-            Err(JsonReadError::Cancelled(error)) => return Err(error.into()),
-            Err(JsonReadError::Memory(error)) => return Err(error.into()),
+            Err(JSONReadError::Cancelled(error)) => return Err(error.into()),
+            Err(JSONReadError::Memory(error)) => return Err(error.into()),
             _ => {
                 end = start + token.position().byte_offset;
                 if let Some(description) = string_error(input, position, &token, start)? {
@@ -138,7 +138,7 @@ fn char_boundary(input: &str, end: usize) -> usize {
 fn string_error(
     input: &str,
     position: JsonPosition,
-    reader: &JsonReader<'_, '_>,
+    reader: &JSONReader<'_, '_>,
     origin: usize,
 ) -> Result<Option<(usize, String)>> {
     use JSONStringError as E;
@@ -200,16 +200,16 @@ fn string_error(
     Ok(Some(description))
 }
 
-fn unexpected_token(expected: JsonExpected, token: &str) -> String {
+fn unexpected_token(expected: JSONExpected, token: &str) -> String {
     let expected = match expected {
-        JsonExpected::Value => "JSON value",
-        JsonExpected::End => "end of input",
-        JsonExpected::ArrayValueOrEnd => "array element or \"]\"",
-        JsonExpected::ArraySeparator => "\",\" or \"]\"",
-        JsonExpected::ObjectKeyOrEnd => "string or \"}\"",
-        JsonExpected::ObjectSeparator => "\",\" or \"}\"",
-        JsonExpected::Key => "string",
-        JsonExpected::Colon => "\":\"",
+        JSONExpected::Value => "JSON value",
+        JSONExpected::End => "end of input",
+        JSONExpected::ArrayValueOrEnd => "array element or \"]\"",
+        JSONExpected::ArraySeparator => "\",\" or \"]\"",
+        JSONExpected::ObjectKeyOrEnd => "string or \"}\"",
+        JSONExpected::ObjectSeparator => "\",\" or \"}\"",
+        JSONExpected::Key => "string",
+        JSONExpected::Colon => "\":\"",
     };
     format!("Expected {expected}, but found \"{token}\".")
 }

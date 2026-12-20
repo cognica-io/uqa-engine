@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced, Values};
+use super::{Input, InputError, JSONToken, Parts, Produced, Values};
 use crate::ast::{
     stored_input::{boolean, optional, unit},
     DetachedPartitionConstraint, TableCheck, TableKeyConstraint, TableKeyConstraintKind,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn table_check(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<TableCheck>, InputError> {
         let mut parts = Parts::new(self.control);
@@ -68,7 +68,7 @@ impl<'a> Input<'a, '_> {
 
     fn detached_partition(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<DetachedPartitionConstraint>, InputError> {
         let (mut spec, mut bound) = (None, None);
@@ -90,7 +90,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn table_key(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<TableKeyConstraint>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = TableKeyConstraint {

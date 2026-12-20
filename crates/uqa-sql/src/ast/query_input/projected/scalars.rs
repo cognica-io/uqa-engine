@@ -5,7 +5,7 @@
 //
 
 use super::{
-    finish, frame, native, Input, JsonDiagnostic, JsonPosition, JsonReadError, JsonValueKind,
+    finish, frame, native, Input, JSONReadError, JsonDiagnostic, JsonPosition, JsonValueKind,
     Parts, Projected, Read, Result,
 };
 use uqa_core::memory::ProductionVec;
@@ -85,7 +85,7 @@ impl Projected for Box<str> {
             let text = uqa_core::memory::Produced::from(input.read::<String>(work).await?);
             native(
                 text.into_boxed_str(&input.control)
-                    .map_err(JsonReadError::from)?,
+                    .map_err(JSONReadError::from)?,
                 input.control,
             )
         })
@@ -161,9 +161,9 @@ impl<T: Projected> Projected for Vec<T> {
                 input.checkpoint(work).await?;
                 output
                     .push_produced(input.child(value).read::<T>(work).await?.into())
-                    .map_err(JsonReadError::from)?;
+                    .map_err(JSONReadError::from)?;
             }
-            native(output.finish().map_err(JsonReadError::from)?, input.control)
+            native(output.finish().map_err(JSONReadError::from)?, input.control)
         })
     }
 }
@@ -177,13 +177,13 @@ impl<T: Projected> Projected for Box<T> {
             let header = input
                 .control
                 .reserve(size_of::<T>())
-                .map_err(JsonReadError::from)?;
+                .map_err(JSONReadError::from)?;
             let (value, memory) = value.into_parts();
             native(
                 input
                     .control
                     .finish(Box::new(value), input.control.combine(memory, header))
-                    .map_err(JsonReadError::from)?,
+                    .map_err(JSONReadError::from)?,
                 input.control,
             )
         })

@@ -234,7 +234,7 @@ fn original_analyzer_input_releases_cancelled_and_underfunded_construction() {
         assert!(matches!(
             AnalyzerDefinition::from_image(input, &token),
             Err(
-                AnalyzerConfigurationError::Decoding(JsonReadError::Memory(_))
+                AnalyzerConfigurationError::Decoding(JSONReadError::Memory(_))
                     | AnalyzerConfigurationError::Admission(ValueRetentionError::Memory(_))
             )
         ));

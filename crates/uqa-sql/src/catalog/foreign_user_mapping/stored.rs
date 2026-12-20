@@ -12,7 +12,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, ProductionControl},
 };
 
@@ -52,7 +52,7 @@ impl UserMappings {
                             object_id: id.object_id,
                         };
                     }
-                    1 if token != JsonToken::Null => {
+                    1 if token != JSONToken::Null => {
                         key.role = Some(input.stored_role_identity(token)?);
                     }
                     1 => (),

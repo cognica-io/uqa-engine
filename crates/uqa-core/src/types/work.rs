@@ -7,7 +7,7 @@
 //! Native value constructors share their steps between inline calls and an enclosing input scheduler.
 
 use crate::{
-    json::{JsonReadError, JsonReadWork},
+    json::{JSONReadError, JSONReadWork},
     ValueRetentionError,
 };
 use std::{
@@ -31,7 +31,7 @@ impl Work for () {
 pub(crate) struct JsonWork<'a, W>(pub &'a mut W);
 
 pub(crate) enum JsonWorkError {
-    Work(JsonReadError),
+    Work(JSONReadError),
     Native(ValueRetentionError),
 }
 
@@ -41,7 +41,7 @@ impl From<ValueRetentionError> for JsonWorkError {
     }
 }
 
-impl<W: JsonReadWork<Error = JsonReadError>> Work for JsonWork<'_, W> {
+impl<W: JSONReadWork<Error = JSONReadError>> Work for JsonWork<'_, W> {
     type Error = JsonWorkError;
     async fn checkpoint(&mut self) -> Result<(), Self::Error> {
         self.0.checkpoint().await.map_err(JsonWorkError::Work)

@@ -10,7 +10,7 @@ use super::{GraphCatalogOids, LabelCatalogOids};
 use crate::SQLError;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{JsonReadError, JsonReader, JsonToken},
+    json::{JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, OwnedMap, ProductionControl},
 };
 
@@ -31,7 +31,7 @@ pub async fn decode(
         ));
     }
     let mut input = Input {
-        reader: JsonReader::with_control(text, control)
+        reader: JSONReader::with_control(text, control)
             .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT),
         control: *control,
         work,
@@ -71,23 +71,23 @@ pub async fn decode(
 impl Input<'_, '_, '_, '_> {
     async fn labels(
         &mut self,
-        first: JsonToken<'_, &[u8]>,
+        first: JSONToken<'_, &[u8]>,
     ) -> Result<Budgeted<OwnedMap<u32, LabelCatalogOids>>, SQLError> {
-        if first != JsonToken::StartObject {
+        if first != JSONToken::StartObject {
             return Err(invalid());
         }
         let mut memory = self.memory().empty_reservation();
         let mut labels = OwnedMap::<u32, LabelCatalogOids>::new();
         loop {
             let key = self.next().await?;
-            if key == JsonToken::EndObject {
+            if key == JSONToken::EndObject {
                 break;
             }
-            let JsonToken::Key(key) = key else {
+            let JSONToken::Key(key) = key else {
                 return Err(invalid());
             };
             // JSON's numeric map keys use the unescaped decimal token, not the decoded string carrier.
-            let key = fields::number(JsonToken::Number(&key[1..key.len() - 1]))?;
+            let key = fields::number(JSONToken::Number(&key[1..key.len() - 1]))?;
             let first = self.next().await?;
             let label = self.label(first).await?;
             let previous_bytes = if let Some(previous) = labels.get(&key) {
@@ -117,11 +117,11 @@ impl Input<'_, '_, '_, '_> {
     }
 }
 
-fn read_error(error: JsonReadError) -> SQLError {
+fn read_error(error: JSONReadError) -> SQLError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
-        JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => invalid(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
+        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => invalid(),
     }
 }
 

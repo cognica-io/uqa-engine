@@ -9,14 +9,14 @@
 use std::collections::BTreeMap;
 
 use uqa_core::{
-    json::{decode_json_string, JsonToken},
+    json::{decode_json_string, JSONToken},
     memory::{BudgetedString, MemoryReservation},
     DecimalValue, JsonValueDecoder,
 };
 
 use super::{
     container::{scalar, validate_buffered, Container, Kind},
-    retention_error, Budgeted, BudgetedVec, JsonReadError, StorageReadControl, Value,
+    retention_error, Budgeted, BudgetedVec, JSONReadError, StorageReadControl, Value,
 };
 
 mod bit_string;
@@ -28,7 +28,7 @@ pub(super) fn decode(
     control: &StorageReadControl,
     depth: usize,
     buffered: bool,
-) -> Result<Budgeted<Value>, JsonReadError> {
+) -> Result<Budgeted<Value>, JSONReadError> {
     control.cancellation().check()?;
     if buffered {
         validate_buffered(input, control, depth)?;
@@ -38,11 +38,11 @@ pub(super) fn decode(
     let mut content = None;
     let mut content_buffered = buffered;
     if container.kind == Kind::Array {
-        let encoded = container.next()?.ok_or(JsonReadError::InvalidJson)?;
+        let encoded = container.next()?.ok_or(JSONReadError::InvalidJson)?;
         kind = Some(string(encoded.value, control)?);
-        content = Some(container.next()?.ok_or(JsonReadError::InvalidJson)?.value);
+        content = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
         if container.next()?.is_some() {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
     } else {
         while let Some(item) = container.next()? {
@@ -50,13 +50,13 @@ pub(super) fn decode(
             match name.as_str() {
                 "kind" => {
                     if kind.is_some() {
-                        return Err(JsonReadError::InvalidJson);
+                        return Err(JSONReadError::InvalidJson);
                     }
                     kind = Some(string(item.value, control)?);
                 }
                 "value" => {
                     if content.is_some() {
-                        return Err(JsonReadError::InvalidJson);
+                        return Err(JSONReadError::InvalidJson);
                     }
                     content_buffered |= kind.is_none();
                     content = Some(item.value);
@@ -65,11 +65,11 @@ pub(super) fn decode(
             }
         }
     }
-    let kind = kind.ok_or(JsonReadError::InvalidJson)?;
+    let kind = kind.ok_or(JSONReadError::InvalidJson)?;
     if matches!(kind.as_str(), "null" | "void") {
         if let Some(content) = content {
-            if scalar(content, control)? != JsonToken::Null {
-                return Err(JsonReadError::InvalidJson);
+            if scalar(content, control)? != JSONToken::Null {
+                return Err(JSONReadError::InvalidJson);
             }
         }
         return Ok(Budgeted::new(
@@ -81,7 +81,7 @@ pub(super) fn decode(
             control.memory().empty_reservation(),
         ));
     }
-    let content = content.ok_or(JsonReadError::InvalidJson)?;
+    let content = content.ok_or(JSONReadError::InvalidJson)?;
     if content_buffered {
         validate_buffered(content, control, depth - 1)?;
     }
@@ -94,11 +94,11 @@ fn payload(
     control: &StorageReadControl,
     depth: usize,
     buffered: bool,
-) -> Result<Budgeted<Value>, JsonReadError> {
+) -> Result<Budgeted<Value>, JSONReadError> {
     let plain = match kind {
         "bool" => match scalar(content, control)? {
-            JsonToken::Bool(value) => Value::Bool(value),
-            _ => return Err(JsonReadError::InvalidJson),
+            JSONToken::Bool(value) => Value::Bool(value),
+            _ => return Err(JSONReadError::InvalidJson),
         },
         "int" => Value::Int(integer(content, control)?),
         "float_bits" => Value::Float(f64::from_bits(integer(content, control)?)),
@@ -160,19 +160,19 @@ fn payload(
             {
                 Ok(value)
             } else {
-                Err(JsonReadError::InvalidJson)
+                Err(JSONReadError::InvalidJson)
             };
         }
         "temporal" => return structured::temporal(content, control, depth),
         "enum" => return structured::enum_value(content, control, depth),
-        _ => return Err(JsonReadError::InvalidJson),
+        _ => return Err(JSONReadError::InvalidJson),
     };
     Ok(Budgeted::new(plain, control.memory().empty_reservation()))
 }
 
-fn string(input: &[u8], control: &StorageReadControl) -> Result<Budgeted<String>, JsonReadError> {
-    let JsonToken::String(encoded) = scalar(input, control)? else {
-        return Err(JsonReadError::InvalidJson);
+fn string(input: &[u8], control: &StorageReadControl) -> Result<Budgeted<String>, JSONReadError> {
+    let JSONToken::String(encoded) = scalar(input, control)? else {
+        return Err(JSONReadError::InvalidJson);
     };
     decode_json_string(encoded, control.memory(), control.cancellation())
 }
@@ -180,24 +180,24 @@ fn string(input: &[u8], control: &StorageReadControl) -> Result<Budgeted<String>
 fn integer<T: serde::de::DeserializeOwned>(
     input: &[u8],
     control: &StorageReadControl,
-) -> Result<T, JsonReadError> {
-    let JsonToken::Number(text) = scalar(input, control)? else {
-        return Err(JsonReadError::InvalidJson);
+) -> Result<T, JSONReadError> {
+    let JSONToken::Number(text) = scalar(input, control)? else {
+        return Err(JSONReadError::InvalidJson);
     };
     uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
-        .ok_or(JsonReadError::InvalidJson)?
+        .ok_or(JSONReadError::InvalidJson)?
         .deserialize()
-        .map_err(|_| JsonReadError::InvalidJson)
+        .map_err(|_| JSONReadError::InvalidJson)
 }
 
 fn array<'a, 'c>(
     input: &'a [u8],
     control: &'c StorageReadControl,
     depth: usize,
-) -> Result<Container<'a, 'c>, JsonReadError> {
+) -> Result<Container<'a, 'c>, JSONReadError> {
     let container = Container::new(input, control, depth)?;
     if container.kind != Kind::Array {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
     Ok(container)
 }
@@ -206,8 +206,8 @@ fn modern(
     input: &[u8],
     control: &StorageReadControl,
     depth: usize,
-) -> Result<Budgeted<Value>, JsonReadError> {
-    let text = std::str::from_utf8(input).map_err(|_| JsonReadError::InvalidJson)?;
+) -> Result<Budgeted<Value>, JSONReadError> {
+    let text = std::str::from_utf8(input).map_err(|_| JSONReadError::InvalidJson)?;
     JsonValueDecoder::new(control.memory(), control.cancellation())
         .with_depth_limit(depth)
         .value(text)
@@ -218,7 +218,7 @@ fn insert(
     memory: &mut MemoryReservation,
     key: Budgeted<String>,
     value: Budgeted<Value>,
-) -> Result<(), JsonReadError> {
+) -> Result<(), JSONReadError> {
     memory.grow(size_of::<(String, Value)>())?;
     let (key, key_memory) = key.into_parts();
     let (value, value_memory) = value.into_parts();
@@ -228,7 +228,7 @@ fn insert(
     Ok(())
 }
 
-fn literal(text: &str, control: &StorageReadControl) -> Result<Budgeted<String>, JsonReadError> {
+fn literal(text: &str, control: &StorageReadControl) -> Result<Budgeted<String>, JSONReadError> {
     let mut output = BudgetedString::new(control.memory());
     output.push_str(text)?;
     let (output, memory) = output.into_parts();
@@ -239,7 +239,7 @@ fn finish(
     value: Value,
     mut memory: MemoryReservation,
     control: &StorageReadControl,
-) -> Result<Budgeted<Value>, JsonReadError> {
+) -> Result<Budgeted<Value>, JSONReadError> {
     let required = value
         .retained_payload_bytes(control.memory(), control.cancellation())
         .map_err(retention_error)?;

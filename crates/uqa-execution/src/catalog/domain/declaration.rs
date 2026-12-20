@@ -7,7 +7,7 @@
 use crate::catalog::type_records::marker::protocol;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{JsonDocument, JsonInputError, JsonObjectProjection, JsonReader, JsonToken},
+    json::{JSONReader, JSONToken, JsonDocument, JsonInputError, JsonObjectProjection},
     memory::{Produced, ProductionControl},
 };
 use uqa_sql::ast::CreateDomain;
@@ -21,20 +21,20 @@ pub async fn read_stored_domain_declaration<'a, 'input: 'a>(
 ) -> StorageBackendResult<Produced<CreateDomain>> {
     let production =
         ProductionControl::new(control.memory(), control.cancellation(), work.cancellation);
-    let mut reader = JsonReader::from_slice_with_control(record, &production);
+    let mut reader = JSONReader::from_slice_with_control(record, &production);
     let kind = reader
         .next_event_with_work(work)
         .await
         .map_err(JsonInputError::from)?;
     let bytes = match kind.map(|event| event.token) {
-        Some(JsonToken::StartObject) => {
+        Some(JSONToken::StartObject) => {
             JsonObjectProjection::read_from(record, control.memory(), control.cancellation(), work)
                 .await
                 .map_err(JsonInputError::from)?
                 .get("definition")
                 .ok_or(JsonInputError::Invalid)?
         }
-        Some(JsonToken::StartArray) => {
+        Some(JSONToken::StartArray) => {
             // In the positional encoding five identity and ownership fields precede the declaration.
             for _ in 0..5 {
                 reader

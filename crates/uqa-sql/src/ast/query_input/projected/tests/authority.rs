@@ -74,18 +74,18 @@ fn prepared(
                             },
                             control.empty_reservation(),
                         )
-                        .map_err(JsonReadError::from)?,
+                        .map_err(JSONReadError::from)?,
                 )
-                .map_err(JsonReadError::from)?;
+                .map_err(JSONReadError::from)?;
         }
-        let (values, memory) = values.finish().map_err(JsonReadError::from)?.into_parts();
+        let (values, memory) = values.finish().map_err(JSONReadError::from)?.into_parts();
         (Some(values), memory)
     } else {
         (None, control.empty_reservation())
     };
     Ok(control
         .finish(BoundRoutineAuthority { owner, execute_acl }, memory)
-        .map_err(JsonReadError::from)?)
+        .map_err(JSONReadError::from)?)
 }
 
 fn compare_authority(value: &Value, entries: Option<usize>) {

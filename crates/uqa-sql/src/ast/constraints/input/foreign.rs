@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced};
+use super::{Input, InputError, JSONToken, Parts, Produced};
 use crate::ast::{
     stored_input::{boolean, unit},
     ForeignKeyAction, ForeignKeyMatch, ForeignKeyRef, ReferencedPartitionConstraint,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn foreign_key_reference(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<ForeignKeyRef>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut reference = ForeignKeyRef {
@@ -86,7 +86,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn referenced_partition(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<ReferencedPartitionConstraint>, InputError> {
         let (mut partition, mut parent, mut name, mut identity, mut validated) =
             ([0; 16], None, None, None, false);

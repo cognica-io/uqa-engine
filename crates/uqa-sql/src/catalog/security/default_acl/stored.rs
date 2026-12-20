@@ -12,7 +12,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_role::{BoundACLEntry, RoleIdentity},
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, Produced, ProductionControl},
 };
 
@@ -128,7 +128,7 @@ impl DefaultACLs {
 impl<'a> Input<'a, '_> {
     pub(crate) fn rights_grant(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<BoundACLEntry<DefaultRights>>, InputError> {
         self.bound_acl_entry(first, |_, token| number(token).map(DefaultRights))
     }

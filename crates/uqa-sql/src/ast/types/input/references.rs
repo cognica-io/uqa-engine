@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{ColumnType, InputError, JsonToken, Produced};
+use super::{ColumnType, InputError, JSONToken, Produced};
 use crate::ast::stored_input::{number, unit, Input};
 use crate::ast::{CompositeTypeReference, EnumTypeReference, RangeAlignment, RangeTypeReference};
 
@@ -12,7 +12,7 @@ impl<'a> Input<'a, '_> {
     pub(super) fn reference(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let names: &[&str] = match tag {
             "Base" => &["schema", "name", "oid", "object_id", "metadata"],

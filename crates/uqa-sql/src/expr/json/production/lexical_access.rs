@@ -10,7 +10,7 @@ use std::ops::Range;
 
 use crate::{expr::conversion::value_to_string_with_control, SQLError};
 use uqa_core::{
-    json::{decode_json_string_with_control, JsonEvent, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string_with_control, JSONEvent, JSONReadError, JSONReader, JSONToken},
     memory::{Produced, ProductionControl},
     Value,
 };
@@ -24,17 +24,17 @@ pub(super) fn inspect_document<'a>(
     text: &'a str,
     strings: uqa_core::json::JSONStringPolicy,
     control: &ProductionControl<'_>,
-) -> Result<(JsonToken<'a>, usize), SQLError> {
-    let mut reader = JsonReader::with_control(text, control)
+) -> Result<(JSONToken<'a>, usize), SQLError> {
+    let mut reader = JSONReader::with_control(text, control)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT)
         .with_string_policy(strings);
     let root = next(&mut reader, text, control)?;
     let token = root.token;
     let mut length = 0;
-    if token == JsonToken::StartArray {
+    if token == JSONToken::StartArray {
         loop {
             let first = next(&mut reader, text, control)?;
-            if first.token == JsonToken::EndArray {
+            if first.token == JSONToken::EndArray {
                 break;
             }
             value_range(&mut reader, first, text, control)?;
@@ -48,7 +48,7 @@ pub(super) fn inspect_document<'a>(
 }
 
 pub(super) fn finish(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     text: &str,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
@@ -69,11 +69,11 @@ pub(super) fn extract<K: std::borrow::Borrow<Value>>(
     array_index: Option<bool>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    let mut reader = JsonReader::with_control(text, control)
+    let mut reader = JSONReader::with_control(text, control)
         .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let first = next(&mut reader, text, control)?;
-    let scalar = !matches!(first.token, JsonToken::StartArray | JsonToken::StartObject);
+    let scalar = !matches!(first.token, JSONToken::StartArray | JSONToken::StartObject);
     let mut selected = value_range(&mut reader, first, text, control)?;
     finish(&mut reader, text, control)?;
     // PostgreSQL's empty-path scalar callback retains the original prefix before its token.
@@ -96,11 +96,11 @@ pub(super) fn render(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     if as_text {
-        let mut reader = JsonReader::with_control(source, control)
+        let mut reader = JSONReader::with_control(source, control)
             .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText);
         match next(&mut reader, source, control)?.token {
-            JsonToken::Null => return super::inline(Value::Null, control),
-            JsonToken::String(encoded) => {
+            JSONToken::Null => return super::inline(Value::Null, control),
+            JSONToken::String(encoded) => {
                 let decoded = decode_json_string_with_control(encoded, control)
                     .map_err(|error| read_error(error, source))?;
                 return super::text_value(decoded, None, control);
@@ -121,19 +121,19 @@ fn child_range(
     array_index: Option<bool>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Range<usize>>, SQLError> {
-    let mut reader = JsonReader::with_control(text, control)
+    let mut reader = JSONReader::with_control(text, control)
         .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let root = next(&mut reader, text, control)?;
     match root.token {
-        JsonToken::StartObject if array_index != Some(true) => {
+        JSONToken::StartObject if array_index != Some(true) => {
             let mut selected = None;
             loop {
                 let event = next(&mut reader, text, control)?;
-                if event.token == JsonToken::EndObject {
+                if event.token == JSONToken::EndObject {
                     break;
                 }
-                let JsonToken::Key(encoded) = event.token else {
+                let JSONToken::Key(encoded) = event.token else {
                     return Err(crate::expr::json_strip::invalid_json_input(text));
                 };
                 let name = decode_json_string_with_control(encoded, control)
@@ -146,7 +146,7 @@ fn child_range(
             }
             Ok(selected)
         }
-        JsonToken::StartArray if array_index != Some(false) => {
+        JSONToken::StartArray if array_index != Some(false) => {
             let Ok(index) = key.parse::<i64>() else {
                 return Ok(None);
             };
@@ -154,7 +154,7 @@ fn child_range(
             let mut selected = None;
             loop {
                 let event = next(&mut reader, text, control)?;
-                if event.token == JsonToken::EndArray {
+                if event.token == JSONToken::EndArray {
                     break;
                 }
                 let range = value_range(&mut reader, event, text, control)?;
@@ -177,21 +177,21 @@ fn child_range(
 }
 
 pub(super) fn value_range(
-    reader: &mut JsonReader<'_, '_>,
-    first: JsonEvent<'_>,
+    reader: &mut JSONReader<'_, '_>,
+    first: JSONEvent<'_>,
     text: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Range<usize>, SQLError> {
     let mut range = first.range;
     let mut depth = usize::from(matches!(
         first.token,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         let event = next(reader, text, control)?;
         match event.token {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => {}
         }
         range.end = event.range.end;
@@ -200,21 +200,21 @@ pub(super) fn value_range(
 }
 
 pub(super) fn next<'a>(
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     text: &str,
     control: &ProductionControl<'_>,
-) -> Result<JsonEvent<'a>, SQLError> {
+) -> Result<JSONEvent<'a>, SQLError> {
     reader
         .next_event()
         .map_err(|error| super::parsed::read_error(error, text, reader, control))?
         .ok_or_else(|| crate::expr::json_strip::invalid_json_input(text))
 }
 
-pub(super) fn read_error(error: JsonReadError, text: &str) -> SQLError {
+pub(super) fn read_error(error: JSONReadError, text: &str) -> SQLError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
-        JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => {
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
+        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
             crate::expr::json_strip::invalid_json_input(text)
         }
     }

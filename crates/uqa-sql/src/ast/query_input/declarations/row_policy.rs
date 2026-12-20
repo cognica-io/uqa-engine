@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::{RowPolicyAction, RowPolicyClauses, RowPolicyStmt};
 use crate::catalog::dependencies::ObjectAddress;
 use crate::catalog::row_security::{
@@ -72,7 +72,7 @@ impl TableRowSecurity {
 impl<'a> Input<'a, '_> {
     pub(in crate::ast) fn table_row_security(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<TableRowSecurity>, InputError> {
         self.stored(token, values).map(Into::into)

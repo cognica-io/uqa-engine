@@ -7,7 +7,7 @@
 //! Native JSONB parsing can retain its allocations under a caller's shared allowance.
 
 use crate::{
-    json::{decode_json_string, decode_json_string_with_control, JsonReader},
+    json::{decode_json_string, decode_json_string_with_control, JSONReader},
     memory::{BudgetedVec, MemoryBudget, MemoryError, MemoryReservation, ProductionControl},
     CancellationToken,
 };
@@ -83,15 +83,15 @@ impl<'a> Workspace<'a> {
         Ok(())
     }
 
-    pub(super) fn reader<'input>(&self, input: &'input str) -> JsonReader<'input, 'a> {
+    pub(super) fn reader<'input>(&self, input: &'input str) -> JSONReader<'input, 'a> {
         if let Some(control) = self.production {
-            return JsonReader::with_control(input, &control);
+            return JSONReader::with_control(input, &control);
         }
         match (&self.memory, self.cancellation) {
             (Some(memory), Some(cancellation)) => {
-                JsonReader::new(input, memory.budget(), cancellation)
+                JSONReader::new(input, memory.budget(), cancellation)
             }
-            _ => JsonReader::unbounded(input),
+            _ => JSONReader::unbounded(input),
         }
     }
 

@@ -9,7 +9,7 @@
 use super::{invalid, ProductionControl, SQLError};
 use crate::catalog::work::Work;
 use uqa_core::{
-    json::{decode_json_string_with_work, JsonReadError, JsonReadWork, JsonReader, JsonToken},
+    json::{decode_json_string_with_work, JSONReadError, JSONReadWork, JSONReader, JSONToken},
     memory::Produced,
 };
 
@@ -48,10 +48,10 @@ impl FieldSet {
 
 struct JsonWork<'a, W>(&'a mut W);
 
-impl<W: Work + Send> JsonReadWork for JsonWork<'_, W> {
-    type Error = JsonReadError;
+impl<W: Work + Send> JSONReadWork for JsonWork<'_, W> {
+    type Error = JSONReadError;
 
-    async fn checkpoint(&mut self) -> Result<(), JsonReadError> {
+    async fn checkpoint(&mut self) -> Result<(), JSONReadError> {
         self.0.checkpoint().await.map_err(Into::into)
     }
 }
@@ -59,19 +59,19 @@ impl<W: Work + Send> JsonReadWork for JsonWork<'_, W> {
 /// Preserve the original ordered spans and error positions while Core owns each JSON token.
 pub(super) struct Input<'a, 'c> {
     text: &'a str,
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
     control: ProductionControl<'c>,
 }
 
 impl<'a, 'c> Input<'a, 'c> {
     pub(super) async fn begin<W: Work + Send>(
         text: &'a str,
-        start: JsonToken<'_, &[u8]>,
+        start: JSONToken<'_, &[u8]>,
         control: &ProductionControl<'c>,
         work: &mut W,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        let mut reader = JsonReader::with_control(text, control);
+        let mut reader = JSONReader::with_control(text, control);
         if reader
             .next_event_with_work(&mut JsonWork(work))
             .await
@@ -121,11 +121,11 @@ impl<'a, 'c> Input<'a, 'c> {
             .map_err(read_error)?
             .ok_or_else(invalid)?;
         match event.token {
-            JsonToken::EndObject => {
+            JSONToken::EndObject => {
                 self.end(work).await?;
                 Ok(None)
             }
-            JsonToken::Key(key) => {
+            JSONToken::Key(key) => {
                 let key = self.string(key, work).await?;
                 Ok(Some((key, self.value(work).await?)))
             }
@@ -168,7 +168,7 @@ pub(super) async fn object_id<W: Work + Send>(
 ) -> Result<[u8; 16], SQLError> {
     let mut result = [0; 16];
     let mut position = 0;
-    let mut input = Input::begin(text, JsonToken::StartArray, control, work).await?;
+    let mut input = Input::begin(text, JSONToken::StartArray, control, work).await?;
     while let Some(value) = input.element(work).await? {
         *result.get_mut(position).ok_or_else(invalid)? = value.parse().map_err(|_| invalid())?;
         position += 1;
@@ -195,10 +195,10 @@ pub(super) fn require_array(text: &str) -> Result<(), SQLError> {
     }
 }
 
-pub(super) fn read_error(error: JsonReadError) -> SQLError {
+pub(super) fn read_error(error: JSONReadError) -> SQLError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
-        JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => invalid(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
+        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => invalid(),
     }
 }

@@ -5,7 +5,7 @@
 //
 
 use super::{
-    finish, frame, Fields, Input, JsonDiagnostic, JsonPosition, JsonReadError, Parts, Projected,
+    finish, frame, Fields, Input, JSONReadError, JsonDiagnostic, JsonPosition, Parts, Projected,
     Read, Result,
 };
 use crate::{
@@ -81,7 +81,7 @@ impl Projected for CollationSelection {
                         "invalid collation OID",
                     )
                 },
-                text.finish().map_err(JsonReadError::from)?,
+                text.finish().map_err(JSONReadError::from)?,
                 JsonPosition::unlocated(),
             )
             .into())

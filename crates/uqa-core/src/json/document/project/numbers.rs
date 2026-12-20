@@ -128,7 +128,7 @@ pub(in crate::json) fn observe(text: &str) -> Observation<'_> {
     Observation::Map(text)
 }
 
-pub(super) async fn buffered<W: crate::json::JsonReadWork<Error = crate::json::JsonReadError>>(
+pub(super) async fn buffered<W: crate::json::JSONReadWork<Error = crate::json::JSONReadError>>(
     output: &mut super::JsonDocument,
     text: &str,
     control: &crate::memory::ProductionControl<'_>,

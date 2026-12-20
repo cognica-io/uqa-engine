@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced};
+use super::{Input, InputError, JSONToken, Parts, Produced};
 use crate::ast::{
     stored_input::{boolean, invalid, number},
     DeferredSQLError, SequenceDeclaration, SequenceOptionValue,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn sequence_declaration(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<SequenceDeclaration>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = SequenceDeclaration::default();
@@ -35,7 +35,7 @@ impl<'a> Input<'a, '_> {
                 match index {
                     0 => value.data_type = parts.take(input.maybe(token, Self::column)?),
                     1 => value.increment = parts.take(input.maybe(token, Self::sequence_option)?),
-                    2 if token == JsonToken::Null => (),
+                    2 if token == JSONToken::Null => (),
                     2 => value.cycle = Some(boolean(token)?),
                     3 => value.max_value = parts.take(input.maybe(token, Self::sequence_option)?),
                     4 => value.min_value = parts.take(input.maybe(token, Self::sequence_option)?),
@@ -56,12 +56,12 @@ impl<'a> Input<'a, '_> {
 
     fn sequence_option(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<SequenceOptionValue>, InputError> {
         let (tag, object) = self.tag(token)?;
         let mut parts = Parts::new(self.control);
         let value = if tag.as_str() == "Absent" {
-            if object && self.next()? != JsonToken::Null {
+            if object && self.next()? != JSONToken::Null {
                 return Err(invalid());
             }
             SequenceOptionValue::Absent
@@ -82,7 +82,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn deferred_sql_error(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<DeferredSQLError>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = DeferredSQLError {

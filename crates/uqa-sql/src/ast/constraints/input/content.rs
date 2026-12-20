@@ -6,7 +6,7 @@
 
 //! SQL-owned fields embedded in untagged stored declarations retain generic-content semantics.
 
-use super::{ColumnDef, Input, InputError, JsonToken, MemoryBudget, Produced, SQLError, Values};
+use super::{ColumnDef, Input, InputError, JSONToken, MemoryBudget, Produced, SQLError, Values};
 use crate::{
     ast::TableCheck,
     catalog::{relation_attributes::DroppedAttribute, relation_oids::RelationCatalogOids},
@@ -92,7 +92,7 @@ fn read<'a, T>(
     text: &'a str,
     depth: usize,
     values: &Values<'_>,
-    decode: impl FnOnce(&mut Input<'a, '_>, JsonToken<'a>) -> Result<Produced<T>, InputError>,
+    decode: impl FnOnce(&mut Input<'a, '_>, JSONToken<'a>) -> Result<Produced<T>, InputError>,
 ) -> Result<Produced<T>, SQLError> {
     if !(1..=uqa_core::json::SERDE_RECURSION_LIMIT).contains(&depth) {
         return Err(InputError::Invalid.into());

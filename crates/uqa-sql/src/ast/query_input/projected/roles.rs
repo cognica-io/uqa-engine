@@ -5,7 +5,7 @@
 //
 
 use super::{
-    finish, frame, iterator, Input, JsonDiagnostic, JsonPosition, JsonReadError, JsonReadWork,
+    finish, frame, iterator, Input, JSONReadError, JSONReadWork, JsonDiagnostic, JsonPosition,
     JsonValue, JsonValueKind, Parts, Projected, Read, Result,
 };
 use crate::ast::{RoleRecipient, RoleSpecification};
@@ -22,7 +22,7 @@ async fn tagged<'a>(
     input: Input<'a>,
     content: &'static str,
     names: &'static [&'static str],
-    work: &mut impl JsonReadWork<Error = JsonReadError>,
+    work: &mut impl JSONReadWork<Error = JSONReadError>,
 ) -> Result<(usize, Option<JsonValue<'a>>)> {
     let (kind, body, numeric) = if let Some(fields) = input.value.fields() {
         let (mut kind, mut body) = (None, None);

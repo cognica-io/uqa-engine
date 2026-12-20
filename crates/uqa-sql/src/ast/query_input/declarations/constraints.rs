@@ -5,7 +5,7 @@
 //
 
 use super::special::read_auto_increment;
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::constraints::{
     ColumnClause, ColumnClauseKind, ColumnDeclaration, ColumnDef, CreateTable, DeclaredCheck,
     DeclaredElement, DeclaredForeignKey, DeferredCreateTable, DetachedPartitionConstraint,

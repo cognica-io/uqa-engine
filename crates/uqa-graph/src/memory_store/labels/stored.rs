@@ -10,7 +10,7 @@ use super::NativeLabels;
 use crate::{GraphStoreError, LabelKind};
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{decode_json_string_with_work, JsonReadError, JsonReadWork, JsonReader, JsonToken},
+    json::{decode_json_string_with_work, JSONReadError, JSONReadWork, JSONReader, JSONToken},
     memory::{Budgeted, ProductionControl},
 };
 use uqa_storage::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
@@ -19,10 +19,10 @@ mod fields;
 #[cfg(test)]
 mod tests;
 
-type Token<'a> = JsonToken<'a, &'a [u8]>;
+type Token<'a> = JSONToken<'a, &'a [u8]>;
 
 pub(super) struct Input<'a, 'c> {
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
     control: ProductionControl<'c>,
 }
 
@@ -31,10 +31,10 @@ pub(crate) struct Work<'a, 'i> {
     pub input: &'a mut AsyncImageInput<'i>,
 }
 
-impl JsonReadWork for Work<'_, '_> {
-    type Error = JsonReadError;
+impl JSONReadWork for Work<'_, '_> {
+    type Error = JSONReadError;
 
-    async fn checkpoint(&mut self) -> Result<(), JsonReadError> {
+    async fn checkpoint(&mut self) -> Result<(), JSONReadError> {
         self.control.cancellation().check()?;
         self.input.checkpoint().await?;
         self.control.cancellation().check()?;
@@ -112,7 +112,7 @@ impl NativeLabels {
 impl<'a, 'c> Input<'a, 'c> {
     fn new(text: &'a str, control: ProductionControl<'c>) -> Self {
         Self {
-            reader: JsonReader::with_control(text, &control).with_ignored_string_escapes(),
+            reader: JSONReader::with_control(text, &control).with_ignored_string_escapes(),
             control,
         }
     }
@@ -145,7 +145,7 @@ impl<'a, 'c> Input<'a, 'c> {
         token: Token<'_>,
         work: &mut Work<'_, '_>,
     ) -> StorageBackendResult<Budgeted<String>> {
-        let (JsonToken::String(bytes) | JsonToken::Key(bytes)) = token else {
+        let (JSONToken::String(bytes) | JSONToken::Key(bytes)) = token else {
             return Err(invalid());
         };
         Ok(decode_json_string_with_work(bytes, &self.control, work)
@@ -160,14 +160,14 @@ impl<'a, 'c> Input<'a, 'c> {
         first: Token<'a>,
         work: &mut Work<'_, '_>,
     ) -> StorageBackendResult<[u8; 16]> {
-        if first != JsonToken::StartArray {
+        if first != JSONToken::StartArray {
             return Err(invalid());
         }
         let mut identity = [0; 16];
         for byte in &mut identity {
             *byte = unsigned(self.next(work).await?)?;
         }
-        if self.next(work).await? != JsonToken::EndArray {
+        if self.next(work).await? != JSONToken::EndArray {
             return Err(invalid());
         }
         Ok(identity)
@@ -198,7 +198,7 @@ impl<'a, 'c> Input<'a, 'c> {
         require_object(first)?;
         while let Some(name) = self.key(work).await? {
             let first = self.next(work).await?;
-            let object = first == JsonToken::StartObject;
+            let object = first == JSONToken::StartObject;
             let token = if object {
                 self.next(work).await?
             } else {
@@ -210,8 +210,8 @@ impl<'a, 'c> Input<'a, 'c> {
                 _ => return Err(invalid()),
             };
             if object
-                && (self.next(work).await? != JsonToken::Null
-                    || self.next(work).await? != JsonToken::EndObject)
+                && (self.next(work).await? != JSONToken::Null
+                    || self.next(work).await? != JSONToken::EndObject)
             {
                 return Err(invalid());
             }
@@ -228,8 +228,8 @@ impl<'a, 'c> Input<'a, 'c> {
     ) -> StorageBackendResult<Option<Budgeted<String>>> {
         let token = self.next(work).await?;
         match token {
-            JsonToken::EndObject => Ok(None),
-            JsonToken::Key(_) => self.text(token, work).await.map(Some),
+            JSONToken::EndObject => Ok(None),
+            JSONToken::Key(_) => self.text(token, work).await.map(Some),
             _ => Err(invalid()),
         }
     }
@@ -243,14 +243,14 @@ impl<'a, 'c> Input<'a, 'c> {
         require_object(first)?;
         loop {
             let token = self.next(work).await?;
-            if token == JsonToken::EndObject {
+            if token == JSONToken::EndObject {
                 return Ok(());
             }
-            let JsonToken::Key(raw) = token else {
+            let JSONToken::Key(raw) = token else {
                 return Err(invalid());
             };
             // Numeric map keys use the original raw numeric grammar, including rejection of escaped digits and whitespace inside the quotes.
-            let id = unsigned(JsonToken::Number(&raw[1..raw.len() - 1]))?;
+            let id = unsigned(JSONToken::Number(&raw[1..raw.len() - 1]))?;
             let value = unsigned(self.next(work).await?)?;
             result.insert(id, value, 0, 0)?;
         }
@@ -262,12 +262,12 @@ impl<'a, 'c> Input<'a, 'c> {
         result: &mut super::super::NativeSet<u32>,
         work: &mut Work<'_, '_>,
     ) -> StorageBackendResult<()> {
-        if first != JsonToken::StartArray {
+        if first != JSONToken::StartArray {
             return Err(invalid());
         }
         loop {
             let token = self.next(work).await?;
-            if token == JsonToken::EndArray {
+            if token == JSONToken::EndArray {
                 return Ok(());
             }
             result.insert(unsigned(token)?, 0)?;
@@ -276,7 +276,7 @@ impl<'a, 'c> Input<'a, 'c> {
 }
 
 fn require_object(token: Token<'_>) -> StorageBackendResult<()> {
-    if token == JsonToken::StartObject {
+    if token == JSONToken::StartObject {
         Ok(())
     } else {
         Err(invalid())
@@ -284,7 +284,7 @@ fn require_object(token: Token<'_>) -> StorageBackendResult<()> {
 }
 
 fn unsigned<T: TryFrom<u64>>(token: Token<'_>) -> StorageBackendResult<T> {
-    let JsonToken::Number(bytes) = token else {
+    let JSONToken::Number(bytes) = token else {
         return Err(invalid());
     };
     if bytes.is_empty() || bytes.len() > 20 || (bytes.len() > 1 && bytes[0] == b'0') {
@@ -309,10 +309,10 @@ fn invalid() -> StorageBackendError {
     )
 }
 
-fn error(error: JsonReadError) -> StorageBackendError {
+fn error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
-        JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => invalid(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
+        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => invalid(),
     }
 }

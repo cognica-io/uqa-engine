@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::json::JsonReader;
+use crate::json::JSONReader;
 use std::collections::BTreeMap;
 
 fn compare_map(text: &str) {
@@ -13,7 +13,7 @@ fn compare_map(text: &str) {
     let memory = MemoryBudget::new(8 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
-    let mut reader = JsonReader::from_slice_with_control(text.as_bytes(), &control)
+    let mut reader = JSONReader::from_slice_with_control(text.as_bytes(), &control)
         .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
     let actual = crate::json::work::inline(async {
         let document =
@@ -75,10 +75,10 @@ fn typed_generic_map_continuation_preserves_parent_position_and_admitted_retirem
         ImageDecoder::new(&memory, &token, |mut channel| async move {
             let mut work = channel.input();
             let control = ProductionControl::new(work.memory, work.cancellation, work.cancellation);
-            let mut reader = JsonReader::from_slice_with_control(text.as_bytes(), &control);
+            let mut reader = JSONReader::from_slice_with_control(text.as_bytes(), &control);
             assert!(matches!(
                 reader.next_event_from(&mut work).await?.unwrap().token,
-                crate::json::JsonToken::StartArray
+                crate::json::JSONToken::StartArray
             ));
             assert!(reader.next_array_value_with_work(&mut work).await?);
             let map =

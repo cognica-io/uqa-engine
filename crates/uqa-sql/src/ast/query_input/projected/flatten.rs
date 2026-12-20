@@ -7,7 +7,7 @@
 //! Unknown outer fields are buffered in input order before a flattened declaration is interpreted.
 
 use super::{
-    Input, JsonDocument, JsonReadError, JsonReadWork, JsonValue, Native, Projected, Result, Work,
+    Input, JSONReadError, JSONReadWork, JsonDocument, JsonValue, Native, Projected, Result, Work,
 };
 
 struct Field<'a> {
@@ -36,7 +36,7 @@ impl<'a, const N: usize> FlatFields<'a, N> {
         &mut self,
         input: Input<'a>,
         name: &str,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<()> {
         let prepared = input.buffer(work).await?;
         if let Some(index) = self.names.iter().position(|expected| *expected == name) {

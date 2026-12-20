@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
 - SQL exposes `jsonb_exists`, `jsonb_exists_any` and `jsonb_exists_all`. The corresponding operators use the same PostgreSQL procedures in queries and stored expressions.
 
+### Changed
+
+- The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.
+
 ### Fixed
 
 - The Node.js in-memory `Engine` constructor rejects file paths and excess arguments before loading the native addon. It still accepts an optional extension registry.

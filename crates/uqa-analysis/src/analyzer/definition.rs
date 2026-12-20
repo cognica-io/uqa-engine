@@ -11,7 +11,7 @@ use crate::AnalysisError;
 use std::sync::Arc;
 use uqa_core::{
     image_io::{AsyncImageInput, ImageDecoder, ImageIoError},
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, MemoryError, Produced, ProductionControl},
     CancellationToken, ValueRetentionError,
 };
@@ -33,7 +33,7 @@ pub enum AnalyzerConfigurationError {
     #[error(transparent)]
     Admission(#[from] ValueRetentionError),
     #[error(transparent)]
-    Decoding(#[from] JsonReadError),
+    Decoding(#[from] JSONReadError),
 }
 
 impl From<ImageIoError> for AnalyzerConfigurationError {

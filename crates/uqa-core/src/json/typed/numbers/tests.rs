@@ -36,7 +36,7 @@ fn typed_json_f64_keeps_text_parser_bits_errors_and_cancellation() {
         let memory = MemoryBudget::new(65536);
         let token = CancellationToken::new();
         let control = ProductionControl::new(&memory, &token, &token);
-        let mut reader = JsonReader::from_slice_with_control(text.as_bytes(), &control);
+        let mut reader = JSONReader::from_slice_with_control(text.as_bytes(), &control);
         let actual = crate::json::work::inline(async {
             let value = reader
                 .read_f64_with_work(&control, &mut crate::json::work::InputWork(&mut ()))
@@ -64,7 +64,7 @@ fn typed_json_f64_keeps_text_parser_bits_errors_and_cancellation() {
         drop(reader);
         assert_eq!(memory.used(), 0);
         token.cancel();
-        let mut reader = JsonReader::from_slice_with_control(text.as_bytes(), &control);
+        let mut reader = JSONReader::from_slice_with_control(text.as_bytes(), &control);
         assert!(matches!(
             crate::json::work::inline(
                 reader.read_f64_with_work(&control, &mut crate::json::work::InputWork(&mut ()),)
@@ -99,7 +99,7 @@ fn decoder_with_depth(
     ImageDecoder::new(memory, token, |mut channel| async move {
         let mut work = channel.input();
         let mut reader =
-            JsonReader::new(&text, work.memory, work.cancellation).with_depth_limit(depth);
+            JSONReader::new(&text, work.memory, work.cancellation).with_depth_limit(depth);
         let value = reader.read_u32_from(&mut work).await?;
         assert!(reader
             .next_event_from(&mut work)

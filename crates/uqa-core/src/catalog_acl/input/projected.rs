@@ -6,7 +6,7 @@
 
 //! Ordered last-value authority fields over borrowed JSON source spans.
 
-use super::{invalid, Entry, Input, JsonReader, JsonToken, Result};
+use super::{invalid, Entry, Input, JSONReader, JSONToken, Result};
 use crate::{
     catalog_acl::TableACLEntry,
     catalog_role::RoleIdentity,
@@ -44,7 +44,7 @@ pub fn legacy_entries(
     cancellation: &CancellationToken,
 ) -> Result<Budgeted<Option<Vec<TableACLEntry>>>> {
     decode(bytes, memory, cancellation, |input, first| {
-        if first == JsonToken::Null {
+        if first == JSONToken::Null {
             Ok(Budgeted::new(None, memory.empty_reservation()))
         } else {
             let (value, lease) = input.legacy_acl(first)?.into_parts();
@@ -69,7 +69,7 @@ pub fn tuple_locations(
             true,
             |input, index, token| {
                 if index == 0 {
-                    if token != JsonToken::Null {
+                    if token != JSONToken::Null {
                         locations.relation = Some(input.tuple_location(token)?);
                     }
                 } else {
@@ -113,7 +113,7 @@ pub fn legacy_column_entries(
 
 fn bound_path<'a>(
     input: &mut Input<'a, '_, '_>,
-    first: JsonToken<'a>,
+    first: JSONToken<'a>,
 ) -> Result<Budgeted<Vec<Entry>>> {
     input.acl(first)
 }
@@ -122,7 +122,7 @@ fn columns<'a, 'c, T>(
     bytes: &'a [u8],
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
-    mut path: impl for<'r> FnMut(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<Budgeted<T>>,
+    mut path: impl for<'r> FnMut(&mut Input<'a, 'c, 'r>, JSONToken<'a>) -> Result<Budgeted<T>>,
 ) -> Result<Budgeted<OwnedMap<String, T>>> {
     let projection = JsonObjectProjection::read(bytes, memory, cancellation)?;
     let mut lease = memory.empty_reservation();
@@ -146,13 +146,13 @@ pub(super) fn decode<'a, 'c, T>(
     bytes: &'a [u8],
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
-    operation: impl for<'r> FnOnce(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<T>,
+    operation: impl for<'r> FnOnce(&mut Input<'a, 'c, 'r>, JSONToken<'a>) -> Result<T>,
 ) -> Result<T> {
-    let mut validation = JsonReader::from_slice(bytes, memory, cancellation)
+    let mut validation = JSONReader::from_slice(bytes, memory, cancellation)
         .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
     while validation.next_event()?.is_some() {}
     drop(validation);
-    let mut tokens = JsonReader::from_slice(bytes, memory, cancellation);
+    let mut tokens = JSONReader::from_slice(bytes, memory, cancellation);
     let mut input = Input::new(&mut tokens, memory, cancellation);
     input.projection = Some(bytes);
     let first = input.next()?;
@@ -162,7 +162,7 @@ pub(super) fn decode<'a, 'c, T>(
 }
 
 impl<'a, 'c> Input<'a, 'c, '_> {
-    fn projected_value(&mut self, first: JsonToken<'a>) -> Result<&'a [u8]> {
+    fn projected_value(&mut self, first: JSONToken<'a>) -> Result<&'a [u8]> {
         let start = self.range.start;
         self.skip(first)?;
         Ok(&self.projection.expect("projected object")[start..self.range.end])
@@ -170,11 +170,11 @@ impl<'a, 'c> Input<'a, 'c, '_> {
 
     pub(super) fn projected_fields<const N: usize>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: [&str; N],
         required: [bool; N],
         deny_unknown: bool,
-        mut field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JsonToken<'s>) -> Result<()>,
+        mut field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JSONToken<'s>) -> Result<()>,
     ) -> Result<()> {
         let bytes = self.projected_value(first)?;
         let projection = JsonObjectProjection::read(bytes, self.memory, self.cancellation)?;
@@ -186,7 +186,7 @@ impl<'a, 'c> Input<'a, 'c, '_> {
                 }
                 continue;
             };
-            let mut tokens = JsonReader::from_slice(bytes, self.memory, self.cancellation);
+            let mut tokens = JSONReader::from_slice(bytes, self.memory, self.cancellation);
             let mut input = Input::new(&mut tokens, self.memory, self.cancellation);
             input.projection = Some(bytes);
             let first = input.next()?;
@@ -203,8 +203,8 @@ impl<'a, 'c> Input<'a, 'c, '_> {
     }
 }
 
-pub(super) fn integer<T: std::str::FromStr>(token: JsonToken<'_>) -> Result<T> {
-    let JsonToken::Number(text) = token else {
+pub(super) fn integer<T: std::str::FromStr>(token: JSONToken<'_>) -> Result<T> {
+    let JSONToken::Number(text) = token else {
         return Err(invalid("expected an integer authority field"));
     };
     // A typed read from an arbitrary-precision Number parses the preserved

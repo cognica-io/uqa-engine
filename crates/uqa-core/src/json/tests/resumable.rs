@@ -28,14 +28,14 @@ fn borrowed_json_continuation_bounds_long_tokens_and_preserves_original_ranges()
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let mut input =
-        ImageDecoder::<_, JsonReadError>::new(&memory, &token, |mut channel| async move {
+        ImageDecoder::<_, JSONReadError>::new(&memory, &token, |mut channel| async move {
             let mut work = channel.input();
-            let mut json = JsonReader::from_slice(text.as_bytes(), work.memory, work.cancellation);
-            let mut reference = JsonReader::new(&text, work.memory, work.cancellation);
+            let mut json = JSONReader::from_slice(text.as_bytes(), work.memory, work.cancellation);
+            let mut reference = JSONReader::new(&text, work.memory, work.cancellation);
             let mut count = 0;
             while let Some(event) = json.next_event_from(&mut work).await? {
                 match event.token {
-                    JsonToken::String(bytes) | JsonToken::Key(bytes) | JsonToken::Number(bytes) => {
+                    JSONToken::String(bytes) | JSONToken::Key(bytes) | JSONToken::Number(bytes) => {
                         assert_eq!(bytes.as_ptr(), text[event.range.clone()].as_ptr());
                         assert_eq!(bytes, &text.as_bytes()[event.range.clone()]);
                     }
@@ -94,7 +94,7 @@ fn borrowed_string_continuation_preserves_unicode_capacity_and_failure_retiremen
         drop(synchronous);
         let bytes = raw.as_bytes().to_vec();
         let mut input =
-            ImageDecoder::<_, JsonReadError>::new(&memory, &token, |mut channel| async move {
+            ImageDecoder::<_, JSONReadError>::new(&memory, &token, |mut channel| async move {
                 decode_json_string_from(&bytes, &mut channel.input()).await
             })
             .unwrap();
@@ -130,9 +130,9 @@ fn borrowed_string_continuation_preserves_unicode_capacity_and_failure_retiremen
                 }
             };
             match mode {
-                "cancel" => assert!(matches!(error, JsonReadError::Cancelled(_))),
-                "memory" => assert!(matches!(error, JsonReadError::Memory(_))),
-                _ => assert!(matches!(error, JsonReadError::InvalidJson)),
+                "cancel" => assert!(matches!(error, JSONReadError::Cancelled(_))),
+                "memory" => assert!(matches!(error, JSONReadError::Memory(_))),
+                _ => assert!(matches!(error, JSONReadError::InvalidJson)),
             }
             assert!(input.advance(&mut NoRead, WINDOW).is_err());
             drop((input, full));

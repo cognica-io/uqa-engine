@@ -12,15 +12,15 @@ use uqa_analysis::AnalyzerResources;
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, JsonDiagnostic, JsonEvent, JsonInputError, JsonReadError,
-        JsonReader, JsonToken,
+        decode_json_string_from, JSONEvent, JSONReadError, JSONReader, JSONToken, JsonDiagnostic,
+        JsonInputError,
     },
     memory::Budgeted,
 };
 
 struct Input<'a, 'c> {
     text: &'a str,
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
 }
 
 struct Fields {
@@ -50,10 +50,10 @@ fn invalid() -> StorageBackendError {
     ))
 }
 
-fn json_error(error: JsonReadError) -> StorageBackendError {
+fn json_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         _ => invalid(),
     }
 }
@@ -62,7 +62,7 @@ impl<'a> Input<'a, '_> {
     async fn next(
         &mut self,
         work: &mut AsyncImageInput<'_>,
-    ) -> StorageBackendResult<JsonEvent<'a, &'a [u8]>> {
+    ) -> StorageBackendResult<JSONEvent<'a, &'a [u8]>> {
         self.reader
             .next_event_from(work)
             .await
@@ -86,7 +86,7 @@ impl<'a> Input<'a, '_> {
         work: &mut AsyncImageInput<'_>,
     ) -> StorageBackendResult<Budgeted<String>> {
         let token = self.next(work).await?.token;
-        let JsonToken::String(bytes) = token else {
+        let JSONToken::String(bytes) = token else {
             return Err(JsonDiagnostic::invalid_type_from(
                 token,
                 self.reader.position(),
@@ -106,8 +106,8 @@ impl<'a> Input<'a, '_> {
         work: &mut AsyncImageInput<'_>,
     ) -> StorageBackendResult<Option<Budgeted<String>>> {
         match self.next(work).await?.token {
-            JsonToken::Null => Ok(None),
-            JsonToken::String(bytes) => Ok(Some(
+            JSONToken::Null => Ok(None),
+            JSONToken::String(bytes) => Ok(Some(
                 decode_json_string_from(bytes, work)
                     .await
                     .map_err(json_error)?,
@@ -131,8 +131,8 @@ impl<'a> Input<'a, '_> {
         work: &mut AsyncImageInput<'_>,
     ) -> StorageBackendResult<Fields> {
         let sequence = match self.next(work).await?.token {
-            JsonToken::StartObject => None,
-            JsonToken::StartArray => Some(0),
+            JSONToken::StartObject => None,
+            JSONToken::StartArray => Some(0),
             token => {
                 return Err(JsonDiagnostic::invalid_type_from(
                     token,
@@ -289,10 +289,10 @@ impl Fields {
             return Ok(Some(field));
         }
         let token = input.next(work).await?.token;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             return Ok(None);
         }
-        let JsonToken::Key(bytes) = token else {
+        let JSONToken::Key(bytes) = token else {
             return Err(invalid());
         };
         let name = decode_json_string_from(bytes, work)
@@ -330,7 +330,7 @@ impl FieldAnalyzerBinding {
         let mut memory = work.memory.reserve(size_of::<Self>())?;
         let saved = Input {
             text: json,
-            reader: JsonReader::new(json, work.memory, work.cancellation),
+            reader: JSONReader::new(json, work.memory, work.cancellation),
         }
         .binding(work)
         .await?;

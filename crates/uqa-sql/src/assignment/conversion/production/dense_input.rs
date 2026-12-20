@@ -8,7 +8,7 @@
 
 use super::{Produced, ProductionControl, ProductionVec, Result, SQLError, Value};
 use crate::expr::vector_element_with_control;
-use uqa_core::json::{JsonReadError, JsonReader, JsonToken};
+use uqa_core::json::{JSONReadError, JSONReader, JSONToken};
 
 pub(super) fn vector(text: &str, control: &ProductionControl<'_>) -> Result<Produced<Vec<f32>>> {
     let mut reader = start(text, 1, control)?;
@@ -25,8 +25,8 @@ pub(super) fn tensor(
     let mut rows = ProductionVec::new(*control);
     loop {
         match next(&mut reader)? {
-            Some(JsonToken::StartArray) => rows.push_produced(elements(&mut reader, control)?)?,
-            Some(JsonToken::EndArray) => break,
+            Some(JSONToken::StartArray) => rows.push_produced(elements(&mut reader, control)?)?,
+            Some(JSONToken::EndArray) => break,
             _ => return Err(invalid()),
         }
     }
@@ -35,17 +35,17 @@ pub(super) fn tensor(
 }
 
 fn elements(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<f32>>> {
     let mut values = ProductionVec::new(*control);
     loop {
         match next(reader)? {
-            Some(JsonToken::Number(text)) => {
+            Some(JSONToken::Number(text)) => {
                 let value = Value::Float(text.parse().map_err(|_| invalid())?);
                 values.push_copy(vector_element_with_control(&value, control)?)?;
             }
-            Some(JsonToken::EndArray) => return Ok(values.finish()?),
+            Some(JSONToken::EndArray) => return Ok(values.finish()?),
             _ => return Err(invalid()),
         }
     }
@@ -55,27 +55,27 @@ fn start<'a, 'c>(
     text: &'a str,
     depth: usize,
     control: &ProductionControl<'c>,
-) -> Result<JsonReader<'a, 'c>> {
-    let mut reader = JsonReader::with_control(text, control).with_depth_limit(depth);
-    if next(&mut reader)? != Some(JsonToken::StartArray) {
+) -> Result<JSONReader<'a, 'c>> {
+    let mut reader = JSONReader::with_control(text, control).with_depth_limit(depth);
+    if next(&mut reader)? != Some(JSONToken::StartArray) {
         return Err(invalid());
     }
     Ok(reader)
 }
 
-fn end(reader: &mut JsonReader<'_, '_>) -> Result<()> {
+fn end(reader: &mut JSONReader<'_, '_>) -> Result<()> {
     if next(reader)?.is_some() {
         return Err(invalid());
     }
     Ok(())
 }
 
-fn next<'a>(reader: &mut JsonReader<'a, '_>) -> Result<Option<JsonToken<'a>>> {
+fn next<'a>(reader: &mut JSONReader<'a, '_>) -> Result<Option<JSONToken<'a>>> {
     match reader.next_event() {
         Ok(event) => Ok(event.map(|event| event.token)),
-        Err(JsonReadError::Memory(error)) => Err(error.into()),
-        Err(JsonReadError::Cancelled(error)) => Err(error.into()),
-        Err(JsonReadError::InvalidJson | JsonReadError::Malformed { .. }) => Err(invalid()),
+        Err(JSONReadError::Memory(error)) => Err(error.into()),
+        Err(JSONReadError::Cancelled(error)) => Err(error.into()),
+        Err(JSONReadError::InvalidJson | JSONReadError::Malformed { .. }) => Err(invalid()),
     }
 }
 

@@ -35,7 +35,7 @@ macro_rules! projected_entry {
         impl $ty {
             /// Reconstruct an already decoded generic declaration without reparsing its physical JSON. Work, allocation and both cancellation scopes belong to the caller; typed diagnostics retain their original unlocated messages.
             pub async fn from_projected_json_with_work<
-                W: uqa_core::json::JsonReadWork<Error = uqa_core::json::JsonReadError>,
+                W: uqa_core::json::JSONReadWork<Error = uqa_core::json::JSONReadError>,
             >(
                 value: uqa_core::json::JsonValue<'_>,
                 control: &uqa_core::memory::ProductionControl<'_>,
@@ -134,7 +134,7 @@ impl Statement {
 impl CreateFunction {
     /// Consume prepared native authority in this declaration's original field order. Its allocations must belong to the supplied control. Nested declarations retain ordinary stored authority semantics.
     pub async fn from_projected_json_with_authority<
-        W: uqa_core::json::JsonReadWork<Error = uqa_core::json::JsonReadError>,
+        W: uqa_core::json::JSONReadWork<Error = uqa_core::json::JSONReadError>,
     >(
         value: uqa_core::json::JsonValue<'_>,
         authority: Produced<crate::routines::security::binding::BoundRoutineAuthority>,

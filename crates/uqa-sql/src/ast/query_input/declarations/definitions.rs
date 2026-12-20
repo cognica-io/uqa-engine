@@ -5,7 +5,7 @@
 //
 
 use super::special::{read_estimate, read_owner};
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::{CreateFunction, RoutineSecurityAttributes};
 use uqa_core::memory::Produced;
 
@@ -100,7 +100,7 @@ macro_rules! read_function_field {
             projected_read_field!(child, $work, $($mode)*)
         } else {
             let (authority, memory) = $authority.take().expect("prepared native authority").into_parts();
-            p::native($input.control.finish(authority.execute_acl, memory).map_err(uqa_core::json::JsonReadError::from)?, $input.control)
+            p::native($input.control.finish(authority.execute_acl, memory).map_err(uqa_core::json::JSONReadError::from)?, $input.control)
         }
     };
     ($input:ident, $work:ident, $value:ident, $authority:ident, $owner:ident, $field:ident, $($mode:tt)*) => {{
@@ -113,7 +113,7 @@ function_fields!(read_projected_fields());
 impl Stored for CreateFunction {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let (text, depth) = input.encoded(token)?;

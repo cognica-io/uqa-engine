@@ -13,7 +13,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_role::RoleIdentity,
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, ProductionControl},
 };
 
@@ -39,7 +39,7 @@ impl LargeObjects {
         input.closed_fields(first, &["owner", "acl"], [3, 3], |input, field, token| {
             if field == 0 {
                 metadata.owner = input.stored_role_identity(token)?;
-            } else if token != JsonToken::Null {
+            } else if token != JSONToken::Null {
                 metadata.acl = Some(parts.take(input.array(token, |input, token| {
                     input.bound_acl_entry(token, large_object_privileges)
                 })?));
@@ -56,7 +56,7 @@ impl LargeObjects {
 
 fn large_object_privileges<'a>(
     input: &mut Input<'a, '_>,
-    token: JsonToken<'a>,
+    token: JSONToken<'a>,
 ) -> Result<LargeObjectPrivileges, InputError> {
     let mut value = LargeObjectPrivileges::default();
     input.closed_fields(token, &["select", "update"], [3, 3], |_, field, token| {

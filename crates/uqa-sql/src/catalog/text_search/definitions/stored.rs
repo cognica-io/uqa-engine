@@ -14,7 +14,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_role::RoleIdentity,
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, ProductionControl},
     RelationIdentity,
 };
@@ -29,7 +29,7 @@ impl TextSearchDefinitions {
         let mut input = Input::new(text, *control);
         let mut parts = Parts::new(*control);
         let first = input.next()?;
-        let change = if first == JsonToken::Null {
+        let change = if first == JSONToken::Null {
             TextSearchChange::Removed
         } else {
             let mut config = Configuration {

@@ -14,13 +14,13 @@ fn valid(input: &str, depth: Option<usize>) -> bool {
     let memory = MemoryBudget::new(1024 * 1024);
     let cancellation = CancellationToken::new();
     let accepted = {
-        let mut reader = JsonReader::new(input, &memory, &cancellation);
+        let mut reader = JSONReader::new(input, &memory, &cancellation);
         reader.depth_limit = depth;
         loop {
             match reader.next_event() {
                 Ok(Some(_)) => {}
                 Ok(None) => break true,
-                Err(JsonReadError::InvalidJson) => break false,
+                Err(JSONReadError::InvalidJson) => break false,
                 Err(error) => panic!("unexpected control failure: {error}"),
             }
         }
@@ -94,16 +94,16 @@ fn borrowed_events_preserve_token_offsets_and_duplicate_key_order() {
     let input = r#" { "a": [true, "\u0062"], "a": -1e+2 } "#;
     let memory = MemoryBudget::new(4096);
     let cancellation = CancellationToken::new();
-    let mut reader = JsonReader::new(input, &memory, &cancellation);
+    let mut reader = JSONReader::new(input, &memory, &cancellation);
     let mut events = Vec::new();
     while let Some(event) = reader.next_event().unwrap() {
         let raw = &input[event.range.clone()];
         match event.token {
-            JsonToken::Number(text) => {
+            JSONToken::Number(text) => {
                 assert_eq!(text.as_ptr(), raw.as_ptr());
                 assert_eq!(text, raw);
             }
-            JsonToken::String(encoded) | JsonToken::Key(encoded) => {
+            JSONToken::String(encoded) | JSONToken::Key(encoded) => {
                 assert_eq!(encoded.as_ptr(), raw.as_ptr());
                 assert_eq!(encoded, raw.as_bytes());
             }
@@ -114,15 +114,15 @@ fn borrowed_events_preserve_token_offsets_and_duplicate_key_order() {
     assert_eq!(
         events,
         vec![
-            JsonToken::StartObject,
-            JsonToken::Key(br#""a""#),
-            JsonToken::StartArray,
-            JsonToken::Bool(true),
-            JsonToken::String(br#""\u0062""#),
-            JsonToken::EndArray,
-            JsonToken::Key(br#""a""#),
-            JsonToken::Number("-1e+2"),
-            JsonToken::EndObject
+            JSONToken::StartObject,
+            JSONToken::Key(br#""a""#),
+            JSONToken::StartArray,
+            JSONToken::Bool(true),
+            JSONToken::String(br#""\u0062""#),
+            JSONToken::EndArray,
+            JSONToken::Key(br#""a""#),
+            JSONToken::Number("-1e+2"),
+            JSONToken::EndObject
         ]
     );
     drop(reader);
@@ -149,30 +149,30 @@ fn configurable_nesting_matches_values_without_restricting_jsonb_syntax() {
 fn nesting_reserves_before_growth_and_releases_after_failure() {
     let memory = MemoryBudget::new(0);
     let cancellation = CancellationToken::new();
-    let mut scalar = JsonReader::new("123456789012345678901234567890", &memory, &cancellation);
+    let mut scalar = JSONReader::new("123456789012345678901234567890", &memory, &cancellation);
     assert!(matches!(
         scalar.next_event().unwrap().unwrap().token,
-        JsonToken::Number(_)
+        JSONToken::Number(_)
     ));
     assert!(scalar.next_event().unwrap().is_none());
     // Ordinary nesting stays inline and needs no allowance.
-    let mut container = JsonReader::new("[]", &memory, &cancellation);
+    let mut container = JSONReader::new("[]", &memory, &cancellation);
     assert!(matches!(
         container.next_event().unwrap().unwrap().token,
-        JsonToken::StartArray
+        JSONToken::StartArray
     ));
     assert_eq!(memory.used(), 0);
     let deep = format!("{}{}", "[".repeat(17), "]".repeat(17));
-    let mut nested = JsonReader::new(&deep, &memory, &cancellation);
+    let mut nested = JSONReader::new(&deep, &memory, &cancellation);
     for _ in 0..16 {
         assert!(matches!(
             nested.next_event().unwrap().unwrap().token,
-            JsonToken::StartArray
+            JSONToken::StartArray
         ));
     }
     assert!(matches!(
         nested.next_event(),
-        Err(JsonReadError::Memory(MemoryError::Limit { .. }))
+        Err(JSONReadError::Memory(MemoryError::Limit { .. }))
     ));
     assert_eq!(memory.used(), 0);
 }
@@ -185,7 +185,7 @@ fn cancellation_keeps_prior_retained_strings_and_releases_reader_scratch() {
     let before = memory.used();
     // Nesting beyond the inline stack charges reader scratch.
     let deep = format!("{}1{}", "[".repeat(17), "]".repeat(17));
-    let mut reader = JsonReader::new(&deep, &memory, &cancellation);
+    let mut reader = JSONReader::new(&deep, &memory, &cancellation);
     for _ in 0..17 {
         reader.next_event().unwrap();
     }
@@ -193,11 +193,11 @@ fn cancellation_keeps_prior_retained_strings_and_releases_reader_scratch() {
     cancellation.cancel();
     assert!(matches!(
         reader.next_event(),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert!(matches!(
         decode_json_string(r#""next""#, &memory, &cancellation),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     drop(reader);
     assert_eq!(memory.used(), before);
@@ -218,7 +218,7 @@ fn string_quota_precedes_decoding_and_final_lease_charges_owned_capacity() {
         } else {
             assert!(matches!(
                 decode_json_string(encoded, &rejected, &cancellation),
-                Err(JsonReadError::Memory(MemoryError::Limit { .. }))
+                Err(JSONReadError::Memory(MemoryError::Limit { .. }))
             ));
         }
         assert_eq!(rejected.used(), 0);
@@ -233,7 +233,7 @@ fn string_quota_precedes_decoding_and_final_lease_charges_owned_capacity() {
     let memory = MemoryBudget::new(4096);
     assert!(matches!(
         decode_json_string(r#""\uD800""#, &memory, &cancellation),
-        Err(JsonReadError::InvalidJson)
+        Err(JSONReadError::InvalidJson)
     ));
     assert_eq!(memory.used(), 0);
 }
@@ -254,12 +254,12 @@ fn ignored_escape_scanning_matches_serde_without_weakening_owned_strings() {
         let memory = MemoryBudget::new(4096);
         let result = {
             let mut reader =
-                JsonReader::new(input, &memory, &cancellation).with_ignored_string_escapes();
+                JSONReader::new(input, &memory, &cancellation).with_ignored_string_escapes();
             loop {
                 match reader.next_event() {
                     Ok(Some(_)) => {}
                     Ok(None) => break true,
-                    Err(JsonReadError::InvalidJson) => break false,
+                    Err(JSONReadError::InvalidJson) => break false,
                     Err(error) => panic!("unexpected control failure: {error}"),
                 }
             }
@@ -274,7 +274,7 @@ fn ignored_escape_scanning_matches_serde_without_weakening_owned_strings() {
     assert!(!valid(r#""\uD800""#, None));
     assert!(matches!(
         decode_json_string(r#""\uD800""#, &MemoryBudget::new(4096), &cancellation),
-        Err(JsonReadError::InvalidJson)
+        Err(JSONReadError::InvalidJson)
     ));
 }
 
@@ -294,17 +294,17 @@ fn borrowed_byte_tokens_preserve_ignored_input_without_lossy_utf8_conversion() {
         let memory = MemoryBudget::new(4096);
         let result = {
             let mut reader =
-                JsonReader::from_slice(input, &memory, &cancellation).with_ignored_string_escapes();
+                JSONReader::from_slice(input, &memory, &cancellation).with_ignored_string_escapes();
             loop {
                 match reader.next_event() {
                     Ok(Some(event)) => {
-                        if let JsonToken::String(bytes) | JsonToken::Key(bytes) = event.token {
+                        if let JSONToken::String(bytes) | JSONToken::Key(bytes) = event.token {
                             assert_eq!(bytes.as_ptr(), input[event.range.clone()].as_ptr());
                             assert_eq!(bytes, &input[event.range]);
                         }
                     }
                     Ok(None) => break true,
-                    Err(JsonReadError::InvalidJson) => break false,
+                    Err(JSONReadError::InvalidJson) => break false,
                     Err(error) => panic!("unexpected control failure: {error}"),
                 }
             }
@@ -317,14 +317,14 @@ fn borrowed_byte_tokens_preserve_ignored_input_without_lossy_utf8_conversion() {
         assert_eq!(memory.used(), 0);
     }
     let memory = MemoryBudget::new(4096);
-    let mut strict = JsonReader::from_slice(b"\"\xff\"", &memory, &cancellation);
+    let mut strict = JSONReader::from_slice(b"\"\xff\"", &memory, &cancellation);
     assert!(matches!(
         strict.next_event(),
-        Err(JsonReadError::InvalidJson)
+        Err(JSONReadError::InvalidJson)
     ));
     assert!(matches!(
         decode_json_string(b"\"\xff\"", &memory, &cancellation),
-        Err(JsonReadError::InvalidJson)
+        Err(JSONReadError::InvalidJson)
     ));
     assert_eq!(memory.used(), 0);
 }
@@ -348,7 +348,7 @@ fn controlled_strings_match_serde_escapes_and_preserve_both_cancellation_owners(
     for cancel_original in [false, true] {
         let prior = decode_json_string_with_control(r#""prior""#, &control).unwrap();
         let before = memory.used();
-        let mut reader = JsonReader::with_control("[1,2]", &control);
+        let mut reader = JSONReader::with_control("[1,2]", &control);
         reader.next_event().unwrap();
         if cancel_original {
             original.cancel();
@@ -357,11 +357,11 @@ fn controlled_strings_match_serde_escapes_and_preserve_both_cancellation_owners(
         }
         assert!(matches!(
             reader.next_event(),
-            Err(JsonReadError::Cancelled(_))
+            Err(JSONReadError::Cancelled(_))
         ));
         assert!(matches!(
             decode_json_string_with_control(r#""next""#, &control),
-            Err(JsonReadError::Cancelled(_))
+            Err(JSONReadError::Cancelled(_))
         ));
         drop(reader);
         assert_eq!(memory.used(), before);
@@ -376,14 +376,14 @@ fn controlled_strings_match_serde_escapes_and_preserve_both_cancellation_owners(
 #[test]
 fn failed_json_read_retains_the_original_position_and_structural_expectation() {
     for (input, offset, expected) in [
-        ("{bad", 1, JsonExpected::ObjectKeyOrEnd),
-        ("[}", 1, JsonExpected::ArrayValueOrEnd),
-        ("[1,", 3, JsonExpected::Value),
-        ("{\"a\":1", 6, JsonExpected::ObjectSeparator),
-        ("[1,]", 3, JsonExpected::Value),
-        ("{\"a\" 1}", 5, JsonExpected::Colon),
+        ("{bad", 1, JSONExpected::ObjectKeyOrEnd),
+        ("[}", 1, JSONExpected::ArrayValueOrEnd),
+        ("[1,", 3, JSONExpected::Value),
+        ("{\"a\":1", 6, JSONExpected::ObjectSeparator),
+        ("[1,]", 3, JSONExpected::Value),
+        ("{\"a\" 1}", 5, JSONExpected::Colon),
     ] {
-        let mut reader = JsonReader::unbounded(input);
+        let mut reader = JSONReader::unbounded(input);
         while reader.next_event().is_ok() {}
         assert_eq!(reader.syntax_position(), (offset, expected), "{input}");
     }
@@ -398,7 +398,7 @@ fn failed_events_retain_the_unconsumed_and_partly_read_token_origins() {
         ("{\"k\":\n  ", 8, 2, 2),
         ("[ -2e+]", 2, 1, 2),
     ] {
-        let mut reader = JsonReader::unbounded(input);
+        let mut reader = JSONReader::unbounded(input);
         while reader.next_event().is_ok_and(|event| event.is_some()) {}
         assert!(reader.syntax_error().is_some(), "{input}");
         assert_eq!(

@@ -12,8 +12,8 @@ use super::{
 };
 use crate::{
     json::{
-        JsonDiagnostic, JsonInputError, JsonMessageFormat, JsonPosition, JsonReadError,
-        JsonReadWork, JsonScalarProtocol,
+        JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonMessageFormat,
+        JsonPosition, JsonScalarProtocol,
     },
     memory::{
         BudgetedMapIter, MemoryReservation, Produced, ProductionControl, ProductionString,
@@ -50,7 +50,7 @@ impl<'a> ObjectFields<'a> {
     ) -> Result<Self> {
         let memory = control
             .reserve(size_of_val(&values))
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
         Ok(Self {
             values: Box::new(values),
             _memory: memory,
@@ -84,7 +84,7 @@ impl Fields {
     ) -> Result<()> {
         let entry = control
             .reserve(size_of::<(String, Value)>())
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
         let (key, key_memory) = key.into_parts();
         let (value, value_memory) = value.into_parts();
         let old = self.values.insert(key, value);
@@ -98,11 +98,11 @@ impl Fields {
     fn finish(self, control: ProductionControl<'_>) -> Result<Produced<BTreeMap<String, Value>>> {
         Ok(control
             .finish(self.values, self.memory)
-            .map_err(JsonReadError::from)?)
+            .map_err(JSONReadError::from)?)
     }
 }
 
-pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn value<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -130,11 +130,11 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
                         None
                     } else {
                         let (values, memory) =
-                            values.finish().map_err(JsonReadError::from)?.into_parts();
+                            values.finish().map_err(JSONReadError::from)?.into_parts();
                         Some(
                             control
                                 .finish(Value::List(values), memory)
-                                .map_err(JsonReadError::from)?,
+                                .map_err(JSONReadError::from)?,
                         )
                     }
                 }
@@ -164,13 +164,13 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
         if let Some(value) = completed {
             match frames.last_mut() {
                 Some(Frame::Array { values, .. }) => {
-                    values.push_produced(value).map_err(JsonReadError::from)?;
+                    values.push_produced(value).map_err(JSONReadError::from)?;
                 }
                 Some(Frame::Object { fields, key, .. }) => {
                     fields.insert(key.take().expect("selected native field"), value, *control)?;
                 }
                 None => {
-                    control.check().map_err(JsonReadError::from)?;
+                    control.check().map_err(JSONReadError::from)?;
                     return Ok(value);
                 }
             }
@@ -178,7 +178,7 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
     }
 }
 
-async fn enter<'a, 'c, W: JsonReadWork<Error = JsonReadError>>(
+async fn enter<'a, 'c, W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'a>,
     frames: &mut Stack<Frame<'a, 'c>>,
     control: ProductionControl<'c>,
@@ -209,7 +209,7 @@ async fn enter<'a, 'c, W: JsonReadWork<Error = JsonReadError>>(
             return Ok(Some(
                 control
                     .finish(Value::Str(value), memory)
-                    .map_err(JsonReadError::from)?,
+                    .map_err(JSONReadError::from)?,
             ));
         }
         Generic::Array(values) => {
@@ -231,11 +231,11 @@ async fn enter<'a, 'c, W: JsonReadWork<Error = JsonReadError>>(
     Ok(Some(
         control
             .finish(scalar, control.empty_reservation())
-            .map_err(JsonReadError::from)?,
+            .map_err(JSONReadError::from)?,
     ))
 }
 
-async fn object<W: JsonReadWork<Error = JsonReadError>>(
+async fn object<W: JSONReadWork<Error = JSONReadError>>(
     fields: Produced<BTreeMap<String, Value>>,
     control: ProductionControl<'_>,
     work: &mut W,
@@ -252,7 +252,7 @@ async fn object<W: JsonReadWork<Error = JsonReadError>>(
     }
 }
 
-async fn number<W: JsonReadWork<Error = JsonReadError>>(
+async fn number<W: JSONReadWork<Error = JSONReadError>>(
     text: &str,
     control: ProductionControl<'_>,
     work: &mut W,
@@ -269,7 +269,7 @@ async fn number<W: JsonReadWork<Error = JsonReadError>>(
     }
 }
 
-async fn diagnostic<W: JsonReadWork<Error = JsonReadError>>(
+async fn diagnostic<W: JSONReadWork<Error = JSONReadError>>(
     error: JsonWorkError,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -280,36 +280,36 @@ async fn diagnostic<W: JsonReadWork<Error = JsonReadError>>(
             let mut message = ProductionString::new(*control);
             for part in ["malformed ", kind, " value: ", reason.as_str()] {
                 let text = text(part, control, work).await?;
-                message.push_str(&text).map_err(JsonReadError::from)?;
+                message.push_str(&text).map_err(JSONReadError::from)?;
             }
             Ok(JsonDiagnostic::retained_message(
                 &const { JsonMessageFormat::new("", "", "malformed native value") },
-                message.finish().map_err(JsonReadError::from)?,
+                message.finish().map_err(JSONReadError::from)?,
                 JsonPosition::unlocated(),
             )
             .into())
         }
-        JsonWorkError::Native(error) => Ok(JsonReadError::from(error).into()),
+        JsonWorkError::Native(error) => Ok(JSONReadError::from(error).into()),
     }
 }
 
-async fn checkpoint<W: JsonReadWork<Error = JsonReadError>>(
+async fn checkpoint<W: JSONReadWork<Error = JSONReadError>>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<()> {
-    control.check().map_err(JsonReadError::from)?;
+    control.check().map_err(JSONReadError::from)?;
     work.checkpoint().await?;
-    control.check().map_err(JsonReadError::from)?;
+    control.check().map_err(JSONReadError::from)?;
     Ok(())
 }
 
-async fn text<W: JsonReadWork<Error = JsonReadError>>(
+async fn text<W: JSONReadWork<Error = JSONReadError>>(
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Produced<String>> {
     let mut output = ProductionString::new(*control);
-    output.reserve(text.len()).map_err(JsonReadError::from)?;
+    output.reserve(text.len()).map_err(JSONReadError::from)?;
     let mut begin = 0;
     while begin < text.len() {
         checkpoint(control, work).await?;
@@ -319,8 +319,8 @@ async fn text<W: JsonReadWork<Error = JsonReadError>>(
         }
         output
             .push_str(&text[begin..end])
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
         begin = end;
     }
-    Ok(output.finish().map_err(JsonReadError::from)?)
+    Ok(output.finish().map_err(JSONReadError::from)?)
 }

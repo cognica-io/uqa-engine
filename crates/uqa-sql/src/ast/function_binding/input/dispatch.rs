@@ -9,12 +9,12 @@ use crate::ast::{
     stored_input::{boolean, invalid, number, optional, unit, Input},
     ArraySliceBounds, FunctionDispatch,
 };
-use uqa_core::json::JsonToken;
+use uqa_core::json::JSONToken;
 
 impl<'a> Input<'a, '_> {
     pub(super) fn dispatch(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<FunctionDispatch, InputError> {
         let (tag, object) = self.tag(token)?;
         let value = if matches!(
@@ -52,7 +52,7 @@ impl<'a> Input<'a, '_> {
             self.dispatch_payload(&tag, token)?
         } else {
             let value = unit::<FunctionDispatch>(&tag)?;
-            if object && self.next()? != JsonToken::Null {
+            if object && self.next()? != JSONToken::Null {
                 return Err(invalid());
             }
             value
@@ -64,7 +64,7 @@ impl<'a> Input<'a, '_> {
     fn dispatch_payload(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<FunctionDispatch, InputError> {
         use FunctionDispatch as D;
         match tag {
@@ -145,7 +145,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn slice_bounds(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<ArraySliceBounds, InputError> {
         let mut masks = [0; 2];
         self.fields(
@@ -162,7 +162,7 @@ impl<'a> Input<'a, '_> {
 
     fn cast_key(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<crate::catalog::casts::CastKey, InputError> {
         let mut types = [0_u32; 2];
         self.fields(token, &["source", "target"], 3, |_, index, value| {
@@ -172,7 +172,7 @@ impl<'a> Input<'a, '_> {
         crate::catalog::casts::CastKey::new(types[0], types[1]).ok_or_else(invalid)
     }
 
-    fn pattern_dispatch(&mut self, token: JsonToken<'a>) -> Result<FunctionDispatch, InputError> {
+    fn pattern_dispatch(&mut self, token: JSONToken<'a>) -> Result<FunctionDispatch, InputError> {
         let (mut operator, mut oid) = (None, None);
         self.fields(token, &["operator", "oid"], 1, |input, index, token| {
             if index == 0 {
@@ -190,7 +190,7 @@ impl<'a> Input<'a, '_> {
         })
     }
 
-    fn range_dispatch(&mut self, token: JsonToken<'a>) -> Result<FunctionDispatch, InputError> {
+    fn range_dispatch(&mut self, token: JSONToken<'a>) -> Result<FunctionDispatch, InputError> {
         let (mut operation, mut subtype, mut multirange) = (None, None, false);
         self.fields(
             token,
@@ -214,7 +214,7 @@ impl<'a> Input<'a, '_> {
 
     fn typed_operation<O: serde::de::DeserializeOwned>(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         dispatch: impl FnOnce(O, u32) -> FunctionDispatch,
     ) -> Result<FunctionDispatch, InputError> {
         let (mut operation, mut type_oid) = (None, 0);
@@ -237,7 +237,7 @@ impl<'a> Input<'a, '_> {
     fn json_dispatch(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<FunctionDispatch, InputError> {
         let mut flags = [false; 2];
         let second = if tag == "JsonPath" { "jsonb" } else { "path" };
@@ -258,7 +258,7 @@ impl<'a> Input<'a, '_> {
         })
     }
 
-    fn collation_dispatch(&mut self, token: JsonToken<'a>) -> Result<FunctionDispatch, InputError> {
+    fn collation_dispatch(&mut self, token: JSONToken<'a>) -> Result<FunctionDispatch, InputError> {
         let (mut collation_oid, mut noncollatable_type_oid) = (0, None);
         self.fields(
             token,

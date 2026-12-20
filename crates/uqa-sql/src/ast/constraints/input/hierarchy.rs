@@ -4,13 +4,13 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced, Values};
+use super::{Input, InputError, JSONToken, Parts, Produced, Values};
 use crate::ast::{stored_input::number, PartitionIdentityOverride, TableHierarchy};
 
 impl<'a> Input<'a, '_> {
     pub(super) fn table_hierarchy(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<TableHierarchy>, InputError> {
         let mut parts = Parts::new(self.control);
@@ -75,7 +75,7 @@ impl<'a> Input<'a, '_> {
 
     fn partition_identity_override(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<PartitionIdentityOverride>, InputError> {
         let (mut column, mut original) = (None, None);
         self.fields_with_defaults(

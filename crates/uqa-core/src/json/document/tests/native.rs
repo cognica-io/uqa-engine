@@ -161,12 +161,12 @@ struct Yielding {
     steps: usize,
     fail_at: Option<usize>,
 }
-impl JsonReadWork for Yielding {
-    type Error = JsonReadError;
+impl JSONReadWork for Yielding {
+    type Error = JSONReadError;
     async fn checkpoint(&mut self) -> std::result::Result<(), Self::Error> {
         self.steps += 1;
         if self.fail_at == Some(self.steps) {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
         let mut yielded = false;
         std::future::poll_fn(|cx| {

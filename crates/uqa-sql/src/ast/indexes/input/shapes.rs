@@ -6,7 +6,7 @@
 
 //! Stored query and mutation field shapes preserve the existing Serde declarations.
 
-use super::{number, unit, Input, InputError, JsonToken};
+use super::{number, unit, Input, InputError, JSONToken};
 use crate::ast::{
     CTEMaterialization, FrameExclusion, FrameMode, JoinKind, LockStrength, LockWait, NullsOrder,
     OverridingKind, SetOpKind, WindowReferenceKind,
@@ -49,7 +49,7 @@ pub(super) enum Kind {
     AssignmentStep,
 }
 
-type Scalar = for<'a, 'c> fn(&mut Input<'a, 'c>, JsonToken<'a>) -> Result<(), InputError>;
+type Scalar = for<'a, 'c> fn(&mut Input<'a, 'c>, JSONToken<'a>) -> Result<(), InputError>;
 
 #[derive(Clone, Copy)]
 pub(super) enum Shape {
@@ -141,14 +141,14 @@ const ASSIGNMENTS: Shape = array!(Shape::Tuple(&[node!(Targets), EXPR]));
 
 fn integer<T: DeserializeOwned>(
     _: &mut Input<'_, '_>,
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
 ) -> Result<(), InputError> {
     number::<T>(token).map(|_| ())
 }
 
 fn unit_value<'a, T: DeserializeOwned + Copy>(
     input: &mut Input<'a, '_>,
-    token: JsonToken<'a>,
+    token: JSONToken<'a>,
 ) -> Result<(), InputError> {
     unit::<T>(&input.unit_tag(token)?).map(|_| ())
 }

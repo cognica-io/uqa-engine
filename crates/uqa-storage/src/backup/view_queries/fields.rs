@@ -7,7 +7,7 @@
 //! Framing over physical chunks retains only matching member bytes. SQL validates the selected query; the complete record still belongs to its ordinary restore codec.
 
 use super::{invalid, BackupError, BackupResult, StorageReadControl};
-use uqa_core::json::{decode_json_string, JsonReadError};
+use uqa_core::json::{decode_json_string, JSONReadError};
 
 const KEY_CAPACITY: usize = 2 + b"constraints_json".len() * 6;
 
@@ -304,10 +304,10 @@ impl Span {
     }
 }
 
-fn json_error(error: JsonReadError) -> BackupError {
+fn json_error(error: JSONReadError) -> BackupError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         _ => invalid(),
     }
 }

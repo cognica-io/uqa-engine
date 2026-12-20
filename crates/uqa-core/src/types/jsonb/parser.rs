@@ -6,7 +6,7 @@
 
 //! Native JSONB construction consumes the shared JSON grammar with its own number and duplicate-key semantics.
 
-use crate::json::JsonToken;
+use crate::json::JSONToken;
 
 use super::{
     workspace::{ParseBuffer, Workspace},
@@ -39,35 +39,35 @@ impl JsonbParser {
         let mut root = None;
         while let Some(event) = reader.next_event()? {
             let value = match event.token {
-                JsonToken::Null => JsonbValue::Null,
-                JsonToken::Bool(value) => JsonbValue::Bool(value),
-                JsonToken::Number(text) => JsonbValue::Number(workspace.number(text)?),
-                JsonToken::String(text) => JsonbValue::String(workspace.string(text)?),
-                JsonToken::Key(text) => {
+                JSONToken::Null => JsonbValue::Null,
+                JSONToken::Bool(value) => JsonbValue::Bool(value),
+                JSONToken::Number(text) => JsonbValue::Number(workspace.number(text)?),
+                JSONToken::String(text) => JsonbValue::String(workspace.string(text)?),
+                JSONToken::Key(text) => {
                     let Some(Container::Object { key, .. }) = stack.last_mut() else {
                         unreachable!("JSON object key event");
                     };
                     *key = Some((workspace.string(text)?, event.range.start));
                     continue;
                 }
-                JsonToken::StartArray => {
+                JSONToken::StartArray => {
                     stack.push(Container::Array(workspace.buffer()))?;
                     continue;
                 }
-                JsonToken::StartObject => {
+                JSONToken::StartObject => {
                     stack.push(Container::Object {
                         fields: workspace.buffer(),
                         key: None,
                     })?;
                     continue;
                 }
-                JsonToken::EndArray => {
+                JSONToken::EndArray => {
                     let Some(Container::Array(values)) = stack.pop() else {
                         unreachable!("JSON array end event");
                     };
                     JsonbValue::Array(values.finish(workspace))
                 }
-                JsonToken::EndObject => {
+                JSONToken::EndObject => {
                     let Some(Container::Object { fields, key: None }) = stack.pop() else {
                         unreachable!("JSON object end event");
                     };

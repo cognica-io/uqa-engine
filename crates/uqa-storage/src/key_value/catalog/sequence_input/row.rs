@@ -16,7 +16,7 @@ use crate::{
     StorageBackendResult,
 };
 use uqa_core::{
-    json::{decode_json_string, JsonEvent, JsonReader, JsonToken},
+    json::{decode_json_string, JSONEvent, JSONReader, JSONToken},
     memory::{Budgeted, OwnedMap, ProductionControl},
 };
 
@@ -38,9 +38,9 @@ pub(super) fn read(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<StoredSequence>> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_ignored_string_escapes();
-    if next(&mut reader)?.token != JsonToken::StartObject {
+    if next(&mut reader)?.token != JSONToken::StartObject {
         return Err(invalid("expected a sequence catalog map"));
     }
     let mut seen = [false; 10];
@@ -51,10 +51,10 @@ pub(super) fn read(
     let mut authority = OwnedMap::new();
     loop {
         let event = next(&mut reader)?;
-        if event.token == JsonToken::EndObject {
+        if event.token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(key) = event.token else {
+        let JSONToken::Key(key) = event.token else {
             return Err(invalid("expected a sequence catalog field"));
         };
         let key = decode_json_string(key, control.memory(), control.cancellation())
@@ -149,13 +149,13 @@ fn read_options(
                 1 => min_value = optional_integer(token)?,
                 2 => max_value = optional_integer(token)?,
                 3 => {
-                    let JsonToken::Bool(value) = token else {
+                    let JSONToken::Bool(value) = token else {
                         return Err(invalid("expected a sequence cycle flag"));
                     };
                     cycle = value;
                 }
                 4 => {
-                    let JsonToken::Number(value) = token else {
+                    let JSONToken::Number(value) = token else {
                         return Err(invalid("expected a sequence cache size"));
                     };
                     cache_size = serde_json::from_str(value)?;
@@ -178,10 +178,10 @@ fn read_options(
     ))
 }
 
-fn optional_integer(token: JsonToken<'_>) -> StorageBackendResult<Option<i64>> {
+fn optional_integer(token: JSONToken<'_>) -> StorageBackendResult<Option<i64>> {
     match token {
-        JsonToken::Null => Ok(None),
-        JsonToken::Number(value) => Ok(Some(serde_json::from_str(value)?)),
+        JSONToken::Null => Ok(None),
+        JSONToken::Number(value) => Ok(Some(serde_json::from_str(value)?)),
         _ => Err(invalid("expected an optional sequence bound")),
     }
 }
@@ -212,10 +212,10 @@ fn copy(text: &str, control: &StorageReadControl) -> StorageBackendResult<Budget
 }
 
 fn text(
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<String>> {
-    let JsonToken::String(value) = token else {
+    let JSONToken::String(value) = token else {
         return Err(invalid("expected sequence text"));
     };
     decode_json_string(value, control.memory(), control.cancellation()).map_err(json_error)
@@ -250,12 +250,12 @@ pub(super) fn value(
         control,
         |index, token| {
             if matches!(index, 1 | 6) {
-                let JsonToken::Bool(value) = token else {
+                let JSONToken::Bool(value) = token else {
                     return Err(invalid("expected a sequence value flag"));
                 };
                 flags[index] = value;
             } else {
-                let JsonToken::Number(value) = token else {
+                let JSONToken::Number(value) = token else {
                     return Err(invalid("expected a sequence value integer"));
                 };
                 numbers[index] = serde_json::from_str(value)?;
@@ -275,24 +275,24 @@ pub(super) fn value(
     })
 }
 
-fn next<'a>(reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<JsonEvent<'a>> {
+fn next<'a>(reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<JSONEvent<'a>> {
     reader
         .next_event()
         .map_err(json_error)?
         .ok_or_else(|| invalid("unexpected end of sequence JSON"))
 }
 
-fn skip(first: &JsonEvent<'_>, reader: &mut JsonReader<'_, '_>) -> StorageBackendResult<usize> {
+fn skip(first: &JSONEvent<'_>, reader: &mut JSONReader<'_, '_>) -> StorageBackendResult<usize> {
     let mut end = first.range.end;
     let mut depth = usize::from(matches!(
         first.token,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         let event = next(reader)?;
         match event.token {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => (),
         }
         end = event.range.end;

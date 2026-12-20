@@ -7,30 +7,30 @@
 use super::{normalize_fields, Field, Node, Values};
 use crate::error::Result;
 use uqa_core::json::{
-    copy_json_number_with_control, decode_json_string_with_control, JsonReadError, JsonReader,
-    JsonToken,
+    copy_json_number_with_control, decode_json_string_with_control, JSONReadError, JSONReader,
+    JSONToken,
 };
 use uqa_core::memory::ProductionControl;
 
 pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
-    let mut reader = JsonReader::with_control(text, control)
+    let mut reader = JSONReader::with_control(text, control)
         .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     parse_node(&mut reader, control).map_err(|error| read_error(error, text, &reader, control))
 }
 
 pub(super) fn read_error(
-    error: JsonReadError,
+    error: JSONReadError,
     text: &str,
-    reader: &JsonReader<'_, '_>,
+    reader: &JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> crate::SQLError {
     match error {
-        JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => {
+        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
             super::super::diagnostics::invalid_input(text, reader, control)
         }
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
     }
 }
 
@@ -70,70 +70,70 @@ pub(super) fn parse_optional(text: &str, control: &ProductionControl<'_>) -> Res
 }
 
 fn parse_node(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
-) -> std::result::Result<Node, JsonReadError> {
+) -> std::result::Result<Node, JSONReadError> {
     let token = reader
         .next_event()?
-        .ok_or(JsonReadError::InvalidJson)?
+        .ok_or(JSONReadError::InvalidJson)?
         .token;
     let node = consume(reader, token, control)?;
     if reader.next_event()?.is_some() {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
     Ok(node)
 }
 
 fn consume(
-    reader: &mut JsonReader<'_, '_>,
-    token: JsonToken<'_>,
+    reader: &mut JSONReader<'_, '_>,
+    token: JSONToken<'_>,
     control: &ProductionControl<'_>,
-) -> std::result::Result<Node, JsonReadError> {
+) -> std::result::Result<Node, JSONReadError> {
     control.check()?;
     Ok(match token {
-        JsonToken::Null => Node::Null,
-        JsonToken::Bool(value) => Node::Bool(value),
-        JsonToken::Number(text) => Node::Number(copy_json_number_with_control(text, control)?),
-        JsonToken::String(text) => Node::String(decode_json_string_with_control(text, control)?),
-        JsonToken::StartArray => {
+        JSONToken::Null => Node::Null,
+        JSONToken::Bool(value) => Node::Bool(value),
+        JSONToken::Number(text) => Node::Number(copy_json_number_with_control(text, control)?),
+        JSONToken::String(text) => Node::String(decode_json_string_with_control(text, control)?),
+        JSONToken::StartArray => {
             let mut values = Values::new(control);
             loop {
                 let token = reader
                     .next_event()?
-                    .ok_or(JsonReadError::InvalidJson)?
+                    .ok_or(JSONReadError::InvalidJson)?
                     .token;
-                if token == JsonToken::EndArray {
+                if token == JSONToken::EndArray {
                     break;
                 }
                 values.push(consume(reader, token, control)?, control)?;
             }
             Node::Array(values)
         }
-        JsonToken::StartObject => object(reader, control)?,
-        _ => return Err(JsonReadError::InvalidJson),
+        JSONToken::StartObject => object(reader, control)?,
+        _ => return Err(JSONReadError::InvalidJson),
     })
 }
 
 fn object(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
-) -> std::result::Result<Node, JsonReadError> {
+) -> std::result::Result<Node, JSONReadError> {
     let mut values = Values::new(control);
     loop {
         let token = reader
             .next_event()?
-            .ok_or(JsonReadError::InvalidJson)?
+            .ok_or(JSONReadError::InvalidJson)?
             .token;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(key) = token else {
-            return Err(JsonReadError::InvalidJson);
+        let JSONToken::Key(key) = token else {
+            return Err(JSONReadError::InvalidJson);
         };
         let key = decode_json_string_with_control(key, control)?;
         let token = reader
             .next_event()?
-            .ok_or(JsonReadError::InvalidJson)?
+            .ok_or(JSONReadError::InvalidJson)?
             .token;
         let value = consume(reader, token, control)?;
         values.push(

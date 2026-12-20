@@ -11,8 +11,8 @@ use serde_json::Value;
 use uqa_core::{
     image_io::ImageIoError,
     json::{
-        decode_json_string_with_work, JsonDiagnostic, JsonPosition, JsonReadError, JsonReadWork,
-        JsonReader, JsonToken,
+        decode_json_string_with_work, JSONReadError, JSONReadWork, JSONReader, JSONToken,
+        JsonDiagnostic, JsonPosition,
     },
     memory::{Produced, ProductionControl},
 };
@@ -34,7 +34,7 @@ pub(crate) fn fragment(text: &str, position: usize) -> &str {
 mod value;
 
 enum Error<E> {
-    Grammar(JsonReadError),
+    Grammar(JSONReadError),
     Serde(serde_json::Error),
     Diagnostic(JsonDiagnostic),
     Work(E),
@@ -58,8 +58,8 @@ impl<E> Error<E> {
     }
 }
 
-impl<E> From<JsonReadError> for Error<E> {
-    fn from(error: JsonReadError) -> Self {
+impl<E> From<JSONReadError> for Error<E> {
+    fn from(error: JSONReadError) -> Self {
         Self::Grammar(error)
     }
 }
@@ -72,7 +72,7 @@ impl<E> From<JsonDiagnostic> for Error<E> {
 
 struct Scheduler<'a, W, E>(&'a mut W, std::marker::PhantomData<fn() -> E>);
 
-impl<W: Work<E>, E> JsonReadWork for Scheduler<'_, W, E> {
+impl<W: Work<E>, E> JSONReadWork for Scheduler<'_, W, E> {
     type Error = Error<E>;
 
     async fn checkpoint(&mut self) -> Result<(), Error<E>> {
@@ -91,13 +91,13 @@ impl<E: From<serde_json::Error> + From<JsonDiagnostic> + From<ImageIoError> + Se
 
 /// Borrowed syntax retains the enclosing schedule; Analysis owns decoded model allocations.
 pub(crate) struct Input<'a> {
-    reader: JsonReader<'a, 'static>,
+    reader: JSONReader<'a, 'static>,
 }
 
 impl<'a> Input<'a> {
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
-            reader: JsonReader::from_slice_with_control(bytes, &ProductionControl::uncontrolled())
+            reader: JSONReader::from_slice_with_control(bytes, &ProductionControl::uncontrolled())
                 .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT),
         }
     }
@@ -105,7 +105,7 @@ impl<'a> Input<'a> {
     pub(crate) async fn next<E: InputError>(
         &mut self,
         work: &mut impl Work<E>,
-    ) -> Result<Option<JsonToken<'a, &'a [u8]>>, E> {
+    ) -> Result<Option<JSONToken<'a, &'a [u8]>>, E> {
         self.next_native(work)
             .await
             .map_err(|error| self.error(error))
@@ -114,7 +114,7 @@ impl<'a> Input<'a> {
     async fn next_native<E: InputError>(
         &mut self,
         work: &mut impl Work<E>,
-    ) -> Result<Option<JsonToken<'a, &'a [u8]>>, Error<E>> {
+    ) -> Result<Option<JSONToken<'a, &'a [u8]>>, Error<E>> {
         match self
             .reader
             .next_event_with_work(&mut Scheduler(work, std::marker::PhantomData))
@@ -131,7 +131,7 @@ impl<'a> Input<'a> {
 
     fn located<E>(&self, error: Error<E>) -> Error<E> {
         match error {
-            Error::Grammar(JsonReadError::InvalidJson | JsonReadError::Malformed { .. }) => {
+            Error::Grammar(JSONReadError::InvalidJson | JSONReadError::Malformed { .. }) => {
                 Error::Diagnostic(self.reader.syntax_error().map_or_else(
                     || JsonDiagnostic::message("invalid JSON text", self.position()),
                     JsonDiagnostic::from,
@@ -146,15 +146,15 @@ impl<'a> Input<'a> {
             Error::Work(error) => error,
             Error::Serde(error) => error.into(),
             Error::Diagnostic(error) => error.into(),
-            Error::Grammar(JsonReadError::Memory(error)) => ImageIoError::from(error).into(),
-            Error::Grammar(JsonReadError::Cancelled(error)) => ImageIoError::from(error).into(),
+            Error::Grammar(JSONReadError::Memory(error)) => ImageIoError::from(error).into(),
+            Error::Grammar(JSONReadError::Cancelled(error)) => ImageIoError::from(error).into(),
             Error::Grammar(_) => unreachable!("native syntax already located"),
         }
     }
 
     pub(crate) async fn invalid_type<E: InputError>(
         &self,
-        token: JsonToken<'_, &'_ [u8]>,
+        token: JSONToken<'_, &'_ [u8]>,
         expected: &'static str,
         work: &mut impl Work<E>,
     ) -> Result<E, E> {
@@ -192,7 +192,7 @@ impl<'a> Input<'a> {
     ) -> Result<String, E> {
         let token = self.next(work).await?.expect("typed input expects a value");
         match token {
-            JsonToken::String(encoded) => self.string(encoded, work).await,
+            JSONToken::String(encoded) => self.string(encoded, work).await,
             token => Err(self.invalid_type(token, "a string", work).await?),
         }
     }

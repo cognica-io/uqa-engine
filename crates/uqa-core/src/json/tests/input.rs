@@ -15,7 +15,7 @@ fn input(
 ) -> ImageDecoder<JsonDiagnostic, JsonInputError> {
     ImageDecoder::new(memory, token, |mut reader| async move {
         let mut work = reader.input();
-        let mut json = JsonReader::new(&text, work.memory, work.cancellation);
+        let mut json = JSONReader::new(&text, work.memory, work.cancellation);
         let event = json
             .next_event_from(&mut work)
             .await

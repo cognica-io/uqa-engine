@@ -9,13 +9,13 @@ use crate::ast::{
     stored_input::{boolean, invalid, number, optional, Input, Parts},
     AssignmentBinding, AssignmentPathStep, CompositeFieldBinding, FunctionValueBinding,
 };
-use uqa_core::{json::JsonToken, memory::Produced};
+use uqa_core::{json::JSONToken, memory::Produced};
 
 impl<'a> Input<'a, '_> {
     pub(super) fn value_binding(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<FunctionValueBinding>, InputError> {
         let mut parts = Parts::new(self.control);
         let value = match tag {
@@ -39,7 +39,7 @@ impl<'a> Input<'a, '_> {
 
     fn bound_model_scan(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<crate::catalog::extensions::BoundModelScan, InputError> {
         let (mut oid, mut object_id, mut schema_generation, mut operation) =
             (None, None, None, None);
@@ -68,7 +68,7 @@ impl<'a> Input<'a, '_> {
 
     fn composite_field(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<CompositeFieldBinding>, InputError> {
         let (mut type_oid, mut number_value, mut collation_oid, mut dropped) = (0, 0, None, false);
         let (mut result_type, mut changed_type) = (None, None);
@@ -111,7 +111,7 @@ impl<'a> Input<'a, '_> {
 
     fn assignment(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<AssignmentBinding>, InputError> {
         let (mut path, mut value_argument) = (None, 0);
         self.fields(
@@ -138,7 +138,7 @@ impl<'a> Input<'a, '_> {
         parts.finish(value)
     }
 
-    fn assignment_step(&mut self, token: JsonToken<'a>) -> Result<AssignmentPathStep, InputError> {
+    fn assignment_step(&mut self, token: JSONToken<'a>) -> Result<AssignmentPathStep, InputError> {
         let (tag, object) = self.tag(token)?;
         if !object {
             return Err(invalid());
@@ -169,7 +169,7 @@ impl<'a> Input<'a, '_> {
 
     fn assignment_subscripts(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<AssignmentPathStep, InputError> {
         let (mut first_argument, mut dimensions, mut slice, mut bounds) = (0, 0, false, None);
         self.fields(

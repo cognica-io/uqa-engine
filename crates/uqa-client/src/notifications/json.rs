@@ -10,7 +10,7 @@ use super::{ProtocolError, MAX_NOTIFICATION_WIRE_BYTES};
 use serde::Serialize;
 use std::io::{self, Write};
 use uqa_core::{
-    json::{JsonReader, JsonToken},
+    json::{JSONReader, JSONToken},
     memory::ProductionControl,
 };
 
@@ -20,13 +20,13 @@ pub(super) fn validate(input: &[u8]) -> Result<&str, ProtocolError> {
     }
     let input = std::str::from_utf8(input).map_err(|_| ProtocolError::InvalidUTF8)?;
     let mut reader =
-        JsonReader::with_control(input, &ProductionControl::uncontrolled()).with_depth_limit(2);
+        JSONReader::with_control(input, &ProductionControl::uncontrolled()).with_depth_limit(2);
     if !matches!(
         reader
             .next_event()
             .map_err(|_| ProtocolError::InvalidJSON)?
             .map(|event| event.token),
-        Some(JsonToken::StartObject)
+        Some(JSONToken::StartObject)
     ) {
         return Err(ProtocolError::InvalidJSON);
     }

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use uqa_core::json::{JsonDiagnostic, JsonToken};
+use uqa_core::json::{JSONToken, JsonDiagnostic};
 
 use super::{DescriptorData, RuntimeProfiles, TokenLengthPolicy, Wire};
 use crate::{json::Input, work::Work, AnalysisError, AnalysisResult};
@@ -70,11 +70,11 @@ async fn unique_keys(json: &str, work: &mut impl Work<AnalysisError>) -> Analysi
     let mut objects: Vec<BTreeSet<String>> = Vec::new();
     while let Some(token) = input.next(work).await? {
         match token {
-            JsonToken::StartObject => objects.push(BTreeSet::new()),
-            JsonToken::EndObject => {
+            JSONToken::StartObject => objects.push(BTreeSet::new()),
+            JSONToken::EndObject => {
                 objects.pop().expect("the grammar owns object nesting");
             }
-            JsonToken::Key(encoded) => {
+            JSONToken::Key(encoded) => {
                 let key = input.string(encoded, work).await?;
                 if !objects
                     .last_mut()
@@ -175,7 +175,7 @@ async fn profiles(
             1 => normalization_unicode = Some(version(input, work).await?),
             2 => {
                 let token = input.next(work).await?.expect("required expressions");
-                if token != JsonToken::StartArray {
+                if token != JSONToken::StartArray {
                     return Err(input.invalid_type(token, "a sequence", work).await?);
                 }
                 let mut values = Vec::new();
@@ -199,10 +199,10 @@ async fn version(
     work: &mut impl Work<AnalysisError>,
 ) -> AnalysisResult<Option<(u8, u8, u8)>> {
     let token = input.next(work).await?.expect("required version");
-    if token == JsonToken::Null {
+    if token == JSONToken::Null {
         return Ok(None);
     }
-    if token != JsonToken::StartArray {
+    if token != JSONToken::StartArray {
         return Err(input.invalid_type(token, "a tuple of size 3", work).await?);
     }
     let mut version = [0; 3];
@@ -240,8 +240,8 @@ impl Fields {
         work: &mut impl Work<AnalysisError>,
     ) -> AnalysisResult<Self> {
         let sequence = match input.next(work).await?.expect("required struct") {
-            JsonToken::StartObject => None,
-            JsonToken::StartArray => Some(0),
+            JSONToken::StartObject => None,
+            JSONToken::StartArray => Some(0),
             token => return Err(input.invalid_type(token, expected, work).await?),
         };
         Ok(Self {
@@ -274,8 +274,8 @@ impl Fields {
             return Ok(Some(field));
         }
         match input.next(work).await? {
-            Some(JsonToken::EndObject) => Ok(None),
-            Some(JsonToken::Key(encoded)) => {
+            Some(JSONToken::EndObject) => Ok(None),
+            Some(JSONToken::Key(encoded)) => {
                 let key = input.name(encoded, work).await?;
                 self.names
                     .iter()

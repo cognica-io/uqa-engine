@@ -8,7 +8,7 @@
 
 use super::Cursor;
 use super::{
-    iterator, Input, JsonDiagnostic, JsonPosition, JsonReadError, JsonReadWork, JsonValue, Result,
+    iterator, Input, JSONReadError, JSONReadWork, JsonDiagnostic, JsonPosition, JsonValue, Result,
 };
 
 type Map<'a> = std::iter::Peekable<Cursor<'a, (&'a str, JsonValue<'a>)>>;
@@ -40,7 +40,7 @@ impl<'a> Fields<'a> {
         required: [u64; 2],
         expected: &'static str,
         flattened: bool,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<Self> {
         input.checkpoint(work).await?;
         assert!(
@@ -99,7 +99,7 @@ impl<'a> Fields<'a> {
     /// Unknown fields are returned at their original position so flattened consumers can perform their own generic-content observation.
     pub(in crate::ast::query_input) async fn next(
         &mut self,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<Option<(Option<usize>, JsonValue<'a>)>> {
         Ok(self.next_field(work).await?.map(|(index, value)| {
             (
@@ -111,7 +111,7 @@ impl<'a> Fields<'a> {
 
     pub(in crate::ast::query_input) async fn next_field(
         &mut self,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<Option<(Option<usize>, Option<JsonValue<'a>>)>> {
         self.input.checkpoint(work).await?;
         match &mut self.values {

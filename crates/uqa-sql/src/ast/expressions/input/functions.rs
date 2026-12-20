@@ -10,14 +10,14 @@ use crate::ast::{
     FunctionCallSyntax, OrderBy,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{BudgetedVec, Produced},
 };
 
 impl<'a> Input<'a, '_> {
     pub(super) fn function_expression(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
     ) -> Result<Produced<Expr>, InputError> {
         let (mut name, mut binding, mut args, mut orders, mut filter) =
@@ -75,7 +75,7 @@ impl<'a> Input<'a, '_> {
 
     fn call_order(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
         index: usize,
     ) -> Result<Produced<OrderBy>, InputError> {
@@ -88,7 +88,7 @@ impl<'a> Input<'a, '_> {
                 match part {
                     0 => expr = Some(input.child(token, children, Slot::Order(index))?),
                     1 => descending = boolean(token)?,
-                    _ if token == JsonToken::Null => (),
+                    _ if token == JSONToken::Null => (),
                     _ => nulls = Some(unit(&input.unit_tag(token)?)?),
                 }
                 Ok(())

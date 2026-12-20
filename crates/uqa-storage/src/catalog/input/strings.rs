@@ -9,7 +9,7 @@
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use serde::de::Error as _;
 use uqa_core::{
-    json::{decode_json_string, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, MemoryReservation},
 };
 
@@ -29,10 +29,10 @@ pub(crate) fn fields_with<'a, T: Default, const N: usize>(
     bytes: &'a [u8],
     names: [(&'static str, bool); N],
     control: &StorageReadControl,
-    decode: impl FnMut(usize, JsonToken<'a>) -> StorageBackendResult<T>,
+    decode: impl FnMut(usize, JSONToken<'a>) -> StorageBackendResult<T>,
 ) -> StorageBackendResult<[T; N]> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_ignored_string_escapes();
     let (result, _) = read_fields(&mut reader, names, control, decode)?;
     if reader.next_event().map_err(json_error)?.is_some() {
@@ -49,7 +49,7 @@ pub(crate) fn fields_prefix<const N: usize>(
     control: &StorageReadControl,
 ) -> StorageBackendResult<([Option<Budgeted<String>>; N], usize)> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_ignored_string_escapes();
     let result = read_fields(&mut reader, names, control, |index, value| {
         string_field(value, names[index], control)
@@ -63,24 +63,24 @@ pub(crate) fn fields_prefix_with<'a, T: Default, const N: usize>(
     bytes: &'a [u8],
     names: [(&'static str, bool); N],
     control: &StorageReadControl,
-    decode: impl FnMut(usize, JsonToken<'a>) -> StorageBackendResult<T>,
+    decode: impl FnMut(usize, JSONToken<'a>) -> StorageBackendResult<T>,
 ) -> StorageBackendResult<([T; N], usize)> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_ignored_string_escapes();
     read_fields(&mut reader, names, control, decode)
 }
 
 fn read_fields<'a, T: Default, const N: usize>(
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     names: [(&'static str, bool); N],
     control: &StorageReadControl,
-    mut decode: impl FnMut(usize, JsonToken<'a>) -> StorageBackendResult<T>,
+    mut decode: impl FnMut(usize, JSONToken<'a>) -> StorageBackendResult<T>,
 ) -> StorageBackendResult<([T; N], usize)> {
     let first = next(reader)?;
     let object = match first {
-        JsonToken::StartObject => true,
-        JsonToken::StartArray => false,
+        JSONToken::StartObject => true,
+        JSONToken::StartArray => false,
         _ => return Err(invalid("expected a catalog struct")),
     };
     let mut seen = [false; N];
@@ -94,12 +94,12 @@ fn read_fields<'a, T: Default, const N: usize>(
         let token = event.token;
         if matches!(
             (object, token),
-            (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+            (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
         ) {
             break event.range.end;
         }
         let selected = if object {
-            let JsonToken::Key(key) = token else {
+            let JSONToken::Key(key) = token else {
                 return Err(invalid("expected a catalog field name"));
             };
             let key = decode_json_string(key, control.memory(), control.cancellation())
@@ -133,21 +133,21 @@ fn read_fields<'a, T: Default, const N: usize>(
 }
 
 fn string_field(
-    value: JsonToken<'_>,
+    value: JSONToken<'_>,
     (name, nullable): (&str, bool),
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<Budgeted<String>>> {
     match value {
-        JsonToken::String(value) => Ok(Some(
+        JSONToken::String(value) => Ok(Some(
             decode_json_string(value, control.memory(), control.cancellation())
                 .map_err(json_error)?,
         )),
-        JsonToken::Null if nullable => Ok(None),
+        JSONToken::Null if nullable => Ok(None),
         _ => Err(invalid(format!("invalid string field `{name}`"))),
     }
 }
 
-pub(crate) fn next<'a>(reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<JsonToken<'a>> {
+pub(crate) fn next<'a>(reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<JSONToken<'a>> {
     reader
         .next_event()
         .map_err(json_error)?
@@ -155,15 +155,15 @@ pub(crate) fn next<'a>(reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<
         .ok_or_else(|| invalid("unexpected end of catalog text"))
 }
 
-fn skip(first: JsonToken<'_>, reader: &mut JsonReader<'_, '_>) -> StorageBackendResult<()> {
+fn skip(first: JSONToken<'_>, reader: &mut JSONReader<'_, '_>) -> StorageBackendResult<()> {
     let mut depth = usize::from(matches!(
         first,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         match next(reader)? {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => (),
         }
     }
@@ -174,10 +174,10 @@ pub(crate) fn invalid(message: impl std::fmt::Display) -> StorageBackendError {
     StorageBackendError::Serde(serde_json::Error::custom(message))
 }
 
-pub(crate) fn json_error(error: JsonReadError) -> StorageBackendError {
+pub(crate) fn json_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         error => invalid(error),
     }
 }
@@ -194,7 +194,7 @@ pub(crate) fn validate_content(
     remaining_depth: usize,
     control: &StorageReadControl,
 ) -> StorageBackendResult<()> {
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_depth_limit(remaining_depth);
     while reader.next_event().map_err(json_error)?.is_some() {}
     Ok(())

@@ -9,7 +9,7 @@
 use super::{
     invalid,
     paths::{decode, optional},
-    projected, Input, JsonToken, Result,
+    projected, Input, JSONToken, Result,
 };
 use crate::{
     catalog_role::BoundACLEntry,
@@ -58,7 +58,7 @@ pub fn projected_legacy_entries(
 
 fn bound<'a>(
     input: &mut Input<'a, '_, '_>,
-    first: JsonToken<'a>,
+    first: JSONToken<'a>,
 ) -> Result<Budgeted<Option<Vec<Entry>>>> {
     optional(input, first, |input, first| {
         let entry = input.entry::<SequencePrivileges>(first)?;
@@ -68,7 +68,7 @@ fn bound<'a>(
 
 fn named<'a>(
     input: &mut Input<'a, '_, '_>,
-    first: JsonToken<'a>,
+    first: JSONToken<'a>,
 ) -> Result<Budgeted<Option<Vec<SequenceACLEntry>>>> {
     optional(input, first, |input, first| {
         input
@@ -85,14 +85,14 @@ fn named<'a>(
 }
 
 impl super::PrivilegeInput for SequencePrivileges {
-    fn read<'a>(input: &mut Input<'a, '_, '_>, first: JsonToken<'a>) -> Result<Self> {
+    fn read<'a>(input: &mut Input<'a, '_, '_>, first: JSONToken<'a>) -> Result<Self> {
         let mut flags = [false; 3];
         input.fields(
             first,
             ["select", "update", "usage"],
             [false; 3],
             |_, index, value| {
-                let JsonToken::Bool(value) = value else {
+                let JSONToken::Bool(value) = value else {
                     return Err(invalid("expected a privilege flag"));
                 };
                 flags[index] = value;
@@ -118,7 +118,7 @@ pub fn owner_prefix(
     let mut reader = super::reader(bytes, memory, cancellation);
     let mut input = Input::new(&mut reader, memory, cancellation);
     let first = input.next()?;
-    if first == JsonToken::Null {
+    if first == JSONToken::Null {
         return Ok(None);
     }
     let (mut table, mut column) = ([0; 16], [0; 16]);
@@ -132,9 +132,9 @@ pub fn owner_prefix(
                 0 => table = input.identity(token)?,
                 1 => column = input.identity(token)?,
                 2 => {
-                    let object = token == JsonToken::StartObject;
+                    let object = token == JSONToken::StartObject;
                     let token = if object { input.next()? } else { token };
-                    let (JsonToken::String(value) | JsonToken::Key(value)) = token else {
+                    let (JSONToken::String(value) | JSONToken::Key(value)) = token else {
                         return Err(invalid("expected a sequence owner dependency"));
                     };
                     let text = crate::json::decode_json_string(value, memory, cancellation)?;
@@ -144,8 +144,8 @@ pub fn owner_prefix(
                         _ => return Err(invalid("invalid sequence owner dependency")),
                     };
                     if object
-                        && (input.next()? != JsonToken::Null
-                            || input.next()? != JsonToken::EndObject)
+                        && (input.next()? != JSONToken::Null
+                            || input.next()? != JSONToken::EndObject)
                     {
                         return Err(invalid("invalid sequence owner dependency value"));
                     }

@@ -6,12 +6,12 @@
 
 //! Token scanning borrows input and validates escapes without decoder scratch.
 
-use super::{work::Work, JSONStringError, JSONStringPolicy, JsonReader, JsonSyntaxKind};
+use super::{work::Work, JSONReader, JSONStringError, JSONStringPolicy, JsonSyntaxKind};
 
 const HIGH_SURROGATE: std::ops::RangeInclusive<u16> = 0xD800..=0xDBFF;
 const LOW_SURROGATE: std::ops::RangeInclusive<u16> = 0xDC00..=0xDFFF;
 
-impl<'a> JsonReader<'a, '_> {
+impl<'a> JSONReader<'a, '_> {
     pub(super) fn peek(&self) -> Option<u8> {
         self.input.get(self.position).copied()
     }

@@ -6,7 +6,7 @@
 
 use super::{limits, Result};
 use uqa_core::{
-    json::{JsonReadError, JsonReader, JsonToken},
+    json::{JSONReadError, JSONReader, JSONToken},
     memory::{
         Budgeted, BudgetedVec, MemoryBudget, MemoryReservation, Produced, ProductionControl,
         ProductionVec,
@@ -116,7 +116,7 @@ impl<'a> Decoder<'a> {
                 .expect("admitted list item");
             count += 1;
             if count <= limit {
-                values.push(value).map_err(JsonReadError::from)?;
+                values.push(value).map_err(JSONReadError::from)?;
             } else if count == limit + 1 {
                 // Keep validating subsequent values without retaining a discarded population.
                 values = BudgetedVec::new(memory);
@@ -153,37 +153,37 @@ impl<'a> Decoder<'a> {
         mut visit: impl FnMut(&str, &'raw str) -> Result<()>,
     ) -> Result<()> {
         let control = self.control();
-        let mut input = JsonReader::with_control(raw, &control)
+        let mut input = JSONReader::with_control(raw, &control)
             .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
         if input
             .next_event()?
-            .is_none_or(|event| event.token != JsonToken::StartObject)
+            .is_none_or(|event| event.token != JSONToken::StartObject)
         {
-            return Err(JsonReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJson.into());
         }
         loop {
-            let event = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
-            if event.token == JsonToken::EndObject {
+            let event = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+            if event.token == JSONToken::EndObject {
                 if input.next_event()?.is_some() {
-                    return Err(JsonReadError::InvalidJson.into());
+                    return Err(JSONReadError::InvalidJson.into());
                 }
                 return Ok(());
             }
-            let JsonToken::Key(key_bytes) = event.token else {
-                return Err(JsonReadError::InvalidJson.into());
+            let JSONToken::Key(key_bytes) = event.token else {
+                return Err(JSONReadError::InvalidJson.into());
             };
-            let value = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
+            let value = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
             let start = value.range.start;
             let mut end = value.range.end;
             let mut depth = usize::from(matches!(
                 value.token,
-                JsonToken::StartArray | JsonToken::StartObject
+                JSONToken::StartArray | JSONToken::StartObject
             ));
             while depth != 0 {
-                let nested = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
+                let nested = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
                 match nested.token {
-                    JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                    JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                    JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                    JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                     _ => {}
                 }
                 end = nested.range.end;
@@ -195,7 +195,7 @@ impl<'a> Decoder<'a> {
                 && key_bytes[key_bytes.len() - 1] == b'"'
             {
                 std::str::from_utf8(&key_bytes[1..key_bytes.len() - 1])
-                    .map_err(|_| JsonReadError::InvalidJson)?
+                    .map_err(|_| JSONReadError::InvalidJson)?
             } else {
                 decoded_key = uqa_core::json::decode_json_string_with_control(key_bytes, &control)?;
                 decoded_key.as_str()
@@ -211,19 +211,19 @@ fn array(
     control: ProductionControl<'_>,
     mut visit: impl FnMut(&str) -> Result<()>,
 ) -> Result<()> {
-    let mut input = JsonReader::with_control(raw, &control)
+    let mut input = JSONReader::with_control(raw, &control)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     if input
         .next_event()?
-        .is_none_or(|event| event.token != JsonToken::StartArray)
+        .is_none_or(|event| event.token != JSONToken::StartArray)
     {
-        return Err(JsonReadError::InvalidJson.into());
+        return Err(JSONReadError::InvalidJson.into());
     }
     loop {
-        let event = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
-        if event.token == JsonToken::EndArray {
+        let event = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
+        if event.token == JSONToken::EndArray {
             if input.next_event()?.is_some() {
-                return Err(JsonReadError::InvalidJson.into());
+                return Err(JSONReadError::InvalidJson.into());
             }
             return Ok(());
         }
@@ -231,13 +231,13 @@ fn array(
         let mut end = event.range.end;
         let mut depth = usize::from(matches!(
             event.token,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
-            let nested = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
+            let nested = input.next_event()?.ok_or(JSONReadError::InvalidJson)?;
             match nested.token {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => {}
             }
             end = nested.range.end;

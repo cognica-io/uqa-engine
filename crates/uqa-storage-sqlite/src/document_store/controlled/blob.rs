@@ -6,7 +6,7 @@
 
 //! Native BLOB payloads decode from borrowed record bytes into charged output buffers.
 
-use super::{typed, Budgeted, BudgetedVec, JsonReadError, StorageReadControl, Value};
+use super::{typed, Budgeted, BudgetedVec, JSONReadError, StorageReadControl, Value};
 use crate::document_store::{
     BLOB_MARKER_ENCODING, BLOB_MARKER_FIELD, BLOB_MARKER_TYPE, BLOB_MARKER_VALUE,
     VALUE_BLOB_F64_LIST, VALUE_BLOB_F64_TENSOR, VALUE_BLOB_MARKER_VALUE, VALUE_BLOB_TYPED_JSON,
@@ -65,7 +65,7 @@ pub(in crate::document_store) fn decode_blob(
     bytes: &[u8],
     marker: Marker<'_>,
     control: &StorageReadControl,
-) -> Result<Budgeted<Value>, JsonReadError> {
+) -> Result<Budgeted<Value>, JSONReadError> {
     control.cancellation().check()?;
     match marker.encoding {
         Encoding::Bytes => {
@@ -86,9 +86,9 @@ pub(in crate::document_store) fn decode_blob(
     }
 }
 
-fn f64_list(bytes: &[u8], control: &StorageReadControl) -> Result<Budgeted<Value>, JsonReadError> {
+fn f64_list(bytes: &[u8], control: &StorageReadControl) -> Result<Budgeted<Value>, JSONReadError> {
     if !bytes.len().is_multiple_of(size_of::<f64>()) {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
     let mut output = BudgetedVec::new(control.memory());
     output.reserve(bytes.len() / size_of::<f64>())?;
@@ -103,26 +103,26 @@ fn f64_list(bytes: &[u8], control: &StorageReadControl) -> Result<Budgeted<Value
 fn f64_tensor(
     bytes: &[u8],
     control: &StorageReadControl,
-) -> Result<Budgeted<Value>, JsonReadError> {
+) -> Result<Budgeted<Value>, JSONReadError> {
     if bytes.len() < 8 {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
     let rows = usize::try_from(u32::from_le_bytes(
         bytes[..4].try_into().expect("row count"),
     ))
-    .map_err(|_| JsonReadError::InvalidJson)?;
+    .map_err(|_| JSONReadError::InvalidJson)?;
     let cols = usize::try_from(u32::from_le_bytes(
         bytes[4..8].try_into().expect("column count"),
     ))
-    .map_err(|_| JsonReadError::InvalidJson)?;
+    .map_err(|_| JSONReadError::InvalidJson)?;
     let row_len = cols
         .checked_mul(size_of::<f64>())
-        .ok_or(JsonReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJson)?;
     let payload_len = rows
         .checked_mul(row_len)
-        .ok_or(JsonReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJson)?;
     if rows == 0 || cols == 0 || bytes.len() - 8 != payload_len {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
     let mut output = BudgetedVec::new(control.memory());
     output.reserve(rows)?;
