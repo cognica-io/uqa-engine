@@ -416,6 +416,7 @@ mod function_origins;
 mod function_statistics;
 mod graph_path_indexes;
 mod index_bindings;
+mod json_members;
 mod large_objects;
 mod legacy_graph_path_indexes;
 mod lock_status;

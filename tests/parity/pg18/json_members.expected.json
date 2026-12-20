@@ -1,0 +1,2449 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM json_each('{\"b\": 1,  \"a\": 1e2, \"a\": [1.50, {\"d\": 1,  \"c\": 2}]}');",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            114
+          ],
+          "rows": [
+            [
+              "b",
+              "1"
+            ],
+            [
+              "a",
+              "1e2"
+            ],
+            [
+              "a",
+              "[1.50, {\"d\": 1,  \"c\": 2}]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_1"
+    },
+    {
+      "sql": "SELECT * FROM json_each_text('{\"b\": 1,  \"a\": 1e2, \"a\": \"x\"}');",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "b",
+              "1"
+            ],
+            [
+              "a",
+              "1e2"
+            ],
+            [
+              "a",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_2"
+    },
+    {
+      "sql": "SELECT * FROM json_object_keys('{\"b\": 1, \"a\": 2, \"a\": 3}');",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_object_keys"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "b"
+            ],
+            [
+              "a"
+            ],
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_3"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[1.50, 1e2, {\"d\": 1,  \"c\": 2}, \"x\", null]');",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "1.50"
+            ],
+            [
+              "1e2"
+            ],
+            [
+              "{\"d\": 1,  \"c\": 2}"
+            ],
+            [
+              "\"x\""
+            ],
+            [
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_4"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[1e2, {\"d\": 1,  \"c\": 2}]');",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "1e2"
+            ],
+            [
+              "{\"d\": 1,  \"c\": 2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_5"
+    },
+    {
+      "sql": "SELECT key, value FROM json_each('{\"\\u0062\": \"\\u0041\"}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            114
+          ],
+          "rows": [
+            [
+              "b",
+              "\"\\u0041\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_6"
+    },
+    {
+      "sql": "SELECT value IS NULL, json_typeof(value) FROM json_each('{\"a\": null}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "json_typeof"
+          ],
+          "type_oids": [
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "f",
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_7"
+    },
+    {
+      "sql": "SELECT value -> 'c' FROM json_each('{\"a\": {\"c\": 1e2}}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "1e2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_8"
+    },
+    {
+      "sql": "SELECT json_object_keys('{\"b\": 1, \"a\": 2, \"a\": 3}');",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_object_keys"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "b"
+            ],
+            [
+              "a"
+            ],
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_9"
+    },
+    {
+      "sql": "SELECT key, value FROM jsonb_each('{\"b\": 1e2, \"a\": {\"d\": 1,  \"c\": [1.50, true]}, \"e\": \"x\", \"f\": null}');",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            3802
+          ],
+          "rows": [
+            [
+              "a",
+              "{\"c\": [1.50, true], \"d\": 1}"
+            ],
+            [
+              "b",
+              "100"
+            ],
+            [
+              "e",
+              "\"x\""
+            ],
+            [
+              "f",
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_10"
+    },
+    {
+      "sql": "SELECT value IS NULL, jsonb_typeof(value) FROM jsonb_array_elements('[null]');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "jsonb_typeof"
+          ],
+          "type_oids": [
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "f",
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_11"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_object_keys('{\"aa\": 1, \"b\": 2}');",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_object_keys"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "b"
+            ],
+            [
+              "aa"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1037_12"
+    },
+    {
+      "sql": "SELECT key FROM jsonb_each('{\"a\": 2, \"b\": 3}') WHERE value = '2'::jsonb;",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_1"
+    },
+    {
+      "sql": "SELECT value = '2'::jsonb, value = '2.0'::jsonb FROM jsonb_each('{\"a\": 2}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_2"
+    },
+    {
+      "sql": "SELECT value = '\"x\"'::jsonb FROM jsonb_each('{\"a\": \"x\"}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_3"
+    },
+    {
+      "sql": "SELECT value = 'true'::jsonb FROM jsonb_each('{\"a\": true}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_4"
+    },
+    {
+      "sql": "SELECT value = '[1]'::jsonb FROM jsonb_each('{\"a\": [1]}');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_5"
+    },
+    {
+      "sql": "SELECT value = '2'::jsonb FROM jsonb_array_elements('[2]');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_6"
+    },
+    {
+      "sql": "SELECT ('{\"a\": 2}'::jsonb -> 'a') = '2'::jsonb;",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1013_7"
+    },
+    {
+      "sql": "SELECT * FROM json_each('not json');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"not\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: not..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_1"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_each('{\"a\": 1');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "The input string ended unexpectedly.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"a\": 1"
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_2"
+    },
+    {
+      "sql": "SELECT json_typeof('nope');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"nope\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: nope"
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_3"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('{\"a\":');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "The input string ended unexpectedly.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"a\":"
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_4"
+    },
+    {
+      "sql": "SELECT 'not json'::json;",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"not\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: not..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_5"
+    },
+    {
+      "sql": "SELECT json_array_length('nope');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"nope\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: nope"
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_6"
+    },
+    {
+      "sql": "SELECT * FROM json_each('[1]');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot deconstruct an array as an object",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_7"
+    },
+    {
+      "sql": "SELECT * FROM json_each('1');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot deconstruct a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_8"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_each('[1]');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call jsonb_each on a non-object",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_9"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_each_text('5');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call jsonb_each_text on a non-object",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_10"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('{}');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call json_array_elements on a non-array",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_11"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('1');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call json_array_elements on a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_12"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_array_elements('{}');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot extract elements from an object",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_13"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_array_elements_text('\"x\"');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot extract elements from a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_14"
+    },
+    {
+      "sql": "SELECT * FROM json_object_keys('[1]');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call json_object_keys on an array",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_15"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_object_keys('1');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call jsonb_object_keys on a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_16"
+    },
+    {
+      "sql": "SELECT json_array_length('{}');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot get array length of a non-array",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_17"
+    },
+    {
+      "sql": "SELECT jsonb_array_length('1');",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot get array length of a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1028_18"
+    },
+    {
+      "sql": "SELECT * FROM json_each_text('[null]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot deconstruct an array as an object",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "object_text_array"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_object_keys('[]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call jsonb_object_keys on an array",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "jsonb_keys_array"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('false')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot call json_array_elements_text on a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "text_scalar"
+    },
+    {
+      "sql": "SELECT json_array_length('null')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot get array length of a scalar",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "length_scalar"
+    },
+    {
+      "sql": "SELECT jsonb_array_length('{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "cannot get array length of a non-array",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "length_object"
+    },
+    {
+      "sql": "SELECT json_array_length(NULL),jsonb_array_length(NULL),json_typeof(NULL),jsonb_typeof(NULL),json_typeof('null'),jsonb_typeof('null')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_array_length",
+            "jsonb_array_length",
+            "json_typeof",
+            "jsonb_typeof",
+            "json_typeof",
+            "jsonb_typeof"
+          ],
+          "type_oids": [
+            23,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null,
+              "null",
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "length_nulls"
+    },
+    {
+      "sql": "SELECT * FROM json_each(NULL)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            114
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "member_nulls"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_array_elements_text(NULL)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "array_nulls"
+    },
+    {
+      "sql": "SELECT json_array_length('[\"\\\\\", [2,3], null]'), jsonb_array_length('[true]'),json_typeof('\"abc\"'),jsonb_typeof('12.3')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_array_length",
+            "jsonb_array_length",
+            "json_typeof",
+            "jsonb_typeof"
+          ],
+          "type_oids": [
+            23,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "3",
+              "1",
+              "string",
+              "number"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_types"
+    },
+    {
+      "sql": "SELECT * FROM json_each_text('{\"\\u0061\": \"x\\ty\", \"a\":null,\"z\":\"null\", \"d\":{ \"a\" : 1e20 }}') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "a",
+              "x\ty",
+              "1"
+            ],
+            [
+              "a",
+              null,
+              "2"
+            ],
+            [
+              "z",
+              "null",
+              "3"
+            ],
+            [
+              "d",
+              "{ \"a\" : 1e20 }",
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "each_escape"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_each_text('{\"aa\":42,\"x\":false,\"a\":12.3400,\"b\":{\"aa\":1,\"x\":2},\"x\":null}') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "a",
+              "12.3400",
+              "1"
+            ],
+            [
+              "b",
+              "{\"x\": 2, \"aa\": 1}",
+              "2"
+            ],
+            [
+              "x",
+              null,
+              "3"
+            ],
+            [
+              "aa",
+              "42",
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "binary_order"
+    },
+    {
+      "sql": "SELECT * FROM json_object_keys('{\"dup\":false,\"dup\":null,\"first\":1}') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_object_keys",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "dup",
+              "1"
+            ],
+            [
+              "dup",
+              "2"
+            ],
+            [
+              "first",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_keys"
+    },
+    {
+      "sql": "SELECT json_array_elements('[true, \"true\", null, {  \"b\": 2, \"a\": 1 }]')",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_array_elements"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "true"
+            ],
+            [
+              "\"true\""
+            ],
+            [
+              "null"
+            ],
+            [
+              "{  \"b\": 2, \"a\": 1 }"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_array"
+    },
+    {
+      "sql": "SELECT jsonb_array_elements('[1e2,1.30,\"x\",null]'),jsonb_typeof(jsonb_array_elements('[1e2,1.30,\"x\",null]'))",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_array_elements",
+            "jsonb_typeof"
+          ],
+          "type_oids": [
+            3802,
+            25
+          ],
+          "rows": [
+            [
+              "100",
+              "number"
+            ],
+            [
+              "1.30",
+              "number"
+            ],
+            [
+              "\"x\"",
+              "string"
+            ],
+            [
+              "null",
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_set"
+    },
+    {
+      "sql": "SELECT json_each('{\"c\":\"str\",\"b\":null,\"a\":{\"b\":1}}')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_each"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              "(c,\"\"\"str\"\"\")"
+            ],
+            [
+              "(b,null)"
+            ],
+            [
+              "(a,\"{\"\"b\"\":1}\")"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "each_set"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_object_keys('{\"bb\":2,\"a\":1,\"bb\":0}')",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_object_keys"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a"
+            ],
+            [
+              "bb"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "keys_set"
+    },
+    {
+      "sql": "SELECT value, value IS NULL FROM pg_catalog.jsonb_array_elements_text('[\"a\",123.00,null,{\"b\":1,\"aa\":2}]')",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value",
+            "?column?"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "a",
+              "f"
+            ],
+            [
+              "123.00",
+              "f"
+            ],
+            [
+              null,
+              "t"
+            ],
+            [
+              "{\"b\": 1, \"aa\": 2}",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "binary_elements_text"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.jsonb_each(from_json => '{\"a\":false}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            3802
+          ],
+          "rows": [
+            [
+              "a",
+              "false"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named"
+    },
+    {
+      "sql": "SELECT * FROM json_object_keys(from_json => '{\"a\":false}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function json_object_keys(from_json => unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts.",
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "badname"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[1]'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function json_array_elements(text) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts.",
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_type"
+    },
+    {
+      "sql": "SELECT value,value::text,value = '2.0'::jsonb AS same FROM jsonb_array_elements('[2,2.0,2.00]')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value",
+            "value",
+            "same"
+          ],
+          "type_oids": [
+            3802,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "t"
+            ],
+            [
+              "2.0",
+              "2.0",
+              "t"
+            ],
+            [
+              "2.00",
+              "2.00",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scale"
+    },
+    {
+      "sql": "SELECT value = '2.0'::jsonb AS same, count(*), array_agg(value::text ORDER BY value::text) AS members FROM jsonb_array_elements('[2,2.0,\"2\",null,{},[\"a\"],{\"b\":1,\"a\":2},{\"a\":2,\"b\":1}]') GROUP BY value ORDER BY value",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "same",
+            "count",
+            "members"
+          ],
+          "type_oids": [
+            16,
+            20,
+            1009
+          ],
+          "rows": [
+            [
+              "f",
+              "1",
+              "{\"null\"}"
+            ],
+            [
+              "f",
+              "1",
+              "{\"\\\"2\\\"\"}"
+            ],
+            [
+              "t",
+              "2",
+              "{2,2.0}"
+            ],
+            [
+              "f",
+              "1",
+              "{\"[\\\"a\\\"]\"}"
+            ],
+            [
+              "f",
+              "1",
+              "{\"{}\"}"
+            ],
+            [
+              "f",
+              "2",
+              "{\"{\\\"a\\\": 2, \\\"b\\\": 1}\",\"{\\\"a\\\": 2, \\\"b\\\": 1}\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compare"
+    },
+    {
+      "sql": "SELECT DISTINCT value FROM jsonb_array_elements('[2,2.0,false,\"x\",\"x\",null,[2], [2.0]]') ORDER BY value",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "null"
+            ],
+            [
+              "\"x\""
+            ],
+            [
+              "2"
+            ],
+            [
+              "false"
+            ],
+            [
+              "[2]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "distinct"
+    },
+    {
+      "sql": "SELECT l.key, r.key FROM jsonb_each('{\"x\":1,\"y\":\"s\",\"z\":null}') l JOIN jsonb_each('{\"q\":1.0,\"k\":null,\"t\":\"s\"}') r ON l.value = r.value ORDER BY l.key",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "key"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "x",
+              "q"
+            ],
+            [
+              "y",
+              "t"
+            ],
+            [
+              "z",
+              "k"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "join"
+    },
+    {
+      "sql": "SELECT oid,proname,proargtypes,prorettype,proretset,proisstrict,provolatile,proargnames,proallargtypes,proargmodes FROM pg_catalog.pg_proc WHERE oid IN (3207,3208,3210,3219,3465,3931,3932,3955,3956,3957,3958,3959,3968,3969) ORDER BY oid",
+      "command_tags": [
+        "SELECT 14"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proargtypes",
+            "prorettype",
+            "proretset",
+            "proisstrict",
+            "provolatile",
+            "proargnames",
+            "proallargtypes",
+            "proargmodes"
+          ],
+          "type_oids": [
+            26,
+            19,
+            30,
+            26,
+            16,
+            16,
+            18,
+            1009,
+            1028,
+            1002
+          ],
+          "rows": [
+            [
+              "3207",
+              "jsonb_array_length",
+              "3802",
+              "23",
+              "f",
+              "t",
+              "i",
+              null,
+              null,
+              null
+            ],
+            [
+              "3208",
+              "jsonb_each",
+              "3802",
+              "2249",
+              "t",
+              "t",
+              "i",
+              "{from_json,key,value}",
+              "{3802,25,3802}",
+              "{i,o,o}"
+            ],
+            [
+              "3210",
+              "jsonb_typeof",
+              "3802",
+              "25",
+              "f",
+              "t",
+              "i",
+              null,
+              null,
+              null
+            ],
+            [
+              "3219",
+              "jsonb_array_elements",
+              "3802",
+              "3802",
+              "t",
+              "t",
+              "i",
+              "{from_json,value}",
+              "{3802,3802}",
+              "{i,o}"
+            ],
+            [
+              "3465",
+              "jsonb_array_elements_text",
+              "3802",
+              "25",
+              "t",
+              "t",
+              "i",
+              "{from_json,value}",
+              "{3802,25}",
+              "{i,o}"
+            ],
+            [
+              "3931",
+              "jsonb_object_keys",
+              "3802",
+              "25",
+              "t",
+              "t",
+              "i",
+              null,
+              null,
+              null
+            ],
+            [
+              "3932",
+              "jsonb_each_text",
+              "3802",
+              "2249",
+              "t",
+              "t",
+              "i",
+              "{from_json,key,value}",
+              "{3802,25,25}",
+              "{i,o,o}"
+            ],
+            [
+              "3955",
+              "json_array_elements",
+              "114",
+              "114",
+              "t",
+              "t",
+              "i",
+              "{from_json,value}",
+              "{114,114}",
+              "{i,o}"
+            ],
+            [
+              "3956",
+              "json_array_length",
+              "114",
+              "23",
+              "f",
+              "t",
+              "i",
+              null,
+              null,
+              null
+            ],
+            [
+              "3957",
+              "json_object_keys",
+              "114",
+              "25",
+              "t",
+              "t",
+              "i",
+              null,
+              null,
+              null
+            ],
+            [
+              "3958",
+              "json_each",
+              "114",
+              "2249",
+              "t",
+              "t",
+              "i",
+              "{from_json,key,value}",
+              "{114,25,114}",
+              "{i,o,o}"
+            ],
+            [
+              "3959",
+              "json_each_text",
+              "114",
+              "2249",
+              "t",
+              "t",
+              "i",
+              "{from_json,key,value}",
+              "{114,25,25}",
+              "{i,o,o}"
+            ],
+            [
+              "3968",
+              "json_typeof",
+              "114",
+              "25",
+              "f",
+              "t",
+              "i",
+              null,
+              null,
+              null
+            ],
+            [
+              "3969",
+              "json_array_elements_text",
+              "114",
+              "25",
+              "t",
+              "t",
+              "i",
+              "{from_json,value}",
+              "{114,25}",
+              "{i,o}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pg_proc"
+    },
+    {
+      "sql": "CREATE SCHEMA j_shadows",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION j_shadows.json_typeof(json) RETURNS text LANGUAGE SQL IMMUTABLE RETURN 'shadow'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_routine"
+    },
+    {
+      "sql": "CREATE FUNCTION j_shadows.json_object_keys(json) RETURNS SETOF text LANGUAGE SQL AS 'SELECT ''user''::text'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_each"
+    },
+    {
+      "sql": "SET search_path = j_shadows, pg_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT json_typeof('1'::json), pg_catalog.json_typeof('1'::json)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_typeof",
+            "json_typeof"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "shadow",
+              "number"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalars"
+    },
+    {
+      "sql": "SELECT * FROM json_object_keys('{\"x\":1}'::json)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_object_keys"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "user"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_from"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.json_object_keys('{\"x\":1}'::json)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_object_keys"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog_from"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path_reset"
+    },
+    {
+      "sql": "CREATE TABLE j_docs (id int PRIMARY KEY, src json, js jsonb, CHECK (jsonb_typeof(js) = 'object'))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "docs"
+    },
+    {
+      "sql": "INSERT INTO j_docs VALUES (1,'{\"c\":1.20, \"a\":2,\"c\":null}','{\"x\":1,\"s\":null}'), (2,'{\"d\":\"\\u0061\"}','{\"d\":1.0,\"q\":[2]}')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "load"
+    },
+    {
+      "sql": "CREATE VIEW j_view AS SELECT id,e.key,e.value,e.ordinality FROM j_docs CROSS JOIN LATERAL json_each(src) WITH ORDINALITY AS e",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE VIEW jb_view AS SELECT id,e.key,e.value FROM j_docs CROSS JOIN LATERAL jsonb_each(js) AS e",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "typed_view"
+    },
+    {
+      "sql": "CREATE TABLE j_lookup(k jsonb PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index_table"
+    },
+    {
+      "sql": "INSERT INTO j_lookup VALUES ('1'), ('null'), ('[2]')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index_insert"
+    },
+    {
+      "sql": "SELECT * FROM j_view ORDER BY id, ordinality",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "key",
+            "value",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            114,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "c",
+              "1.20",
+              "1"
+            ],
+            [
+              "1",
+              "a",
+              "2",
+              "2"
+            ],
+            [
+              "1",
+              "c",
+              "null",
+              "3"
+            ],
+            [
+              "2",
+              "d",
+              "\"\\u0061\"",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM jb_view ORDER BY id, key",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25,
+            3802
+          ],
+          "rows": [
+            [
+              "1",
+              "s",
+              "null"
+            ],
+            [
+              "1",
+              "x",
+              "1"
+            ],
+            [
+              "2",
+              "d",
+              "1.0"
+            ],
+            [
+              "2",
+              "q",
+              "[2]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_text"
+    },
+    {
+      "sql": "SELECT id, key, value FROM jb_view JOIN j_lookup ON (k = value) ORDER BY id, key",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            25,
+            3802
+          ],
+          "rows": [
+            [
+              "1",
+              "s",
+              "null"
+            ],
+            [
+              "1",
+              "x",
+              "1"
+            ],
+            [
+              "2",
+              "d",
+              "1.0"
+            ],
+            [
+              "2",
+              "q",
+              "[2]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    },
+    {
+      "sql": "INSERT INTO j_docs VALUES (3, 'null', '[1]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"j_docs\" violates check constraint \"j_docs_js_check\"",
+        "detail": "Failing row contains (3, null, [1]).",
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "constraint"
+    },
+    {
+      "sql": "SELECT 'not json'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"not\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: not..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "cast_binary"
+    },
+    {
+      "sql": "SELECT jsonb_array_length('[\n  0,\n  invalid, 1]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"invalid\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 3:   invalid..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "more_lines"
+    },
+    {
+      "sql": "SELECT * FROM json_each('{\"abc\": 1, \"long long long long long long long long long\": 2, \"x\": broken }')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"broken\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: ...ng long long long long long long\": 2, \"x\": broken..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "truncated"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_object_keys('{\"소리\": \"테스트문자열에여러가지문자가들어갑니다\", \"뒤\": 틀림}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"틀림\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: ...러가지문자가들어갑니다\", \"뒤\": 틀림..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "utf8"
+    },
+    {
+      "sql": "SELECT json_typeof('{key:42}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"key\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: {key..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "key_bad"
+    },
+    {
+      "sql": "SELECT json_typeof('tr')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"tr\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: tr"
+      },
+      "results": [],
+      "notices": [],
+      "id": "token_end"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "The input string ended unexpectedly.",
+        "hint": null,
+        "context": "JSON data, line 1: "
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_string"
+    },
+    {
+      "sql": "SELECT json_typeof('[\n  \n')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "The input string ended unexpectedly.",
+        "hint": null,
+        "context": "JSON data, line 3: "
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_line"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('true false')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected end of input, but found \"false\".",
+        "hint": null,
+        "context": "JSON data, line 1: true false"
+      },
+      "results": [],
+      "notices": [],
+      "id": "trailing_characters"
+    },
+    {
+      "sql": "SELECT json_array_length('[12 34.56]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected \",\" or \"]\", but found \"34.56\".",
+        "hint": null,
+        "context": "JSON data, line 1: [12 34.56..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "number_twice"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_array_elements_text('[1,]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected JSON value, but found \"]\".",
+        "hint": null,
+        "context": "JSON data, line 1: [1,]"
+      },
+      "results": [],
+      "notices": [],
+      "id": "trailing_comma"
+    },
+    {
+      "sql": "SELECT json_typeof('\"bad\\z\"')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Escape sequence \"\\z\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: \"bad\\z..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "backslash"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[\"missing')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"\"missing\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"missing"
+      },
+      "results": [],
+      "notices": [],
+      "id": "unterminated"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('{\"a\" \"xyz\"}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected \":\", but found \"\"xyz\"\".",
+        "hint": null,
+        "context": "JSON data, line 1: {\"a\" \"xyz\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "unquoted"
+    },
+    {
+      "sql": "SELECT json_typeof('{\"abc\" 0}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected \":\", but found \"0\".",
+        "hint": null,
+        "context": "JSON data, line 1: {\"abc\" 0..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_colon"
+    },
+    {
+      "sql": "SELECT json_array_length('falseish')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"falseish\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: falseish"
+      },
+      "results": [],
+      "notices": [],
+      "id": "false_suffix"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('[@]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"@\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: [@..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "misplaced"
+    },
+    {
+      "sql": "SELECT * FROM json_each_text('{\"a\":1,}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected string, but found \"}\".",
+        "hint": null,
+        "context": "JSON data, line 1: {\"a\":1,}"
+      },
+      "results": [],
+      "notices": [],
+      "id": "trailing"
+    },
+    {
+      "sql": "SELECT json_typeof('1e+')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"1e+\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: 1e+"
+      },
+      "results": [],
+      "notices": [],
+      "id": "exponent"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('01')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"01\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: 01"
+      },
+      "results": [],
+      "notices": [],
+      "id": "leading_zero"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('-')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"-\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: -"
+      },
+      "results": [],
+      "notices": [],
+      "id": "dash"
+    },
+    {
+      "sql": "SELECT jsonb_typeof('\"a\nb\"')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Character with value 0x0a must be escaped.",
+        "hint": null,
+        "context": "JSON data, line 1: \"a"
+      },
+      "results": [],
+      "notices": [],
+      "id": "newline"
+    },
+    {
+      "sql": "SELECT json_typeof('[\"\\u123k\"]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\u123k..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "non_hex"
+    }
+  ]
+}

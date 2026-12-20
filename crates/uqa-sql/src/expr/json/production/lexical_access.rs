@@ -47,7 +47,14 @@ pub(super) fn extract<K: std::borrow::Borrow<Value>>(
         };
         selected = selected.start + child.start..selected.start + child.end;
     }
-    let source = &text[selected];
+    render(&text[selected], as_text, control)
+}
+
+pub(super) fn render(
+    source: &str,
+    as_text: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
     if as_text {
         let mut reader = JsonReader::with_control(source, control);
         match next(&mut reader, source, control)?.token {
@@ -126,7 +133,7 @@ fn child_range(
     }
 }
 
-fn value_range(
+pub(super) fn value_range(
     reader: &mut JsonReader<'_, '_>,
     first: JsonEvent<'_>,
     text: &str,
@@ -149,7 +156,7 @@ fn value_range(
     Ok(range)
 }
 
-fn next<'a>(
+pub(super) fn next<'a>(
     reader: &mut JsonReader<'a, '_>,
     text: &str,
     control: &ProductionControl<'_>,
@@ -183,7 +190,7 @@ fn next<'a>(
     Ok(event)
 }
 
-fn read_error(error: JsonReadError, text: &str) -> SQLError {
+pub(super) fn read_error(error: JsonReadError, text: &str) -> SQLError {
     match error {
         JsonReadError::Memory(error) => error.into(),
         JsonReadError::Cancelled(error) => error.into(),

@@ -161,6 +161,11 @@ fn builtin_types<'a>(
         )?;
         return fixed(&model.types, control);
     }
+    if let Some(function) =
+        crate::catalog::builtin_routines::JSONFunction::table(name.as_str(), request.binding)
+    {
+        return fixed(function.columns(), control);
+    }
     if let Some(outputs) = super::FixedRecordOutput::for_call(name.as_str(), request.binding) {
         return fixed(outputs.types, control);
     }
@@ -192,15 +197,10 @@ fn builtin_types<'a>(
             push_type(&mut output, Some(ty), control)?;
             Ok(output)
         }
-        "pg_listening_channels"
-        | "regexp_split_to_table"
-        | "string_to_table"
-        | "json_object_keys"
-        | "jsonb_object_keys"
-        | "json_array_elements_text"
-        | "jsonb_array_elements_text" => fixed(&[ColumnType::Text], control),
-        "analyze_text" | "jsonb_array_elements" => fixed(&[ColumnType::JsonB], control),
-        "json_array_elements" => fixed(&[ColumnType::Json], control),
+        "pg_listening_channels" | "regexp_split_to_table" | "string_to_table" => {
+            fixed(&[ColumnType::Text], control)
+        }
+        "analyze_text" => fixed(&[ColumnType::JsonB], control),
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" => fixed(
             &[ColumnType::BigInteger, ColumnType::DoublePrecision],

@@ -10,16 +10,14 @@ use super::{
     context::TableFunctionContext,
     dispatch::build_table_function_rows_with_row,
     returned_table_function_rows, returned_table_function_stream,
-    values::{
-        generate_series_values, json_array_values, json_each_rows, json_object_key_values,
-        string_to_table_values,
-    },
+    values::{generate_series_values, string_to_table_values},
     ResultColumns, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
+use uqa_sql::catalog::builtin_routines::JSONFunction;
 use uqa_sql::catalog::extensions::ModelReport;
 use uqa_sql::catalog::record_function::CatalogRecord;
 use uqa_sql::SQLError;
@@ -128,6 +126,11 @@ fn streaming_builtin<'a>(
     if ModelReport::for_call(call.name, call.binding).is_some() {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(call.name)));
     }
+    if let Some(function) = JSONFunction::table(call.name, call.binding) {
+        return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
+            function.entry.name,
+        )));
+    }
     if let Some(operation) = CatalogRecord::for_call(call.name, call.binding) {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             operation.identity().name,
@@ -144,16 +147,6 @@ fn streaming_builtin<'a>(
             | "regexp_matches"
             | "regexp_split_to_table"
             | "string_to_table"
-            | "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-            | "json_object_keys"
-            | "jsonb_object_keys"
-            | "json_each"
-            | "jsonb_each"
-            | "json_each_text"
-            | "jsonb_each_text"
             | "aclexplode"
     )
     .then_some(lower))
@@ -346,6 +339,18 @@ fn stream_catalog_overload(
     }
     let call = TableFunctionCall { binding, ..call };
     let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
+    if let Some(function) = JSONFunction::table(call.name, binding) {
+        let [(_, argument)] = call_args.as_slice() else {
+            return Err(uqa_sql::expr::unknown_function_error(name, &call_args));
+        };
+        let rows = uqa_sql::expr::json_member_rows(function, argument, &names.control)?;
+        return Ok(TableFunctionRows::new(
+            columns,
+            crate::SQLRowStream::new(
+                rows.map(|row| Ok(crate::PhysicalRow::from_produced_values(row))),
+            ),
+        ));
+    }
     if let Some(report) = ModelReport::for_call(call.name, binding) {
         ModelReport::check_arguments(call_args.len())?;
         let rows = crate::catalog::extensions::instances::reports::rows(
@@ -725,14 +730,6 @@ fn builtin_value_rows(
             );
         }
         "string_to_table" => string_to_table_values(evaluated)?,
-        "json_array_elements"
-        | "jsonb_array_elements"
-        | "json_array_elements_text"
-        | "jsonb_array_elements_text" => json_array_values(lower, evaluated)?,
-        "json_object_keys" | "jsonb_object_keys" => json_object_key_values(lower, evaluated)?,
-        "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" => {
-            return json_each_rows(lower, evaluated);
-        }
         "aclexplode" => {
             return super::acl::aclexplode_rows(&|name| context.session.role_oid(name), evaluated);
         }

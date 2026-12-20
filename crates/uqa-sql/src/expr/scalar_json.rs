@@ -19,7 +19,9 @@ pub(super) fn eval_session_json(
     if let Some(operation) = ValueOutput::json(name) {
         return Some(output(operation, args, catalog));
     }
-    matches!(name, "json_object_keys" | "jsonb_object_keys").then(|| object_keys(args))
+    let function = crate::catalog::builtin_routines::JSONFunction::lookup(name)?;
+    (function.operation == crate::catalog::builtin_routines::JSONOperation::Keys)
+        .then(|| object_keys(function, args))
 }
 
 pub(super) fn output(
@@ -73,20 +75,21 @@ pub(super) fn eval_json_functions_with_control(
     json::evaluate(name, args, control)
 }
 
-fn object_keys(args: &[Value]) -> Result<Value> {
-    if args.len() != 1 {
-        return Err(SQLError::TypeMismatch(
-            "json_object_keys takes 1 arg".into(),
-        ));
-    }
-    match json::parse_json(&super::value_to_string(&args[0])?)? {
-        serde_json::Value::Object(map) => Ok(Value::List(
-            map.into_iter().map(|(key, _)| Value::Str(key)).collect(),
-        )),
-        _ => Err(SQLError::TypeMismatch(
-            "json_object_keys: argument is not an object".into(),
-        )),
-    }
+fn object_keys(
+    function: crate::catalog::builtin_routines::JSONFunction,
+    args: &[Value],
+) -> Result<Value> {
+    let [value] = args else {
+        return Err(SQLError::TypeMismatch(format!(
+            "{} takes 1 arg",
+            function.entry.name
+        )));
+    };
+    Ok(Value::List(
+        json::json_member_rows(function, value, &ProductionControl::uncontrolled())?
+            .flat_map(|row| row.into_uncontrolled().expect("ordinary object key"))
+            .collect(),
+    ))
 }
 
 #[cfg(test)]

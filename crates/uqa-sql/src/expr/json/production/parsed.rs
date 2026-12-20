@@ -16,7 +16,7 @@ pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node>
     let mut reader = JsonReader::with_control(text, control).with_depth_limit(127);
     parse_node(&mut reader, control).map_err(|error| match error {
         JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => {
-            super::super::diagnostics::invalid_input(text, reader.syntax_position())
+            super::super::diagnostics::invalid_input(text, &reader, control)
         }
         JsonReadError::Memory(error) => error.into(),
         JsonReadError::Cancelled(error) => error.into(),

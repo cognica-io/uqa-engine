@@ -418,6 +418,7 @@ pub(crate) fn resolve_table_function_binding_for_types(
 
 fn has_builtin_table_function_overloads(name: &str) -> bool {
     crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
+        || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
         || matches!(
             name,
             "generate_series"
@@ -426,16 +427,6 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
                 | "regexp_matches"
                 | "regexp_split_to_table"
                 | "string_to_table"
-                | "json_array_elements"
-                | "jsonb_array_elements"
-                | "json_array_elements_text"
-                | "jsonb_array_elements_text"
-                | "json_object_keys"
-                | "jsonb_object_keys"
-                | "json_each"
-                | "jsonb_each"
-                | "json_each_text"
-                | "jsonb_each_text"
                 | "pg_get_sequence_data"
                 | "ts_token_type"
                 | "pg_sequence_parameters"
@@ -460,6 +451,7 @@ fn builtin_table_function_overloads(
 
 pub fn is_builtin_table_function(name: &str) -> bool {
     crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
+        || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
         || matches!(
             name,
             "generate_series"
@@ -468,16 +460,6 @@ pub fn is_builtin_table_function(name: &str) -> bool {
                 | "regexp_matches"
                 | "regexp_split_to_table"
                 | "string_to_table"
-                | "json_array_elements"
-                | "jsonb_array_elements"
-                | "json_array_elements_text"
-                | "jsonb_array_elements_text"
-                | "json_object_keys"
-                | "jsonb_object_keys"
-                | "json_each"
-                | "jsonb_each"
-                | "json_each_text"
-                | "jsonb_each_text"
                 | "pg_get_sequence_data"
                 | "ts_token_type"
                 | "pg_sequence_parameters"
@@ -583,11 +565,8 @@ pub fn table_function_column_types(
 
 pub fn is_json_array_table_function(name: &str) -> bool {
     matches!(
-        name,
-        "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
+        crate::catalog::builtin_routines::JSONFunction::lookup(name).map(|f| f.operation),
+        Some(crate::catalog::builtin_routines::JSONOperation::Elements { .. })
     )
 }
 

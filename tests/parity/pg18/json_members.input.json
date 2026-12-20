@@ -1,0 +1,420 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1037_1",
+      "sql": "SELECT * FROM json_each('{\"b\": 1,  \"a\": 1e2, \"a\": [1.50, {\"d\": 1,  \"c\": 2}]}');"
+    },
+    {
+      "id": "i1037_2",
+      "sql": "SELECT * FROM json_each_text('{\"b\": 1,  \"a\": 1e2, \"a\": \"x\"}');"
+    },
+    {
+      "id": "i1037_3",
+      "sql": "SELECT * FROM json_object_keys('{\"b\": 1, \"a\": 2, \"a\": 3}');"
+    },
+    {
+      "id": "i1037_4",
+      "sql": "SELECT * FROM json_array_elements('[1.50, 1e2, {\"d\": 1,  \"c\": 2}, \"x\", null]');"
+    },
+    {
+      "id": "i1037_5",
+      "sql": "SELECT * FROM json_array_elements_text('[1e2, {\"d\": 1,  \"c\": 2}]');"
+    },
+    {
+      "id": "i1037_6",
+      "sql": "SELECT key, value FROM json_each('{\"\\u0062\": \"\\u0041\"}');"
+    },
+    {
+      "id": "i1037_7",
+      "sql": "SELECT value IS NULL, json_typeof(value) FROM json_each('{\"a\": null}');"
+    },
+    {
+      "id": "i1037_8",
+      "sql": "SELECT value -> 'c' FROM json_each('{\"a\": {\"c\": 1e2}}');"
+    },
+    {
+      "id": "i1037_9",
+      "sql": "SELECT json_object_keys('{\"b\": 1, \"a\": 2, \"a\": 3}');"
+    },
+    {
+      "id": "i1037_10",
+      "sql": "SELECT key, value FROM jsonb_each('{\"b\": 1e2, \"a\": {\"d\": 1,  \"c\": [1.50, true]}, \"e\": \"x\", \"f\": null}');"
+    },
+    {
+      "id": "i1037_11",
+      "sql": "SELECT value IS NULL, jsonb_typeof(value) FROM jsonb_array_elements('[null]');"
+    },
+    {
+      "id": "i1037_12",
+      "sql": "SELECT * FROM jsonb_object_keys('{\"aa\": 1, \"b\": 2}');"
+    },
+    {
+      "id": "i1013_1",
+      "sql": "SELECT key FROM jsonb_each('{\"a\": 2, \"b\": 3}') WHERE value = '2'::jsonb;"
+    },
+    {
+      "id": "i1013_2",
+      "sql": "SELECT value = '2'::jsonb, value = '2.0'::jsonb FROM jsonb_each('{\"a\": 2}');"
+    },
+    {
+      "id": "i1013_3",
+      "sql": "SELECT value = '\"x\"'::jsonb FROM jsonb_each('{\"a\": \"x\"}');"
+    },
+    {
+      "id": "i1013_4",
+      "sql": "SELECT value = 'true'::jsonb FROM jsonb_each('{\"a\": true}');"
+    },
+    {
+      "id": "i1013_5",
+      "sql": "SELECT value = '[1]'::jsonb FROM jsonb_each('{\"a\": [1]}');"
+    },
+    {
+      "id": "i1013_6",
+      "sql": "SELECT value = '2'::jsonb FROM jsonb_array_elements('[2]');"
+    },
+    {
+      "id": "i1013_7",
+      "sql": "SELECT ('{\"a\": 2}'::jsonb -> 'a') = '2'::jsonb;"
+    },
+    {
+      "id": "i1028_1",
+      "sql": "SELECT * FROM json_each('not json');"
+    },
+    {
+      "id": "i1028_2",
+      "sql": "SELECT * FROM jsonb_each('{\"a\": 1');"
+    },
+    {
+      "id": "i1028_3",
+      "sql": "SELECT json_typeof('nope');"
+    },
+    {
+      "id": "i1028_4",
+      "sql": "SELECT jsonb_typeof('{\"a\":');"
+    },
+    {
+      "id": "i1028_5",
+      "sql": "SELECT 'not json'::json;"
+    },
+    {
+      "id": "i1028_6",
+      "sql": "SELECT json_array_length('nope');"
+    },
+    {
+      "id": "i1028_7",
+      "sql": "SELECT * FROM json_each('[1]');"
+    },
+    {
+      "id": "i1028_8",
+      "sql": "SELECT * FROM json_each('1');"
+    },
+    {
+      "id": "i1028_9",
+      "sql": "SELECT * FROM jsonb_each('[1]');"
+    },
+    {
+      "id": "i1028_10",
+      "sql": "SELECT * FROM jsonb_each_text('5');"
+    },
+    {
+      "id": "i1028_11",
+      "sql": "SELECT * FROM json_array_elements('{}');"
+    },
+    {
+      "id": "i1028_12",
+      "sql": "SELECT * FROM json_array_elements('1');"
+    },
+    {
+      "id": "i1028_13",
+      "sql": "SELECT * FROM jsonb_array_elements('{}');"
+    },
+    {
+      "id": "i1028_14",
+      "sql": "SELECT * FROM jsonb_array_elements_text('\"x\"');"
+    },
+    {
+      "id": "i1028_15",
+      "sql": "SELECT * FROM json_object_keys('[1]');"
+    },
+    {
+      "id": "i1028_16",
+      "sql": "SELECT * FROM jsonb_object_keys('1');"
+    },
+    {
+      "id": "i1028_17",
+      "sql": "SELECT json_array_length('{}');"
+    },
+    {
+      "id": "i1028_18",
+      "sql": "SELECT jsonb_array_length('1');"
+    },
+    {
+      "id": "object_text_array",
+      "sql": "SELECT * FROM json_each_text('[null]')"
+    },
+    {
+      "id": "jsonb_keys_array",
+      "sql": "SELECT * FROM jsonb_object_keys('[]')"
+    },
+    {
+      "id": "text_scalar",
+      "sql": "SELECT * FROM json_array_elements_text('false')"
+    },
+    {
+      "id": "length_scalar",
+      "sql": "SELECT json_array_length('null')"
+    },
+    {
+      "id": "length_object",
+      "sql": "SELECT jsonb_array_length('{}')"
+    },
+    {
+      "id": "length_nulls",
+      "sql": "SELECT json_array_length(NULL),jsonb_array_length(NULL),json_typeof(NULL),jsonb_typeof(NULL),json_typeof('null'),jsonb_typeof('null')"
+    },
+    {
+      "id": "member_nulls",
+      "sql": "SELECT * FROM json_each(NULL)"
+    },
+    {
+      "id": "array_nulls",
+      "sql": "SELECT * FROM jsonb_array_elements_text(NULL)"
+    },
+    {
+      "id": "text_types",
+      "sql": "SELECT json_array_length('[\"\\\\\", [2,3], null]'), jsonb_array_length('[true]'),json_typeof('\"abc\"'),jsonb_typeof('12.3')"
+    },
+    {
+      "id": "each_escape",
+      "sql": "SELECT * FROM json_each_text('{\"\\u0061\": \"x\\ty\", \"a\":null,\"z\":\"null\", \"d\":{ \"a\" : 1e20 }}') WITH ORDINALITY"
+    },
+    {
+      "id": "binary_order",
+      "sql": "SELECT * FROM jsonb_each_text('{\"aa\":42,\"x\":false,\"a\":12.3400,\"b\":{\"aa\":1,\"x\":2},\"x\":null}') WITH ORDINALITY"
+    },
+    {
+      "id": "text_keys",
+      "sql": "SELECT * FROM json_object_keys('{\"dup\":false,\"dup\":null,\"first\":1}') WITH ORDINALITY"
+    },
+    {
+      "id": "typed_array",
+      "sql": "SELECT json_array_elements('[true, \"true\", null, {  \"b\": 2, \"a\": 1 }]')"
+    },
+    {
+      "id": "typed_set",
+      "sql": "SELECT jsonb_array_elements('[1e2,1.30,\"x\",null]'),jsonb_typeof(jsonb_array_elements('[1e2,1.30,\"x\",null]'))"
+    },
+    {
+      "id": "each_set",
+      "sql": "SELECT json_each('{\"c\":\"str\",\"b\":null,\"a\":{\"b\":1}}')"
+    },
+    {
+      "id": "keys_set",
+      "sql": "SELECT pg_catalog.jsonb_object_keys('{\"bb\":2,\"a\":1,\"bb\":0}')"
+    },
+    {
+      "id": "binary_elements_text",
+      "sql": "SELECT value, value IS NULL FROM pg_catalog.jsonb_array_elements_text('[\"a\",123.00,null,{\"b\":1,\"aa\":2}]')"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT * FROM pg_catalog.jsonb_each(from_json => '{\"a\":false}')"
+    },
+    {
+      "id": "badname",
+      "sql": "SELECT * FROM json_object_keys(from_json => '{\"a\":false}')"
+    },
+    {
+      "id": "wrong_type",
+      "sql": "SELECT * FROM json_array_elements('[1]'::text)"
+    },
+    {
+      "id": "scale",
+      "sql": "SELECT value,value::text,value = '2.0'::jsonb AS same FROM jsonb_array_elements('[2,2.0,2.00]')"
+    },
+    {
+      "id": "compare",
+      "sql": "SELECT value = '2.0'::jsonb AS same, count(*), array_agg(value::text ORDER BY value::text) AS members FROM jsonb_array_elements('[2,2.0,\"2\",null,{},[\"a\"],{\"b\":1,\"a\":2},{\"a\":2,\"b\":1}]') GROUP BY value ORDER BY value"
+    },
+    {
+      "id": "distinct",
+      "sql": "SELECT DISTINCT value FROM jsonb_array_elements('[2,2.0,false,\"x\",\"x\",null,[2], [2.0]]') ORDER BY value"
+    },
+    {
+      "id": "join",
+      "sql": "SELECT l.key, r.key FROM jsonb_each('{\"x\":1,\"y\":\"s\",\"z\":null}') l JOIN jsonb_each('{\"q\":1.0,\"k\":null,\"t\":\"s\"}') r ON l.value = r.value ORDER BY l.key"
+    },
+    {
+      "id": "pg_proc",
+      "sql": "SELECT oid,proname,proargtypes,prorettype,proretset,proisstrict,provolatile,proargnames,proallargtypes,proargmodes FROM pg_catalog.pg_proc WHERE oid IN (3207,3208,3210,3219,3465,3931,3932,3955,3956,3957,3958,3959,3968,3969) ORDER BY oid"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA j_shadows"
+    },
+    {
+      "id": "shadow_routine",
+      "sql": "CREATE FUNCTION j_shadows.json_typeof(json) RETURNS text LANGUAGE SQL IMMUTABLE RETURN 'shadow'"
+    },
+    {
+      "id": "shadow_each",
+      "sql": "CREATE FUNCTION j_shadows.json_object_keys(json) RETURNS SETOF text LANGUAGE SQL AS 'SELECT ''user''::text'"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = j_shadows, pg_catalog, public"
+    },
+    {
+      "id": "scalars",
+      "sql": "SELECT json_typeof('1'::json), pg_catalog.json_typeof('1'::json)"
+    },
+    {
+      "id": "shadow_from",
+      "sql": "SELECT * FROM json_object_keys('{\"x\":1}'::json)"
+    },
+    {
+      "id": "catalog_from",
+      "sql": "SELECT * FROM pg_catalog.json_object_keys('{\"x\":1}'::json)"
+    },
+    {
+      "id": "path_reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "docs",
+      "sql": "CREATE TABLE j_docs (id int PRIMARY KEY, src json, js jsonb, CHECK (jsonb_typeof(js) = 'object'))"
+    },
+    {
+      "id": "load",
+      "sql": "INSERT INTO j_docs VALUES (1,'{\"c\":1.20, \"a\":2,\"c\":null}','{\"x\":1,\"s\":null}'), (2,'{\"d\":\"\\u0061\"}','{\"d\":1.0,\"q\":[2]}')"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW j_view AS SELECT id,e.key,e.value,e.ordinality FROM j_docs CROSS JOIN LATERAL json_each(src) WITH ORDINALITY AS e"
+    },
+    {
+      "id": "typed_view",
+      "sql": "CREATE VIEW jb_view AS SELECT id,e.key,e.value FROM j_docs CROSS JOIN LATERAL jsonb_each(js) AS e"
+    },
+    {
+      "id": "index_table",
+      "sql": "CREATE TABLE j_lookup(k jsonb PRIMARY KEY)"
+    },
+    {
+      "id": "index_insert",
+      "sql": "INSERT INTO j_lookup VALUES ('1'), ('null'), ('[2]')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM j_view ORDER BY id, ordinality"
+    },
+    {
+      "id": "stored_text",
+      "sql": "SELECT * FROM jb_view ORDER BY id, key"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT id, key, value FROM jb_view JOIN j_lookup ON (k = value) ORDER BY id, key"
+    },
+    {
+      "id": "constraint",
+      "sql": "INSERT INTO j_docs VALUES (3, 'null', '[1]')"
+    },
+    {
+      "id": "cast_binary",
+      "sql": "SELECT 'not json'::jsonb"
+    },
+    {
+      "id": "more_lines",
+      "sql": "SELECT jsonb_array_length('[\n  0,\n  invalid, 1]')"
+    },
+    {
+      "id": "truncated",
+      "sql": "SELECT * FROM json_each('{\"abc\": 1, \"long long long long long long long long long\": 2, \"x\": broken }')"
+    },
+    {
+      "id": "utf8",
+      "sql": "SELECT * FROM jsonb_object_keys('{\"소리\": \"테스트문자열에여러가지문자가들어갑니다\", \"뒤\": 틀림}')"
+    },
+    {
+      "id": "key_bad",
+      "sql": "SELECT json_typeof('{key:42}')"
+    },
+    {
+      "id": "token_end",
+      "sql": "SELECT json_typeof('tr')"
+    },
+    {
+      "id": "empty_string",
+      "sql": "SELECT jsonb_typeof('')"
+    },
+    {
+      "id": "empty_line",
+      "sql": "SELECT json_typeof('[\n  \n')"
+    },
+    {
+      "id": "trailing_characters",
+      "sql": "SELECT jsonb_typeof('true false')"
+    },
+    {
+      "id": "number_twice",
+      "sql": "SELECT json_array_length('[12 34.56]')"
+    },
+    {
+      "id": "trailing_comma",
+      "sql": "SELECT * FROM jsonb_array_elements_text('[1,]')"
+    },
+    {
+      "id": "backslash",
+      "sql": "SELECT json_typeof('\"bad\\z\"')"
+    },
+    {
+      "id": "unterminated",
+      "sql": "SELECT * FROM json_array_elements_text('[\"missing')"
+    },
+    {
+      "id": "unquoted",
+      "sql": "SELECT jsonb_typeof('{\"a\" \"xyz\"}')"
+    },
+    {
+      "id": "missing_colon",
+      "sql": "SELECT json_typeof('{\"abc\" 0}')"
+    },
+    {
+      "id": "false_suffix",
+      "sql": "SELECT json_array_length('falseish')"
+    },
+    {
+      "id": "misplaced",
+      "sql": "SELECT jsonb_typeof('[@]')"
+    },
+    {
+      "id": "trailing",
+      "sql": "SELECT * FROM json_each_text('{\"a\":1,}')"
+    },
+    {
+      "id": "exponent",
+      "sql": "SELECT json_typeof('1e+')"
+    },
+    {
+      "id": "leading_zero",
+      "sql": "SELECT jsonb_typeof('01')"
+    },
+    {
+      "id": "dash",
+      "sql": "SELECT jsonb_typeof('-')"
+    },
+    {
+      "id": "newline",
+      "sql": "SELECT jsonb_typeof('\"a\nb\"')"
+    },
+    {
+      "id": "non_hex",
+      "sql": "SELECT json_typeof('[\"\\u123k\"]')"
+    }
+  ]
+}

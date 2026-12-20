@@ -208,6 +208,14 @@ fn selected_scalar(
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let [(None, value)] = arguments {
+        if let Some(function) =
+            crate::catalog::builtin_routines::JSONFunction::for_call(name, binding)
+                .filter(|f| !f.returns_set())
+        {
+            return Some(super::super::json::inspect(function, value, control));
+        }
+    }
     match arguments {
         [(None, value)] => crate::catalog::builtin_routines::UnaryFunction::for_call(name, binding)
             .map(|operation| super::super::scalar_math::evaluate_unary(operation, value, control)),

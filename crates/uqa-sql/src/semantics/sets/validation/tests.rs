@@ -74,9 +74,23 @@ fn unbound_stored_set_calls_select_the_catalog_declaration_and_bound_calls_keep_
         resolve("regexp_matches", Some(&selected), &arguments).unwrap(),
         None
     );
-    // A set function outside the fixed signatures stays unbound.
+    let json = resolve("json_array_elements", None, &[text("[1]")])
+        .unwrap()
+        .unwrap();
+    assert_eq!(json.name.as_ref(), "pg_catalog.json_array_elements");
+    assert_eq!(json.argument_types, ["json"]);
+    assert!(json.builtin);
     assert_eq!(
-        resolve("json_array_elements", None, &[text("[1]")]).unwrap(),
+        i64::from(json.builtin_oid.unwrap().get()),
+        crate::catalog::builtin_routines::json::ELEMENTS.entry.oid
+    );
+    assert_eq!(
+        resolve("json_array_elements", Some(&json), &[text("[1]")]).unwrap(),
+        None
+    );
+    // An unresolved set call in another schema stays unbound.
+    assert_eq!(
+        resolve("app.json_array_elements", None, &[text("[1]")]).unwrap(),
         None
     );
     let error = resolve(

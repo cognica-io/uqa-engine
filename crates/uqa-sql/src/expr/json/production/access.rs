@@ -137,6 +137,15 @@ fn extract<K: std::borrow::Borrow<Value>>(
         };
         current = next;
     }
+    render(current, as_text, jsonb, control)
+}
+
+pub(super) fn render(
+    current: &Node,
+    as_text: bool,
+    jsonb: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
     if as_text {
         match current {
             Node::Null => inline(Value::Null, control),

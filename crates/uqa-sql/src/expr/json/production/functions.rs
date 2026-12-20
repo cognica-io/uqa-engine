@@ -22,12 +22,21 @@ pub(in crate::expr) fn evaluate(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(function) =
+        crate::catalog::builtin_routines::JSONFunction::lookup(name).filter(|f| !f.returns_set())
+    {
+        let [value] = args else {
+            return Some(Err(SQLError::TypeMismatch(format!(
+                "{} takes 1 arg",
+                function.entry.name
+            ))));
+        };
+        return Some(super::inspect(function, value, control));
+    }
     if let Some(operation) = ScalarOperator::json_existence_function(name) {
         return Some(exists(operation, args, control));
     }
     Some(match name {
-        "json_typeof" | "jsonb_typeof" => typeof_value(args, control),
-        "json_array_length" | "jsonb_array_length" => array_length(args, control),
         "json_extract_path" | "jsonb_extract_path" => {
             access::extract_path(args, false, name.starts_with("jsonb"), control)
         }
@@ -47,31 +56,7 @@ pub(in crate::expr) fn evaluate(
     })
 }
 
-fn typeof_value(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
-    let [value] = args else {
-        return Err(SQLError::TypeMismatch("json_typeof takes 1 arg".into()));
-    };
-    control.check()?;
-    let name = match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Int(_) | Value::Float(_) | Value::Decimal(_) => "number",
-        Value::Json(text) | Value::JsonB(text) => type_name(&parsed::parse(text, control)?),
-        Value::List(_) => "array",
-        Value::Map(_) => "object",
-        Value::Str(text) => parsed::parse_optional(text, control)?
-            .as_ref()
-            .map_or("string", type_name),
-        other => {
-            return Err(SQLError::TypeMismatch(format!(
-                "json_typeof: unsupported {other:?}"
-            )));
-        }
-    };
-    text_value(control.copy_text(name)?, None, control)
-}
-
-fn type_name(node: &Node) -> &'static str {
+pub(super) fn type_name(node: &Node) -> &'static str {
     match node {
         Node::Null => "null",
         Node::Bool(_) => "boolean",
@@ -80,23 +65,6 @@ fn type_name(node: &Node) -> &'static str {
         Node::Array(_) => "array",
         Node::Object(_) => "object",
     }
-}
-
-fn array_length(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
-    let [value] = args else {
-        return Err(SQLError::TypeMismatch(
-            "json_array_length takes 1 arg".into(),
-        ));
-    };
-    let Node::Array(values) = input(value, control)? else {
-        return Err(SQLError::TypeMismatch(
-            "json_array_length: argument is not an array".into(),
-        ));
-    };
-    inline(
-        Value::Int(i64::try_from(values.len()).expect("JSON array allocation length fits i64")),
-        control,
-    )
 }
 
 pub(in crate::expr) fn exists(

@@ -955,8 +955,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "format"
         | "encode"
         | "split_part"
-        | "json_typeof"
-        | "jsonb_typeof"
         | "jsonb_pretty"
         | "to_char"
         | "timeofday"
@@ -964,10 +962,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "set_config"
         | "merge_action"
         | "string_to_table"
-        | "json_object_keys"
-        | "jsonb_object_keys"
-        | "json_array_elements_text"
-        | "jsonb_array_elements_text"
         | "json_extract_path_text"
         | "jsonb_extract_path_text" => inline(ColumnType::Text, control),
         "array_sort" | "array_reverse" => array_type(
@@ -993,15 +987,11 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             let known = known.finish()?;
             super::compatible_array_result_type(name, &known, control)
         }
-        "json_array_elements" | "json_extract_path" => inline(ColumnType::Json, control),
-        "jsonb_array_elements"
-        | "jsonb_extract_path"
-        | "json_delete_path"
-        | "jsonb_set"
-        | "jsonb_insert" => inline(ColumnType::JsonB, control),
-        "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" | "aclexplode" => {
-            inline(ColumnType::Record, control)
+        "json_extract_path" => inline(ColumnType::Json, control),
+        "jsonb_extract_path" | "json_delete_path" | "jsonb_set" | "jsonb_insert" => {
+            inline(ColumnType::JsonB, control)
         }
+        "aclexplode" => inline(ColumnType::Record, control),
         "starts_with" | "like" | "ilike" | "similar_to" | "regex_match_op" | "regex_imatch_op"
         | "isfinite" | "json_contains" | "json_contained_by" | "jsonb_path_exists"
         | "jsonpath_exists" | "jsonb_path_match" | "jsonpath_match" | "st_within"
@@ -1009,9 +999,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
         "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls" | "num_nonnulls"
-        | "array_position" | "json_array_length" | "jsonb_array_length" => {
-            inline(ColumnType::Integer, control)
-        }
+        | "array_position" => inline(ColumnType::Integer, control),
         "abs" => copy(first().map(base_type), control),
         "round" | "trunc" | "ceil" | "ceiling" | "floor" | "sign" => {
             optional_inline(first().map(numeric_unary_result_type), control)

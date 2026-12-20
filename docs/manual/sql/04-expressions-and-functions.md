@@ -367,6 +367,24 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
 
+Supply one `json` value to a `json_` function or one `jsonb` value to its `jsonb_` counterpart. The argument is a document value. Its object keys need no SQL identifier quoting.
+
+`json_typeof(document)` and `jsonb_typeof(document)` return the top-level kind as text. `json_array_length(document)` and `jsonb_array_length(document)` return the number of elements as an integer.
+
+`json_each(document)` and `jsonb_each(document)` return a text key and a value of the input type. `json_object_keys(document)` and `jsonb_object_keys(document)` return just the keys. `json_array_elements(document)` and `jsonb_array_elements(document)` return one value of the input type per element. Textual JSON retains source order, repeated keys and each member's original spelling. JSONB uses its canonical object order and retains the last value for a repeated key.
+
+JSON null is a value in these results. The `each_text` and `array_elements_text` variants return text, decode string contents and turn JSON null into SQL NULL. A SQL NULL input yields SQL NULL for inspection or an empty set for expansion. These functions leave session and transaction state unchanged.
+
+Invalid JSON syntax raises `22P02`. The detail describes the invalid token or unexpected end of input. The context identifies the line and shows the input up to the error. Applying an array function to an object or scalar, or an object function to an array or scalar, raises `22023`.
+
+```sql execute
+SELECT key, value, json_typeof(value) AS kind
+FROM json_each('{"n":1e2,"n":null,"k":"x"}') WITH ORDINALITY
+ORDER BY ordinality;
+```
+
+The first two rows have key `n`. Their values are `1e2` and JSON `null`. The final row has key `k` and the JSON string `"x"`. See [JSON member expansion](../../design/postgresql-json-members.md) for the rules shared by table functions and select lists.
+
 `jsonb_exists(document jsonb, key text)` and `?` test whether the key matches a top-level object key, string array element or string scalar. `jsonb_exists_any(document jsonb, keys text[])` and `?|` test whether any key matches. `jsonb_exists_all(document jsonb, keys text[])` and `?&` require every key to match. Both array forms ignore NULL elements. With no keys to check, the first returns false and the second returns true. All forms return `boolean`, yield NULL for a NULL argument and leave database and transaction state unchanged. They are immutable.
 
 ```sql execute

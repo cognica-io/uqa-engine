@@ -75,20 +75,16 @@ pub fn bound_table_function_empty_schema_with_control(
         defaults.len()
     } else if lower.as_str() == "unnest" {
         output_width.max(1)
-    } else if matches!(
-        lower.as_str(),
-        "generate_series"
-            | "pg_listening_channels"
-            | "regexp_matches"
-            | "regexp_split_to_table"
-            | "string_to_table"
-            | "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-            | "json_object_keys"
-            | "jsonb_object_keys"
-    ) {
+    } else if crate::catalog::builtin_routines::JSONFunction::table(name, binding).is_some()
+        || matches!(
+            lower.as_str(),
+            "generate_series"
+                | "pg_listening_channels"
+                | "regexp_matches"
+                | "regexp_split_to_table"
+                | "string_to_table"
+        )
+    {
         1
     } else {
         if ordinality && aliases.len() > 1 {

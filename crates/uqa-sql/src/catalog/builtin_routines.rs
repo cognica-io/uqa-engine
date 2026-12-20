@@ -166,6 +166,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn all_argument_types(self) -> Option<&'static [i64]> {
+        if let Some(function) = JSONFunction::by_oid(self.oid) {
+            return function.all_types;
+        }
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return Some(observation.all_types());
         }
@@ -191,6 +194,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn argument_modes(self) -> Option<&'static [&'static str]> {
+        if let Some(function) = JSONFunction::by_oid(self.oid) {
+            return function.modes();
+        }
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return Some(observation.modes());
         }
@@ -218,6 +224,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
+        if let Some(function) = JSONFunction::by_oid(self.oid) {
+            return function.returns_set();
+        }
         if let Some(record) = CatalogRecord::by_oid(self.oid) {
             return record.returns_set();
         }
@@ -267,7 +276,9 @@ impl BuiltinRoutineCatalogEntry {
             1000.0
         } else if matches!(self.oid, 3713 | 3714) {
             16.0
-        } else if matches!(self.oid, 1293 | 2331) {
+        } else if matches!(self.oid, 1293 | 2331)
+            || matches!(JSONFunction::by_oid(self.oid), Some(function) if function.returns_set())
+        {
             100.0
         } else if self.oid == 2763 {
             1.0
@@ -386,6 +397,8 @@ mod text;
 pub use text::TextOutputFunction;
 pub(crate) mod datetime;
 pub(crate) mod exact;
+pub(crate) mod json;
+pub use json::{JSONFunction, JSONOperation};
 mod text_search;
 mod type_io;
 mod unary;
@@ -532,6 +545,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     scalar::ROUTINES,
     datetime::ROUTINES,
     exact::ROUTINES,
+    json::ROUTINES,
     unary::ROUTINES,
     &routine_entries!(
         super::aggregates::signatures::PROCEDURES,
