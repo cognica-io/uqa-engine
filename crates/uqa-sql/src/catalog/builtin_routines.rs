@@ -216,8 +216,8 @@ impl BuiltinRoutineCatalogEntry {
             return Some(self.argument_types);
         }
         match self.oid {
-            3713 => Some(&[26, 23, 25, 25]),
-            3714 => Some(&[25, 23, 25, 25]),
+            text_search::TOKEN_TYPES_BY_OID => Some(&[26, 23, 25, 25]),
+            text_search::TOKEN_TYPES_BY_NAME => Some(&[25, 23, 25, 25]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&[
                 super::operators::OperandType::TsVector as i64,
                 super::operators::OperandType::Text as i64,
@@ -249,7 +249,7 @@ impl BuiltinRoutineCatalogEntry {
             });
         }
         match self.oid {
-            3713 | 3714 => Some(&["i", "o", "o", "o"]),
+            oid if text_search::token_types(oid) => Some(&["i", "o", "o", "o"]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&["i", "o", "o", "o"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
             6427 => Some(&["i", "o", "o"]),
@@ -267,7 +267,9 @@ impl BuiltinRoutineCatalogEntry {
         }
         UnnestFunction::by_oid(self.oid).is_some()
             || series::support(self.oid).is_some()
-            || matches!(self.oid, 3035 | 1689 | 2763..=2766 | 3713 | 3714)
+            || matches!(self.oid, 3035 | 1689)
+            || regular_expressions::estimated_rows(self.oid).is_some()
+            || text_search::token_types(self.oid)
     }
 
     pub const fn support_oid(self) -> i64 {
@@ -326,18 +328,19 @@ impl BuiltinRoutineCatalogEntry {
     pub const fn estimated_rows(self) -> f64 {
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             observation.rows()
-        } else if series::support(self.oid).is_some() || matches!(self.oid, 2765 | 2766) {
+        } else if let Some(function) = JSONFunction::by_oid(self.oid) {
+            function.estimated_rows()
+        } else if let Some(rows) = regular_expressions::estimated_rows(self.oid) {
+            rows
+        } else if series::support(self.oid).is_some() {
             1000.0
-        } else if matches!(self.oid, 3713 | 3714) {
+        } else if text_search::token_types(self.oid) {
             16.0
         } else if matches!(
             UnnestFunction::by_oid(self.oid),
             Some(UnnestFunction::Array | UnnestFunction::Multirange)
-        ) || matches!(JSONFunction::by_oid(self.oid), Some(function) if function.returns_set())
-        {
+        ) {
             100.0
-        } else if self.oid == 2763 {
-            1.0
         } else if self.returns_set() {
             10.0
         } else {

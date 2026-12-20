@@ -119,6 +119,14 @@ impl JSONFunction {
         )
     }
 
+    pub(super) const fn estimated_rows(self) -> f64 {
+        match self.operation {
+            JSONOperation::Path(JSONPathOperation::Query) => 1000.0,
+            Keys | Elements { .. } | Each { .. } => 100.0,
+            _ => 0.0,
+        }
+    }
+
     pub fn table(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
         Self::for_call(name, binding).filter(|f| f.returns_set())
     }

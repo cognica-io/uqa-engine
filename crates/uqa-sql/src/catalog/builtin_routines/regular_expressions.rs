@@ -38,6 +38,50 @@ const fn routine(
     }
 }
 
+const MATCHES: BuiltinRoutineCatalogEntry = routine(
+    2763,
+    "regexp_matches",
+    TEXT_ARRAY,
+    &[TEXT, TEXT],
+    &["string", "pattern"],
+    "regexp_matches_no_flags",
+);
+const MATCHES_FLAGS: BuiltinRoutineCatalogEntry = routine(
+    2764,
+    "regexp_matches",
+    TEXT_ARRAY,
+    &[TEXT, TEXT, TEXT],
+    &["string", "pattern", "flags"],
+    "regexp_matches",
+);
+const SPLIT_TABLE: BuiltinRoutineCatalogEntry = routine(
+    2765,
+    "regexp_split_to_table",
+    TEXT,
+    &[TEXT, TEXT],
+    &["string", "pattern"],
+    "regexp_split_to_table_no_flags",
+);
+const SPLIT_TABLE_FLAGS: BuiltinRoutineCatalogEntry = routine(
+    2766,
+    "regexp_split_to_table",
+    TEXT,
+    &[TEXT, TEXT, TEXT],
+    &["string", "pattern", "flags"],
+    "regexp_split_to_table",
+);
+pub(super) const fn estimated_rows(oid: i64) -> Option<f64> {
+    if oid == MATCHES.oid {
+        Some(1.0)
+    } else if oid == MATCHES_FLAGS.oid {
+        Some(10.0)
+    } else if oid == SPLIT_TABLE.oid || oid == SPLIT_TABLE_FLAGS.oid {
+        Some(1000.0)
+    } else {
+        None
+    }
+}
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(
         2284,
@@ -55,38 +99,10 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         &["string", "pattern", "replacement", "flags"],
         "textregexreplace",
     ),
-    routine(
-        2763,
-        "regexp_matches",
-        TEXT_ARRAY,
-        &[TEXT, TEXT],
-        &["string", "pattern"],
-        "regexp_matches_no_flags",
-    ),
-    routine(
-        2764,
-        "regexp_matches",
-        TEXT_ARRAY,
-        &[TEXT, TEXT, TEXT],
-        &["string", "pattern", "flags"],
-        "regexp_matches",
-    ),
-    routine(
-        2765,
-        "regexp_split_to_table",
-        TEXT,
-        &[TEXT, TEXT],
-        &["string", "pattern"],
-        "regexp_split_to_table_no_flags",
-    ),
-    routine(
-        2766,
-        "regexp_split_to_table",
-        TEXT,
-        &[TEXT, TEXT, TEXT],
-        &["string", "pattern", "flags"],
-        "regexp_split_to_table",
-    ),
+    MATCHES,
+    MATCHES_FLAGS,
+    SPLIT_TABLE,
+    SPLIT_TABLE_FLAGS,
     routine(
         2767,
         "regexp_split_to_array",
