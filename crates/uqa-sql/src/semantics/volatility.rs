@@ -296,7 +296,7 @@ fn builtin_overload_is_stable(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> bool {
-    (matches!(name, "age" | "timezone") && argument_count == 1)
+    (name == "timezone" && argument_count == 1)
         || (name == "ts_token_type"
             && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
         || (name == "overlaps"

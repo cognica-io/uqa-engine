@@ -72,9 +72,7 @@ pub use range::{
     RangeComparisonValue, RangeConstruction, RangeValueDescriptor,
 };
 pub use time::IntervalFields;
-use time::{
-    age_between, coerce_temporal, format_pg_number, format_temporal, hex_encode, make_timestamp,
-};
+use time::{coerce_temporal, format_pg_number, format_temporal, hex_encode, make_timestamp};
 pub(crate) use uuid::format_uuid;
 use uuid::generate_random_uuid;
 pub use uuid::{format_uuid_with_control, parse_uuid_bytes, parse_uuid_bytes_with_control};

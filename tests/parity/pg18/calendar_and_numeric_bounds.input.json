@@ -39,6 +39,66 @@
     {
       "id": "numeric_proj",
       "sql": "SELECT count(*) FROM (SELECT generate_series('8e131071'::numeric,'9e131071'::numeric,'8e131071'::numeric)) AS x"
+    },
+    {
+      "id": "single_null",
+      "sql": "SELECT age(NULL::timestamp), age(NULL::timestamptz), age(NULL::timestamp,now()::timestamp)"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT age()"
+    },
+    {
+      "id": "unmatched",
+      "sql": "SELECT pg_catalog.age(42::integer, '1'::text)"
+    },
+    {
+      "id": "bool",
+      "sql": "SELECT age(true)"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT age(TIMESTAMP 'not a time')"
+    },
+    {
+      "id": "infinite",
+      "sql": "SELECT age(TIMESTAMP 'infinity', TIMESTAMP 'infinity')"
+    },
+    {
+      "id": "infinite_minus",
+      "sql": "SELECT age(TIMESTAMP '-infinity', TIMESTAMP 'infinity')"
+    },
+    {
+      "id": "infinite_tz",
+      "sql": "SELECT age(TIMESTAMPTZ 'infinity')"
+    },
+    {
+      "id": "finite_minus",
+      "sql": "SELECT age(TIMESTAMP '2001-01-01', TIMESTAMP '-infinity')"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT age(TIMESTAMP '2024-01-21',TIMESTAMPTZ '2024-01-19 00:00+00')"
+    },
+    {
+      "id": "dates",
+      "sql": "SELECT age(DATE '2025-03-15',DATE '2024-01-10') AS v"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION public.age(boolean) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$SELECT 17$$"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT public.age(true),age(false),pg_catalog.age(timestamp '2003-02-02',timestamp '2003-01-02')"
+    },
+    {
+      "id": "shadowerr",
+      "sql": "SELECT pg_catalog.age(false)"
+    },
+    {
+      "id": "clean",
+      "sql": "DROP FUNCTION public.age(boolean)"
     }
   ]
 }
