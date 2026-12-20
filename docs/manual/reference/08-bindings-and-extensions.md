@@ -288,6 +288,8 @@ Install the `@cognica-io/uqa` package from npm. npm selects the matching exact-v
 
 HTTP-only applications can use `npm install --omit=optional @cognica-io/uqa`. Importing `HttpEngine`, its streaming class, and SQL parameter helpers from either `@cognica-io/uqa` or `@cognica-io/uqa/http` works without a native addon. Embedded operations load the addon on first use.
 
+In Next.js, use the Node.js runtime and import `HttpEngine` from `@cognica-io/uqa/http` in server code. This entry point needs no `serverExternalPackages` configuration. For embedded use, install the optional addon for the server platform, list `@cognica-io/uqa` in `serverExternalPackages`, and import `server-only` in the module that opens the database. Next.js rejects imports of that module from Client Components. The Linux x64 and ARM64 addons published for version 0.8.0 require glibc 2.39 or newer.
+
 `new Engine()` creates an in-memory database. It accepts one optional `ExtensionRegistry`. Omitting it or passing `null` or `undefined` selects the default registry. A path, any other argument type, or extra arguments raise a `TypeError` before the constructor opens a database.
 
 Use `Engine.open(path)` for a plain SQLite database, `Engine.openEncrypted(path, key)` for SQLCipher, or `Engine.openAuto(path, key)` to detect an existing file's format. The key is optional for automatic detection of plain files. Close the handle with `engine.close()` when finished.

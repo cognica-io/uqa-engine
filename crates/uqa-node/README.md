@@ -8,7 +8,7 @@
 npm install @cognica-io/uqa@0.8.0
 ```
 
-The installation selects one prebuilt native addon from the `@cognica-io` npm organization for the current operating system and CPU. Supported packages cover Linux glibc on x64 and arm64, macOS on x64 and arm64, and Windows MSVC on x64 and arm64.
+npm selects a prebuilt addon for Linux x64 and ARM64, macOS ARM64, or Windows MSVC x64 and ARM64. The Linux addons in `0.8.0` require glibc 2.39 or newer.
 
 Applications that use only remote HTTP SQL can omit the optional native packages:
 
@@ -31,6 +31,12 @@ console.log(result.rows);
 ```
 
 An explicit URL and token or `fromEnv()` needs no CLI. The asynchronous `local()` and `cloud()` constructors invoke the installed `uqa` CLI once to resolve a project, then send SQL directly over HTTP.
+
+## Next.js
+
+Use the Node.js runtime for a server route that sends SQL over HTTP. Import `HttpEngine` from `@cognica-io/uqa/http` and keep the URL and token on the server. This entry point works with optional dependencies omitted and needs no `serverExternalPackages` setting.
+
+For an embedded database, install the optional package for the deployment platform and add `serverExternalPackages: ["@cognica-io/uqa"]` to the Next.js configuration. Install `server-only` and put `import "server-only"` at the start of the module that imports `Engine`. Next.js then rejects any Client Component that imports that module. Keep database access in a server route or a Server Component.
 
 ## Use
 
