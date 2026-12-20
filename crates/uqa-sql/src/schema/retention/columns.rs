@@ -154,6 +154,7 @@ impl<'a> Walker<'a> {
             | ColumnType::Uuid
             | ColumnType::Inet
             | ColumnType::Point
+            | ColumnType::JSONPath
             | ColumnType::Varchar(_)
             | ColumnType::Bpchar
             | ColumnType::Character(_)
@@ -163,10 +164,10 @@ impl<'a> Walker<'a> {
                 precision: _,
                 scale: _,
             }
-            | ColumnType::Json
+            | ColumnType::JSON
             | ColumnType::Xml
             | ColumnType::TsVector
-            | ColumnType::JsonB
+            | ColumnType::JSONB
             | ColumnType::Bytea
             | ColumnType::Bit(_)
             | ColumnType::VarBit(_)

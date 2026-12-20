@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE docs(id int PRIMARY KEY, body jsonb, CONSTRAINT has_field CHECK (body @? '$.field'), CONSTRAINT positive CHECK (jsonb_path_exists(body,'strict $.field[*] ? (@ > 0)')))"
+    },
+    {
+      "id": "domain",
+      "sql": "CREATE DOMAIN accepted AS jsonb CHECK(VALUE @@ 'exists($.ok) && $.ok == true')"
+    },
+    {
+      "id": "array",
+      "sql": "CREATE TABLE saved(id int, tests jsonpath[], obj accepted)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO docs VALUES (1,'{\"field\":[0,1]}'),(2,NULL)"
+    },
+    {
+      "id": "missing",
+      "sql": "INSERT INTO docs VALUES (3,'{}')"
+    },
+    {
+      "id": "negative",
+      "sql": "INSERT INTO docs VALUES (4,'{\"field\":[-1,0]}')"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE docs SET body='{\"field\":[-2]}' WHERE id=1"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM docs ORDER BY id"
+    },
+    {
+      "id": "paths",
+      "sql": "INSERT INTO saved VALUES (1,ARRAY['strict $.a'::jsonpath,'$[*] ? (@ == 1.250)'::jsonpath],'{\"ok\":true}')"
+    },
+    {
+      "id": "reject",
+      "sql": "INSERT INTO saved VALUES (2,NULL,'{\"ok\":false}')"
+    },
+    {
+      "id": "read_paths",
+      "sql": "SELECT id, tests[1], tests[2], obj FROM saved ORDER BY id"
+    },
+    {
+      "id": "expr",
+      "sql": "SELECT conname,pg_get_expr(conbin,conrelid) FROM pg_constraint WHERE conrelid='docs'::regclass AND contype='c' ORDER BY conname"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM docs WHERE id=1"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE docs,saved"
+    },
+    {
+      "id": "domain_drop",
+      "sql": "DROP DOMAIN accepted"
+    }
+  ]
+}

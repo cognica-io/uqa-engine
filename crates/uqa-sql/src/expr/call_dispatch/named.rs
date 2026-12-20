@@ -109,7 +109,7 @@ fn reorder_named_args(
     copy_slots(&slots, None, control)
 }
 
-fn select_slots<'a>(
+pub(in crate::expr) fn select_slots<'a>(
     call_args: &'a [(Option<String>, Value)],
     parameter_names: &[&str],
     control: &ProductionControl<'_>,

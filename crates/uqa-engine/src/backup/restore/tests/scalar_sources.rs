@@ -83,7 +83,7 @@ fn scalar_sources_keep_their_stored_calls_and_null_rows(#[case] provider: Provid
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] provider: Provider) {
-    use Value::{Int, Null};
+    use Value::{Bool, Int, Null};
 
     let (before, after) = compare_full_and_incremental_restores(
         provider,
@@ -91,9 +91,10 @@ fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] prov
             db.sql(
                 "CREATE TABLE periods(id int PRIMARY KEY, r int4range, m int8multirange);
                  INSERT INTO periods VALUES (1,'[1,8)','{[1,3),[5,7)}'),(2,'[3,4)','{}'),(3,'empty',NULL);
-                 CREATE VIEW ends AS SELECT id, lo, hi
+                 CREATE VIEW ends AS SELECT id, lo, hi, included
                     FROM periods CROSS JOIN LATERAL pg_catalog.lower(r) l(lo)
-                                 CROSS JOIN LATERAL upper(m) h(hi);",
+                                 CROSS JOIN LATERAL upper(m) h(hi)
+                                 CROSS JOIN LATERAL multirange_contains_range(m, '[5,6)') c(included);",
                 &[],
             ).unwrap();
         },
@@ -113,30 +114,38 @@ fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] prov
                 &[
                     Some(ColumnType::Integer),
                     Some(ColumnType::Integer),
-                    Some(ColumnType::BigInteger)
+                    Some(ColumnType::BigInteger),
+                    Some(ColumnType::Boolean)
                 ]
             );
             result
                 .rows
                 .into_iter()
-                .map(|row| (row["id"].clone(), row["lo"].clone(), row["hi"].clone()))
+                .map(|row| {
+                    (
+                        row["id"].clone(),
+                        row["lo"].clone(),
+                        row["hi"].clone(),
+                        row["included"].clone(),
+                    )
+                })
                 .collect::<Vec<_>>()
         },
     );
     assert_eq!(
         before,
         [
-            (Int(1), Int(1), Int(7)),
-            (Int(2), Int(3), Null),
-            (Int(3), Null, Null)
+            (Int(1), Int(1), Int(7), Bool(true)),
+            (Int(2), Int(3), Null, Bool(false)),
+            (Int(3), Null, Null, Null)
         ]
     );
     assert_eq!(
         after,
         [
-            (Int(1), Int(4), Int(11)),
-            (Int(3), Null, Null),
-            (Int(4), Null, Int(6))
+            (Int(1), Int(4), Int(11), Bool(false)),
+            (Int(3), Null, Null, Null),
+            (Int(4), Null, Int(6), Bool(true))
         ]
     );
 }

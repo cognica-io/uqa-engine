@@ -209,6 +209,12 @@ fn convert_value(
             None,
             control,
         ),
+        ColumnType::JSONPath => cast_value_from_with_control(
+            &value,
+            crate::catalog::operators::OperandType::JSONPath.catalog_name(),
+            None,
+            control,
+        ),
         ColumnType::Varchar(Some(length)) => character_value(&value, *length, false, control),
         ColumnType::Bpchar => {
             text_value(value_to_text_with_control(&value, control)?, true, control)
@@ -221,10 +227,10 @@ fn convert_value(
         ColumnType::Numeric { precision, scale } => {
             numeric_value(value, *precision, *scale, control)
         }
-        ColumnType::Json => cast_value_from_with_control(&value, "json", None, control),
+        ColumnType::JSON => cast_value_from_with_control(&value, "json", None, control),
         ColumnType::Xml => cast_value_from_with_control(&value, "xml", None, control),
         ColumnType::TsVector => cast_value_from_with_control(&value, "tsvector", None, control),
-        ColumnType::JsonB => cast_value_from_with_control(&value, "jsonb", None, control),
+        ColumnType::JSONB => cast_value_from_with_control(&value, "jsonb", None, control),
         ColumnType::Bit(length) | ColumnType::VarBit(length) => {
             use crate::expr::bit_string::{input_with_control, BitStringKind};
             let kind = if matches!(ty, ColumnType::Bit(_)) {

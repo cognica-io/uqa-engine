@@ -48,7 +48,7 @@ pub(super) fn render_expr_in(
             Some(
                 crate::ast::FunctionDispatch::Range { operation, .. }
                 | crate::ast::FunctionDispatch::DeclaredRange { operation, .. },
-            ) => operation.operator_symbol(),
+            ) if !binding.is_range_predicate_call() => operation.operator_symbol(),
             Some(dispatch) if dispatch.is_concatenation() => {
                 Some(crate::type_resolution::concatenation::SYMBOL)
             }
@@ -87,7 +87,7 @@ pub(super) fn render_expr_in(
         Expr::Func {
             binding:
                 Some(crate::ast::FunctionBinding {
-                    dispatch: Some(dispatch @ crate::ast::FunctionDispatch::JsonExtract { .. }),
+                    dispatch: Some(dispatch @ crate::ast::FunctionDispatch::JSONExtract { .. }),
                     ..
                 }),
             args,

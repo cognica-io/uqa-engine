@@ -90,7 +90,7 @@ fn comparison_clauses_resolve_each_expression_type_once() {
 fn later_expression_type_errors_precede_comparison_capability_errors() {
     let routines = Routines {
         calls: Mutex::new(Vec::new()),
-        key_type: ColumnType::Json,
+        key_type: ColumnType::JSON,
     };
     let error = validate(
         "SELECT key_type(x) FROM s GROUP BY key_type(x) HAVING bad_type(x) > 0",
@@ -233,7 +233,7 @@ fn controlled_clause_type_validation_preserves_callback_and_error_order() {
     let statement = block("SELECT key_type(x) FROM s GROUP BY key_type(x) ORDER BY bad_type(x)");
     let routines = Routines {
         calls: Mutex::new(Vec::new()),
-        key_type: ColumnType::Json,
+        key_type: ColumnType::JSON,
     };
     let schema =
         RowSchema::with_qualified_types("s", vec!["x".into()], vec![Some(ColumnType::Integer)]);

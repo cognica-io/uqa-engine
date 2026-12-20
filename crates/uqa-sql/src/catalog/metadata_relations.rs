@@ -308,7 +308,7 @@ pub fn pg_type_supports_scalar_histogram(mut ty: &ColumnType) -> bool {
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regcollation
-            | ColumnType::JsonB
+            | ColumnType::JSONB
     )
 }
 
@@ -435,7 +435,7 @@ fn typed_width(
             | ColumnType::Xml
             | ColumnType::PgNodeTree,
         )
-        | (uqa_core::Value::Json(text), ColumnType::Json) => Ok(pack_varlena(text.len(), can_pack)),
+        | (uqa_core::Value::Json(text), ColumnType::JSON) => Ok(pack_varlena(text.len(), can_pack)),
         (uqa_core::Value::Bytes(bytes), ColumnType::Bytea | ColumnType::Statistics(_)) => {
             Ok(pack_varlena(bytes.len(), can_pack))
         }
@@ -490,8 +490,8 @@ fn infer_array_element_type(array: &uqa_core::ArrayValue) -> ColumnType {
             precision: None,
             scale: None,
         },
-        Some(uqa_core::Value::Json(_)) => ColumnType::Json,
-        Some(uqa_core::Value::JsonB(_)) => ColumnType::JsonB,
+        Some(uqa_core::Value::Json(_)) => ColumnType::JSON,
+        Some(uqa_core::Value::JsonB(_)) => ColumnType::JSONB,
         Some(uqa_core::Value::BitString(_)) => ColumnType::VarBit(None),
         Some(uqa_core::Value::Temporal(temporal)) => match temporal {
             uqa_core::TemporalValue::Date { .. } => ColumnType::Date,
@@ -554,7 +554,7 @@ pub fn pg_value_storage_width_with_control(
     control.check()?;
     Ok(match value {
         uqa_core::Value::JsonB(_) => {
-            encode_datum_width_with_control(value, &ColumnType::JsonB, control)?
+            encode_datum_width_with_control(value, &ColumnType::JSONB, control)?
                 .unwrap_or_else(|| fallback_value_storage_width(value))
         }
         uqa_core::Value::Decimal(_) => encode_datum_width_with_control(
@@ -643,7 +643,7 @@ mod tests {
                 "jsonb={jsonb}"
             );
             assert_eq!(
-                pg_typed_value_storage_width(&Value::JsonB(jsonb.into()), &ColumnType::JsonB),
+                pg_typed_value_storage_width(&Value::JsonB(jsonb.into()), &ColumnType::JSONB),
                 expected,
                 "typed jsonb={jsonb}"
             );
@@ -732,7 +732,7 @@ mod tests {
         let token = uqa_core::CancellationToken::new();
         let control = uqa_core::memory::ProductionControl::new(&budget, &token, &token);
         let err =
-            pg_typed_value_storage_width_with_control(&huge_jsonb, &ColumnType::JsonB, &control)
+            pg_typed_value_storage_width_with_control(&huge_jsonb, &ColumnType::JSONB, &control)
                 .unwrap_err();
         assert_eq!(err.sqlstate(), Some("53200"));
         assert_eq!(budget.used(), 0);
@@ -741,7 +741,7 @@ mod tests {
         token.cancel();
         let cancelled = uqa_core::memory::ProductionControl::new(&ample, &token, &token);
         let err =
-            pg_typed_value_storage_width_with_control(&huge_jsonb, &ColumnType::JsonB, &cancelled)
+            pg_typed_value_storage_width_with_control(&huge_jsonb, &ColumnType::JSONB, &cancelled)
                 .unwrap_err();
         assert_eq!(err.sqlstate(), Some("57014"));
         assert_eq!(ample.used(), 0);
@@ -752,7 +752,7 @@ mod tests {
             scale: None
         }));
         assert!(!pg_type_supports_scalar_histogram(&ColumnType::Xid));
-        assert!(!pg_type_supports_scalar_histogram(&ColumnType::Json));
+        assert!(!pg_type_supports_scalar_histogram(&ColumnType::JSON));
         assert!(is_histogram_comparable_value(
             &Value::Decimal(DecimalValue::parse("1.5").unwrap()),
             true

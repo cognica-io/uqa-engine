@@ -25,6 +25,9 @@ pub(in crate::expr) fn evaluate(
     if let Some(function) =
         crate::catalog::builtin_routines::JSONFunction::lookup(name).filter(|f| !f.returns_set())
     {
+        if let crate::catalog::builtin_routines::JSONOperation::Path(op) = function.operation {
+            return Some(jsonpath::positional(op, function.operator, args, control));
+        }
         let [value] = args else {
             return Some(Err(SQLError::TypeMismatch(format!(
                 "{} takes 1 arg",
@@ -46,8 +49,18 @@ pub(in crate::expr) fn evaluate(
         "json_contains" => access::contains(args, false, control),
         "json_contained_by" => access::contains(args, true, control),
         "json_delete_path" => mutation::delete(args, control),
-        "jsonb_path_exists" | "jsonpath_exists" => jsonpath::evaluate(args, false, control),
-        "jsonb_path_match" | "jsonpath_match" => jsonpath::evaluate(args, true, control),
+        "jsonpath_exists" => jsonpath::positional(
+            crate::catalog::builtin_routines::JSONPathOperation::Exists,
+            false,
+            args,
+            control,
+        ),
+        "jsonpath_match" => jsonpath::positional(
+            crate::catalog::builtin_routines::JSONPathOperation::Match,
+            false,
+            args,
+            control,
+        ),
         "jsonb_set" => mutation::set_or_insert(args, false, control),
         "jsonb_insert" => mutation::set_or_insert(args, true, control),
         "jsonb_pretty" => pretty_value(args, control),

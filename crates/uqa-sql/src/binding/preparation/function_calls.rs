@@ -117,6 +117,15 @@ pub(super) struct SelectedFunctionArguments {
 }
 
 impl SelectedFunctionArguments {
+    fn range_input_types<'a>(&'a self, written: Option<&'a FunctionBinding>) -> Option<&'a [u32]> {
+        self.overload
+            .as_ref()
+            .map(|selected| &selected.binding)
+            .or(written)
+            .filter(|selected| selected.is_range_predicate_call())
+            .and_then(FunctionBinding::output_types)
+    }
+
     pub(super) fn is_runtime_callback(&self) -> bool {
         matches!(self.source, FunctionSource::Callback(_))
     }
@@ -288,7 +297,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 binding.and_then(|binding| binding.dispatch),
                 Some(
                     crate::ast::FunctionDispatch::NumericOperator(_)
-                        | crate::ast::FunctionDispatch::JsonExtract { .. }
+                        | crate::ast::FunctionDispatch::JSONExtract { .. }
                         | crate::ast::FunctionDispatch::CatalogBinary
                         | crate::ast::FunctionDispatch::BinaryCast(_)
                         | crate::ast::FunctionDispatch::InputOutputCast(_)
@@ -689,8 +698,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             let (mut selected, memory) = selected.into_parts();
             selected.binding.input_collation = input_collation;
             arguments.observe_argument(&mut selected.binding, selection.observation);
-            if binding.is_none() && crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(name,Some(&selected.binding)).is_some() {
-                self.parameters.retain_builtin_selection(expression,selected.binding.clone_with_control(&control)?)?;
+            // Runtime values cannot recover a selected procedure's polymorphic inputs.
+            if binding.is_none()
+                && (selected.binding.is_range_predicate_call()
+                    || crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(
+                        name, Some(&selected.binding),
+                    ).is_some())
+            {
+                self.parameters.retain_builtin_selection(
+                    expression,
+                    selected.binding.clone_with_control(&control)?,
+                )?;
             }
             Some(control.finish(selected, memory)?)
         } else {
@@ -730,26 +748,35 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
             return Ok(output.finish()?);
         }
+        if let Some(inputs) = selection.range_input_types(binding) {
+            output.reserve(inputs.len())?;
+            for &oid in inputs {
+                let ty = crate::expr::type_by_oid_with_control(
+                    oid,
+                    self.routines.enum_labels(),
+                    &control,
+                )?;
+                output.push_produced(optional_type(Some(ty), &control)?)?;
+            }
+            return Ok(output.finish()?);
+        }
+        // A range function can already carry the selected overload. Its invocation has the same written-order coercion targets as a freshly selected scalar call.
         let declarations = selection
             .overload
             .as_ref()
+            .map(|selected| &selected.binding)
+            .or_else(|| {
+                binding.filter(|binding| {
+                    binding.builtin
+                        && binding.dispatch.is_none()
+                        && !binding.argument_types.is_empty()
+                })
+            })
             .map(|selected| {
                 selected
-                    .binding
                     .invocation
-                    .as_ref()
-                    .map_or(&selected.binding.argument_types, |invocation| {
-                        &invocation.argument_targets
-                    })
-            })
-            .or_else(|| {
-                binding
-                    .filter(|binding| {
-                        binding.builtin
-                            && binding.dispatch.is_none()
-                            && !binding.argument_types.is_empty()
-                    })
-                    .map(|binding| &binding.argument_types)
+                    .as_deref()
+                    .map_or(&selected.argument_types, |call| &call.argument_targets)
             });
         if let Some(declarations) = declarations {
             output.reserve(declarations.len())?;

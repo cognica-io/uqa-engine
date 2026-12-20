@@ -45,8 +45,8 @@ fn automatic_column(ty: &ColumnType) -> bool {
         ColumnType::Bytea
         | ColumnType::Vector(_)
         | ColumnType::Tensor(_)
-        | ColumnType::Json
-        | ColumnType::JsonB
+        | ColumnType::JSON
+        | ColumnType::JSONB
         | ColumnType::Array(_)
         | ColumnType::AnyArray
         | ColumnType::Record => false,

@@ -393,10 +393,31 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | Type and size | `json_typeof`, `jsonb_typeof`, `json_array_length`, `jsonb_array_length` |
 | Extraction | `json_extract_path`, `jsonb_extract_path`, `json_extract_path_text`, `jsonb_extract_path_text` |
 | Containment and keys | `json_contains`, `json_contained_by`, `jsonb_exists`, `jsonb_exists_any`, `jsonb_exists_all` |
-| SQL/JSON path | `jsonb_path_exists`, `jsonpath_exists`, `jsonb_path_match`, `jsonpath_match` |
+| SQL/JSON path | `jsonb_path_exists`, `jsonb_path_match`, `jsonb_path_query`, `jsonb_path_query_array`, `jsonb_path_query_first`, their `_tz` forms, `jsonpath_exists`, `jsonpath_match` |
 | Mutation | `jsonb_set`, `jsonb_insert`, `json_delete_path` |
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
+
+The SQL/JSON path functions take `(target jsonb, path jsonpath [, vars jsonb [, silent boolean]])`. The operators `target @? path` and `target @@ path` test existence and a predicate respectively. Use `::jsonpath` to supply a typed path from a text expression. A column of type `jsonpath` holds a path for later use with any target document. You can use a path in a table or domain `CHECK` constraint. For example, `CHECK (body @? '$.field')` requires a non-NULL document to contain a matching field.
+
+Within a path, `$` refers to the document and `@` refers to the current item in a filter. Supply variables such as `$min` as keys without the dollar sign in the `vars` object. Its default is `{}`. Use `.key` or `."a.b"` for a member, `.*` for all members, `[0]` for the first element, `[last]` for the last and `[*]` for all elements. A subscript can select several elements or inclusive ranges such as `[0,2 to last]`. A filter such as `? (@.price >= $min)` keeps items whose predicate is true.
+
+`jsonb_path_query` returns one `jsonb` row per selected item. `jsonb_path_query_array` returns the selection as a single JSON array, including `[]` for no items. `jsonb_path_query_first` returns the first item or SQL NULL. A selected JSON null remains a JSON value. `jsonb_path_exists` tests whether the path yields any item, so a predicate that yields false still produces an item. `jsonb_path_match` returns the single predicate result, with SQL NULL for unknown. A SQL NULL argument produces SQL NULL for the scalar forms and no rows for the set form. The `_tz` signatures are stable. The other path functions are immutable.
+
+Evaluating a path leaves the document unchanged. A stored path retains its mode and selectors through commits, rollback, reopen, and full or incremental restore.
+
+The default `lax` mode skips absent members, unwraps arrays for member access and treats a scalar as a single element for array access. In `strict` mode, a missing key or an invalid subscript raises a structural error. The operators and `silent => true` suppress structural errors. A predicate with an invalid comparison yields unknown. A missing variable, a non-object `vars` argument or invalid path syntax is an error even when `silent` is true. A match requires one boolean or JSON null.
+
+```sql execute
+SELECT item, ordinality
+FROM jsonb_path_query(
+    '{"items":[{"price":1},{"price":3},{"price":4}]}',
+    '$.items[*] ? (@.price >= $min).price',
+    '{"min":3}'
+) WITH ORDINALITY AS q(item, ordinality);
+```
+
+The two rows contain the prices `3` and `4` with ordinals `1` and `2`.
 
 The inspection functions are `json_typeof(document)`, `jsonb_typeof(document)`, `json_array_length(document)` and `jsonb_array_length(document)`. The expansion functions in the table take the same single argument, as in `json_each(document)` and `jsonb_array_elements_text(document)`.
 

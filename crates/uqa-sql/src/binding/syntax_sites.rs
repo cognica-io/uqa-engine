@@ -699,6 +699,7 @@ where
         match (lowered, bound) {
             (
                 ScalarExpr::Func {
+                    name: source,
                     args,
                     order_by,
                     filter,
@@ -727,7 +728,17 @@ where
                 }
                 self.optional(filter.as_deref(), bound_filter.as_deref(), subqueries)
                     .await?;
-                self.routine(name, binding.as_ref()).await?;
+                // Match a call-shaped operator against its location in the written
+                // tree. Its selected procedure travels in the binding.
+                let site = if binding
+                    .as_ref()
+                    .is_some_and(|call| call.operator_oid().is_some())
+                {
+                    source
+                } else {
+                    name
+                };
+                self.routine(site, binding.as_ref()).await?;
                 Ok(())
             }
             (ScalarExpr::Array(items), ScalarExpr::Array(bound))

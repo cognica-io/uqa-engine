@@ -80,10 +80,9 @@ where
             .await
             .map_err(Into::into)?;
         }
-        Some(SelectedCall::Routine(selected))
-            if selected.operator_oid().is_some()
-                && !matches!(&*expression, ScalarExpr::Func { .. }) =>
-        {
+        // Operators can arrive as binary syntax or as parser calls. Both
+        // forms take their executable identity from the chosen procedure.
+        Some(SelectedCall::Routine(selected)) if selected.operator_oid().is_some() => {
             let name = control.copy_text(&selected.name)?;
             expression = OwnedScalarExpr::call_from(
                 name,

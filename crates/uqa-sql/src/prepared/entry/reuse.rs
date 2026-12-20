@@ -343,8 +343,8 @@ fn independent_type(ty: &ColumnType) -> bool {
         | ColumnType::Real
         | ColumnType::DoublePrecision
         | ColumnType::Numeric { .. }
-        | ColumnType::Json
-        | ColumnType::JsonB
+        | ColumnType::JSON
+        | ColumnType::JSONB
         | ColumnType::Bytea
         | ColumnType::InternalChar => true,
         _ => false,

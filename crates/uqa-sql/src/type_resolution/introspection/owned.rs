@@ -113,12 +113,8 @@ impl OwnedBinder<'_> {
             let expression = expression.map_children(control, |index, argument| {
                 self.common_cast(self.bind(argument)?, &selected.arguments[index])
             })?;
-            let name = match &*expression {
-                ScalarExpr::Func { name, .. } => name.as_str(),
-                _ => &selected.binding.name,
-            };
             return Ok(OwnedScalarExpr::call(
-                control.copy_text(name)?,
+                control.copy_text(&selected.binding.name)?,
                 Some(selected.binding),
                 expression.into_children(),
                 control,

@@ -55,8 +55,10 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         return Some(signature.entry.strict);
     }
     if let Some(function) = crate::catalog::builtin_routines::JSONFunction::lookup(&folded) {
-        return (argument_count == function.entry.argument_types.len())
-            .then_some(function.entry.strict);
+        return ((function.entry.argument_types.len() - function.entry.default_arguments
+            ..=function.entry.argument_types.len())
+            .contains(&argument_count))
+        .then_some(function.entry.strict);
     }
     if let Some(operation) = crate::catalog::builtin_routines::UnaryFunction::lookup(&folded) {
         let entry = operation.entry();
@@ -217,8 +219,8 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         {
             Some(true)
         }
-        "json_contains" | "json_contained_by" | "json_delete_path" | "jsonb_path_exists"
-        | "jsonpath_exists" | "jsonb_path_match" | "jsonpath_match"
+        "json_contains" | "json_contained_by" | "json_delete_path" | "jsonpath_exists"
+        | "jsonpath_match"
             if argument_count == 2 =>
         {
             Some(true)
@@ -294,9 +296,9 @@ pub fn bound_scalar_function_strictness(
             | FunctionDispatch::RandomNumericRange
             | FunctionDispatch::RegexSubstring
             | FunctionDispatch::SimilarSubstring
-            | FunctionDispatch::ArraySortJson
-            | FunctionDispatch::JsonPath { .. }
-            | FunctionDispatch::JsonExtract { .. }
+            | FunctionDispatch::ArraySortJSON
+            | FunctionDispatch::JSONExtractPath { .. }
+            | FunctionDispatch::JSONExtract { .. }
             | FunctionDispatch::Range { .. }
             | FunctionDispatch::DeclaredRange { .. } => Some(true),
             FunctionDispatch::ArraySubscripts
@@ -384,7 +386,7 @@ pub(super) fn eval_dispatched_builtin_with_control(
             operation,
             type_oid,
         } => type_support::evaluate(operation, type_oid, evaluated, catalog, control),
-        FunctionDispatch::JsonPath { as_text, jsonb } => {
+        FunctionDispatch::JSONExtractPath { as_text, jsonb } => {
             super::json::json_path_function_with_control(evaluated, as_text, jsonb, control)
         }
         FunctionDispatch::Concat { oid } => {
@@ -396,10 +398,10 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::PatternEscape { similar } => {
             super::pattern::escape(similar, evaluated, control)
         }
-        FunctionDispatch::JsonExtract { as_text, path } => {
+        FunctionDispatch::JSONExtract { as_text, path } => {
             super::json::json_extract_operator_with_control(evaluated, as_text, path, control)
         }
-        FunctionDispatch::ArraySortJson => {
+        FunctionDispatch::ArraySortJSON => {
             scalar_array::eval_dispatched_json_array_sort_with_control(evaluated, control, catalog)
         }
         FunctionDispatch::ArrayConcat => scalar_array::concatenate_values(evaluated, control),
@@ -409,13 +411,6 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::ArrayPrepend => {
             scalar_array::extend_array(scalar_array::ArrayEnd::Front, evaluated, control)
         }
-        FunctionDispatch::Range {
-            operation,
-            subtype,
-            multirange,
-        } => scalar_range::eval_dispatched_range_function_with_control(
-            operation, subtype, multirange, evaluated, control,
-        ),
         // Catalog-free evaluation: comparisons use label keys; label lookups report the missing catalog.
         FunctionDispatch::Enum {
             operation,
@@ -442,17 +437,16 @@ fn eval_bound_value_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>>> {
     match dispatch {
-        FunctionDispatch::DeclaredRange {
-            operation,
-            type_oid,
-        } => Some(scalar_range::eval_declared_range_operation(
-            operation,
-            type_oid,
-            evaluated,
-            catalog,
-            context.engine,
-            control,
-        )),
+        FunctionDispatch::Range { .. } | FunctionDispatch::DeclaredRange { .. } => {
+            Some(scalar_range::selected(
+                binding,
+                dispatch,
+                evaluated,
+                context.engine,
+                catalog,
+                control,
+            ))
+        }
         FunctionDispatch::Conditional(kind) => Some(super::scalar_core::selection_with_context(
             kind,
             evaluated,

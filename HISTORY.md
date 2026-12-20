@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `generate_series` supports exact numeric steps, timestamp intervals and calendar arithmetic in an explicit or session time zone. Queries, lateral sources and stored views use the same PostgreSQL overloads.
 - Stored table and domain constraints preserve SQL value functions and their precision. The catalog exposes `num_nulls` and `num_nonnulls` as variadic procedures.
 - PostgreSQL routine metadata now includes variadic multirange constructor arguments, the default targets for statistics resets and the declared costs of visibility, privilege and object description functions.
+- SQL accepts `jsonpath` values in tables, views, CHECK constraints, parameters and query results. JSON path calls share their selection and predicate behavior in expressions and function sources. The C API exposes `UQA_TYPE_JSONPATH`.
 - SQL preserves the `point` type of a coordinate pair in query results, function sources, tables and views. The C API exposes `UQA_TYPE_POINT` and formats the coordinates as SQL text.
 - SQL supports `date_bin` for both timestamp types and `to_timestamp(text, text)` for formatted input with time zones and fractional seconds.
 - SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
@@ -18,11 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust `ColumnType` and `OperandType` now use `JSON` and `JSONB`. The dispatch variant for sorting a JSON array is `ArraySortJSON`. The JSON extraction variants are `JSONExtractPath` and `JSONExtract`. The function declaration type is `JSONExtractPathFunction`. The serialized dispatch tags are unchanged.
 - The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.
 
 ### Fixed
 
-- Range and multirange functions in `FROM` keep the selected endpoint type, including for empty ranges and NULL inputs. A fixed constructor takes precedence over a variadic expansion with the same input types.
+- Range and multirange functions in `FROM` keep the selected endpoint type, including for empty ranges and NULL inputs. A fixed constructor takes precedence over a variadic expansion with the same input types. Range predicates infer the type of an untyped argument from a related range or multirange in projections and in `FROM`.
 - Scalar built-ins in `FROM`, `LATERAL` and `ROWS FROM` produce one row per call, including NULL results. The selected overload determines the output type, and `WITH ORDINALITY` counts that row.
 - SQL expands functions that return domains over composite types and `unnest` over composite and record arrays into fields in `FROM`. Whole-row references retain the declared type, and anonymous records require matching column definitions.
 - The Node.js in-memory `Engine` constructor rejects file paths and excess arguments before loading the native addon. It still accepts an optional extension registry.

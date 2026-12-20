@@ -295,7 +295,9 @@ impl Renderer<'_> {
             return Err(invalid("invalid by-value Datum length"));
         }
         let quoted = |value: &str| self.constant_literal(value, node, show_type);
-        if oid == i64::from(crate::catalog::operators::OperandType::Tid as u32) {
+        if oid == i64::from(crate::catalog::operators::OperandType::Tid as u32)
+            || oid == crate::catalog::type_metadata::pg_type_oid(&crate::ColumnType::JSONPath)
+        {
             return quoted(&values::scalar_text(node)?);
         }
         match oid {

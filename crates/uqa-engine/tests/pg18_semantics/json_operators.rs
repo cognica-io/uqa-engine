@@ -133,7 +133,7 @@ fn legacy_json_path_views_restore_selected_arrays_once(#[case] provider: usize) 
             };
             if !matches!(
                 binding.as_ref().and_then(|binding| binding.dispatch),
-                Some(uqa_sql::ast::FunctionDispatch::JsonPath { .. })
+                Some(uqa_sql::ast::FunctionDispatch::JSONExtractPath { .. })
             ) {
                 return;
             }

@@ -27,6 +27,15 @@ pub(crate) enum EncodedDatum<'a> {
 }
 
 impl EncodedDatum<'_> {
+    fn name(text: &str) -> Self {
+        let mut bytes = [0; crate::catalog::name::STORAGE_BYTES];
+        bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Self::Inline {
+            bytes,
+            length: bytes.len(),
+        }
+    }
+
     fn inline(source: &[u8]) -> Self {
         let mut bytes = [0; crate::catalog::name::STORAGE_BYTES];
         bytes[..source.len()].copy_from_slice(source);
@@ -69,12 +78,7 @@ pub(crate) fn encode<'a>(
     }
     match (value, ty) {
         (Value::Str(text), ColumnType::Name) if text.len() <= crate::catalog::name::MAX_BYTES => {
-            let mut bytes = [0; crate::catalog::name::STORAGE_BYTES];
-            bytes[..text.len()].copy_from_slice(text.as_bytes());
-            Ok(EncodedDatum::Inline {
-                bytes,
-                length: bytes.len(),
-            })
+            Ok(EncodedDatum::name(text))
         }
         (value, ColumnType::Point) => Ok(EncodedDatum::inline(&crate::expr::point_datum_bytes(
             value, control,
@@ -100,8 +104,11 @@ pub(crate) fn encode<'a>(
             | ColumnType::Xml
             | ColumnType::PgNodeTree,
         )
-        | (Value::Json(text), ColumnType::Json) => Ok(EncodedDatum::Borrowed(text.as_bytes())),
-        (Value::JsonB(text), ColumnType::JsonB) => {
+        | (Value::Json(text), ColumnType::JSON) => Ok(EncodedDatum::Borrowed(text.as_bytes())),
+        (Value::Str(text), ColumnType::JSONPath) => {
+            crate::expr::json::encode_jsonpath_datum(text, control).map(EncodedDatum::Owned)
+        }
+        (Value::JsonB(text), ColumnType::JSONB) => {
             crate::expr::json::encode_jsonb_datum_with_control(text, control)
                 .map(EncodedDatum::Owned)
         }

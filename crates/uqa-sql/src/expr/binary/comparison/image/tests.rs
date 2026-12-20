@@ -173,7 +173,7 @@ fn record_image_comparison_keeps_reached_type_and_byte_errors_lazy() {
     assert_eq!(error.sqlstate(), Some("XX001"));
     let mismatched = row(
         vec![Value::Int(1), Value::Null],
-        &[ColumnType::Integer, ColumnType::Json],
+        &[ColumnType::Integer, ColumnType::JSON],
     );
     let error = compare_record_images_with_catalog(&left, &mismatched, None, &control).unwrap_err();
     assert_eq!(error.sqlstate(), Some("42804"));

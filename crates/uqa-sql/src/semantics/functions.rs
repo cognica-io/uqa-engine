@@ -9,7 +9,6 @@
 use crate::registry::FunctionKind;
 use crate::{SQLError, ScalarExpr};
 use std::{borrow::Cow, sync::LazyLock};
-use uqa_core::Value;
 
 mod production;
 pub use super::names::{
@@ -272,7 +271,6 @@ pub fn is_semantic_field_argument(
                 && args
                     .first()
                     .is_some_and(super::text_indexes::is_all_fields_reference)
-                && !fts_query_is_jsonpath(args.get(1))
         }
         FunctionKind::BayesianMatchWithPrior => matches!(argument_index, 0 | 2),
         FunctionKind::CalibratedVectorMatch => argument_index == 0,
@@ -321,16 +319,6 @@ pub fn is_semantic_field_argument(
         | FunctionKind::Model => false,
     };
     Ok(is_field)
-}
-
-/// The `@@` operator doubles as a `JSONPath` match when the right-hand
-/// side is a `$...` path literal; that form evaluates row-level JSON and
-/// needs no text index.
-pub fn fts_query_is_jsonpath(query_arg: Option<&ScalarExpr>) -> bool {
-    matches!(
-        query_arg,
-        Some(ScalarExpr::Literal(Value::Str(path))) if path.trim_start().starts_with('$')
-    )
 }
 
 /// Whether a scalar expression contains a posting-list retrieval operator.

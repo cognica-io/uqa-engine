@@ -15,11 +15,11 @@ fn json_path() -> BuiltinFunctionOverload {
         name: "pg_catalog.jsonb_extract_path".into(),
         argument_names: vec![Some("from_json".into()), Some("path_elems".into())],
         argument_types: vec![
-            ColumnType::JsonB,
+            ColumnType::JSONB,
             ColumnType::Array(Box::new(ColumnType::Text)),
         ],
         default_arguments: 0,
-        return_type: ColumnType::JsonB,
+        return_type: ColumnType::JSONB,
     }
 }
 
@@ -29,7 +29,7 @@ fn typed_variadic_calls_preserve_formal_identity_and_effective_argument_targets(
     let builtins = [json_path()];
     let names = [None, None, None];
     let types = [
-        Some(ColumnType::JsonB),
+        Some(ColumnType::JSONB),
         None,
         Some(ColumnType::Varchar(Some(12))),
     ];
@@ -74,7 +74,7 @@ fn typed_variadic_calls_preserve_formal_identity_and_effective_argument_targets(
     let names = [Some("path_elems".into()), Some("from_json".into())];
     let types = [
         Some(ColumnType::Array(Box::new(ColumnType::Text))),
-        Some(ColumnType::JsonB),
+        Some(ColumnType::JSONB),
     ];
     let call = RoutineCallDescriptor {
         argument_names: &names,
@@ -104,25 +104,25 @@ fn typed_variadic_calls_preserve_formal_identity_and_effective_argument_targets(
 fn typed_variadic_matching_rejects_missing_wrong_and_implicitly_named_paths() {
     let array = ColumnType::Array(Box::new(ColumnType::Text));
     for (types, names, explicit) in [
-        (vec![Some(ColumnType::JsonB)], vec![None], false),
+        (vec![Some(ColumnType::JSONB)], vec![None], false),
         (
-            vec![Some(ColumnType::JsonB), Some(array)],
+            vec![Some(ColumnType::JSONB), Some(array)],
             vec![None, None],
             false,
         ),
         (
-            vec![Some(ColumnType::JsonB), Some(ColumnType::Boolean)],
+            vec![Some(ColumnType::JSONB), Some(ColumnType::Boolean)],
             vec![None, None],
             false,
         ),
         (
-            vec![Some(ColumnType::Json), Some(ColumnType::Text)],
+            vec![Some(ColumnType::JSON), Some(ColumnType::Text)],
             vec![None, None],
             false,
         ),
         (
             vec![
-                Some(ColumnType::JsonB),
+                Some(ColumnType::JSONB),
                 Some(ColumnType::Array(Box::new(ColumnType::Integer))),
             ],
             vec![None, None],

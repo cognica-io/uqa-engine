@@ -29,10 +29,10 @@ fn schema() -> RowSchema {
             Some(ColumnType::Integer),
             Some(ColumnType::DoublePrecision),
             Some(ColumnType::Array(Box::new(ColumnType::Integer))),
-            Some(ColumnType::Array(Box::new(ColumnType::Json))),
+            Some(ColumnType::Array(Box::new(ColumnType::JSON))),
             Some(ColumnType::Regclass),
             Some(ColumnType::Text),
-            Some(ColumnType::JsonB),
+            Some(ColumnType::JSONB),
             Some(ColumnType::Range(RangeSubtype::Integer)),
         ],
     )

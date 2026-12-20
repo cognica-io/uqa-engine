@@ -207,11 +207,11 @@ fn compatibility_resolvers_accept_mixed_case_pg_catalog_qualification() {
                 "PG_CATALOG.JSONB_STRIP_NULLS",
                 None,
                 &positional,
-                &[Some(ColumnType::JsonB)],
+                &[Some(ColumnType::JSONB)],
                 None,
             ),
             "pg_catalog.jsonb_strip_nulls",
-            ColumnType::JsonB,
+            ColumnType::JSONB,
         ),
     ] {
         let resolved = resolved.unwrap();
@@ -573,7 +573,7 @@ fn fixed_builtin_binding_uses_typed_sql_parameters_across_families() {
             vec![param(Value::Str("{}".into())), param(Value::Bool(true))],
             None,
             vec!["json", "boolean"],
-            ColumnType::Json,
+            ColumnType::JSON,
         ),
         (
             "uuid_extract_version",

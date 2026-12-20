@@ -20,12 +20,7 @@ pub trait TextMatchCatalog {
     fn indexed_fields(&self, table: &str) -> Result<Vec<String>, SQLError>;
 }
 
-const SINGLE_FIELD_TEXT_MATCH_FUNCTIONS: [&str; 4] = [
-    "text_match",
-    "bayesian_match",
-    "fts_match",
-    "bayesian_match_with_prior",
-];
+use crate::registry::{self, FunctionKind};
 
 /// Walk an expression tree and hand every text-match field argument to
 /// `validate`. Used by the select runners to reject silently-empty
@@ -37,24 +32,40 @@ fn walk_text_match_fields(
 ) -> Result<(), SQLError> {
     match expr {
         ScalarExpr::Func {
-            name, args, filter, ..
+            name,
+            args,
+            filter,
+            binding,
+            ..
         } => {
-            let lower = name.to_ascii_lowercase();
-            if SINGLE_FIELD_TEXT_MATCH_FUNCTIONS.contains(&lower.as_str()) {
-                if let Some(field_arg) = args.first() {
-                    if !(lower == "fts_match" && fts_query_is_jsonpath(args.get(1))) {
-                        validate(field_arg, &lower)?;
+            let kind = if let Some(binding) = binding {
+                if binding.builtin && binding.operator_oid().is_none() {
+                    registry::lookup(&binding.name)
+                } else {
+                    None
+                }
+            } else {
+                registry::lookup(name)
+            };
+            match kind {
+                Some(
+                    FunctionKind::TextMatch
+                    | FunctionKind::BayesianMatch
+                    | FunctionKind::FTSMatch
+                    | FunctionKind::BayesianMatchWithPrior,
+                ) => {
+                    if let Some(field_arg) = args.first() {
+                        validate(field_arg, name)?;
                     }
                 }
-            } else if lower == "multi_field_match" {
-                match multi_field_match_shape(args)? {
-                    MultiFieldMatchShape::FieldsThenQuery { fields, .. }
-                    | MultiFieldMatchShape::Pairs { fields } => {
-                        for field_arg in fields {
-                            validate(field_arg, "multi_field_match")?;
-                        }
+                Some(FunctionKind::MultiFieldMatch) => {
+                    let (MultiFieldMatchShape::FieldsThenQuery { fields, .. }
+                    | MultiFieldMatchShape::Pairs { fields }) = multi_field_match_shape(args)?;
+                    for field_arg in fields {
+                        validate(field_arg, name)?;
                     }
                 }
+                _ => {}
             }
             for arg in args {
                 walk_text_match_fields(arg, validate)?;
@@ -232,8 +243,6 @@ fn table_source_physical_column(
                 .then_some(physical)
         }))
 }
-
-pub use super::fts_query_is_jsonpath;
 
 fn collect_from_tables(
     from: &SourcePlan,

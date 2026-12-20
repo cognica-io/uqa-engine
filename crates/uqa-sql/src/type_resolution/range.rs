@@ -340,3 +340,88 @@ pub(crate) fn range_source_result(
         _ => Err(SQLError::Internal("range call lost its input type".into())),
     }
 }
+
+/// Resolve procedure arguments from the selected signature. A known range
+/// determines its sibling type and endpoint, but an endpoint alone cannot
+/// identify a range declaration.
+pub(super) fn bind_predicate(
+    name: &str,
+    binding: &mut FunctionBinding,
+    entry: &crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry,
+    operation: RangeFunctionOperation,
+    call: super::RoutineCallDescriptor<'_>,
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<MemoryReservation>, SQLError> {
+    use crate::catalog::operators::OperandType as T;
+    use crate::catalog::type_metadata::pg_type_oid;
+    let mismatch = || {
+        super::function_resolution_error(
+            "42883",
+            name,
+            call.argument_names,
+            call.argument_types,
+            "does not exist",
+        )
+    };
+    let [left, right] = entry.argument_types else {
+        return Err(mismatch());
+    };
+    let parameters = [*left, *right].map(|oid| u32::try_from(oid).ok().and_then(T::from_oid));
+    let (input, multirange) = parameters
+        .iter()
+        .zip(call.argument_types)
+        .find_map(|(parameter, ty)| match parameter {
+            Some(T::AnyRange) => Some((ty.as_ref()?, false)),
+            Some(T::AnyMultirange) => Some((ty.as_ref()?, true)),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            let unknown = parameters
+                .into_iter()
+                .flatten()
+                .find(|p| matches!(p, T::AnyRange | T::AnyMultirange))
+                .filter(|_| call.argument_types.iter().any(Option::is_some));
+            unknown.map_or_else(super::polymorphic_unknown, |p| {
+                super::common::unknown_polymorphic_argument(p.catalog_name())
+            })
+        })?;
+    let family = super::routine_signature::range_actual(
+        Some(input),
+        multirange,
+        resolver.and_then(|r| r.enum_labels()),
+        control,
+    )?
+    .ok_or_else(mismatch)?;
+    let target = |parameter| match parameter {
+        Some(T::AnyRange) => Ok(&*family.range),
+        Some(T::AnyMultirange) => Ok(&*family.multi),
+        Some(T::AnyElement) => Ok(&*family.endpoint),
+        _ => Err(mismatch()),
+    };
+    let targets = [target(parameters[0])?, target(parameters[1])?];
+    for ((parameter, actual), expected) in parameters.iter().zip(call.argument_types).zip(targets) {
+        if let Some(actual) = actual {
+            let actual = if *parameter == Some(T::AnyElement) {
+                actual
+            } else {
+                super::base_type(actual)
+            };
+            if pg_type_oid(actual) != pg_type_oid(expected) {
+                return Err(mismatch());
+            }
+        }
+    }
+    let primary = usize::from(operation == RangeFunctionOperation::ElementContainedBy);
+    binding.dispatch = Some(
+        typed_dispatch(operation, targets[primary], None, resolver, control)?
+            .ok_or_else(mismatch)?,
+    );
+    if call.argument_types.iter().all(Option::is_some) {
+        return Ok(control.empty_reservation());
+    }
+    let types = super::text_output::input_types(targets.into_iter().map(Some), control)?;
+    let (types, memory) = types.into_parts();
+    binding.value_binding = types;
+    Ok(memory)
+}

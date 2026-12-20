@@ -57,17 +57,28 @@ pub(super) fn write(
         }
         Node::String(text) => write_string(text, output, control)?,
         Node::Array(values) => {
-            output.push('[')?;
-            for (index, value) in values.iter().enumerate() {
-                if index != 0 {
-                    output.push_str(if jsonb { ", " } else { "," })?;
-                }
-                write(value, jsonb, validate_numeric, output, control)?;
-            }
-            output.push(']')?;
+            write_array(values.iter(), jsonb, validate_numeric, output, control)?;
         }
         Node::Object(fields) => write_object(fields, jsonb, validate_numeric, output, control)?,
     }
+    Ok(())
+}
+
+pub(super) fn write_array<'a>(
+    values: impl Iterator<Item = &'a Node>,
+    jsonb: bool,
+    validate_numeric: bool,
+    output: &mut ProductionString<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<()> {
+    output.push('[')?;
+    for (index, value) in values.enumerate() {
+        if index != 0 {
+            output.push_str(if jsonb { ", " } else { "," })?;
+        }
+        write(value, jsonb, validate_numeric, output, control)?;
+    }
+    output.push(']')?;
     Ok(())
 }
 

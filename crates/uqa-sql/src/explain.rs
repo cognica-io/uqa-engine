@@ -170,7 +170,7 @@ impl ExplainOptions {
                         ) if value == "xml" => ColumnType::Xml,
                         Some(
                             ExplainOptionValue::String(value) | ExplainOptionValue::Float(value),
-                        ) if value == "json" => ColumnType::Json,
+                        ) if value == "json" => ColumnType::JSON,
                         Some(_) => ColumnType::Text,
                         None => {
                             return Err(diagnostic(

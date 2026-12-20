@@ -313,8 +313,8 @@ impl UQAValue {
             ScalarAccess::Timestamp => matches!(ty, ColumnType::Timestamp),
             ScalarAccess::TimestampTz => matches!(ty, ColumnType::TimestampTz),
             ScalarAccess::Interval => matches!(ty, ColumnType::Interval),
-            ScalarAccess::Json => matches!(ty, ColumnType::Json),
-            ScalarAccess::JsonB => matches!(ty, ColumnType::JsonB),
+            ScalarAccess::Json => matches!(ty, ColumnType::JSON),
+            ScalarAccess::JsonB => matches!(ty, ColumnType::JSONB),
             ScalarAccess::Text => matches!(
                 ty,
                 ColumnType::Text
@@ -327,6 +327,7 @@ impl UQAValue {
                     | ColumnType::TsVector
                     | ColumnType::Inet
                     | ColumnType::Point
+                    | ColumnType::JSONPath
                     | ColumnType::PgNodeTree
                     | ColumnType::ACLItem
             ),

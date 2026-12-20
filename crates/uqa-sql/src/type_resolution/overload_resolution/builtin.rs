@@ -56,8 +56,8 @@ impl BuiltinFunctionOverload {
             crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid)
                 .map(crate::ast::FunctionDispatch::TextOutput)
                 .or_else(|| {
-                    crate::catalog::json_path::JsonPathFunction::by_oid(entry.oid)
-                        .map(crate::catalog::json_path::JsonPathFunction::dispatch)
+                    crate::catalog::json_path::JSONExtractPathFunction::by_oid(entry.oid)
+                        .map(crate::catalog::json_path::JSONExtractPathFunction::dispatch)
                 })
                 .or_else(|| crate::catalog::builtin_routines::fixed_procedure_dispatch(entry.oid)),
             entry.argument_names,
@@ -295,10 +295,13 @@ fn resolve_bootstrap_scalar(
 ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
     let entries = crate::catalog::builtin_routines::bootstrap_candidates(name, binding, control)?;
     if !entries.iter().any(|entry| {
-        crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
+        crate::catalog::builtin_routines::JSONFunction::by_oid(entry.oid)
+            .is_some_and(|function| !function.returns_set())
+            || crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
             || entry.has_variadic_any()
             || entry.output_type().is_some()
             || crate::catalog::operators::procedure_oid(entry.oid).is_some()
+            || crate::ast::RangeFunctionOperation::for_procedure(entry.oid).is_some()
     }) || binding.is_none()
         && resolver
             .map(|resolver| resolver.has_untyped_function_with_control(name, control))
@@ -323,8 +326,26 @@ fn resolve_bootstrap_scalar(
             || entry.dispatch.is_some()
             || !entry.argument_types.is_empty()
     });
-    call.resolve_with_declarations(name, binding, &candidates, resolver, control)
-        .map(Some)
+    let selected = call.resolve_with_declarations(name, binding, &candidates, resolver, control)?;
+    let Some(entry) = selected.binding.scalar_source_entry() else {
+        return Ok(Some(selected));
+    };
+    let Some(operation) = crate::ast::RangeFunctionOperation::for_procedure(entry.oid) else {
+        return Ok(Some(selected));
+    };
+    let (mut selected, memory) = selected.into_parts();
+    let additional = super::super::range::bind_predicate(
+        name,
+        &mut selected.binding,
+        entry,
+        operation,
+        call,
+        resolver,
+        control,
+    )?;
+    Ok(Some(
+        control.finish(selected, control.combine(memory, additional))?,
+    ))
 }
 
 impl RoutineCallDescriptor<'_> {
@@ -523,6 +544,16 @@ fn resolved(
     argument_types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+    use crate::ast::ExpressionPseudoType as P;
+    if matched
+        .builtin
+        .argument_types
+        .iter()
+        .any(|ty| matches!(ty, ColumnType::Pseudo(P::AnyRange | P::AnyMultiRange)))
+        && argument_types.iter().all(Option::is_none)
+    {
+        return Err(crate::type_resolution::polymorphic_unknown());
+    }
     let returns_operand = matches!(matched.builtin.dispatch, Some(crate::ast::FunctionDispatch::OperatorProcedure(oid))
         if crate::catalog::operators::procedure(oid).is_some_and(crate::catalog::operators::Procedure::returns_operand_type));
     let types = super::declared_argument_type_names(&matched.builtin.argument_types, control)?;

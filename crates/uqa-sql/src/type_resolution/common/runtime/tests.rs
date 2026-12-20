@@ -29,8 +29,8 @@ fn cases() -> Vec<(Value, ColumnType)> {
             Value::BitString(uqa_core::BitStringValue::try_from_packed(vec![128], 1).unwrap()),
             ColumnType::Bit(None),
         ),
-        (Value::Json("{}".into()), ColumnType::Json),
-        (Value::JsonB("{}".into()), ColumnType::JsonB),
+        (Value::Json("{}".into()), ColumnType::JSON),
+        (Value::JsonB("{}".into()), ColumnType::JSONB),
         (
             Value::Row(uqa_core::RowValue::new(vec![])),
             ColumnType::Record,

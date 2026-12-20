@@ -20,7 +20,7 @@ fn array_transforms_bind_polymorphic_types_named_slots_and_boolean_unknowns() {
         ],
         vec![
             Some(ColumnType::Array(Box::new(ColumnType::Integer))),
-            Some(ColumnType::Array(Box::new(ColumnType::Json))),
+            Some(ColumnType::Array(Box::new(ColumnType::JSON))),
             Some(ColumnType::Domain {
                 collation_oid: None,
                 schema: "public".into(),
@@ -113,7 +113,7 @@ fn array_transforms_bind_polymorphic_types_named_slots_and_boolean_unknowns() {
     assert_eq!(name, "array_sort");
     assert_eq!(
         binding.and_then(|binding| binding.dispatch),
-        Some(FunctionDispatch::ArraySortJson)
+        Some(FunctionDispatch::ArraySortJSON)
     );
 
     let domain_sort = call(

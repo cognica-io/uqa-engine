@@ -270,7 +270,7 @@ impl ArrayTransform {
     ) -> Option<Self> {
         if matches!(
             binding.and_then(|binding| binding.dispatch.as_ref()),
-            Some(crate::ast::FunctionDispatch::ArraySortJson)
+            Some(crate::ast::FunctionDispatch::ArraySortJSON)
         ) {
             return Some(Self::Sort);
         }

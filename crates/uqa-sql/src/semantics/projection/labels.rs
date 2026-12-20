@@ -208,7 +208,7 @@ fn function_label<'a>(
                     | FunctionDispatch::AnyOperator
                     | FunctionDispatch::AllOperator
                     | FunctionDispatch::BetweenSymmetric
-                    | FunctionDispatch::JsonExtract { .. }
+                    | FunctionDispatch::JSONExtract { .. }
             )
         )
     {

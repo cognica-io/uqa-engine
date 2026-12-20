@@ -158,18 +158,18 @@ impl Fields<'_> {
             32 => D::RandomNumericRange,
             33 => D::RegexSubstring,
             34 => D::SimilarSubstring,
-            35 => D::ArraySortJson,
+            35 => D::ArraySortJSON,
             36 => D::Concat {
                 oid: self.optional_number().await?,
             },
             37 => D::ArrayConcat,
             38 => D::ArrayAppend,
             39 => D::ArrayPrepend,
-            40 => D::JsonPath {
+            40 => D::JSONExtractPath {
                 as_text: self.flag().await?,
                 jsonb: self.flag().await?,
             },
-            41 => D::JsonExtract {
+            41 => D::JSONExtract {
                 as_text: self.flag().await?,
                 path: self.flag().await?,
             },

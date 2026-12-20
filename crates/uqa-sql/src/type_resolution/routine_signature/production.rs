@@ -17,6 +17,7 @@ mod mapping;
 mod matching;
 mod output;
 mod polymorphic;
+pub(in crate::type_resolution) use polymorphic::range_actual;
 
 pub(crate) use matching::{
     match_routine_candidate_in_catalog, match_routine_candidate_with_control,

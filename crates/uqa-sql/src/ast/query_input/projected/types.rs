@@ -31,9 +31,9 @@ projected_enum!(ColumnType {
     Real,
     DoublePrecision,
     Numeric { precision: optional, scale: optional },
-    Json,
+    JSON as "Json",
     Xml,
-    JsonB,
+    JSONB as "JsonB",
     Bytea,
     Bit(value),
     VarBit(value),
@@ -80,7 +80,8 @@ projected_enum!(ColumnType {
     Enum(value),
     Composite(value),
     Inet,
-    Point
+    Point,
+    JSONPath
 });
 
 use crate::ast::ExpressionPseudoType;

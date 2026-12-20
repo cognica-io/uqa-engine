@@ -216,7 +216,7 @@ impl ObserveAllocations for ColumnType {
             Self::CommandId | Self::TupleIdentifier | Self::LogSequenceNumber => {}
             Self::Boolean | Self::Void => {}
             Self::Text | Self::RefCursor | Self::Name => {}
-            Self::Uuid | Self::Inet | Self::Point => {}
+            Self::Uuid | Self::Inet | Self::Point | Self::JSONPath => {}
             Self::Varchar(_) => {}
             Self::Bpchar => {}
             Self::Character(_) => {}
@@ -225,7 +225,7 @@ impl ObserveAllocations for ColumnType {
                 precision: _,
                 scale: _,
             } => {}
-            Self::Json | Self::Xml | Self::TsVector | Self::JsonB => {}
+            Self::JSON | Self::Xml | Self::TsVector | Self::JSONB => {}
             Self::Bytea => {}
             Self::Bit(_) | Self::VarBit(_) => {}
             Self::InternalChar => {}

@@ -63,10 +63,10 @@ impl Encoder<'_> {
         match binding.and_then(|binding| binding.dispatch) {
             Some(
                 dispatch @ (FunctionDispatch::Pattern { .. }
-                | FunctionDispatch::JsonExtract { .. }
+                | FunctionDispatch::JSONExtract { .. }
                 | FunctionDispatch::Range { .. }
                 | FunctionDispatch::DeclaredRange { .. }),
-            ) => {
+            ) if !binding.is_some_and(FunctionBinding::is_range_predicate_call) => {
                 return dispatch
                     .infix_symbol()
                     .map(|symbol| self.named_binary_operator(symbol, args))

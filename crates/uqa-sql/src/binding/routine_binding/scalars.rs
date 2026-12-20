@@ -194,7 +194,7 @@ impl Dispatch<'_> {
                     return Ok(false);
                 }
                 (
-                    binding.dispatch == Some(crate::ast::FunctionDispatch::CatalogBinary),
+                    binding.needs_operator_selection(),
                     binding.scalar_operator().is_some(),
                 )
             }
@@ -265,7 +265,7 @@ impl Dispatch<'_> {
         if dispatch.is_some() && operator.is_none() {
             if matches!(
                 dispatch,
-                Some(crate::ast::FunctionDispatch::JsonPath { .. })
+                Some(crate::ast::FunctionDispatch::JSONExtractPath { .. })
             ) && binding
                 .as_ref()
                 .is_some_and(|binding| binding.invocation.is_some())

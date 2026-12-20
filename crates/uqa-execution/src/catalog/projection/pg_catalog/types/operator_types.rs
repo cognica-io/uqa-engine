@@ -63,7 +63,6 @@ const TYPES: &[Definition] = &[
     definition(OperandType::MacAddr, (1040, "_macaddr"), (6, false, "i", "p"), ("U", false), ",", 0, [436, 437, 2494, 2495]),
     definition(OperandType::TsQuery, (3645, "_tsquery"), (-1, false, "i", "p"), ("U", false), ",", 0, [3612, 3613, 3641, 3640]),
     definition(OperandType::GtsVector, (3644, "_gtsvector"), (-1, false, "i", "p"), ("U", false), ",", 0, [3646, 3647, 0, 0]),
-    definition(OperandType::JsonPath, (4073, "_jsonpath"), (-1, false, "i", "x"), ("U", false), ",", 0, [4001, 4003, 4002, 4004]),
     definition(OperandType::Xid8, (271, "_xid8"), (8, true, "d", "p"), ("U", false), ",", 0, [5070, 5081, 5082, 5083]),
 ];
 

@@ -167,8 +167,8 @@ impl RuntimeType {
                 uqa_core::TemporalValue::TimestampTz { .. } => ColumnType::TimestampTz,
                 uqa_core::TemporalValue::Interval { .. } => ColumnType::Interval,
             }),
-            Value::Json(_) => Some(ColumnType::Json),
-            Value::JsonB(_) => Some(ColumnType::JsonB),
+            Value::Json(_) => Some(ColumnType::JSON),
+            Value::JsonB(_) => Some(ColumnType::JSONB),
             Value::LegacyVector(vector) => Some(match vector.kind() {
                 uqa_core::LegacyVectorKind::SmallInteger => ColumnType::Int2Vector,
                 uqa_core::LegacyVectorKind::Oid => ColumnType::OidVector,

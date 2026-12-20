@@ -159,7 +159,7 @@ CROSS JOIN LATERAL lower(t.label) WITH ORDINALITY AS f(normalized, n)
 ORDER BY t.id;
 ```
 
-The overload determines the column type before the first row is read. For example, `lower(int4range(1, 4))` produces an integer column and `upper(NULL::daterange)` produces a date column containing NULL. An empty range or a missing bound also gives a NULL endpoint. The same rule applies to multiranges. Qualify the function with `pg_catalog` to select it when a local function has a matching signature.
+The overload determines the column type before the first row is read. For example, `lower(int4range(1, 4))` produces an integer column and `upper(NULL::daterange)` produces a date column containing NULL. An empty range or a missing bound also gives a NULL endpoint. The same rule applies to multiranges. A predicate can infer the type of a NULL or string literal from its other range or multirange argument. For example, `multirange_contains_range('{[1,4)}'::int4multirange, NULL)` returns one NULL boolean. An element alone cannot identify the range family, so `range_contains_elem(NULL, 2)` raises SQLSTATE `42804`. Qualify the function with `pg_catalog` to select it when a local function has a matching signature.
 
 ```sql execute
 SELECT * FROM ROWS FROM (lower(int4range(1, 4)), upper(NULL::daterange))

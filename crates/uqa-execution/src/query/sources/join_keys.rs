@@ -368,8 +368,8 @@ mod tests {
             [ScalarExpr::qualified_column("r", "v")]
         );
         assert!(selected.residual.is_none());
-        let left = schema("l", Some(ColumnType::Json));
-        let right = schema("r", Some(ColumnType::Json));
+        let left = schema("l", Some(ColumnType::JSON));
+        let right = schema("r", Some(ColumnType::JSON));
         let error = join_keys(
             JoinKind::Full,
             Some(&equality(false)),

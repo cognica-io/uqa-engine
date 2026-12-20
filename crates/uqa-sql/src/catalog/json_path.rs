@@ -9,7 +9,7 @@
 use crate::{ast::FunctionDispatch, ColumnType};
 
 #[derive(Debug, Clone, Copy)]
-pub struct JsonPathFunction {
+pub struct JSONExtractPathFunction {
     pub name: &'static str,
     pub oid: i64,
     pub argument_oids: &'static [i64],
@@ -18,8 +18,8 @@ pub struct JsonPathFunction {
     pub as_text: bool,
 }
 
-pub const JSON_PATH_FUNCTIONS: [JsonPathFunction; 4] = [
-    JsonPathFunction {
+pub const JSON_PATH_FUNCTIONS: [JSONExtractPathFunction; 4] = [
+    JSONExtractPathFunction {
         name: "json_extract_path",
         oid: 3951,
         argument_oids: &[114, 1009],
@@ -27,7 +27,7 @@ pub const JSON_PATH_FUNCTIONS: [JsonPathFunction; 4] = [
         jsonb: false,
         as_text: false,
     },
-    JsonPathFunction {
+    JSONExtractPathFunction {
         name: "json_extract_path_text",
         oid: 3953,
         argument_oids: &[114, 1009],
@@ -35,7 +35,7 @@ pub const JSON_PATH_FUNCTIONS: [JsonPathFunction; 4] = [
         jsonb: false,
         as_text: true,
     },
-    JsonPathFunction {
+    JSONExtractPathFunction {
         name: "jsonb_extract_path",
         oid: 3217,
         argument_oids: &[3802, 1009],
@@ -43,7 +43,7 @@ pub const JSON_PATH_FUNCTIONS: [JsonPathFunction; 4] = [
         jsonb: true,
         as_text: false,
     },
-    JsonPathFunction {
+    JSONExtractPathFunction {
         name: "jsonb_extract_path_text",
         oid: 3940,
         argument_oids: &[3802, 1009],
@@ -53,7 +53,7 @@ pub const JSON_PATH_FUNCTIONS: [JsonPathFunction; 4] = [
     },
 ];
 
-impl JsonPathFunction {
+impl JSONExtractPathFunction {
     #[must_use]
     pub const fn by_oid(oid: i64) -> Option<Self> {
         let mut index = 0;
@@ -81,9 +81,9 @@ impl JsonPathFunction {
     #[must_use]
     pub const fn input_type(self) -> ColumnType {
         if self.jsonb {
-            ColumnType::JsonB
+            ColumnType::JSONB
         } else {
-            ColumnType::Json
+            ColumnType::JSON
         }
     }
 
@@ -98,7 +98,7 @@ impl JsonPathFunction {
 
     #[must_use]
     pub const fn dispatch(self) -> FunctionDispatch {
-        FunctionDispatch::JsonPath {
+        FunctionDispatch::JSONExtractPath {
             jsonb: self.jsonb,
             as_text: self.as_text,
         }

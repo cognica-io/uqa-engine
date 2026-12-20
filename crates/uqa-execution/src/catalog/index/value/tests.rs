@@ -314,7 +314,7 @@ fn raw_field_eligibility_survives_index_mutation_and_carried_conversion() {
 fn typed_field_probes_preserve_btree_operator_errors() {
     for (ty, value, name) in [
         (uqa_sql::ColumnType::Xid, Value::Int(1), "xid"),
-        (uqa_sql::ColumnType::Json, Value::Null, "json"),
+        (uqa_sql::ColumnType::JSON, Value::Null, "json"),
     ] {
         let row = Value::Row(
             uqa_core::RowValue::typed(

@@ -17,6 +17,11 @@ mod access;
 mod binary;
 mod functions;
 mod jsonpath;
+pub(crate) use jsonpath::datum::{
+    decode as decode_jsonpath_datum, encode as encode_jsonpath_datum,
+};
+pub use jsonpath::json_function_rows;
+pub(in crate::expr) use jsonpath::{cast_path, path_scalar, positional as path_positional};
 mod lexical_access;
 mod members;
 pub(in crate::expr) use members::inspect;

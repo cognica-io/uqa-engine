@@ -64,7 +64,7 @@ pub(super) fn prepare(
             && ty.as_deref().is_some_and(is_json_array_type)
         {
             selected = Some(FunctionBinding::dispatched_with_control(
-                FunctionDispatch::ArraySortJson,
+                FunctionDispatch::ArraySortJSON,
                 control,
             )?);
         }

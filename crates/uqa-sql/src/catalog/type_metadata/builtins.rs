@@ -34,7 +34,7 @@ const TYPES: &[(ColumnType, &str)] = &[
         crate::catalog::operators::OperandType::Cid.catalog_name(),
     ),
     (ColumnType::OidVector, "oidvector"),
-    (ColumnType::Json, "json"),
+    (ColumnType::JSON, "json"),
     (ColumnType::Xml, "xml"),
     (ColumnType::TsVector, "tsvector"),
     (ColumnType::PgNodeTree, "pg_node_tree"),
@@ -52,6 +52,10 @@ const TYPES: &[(ColumnType, &str)] = &[
     ),
     (ColumnType::Real, "float4"),
     (ColumnType::DoublePrecision, "float8"),
+    (
+        ColumnType::JSONPath,
+        crate::catalog::operators::OperandType::JSONPath.catalog_name(),
+    ),
     (
         ColumnType::Point,
         crate::catalog::operators::OperandType::Point.catalog_name(),
@@ -92,7 +96,7 @@ const TYPES: &[(ColumnType, &str)] = &[
         crate::ast::ExpressionPseudoType::CString.name(),
     ),
     (ColumnType::Uuid, "uuid"),
-    (ColumnType::JsonB, "jsonb"),
+    (ColumnType::JSONB, "jsonb"),
     (ColumnType::Regnamespace, "regnamespace"),
     (ColumnType::Regrole, "regrole"),
     (ColumnType::Regcollation, "regcollation"),

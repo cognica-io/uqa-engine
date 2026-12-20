@@ -86,8 +86,8 @@ fn data_type(ty: Option<&ColumnType>, policy: ArrowExportPolicy) -> Result<DataT
             | ColumnType::Bpchar
             | ColumnType::Character(_)
             | ColumnType::Varchar(_)
-            | ColumnType::Json
-            | ColumnType::JsonB,
+            | ColumnType::JSON
+            | ColumnType::JSONB,
         ) => DataType::LargeUtf8,
         Some(ColumnType::Bytea) => DataType::LargeBinary,
         Some(ColumnType::Uuid) => DataType::FixedSizeBinary(16),

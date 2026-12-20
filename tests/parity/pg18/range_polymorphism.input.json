@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "bad_eq",
+      "sql": "SELECT range_eq(int4range(1,3),int8range(1,3))"
+    },
+    {
+      "id": "bad_from",
+      "sql": "SELECT * FROM range_eq(int4range(1,3),int8range(1,3))"
+    },
+    {
+      "id": "bad_multi",
+      "sql": "SELECT * FROM multirange_eq('{[1,3)}'::int4multirange,'{[1,3)}'::int8multirange)"
+    },
+    {
+      "id": "bad_contains",
+      "sql": "SELECT * FROM range_contains_elem(int8range(1,3), 2)"
+    },
+    {
+      "id": "bad_family",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange,int8range(1,3))"
+    },
+    {
+      "id": "contains",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange,int4range(1,3))"
+    },
+    {
+      "id": "same",
+      "sql": "SELECT * FROM range_eq(int4range(1,3),int4range(1,3))"
+    },
+    {
+      "id": "left",
+      "sql": "SELECT * FROM range_eq(NULL,int4range(1,3))"
+    },
+    {
+      "id": "right",
+      "sql": "SELECT * FROM range_eq(int4range(1,3),NULL)"
+    },
+    {
+      "id": "neither",
+      "sql": "SELECT * FROM range_eq(NULL,NULL)"
+    },
+    {
+      "id": "decl",
+      "sql": "CREATE TYPE span AS RANGE (subtype = int4,multirange_type_name=spans)"
+    },
+    {
+      "id": "decl1",
+      "sql": "SELECT *,pg_typeof(r)::text FROM range_merge(span(1,3),NULL) AS t(r)"
+    },
+    {
+      "id": "decl2",
+      "sql": "SELECT *,pg_typeof(r)::text FROM range_merge(NULL,span(1,3)) AS t(r)"
+    },
+    {
+      "id": "scalar",
+      "sql": "SELECT pg_typeof(range_merge(span(2,4),NULL))::text"
+    },
+    {
+      "id": "decl3",
+      "sql": "SELECT * FROM range_merge(span(1,3),'[3,5)')"
+    },
+    {
+      "id": "decl_bad",
+      "sql": "SELECT * FROM range_eq(span(1,3), int4range(1,3))"
+    },
+    {
+      "id": "decl_same",
+      "sql": "SELECT * FROM range_eq(span(1,3),span(1,3))"
+    },
+    {
+      "id": "decl_bad_multi",
+      "sql": "SELECT * FROM multirange_contains_range(spans(span(1,3)),int4range(1,3))"
+    },
+    {
+      "id": "decl_ok_multi",
+      "sql": "SELECT * FROM multirange_contains_range(spans(span(1,3)),span(1,3))"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TYPE span"
+    }
+  ]
+}

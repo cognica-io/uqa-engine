@@ -44,10 +44,10 @@ macro_rules! procedures {
 }
 
 procedures! {
-    Create => "create_instance"(Text, Text, JsonB),
-    Apply => "apply"(Text, Text, JsonB),
+    Create => "create_instance"(Text, Text, JSONB),
+    Apply => "apply"(Text, Text, JSONB),
     Analyze => "analyze_instance"(Text),
-    Upgrade => "upgrade_instance"(Text, BigInteger, JsonB),
+    Upgrade => "upgrade_instance"(Text, BigInteger, JSONB),
     Rename => "rename_instance"(Text, Text),
     SetSchema => "set_schema"(Text, Text),
     SetOwner => "set_owner"(Text, Text),

@@ -242,18 +242,18 @@ fn is_array_actual(actual: &ColumnType) -> bool {
 
 /// Two declarations over the same endpoint still represent different families.
 /// Retain both output types from the declaration that actually matched.
-pub(super) struct RangeFamily {
-    pub(super) range: Produced<ColumnType>,
-    pub(super) multi: Produced<ColumnType>,
-    pub(super) endpoint: Produced<ColumnType>,
+pub(in crate::type_resolution) struct RangeFamily {
+    pub(in crate::type_resolution) range: Produced<ColumnType>,
+    pub(in crate::type_resolution) multi: Produced<ColumnType>,
+    pub(in crate::type_resolution) endpoint: Produced<ColumnType>,
 }
 
-fn range_actual(
+pub(in crate::type_resolution) fn range_actual(
     actual: Option<&ColumnType>,
     multirange: bool,
     catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
-) -> Result<Option<RangeFamily>> {
+) -> std::result::Result<Option<RangeFamily>, crate::SQLError> {
     let Some(ty) = actual.map(base_type) else {
         return Ok(None);
     };

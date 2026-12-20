@@ -241,7 +241,9 @@ where
     {
         return Ok(control.finish(false, memory)?);
     }
-    let rename = !exact.builtin && exact.operator_oid().is_none() && name != exact.name.as_ref();
+    // A selected operator executes its procedure. The source spelling above
+    // identifies the syntax site and need not be the procedure name.
+    let rename = (!exact.builtin || exact.operator_oid().is_some()) && name != exact.name.as_ref();
     if rename {
         let (spelling, lease) = crate::catalog::work::Work::text(input.work, &exact.name, control)
             .await?

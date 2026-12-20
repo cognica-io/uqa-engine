@@ -11,6 +11,17 @@ use uqa_core::{
     memory::ProductionVec, BitStringValue, LogSequenceNumber, TemporalValue, TupleIdentifier,
 };
 
+fn text_payload<'a>(bytes: &'a [u8], ty: &ColumnType) -> Result<&'a [u8]> {
+    let message = match ty {
+        ColumnType::JSONB => "unsupported jsonb version number",
+        ColumnType::JSONPath => "unsupported jsonpath version number",
+        _ => return Ok(bytes),
+    };
+    bytes
+        .strip_prefix(&[super::super::JSON_WIRE_VERSION])
+        .ok_or_else(|| invalid(message))
+}
+
 fn fixed<const N: usize>(bytes: &[u8]) -> Result<[u8; N]> {
     bytes.try_into().map_err(|_| {
         if bytes.len() < N {
@@ -116,18 +127,13 @@ impl Reader<'_, '_> {
             | ColumnType::Name
             | ColumnType::RefCursor
             | ColumnType::Enum(_)
-            | ColumnType::Json
+            | ColumnType::JSON
             | ColumnType::Xml
-            | ColumnType::JsonB
+            | ColumnType::JSONB
+            | ColumnType::JSONPath
             | ColumnType::PgNodeTree
             | ColumnType::Pseudo(crate::ast::ExpressionPseudoType::CString) => {
-                let bytes = if matches!(ty, ColumnType::JsonB) {
-                    bytes
-                        .strip_prefix(&[1])
-                        .ok_or_else(|| invalid("unsupported jsonb version number"))?
-                } else {
-                    bytes
-                };
+                let bytes = text_payload(bytes, ty)?;
                 let text = std::str::from_utf8(bytes)
                     .ok()
                     .filter(|text| !text.contains('\0'))

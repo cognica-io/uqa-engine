@@ -4,297 +4,312 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! The existing selector and predicate grammar operates on borrowed, admitted nodes.
+//! SQL/JSON path input, canonical output and evaluation use one admitted program.
 
-use super::{field_index, inline, input, parsed, writer, Node};
+use super::{field_index, inline, input, parsed, text_value, typed, writer, Node, Values};
 use crate::error::{Result, SQLError};
 use crate::expr::conversion::value_to_string_with_control;
-use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionVec},
-    Value,
-};
+use uqa_core::memory::{Produced, ProductionControl, ProductionString};
+use uqa_core::Value;
 
-pub(super) fn evaluate(
-    args: &[Value],
-    matching: bool,
+pub(super) mod datum;
+mod grammar;
+mod output;
+
+struct Path {
+    strict: bool,
+    expressions: Values<Expression>,
+    root: usize,
+}
+
+struct Expression {
+    term: Term,
+    steps: Values<Step>,
+    depth: usize,
+}
+
+enum Term {
+    Root,
+    Current,
+    Variable(Produced<String>),
+    Literal(Node),
+    Binary {
+        left: usize,
+        op: Operator,
+        right: usize,
+    },
+    Exists(usize),
+    Not(usize),
+    Unknown(usize),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Operator {
+    Equal,
+    Unequal,
+    Greater,
+    GreaterEqual,
+    Less,
+    LessEqual,
+    StartsWith,
+    And,
+    Or,
+}
+
+enum Step {
+    Member(Produced<String>),
+    Members,
+    Elements,
+    Indices(Values<Subscript>),
+    Filter(usize),
+}
+
+struct Subscript {
+    start: Index,
+    end: Option<Index>,
+}
+
+#[derive(Clone, Copy)]
+struct Index {
+    last: bool,
+    offset: i64,
+}
+
+fn error(state: &str, message: impl Into<String>) -> SQLError {
+    SQLError::Routine {
+        sqlstate: state.into(),
+        message: message.into(),
+    }
+}
+
+impl Expression {
+    fn predicate(&self) -> bool {
+        self.steps.is_empty()
+            && matches!(
+                self.term,
+                Term::Binary { .. } | Term::Not(_) | Term::Exists(_) | Term::Unknown(_)
+            )
+    }
+}
+
+pub(in crate::expr) fn cast_path(
+    value: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    if args.len() < 2 {
-        return Err(SQLError::TypeMismatch(
-            if matching {
-                "jsonpath_match takes at least 2 args"
-            } else {
-                "jsonpath_exists takes at least 2 args"
-            }
-            .into(),
-        ));
-    }
-    let root = input(&args[0], control)?;
-    let path = value_to_string_with_control(&args[1], control)?;
-    let path = path.trim();
-    let path = path
-        .strip_prefix("strict ")
-        .or_else(|| path.strip_prefix("lax "))
-        .unwrap_or(path)
-        .trim();
-    let result = if matching {
-        match_value(&root, path, control)?
-    } else {
-        exists(&root, path, control)?
-    };
-    inline(Value::Bool(result), control)
+    let text = value_to_string_with_control(value, control)?;
+    let path = grammar::parse(&text, control)?;
+    text_value(path.output(control)?, None, control)
 }
 
-fn exists(root: &Node, path: &str, control: &ProductionControl<'_>) -> Result<bool> {
-    let (selector, filter) = if let Some(index) = find(path, "?", control)? {
-        let filter = path[index + 1..].trim();
-        let filter = if filter.starts_with('(') && filter.ends_with(')') {
-            filter[1..filter.len() - 1].trim()
-        } else {
-            filter
-        };
-        (path[..index].trim(), Some(filter))
-    } else {
-        (path.trim(), None)
-    };
-    let values = select(root, selector, control)?;
-    let Some(filter) = filter else {
-        return Ok(!values.is_empty());
-    };
-    for value in values.iter() {
-        if predicate(root, value, filter, control)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+mod execution;
+
+use super::members;
+use crate::{
+    ast::FunctionBinding,
+    catalog::builtin_routines::{JSONFunction, JSONOperation, JSONPathOperation as Operation},
+};
+use execution::{Evaluation, Selection};
+
+struct Arguments<'a> {
+    target: &'a Value,
+    path: &'a Value,
+    vars: Option<&'a Value>,
+    silent: bool,
 }
 
-fn match_value(root: &Node, path: &str, control: &ProductionControl<'_>) -> Result<bool> {
-    if let Some((left, op, right)) = comparison(path, control)? {
-        let values = if left == "@" {
-            single(root, control)?
-        } else {
-            select(root, left, control)?
-        };
-        return any_compare(&values, &literal(right, control)?, op, control);
-    }
-    Ok(matches!(
-        select(root, path, control)?.first(),
-        Some(Node::Bool(true))
-    ))
-}
-
-fn single<'a>(node: &'a Node, control: &ProductionControl<'_>) -> Result<Produced<Vec<&'a Node>>> {
-    let mut output = ProductionVec::new(*control);
-    output.push_copy(node)?;
-    Ok(output.finish()?)
-}
-
-fn select<'a>(
-    root: &'a Node,
-    selector: &str,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<&'a Node>>> {
-    control.check()?;
-    let selector = selector.trim();
-    let Some(mut rest) = selector.strip_prefix('$') else {
-        return Err(SQLError::TypeMismatch(format!(
-            "jsonpath selector must start with $, got {selector:?}"
-        )));
-    };
-    let mut current = single(root, control)?;
-    while !rest.is_empty() {
-        control.check()?;
-        let mut next_values = ProductionVec::new(*control);
-        if let Some(next) = rest.strip_prefix('.') {
-            let (key, after_key) = take_key(next, control)?;
-            for value in current.iter() {
-                control.check()?;
-                if let Node::Object(fields) = value {
-                    if let Some(index) = field_index(fields, key, control)? {
-                        next_values.push_copy(&fields[index].value)?;
-                    }
-                }
-            }
-            rest = after_key;
-        } else if let Some(next) = rest.strip_prefix("[*]") {
-            for value in current.iter() {
-                control.check()?;
-                if let Node::Array(values) = value {
-                    for value in values.iter() {
-                        next_values.push_copy(value)?;
-                    }
-                }
-            }
-            rest = next;
-        } else if let Some(next) = rest.strip_prefix('[') {
-            let Some(end) = find(next, "]", control)? else {
-                return Err(SQLError::TypeMismatch(format!(
-                    "unterminated jsonpath array index in {selector:?}"
-                )));
-            };
-            let index = &next[..end];
-            for value in current.iter() {
-                control.check()?;
-                if let Node::Array(values) = value {
-                    if let Some(index) = super::super::json_array_index(values.len(), index) {
-                        next_values.push_copy(&values[index])?;
-                    }
-                }
-            }
-            rest = &next[end + 1..];
-        } else {
-            return Err(SQLError::TypeMismatch(format!(
-                "unsupported jsonpath selector tail {rest:?}"
-            )));
-        }
-        current = next_values.finish()?;
-    }
-    Ok(current)
-}
-
-fn take_key<'a>(input: &'a str, control: &ProductionControl<'_>) -> Result<(&'a str, &'a str)> {
-    if let Some(quoted) = input.strip_prefix('"') {
-        let Some(end) = find(quoted, "\"", control)? else {
+impl<'a> Arguments<'a> {
+    fn new(values: [Option<&'a Value>; 4], operator: bool) -> Result<Option<Self>> {
+        let [Some(target), Some(path), vars, silent] = values else {
             return Err(SQLError::TypeMismatch(
-                "unterminated quoted jsonpath key".into(),
+                "jsonpath requires target and path".into(),
             ));
         };
-        return Ok((&quoted[..end], &quoted[end + 1..]));
-    }
-    let mut end = input.len();
-    for (index, ch) in input.char_indices() {
-        control.check()?;
-        if !(ch == '_' || ch.is_ascii_alphanumeric()) {
-            end = index;
-            break;
+        if values.iter().any(|v| matches!(v, Some(Value::Null))) {
+            return Ok(None);
         }
-    }
-    if end == 0 {
-        return Err(SQLError::TypeMismatch(format!(
-            "expected jsonpath key in {input:?}"
-        )));
-    }
-    Ok((&input[..end], &input[end..]))
-}
-
-fn predicate(
-    root: &Node,
-    current: &Node,
-    predicate: &str,
-    control: &ProductionControl<'_>,
-) -> Result<bool> {
-    if let Some((left, op, right)) = comparison(predicate, control)? {
-        let values = if left == "@" {
-            single(current, control)?
-        } else if let Some(selector) = left.strip_prefix('@') {
-            select(
-                current,
-                &control.format(format_args!("${selector}"))?,
-                control,
-            )?
+        let silent = if let Some(value) = silent {
+            let Value::Bool(silent) = crate::expr::casting::cast_boolean(value)? else {
+                return Err(SQLError::TypeMismatch("silent requires a boolean".into()));
+            };
+            silent
         } else {
-            select(root, left, control)?
+            operator
         };
-        return any_compare(&values, &literal(right, control)?, op, control);
+        Ok(Some(Self {
+            target,
+            path,
+            vars,
+            silent,
+        }))
     }
-    let values = if predicate == "@" {
-        single(current, control)?
-    } else {
-        select(root, predicate, control)?
-    };
-    Ok(!values.is_empty())
-}
 
-type Comparison<'a> = (&'a str, &'static str, &'a str);
-
-fn comparison<'a>(
-    input: &'a str,
-    control: &ProductionControl<'_>,
-) -> Result<Option<Comparison<'a>>> {
-    for op in ["==", "!=", ">=", "<=", ">", "<"] {
-        if let Some(index) = find(input, op, control)? {
-            return Ok(Some((
-                input[..index].trim(),
-                op,
-                input[index + op.len()..].trim(),
-            )));
-        }
-    }
-    Ok(None)
-}
-
-fn find(input: &str, needle: &str, control: &ProductionControl<'_>) -> Result<Option<usize>> {
-    // All grammar delimiters are ASCII. Byte scanning cannot split a valid matching delimiter and checks both tokens without allocating.
-    for (index, bytes) in input.as_bytes().windows(needle.len()).enumerate() {
-        if index.is_multiple_of(4096) {
-            control.check()?;
-        }
-        if bytes == needle.as_bytes() {
-            return Ok(Some(index));
-        }
-    }
-    control.check()?;
-    Ok(None)
-}
-
-fn literal(input: &str, control: &ProductionControl<'_>) -> Result<Node> {
-    let input = input.trim();
-    if let Some(value) = parsed::parse_optional(
-        input,
-        uqa_core::json::JSONStringPolicy::NulFreeText,
-        control,
-    )? {
-        return Ok(value);
-    }
-    if input.starts_with('"') && input.ends_with('"') {
-        return Ok(Node::String(control.copy_text(&input[1..input.len() - 1])?));
-    }
-    Err(SQLError::TypeMismatch(format!(
-        "unsupported jsonpath literal {input:?}"
-    )))
-}
-
-fn any_compare(
-    values: &[&Node],
-    right: &Node,
-    op: &str,
-    control: &ProductionControl<'_>,
-) -> Result<bool> {
-    for left in values {
-        control.check()?;
-        if compare(left, right, op, control)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn compare(left: &Node, right: &Node, op: &str, control: &ProductionControl<'_>) -> Result<bool> {
-    control.check()?;
-    let ordering = match (left, right) {
-        (Node::Number(left), Node::Number(right)) => {
-            let Some(left) = left.parse::<f64>().ok().filter(|value| value.is_finite()) else {
-                return Ok(false);
+    fn for_call(
+        function: JSONFunction,
+        binding: Option<&FunctionBinding>,
+        args: &'a [(Option<String>, Value)],
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Self>> {
+        let entry = function.entry;
+        let bad_call = || crate::expr::unknown_function_error(entry.name, args);
+        let mut slots = [None; 4];
+        if let Some(invocation) = binding.and_then(|b| b.invocation.as_deref()) {
+            if invocation.argument_positions.len() != args.len() {
+                return Err(bad_call());
+            }
+            for (&slot, (_, value)) in invocation.argument_positions.iter().zip(args) {
+                *slots.get_mut(slot).ok_or_else(bad_call)? = Some(value);
+            }
+        } else if function.operator {
+            let [(None, left), (None, right)] = args else {
+                return Err(bad_call());
             };
-            let Some(right) = right.parse::<f64>().ok().filter(|value| value.is_finite()) else {
-                return Ok(false);
-            };
-            left.partial_cmp(&right)
-                .expect("finite JSON path numeric comparison")
+            slots = [Some(left), Some(right), None, None];
+        } else {
+            let selected =
+                crate::expr::call_dispatch::select_slots(args, entry.argument_names, control)?
+                    .ok_or_else(bad_call)?;
+            slots.copy_from_slice(&selected);
         }
-        (Node::String(left), Node::String(right)) => writer::compare_keys(left, right, control)?,
-        (Node::Bool(left), Node::Bool(right)) => left.cmp(right),
-        (Node::Null, Node::Null) => return Ok(matches!(op, "==" | ">=" | "<=")),
-        _ => return Ok(op == "!="),
+        Self::new(slots, function.operator)
+    }
+
+    fn execute<T>(
+        &self,
+        control: &ProductionControl<'_>,
+        finish: impl FnOnce(Selection<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let root = input(self.target, control)?;
+        let source = value_to_string_with_control(self.path, control)?;
+        let path = grammar::parse(&source, control)?;
+        let vars = self.vars.map(|value| input(value, control)).transpose()?;
+        if !matches!(vars, None | Some(Node::Object(_))) {
+            return Err(SQLError::Diagnostic {
+                sqlstate: "22023".into(),
+                message: "\"vars\" argument is not an object".into(),
+                detail: Some(
+                    "Jsonpath parameters should be encoded as key-value pairs of \"vars\" object."
+                        .into(),
+                ),
+                hint: None,
+            });
+        }
+        let evaluation = Evaluation {
+            path: &path,
+            root: &root,
+            vars: vars.as_ref(),
+            control,
+            truth: &[Node::Bool(false), Node::Bool(true), Node::Null],
+        };
+        let mut selection = evaluation.select(path.root, &root)?;
+        if !self.silent {
+            if let Some(e) = selection.error.take() {
+                return Err(e);
+            }
+        }
+        finish(selection)
+    }
+}
+
+pub(in crate::expr) fn path_scalar(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    args: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Option<Result<Produced<Value>>> {
+    let function = JSONFunction::for_call(name, binding)?;
+    let JSONOperation::Path(op) = function.operation else {
+        return None;
     };
-    Ok(match op {
-        "==" => ordering.is_eq(),
-        "!=" => !ordering.is_eq(),
-        ">" => ordering.is_gt(),
-        ">=" => ordering.is_ge(),
-        "<" => ordering.is_lt(),
-        "<=" => ordering.is_le(),
-        _ => false,
+    Some(
+        Arguments::for_call(function, binding, args, control)
+            .and_then(|call| scalar(op, call, control)),
+    )
+}
+
+pub(in crate::expr) fn positional(
+    op: Operation,
+    operator: bool,
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if args.len() > 4 || operator && args.len() != 2 {
+        return Err(SQLError::TypeMismatch(
+            "invalid jsonpath argument count".into(),
+        ));
+    }
+    let call = Arguments::new(std::array::from_fn(|i| args.get(i)), operator)?;
+    scalar(op, call, control)
+}
+
+fn scalar(
+    op: Operation,
+    call: Option<Arguments<'_>>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    control.check()?;
+    let Some(args) = call else {
+        return inline(Value::Null, control);
+    };
+    args.execute(control, |selection| {
+        let items = selection.items;
+        match op {
+            Operation::Exists => {
+                if selection.error.is_some() {
+                    inline(Value::Null, control)
+                } else {
+                    inline(Value::Bool(!items.is_empty()), control)
+                }
+            }
+            Operation::Match => match &items[..] {
+                [Node::Bool(value)] => inline(Value::Bool(*value), control),
+                [Node::Null] => inline(Value::Null, control),
+                _ if args.silent => inline(Value::Null, control),
+                _ => Err(error("22038", "single boolean result is expected")),
+            },
+            Operation::QueryArray => {
+                let mut out = ProductionString::new(*control);
+                writer::write_array(items.iter().copied(), true, true, &mut out, control)?;
+                text_value(out.finish()?, Some(true), control)
+            }
+            Operation::QueryFirst => match items.first() {
+                Some(node) => typed(node, true, control),
+                None => inline(Value::Null, control),
+            },
+            Operation::Query => Err(crate::semantics::sets::placement::set_valued_call_error()),
+        }
     })
 }
+
+/// Materialize the rows of the selected JSON signature under the caller's memory allowance.
+pub fn json_function_rows(
+    function: JSONFunction,
+    binding: Option<&FunctionBinding>,
+    args: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Result<impl Iterator<Item = Produced<Vec<Value>>> + Send + 'static> {
+    control.check()?;
+    let rows = if let JSONOperation::Path(Operation::Query) = function.operation {
+        let mut rows = members::Rows::new(control);
+        if let Some(call) = Arguments::for_call(function, binding, args, control)? {
+            call.execute(control, |selection| {
+                for item in selection.items.iter() {
+                    members::push(&mut rows, None, Some(typed(item, true, control)?), control)?;
+                }
+                Ok(())
+            })?;
+        }
+        rows
+    } else {
+        let [(_, value)] = args else {
+            return Err(crate::expr::unknown_function_error(
+                function.entry.name,
+                args,
+            ));
+        };
+        members::member_rows(function, value, control)?
+    };
+    Ok(rows.into_owned_iter())
+}
+
+#[cfg(test)]
+mod tests;
