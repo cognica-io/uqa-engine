@@ -1,0 +1,364 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE a AS (x integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type_a"
+    },
+    {
+      "sql": "CREATE TYPE b AS (x integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type_b"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1)::a]::record[] || ARRAY[ROW(2)::a]::record[]) AS u(x integer)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1)::a]::record[] || ARRAY[ROW(2)::b]::record[]) AS u(x integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "rows returned by function are not all of the same row type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1)::a]::record[] || ARRAY[ROW(2)]::record[]) AS u(x integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "rows returned by function are not all of the same row type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mixed_anon"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(-1::integer)]) AS g(k oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "4294967295"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "oid"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW((-1)::integer)]) AS g(k oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "4294967295"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "oid_p"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(4294967295::oid)]) AS g(k integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "function return row and query-specified return row do not match",
+        "detail": "Returned type oid at ordinal position 1, but query expects integer.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reverse"
+    },
+    {
+      "sql": "CREATE TYPE oidbox AS (k oid)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type_oid"
+    },
+    {
+      "sql": "CREATE FUNCTION f() RETURNS record LANGUAGE SQL AS $$SELECT ROW((-1)::integer)$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f"
+    },
+    {
+      "sql": "SELECT * FROM f() AS g(k oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "4294967295"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "body"
+    },
+    {
+      "sql": "CREATE FUNCTION oidf() RETURNS oidbox LANGUAGE SQL AS $$ SELECT ROW((-1)::integer) $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_func"
+    },
+    {
+      "sql": "SELECT * FROM oidf()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "4294967295"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_call"
+    },
+    {
+      "sql": "CREATE DOMAIN d0 AS integer",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d0"
+    },
+    {
+      "sql": "CREATE DOMAIN d1 AS d0",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d1"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::d1)]) AS g(k d0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "function return row and query-specified return row do not match",
+        "detail": "Returned type d1 at ordinal position 1, but query expects d0.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::d1)]) AS g(k integer)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[ROW(1::d1)]) AS g(k d1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "original"
+    }
+  ]
+}

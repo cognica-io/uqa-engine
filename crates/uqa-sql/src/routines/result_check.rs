@@ -202,22 +202,43 @@ pub fn validate_sql_function_record_rows(result: &crate::SQLResult) -> Result<()
 pub fn validate_record_values<'a>(
     values: impl IntoIterator<Item = &'a uqa_core::Value>,
 ) -> Result<(), SQLError> {
+    #[derive(PartialEq, Eq)]
+    enum Identity<'a> {
+        Anonymous(&'a [uqa_core::RecordFieldType]),
+        Named(u32),
+    }
+
+    use uqa_core::Value;
     let mut descriptor = None;
     for value in values {
-        if let uqa_core::Value::Row(row) = value {
-            if let Some(fields) = row.field_types() {
-                if descriptor.is_some_and(|previous| previous != fields) {
-                    return Err(SQLError::Routine {
-                        sqlstate: "42804".into(),
-                        message: "rows returned by function are not all of the same row type"
-                            .into(),
-                    });
-                }
-                descriptor = Some(fields);
+        let identity = match value {
+            Value::Row(row) => row.field_types().map(Identity::Anonymous),
+            Value::Record(record) => record.type_oid().map(Identity::Named),
+            Value::Datum(datum) => Some(Identity::Named(datum.type_oid())),
+            _ => None,
+        };
+        if let Some(current) = identity {
+            if descriptor
+                .as_ref()
+                .is_some_and(|previous| previous != &current)
+            {
+                return Err(SQLError::Routine {
+                    sqlstate: "42804".into(),
+                    message: "rows returned by function are not all of the same row type".into(),
+                });
             }
+            descriptor = Some(current);
         }
     }
     Ok(())
+}
+
+/// Interpret binary-compatible fields under the caller's validated descriptor.
+/// An assignment cast here would apply the caller's type modifiers to the value.
+pub fn relabel_record_fields(values: &mut [uqa_core::Value], target: &[SQLFunctionResultColumn]) {
+    for (value, column) in values.iter_mut().zip(target) {
+        crate::expr::composites::datum::relabel_inline_integer(value, &column.ty);
+    }
 }
 
 /// Validate the descriptor carried by the selected runtime row, including CASE branches and materialized intermediate rows whose record shapes differ.

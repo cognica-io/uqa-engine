@@ -612,7 +612,9 @@ fn shape_record_rows(
                 .collect::<Vec<_>>();
             validate_types(&source_types)?;
         }
-        if sql_kind != Some(SQLFunctionResultKind::Value) {
+        if sql_kind == Some(SQLFunctionResultKind::Value) {
+            uqa_sql::routines::result_check::relabel_record_fields(&mut values, target);
+        } else {
             for (value, type_name) in values.iter_mut().zip(types) {
                 *value =
                     coerce_anonymous_record_value(context.runtime.expressions, value, type_name)?;

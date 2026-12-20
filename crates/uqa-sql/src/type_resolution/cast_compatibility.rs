@@ -26,17 +26,15 @@ use super::overload_resolution::canonical_column_type_name_with_control;
 /// Only the source can be reduced to its domain base.
 pub(crate) fn binary_coercible_to_oid(
     input_oid: u32,
-    mut source: &ColumnType,
+    source: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
-    while let ColumnType::Domain { base, .. } = source {
-        control.check()?;
-        if type_metadata::pg_type_oid(source) == i64::from(input_oid) {
-            return Ok(true);
-        }
-        source = base;
+    if matches!(source, ColumnType::Domain {oid, ..} if *oid == input_oid) {
+        return Ok(true);
     }
+    let source =
+        crate::catalog::work::inline(super::base_type_with_work(source, control, &mut ()))?;
     if matches!(source, ColumnType::Named(_)) {
         return Err(SQLError::Internal(
             "unresolved type reached binary coercion".into(),

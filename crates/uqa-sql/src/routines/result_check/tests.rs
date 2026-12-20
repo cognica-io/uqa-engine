@@ -519,3 +519,53 @@ fn whole_record_fields_use_implicit_binary_casts_and_ignore_type_modifiers() {
         assert_eq!(result.unwrap_err().sqlstate(), Some("42804"));
     }
 }
+
+#[test]
+fn record_relabeling_preserves_unsigned_bits_and_text_modifiers() {
+    use uqa_core::{memory::ProductionControl, Value};
+    let target = [
+        ColumnType::Oid,
+        ColumnType::Regclass,
+        ColumnType::Integer,
+        ColumnType::Varchar(Some(1)),
+    ]
+    .map(|ty| super::SQLFunctionResultColumn {
+        name: String::new(),
+        ty,
+    });
+    let mut fields = [
+        Value::Int(-1),
+        Value::Int(i64::from(i32::MIN)),
+        Value::Int(-1),
+        Value::Str("long".into()),
+    ];
+    super::relabel_record_fields(&mut fields, &target);
+    assert_eq!(fields[0], Value::Int(i64::from(u32::MAX)));
+    assert_eq!(fields[1], Value::Int(i64::from(i32::MIN.cast_unsigned())));
+    assert_eq!(fields[2], Value::Int(-1));
+    assert_eq!(fields[3], Value::Str("long".into()));
+    for (i, bits) in [u32::MAX, i32::MIN.cast_unsigned()].into_iter().enumerate() {
+        let binary = crate::result::format_postgres_binary_with_catalog_and_control(
+            &fields[i],
+            &target[i].ty,
+            None,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+        assert_eq!(binary.as_slice(), bits.to_be_bytes());
+    }
+}
+
+#[test]
+fn named_rows_match_retained_records_only_for_the_same_type() {
+    use uqa_core::{DatumValue, RecordValue, Value};
+    let record = Value::Record(RecordValue::from_parts(
+        vec![("x".into(), Value::Int(1))],
+        Some(16400),
+    ));
+    // Identity checks must not decode physical fields before validating the set.
+    let physical = |oid| Value::Datum(DatumValue::new(oid, 0, vec![]));
+    super::validate_record_values([&record, &Value::Null, &physical(16400)]).unwrap();
+    let error = super::validate_record_values([&physical(16401), &record]).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42804"));
+}

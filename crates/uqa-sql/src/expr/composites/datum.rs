@@ -65,6 +65,15 @@ pub(crate) fn decode_bits(bits: u64, ty: &ColumnType) -> Option<Value> {
     .map(|value| value.into_uncontrolled().expect("ordinary datum decoding"))
 }
 
+/// The runtime widens signed integers and unsigned identifiers to the same
+/// carrier. Use the result descriptor to recover the sign of the stored bits.
+pub(crate) fn relabel_inline_integer(value: &mut Value, target: &ColumnType) {
+    let Value::Int(raw) = value else { return };
+    if oid(base(target)) {
+        *value = decode_inline_bits(raw.cast_unsigned(), target).expect("inline identifier datum");
+    }
+}
+
 fn decode_inline_bits(bits: u64, ty: &ColumnType) -> Option<Value> {
     match base(ty) {
         ColumnType::Boolean => Some(Value::Bool(bits as u8 != 0)),

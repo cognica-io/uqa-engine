@@ -296,7 +296,8 @@ fn result_value(
                             validate_sql_function_record(types, source, &target)?;
                         }
                     }
-                    let fields = row_fields(value, expected.len(), Some(expressions))?;
+                    let mut fields = row_fields(value, expected.len(), Some(expressions))?;
+                    uqa_sql::routines::result_check::relabel_record_fields(&mut fields, expected);
                     return Ok(Value::Record(
                         expected
                             .iter()

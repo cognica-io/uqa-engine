@@ -767,7 +767,9 @@ The window functions are `row_number`, `rank`, `dense_rank`, `percent_rank`, `cu
 
 In `FROM unnest(array_expression) AS u`, the argument is a SQL array expression. For a named composite element or a domain over one, the columns of `u` follow the live fields in declaration order, including their types and collations. An alias list renames the columns by position. A NULL element contributes one row of NULL fields. A NULL or empty array contributes no rows. A reference to the entire value `u` retains its element type. Adding `WITH ORDINALITY` or combining multiple functions in `ROWS FROM` makes the complete row an anonymous record.
 
-An anonymous `record[]` argument needs a column definition list such as `AS u(x integer, y text)`. The column names are identifiers and the types describe the expected fields. Omitting this list, or writing one for a named composite, raises `42601`. The first request for a row checks the returned records. Inconsistent descriptors, a different field count or an incompatible field type raise `42804`. Expanding an array does not change the input or the session.
+An anonymous `record[]` argument needs a column definition list such as `AS u(x integer, y text)`. The column names are identifiers and the types describe the expected fields. Expanding an array does not change the input or the session.
+
+Omitting the column definition list for anonymous records, or writing one for a named composite, raises `42601`. The first request for a row checks the returned records. Inconsistent descriptors, distinct named row types, a different field count or an incompatible field type raise `42804`.
 
 ```sql execute
 SELECT u.x, u.y FROM unnest(ARRAY[ROW(1, 'east'::text)]) AS u(x integer, y text);
