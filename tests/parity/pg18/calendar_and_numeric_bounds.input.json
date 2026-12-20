@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ny",
+      "sql": "SET TIME ZONE 'America/New_York'"
+    },
+    {
+      "id": "today",
+      "sql": "SELECT age(current_date::timestamptz) AS zoned,age(current_date::timestamp) AS local_time"
+    },
+    {
+      "id": "winter",
+      "sql": "SELECT age('2024-01-15 01:02:03-05'::timestamptz)=age('2024-01-15 01:02:03'::timestamp) AS same"
+    },
+    {
+      "id": "summer",
+      "sql": "SELECT age('2024-07-15 01:02:03-04'::timestamptz)=age('2024-07-15 01:02:03'::timestamp) AS same"
+    },
+    {
+      "id": "dst",
+      "sql": "SELECT age(timestamptz '2024-03-10 01:55:00-05',timestamptz '2024-03-10 03:05:00-04') AS forwards,age(timestamptz '2024-11-03 01:30:00-04',timestamptz '2024-11-03 01:30:00-05') AS backwards"
+    },
+    {
+      "id": "utc",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "numeric_hi",
+      "sql": "SELECT count(*) FROM generate_series(0::numeric,'9e131071'::numeric,'9e131071'::numeric)"
+    },
+    {
+      "id": "numeric_lo",
+      "sql": "SELECT count(*) FROM generate_series(0::numeric,'-9e131071'::numeric,'-8e131071'::numeric)"
+    },
+    {
+      "id": "numeric_proj",
+      "sql": "SELECT count(*) FROM (SELECT generate_series('8e131071'::numeric,'9e131071'::numeric,'8e131071'::numeric)) AS x"
+    }
+  ]
+}

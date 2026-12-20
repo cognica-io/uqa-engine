@@ -81,7 +81,7 @@ pub(in crate::expr) fn advance(
         .ok_or_else(|| datetime_out_of_range("timestamp"))
 }
 
-fn local_time(ts: i64, zone: Option<TemporalTimeZone>) -> Result<i64> {
+pub(super) fn local_time(ts: i64, zone: Option<TemporalTimeZone>) -> Result<i64> {
     let offset = match zone {
         Some(zone) => zone
             .offset_at_postgres_micros(ts)

@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use super::{age_between, coerce_temporal, EvalContext, Result, SQLError, TemporalValue, Value};
+use super::{coerce_temporal, EvalContext, Result, SQLError, TemporalValue, Value};
 
 thread_local! {
     /// The start of the transaction whose statement the current thread executes, in Unix microseconds, while a [`TransactionClockScope`] is entered.
@@ -108,11 +108,8 @@ pub(super) fn eval_current_time(
                 return Ok(Value::Null);
             }
             let (_, local, _) = clock_parts(context)?;
-            age_between(
-                &TemporalValue::Timestamp {
-                    postgres_micros: local.div_euclid(MICROS_PER_DAY) * MICROS_PER_DAY
-                        - uqa_core::POSTGRES_EPOCH_MICROS,
-                },
+            super::time::age_at_midnight(
+                local.div_euclid(MICROS_PER_DAY) * MICROS_PER_DAY - uqa_core::POSTGRES_EPOCH_MICROS,
                 &coerce_temporal(argument)?,
             )
         })());

@@ -515,6 +515,8 @@ SELECT json_strip_nulls(strip_in_arrays => true, target => '{"keep":1,"drop":nul
 
 Table and domain `CHECK` constraints retain the SQL value expression and its specified precision. For example, `CHECK (created_on <= CURRENT_DATE)` compares a new or changed row with the date at the start of the transaction. A later transaction evaluates the expression using its own start time.
 
+`age(later, earlier)` returns the difference in calendar years, months, days and time. For `timestamp with time zone`, each input uses its own offset in the session time zone. The one-argument form `age(earlier)` uses midnight on `CURRENT_DATE` as the later argument. Either form returns NULL for a NULL input.
+
 `now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state. One-argument `age(timestamp)` subtracts its argument from midnight on the transaction's current date, while `age(a, b)` computes `a - b`.
 
 ```sql execute
@@ -809,7 +811,8 @@ The window functions are `row_number`, `rank`, `dense_rank`, `percent_rank`, `cu
 
 | Function | Implemented shape |
 | --- | --- |
-| `generate_series(start, stop [, step])` | Integer series with two or three arguments |
+| `generate_series(start, stop [, step])` | Integer or exact numeric series with a default step of one |
+| `generate_series(start, stop, step [, timezone])` | Timestamp series with an interval step. Only `timestamp with time zone` accepts an explicit time zone. |
 | `unnest(array)` | One row per array element, in storage order |
 | `unnest(multirange)` | One row per range, in ascending order |
 | `unnest(tsvector)` | One row per lexeme with `lexeme text`, `positions smallint[]` and `weights text[]` |

@@ -78,7 +78,7 @@ enum Series {
         step: i64,
     },
     Numeric {
-        next: Produced<DecimalValue>,
+        next: Option<Produced<DecimalValue>>,
         end: Produced<DecimalValue>,
         step: Produced<DecimalValue>,
     },
@@ -106,16 +106,20 @@ impl Series {
                 Value::Int(n)
             }
             Self::Numeric { next, end, step } => {
-                let order = next.cmp_with_control(end, control)?;
+                let Some(current) = next.take() else {
+                    return Ok(None);
+                };
+                let order = current.cmp_with_control(end, control)?;
                 if (step.is_negative() && order.is_lt()) || (!step.is_negative() && order.is_gt()) {
                     return Ok(None);
                 }
-                // The first term retains the supplied scale. Each subsequent
-                // term has the scale of the actual addition.
-                let following = next
-                    .checked_add_with_control(step, control)?
-                    .ok_or_else(|| super::out_of_range("numeric"))?;
-                let (number, memory) = std::mem::replace(next, following).into_parts();
+                // A finite step moves monotonically. If its sum no longer fits
+                // numeric, that successor is past every representable bound.
+                // Keep the current term's scale and propagate resource failures.
+                if !order.is_eq() {
+                    *next = current.checked_add_with_control(step, control)?;
+                }
+                let (number, memory) = current.into_parts();
                 return Ok(Some(control.finish(Value::Decimal(number), memory)?));
             }
             Self::Timestamp {
@@ -206,7 +210,11 @@ impl SeriesFunction {
                 if step.is_zero() {
                     return Err(zero_step());
                 }
-                Series::Numeric { next, end, step }
+                Series::Numeric {
+                    next: Some(next),
+                    end,
+                    step,
+                }
             }
             ColumnType::Timestamp | ColumnType::TimestampTz => {
                 let Some(Value::Temporal(span)) = step.as_deref() else {
