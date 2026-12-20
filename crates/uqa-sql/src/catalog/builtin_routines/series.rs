@@ -124,9 +124,48 @@ pub struct SeriesFunction {
 impl SeriesFunction {
     pub const NAME: &'static str = "generate_series";
 
-    pub fn selected(binding: Option<&crate::ast::FunctionBinding>) -> Option<Self> {
-        let binding = binding?;
-        super::operation_for_call(&binding.name, Some(binding), Self::by_oid, |_| None)
+    pub fn recognizes(name: &str, binding: Option<&crate::ast::FunctionBinding>) -> bool {
+        super::operation_for_call(
+            name,
+            binding,
+            |oid| Self::by_oid(oid).map(|_| ()),
+            |identity| {
+                super::lookup_catalog_name(identity, |local| (local == Self::NAME).then_some(()))
+            },
+        )
+        .is_some()
+    }
+
+    pub fn selected(
+        binding: Option<&crate::ast::FunctionBinding>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<Self>, crate::SQLError> {
+        let Some(binding) =
+            binding.filter(|b| b.builtin && b.object_id.is_none() && b.resolution_error.is_none())
+        else {
+            return Ok(None);
+        };
+        let oid = match binding.builtin_oid {
+            Some(oid) => oid,
+            None if !binding.argument_types.is_empty()
+                && Self::recognizes(&binding.name, Some(binding)) =>
+            {
+                let Some(oid) =
+                    super::declaration_oid(&binding.name, &binding.argument_types, control)?
+                else {
+                    return Ok(None);
+                };
+                oid
+            }
+            None => return Ok(None),
+        };
+        Ok(Self::by_oid(i64::from(oid.get())))
+    }
+
+    pub(crate) fn accepts_arity(count: usize) -> bool {
+        ROUTINES
+            .iter()
+            .any(|entry| Self::by_oid(entry.oid).is_some() && entry.argument_types.len() == count)
     }
 }
 

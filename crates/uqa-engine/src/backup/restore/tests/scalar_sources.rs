@@ -187,3 +187,68 @@ fn check_expression_identities_survive_restore(#[case] provider: Provider) {
     assert_eq!(after.1[0]["description"], Value::Str("changed".into()));
     assert_eq!(after.1[2]["id"], Value::Int(4));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn generate_series_preserves_scales_and_zones_across_restores(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE bounds(id integer PRIMARY KEY, last_value numeric);
+                INSERT INTO bounds VALUES(1,1),(2,1.5),(3,0);
+                CREATE VIEW steps AS SELECT id,n FROM bounds
+                    CROSS JOIN LATERAL pg_catalog.generate_series(0,last_value,0.50) AS s(n);
+                CREATE VIEW instants AS SELECT * FROM generate_series(
+                    timestamptz '2024-03-09 12:00+00', timestamptz '2024-03-11 12:00+00',
+                    interval '1 day','America/New_York') AS t(instant);",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE bounds SET last_value=0.5 WHERE id=1;
+                DELETE FROM bounds WHERE id=2;
+                INSERT INTO bounds VALUES(4,1.0);
+                CREATE VIEW month_ends AS SELECT generate_series(
+                    timestamp '2024-01-31', timestamp '2024-03-31',interval '1 month') AS day;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql("SELECT id,n::text AS term FROM steps ORDER BY id,n", &[])
+                .unwrap()
+                .rows;
+            let instants = db
+                .sql("SELECT instant FROM instants ORDER BY instant", &[])
+                .unwrap()
+                .rows;
+            let added = db
+                .sql(
+                    "SELECT to_regclass('month_ends') IS NOT NULL AS present",
+                    &[],
+                )
+                .unwrap();
+            let months = (added.rows[0]["present"] == Value::Bool(true)).then(|| {
+                db.sql("SELECT day FROM month_ends ORDER BY day", &[])
+                    .unwrap()
+                    .rows
+            });
+            (rows, instants, months)
+        },
+    );
+    assert_eq!(before.0.len(), 8);
+    assert_eq!(after.0.len(), 6);
+    assert_eq!(after.0[1]["term"], Value::Str("0.50".into()));
+    assert_eq!(after.0[5]["term"], Value::Str("1.00".into()));
+    assert_eq!(before.1, after.1);
+    assert_eq!(after.1.len(), 3);
+    assert!(before.2.is_none());
+    assert_eq!(after.2.unwrap().len(), 3);
+}

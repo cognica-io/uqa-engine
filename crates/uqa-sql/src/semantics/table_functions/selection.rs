@@ -109,19 +109,17 @@ pub(super) fn builtin_table_function_overloads_with_control(
     }
     if matches!(
         name,
-        "generate_series" | "regexp_matches" | "regexp_split_to_table" | "ts_token_type" | "unnest"
+        crate::catalog::builtin_routines::SeriesFunction::NAME
+            | "regexp_matches"
+            | "regexp_split_to_table"
+            | "ts_token_type"
+            | "unnest"
     ) {
         let declarations =
             crate::type_resolution::fixed_builtin_overloads_with_control(name, control)?
                 .expect("set functions have fixed catalog signatures");
         output.reserve(declarations.len())?;
-        for declaration in declarations.iter().filter(|declaration| {
-            name != "generate_series"
-                || matches!(
-                    declaration.return_type,
-                    ColumnType::Integer | ColumnType::BigInteger
-                )
-        }) {
+        for declaration in declarations.iter() {
             output.push_produced(declaration.clone_with_control(control)?)?;
         }
         return Ok(output.finish()?);

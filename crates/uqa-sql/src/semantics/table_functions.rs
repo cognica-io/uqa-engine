@@ -72,7 +72,10 @@ pub(crate) fn has_legacy_table_function_binding(
     if argument_count != 2
         || !binding.builtin
         || binding.object_id.is_some()
-        || binding.name.as_ref() != "pg_catalog.generate_series"
+        || !crate::catalog::builtin_routines::SeriesFunction::recognizes(
+            &binding.name,
+            Some(binding),
+        )
         || binding.dispatch.is_some()
         || binding.invocation.is_some()
         || binding.resolution_error.is_some()
@@ -428,7 +431,7 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
         || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
         || matches!(
             name,
-            "generate_series"
+            crate::catalog::builtin_routines::SeriesFunction::NAME
                 | "pg_listening_channels"
                 | "unnest"
                 | "regexp_matches"
@@ -461,7 +464,7 @@ pub fn is_builtin_table_function(name: &str) -> bool {
         || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
         || matches!(
             name,
-            "generate_series"
+            crate::catalog::builtin_routines::SeriesFunction::NAME
                 | "pg_listening_channels"
                 | "unnest"
                 | "regexp_matches"

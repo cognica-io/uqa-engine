@@ -66,3 +66,31 @@ fn persistent_test_provider(
         _ => unreachable!(),
     }
 }
+
+/// Preserve the captured order within each connection. Memory retains its original engine.
+fn verify_with_reopen(
+    provider: usize,
+    transcript: &str,
+    mut after_reopen: impl FnMut(&serde_json::Value) -> bool,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("reopen.db");
+    let engine = open_test_provider(provider, &path);
+    let mut reference: serde_json::Value = serde_json::from_str(transcript).unwrap();
+    let (durable, initial): (Vec<_>, Vec<_>) = reference["cases"]
+        .as_array_mut()
+        .unwrap()
+        .drain(..)
+        .partition(|case| after_reopen(case));
+    assert!(!initial.is_empty() && !durable.is_empty());
+    reference["cases"] = initial.into();
+    pg18_oracle::verify(&engine, &reference.to_string());
+    let engine = if provider == 0 {
+        engine
+    } else {
+        drop(engine);
+        open_test_provider(provider, &path)
+    };
+    reference["cases"] = durable.into();
+    pg18_oracle::verify(&engine, &reference.to_string());
+}

@@ -580,12 +580,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
             return Ok(FunctionResult::Unselected);
         }
-        let preserve_fixed_inputs = self.scope.preserve_syntax_shape
-            && selection
-                .overload
-                .as_ref()
-                .is_some_and(|call| call.binding.builtin)
-            && crate::is_fixed_builtin(name);
+        // FROM sources bypass scalar call normalization. Retain the chosen
+        // declaration's coercions here for both execution and stored queries.
+        let preserve_fixed_inputs = selection.fixed_parameters.is_some()
+            && (self.scope.preserve_syntax_shape
+                || self.scope.set_placement == SetPlacement::FromFunction);
         let targets = self.function_argument_targets(name, binding, selection, types)?;
         for (index, value) in arguments.values.iter_mut().enumerate() {
             let position = selection

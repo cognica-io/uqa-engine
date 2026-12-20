@@ -1056,7 +1056,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "string_to_table"
         | "json_extract_path_text"
         | "jsonb_extract_path_text" => inline(ColumnType::Text, control),
-        "generate_series" => copy(first(), control),
         "json_extract_path" => inline(ColumnType::Json, control),
         "jsonb_extract_path" | "json_delete_path" | "jsonb_set" | "jsonb_insert" => {
             inline(ColumnType::JsonB, control)

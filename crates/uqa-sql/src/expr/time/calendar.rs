@@ -40,7 +40,11 @@ pub(in crate::expr) fn timestamp_tz_plus_interval(
     advance(ts, span, Some(zone))
 }
 
-fn advance(mut ts: i64, span: IntervalFields, zone: Option<TemporalTimeZone>) -> Result<i64> {
+pub(in crate::expr) fn advance(
+    mut ts: i64,
+    span: IntervalFields,
+    zone: Option<TemporalTimeZone>,
+) -> Result<i64> {
     let timestamp = TemporalValue::Timestamp {
         postgres_micros: ts,
     };

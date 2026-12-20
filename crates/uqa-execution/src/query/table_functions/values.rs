@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Lazy array, series and string value streams.
+//! Lazy array and string value streams.
 
 use uqa_core::Value;
 use uqa_sql::SQLError;
@@ -48,57 +48,6 @@ pub(super) fn array_elements(
         _ => Err(SQLError::UnknownFunction(
             "unnest requires array arguments".into(),
         )),
-    }
-}
-
-pub fn generate_series_values(
-    evaluated: Vec<Value>,
-) -> Result<Box<dyn Iterator<Item = Value> + Send>, SQLError> {
-    if !(2..=3).contains(&evaluated.len()) {
-        return Err(SQLError::TypeMismatch(
-            "generate_series requires 2-3 args".into(),
-        ));
-    }
-    if evaluated.iter().any(|value| matches!(value, Value::Null)) {
-        return Ok(Box::new(std::iter::empty()));
-    }
-    let start = generate_series_integer(&evaluated[0], "start")?;
-    let end = generate_series_integer(&evaluated[1], "stop")?;
-    let increment = evaluated
-        .get(2)
-        .map_or(Ok(1), |value| generate_series_integer(value, "step"))?;
-    if increment == 0 {
-        return Err(SQLError::Routine {
-            sqlstate: "22023".into(),
-            message: "step size cannot equal zero".into(),
-        });
-    }
-    let mut current = Some(start);
-    Ok(Box::new(std::iter::from_fn(move || {
-        let value = current?;
-        if (increment > 0 && value > end) || (increment < 0 && value < end) {
-            current = None;
-            return None;
-        }
-        current = value.checked_add(increment);
-        Some(Value::Int(value))
-    })))
-}
-
-pub fn generate_series_integer(value: &Value, label: &str) -> Result<i64, SQLError> {
-    match value {
-        Value::Int(value) => Ok(*value),
-        Value::Float(value)
-            if value.is_finite()
-                && value.fract() == 0.0
-                && *value >= i64::MIN as f64
-                && *value < -(i64::MIN as f64) =>
-        {
-            Ok(*value as i64)
-        }
-        _ => Err(SQLError::TypeMismatch(format!(
-            "generate_series {label} must be an integer"
-        ))),
     }
 }
 

@@ -29,7 +29,7 @@ use crate::semantics::aggregates::is_aggregate;
 
 const SET_RETURNING_BUILTINS: &[&str] = &[
     "aclexplode",
-    "generate_series",
+    crate::catalog::builtin_routines::SeriesFunction::NAME,
     "pg_listening_channels",
     "regexp_matches",
     "regexp_split_to_table",

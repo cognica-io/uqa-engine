@@ -154,7 +154,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
     }
     matches!(
         local,
-        "generate_series"
+        crate::catalog::builtin_routines::SeriesFunction::NAME
             | "unnest"
             | "string_to_table"
             | "aclexplode"

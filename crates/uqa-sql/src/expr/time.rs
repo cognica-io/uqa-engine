@@ -35,10 +35,11 @@ pub(super) use overlaps::overlaps;
 mod timezone;
 mod units;
 
-pub(super) use calendar::timestamp_tz_plus_interval;
+pub(super) use calendar::{advance, timestamp_tz_plus_interval};
 pub(super) use date_trunc::zone::{truncate_explicit_zone, truncate_session_zone};
 pub(super) use extract::{extract_from_value, extract_from_value_with_offset};
 pub use interval::IntervalFields;
+pub(super) use timezone::argument_zone;
 pub(super) use timezone::{cast_session_zone, eval_timezone, session_zone};
 
 const MICROS_PER_SECOND: i64 = 1_000_000;
