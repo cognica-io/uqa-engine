@@ -75,11 +75,15 @@ impl ScalarOperator {
         }
     }
 
+    const EXISTENCE: [Self; 3] = [Self::HasKey, Self::HasAnyKey, Self::HasAllKeys];
+
+    pub(crate) fn uses_catalog_procedure(self) -> bool {
+        Self::EXISTENCE.contains(&self)
+    }
+
     pub(crate) fn json_existence_function(name: &str) -> Option<Self> {
         crate::catalog::builtin_routines::lookup_catalog_name(name, |local| {
-            [Self::HasKey, Self::HasAnyKey, Self::HasAllKeys]
-                .into_iter()
-                .find(|op| op.label() == local)
+            Self::EXISTENCE.into_iter().find(|op| op.label() == local)
         })
     }
 

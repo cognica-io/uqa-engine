@@ -53,11 +53,9 @@ impl Kernel {
             OperatorKind::Prefix => Self::prefix(row.name),
             OperatorKind::Binary => match OperatorLowering::from_syntax(row.name)? {
                 OperatorLowering::Binary(op) => Some(Self::Binary(op)),
-                OperatorLowering::Call(
-                    op @ (ScalarOperator::HasKey
-                    | ScalarOperator::HasAnyKey
-                    | ScalarOperator::HasAllKeys),
-                ) => Some(Self::JSONExists(op)),
+                OperatorLowering::Call(op) if op.uses_catalog_procedure() => {
+                    Some(Self::JSONExists(op))
+                }
                 OperatorLowering::Dispatched(FunctionDispatch::NumericOperator(op)) => {
                     Some(Self::Numeric(op))
                 }

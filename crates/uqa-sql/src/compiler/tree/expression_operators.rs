@@ -296,6 +296,9 @@ impl OperatorLowering {
             }
             Self::Dispatched(dispatch) => return dispatched_call(dispatch, vec![lhs, rhs]),
             Self::Catalog(token) => return catalog_operator(token, vec![lhs, rhs]),
+            Self::Call(operator) if operator.uses_catalog_procedure() => {
+                return catalog_operator(operator.symbol(), vec![lhs, rhs]);
+            }
             Self::Call(operator) => {
                 let label = operator.label();
                 let mut binding = FunctionBinding::builtin_with_oid(label, None, None);

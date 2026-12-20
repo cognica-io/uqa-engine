@@ -78,14 +78,12 @@ pub fn eval_builtin_function_call_with_control(
     )
 }
 
-fn evaluate(
-    name: &str,
+fn admit_call(
     binding: Option<&FunctionBinding>,
-    arguments: Produced<EvaluatedArguments>,
     control: &ProductionControl<'_>,
     context: &super::EvalContext<'_>,
     evaluation: BuiltinEvaluation,
-) -> Result<Produced<Value>> {
+) -> Result<()> {
     if let Some(error) = binding.and_then(|binding| binding.resolution_error.as_ref()) {
         return Err(error.sql_error());
     }
@@ -104,6 +102,18 @@ fn evaluate(
             }
         }
     }
+    Ok(())
+}
+
+fn evaluate(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    arguments: Produced<EvaluatedArguments>,
+    control: &ProductionControl<'_>,
+    context: &super::EvalContext<'_>,
+    evaluation: BuiltinEvaluation,
+) -> Result<Produced<Value>> {
+    admit_call(binding, control, context, evaluation)?;
     let sequence = crate::catalog::builtin_routines::SequenceFunction::for_call(name, binding);
     let output = crate::catalog::builtin_routines::ValueOutput::for_call(name, binding);
     let name = binding.map_or(name, |binding| binding.name.as_ref());

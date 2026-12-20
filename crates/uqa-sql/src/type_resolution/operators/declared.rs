@@ -260,7 +260,7 @@ impl<'a> BinaryOperatorInput<'a> {
         }
     }
 
-    fn qualified_builtin(
+    fn select_builtin(
         self,
         inputs: &[Option<&ColumnType>],
         resolver: &dyn FunctionTypeResolver,
@@ -298,8 +298,11 @@ impl<'a> BinaryOperatorInput<'a> {
             let output = type_by_oid_with_control(signature.result.get(), Some(catalog), control)?;
             let identity = catalog.value_operator_procedure(signature.function.get(), control)?;
             (row.oid, identity, arguments.finish()?, output)
-        } else if self.schema().is_some() {
-            let op = self.qualified_builtin(inputs, resolver, control)?;
+        } else if self.schema().is_some()
+            || matches!(self, Self::Named { name, .. } if crate::catalog::operators::ScalarOperator::from_symbol(name)
+                .is_some_and(crate::catalog::operators::ScalarOperator::uses_catalog_procedure))
+        {
+            let op = self.select_builtin(inputs, resolver, control)?;
             let entry = builtin_operator(
                 u32::try_from(op.oid).map_err(|_| self.diagnostic(inputs, false))?,
             )

@@ -111,6 +111,10 @@ fn immutable_json_reads_preserve_type_extraction_numeric_and_containment_rules()
         &[json(r#"{"a":1}"#), json(r#"{"a":1.00,"b":2}"#)],
         Value::Bool(true),
     );
+}
+
+#[test]
+fn jsonb_existence_tests_only_top_level_strings_and_non_null_keys() {
     assert_value(
         "jsonb_exists",
         &[jsonb(r#""abc""#), text("abc")],

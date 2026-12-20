@@ -156,14 +156,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             vec![crate::expr::internal_char::value_byte(value)
                 .ok_or_else(|| SQLError::Internal("invalid internal char carrier".into()))?]
         }
-        (Value::Str(value) | Value::FixedChar(value), ColumnType::Name) => {
-            let mut bytes = value.as_bytes().to_vec();
-            if bytes.len() > crate::catalog::name::MAX_BYTES {
-                return Err(SQLError::Internal("unclipped name Datum".into()));
-            }
-            bytes.resize(crate::catalog::name::STORAGE_BYTES, 0);
-            bytes
-        }
+        (Value::Str(value) | Value::FixedChar(value), ColumnType::Name) => name_bytes(value)?,
         (
             Value::Str(value) | Value::FixedChar(value),
             ColumnType::Text
@@ -222,6 +215,15 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
         }
     };
     datum_field(ty, bytes)
+}
+
+fn name_bytes(value: &str) -> Result<Vec<u8>, SQLError> {
+    let mut bytes = value.as_bytes().to_vec();
+    if bytes.len() > crate::catalog::name::MAX_BYTES {
+        return Err(SQLError::Internal("unclipped name Datum".into()));
+    }
+    bytes.resize(crate::catalog::name::STORAGE_BYTES, 0);
+    Ok(bytes)
 }
 
 fn encoded_varlena(value: &Value, ty: &ColumnType) -> Result<Vec<u8>, SQLError> {
