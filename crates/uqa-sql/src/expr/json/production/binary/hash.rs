@@ -14,7 +14,7 @@ use crate::expr::hashing::{hash_bytes_uint32_extended, hash_bytes_with_check};
 use uqa_core::Value;
 
 /// The extended function rotates the two 32-bit words independently. At
-/// seed zero the low word is also the ordinary PostgreSQL hash.
+/// seed zero the low word is also the ordinary `PostgreSQL` hash.
 fn rotate(hash: u64) -> u64 {
     let low = (hash as u32).rotate_left(1);
     let high = ((hash >> 32) as u32).rotate_left(1);

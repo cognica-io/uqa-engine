@@ -65,7 +65,7 @@ pub(crate) fn encode_with_control(
     Ok(bytes.finish()?)
 }
 
-/// PostgreSQL hashes only the significant base-10000 groups and the signed
+/// `PostgreSQL` hashes only the significant base-10000 groups and the signed
 /// weight. Scale and sign do not contribute, including for JSONB numbers.
 pub(crate) fn hash_with_control(
     value: &DecimalValue,

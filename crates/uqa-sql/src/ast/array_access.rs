@@ -14,7 +14,7 @@ use crate::SQLError;
 /// `PostgreSQL`'s admitted array-subscript rank, checked after input analysis.
 pub const MAX_ARRAY_SUBSCRIPT_DIMENSIONS: usize = uqa_core::ArrayValue::MAX_DIMENSIONS;
 
-/// Validate a PostgreSQL array's rank when parsing, constructing or accessing it.
+/// Validate a `PostgreSQL` array's rank when parsing, constructing or accessing it.
 pub fn validate_array_dimensions(rank: usize) -> Result<(), SQLError> {
     if rank > MAX_ARRAY_SUBSCRIPT_DIMENSIONS {
         return Err(SQLError::Routine{
