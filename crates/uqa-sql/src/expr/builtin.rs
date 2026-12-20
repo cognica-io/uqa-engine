@@ -31,6 +31,16 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
     ) {
         return Some(signature.strict);
     }
+    if let Some(signature) =
+        crate::catalog::builtin_routines::exact::ExactSignature::lookup(&folded, false)
+    {
+        return (argument_count == signature.entry.argument_types.len())
+            .then_some(signature.entry.strict);
+    }
+    if let Some(operation) = crate::catalog::builtin_routines::UnaryFunction::lookup(&folded) {
+        let entry = operation.entry();
+        return (argument_count == entry.argument_types.len()).then_some(entry.strict);
+    }
     if let Some(sequence) = crate::catalog::builtin_routines::SequenceFunction::lookup(&folded) {
         return sequence.signature(argument_count).map(|entry| entry.strict);
     }
@@ -157,9 +167,9 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_sort" if matches!(argument_count, 1..=3) => Some(true),
         "date_trunc" if matches!(argument_count, 2 | 3) => Some(true),
         "array_length" | "array_lower" | "array_upper" | "atan2" | "date_part" | "decode"
-        | "encode" | "extract" | "gcd" | "get_byte" | "hashtextextended" | "hashbpcharextended"
-        | "lcm" | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with"
-        | "position" | "strpos" | "to_char" | "to_date" | "to_number" | "trim_array" | "point"
+        | "encode" | "extract" | "get_byte" | "hashtextextended" | "hashbpcharextended"
+        | "left" | "mod" | "power" | "pow" | "repeat" | "right" | "starts_with" | "position"
+        | "strpos" | "to_char" | "to_date" | "to_number" | "trim_array" | "point"
         | "st_distance" | "st_within"
             if argument_count == 2 =>
         {

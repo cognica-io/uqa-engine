@@ -277,3 +277,33 @@ fn retained_field_type_errors_follow_record_nullness_and_release_argument_memory
 }
 
 mod sequences;
+
+#[test]
+fn selected_bytea_procedure_takes_precedence_over_the_display_name() {
+    use crate::catalog::builtin_routines::UnaryFunction;
+    use sha2::Digest;
+    let budget = MemoryBudget::new(8192);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let binding = FunctionBinding {
+        builtin_oid: Some(UnaryFunction::SHA384.entry().identity().nonzero_oid()),
+        name: "pg_catalog.sha256".into(),
+        argument_types: vec!["bytea".into()],
+        object_id: None,
+        builtin: true,
+        dispatch: None,
+        invocation: None,
+        value_binding: None,
+        resolution_error: None,
+        input_collation: None,
+    };
+    let result = eval_generated_function_call_with_control(
+        "crc32",
+        Some(&binding),
+        args(&[Value::Bytes(b"abc".to_vec())], &control),
+        &control,
+    )
+    .unwrap();
+    assert_eq!(*result, Value::Bytes(sha2::Sha384::digest(b"abc").to_vec()));
+    assert_eq!(budget.used(), result.reserved_bytes());
+}

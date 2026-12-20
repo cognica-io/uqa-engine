@@ -8,7 +8,7 @@ use super::{overloads, Declaration, Signature};
 use crate::{
     ast::FunctionDispatch,
     catalog::{
-        builtin_routines::{BackendFunction, BuiltinRoutineCatalogEntry},
+        builtin_routines::{BackendFunction, BuiltinRoutineCatalogEntry, UnaryFunction},
         record_function::CatalogRecord,
         type_metadata::builtin_routine_type_with_control,
     },
@@ -51,6 +51,18 @@ macro_rules! declaration {
             },
         }
     };
+    (Exact, $first:expr $(, $other:expr)*) => {
+        Declaration {
+            names: &[$first.entry.name],
+            overloads: || {
+                const COUNT:usize = [$first $(, $other)*].len();
+                static SIGNATURES: LazyLock<[Signature; COUNT]> = LazyLock::new(|| {
+                    [declaration!(@signature $first.entry, &[]) $(, declaration!(@signature $other.entry, &[]))*]
+                });
+                overloads!(&*SIGNATURES, COUNT)
+            },
+        }
+    };
     (Backend, $operation:expr) => {
         declaration!(@entry $operation.entry(), FunctionDispatch::Backend($operation))
     };
@@ -70,9 +82,21 @@ macro_rules! declaration {
         declaration!(@signature $operation.entry(), $operation.default_arguments(), FunctionDispatch::CatalogRecord($operation))
     };
 }
-use crate::catalog::builtin_routines::definitions;
+use crate::catalog::builtin_routines::{definitions, exact};
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
+    declaration!(@entry exact::DIV.entry),
+    declaration!(Exact, exact::GCD_INT4, exact::GCD_INT8, exact::GCD_NUMERIC),
+    declaration!(Exact, exact::LCM_INT4, exact::LCM_INT8, exact::LCM_NUMERIC),
+    declaration!(@entry UnaryFunction::CRC32.entry()),
+    declaration!(@entry UnaryFunction::CRC32C.entry()),
+    declaration!(@entry UnaryFunction::SHA224.entry()),
+    declaration!(@entry UnaryFunction::SHA256.entry()),
+    declaration!(@entry UnaryFunction::SHA384.entry()),
+    declaration!(@entry UnaryFunction::SHA512.entry()),
+    declaration!(@entry UnaryFunction::Scale.entry()),
+    declaration!(@entry UnaryFunction::MinScale.entry()),
+    declaration!(@entry UnaryFunction::TrimScale.entry()),
     declaration!(@entry definitions::STATISTICS_DEFINITION),
     declaration!(@entry definitions::STATISTICS_COLUMNS),
     declaration!(@entry definitions::STATISTICS_EXPRESSIONS),

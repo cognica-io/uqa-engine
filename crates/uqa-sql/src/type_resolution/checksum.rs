@@ -9,9 +9,9 @@
 use crate::ast::{ColumnType, FunctionBinding};
 use crate::SQLError;
 
-use super::common::local_routine_name;
 use super::string_binary::{self, ResolvedStringBinaryOverload};
 use super::{function_resolution_error, FunctionTypeResolver};
+use crate::catalog::builtin_routines::UnaryFunction;
 
 pub type ResolvedChecksumOverload = ResolvedStringBinaryOverload;
 
@@ -23,7 +23,10 @@ pub fn resolve_checksum_overload(
     argument_types: &[Option<ColumnType>],
     resolver: Option<&dyn FunctionTypeResolver>,
 ) -> Result<ResolvedChecksumOverload, SQLError> {
-    if !matches!(local_routine_name(name).as_str(), "crc32" | "crc32c") {
+    if !matches!(
+        UnaryFunction::lookup(name),
+        Some(UnaryFunction::CRC32 | UnaryFunction::CRC32C)
+    ) {
         return Err(function_resolution_error(
             "42883",
             name,

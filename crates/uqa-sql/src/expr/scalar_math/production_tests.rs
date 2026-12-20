@@ -313,3 +313,74 @@ fn both_cancellation_scopes_stop_numeric_and_text_production() {
         }
     }
 }
+
+#[test]
+fn digests_keep_only_binary_output_and_honor_the_invocation_budget() {
+    use sha2::Digest;
+    let bytes = (0..=u8::MAX).cycle().take(8193).collect::<Vec<_>>();
+    let args = [Value::Bytes(bytes.clone())];
+    for (name, expected) in [
+        ("sha224", sha2::Sha224::digest(&bytes).to_vec()),
+        ("sha256", sha2::Sha256::digest(&bytes).to_vec()),
+        ("sha384", sha2::Sha384::digest(&bytes).to_vec()),
+        ("sha512", sha2::Sha512::digest(&bytes).to_vec()),
+    ] {
+        let token = CancellationToken::new();
+        let budget = MemoryBudget::new(expected.len());
+        let control = ProductionControl::new(&budget, &token, &token);
+        let result = eval_math_functions_with_control(name, &args, &control)
+            .unwrap()
+            .unwrap();
+        assert_eq!(result.reserved_bytes(), expected.len());
+        assert_eq!(*result, Value::Bytes(expected));
+        assert_eq!(
+            eval_math_functions_with_control(name, &args, &control)
+                .unwrap()
+                .unwrap_err()
+                .sqlstate(),
+            Some("53200")
+        );
+        drop(result);
+        assert_eq!(budget.used(), 0);
+        token.cancel();
+        assert_eq!(
+            eval_math_functions_with_control(name, &args, &control)
+                .unwrap()
+                .unwrap_err()
+                .sqlstate(),
+            Some("57014")
+        );
+    }
+}
+
+#[test]
+fn controlled_scale_results_preserve_numeric_output_and_special_values() {
+    let budget = MemoryBudget::new(4096);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let args = [numeric("-9.5100")];
+    for (name, expected) in [
+        ("scale", Value::Int(4)),
+        ("min_scale", Value::Int(2)),
+        ("trim_scale", numeric("-9.51")),
+    ] {
+        let result = eval_math_functions_with_control(name, &args, &control)
+            .unwrap()
+            .unwrap();
+        assert_eq!(*result, expected);
+        assert_eq!(result.reserved_bytes(), budget.used());
+        if let Value::Decimal(number) = &*result {
+            assert_eq!(number.to_sql_string(), "-9.51");
+        }
+        drop(result);
+        assert_eq!(budget.used(), 0);
+        let special = eval_math_functions_with_control(name, &[numeric("NaN")], &control)
+            .unwrap()
+            .unwrap();
+        match &*special {
+            Value::Null => assert_ne!(name, "trim_scale"),
+            Value::Decimal(number) => assert!(name == "trim_scale" && number.is_nan()),
+            other => panic!("unexpected {name} result {other:?}"),
+        }
+    }
+}

@@ -18,6 +18,7 @@ use uqa_core::{
 };
 
 mod numeric;
+pub(super) use numeric::exact;
 mod text;
 pub(super) use text::concatenate_text;
 
@@ -87,10 +88,20 @@ pub(super) fn eval_core_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    let integral = matches!(args, [Value::Int(_), Value::Int(_)]);
+    if let Some(signature) =
+        crate::catalog::builtin_routines::exact::ExactSignature::lookup(name, integral)
+    {
+        return Some(match args {
+            [left, right] => exact(signature, left, right, control),
+            _ => Err(SQLError::TypeMismatch(format!("{name} takes 2 args"))),
+        });
+    }
     let evaluate = match name {
         "concat" | "concat_ws" => concat,
-        "abs" | "round" | "ceil" | "ceiling" | "floor" | "power" | "pow" | "sqrt" | "mod"
-        | "div" | "gcd" | "lcm" => numeric::evaluate,
+        "abs" | "round" | "ceil" | "ceiling" | "floor" | "power" | "pow" | "sqrt" | "mod" => {
+            numeric::evaluate
+        }
         "length" | "char_length" | "character_length" | "octet_length" | "trim" | "btrim"
         | "ltrim" | "rtrim" | "reverse" | "concat_op" | "replace" | "substring" | "substr"
         | "left" | "right" | "starts_with" | "position" | "strpos" | "ascii" | "chr"

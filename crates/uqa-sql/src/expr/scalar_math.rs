@@ -14,7 +14,9 @@ mod binary;
 mod format;
 pub(super) use format::format;
 mod text;
+mod unary;
 pub(super) use text::split_part;
+pub(super) use unary::evaluate as evaluate_unary;
 
 pub(super) fn random_value(name: &str) -> Option<Result<Value>> {
     if name == "random" {
@@ -38,6 +40,12 @@ pub(super) fn eval_math_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(operation) = crate::catalog::builtin_routines::UnaryFunction::lookup(name) {
+        return Some(match args {
+            [value] => evaluate_unary(operation, value, control),
+            _ => Err(SQLError::TypeMismatch(format!("{name} takes 1 arg"))),
+        });
+    }
     if name == "format" {
         return Some(format(
             &super::text_output::Arguments::untyped(args),
@@ -63,8 +71,6 @@ pub(super) fn eval_math_functions_with_control(
         "cbrt",
         "gamma",
         "lgamma",
-        "crc32",
-        "crc32c",
         "get_byte",
         "sign",
         "trunc",
@@ -155,32 +161,6 @@ pub(super) fn eval_math_functions_with_control(
                 ),
                 "gamma" => gamma(args, control),
                 "lgamma" => lgamma(args, control),
-                "crc32" | "crc32c" => {
-                    if args.len() != 1 {
-                        return Err(SQLError::TypeMismatch(format!("{name} takes 1 arg")));
-                    }
-                    match crate::expr::datums::binary_payload(&args[0], control)? {
-                        Some(payload) => {
-                            let bytes = payload.bytes();
-                            let checksum = if name == "crc32" {
-                                let mut hasher = crc32fast::Hasher::new();
-                                for chunk in bytes.chunks(4096) {
-                                    control.check()?;
-                                    hasher.update(chunk);
-                                }
-                                hasher.finalize()
-                            } else {
-                                crc32c(bytes, control)?
-                            };
-                            Ok(Value::Int(i64::from(checksum)))
-                        }
-                        None if matches!(args[0], Value::Null) => Ok(Value::Null),
-                        None => Err(SQLError::TypeMismatch(format!(
-                            "{name}: expected bytea, got {:?}",
-                            args[0]
-                        ))),
-                    }
-                }
                 "sign" => {
                     if args.len() != 1 {
                         return Err(SQLError::TypeMismatch("sign takes 1 arg".into()));
@@ -363,20 +343,6 @@ fn lgamma(args: &[Value], control: &ProductionControl<'_>) -> Result<Value> {
         return Err(out_of_range("double precision"));
     }
     Ok(Value::Float(result))
-}
-
-fn crc32c(bytes: &[u8], control: &ProductionControl<'_>) -> Result<u32> {
-    const CASTAGNOLI_REVERSED: u32 = 0x82f6_3b78;
-    let mut crc = u32::MAX;
-    for byte in bytes {
-        control.check()?;
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            let mask = 0_u32.wrapping_sub(crc & 1);
-            crc = (crc >> 1) ^ (CASTAGNOLI_REVERSED & mask);
-        }
-    }
-    Ok(!crc)
 }
 
 // PostgreSQL delegates gamma functions to the host C math library. Keeping
