@@ -320,7 +320,9 @@ impl ColumnType {
                 ),
             });
         }
-        let precision = u32::try_from(precision.min(6)).expect("bounded temporal precision");
+        let precision =
+            u32::try_from(precision.min(i64::from(uqa_core::TemporalValue::FRACTIONAL_DIGITS)))
+                .expect("bounded temporal precision");
         Ok(match self {
             Self::Time => Self::TimePrecision(precision),
             Self::TimeTz => Self::TimeTzPrecision(precision),
@@ -388,7 +390,10 @@ impl ColumnType {
                         message: format!("INTERVAL({precision}) precision must not be negative"),
                     });
                 }
-                Ok(u32::try_from(precision.min(6)).expect("bounded interval precision"))
+                Ok(u32::try_from(
+                    precision.min(i64::from(uqa_core::TemporalValue::FRACTIONAL_DIGITS)),
+                )
+                .expect("bounded interval precision"))
             })
             .transpose()?;
         if fields == IntervalFields::All && precision.is_none() {

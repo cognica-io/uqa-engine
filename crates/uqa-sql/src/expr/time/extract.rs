@@ -169,7 +169,7 @@ fn interval_part(unit: Unit, months: i32, days: i32, micros: i64) -> Option<Part
             float += 86_400.0 * f64::from(days);
             return Some(Part::Scaled {
                 coefficient,
-                scale: 6,
+                scale: TemporalValue::FRACTIONAL_DIGITS,
                 float,
             });
         }
@@ -183,7 +183,7 @@ fn time_part(unit: Unit, micros: i64, offset_seconds: Option<i64>) -> Option<Par
         let offset = offset_seconds.unwrap_or(0);
         return Some(Part::Scaled {
             coefficient: i128::from(micros) - i128::from(offset) * i128::from(MICROS_PER_SECOND),
-            scale: 6,
+            scale: TemporalValue::FRACTIONAL_DIGITS,
             float: micros as f64 / 1_000_000.0 - offset as f64,
         });
     }
@@ -218,7 +218,7 @@ fn clock_part(unit: Unit, micros: i64) -> Option<Part> {
         },
         Unit::Second => Part::Scaled {
             coefficient: i128::from(sub),
-            scale: 6,
+            scale: TemporalValue::FRACTIONAL_DIGITS,
             float: (sub / MICROS_PER_SECOND) as f64
                 + (sub % MICROS_PER_SECOND) as f64 / 1_000_000.0,
         },

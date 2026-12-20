@@ -242,7 +242,7 @@ fn round_temporal(value: &mut Value, precision: &str) -> Result<()> {
 }
 
 pub(in crate::expr) fn round_temporal_precision(value: &mut Value, precision: u32) -> Result<()> {
-    let precision = precision.min(6);
+    let precision = precision.min(TemporalValue::FRACTIONAL_DIGITS);
     let Value::Temporal(value) = value else {
         return Ok(());
     };
@@ -263,7 +263,7 @@ pub(in crate::expr) fn round_temporal_precision(value: &mut Value, precision: u3
         } => (micros, ("22008", "timestamp")),
         TemporalValue::Date { .. } => return Ok(()),
     };
-    let scale = 10_i128.pow(6 - precision);
+    let scale = 10_i128.pow(TemporalValue::FRACTIONAL_DIGITS - precision);
     let offset = i128::from(*micros);
     let rounded = if offset >= 0 {
         (offset + scale / 2) / scale * scale

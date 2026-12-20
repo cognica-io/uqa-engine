@@ -143,6 +143,7 @@ impl Renderer<'_> {
                     self.field(right, self.pretty)?
                 ))
             }
+            "SQLVALUEFUNCTION" => sql_value(node),
             "FUNCEXPR" => self.function(node),
             "AGGREF" => self.aggregate(node),
             "NAMEDARGEXPR" => Ok(format!(
@@ -409,4 +410,15 @@ fn parentheses(text: String, required: bool) -> String {
     } else {
         text
     }
+}
+
+fn sql_value(node: &Node) -> Result<String, SQLError> {
+    let value = types::sql_value(node)?;
+    let (_, modifier) = value.catalog();
+    let name = value.name().to_ascii_uppercase();
+    Ok(if modifier >= 0 {
+        format!("{name}({modifier})")
+    } else {
+        name
+    })
 }

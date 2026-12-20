@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table_vals",
+      "sql": "CREATE TABLE vals (k integer PRIMARY KEY, CONSTRAINT c00 CHECK (CURRENT_DATE IS NOT NULL), CONSTRAINT c01 CHECK (CURRENT_TIME IS NOT NULL), CONSTRAINT c02 CHECK (CURRENT_TIME(2) IS NOT NULL), CONSTRAINT c03 CHECK (CURRENT_TIMESTAMP IS NOT NULL), CONSTRAINT c04 CHECK (CURRENT_TIMESTAMP(3) IS NOT NULL), CONSTRAINT c05 CHECK (LOCALTIME IS NOT NULL), CONSTRAINT c06 CHECK (LOCALTIME(4) IS NOT NULL), CONSTRAINT c07 CHECK (LOCALTIMESTAMP IS NOT NULL), CONSTRAINT c08 CHECK (LOCALTIMESTAMP(5) IS NOT NULL), CONSTRAINT c09 CHECK (CURRENT_ROLE IS NOT NULL), CONSTRAINT c10 CHECK (CURRENT_USER IS NOT NULL), CONSTRAINT c11 CHECK (USER IS NOT NULL), CONSTRAINT c12 CHECK (SESSION_USER IS NOT NULL), CONSTRAINT c13 CHECK (CURRENT_CATALOG IS NOT NULL), CONSTRAINT c14 CHECK (CURRENT_SCHEMA IS NOT NULL))"
+    },
+    {
+      "id": "expressions",
+      "sql": "SELECT conname,pg_get_expr(conbin,conrelid),conbin::text FROM pg_constraint WHERE conrelid='vals'::regclass AND contype='c' ORDER BY conname"
+    },
+    {
+      "id": "values",
+      "sql": "INSERT INTO vals VALUES (1)"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof(CURRENT_DATE)::text AS t0,pg_typeof(CURRENT_TIME)::text AS t1,pg_typeof(CURRENT_TIME(2))::text AS t2,pg_typeof(CURRENT_TIMESTAMP)::text AS t3,pg_typeof(CURRENT_TIMESTAMP(3))::text AS t4,pg_typeof(LOCALTIME)::text AS t5,pg_typeof(LOCALTIME(4))::text AS t6,pg_typeof(LOCALTIMESTAMP)::text AS t7,pg_typeof(LOCALTIMESTAMP(5))::text AS t8,pg_typeof(CURRENT_ROLE)::text AS t9,pg_typeof(CURRENT_USER)::text AS t10,pg_typeof(USER)::text AS t11,pg_typeof(SESSION_USER)::text AS t12,pg_typeof(CURRENT_CATALOG)::text AS t13,pg_typeof(CURRENT_SCHEMA)::text AS t14"
+    },
+    {
+      "id": "domain",
+      "sql": "CREATE DOMAIN not_future AS date CHECK (VALUE <= CURRENT_DATE)"
+    },
+    {
+      "id": "dates",
+      "sql": "CREATE TABLE dates (k int, stamp not_future, CHECK (stamp <= CURRENT_TIMESTAMP::date))"
+    },
+    {
+      "id": "today",
+      "sql": "INSERT INTO dates VALUES (1, CURRENT_DATE)"
+    },
+    {
+      "id": "tomorrow",
+      "sql": "INSERT INTO dates VALUES (2, CURRENT_DATE + 1)"
+    },
+    {
+      "id": "query",
+      "sql": "SELECT k, stamp = CURRENT_DATE AS today FROM dates"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION public.\"current_date\"() RETURNS date AS $$ SELECT DATE '1900-01-01' $$ LANGUAGE SQL IMMUTABLE"
+    },
+    {
+      "id": "namespace",
+      "sql": "SET search_path=public,pg_catalog"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT CURRENT_DATE > DATE '1900-01-01' AS ok, public.\"current_date\"() AS custom"
+    },
+    {
+      "id": "shadow_constraint",
+      "sql": "CREATE TABLE t (a date CHECK (a BETWEEN public.\"current_date\"() AND CURRENT_DATE))"
+    },
+    {
+      "id": "user_name",
+      "sql": "INSERT INTO t VALUES ('1920-05-26')"
+    },
+    {
+      "id": "shadow_fail",
+      "sql": "INSERT INTO t VALUES ('1800-11-04')"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "return",
+      "sql": "SELECT * FROM t"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE t,dates,vals"
+    },
+    {
+      "id": "domain_drop",
+      "sql": "DROP DOMAIN not_future"
+    }
+  ]
+}

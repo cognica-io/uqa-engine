@@ -62,6 +62,9 @@ pub enum FunctionValueBinding {
     Operator(std::num::NonZeroU32),
     /// Parser operation retained until the operand types select a particular operator.
     OperatorSyntax(crate::catalog::operators::ScalarOperator),
+    /// SQL value syntax is independent of the session's routine namespace.
+    #[serde(rename = "sql_value")]
+    SQLValue(super::SQLValueExpression),
     /// Explicit namespace for operator syntax with a native dispatch.
     OperatorNamespace(std::num::NonZeroU32),
     ModelScan(crate::catalog::extensions::ModelScanBinding),
@@ -104,6 +107,13 @@ impl FunctionBinding {
     pub fn model_binding(&self) -> Option<&crate::catalog::extensions::ModelScanBinding> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::ModelScan(scan)) if self.builtin => Some(scan),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn sql_value(&self) -> Option<super::SQLValueExpression> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::SQLValue(value)) => Some(*value),
             _ => None,
         }
     }
@@ -994,7 +1004,7 @@ impl FunctionBinding {
         }
         // Resolving the procedure's invocation contract must keep the operator that selected it.
         if let Some(previous) = binding {
-            if previous.operator_oid().is_some()
+            if (previous.operator_oid().is_some() || previous.sql_value().is_some())
                 && selected.value_binding.is_none()
                 && ((previous.object_id.is_some() && previous.object_id == selected.object_id)
                     || (previous.builtin_oid.is_some()

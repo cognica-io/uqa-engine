@@ -520,6 +520,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         args,
     } = call;
     control.check()?;
+    if let Some(value) = binding.and_then(FunctionBinding::sql_value) {
+        return inline(value.ty(), control);
+    }
     if let Some(binding) =
         binding.filter(|binding| matches!(binding.dispatch, Some(FunctionDispatch::TypeOf { .. })))
     {
@@ -959,6 +962,12 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         }
         _ => {}
     }
+    if let Some(operation) =
+        crate::catalog::builtin_routines::NullCount::for_call(original_name, binding)
+    {
+        let oid = u32::try_from(operation.signature().return_type).expect("procedure result OID");
+        return crate::catalog::type_metadata::builtin_routine_type_with_control(oid, control);
+    }
     if let Some((_, entry)) = crate::catalog::builtin_routines::SessionFunction::signature(
         original_name,
         binding,
@@ -1059,9 +1068,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "st_dwithin" | "overlaps" => inline(ColumnType::Boolean, control),
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
-        "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls" | "num_nonnulls" => {
-            inline(ColumnType::Integer, control)
-        }
+        "position" | "strpos" | "ascii" | "width_bucket" => inline(ColumnType::Integer, control),
         "abs" => copy(first().map(base_type), control),
         "round" | "trunc" | "ceil" | "ceiling" | "floor" | "sign" => {
             optional_inline(first().map(numeric_unary_result_type), control)

@@ -152,6 +152,14 @@ impl Fields<'_> {
                 }
                 .into(),
             ),
+            crate::catalog::image::SQL_VALUE_TAG => {
+                let code = self.binary.array::<1>().await?[0];
+                let modifier = i32::from_le_bytes(self.binary.array().await?);
+                FunctionValueBinding::SQLValue(
+                    crate::ast::SQLValueExpression::from_catalog(code, modifier)
+                        .ok_or_else(|| invalid("SQL value function"))?,
+                )
+            }
             crate::catalog::image::COMPOSITE_ELEMENT_TAG => FunctionValueBinding::CompositeElement(
                 std::num::NonZeroU32::new(u32::from_le_bytes(self.binary.array().await?))
                     .ok_or_else(|| invalid("composite element OID"))?,

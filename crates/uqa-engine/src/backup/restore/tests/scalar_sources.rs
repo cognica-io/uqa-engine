@@ -140,3 +140,50 @@ fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] prov
         ]
     );
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn check_expression_identities_survive_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE DOMAIN past_day AS date CHECK (VALUE <= CURRENT_DATE);
+                CREATE TABLE history (id integer PRIMARY KEY, d past_day, description text,
+                    CONSTRAINT supplied CHECK(num_nonnulls(d,description)=1),
+                    CONSTRAINT current_clock CHECK(CURRENT_TIMESTAMP(2) IS NOT NULL));
+                INSERT INTO history VALUES (1, DATE '2001-01-01', NULL), (2, NULL, 'removed'), (3, NULL, 'kept');", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE history SET d=NULL,description='changed' WHERE id=1;
+                DELETE FROM history WHERE id=2;
+                INSERT INTO history VALUES (4, DATE '2002-01-01', NULL);
+                ALTER TABLE history DROP CONSTRAINT current_clock;
+                ALTER TABLE history ADD CONSTRAINT local_clock CHECK(LOCALTIME(3) IS NOT NULL);",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            for sql in [
+                "INSERT INTO history VALUES(9,NULL,NULL)",
+                "INSERT INTO history VALUES(9,CURRENT_DATE+1,NULL)",
+            ] {
+                let error = db.sql(sql, &[]).unwrap_err();
+                assert_eq!(error.sqlstate(), Some("23514"), "{provider:?} {error}");
+            }
+            let checks = db.sql("SELECT conname, pg_get_expr(conbin,conrelid) AS expression FROM pg_constraint WHERE conrelid='history'::regclass AND contype='c' ORDER BY conname", &[]).unwrap();
+            let rows = db.sql("SELECT * FROM history ORDER BY id", &[]).unwrap();
+            (checks.rows, rows.rows)
+        },
+    );
+    assert_eq!(before.0[0]["conname"], Value::Str("current_clock".into()));
+    assert_eq!(after.0[0]["conname"], Value::Str("local_clock".into()));
+    assert_eq!(before.0[1], after.0[1]);
+    assert_eq!(before.1[2], after.1[1]);
+    assert_eq!(after.1[0]["description"], Value::Str("changed".into()));
+    assert_eq!(after.1[2]["id"], Value::Int(4));
+}

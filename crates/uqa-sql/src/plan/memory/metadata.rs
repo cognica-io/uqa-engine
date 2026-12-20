@@ -103,6 +103,7 @@ impl ObserveAllocations for FunctionValueBinding {
             Self::CompositeElement(_)
             | Self::Operator(_)
             | Self::OperatorSyntax(_)
+            | Self::SQLValue(_)
             | Self::OperatorNamespace(_) => {}
             Self::ModelScan(scan) => observer.child(&scan.access)?,
             Self::OutputTypes(types) => observer.child(types)?,

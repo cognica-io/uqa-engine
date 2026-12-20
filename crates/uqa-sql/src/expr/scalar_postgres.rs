@@ -15,7 +15,8 @@ pub use comparison::eval_distinct_boolean;
 pub(super) use comparison::evaluate_with_context as eval_comparison_with_context;
 mod immutable;
 pub(super) use immutable::{
-    eval_postgres_immutable_with_control, eval_postgres_integer_base_with_control, string_to_array,
+    count_nulls, eval_postgres_immutable_with_control, eval_postgres_integer_base_with_control,
+    string_to_array,
 };
 pub(super) mod subscripts;
 pub(super) use arrays::{eval_postgres_arrays_with_catalog, eval_postgres_arrays_with_control};

@@ -88,6 +88,23 @@ SELECT (ROW(1, 'a'::text)).f2 AS second_field,
 | `greatest`, `least` | Extremum across scalar arguments |
 | `num_nulls`, `num_nonnulls` | Count NULL or non-NULL arguments |
 
+### Counting NULL arguments
+
+`num_nulls(value [, ...])` and `num_nonnulls(value [, ...])` accept one or more values of any SQL types. Use `VARIADIC array_expression` to count array elements. The result is an integer. A single NULL argument contributes one to `num_nulls` and zero to `num_nonnulls`. A NULL variadic array yields NULL.
+
+A table or domain `CHECK` can use either function. The stored call keeps the selected procedure when the database reopens or the search path changes. Omitting every argument raises `42883`. A row that violates the constraint raises `23514`.
+
+```sql
+CREATE TABLE contact (
+    id integer PRIMARY KEY,
+    email text,
+    phone text,
+    CHECK (num_nonnulls(email, phone) = 1)
+);
+INSERT INTO contact VALUES (1, 'user@example.org', NULL);
+SELECT num_nulls(email, phone) FROM contact;
+```
+
 ## Function overload resolution
 
 For the implemented fixed-signature built-ins documented below, ordinary expressions and generated expressions use one PostgreSQL 18-style candidate-selection contract. Unqualified calls combine visible SQL user functions with `pg_catalog` candidates according to `search_path`; qualified names, exact and implicit matches, preferred types, unknown-category selection, domain base types, named arguments, defaults, and stored bindings use the same resolver. This contract is limited to the listed implemented signatures and does not imply support for PostgreSQL's complete built-in, polymorphic, operator, cast, or `pg_proc` matrix.
@@ -474,6 +491,8 @@ SELECT json_strip_nulls(strip_in_arrays => true, target => '{"keep":1,"drop":nul
 | Validation | `isfinite` |
 
 `CURRENT_DATE`, `CURRENT_TIME[(precision)]`, `CURRENT_TIMESTAMP[(precision)]`, `LOCALTIME[(precision)]`, and `LOCALTIMESTAMP[(precision)]` are SQL value expressions. Their result types are `date`, `time with time zone`, `timestamp with time zone`, `time without time zone`, and `timestamp without time zone`, respectively. A precision from zero through six rounds fractional seconds and remains visible in result metadata. SQL value expressions keep their built-in identity even when the search path contains a user function with the same name.
+
+Table and domain `CHECK` constraints retain the SQL value expression and its specified precision. For example, `CHECK (created_on <= CURRENT_DATE)` compares a new or changed row with the date at the start of the transaction. A later transaction evaluates the expression using its own start time.
 
 `now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state. One-argument `age(timestamp)` subtracts its argument from midnight on the transaction's current date, while `age(a, b)` computes `a - b`.
 

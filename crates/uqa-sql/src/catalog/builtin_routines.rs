@@ -173,9 +173,10 @@ impl BuiltinRoutineCatalogEntry {
         Some(body)
     }
 
-    const fn has_variadic_any(self) -> bool {
+    pub(crate) const fn has_variadic_any(self) -> bool {
         matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
-            && (TextOutputFunction::by_oid(self.oid).is_some()
+            && (NullCount::by_oid(self.oid).is_some()
+                || TextOutputFunction::by_oid(self.oid).is_some()
                 || matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::JSON(_))))
     }
 
@@ -449,6 +450,8 @@ mod substrings;
 mod support;
 mod temporal;
 pub(crate) use output::{JSONOutput, Quoting, ValueOutput};
+mod null_count;
+pub(crate) use null_count::NullCount;
 mod text;
 pub use text::TextOutputFunction;
 pub(crate) mod datetime;
@@ -581,6 +584,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     support::ROUTINES,
     pattern::ROUTINES,
     regular_expressions::ROUTINES,
+    null_count::ROUTINES,
     text::ROUTINES,
     output::ROUTINES,
     type_io::ROUTINES,

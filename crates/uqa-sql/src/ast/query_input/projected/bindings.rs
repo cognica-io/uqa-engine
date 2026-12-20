@@ -15,6 +15,21 @@ use crate::catalog::extensions::{BoundModelScan, ModelReport};
 use crate::catalog::record_function::CatalogRecord;
 use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 
+use crate::ast::SQLValueExpression;
+projected_enum!(SQLValueExpression {
+    CurrentDate,
+    CurrentTime(value),
+    CurrentTimestamp(value),
+    LocalTime(value),
+    LocalTimestamp(value),
+    CurrentRole,
+    CurrentUser,
+    User,
+    SessionUser,
+    CurrentCatalog,
+    CurrentSchema
+});
+
 projected_enum!(FunctionValueBinding {
     CompositeField as "composite_field"(value),
     Assignment as "assignment"(value),
@@ -23,6 +38,7 @@ projected_enum!(FunctionValueBinding {
     OperatorSyntax as "operator_syntax"(value),
     OperatorNamespace as "operator_namespace"(value),
     ModelScan as "model_scan"(value),
+    SQLValue as "sql_value"(value),
     CompositeElement as "composite_element"(value)
 });
 

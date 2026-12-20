@@ -933,6 +933,8 @@ mod relation_row_types;
 mod table_creation_oids;
 #[path = "pg18_constraint_lifecycle/table_creation_order.rs"]
 mod table_creation_order;
+#[path = "pg18_constraint_lifecycle/value_expressions.rs"]
+mod value_expressions;
 
 #[path = "pg18_constraint_lifecycle/domain_constraints.rs"]
 mod domain_constraints;

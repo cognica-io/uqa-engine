@@ -27,6 +27,9 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
     use crate::catalog::builtin_routines::{ARRAY_SAMPLE, POINT};
     let folded = lowercase_function_name(name);
     let local = native_routine_candidate(&folded);
+    if let Some(operation) = crate::catalog::builtin_routines::NullCount::for_call(local, None) {
+        return Some(operation.signature().strict);
+    }
     for entry in [&ARRAY_SAMPLE, &POINT] {
         if entry.name == local && entry.argument_types.len() == argument_count {
             return Some(entry.strict);
@@ -94,7 +97,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
             Some(true)
         }
         "concat_op" if argument_count == 2 => Some(false),
-        "concat" | "format" | "num_nulls" | "num_nonnulls" => Some(false),
+        "concat" | "format" => Some(false),
         "concat_ws" if argument_count >= 1 => Some(false),
         "pg_typeof" | "typeof" | "pg_collation_for" if argument_count == 1 => Some(false),
         "array_cat" | "array_append" | "array_prepend" | "array_remove" | "array_positions"
