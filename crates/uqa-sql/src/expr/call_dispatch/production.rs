@@ -9,6 +9,7 @@
 use super::{arguments::MovedArguments, named::builtin_named_args, EvaluatedArguments};
 use crate::{
     ast::{FunctionBinding, FunctionDispatch},
+    catalog::builtin_routines::datetime::DateTimeSignature,
     error::{Result, SQLError},
 };
 use uqa_core::{
@@ -141,12 +142,7 @@ fn evaluate(
     }
     let named = arguments.iter().any(|(name, _)| name.is_some());
     if let Some(signature) =
-        crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
-            name,
-            binding,
-            arguments.len(),
-        )
-        .filter(|_| !named)
+        DateTimeSignature::for_call(name, binding, arguments.len()).filter(|_| !named)
     {
         let evaluated = MovedArguments::new(arguments, control)?;
         return super::super::time::datetime(
@@ -175,32 +171,21 @@ fn evaluate(
                 let identity =
                     crate::semantics::lowercase_function_name_with_control(name, control)?;
                 let name = crate::semantics::native_routine_candidate(&identity);
+                let evaluate_values = |values: &[Value]| {
+                    eval_scalar(
+                        &identity, values, control, context, collation, sequence, output,
+                    )
+                };
                 if named {
                     let Some(positional) = builtin_named_args(name, &arguments, control)? else {
                         return Err(super::super::diagnostics::unknown_function_error(
                             name, &arguments,
                         ));
                     };
-                    eval_scalar(
-                        &identity,
-                        &positional,
-                        control,
-                        context,
-                        collation,
-                        sequence,
-                        output,
-                    )?
+                    evaluate_values(&positional)?
                 } else {
                     let evaluated = MovedArguments::new(arguments, control)?;
-                    eval_scalar(
-                        &identity,
-                        &evaluated.values,
-                        control,
-                        context,
-                        collation,
-                        sequence,
-                        output,
-                    )?
+                    evaluate_values(&evaluated.values)?
                 }
             }
         }
