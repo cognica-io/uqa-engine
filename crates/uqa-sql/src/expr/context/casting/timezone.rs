@@ -12,12 +12,17 @@ use super::{ColumnType, EngineHook, Result};
 use crate::expr::temporal_input::TimeZoneScope;
 use crate::expr::time::cast_session_zone;
 
-pub(super) fn input_scope(
+pub(super) fn cast_scope(
     value: &Value,
     target: Option<&ColumnType>,
     engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<TimeZoneScope>> {
+    if target.is_some_and(super::is_string_type)
+        && crate::expr::temporal_output::output_can_contain_instant(value)
+    {
+        return TimeZoneScope::live(engine, control);
+    }
     let mut base = target;
     while let Some(ColumnType::Array(inner) | ColumnType::Domain { base: inner, .. }) = base {
         base = Some(inner);

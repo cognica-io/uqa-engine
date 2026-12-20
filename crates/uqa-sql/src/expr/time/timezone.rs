@@ -66,10 +66,7 @@ pub(in crate::expr) fn eval_timezone(
             _ => return Err(SQLError::UnknownFunction("timezone".into())),
         }
     };
-    let micros = micros
-        .checked_sub(i64::from(seconds_to_subtract) * 1_000_000)
-        .filter(|micros| TemporalValue::timestamp_micros_in_range(*micros))
-        .ok_or_else(|| datetime_out_of_range("timestamp"))?;
+    let micros = apply_offset(micros, seconds_to_subtract)?;
     finish(Value::Temporal(if to_utc {
         TemporalValue::TimestampTz {
             postgres_micros: micros,
@@ -159,6 +156,17 @@ fn interval_offset(
     )]
     let seconds = (if to_utc { seconds } else { -seconds }) as i32;
     Ok(seconds)
+}
+
+pub(super) fn local_to_utc(zone: TemporalTimeZone, micros: i64) -> Result<i64> {
+    apply_offset(micros, directional_offset(zone, micros, true)?)
+}
+
+fn apply_offset(micros: i64, seconds_to_subtract: i32) -> Result<i64> {
+    micros
+        .checked_sub(i64::from(seconds_to_subtract) * super::MICROS_PER_SECOND)
+        .filter(|micros| TemporalValue::timestamp_micros_in_range(*micros))
+        .ok_or_else(|| datetime_out_of_range("timestamp"))
 }
 
 fn directional_offset(zone: TemporalTimeZone, micros: i64, to_utc: bool) -> Result<i32> {

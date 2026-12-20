@@ -14,6 +14,7 @@ mod legacy_vector;
 pub(crate) mod numeric;
 pub(crate) mod resolved;
 mod temporal;
+pub(super) use temporal::round_temporal_precision;
 
 use super::conversion::value_to_string_with_control;
 use super::{out_of_range, ArrayValue, IntegerWidth, Result, SQLError, TemporalValue, Value};

@@ -53,12 +53,21 @@ impl TimeZoneScope {
         engine: Option<&dyn super::EngineHook>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> crate::error::Result<Option<Self>> {
-        let Some(engine) = engine.filter(|_| {
-            matches!(
-                value,
-                uqa_core::Value::Str(_) | uqa_core::Value::FixedChar(_)
-            )
-        }) else {
+        if matches!(
+            value,
+            uqa_core::Value::Str(_) | uqa_core::Value::FixedChar(_)
+        ) {
+            Self::live(engine, control)
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub(crate) fn live(
+        engine: Option<&dyn super::EngineHook>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> crate::error::Result<Option<Self>> {
+        let Some(engine) = engine else {
             return Ok(None);
         };
         control.check()?;

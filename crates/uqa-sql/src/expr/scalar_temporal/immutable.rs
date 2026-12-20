@@ -47,11 +47,20 @@ pub(in crate::expr) fn eval_temporal_functions_with_control(
     if name == "timezone" {
         return Some(super::super::time::eval_timezone(args, None, control));
     }
+    if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::unbound(
+        name,
+        args.len(),
+        control,
+    )
+    .transpose()
+    {
+        return Some(signature.and_then(|selected| {
+            super::super::time::datetime(selected.operation, args, None, control)
+        }));
+    }
     if !matches!(
         name,
-        "to_date"
-            | "to_timestamp"
-            | "extract"
+        "extract"
             | "date_part"
             | "age"
             | "date_trunc"
@@ -75,53 +84,6 @@ pub(in crate::expr) fn eval_temporal_functions_with_control(
         let integer = |value| to_i64_with_control(value, control);
         let float = |value| to_f64_with_control(value, control);
         match name {
-            "to_date" => {
-                let [input, template] = args else {
-                    return Err(SQLError::TypeMismatch("to_date takes 2 args".into()));
-                };
-                if matches!(input, Value::Null) || matches!(template, Value::Null) {
-                    return inline(Value::Null);
-                }
-                let date = if let (Value::Str(input), Value::Str(template)) = (input, template) {
-                    super::super::time::parse_date(input, template, control)?
-                } else {
-                    let input = value_to_string_with_control(input, control)?;
-                    let template = value_to_string_with_control(template, control)?;
-                    super::super::time::parse_date(&input, &template, control)?
-                };
-                inline(Value::Temporal(date))
-            }
-            "to_timestamp" => {
-                if args.len() != 1 {
-                    return Err(SQLError::TypeMismatch("to_timestamp takes 1 arg".into()));
-                }
-                let secs = float(&args[0])?;
-                if secs.is_nan() {
-                    return Err(SQLError::Routine {
-                        sqlstate: "22008".into(),
-                        message: "timestamp cannot be NaN".into(),
-                    });
-                }
-                if secs.is_infinite() {
-                    let infinity = if secs.is_sign_negative() {
-                        uqa_core::TemporalInfinity::Negative
-                    } else {
-                        uqa_core::TemporalInfinity::Positive
-                    };
-                    return inline(Value::Temporal(infinity.timestamp_tz()));
-                }
-                let postgres_micros = float_to_i64_rounded(
-                    ((secs - (uqa_core::POSTGRES_EPOCH_MICROS / 1_000_000) as f64) * 1e6)
-                        .round_ties_even(),
-                    "timestamp",
-                )?;
-                if !TemporalValue::timestamp_micros_in_range(postgres_micros) {
-                    return Err(datetime_out_of_range("timestamp"));
-                }
-                inline(Value::Temporal(TemporalValue::TimestampTz {
-                    postgres_micros,
-                }))
-            }
             "extract" | "date_part" => {
                 if args.len() != 2 {
                     return Err(SQLError::TypeMismatch(format!(

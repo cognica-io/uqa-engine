@@ -126,10 +126,7 @@ pub fn value_to_text_with_control(
         Value::BitString(value) => super::bit_string::output_with_control(value, control)?,
         Value::TupleIdentifier(value) => control.format(format_args!("{value}"))?,
         Value::LogSequenceNumber(value) => control.format(format_args!("{value}"))?,
-        Value::Temporal(value) => value.to_sql_string_in_interval_style_with_control(
-            super::temporal_interval_style(),
-            control,
-        )?,
+        Value::Temporal(value) => super::conversion::temporal_output(value, control)?,
         Value::Array(array) => {
             super::conversion::array_value_to_string_with_control(array, control)?
         }

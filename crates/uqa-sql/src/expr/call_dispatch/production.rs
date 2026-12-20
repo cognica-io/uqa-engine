@@ -118,14 +118,14 @@ fn evaluate(
     let output = crate::catalog::builtin_routines::ValueOutput::for_call(name, binding);
     let name = binding.map_or(name, |binding| binding.name.as_ref());
     let metadata = binding.and_then(|binding| context.builtin_metadata(binding));
-    let _interval_style = if evaluation == BuiltinEvaluation::Admitted {
+    let _output_scope = if evaluation == BuiltinEvaluation::Admitted {
         if metadata.map_or_else(
             || crate::semantics::sets::static_setness::builtin_call_returns_set(name, binding),
             super::super::BuiltinCallMetadata::returns_set,
         ) {
             return Err(crate::semantics::sets::placement::set_valued_call_error());
         }
-        Some(super::super::interval_style::call_scope(
+        Some(super::super::temporal_output::call_scope(
             output,
             &arguments,
             context.engine,
@@ -138,6 +138,19 @@ fn evaluate(
         binding.and_then(|binding| binding.dispatch.map(|dispatch| (binding, dispatch)))
     {
         return eval_dispatched(binding, dispatch, arguments, control, context, evaluation);
+    }
+    if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
+        name,
+        binding,
+        arguments.len(),
+    ) {
+        let evaluated = MovedArguments::new(arguments, control)?;
+        return super::super::time::datetime(
+            signature.operation,
+            &evaluated.values,
+            context.engine,
+            control,
+        );
     }
     let collation = FunctionBinding::selected_input_collation(binding);
     let selected = selected_scalar(name, binding, &arguments, control);

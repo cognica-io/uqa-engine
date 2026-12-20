@@ -427,7 +427,7 @@ fn cast_with_resolved_types(
         );
     }
     let _date_order = datestyle::input_scope(value, target_column_type, engine, control)?;
-    let _time_zone = timezone::input_scope(value, target_column_type, engine, control)?;
+    let _time_zone = timezone::cast_scope(value, target_column_type, engine, control)?;
     let _interval_style = intervalstyle::cast_scope(value, target_column_type, engine, control)?;
     if let (Some(engine), Some(target)) = (engine, resolved_target.as_deref()) {
         if let Some(source) = source_type {
@@ -523,7 +523,7 @@ pub(crate) fn evaluate_selected_cast(
 ) -> Result<Produced<Value>> {
     let target = cast.target_type();
     let _date_order = datestyle::input_scope(value, Some(&target), engine, control)?;
-    let _time_zone = timezone::input_scope(value, Some(&target), engine, control)?;
+    let _time_zone = timezone::cast_scope(value, Some(&target), engine, control)?;
     let _interval_style = intervalstyle::cast_scope(value, Some(&target), engine, control)?;
     if let Some(engine) = engine {
         if let Some(output) =

@@ -1032,12 +1032,11 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "current_timestamp"
         | "clock_timestamp"
         | "statement_timestamp"
-        | "transaction_timestamp"
-        | "to_timestamp" => inline(ColumnType::TimestampTz, control),
+        | "transaction_timestamp" => inline(ColumnType::TimestampTz, control),
         "current_time" => inline(ColumnType::TimeTz, control),
         "localtime" => inline(ColumnType::Time, control),
         "localtimestamp" => inline(ColumnType::Timestamp, control),
-        "current_date" | "make_date" | "to_date" => inline(ColumnType::Date, control),
+        "current_date" | "make_date" => inline(ColumnType::Date, control),
         "age" | "make_interval" => inline(ColumnType::Interval, control),
         "date_trunc" => optional_inline(
             argument(1).map(|ty| match base_type(ty) {

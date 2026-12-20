@@ -182,3 +182,84 @@ fn calendar_templates_preserve_full_range_fields_and_controlled_output() {
         }
     }
 }
+
+#[test]
+fn timestamp_fields_preserve_clock_precision_and_offsets() {
+    let control = ProductionControl::uncontrolled();
+    for (text, picture, expected) in [
+        (
+            "2024 060 12:30:00.123 000456 UTC",
+            "YYYY DDD HH24:MI:SS.MS US TZ",
+            "2024-02-29 12:30:00.123456+00",
+        ),
+        (
+            "2024-03-05 12:00 -00:45",
+            "YYYY-MM-DD HH24:MI TZH:TZM",
+            "2024-03-05 12:45:00+00",
+        ),
+        (
+            "2024-03-05 12:00 -07:45",
+            "YYYY-MM-DD HH24:MI OF",
+            "2024-03-05 19:45:00+00",
+        ),
+        (
+            "2024-03-05 12:00 est",
+            "YYYY-MM-DD HH24:MI TZ",
+            "2024-03-05 17:00:00+00",
+        ),
+        (
+            "2,024 XII 2 12:03 A.M. +00",
+            "Y,YYY RM W HH:MI A.M. TZH",
+            "2024-12-08 00:03:00+00",
+        ),
+        (
+            "2024 23:59:59.99999 +00",
+            "YYYY HH24:MI:SS.FF2 TZH",
+            "2024-01-02 00:00:00+00",
+        ),
+        ("2000 -10", "YYYY TZH", "2000-01-01 10:00:00+00"),
+        ("2000 -10", "YYYY  TZH", "1999-12-31 14:00:00+00"),
+    ] {
+        assert_eq!(
+            parse_timestamp(text, picture, None, &control).unwrap(),
+            uqa_core::Value::Temporal(TemporalValue::timestamp_tz_input(expected, 0).unwrap()),
+            "{text} / {picture}"
+        );
+    }
+    for (text, picture, state) in [
+        ("2024 -16:00", "YYYY TZH:TZM", "22009"),
+        ("2024 04:60", "YYYY OF", "22009"),
+        ("2024 BadZone", "YYYY TZ", "22007"),
+        ("2024 86400", "YYYY SSSSS", "22008"),
+        ("2024 13 PM", "YYYY HH12 PM", "22007"),
+        ("2024 12 20", "YYYY FF2 US", "22007"),
+    ] {
+        let error = parse_timestamp(text, picture, None, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{text} / {picture}");
+        assert_eq!(
+            parse_date(text, picture, &control).unwrap_err().to_string(),
+            error.to_string()
+        );
+    }
+    let error = parse_timestamp("2024 가", "YYYY TZ", None, &control).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("22007"));
+    assert_eq!(error.to_string(), "invalid value \"\u{fffd}\" for \"TZ\"");
+}
+
+#[test]
+fn timestamp_zone_diagnostics_obey_the_caller_budget() {
+    let token = CancellationToken::new();
+    let budget = MemoryBudget::new(0);
+    let control = ProductionControl::new(&budget, &token, &token);
+    let input = "X".repeat(8192);
+    let error = parse_timestamp(&input, "TZ", None, &control).unwrap_err();
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert_eq!(budget.used(), 0);
+    token.cancel();
+    assert_eq!(
+        parse_timestamp(&input, "TZ", None, &control)
+            .unwrap_err()
+            .sqlstate(),
+        Some("57014")
+    );
+}

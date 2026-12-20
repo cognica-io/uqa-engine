@@ -384,6 +384,7 @@ mod temporal;
 pub(crate) use output::{JSONOutput, Quoting, ValueOutput};
 mod text;
 pub use text::TextOutputFunction;
+pub(crate) mod datetime;
 pub(crate) mod exact;
 mod text_search;
 mod type_io;
@@ -529,6 +530,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     text_search::ROUTINES,
     substrings::ROUTINES,
     scalar::ROUTINES,
+    datetime::ROUTINES,
     exact::ROUTINES,
     unary::ROUTINES,
     &routine_entries!(

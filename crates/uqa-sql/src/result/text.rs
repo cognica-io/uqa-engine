@@ -36,11 +36,8 @@ pub fn format_postgres_text_with_control(
     engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>, SQLError> {
-    let _interval_style = if crate::expr::interval_style::output_can_contain_interval(value) {
-        crate::expr::interval_style::live_scope(engine, control)?
-    } else {
-        None
-    };
+    let _output_scope =
+        crate::expr::temporal_output::output_scope(std::iter::once(value), engine, control)?;
     let catalog = engine.map(EngineValueCatalog);
     format_postgres_text_with_catalog_and_control(
         value,

@@ -155,10 +155,19 @@ pub(super) fn container_text(
         Value::Bytes(value) => {
             serde_json::Value::String(format!("0x{}", hex_encode(value))).to_string()
         }
-        Value::Temporal(_)
-        | Value::BitString(_)
-        | Value::TupleIdentifier(_)
-        | Value::LogSequenceNumber(_) => {
+        Value::Temporal(value) => {
+            let rendered = super::conversion::temporal_json(
+                value,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?;
+            serde_json::Value::String(
+                rendered
+                    .into_uncontrolled()
+                    .expect("ordinary timestamp JSON"),
+            )
+            .to_string()
+        }
+        Value::BitString(_) | Value::TupleIdentifier(_) | Value::LogSequenceNumber(_) => {
             serde_json::Value::String(super::value_to_string(value)?).to_string()
         }
         Value::Json(text) | Value::JsonB(text) => text.clone(),

@@ -192,10 +192,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
             Node::String(value.to_sql_string_with_control(control)?)
         }
         Value::Temporal(value) => {
-            Node::String(value.to_sql_string_in_interval_style_with_control(
-                super::super::temporal_interval_style(),
-                control,
-            )?)
+            Node::String(super::super::conversion::temporal_json(value, control)?)
         }
         Value::Json(text) | Value::JsonB(text) => parsed_or_string(text, control)?,
         Value::Array(array) => array_node(
