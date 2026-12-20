@@ -56,6 +56,39 @@ impl TimeZoneAbbreviations {
         session_abbreviation(self.session(), name).or_else(|| super::resolve(self.set, name))
     }
 
+    /// Match a zone abbreviation at the beginning of a template input. Resolve the
+    /// longest spelling using the same session precedence as a complete name.
+    #[must_use]
+    pub fn abbreviation_prefix(&self, input: &str) -> Option<(usize, TemporalTimeZone)> {
+        let session = self.session();
+        let mut length = 0;
+        let mut consider = |name: &str| {
+            if name.len() > length
+                && input
+                    .get(..name.len())
+                    .is_some_and(|s| matches_designation(name, s))
+            {
+                length = name.len();
+            }
+        };
+        if let (Zone::Named(zone), _) = session {
+            for local in zone.local_time_types() {
+                consider(local.time_zone_designation());
+            }
+        } else if let (_, Some((standard, daylight))) = session {
+            consider(standard);
+            consider(daylight);
+        }
+        for (name, _) in self.set.overrides().iter().chain(DEFAULT) {
+            consider(name);
+        }
+        if length == 0 {
+            return None;
+        }
+        self.abbreviation(&input[..length])
+            .map(|zone| (length, zone))
+    }
+
     /// Resolve the complete zone used by zone-aware truncation.
     #[must_use]
     pub fn named_or_abbreviation(&self, name: &str) -> Option<TemporalTimeZone> {
@@ -181,4 +214,28 @@ fn session_rows<'a>(
         _ => return None,
     }
     Some(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abbreviation_prefix_preserves_session_precedence_and_consumed_length() {
+        let zones = [
+            TimeZoneAbbreviations::UTC,
+            TimeZoneAbbreviations::new(TimeZoneAbbreviationSet::India, "UTC").unwrap(),
+            TimeZoneAbbreviations::new(TimeZoneAbbreviationSet::Default, "Europe/Dublin").unwrap(),
+        ];
+        for zone in zones {
+            for name in ["UTC", "IST", "EST", "CEST"] {
+                let input = format!("{}123", name.to_ascii_lowercase());
+                let (consumed, selected) = zone.abbreviation_prefix(&input).unwrap();
+                assert_eq!(consumed, name.len());
+                let expected = zone.abbreviation(name).unwrap();
+                assert_eq!(selected.offset_at(0), expected.offset_at(0));
+            }
+            assert!(zone.abbreviation_prefix("!").is_none());
+        }
+    }
 }

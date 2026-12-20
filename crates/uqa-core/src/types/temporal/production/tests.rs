@@ -382,3 +382,52 @@ fn controlled_date_order_preserves_cancellation_and_releases_scratch() {
     ));
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn timestamp_offsets_cross_midnight_without_changing_the_instant() {
+    let control = ProductionControl::uncontrolled();
+    for (text, offset, sql, json) in [
+        (
+            "2000-01-01 00:00:00+00",
+            -18000,
+            "1999-12-31 19:00:00-05",
+            "1999-12-31T19:00:00-05:00",
+        ),
+        (
+            "2000-01-01 00:00:00+00",
+            0,
+            "2000-01-01 00:00:00+00",
+            "2000-01-01T00:00:00+00:00",
+        ),
+        (
+            "1900-01-01 00:00:00+00",
+            20476,
+            "1900-01-01 05:41:16+05:41:16",
+            "1900-01-01T05:41:16+05:41:16",
+        ),
+        (
+            "294276-12-31 23:59:59.999999+00",
+            20700,
+            "294277-01-01 05:44:59.999999+05:45",
+            "294277-01-01T05:44:59.999999+05:45",
+        ),
+        ("infinity", 3600, "infinity", "infinity"),
+    ] {
+        let value = TemporalValue::timestamp_tz_input(text, 0).unwrap();
+        assert_eq!(
+            value
+                .to_sql_string_at_offset_with_control(offset, &control)
+                .unwrap()
+                .as_str(),
+            sql
+        );
+        assert_eq!(
+            value
+                .to_json_string_at_offset_with_control(offset, &control)
+                .unwrap()
+                .as_str(),
+            json
+        );
+        assert_eq!(value.to_sql_string(), text);
+    }
+}

@@ -287,6 +287,35 @@ impl TemporalValue {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<Produced<String>, ValueRetentionError> {
+        self.to_sql_string_at_offset_with_control(0, control)
+    }
+
+    /// Use the ISO separator and explicit offset minutes of `PostgreSQL` JSON timestamp strings.
+    pub fn to_json_string_at_offset_with_control(
+        &self,
+        seconds_east: i32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>, ValueRetentionError> {
+        self.format_at_offset(seconds_east, TimestampOutput::JSON, control)
+    }
+
+    /// Render a timestamp with time zone using the UTC offset at that instant.
+    /// All other carriers retain their own fields, including the offset of a time with time zone.
+    pub fn to_sql_string_at_offset_with_control(
+        &self,
+        seconds_east: i32,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>, ValueRetentionError> {
+        self.format_at_offset(seconds_east, TimestampOutput::SQL, control)
+    }
+
+    fn format_at_offset(
+        &self,
+        seconds_east: i32,
+        output: TimestampOutput,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<String>, ValueRetentionError> {
+        control.check()?;
         if let Some(infinity) = self.infinity() {
             return control.copy_text(infinity.as_str());
         }
@@ -304,29 +333,15 @@ impl TemporalValue {
             } => {
                 let mut out = ProductionString::new(*control);
                 out.push_str(&format_time(*micros, control)?)?;
-                let sign = if *offset_seconds < 0 { '-' } else { '+' };
-                let abs = offset_seconds.unsigned_abs();
-                let offset = if abs % 3600 == 0 {
-                    control.format(format_args!("{sign}{:02}", abs / 3600))?
-                } else if abs % 60 == 0 {
-                    control.format(format_args!("{sign}{:02}:{:02}", abs / 3600, abs / 60 % 60))?
-                } else {
-                    control.format(format_args!(
-                        "{sign}{:02}:{:02}:{:02}",
-                        abs / 3600,
-                        abs / 60 % 60,
-                        abs % 60
-                    ))?
-                };
-                out.push_str(&offset)?;
+                push_offset(&mut out, *offset_seconds, TimestampOutput::SQL, control)?;
                 out.finish()
             }
             Self::Timestamp {
                 postgres_micros: micros,
-            } => format_timestamp(*micros, false, control),
+            } => format_timestamp(*micros, None, output, control),
             Self::TimestampTz {
                 postgres_micros: micros,
-            } => format_timestamp(*micros, true, control),
+            } => format_timestamp(*micros, Some(seconds_east), output, control),
             Self::Interval {
                 months,
                 days,
@@ -397,20 +412,57 @@ fn push_time(
     append_fraction(out, micros.rem_euclid(MICROS_PER_SECOND) as u64, control)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TimestampOutput {
+    SQL,
+    JSON,
+}
+
+fn push_offset(
+    out: &mut ProductionString<'_>,
+    offset_seconds: i32,
+    output: TimestampOutput,
+    control: &ProductionControl<'_>,
+) -> Result<(), ValueRetentionError> {
+    let sign = if offset_seconds < 0 { '-' } else { '+' };
+    let abs = offset_seconds.unsigned_abs();
+    let offset = if output == TimestampOutput::SQL && abs.is_multiple_of(3600) {
+        control.format(format_args!("{sign}{:02}", abs / 3600))?
+    } else if abs.is_multiple_of(60) {
+        control.format(format_args!("{sign}{:02}:{:02}", abs / 3600, abs / 60 % 60))?
+    } else {
+        control.format(format_args!(
+            "{sign}{:02}:{:02}:{:02}",
+            abs / 3600,
+            abs / 60 % 60,
+            abs % 60
+        ))?
+    };
+    out.push_str(&offset)?;
+    Ok(())
+}
+
 fn format_timestamp(
     micros: i64,
-    utc: bool,
+    offset: Option<i32>,
+    output: TimestampOutput,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>, ValueRetentionError> {
-    // Every day in the signed microsecond carrier fits in the integer day carrier.
-    let days = micros.div_euclid(MICROS_PER_DAY) as i32 + super::POSTGRES_EPOCH_DAYS;
+    // Split first so an offset cannot overflow a timestamp near the end of the carrier.
+    let local_time = micros.rem_euclid(MICROS_PER_DAY)
+        + i64::from(offset.unwrap_or_default()) * MICROS_PER_SECOND;
+    let days = (micros.div_euclid(MICROS_PER_DAY) + local_time.div_euclid(MICROS_PER_DAY)) as i32
+        + super::POSTGRES_EPOCH_DAYS;
     let (year, month, day) = super::calendar::to_output_calendar(days);
     let mut out = ProductionString::new(*control);
     push_date(&mut out, year, month, day, control)?;
-    out.push(' ')?;
-    push_time(&mut out, micros, control)?;
-    if utc {
-        out.push_str("+00")?;
+    out.push(match output {
+        TimestampOutput::SQL => ' ',
+        TimestampOutput::JSON => 'T',
+    })?;
+    push_time(&mut out, local_time, control)?;
+    if let Some(seconds) = offset {
+        push_offset(&mut out, seconds, output, control)?;
     }
     push_era(&mut out, year)?;
     out.finish()
