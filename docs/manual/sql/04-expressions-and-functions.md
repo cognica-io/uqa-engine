@@ -460,6 +460,20 @@ The results are `true`, `true`, `true`, SQL NULL, JSONB `7` and text `UQA`.
 
 The selected operator determines both operand types before execution: field keys are `text`, positional keys are `integer`, and paths are `text[]`. Applicable implicit casts, including `smallint` to `integer` and `varchar[]` to `text[]`, follow the shared operator rules. A `bigint` or Boolean key, an integer-array path or an explicitly typed scalar-text path is not accepted merely because a value is NULL or the relation is empty. Unknown path literals are read as arrays during analysis. Textual `json` extraction preserves the selected value's original spelling and internal whitespace; `jsonb` uses canonical output. Object extraction selects the last matching duplicate key, and text extraction decodes selected strings.
 
+### JSONB and numeric hashes
+
+`jsonb_hash(value jsonb)` and `hash_numeric(value numeric)` return `integer`. `jsonb_hash_extended(value jsonb, seed bigint)` and `hash_numeric_extended(value numeric, seed bigint)` return `bigint`. All arguments are values.
+
+For a given seed, equal values have equal hashes. A numeric value's scale does not affect its hash, including inside a JSONB object or array. The low 32 bits of an extended hash with seed zero give the ordinary hash. Distinct inputs can have the same hash. Compare the original values to test equality.
+
+A SQL NULL argument produces SQL NULL. JSON null is a JSONB value and has its own hash. These immutable functions read their arguments without changing database state. The input types enforce their usual syntax and range checks.
+
+```sql
+SELECT jsonb_hash('1'::jsonb) = jsonb_hash('1.00'::jsonb) AS equal_hash;
+```
+
+The result is one row with `equal_hash` set to true.
+
 ### JSON path functions
 
 `json_extract_path(from_json json, VARIADIC path_elems text[])` returns `json`, and `jsonb_extract_path(from_json jsonb, VARIADIC path_elems text[])` returns `jsonb`. Their `_text` variants accept the same arguments and return `text`.

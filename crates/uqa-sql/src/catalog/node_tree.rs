@@ -25,6 +25,7 @@ pub(crate) use values::numeric::encode as encode_numeric_datum;
 pub(crate) use values::numeric::{
     decode_with_control as decode_numeric_datum_with_control,
     encode_with_control as encode_numeric_datum_with_control,
+    hash_with_control as hash_numeric_with_control,
 };
 pub(crate) use values::temporal::{
     decode as decode_temporal_datum, encode_inline as encode_temporal_datum_inline,

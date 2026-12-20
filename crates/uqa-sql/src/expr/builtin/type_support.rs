@@ -93,38 +93,52 @@ pub(super) fn evaluate(
             };
             crate::expr::eval_binary_values_with_control(op, left, right, control)
         }
-        (TypeSupportOperation::Hash, [Value::LogSequenceNumber(position)]) => {
-            let hash = crate::expr::hashing::hash_int8_extended(position.0.cast_signed(), 0);
+        (TypeSupportOperation::Hash, [value]) => {
+            let hash = type_hash(ty, value, 0, control)?;
             Ok(control.finish(
                 Value::Int(i64::from((hash as u32).cast_signed())),
                 control.empty_reservation(),
             )?)
         }
-        (
-            TypeSupportOperation::ExtendedHash,
-            [Value::LogSequenceNumber(position), Value::Int(seed)],
-        ) => {
-            let hash = crate::expr::hashing::hash_int8_extended(
-                position.0.cast_signed(),
-                seed.cast_unsigned(),
-            );
-            Ok(control.finish(Value::Int(hash.cast_signed()), control.empty_reservation())?)
-        }
-        (TypeSupportOperation::Hash, [Value::TupleIdentifier(value)]) => {
-            let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
-            let hash = crate::expr::hashing::hash_bytes(&bytes);
-            Ok(control.finish(
-                Value::Int(i64::from(hash.cast_signed())),
-                control.empty_reservation(),
-            )?)
-        }
-        (TypeSupportOperation::ExtendedHash, [Value::TupleIdentifier(value), Value::Int(seed)]) => {
-            let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
-            let hash = crate::expr::hashing::hash_bytes_extended(&bytes, seed.cast_unsigned());
+        (TypeSupportOperation::ExtendedHash, [value, Value::Int(seed)]) => {
+            let hash = type_hash(ty, value, seed.cast_unsigned(), control)?;
             Ok(control.finish(Value::Int(hash.cast_signed()), control.empty_reservation())?)
         }
         _ => Err(SQLError::Internal(
             "type support routine argument count".into(),
+        )),
+    }
+}
+
+/// Each ordinary hash is the low word of its extended hash with a zero seed.
+fn type_hash(
+    ty: &crate::ColumnType,
+    value: &Value,
+    seed: u64,
+    control: &ProductionControl<'_>,
+) -> Result<u64, SQLError> {
+    use crate::ColumnType;
+    match (ty, value) {
+        (ColumnType::JSONB, _) => crate::expr::json::hash_jsonb_with_control(value, seed, control),
+        (ColumnType::Numeric { .. }, _) => {
+            let converted;
+            let number = if let Value::Decimal(number) = value {
+                number
+            } else {
+                converted = crate::expr::conversion::to_decimal_with_control(value, control)?;
+                &*converted
+            };
+            crate::catalog::node_tree::hash_numeric_with_control(number, seed, control)
+        }
+        (ColumnType::LogSequenceNumber, Value::LogSequenceNumber(position)) => Ok(
+            crate::expr::hashing::hash_int8_extended(position.0.cast_signed(), seed),
+        ),
+        (ColumnType::TupleIdentifier, Value::TupleIdentifier(tuple)) => {
+            let bytes = crate::expr::tuple_identifier::datum_bytes(*tuple);
+            Ok(crate::expr::hashing::hash_bytes_extended(&bytes, seed))
+        }
+        _ => Err(SQLError::Internal(
+            "invalid input for selected hash type".into(),
         )),
     }
 }

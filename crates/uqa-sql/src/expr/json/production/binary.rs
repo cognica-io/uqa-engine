@@ -12,8 +12,10 @@ use uqa_core::memory::{Produced, ProductionControl};
 mod compare;
 mod decode;
 mod encode;
+mod hash;
+pub(in crate::expr) use hash::hash_jsonb_with_control;
 mod walk;
-pub(in crate::expr) use compare::{compare_jsonb_datums_with_control, JsonbInput};
+pub(in crate::expr) use compare::{compare_jsonb_datums_with_control, JSONBInput};
 #[cfg(test)]
 mod tests;
 

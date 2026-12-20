@@ -13,6 +13,7 @@ fn function_sources_match_postgresql(
     #[case] provider: usize,
     #[values(
         include_str!("../../../../tests/parity/pg18/json_members.expected.json"),
+        include_str!("../../../../tests/parity/pg18/jsonb_hashes.expected.json"),
         include_str!("../../../../tests/parity/pg18/scalar_alias.expected.json"),
         include_str!("../../../../tests/parity/pg18/domain_source.expected.json"),
         include_str!("../../../../tests/parity/pg18/record_identity.expected.json"),

@@ -32,7 +32,9 @@ pub(super) use parsed::parse_json_value;
 mod pretty;
 mod values;
 mod writer;
-pub(in crate::expr) use binary::{compare_jsonb_datums_with_control, JsonbInput};
+pub(in crate::expr) use binary::{
+    compare_jsonb_datums_with_control, hash_jsonb_with_control, JSONBInput,
+};
 pub(crate) use binary::{
     decode_jsonb_datum_with_control, encode_jsonb_datum, encode_jsonb_datum_with_control,
 };
