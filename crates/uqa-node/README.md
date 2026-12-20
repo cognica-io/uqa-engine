@@ -40,13 +40,13 @@ For an embedded database, install the optional package for the deployment platfo
 
 ## Use
 
-`new Engine()` creates an in-memory database. Its optional argument is an `ExtensionRegistry`. Omitting the argument or passing `null` or `undefined` selects the default registry.
+Use `new Engine()` or `new Engine(extensions)`. The optional `extensions` argument accepts an `ExtensionRegistry`. Omitting it or passing `null` or `undefined` selects the default registry.
 
 For a file, use `Engine.open(path)` for plain SQLite, `Engine.openEncrypted(path, key)` for SQLCipher or `Engine.openAuto(path, key)` to detect an existing file's format. The key is optional for automatic detection of plain files.
 
-Each successful call returns an independent `Engine` handle. Opening a database does not start a SQL transaction. Close the handle with `engine.close()` when finished.
+Each successful call returns an independent `Engine` handle. The constructor creates an in-memory database. Opening a database does not start a SQL transaction. Close the handle with `engine.close()` when finished.
 
-Passing a path, an argument of the wrong type or more than one argument to `new Engine()` raises a `TypeError` before the constructor opens a database.
+In version 0.8.0, the constructor can silently ignore extra arguments. For example, `new Engine(undefined, "data.db")` creates an in-memory database and leaves the file untouched. Use `Engine.open("data.db")` to persist data. The updated constructor in this source tree rejects a path, a value of the wrong type or extra arguments with a `TypeError` before opening a database.
 
 ```javascript
 import { Engine } from "@cognica-io/uqa";
