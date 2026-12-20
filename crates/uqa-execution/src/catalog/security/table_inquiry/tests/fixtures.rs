@@ -273,6 +273,9 @@ impl CatalogSession for Services {
     }
 }
 impl CatalogNamespace for Services {
+    fn initialize_temporary_namespace(&self) -> Result<(), SQLError> {
+        unreachable!("read-only catalog fixture")
+    }
     fn current_schema_names(&self, _: bool) -> Result<Vec<String>, SQLError> {
         unreachable!()
     }

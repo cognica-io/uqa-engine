@@ -435,6 +435,31 @@ def container_run(args: argparse.Namespace) -> int:
     return 0 if selected_passed and not report["errors"] else 1
 
 
+def postgres_image(docker: str) -> str:
+    """Acquire the pinned manifest before building the regression drivers."""
+    recipe = (HERE / "Dockerfile").read_text(encoding="utf-8")
+    base = re.search(r"^ARG POSTGRES_IMAGE=(\S+)@(sha256:[0-9a-f]{64})$", recipe, re.MULTILINE)
+    if not base:
+        raise ValueError("the PostgreSQL base image requires a SHA-256 digest")
+    primary, digest = base.groups()
+    images = [f"{repository}@{digest}" for repository in (primary, "docker.io/library/postgres")]
+    for image in images:
+        cached = subprocess.run([docker, "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if cached.returncode == 0:
+            return image
+
+    pull = subprocess.run([docker, "pull", images[0]], stderr=subprocess.PIPE, text=True)
+    if pull.stderr:
+        print(pull.stderr, end="", file=sys.stderr)
+    if pull.returncode == 0:
+        return images[0]
+    if not re.search(r"\b429\b|too\s*many\s*requests", pull.stderr, re.IGNORECASE):
+        pull.check_returncode()
+    print(f"Base image rate limited. Fetching {images[1]} from Docker Hub.", file=sys.stderr)
+    subprocess.run([docker, "pull", images[1]], check=True)
+    return images[1]
+
+
 def build_image(args: argparse.Namespace) -> None:
     root = fetch(args.cache, args.archive)
     with tempfile.TemporaryDirectory(prefix="pg18-upstream-build-") as work:
@@ -442,7 +467,8 @@ def build_image(args: argparse.Namespace) -> None:
         shutil.copyfile(root.parent / (root.name + ".tar.bz2"), context / "postgresql-18.4.tar.bz2")
         for name in ("Dockerfile", "harness.py", "source.json", "inventory.json", "coverage.json", "regress.mk", "postgresql.conf"):
             shutil.copyfile(HERE / name, context / name)
-        subprocess.run([args.docker, "build", "--tag", args.image, str(context)], check=True)
+        image = postgres_image(args.docker)
+        subprocess.run([args.docker, "build", "--build-arg", f"POSTGRES_IMAGE={image}", "--tag", args.image, str(context)], check=True)
 
 
 def run_image(args: argparse.Namespace) -> int:

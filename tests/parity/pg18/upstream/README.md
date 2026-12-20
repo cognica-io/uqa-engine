@@ -18,7 +18,7 @@ python3 tests/parity/pg18/upstream/harness.py validate --source target/pg18-upst
 
 ## Execute the reference
 
-The Docker image pins the same PostgreSQL 18.4 base image as the Apache AGE oracle. It installs matching development headers, builds the original `regress` C helper and verbose SPI helper modules through PGXS, and uses the shipped PostgreSQL 18.4 `pg_regress`, `pg_isolation_regress`, `isolationtester`, and `psql` executables. Each reference batch creates a disposable local PostgreSQL cluster. Prepared transactions are enabled for the optional upstream specs. Reference containers have no external network and publish no ports.
+The Docker image pins the same PostgreSQL 18.4 base image as the Apache AGE oracle. The harness looks for that exact digest locally and otherwise pulls from Amazon ECR Public. If the registry rate limits the pull, Docker Hub supplies the same digest. An unavailable digest, a verification error or a failed build stops the run. It installs matching development headers, builds the original `regress` C helper and verbose SPI helper modules through PGXS, and uses the shipped PostgreSQL 18.4 `pg_regress`, `pg_isolation_regress`, `isolationtester`, and `psql` executables. Each reference batch creates a disposable local PostgreSQL cluster. Prepared transactions are enabled for the optional upstream specs. Reference containers have no external network and publish no ports.
 
 ```sh
 python3 tests/parity/pg18/upstream/harness.py build

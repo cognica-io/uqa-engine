@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `current_schema` and `current_schemas` allocate the temporary schema when `pg_temp` is first on the effective search path and respect database privileges and transaction rollback.
 - `div` truncates the exact quotient. `gcd` and `lcm` preserve decimal scale and check the selected integer width for overflow.
 - JSONB key tests recognize top-level strings and skip NULL elements of key arrays.
 - Persistent constraints can store packed bit constants, including empty and partial-byte values.

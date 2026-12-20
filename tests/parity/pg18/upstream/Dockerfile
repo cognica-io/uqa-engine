@@ -1,5 +1,6 @@
 # PostgreSQL 18.4, also used by the Apache AGE oracle.
-FROM public.ecr.aws/docker/library/postgres@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4
+ARG POSTGRES_IMAGE=public.ecr.aws/docker/library/postgres@sha256:22c89fe0d0f507606260237fd55e51f6137f58b2d5bcf6152242b96d9fe8f9a4
+FROM ${POSTGRES_IMAGE}
 
 # PGDG moves superseded versions to its signed archive. Keep ordinary dependencies on their existing repositories.
 RUN apt-get update \

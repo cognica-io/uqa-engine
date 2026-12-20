@@ -417,6 +417,9 @@ fn catalog_operation(
 ) -> Result<Value, SQLError> {
     let catalog = &context.catalog;
     match operation {
+        CatalogScalar::CurrentSchema | CatalogScalar::CurrentSchemas => {
+            operation.search_path_value(arguments, |implicit| catalog.fetch_search_path(implicit))
+        }
         CatalogScalar::TemporarySchema => no_scalar_arguments(name, arguments)
             .map(|()| projection::pg_my_temp_schema_value(&catalog.catalog_read_view())),
         CatalogScalar::OtherTemporarySchema => {

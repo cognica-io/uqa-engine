@@ -357,7 +357,7 @@ mod enums;
 mod introspection;
 mod large_objects;
 pub(crate) mod lsn;
-mod namespaces;
+pub(crate) mod namespaces;
 mod notifications;
 pub(crate) use notifications::backend_routines;
 pub use notifications::BackendFunction;

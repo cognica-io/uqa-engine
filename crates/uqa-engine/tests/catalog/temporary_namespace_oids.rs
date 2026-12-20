@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A session's first temporary object creates `pg_temp_N` and then `pg_toast_temp_N` with the counter's next two OIDs, as `InitTempTableNamespace` does, before the object takes its own. The offsets below are `PostgreSQL` 18.4's from a table created just before.
+//! A session's first temporary object or effective search path request for a leading `pg_temp` creates `pg_temp_N` and then `pg_toast_temp_N` with the counter's next two OIDs, as `InitTempTableNamespace` does. The offsets below are `PostgreSQL` 18.4's from a table created just before.
 
 use uqa_core::Value;
 use uqa_engine::Engine;
@@ -312,4 +312,54 @@ fn the_toast_namespace_is_the_bootstrap_superusers_alone() {
         .as_deref(),
         Some("t")
     );
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn temporary_search_path_matches_postgresql(#[case] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &dir.path().join("search_path"));
+    crate::pg18_oracle::verify(
+        &db,
+        include_str!("../../../../tests/parity/pg18/temporary_search_path.expected.json"),
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn fetching_the_creation_namespace_uses_one_pair_and_obeys_rollback(#[case] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &dir.path().join("namespace"));
+    let marker = create_marker(&engine, "before_path");
+    run(
+        &engine,
+        "BEGIN; SET LOCAL search_path=absent,pg_temp,public",
+    );
+    assert!(temporary_namespaces(&engine).is_empty());
+    let first = engine.current_schema_name().unwrap().unwrap();
+    let pair = temporary_namespaces(&engine);
+    assert_eq!(pair.len(), 2);
+    assert_eq!(pair[0].0, first);
+    assert_eq!(pair[0].1, marker + 3);
+    assert_eq!(pair[1].1, marker + 4);
+    assert_eq!(
+        engine.current_schema_names(false).unwrap(),
+        [first.clone(), "public".into()]
+    );
+    assert_eq!(text(&engine, "SELECT current_schema"), Some(first.clone()));
+    assert_eq!(temporary_namespaces(&engine), pair);
+    run(&engine, "ROLLBACK");
+    assert!(temporary_namespaces(&engine).is_empty());
+    run(&engine, &format!("SET search_path={first}"));
+    assert_eq!(engine.current_schema_name().unwrap(), None);
+    assert!(temporary_namespaces(&engine).is_empty());
+    run(&engine, "SET search_path=pg_temp");
+    assert_eq!(engine.current_schema_names(false).unwrap(), [first]);
+    assert_eq!(temporary_namespaces(&engine)[0].1, marker + 5);
 }

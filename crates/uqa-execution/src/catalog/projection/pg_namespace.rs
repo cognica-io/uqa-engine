@@ -36,7 +36,7 @@ pub fn build_pg_namespace(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, S
         .collect::<Result<Vec<_>, SQLError>>()
 }
 
-/// `pg_my_temp_schema()`: the OID of the session's temporary namespace, or 0 before the session's first temporary object created it.
+/// `pg_my_temp_schema()`: the OID of the session's temporary namespace, or 0 before the session allocates it.
 pub fn pg_my_temp_schema_value(catalog: &CatalogReadView) -> uqa_core::Value {
     uqa_core::Value::Int(
         catalog

@@ -112,7 +112,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "chr"
         | "cos"
         | "cosh"
-        | "current_schemas"
         | "degrees"
         | "exp"
         | "factorial"

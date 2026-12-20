@@ -245,8 +245,7 @@ fn builtin_is_stable(lower: &str) -> bool {
             .is_some()
         || matches!(
             lower,
-            "current_schema"
-                | "concat"
+            "concat"
                 | "concat_ws"
                 | "format"
                 | "pg_typeof"
@@ -263,7 +262,6 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "localtimestamp"
                 | "statement_timestamp"
                 | "transaction_timestamp"
-                | "current_schemas"
                 | "current_setting"
                 | "version"
                 | "pg_listening_channels"

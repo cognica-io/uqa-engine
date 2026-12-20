@@ -183,8 +183,6 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "reverse"
             | "random"
             | "setseed"
-            | "current_schema"
-            | "current_schemas"
             | "current_setting"
             | "set_config"
             | "pg_sleep"

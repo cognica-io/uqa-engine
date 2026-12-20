@@ -6,7 +6,8 @@
 
 //! Scalar call dispatch after arguments have been normalized and evaluated.
 
-use uqa_core::{ArrayValue, Value};
+use crate::catalog::builtin_routines::CatalogScalar;
+use uqa_core::Value;
 
 use crate::catalog::builtin_routines::SequenceFunction;
 use crate::error::{Result, SQLError};
@@ -157,41 +158,33 @@ fn eval_function_call_inner(
         return Ok(Value::Str(String::new()));
     }
 
-    if lower == "current_schema" {
-        if !evaluated.is_empty() {
-            return Err(SQLError::TypeMismatch(
-                "current_schema takes no arguments".into(),
-            ));
-        }
-        let schema = match ctx.engine {
-            Some(engine) => engine.current_schema().map_err(SQLError::Internal)?,
-            None => Some("public".to_string()),
-        };
-        return Ok(schema.map_or(Value::Null, Value::Str));
-    }
-    if lower == "current_schemas" {
-        let [Value::Bool(include_implicit)] = evaluated else {
-            return Err(SQLError::TypeMismatch(
-                "current_schemas takes one boolean argument".into(),
-            ));
-        };
-        let schemas = ctx
-            .engine
-            .map(|engine| engine.current_schemas(*include_implicit))
-            .transpose()
-            .map_err(SQLError::Internal)?
-            .flatten()
-            .unwrap_or_else(|| {
-                let mut schemas = Vec::new();
-                if *include_implicit {
-                    schemas.push("pg_catalog".to_string());
+    let catalog_op = CatalogScalar::for_call(name, binding);
+    if let Some(operation @ (CatalogScalar::CurrentSchema | CatalogScalar::CurrentSchemas)) =
+        catalog_op
+    {
+        return operation.search_path_value(evaluated, |implicit| {
+            if let Some(engine) = ctx.engine {
+                if operation == CatalogScalar::CurrentSchema {
+                    return Ok(engine
+                        .current_schema()
+                        .map_err(SQLError::Internal)?
+                        .into_iter()
+                        .collect());
                 }
-                schemas.push("public".to_string());
-                schemas
-            });
-        return ArrayValue::try_new(schemas.into_iter().map(Value::Str).collect())
-            .map(Value::Array)
-            .ok_or_else(|| SQLError::TypeMismatch("invalid current_schemas result".into()));
+                if let Some(path) = engine
+                    .current_schemas(implicit)
+                    .map_err(SQLError::Internal)?
+                {
+                    return Ok(path);
+                }
+            }
+            let mut path = Vec::new();
+            if implicit {
+                path.push(crate::catalog::PG_CATALOG_SCHEMA.to_owned());
+            }
+            path.push(crate::catalog::PUBLIC_SCHEMA.to_owned());
+            Ok(path)
+        });
     }
     if matches!(lower, "current_user" | "session_user") {
         if !evaluated.is_empty() {
@@ -213,9 +206,7 @@ fn eval_function_call_inner(
             .unwrap_or_else(|| "uqa".to_string());
         return Ok(Value::Str(user));
     }
-    if let Some(ty) = crate::catalog::builtin_routines::CatalogScalar::for_call(name, binding)
-        .and_then(crate::catalog::builtin_routines::CatalogScalar::regobject_type)
-    {
+    if let Some(ty) = catalog_op.and_then(CatalogScalar::regobject_type) {
         return resolve_oid_alias(&ty, lower, evaluated, |ty, input| {
             Ok(ctx
                 .engine

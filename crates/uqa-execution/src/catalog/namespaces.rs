@@ -63,15 +63,25 @@ fn usable_namespace(
     })
 }
 
+struct ExplicitPath {
+    names: Vec<String>,
+    pending_temporary: bool,
+}
+
 /// The search path's schemas that exist and that the role may use, once each, with `pg_temp` standing for the session's temporary namespace once it exists, as `recomputeNamespacePath` lists them.
 fn explicit_schema_names(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     role: &(impl RoleSubject + ?Sized),
-) -> Vec<String> {
+) -> ExplicitPath {
     let mut names: Vec<String> = Vec::new();
+    let mut pending_temporary = false;
     for name in resolution.search_path() {
         let name = if name == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
+            if !resolution.temporary_namespace_allocated {
+                pending_temporary |= names.is_empty();
+                continue;
+            }
             &resolution.temporary_schema
         } else {
             name
@@ -80,7 +90,10 @@ fn explicit_schema_names(
             names.push(name.clone());
         }
     }
-    names
+    ExplicitPath {
+        names,
+        pending_temporary,
+    }
 }
 
 /// `current_schema()`: the first schema of the explicit search path.
@@ -90,6 +103,7 @@ pub fn current_schema_name(
     role: &(impl RoleSubject + ?Sized),
 ) -> Option<String> {
     explicit_schema_names(catalog, resolution, role)
+        .names
         .into_iter()
         .next()
 }
@@ -102,6 +116,28 @@ pub fn current_schema_names(
     include_implicit: bool,
 ) -> Vec<String> {
     let explicit = explicit_schema_names(catalog, resolution, role);
+    complete_path(explicit.names, resolution, include_implicit)
+}
+
+impl super::context::CatalogContext<'_> {
+    /// Like `fetch_search_path`, materialize a pending creation namespace only for an actual inquiry. Visibility and binding can inspect the same path without allocating objects.
+    pub fn fetch_search_path(&self, implicit: bool) -> Result<Vec<String>, SQLError> {
+        let catalog = self.catalog.refreshed_catalog_snapshot()?;
+        let resolution = self.session.relation_name_resolution();
+        let path = explicit_schema_names(&catalog, &resolution, &self.current_role());
+        if path.pending_temporary {
+            self.namespaces.initialize_temporary_namespace()?;
+            return self.current_schema_names(implicit);
+        }
+        Ok(complete_path(path.names, &resolution, implicit))
+    }
+}
+
+fn complete_path(
+    explicit: Vec<String>,
+    resolution: &RelationNameResolution,
+    include_implicit: bool,
+) -> Vec<String> {
     let mut out = Vec::new();
     if include_implicit {
         if resolution.temporary_namespace_allocated

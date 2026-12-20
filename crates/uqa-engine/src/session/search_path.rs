@@ -13,7 +13,7 @@ use crate::SessionState;
 
 /// The search path of a session that has not set one.
 pub(crate) fn default_search_path() -> Vec<String> {
-    vec!["$user".into(), "public".into()]
+    vec!["$user".into(), uqa_sql::catalog::PUBLIC_SCHEMA.into()]
 }
 
 /// The schemas the session's search path names, with `$user` standing for the current role's name (`recomputeNamespacePath`). Schemas that do not exist or that the role may not use are skipped where names are looked up.

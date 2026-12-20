@@ -730,3 +730,33 @@ fn builtin_strictness_matches_null_call_semantics() {
         Value::Null
     );
 }
+
+#[test]
+fn standalone_search_path_keeps_the_default_and_strict_null_result() {
+    let context = EvalContext::new(None, &[]);
+    assert_eq!(
+        eval_function_call("current_schema", Vec::new(), &context).unwrap(),
+        Value::Str("public".into())
+    );
+    assert_eq!(
+        eval_function_call(
+            "pg_catalog.current_schemas",
+            vec![(None, Value::Null)],
+            &context
+        )
+        .unwrap(),
+        Value::Null
+    );
+    let path =
+        eval_function_call("current_schemas", vec![(None, Value::Bool(true))], &context).unwrap();
+    assert_eq!(
+        path,
+        Value::Array(
+            uqa_core::ArrayValue::try_new(vec![
+                Value::Str("pg_catalog".into()),
+                Value::Str("public".into())
+            ])
+            .unwrap()
+        )
+    );
+}

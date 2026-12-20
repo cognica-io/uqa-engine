@@ -26,7 +26,6 @@ declarations! { pub(super) static DECLARATIONS;
             Signature::new(const { &[T::Text] }, T::Text),
             Signature::new(const { &[T::Text, T::Text] }, T::Text),
         ],
-        "current_schema" => &[Signature::new(&[], T::Name)],
         "unnest" => &[
             Signature::new(const { &[T::AnyArray] }, T::Pseudo(crate::ast::ExpressionPseudoType::AnyElement)),
             Signature::new(const { &[T::Pseudo(crate::ast::ExpressionPseudoType::AnyMultiRange)] }, T::Pseudo(crate::ast::ExpressionPseudoType::AnyRange)),

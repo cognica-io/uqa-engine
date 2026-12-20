@@ -229,6 +229,8 @@ pub trait ViewCatalogCapabilities: Sync {
 }
 
 pub trait CatalogNamespace: Sync {
+    /// Resolve an explicit, pending `pg_temp` through the session's namespace owner.
+    fn initialize_temporary_namespace(&self) -> Result<(), SQLError>;
     fn current_schema_names(&self, include_implicit: bool) -> Result<Vec<String>, SQLError>;
     /// Resolve visibility through a caller-selected catalog while preserving legacy namespace services.
     fn current_schema_names_with_catalog(
