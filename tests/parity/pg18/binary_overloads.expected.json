@@ -26,6 +26,173 @@
       "id": "version"
     },
     {
+      "sql": "CREATE TABLE ex_doc (keys jsonb, CHECK ((keys ? 'a' AND keys ?| ARRAY['b']) OR jsonb_exists_all(keys, ARRAY['a'])))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_tbl"
+    },
+    {
+      "sql": "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'ex_doc_keys_check'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "def"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CHECK ((((keys ? 'a'::text) AND (keys ?| ARRAY['b'::text])) OR jsonb_exists_all(keys, ARRAY['a'::text])))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_constraint"
+    },
+    {
+      "sql": "SELECT pg_get_expr(conbin, conrelid) AS expr FROM pg_constraint WHERE conname = 'ex_doc_keys_check'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expr"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(((keys ? 'a'::text) AND (keys ?| ARRAY['b'::text])) OR jsonb_exists_all(keys, ARRAY['a'::text]))"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_expr"
+    },
+    {
+      "sql": "CREATE VIEW exdoc AS SELECT keys ? 'a' AS a, keys ?| ARRAY['a','b'] AS b, keys ?& ARRAY['a'] AS c, jsonb_exists(keys,'f') AS d FROM ex_doc",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_view"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('exdoc'::regclass) AS text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "text"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT (keys ? 'a'::text) AS a,\n    (keys ?| ARRAY['a'::text, 'b'::text]) AS b,\n    (keys ?& ARRAY['a'::text]) AS c,\n    jsonb_exists(keys, 'f'::text) AS d\n   FROM ex_doc;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_def"
+    },
+    {
+      "sql": "SELECT 1::int ? 'a'::text",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer ? text",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "stored_mistyped"
+    },
+    {
+      "sql": "SELECT '[]'::jsonb ? 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: jsonb ? integer",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "stored_wrongkey"
+    },
+    {
+      "sql": "SELECT jsonb_exists('[]'::jsonb, 1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function jsonb_exists(jsonb, integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "stored_badtype"
+    },
+    {
+      "sql": "SELECT '[\"a\"]'::jsonb OPERATOR(pg_catalog.?) 'a'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_schema"
+    },
+    {
       "sql": "SELECT div(7, 2.5) AS fractional, div(9.99, 0.3) AS exact, div(1e30, 7) AS large, div(-7.5, 2) AS negative, div(3, -2) AS neg_divisor, div(-9223372036854775808::numeric,-1) AS wide",
       "command_tags": [
         "SELECT 1"

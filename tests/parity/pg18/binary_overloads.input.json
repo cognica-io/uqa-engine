@@ -5,6 +5,42 @@
       "sql": "SELECT version()"
     },
     {
+      "id": "stored_tbl",
+      "sql": "CREATE TABLE ex_doc (keys jsonb, CHECK ((keys ? 'a' AND keys ?| ARRAY['b']) OR jsonb_exists_all(keys, ARRAY['a'])))"
+    },
+    {
+      "id": "stored_constraint",
+      "sql": "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'ex_doc_keys_check'"
+    },
+    {
+      "id": "stored_expr",
+      "sql": "SELECT pg_get_expr(conbin, conrelid) AS expr FROM pg_constraint WHERE conname = 'ex_doc_keys_check'"
+    },
+    {
+      "id": "stored_view",
+      "sql": "CREATE VIEW exdoc AS SELECT keys ? 'a' AS a, keys ?| ARRAY['a','b'] AS b, keys ?& ARRAY['a'] AS c, jsonb_exists(keys,'f') AS d FROM ex_doc"
+    },
+    {
+      "id": "stored_def",
+      "sql": "SELECT pg_get_viewdef('exdoc'::regclass) AS text"
+    },
+    {
+      "id": "stored_mistyped",
+      "sql": "SELECT 1::int ? 'a'::text"
+    },
+    {
+      "id": "stored_wrongkey",
+      "sql": "SELECT '[]'::jsonb ? 1"
+    },
+    {
+      "id": "stored_badtype",
+      "sql": "SELECT jsonb_exists('[]'::jsonb, 1)"
+    },
+    {
+      "id": "stored_schema",
+      "sql": "SELECT '[\"a\"]'::jsonb OPERATOR(pg_catalog.?) 'a'"
+    },
+    {
       "id": "div",
       "sql": "SELECT div(7, 2.5) AS fractional, div(9.99, 0.3) AS exact, div(1e30, 7) AS large, div(-7.5, 2) AS negative, div(3, -2) AS neg_divisor, div(-9223372036854775808::numeric,-1) AS wide"
     },
