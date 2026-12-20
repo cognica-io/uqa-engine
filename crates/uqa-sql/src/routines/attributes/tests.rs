@@ -38,10 +38,10 @@ impl RoutineTypeCatalog for Types {
                 domain(
                     "documents",
                     20_010,
-                    ColumnType::Array(Box::new(ColumnType::JsonB)),
+                    ColumnType::Array(Box::new(ColumnType::JSONB)),
                 ),
             )),
-            "public.document" => Some(domain("document", 20_012, ColumnType::JsonB)),
+            "public.document" => Some(domain("document", 20_012, ColumnType::JSONB)),
             name => ColumnType::from_sql_name(name).ok(),
         }
     }

@@ -428,7 +428,7 @@ fn is_array_type(argument_type: &ColumnType) -> bool {
 fn is_json_array_type(argument_type: &ColumnType) -> bool {
     matches!(
         base_type(argument_type),
-        ColumnType::Array(element) if matches!(base_type(element), ColumnType::Json)
+        ColumnType::Array(element) if matches!(base_type(element), ColumnType::JSON)
     )
 }
 

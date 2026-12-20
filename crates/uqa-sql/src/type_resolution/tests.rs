@@ -163,11 +163,11 @@ fn builtin_argument_targets_resolve_fixed_and_overloaded_unknowns() {
     );
     assert_eq!(
         builtin_function_argument_targets("json_strip_nulls", &[None, None]),
-        vec![Some(ColumnType::Json), Some(ColumnType::Boolean)]
+        vec![Some(ColumnType::JSON), Some(ColumnType::Boolean)]
     );
     assert_eq!(
         builtin_function_argument_targets("pg_catalog.jsonb_strip_nulls", &[None]),
-        vec![Some(ColumnType::JsonB)]
+        vec![Some(ColumnType::JSONB)]
     );
 }
 
@@ -213,11 +213,11 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
         "json_strip_nulls",
         None,
         &[None],
-        &[Some(ColumnType::Json)],
+        &[Some(ColumnType::JSON)],
         None,
     )
     .unwrap();
-    assert_eq!(resolved.return_type, ColumnType::Json);
+    assert_eq!(resolved.return_type, ColumnType::JSON);
     assert_eq!(
         resolved.binding.name.as_ref(),
         "pg_catalog.json_strip_nulls"
@@ -230,7 +230,7 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
         name: "json_document".into(),
         oid: 99_997,
         array_oid: None,
-        base: Box::new(ColumnType::Json),
+        base: Box::new(ColumnType::JSON),
     };
     let boolean_domain = ColumnType::Domain {
         collation_oid: None,
@@ -250,7 +250,7 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
         )
         .unwrap()
         .return_type,
-        ColumnType::Json
+        ColumnType::JSON
     );
 
     let named = named_argument;
@@ -272,7 +272,7 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
     let parameters = [SQLParam::Scalar(Value::Str("true".into()))];
     assert_eq!(
         scalar_type(&expression, &RowSchema::default(), &parameters).unwrap(),
-        Some(ColumnType::JsonB)
+        Some(ColumnType::JSONB)
     );
     let ScalarExpr::Func {
         binding: Some(binding),
@@ -287,7 +287,7 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
     assert!(matches!(
         &args[0],
         ScalarExpr::Cast { expr, ty, .. }
-            if ty == &ColumnType::JsonB.catalog_name() && matches!(expr.as_ref(), ScalarExpr::Literal(Value::Str(_)))
+            if ty == &ColumnType::JSONB.catalog_name() && matches!(expr.as_ref(), ScalarExpr::Literal(Value::Str(_)))
     ));
     assert!(matches!(
         &args[1],
@@ -470,14 +470,14 @@ fn common_type_matches_postgresql_numeric_and_left_character_precedence() {
 fn equality_resolution_rejects_postgresql_undefined_operators() {
     for (left, right) in [
         (ColumnType::Boolean, ColumnType::Integer),
-        (ColumnType::Json, ColumnType::Json),
+        (ColumnType::JSON, ColumnType::JSON),
         (
             ColumnType::Array(Box::new(ColumnType::Integer)),
             ColumnType::Array(Box::new(ColumnType::BigInteger)),
         ),
         (
-            ColumnType::Array(Box::new(ColumnType::Json)),
-            ColumnType::Array(Box::new(ColumnType::Json)),
+            ColumnType::Array(Box::new(ColumnType::JSON)),
+            ColumnType::Array(Box::new(ColumnType::JSON)),
         ),
     ] {
         let error = equality_operand_type(&left, &right).unwrap_err();

@@ -256,7 +256,7 @@ fn immutable_jsonpath_keeps_selector_predicate_and_alias_behavior() {
     for name in ["jsonb_path_match", "jsonpath_match"] {
         assert_value(
             name,
-            &[source.clone(), text("strict $.a[-1].x == 3.0")],
+            &[source.clone(), text("strict $.a[last].x == 3.0")],
             Value::Bool(true),
         );
         assert_value(name, &[source.clone(), text("$.truth")], Value::Bool(true));
@@ -267,7 +267,12 @@ fn immutable_jsonpath_keeps_selector_predicate_and_alias_behavior() {
         );
         assert_value(
             name,
-            &[json("1e200000"), text("@ == 1e200000")],
+            &[source.clone(), text("strict $.a[-1].x == 3.0")],
+            Value::Null,
+        );
+        assert_value(
+            name,
+            &[json("9007199254740993"), text("$ == 9007199254740992")],
             Value::Bool(false),
         );
     }

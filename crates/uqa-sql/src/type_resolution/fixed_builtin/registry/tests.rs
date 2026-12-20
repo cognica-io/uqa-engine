@@ -40,9 +40,9 @@ fn descriptors_keep_overloaded_aliases_named_defaults_and_signature_order() {
     assert_eq!(nulls[0].defaults.len(), 1);
     assert_eq!(
         nulls[0].argument_types,
-        &[ColumnType::JsonB, ColumnType::Boolean]
+        &[ColumnType::JSONB, ColumnType::Boolean]
     );
-    assert_eq!(nulls[0].return_type, ColumnType::JsonB);
+    assert_eq!(nulls[0].return_type, ColumnType::JSONB);
     let (_, random) = lookup("random").unwrap();
     assert_eq!(random[0].argument_types.len(), 0);
     assert_eq!(random[1].argument_names, &["min", "max"]);

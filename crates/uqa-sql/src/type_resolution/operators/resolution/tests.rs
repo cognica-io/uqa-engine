@@ -17,7 +17,7 @@ fn json_operator_selection_retains_only_selected_input_types() {
         let control = ProductionControl::new(&budget, &cancellation, &cancellation);
         match named_binary_operator_types_with_control(
             "#>",
-            Some(&ColumnType::JsonB),
+            Some(&ColumnType::JSONB),
             Some(&path),
             &control,
         ) {
@@ -25,9 +25,9 @@ fn json_operator_selection_retains_only_selected_input_types() {
                 assert_eq!(
                     *output,
                     [
-                        ColumnType::JsonB,
+                        ColumnType::JSONB,
                         ColumnType::Array(Box::new(ColumnType::Text)),
-                        ColumnType::JsonB
+                        ColumnType::JSONB
                     ]
                 );
                 assert_eq!(output.reserved_bytes(), size_of::<ColumnType>());
@@ -49,7 +49,7 @@ fn json_operator_selection_retains_only_selected_input_types() {
         }
         let error = named_binary_operator_types_with_control(
             "->",
-            Some(&ColumnType::JsonB),
+            Some(&ColumnType::JSONB),
             None,
             &ProductionControl::new(&budget, &original, &invoking),
         )
@@ -364,7 +364,7 @@ fn fresh_builtin_selections_stay_below_the_retained_selection_allowance() {
         Some(ColumnType::TimestampTz),
         Some(ColumnType::Interval),
         Some(ColumnType::Bytea),
-        Some(ColumnType::JsonB),
+        Some(ColumnType::JSONB),
     ];
     let cancellation = CancellationToken::new();
     let mut names: Vec<&str> = binary_signatures().map(|signature| signature.0).collect();
@@ -468,7 +468,7 @@ fn jsonb_existence_selects_the_catalog_operator_and_its_procedure() {
     for symbol in ["?", "?|", "?&"] {
         let source = OPERATORS
             .iter()
-            .find(|op| op.name == symbol && op.left == OperandType::JsonB)
+            .find(|op| op.name == symbol && op.left == OperandType::JSONB)
             .unwrap();
         let left = catalog_type(source.left.catalog_name()).unwrap();
         let right = catalog_type(source.right.catalog_name()).unwrap();

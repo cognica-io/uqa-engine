@@ -484,6 +484,20 @@
       "expression": "'42'::regcollation",
       "send": "regcollationsend",
       "hex": "0000002a"
+    },
+    {
+      "type": "jsonpath",
+      "input": "$.a[*] ? (@ > 2)",
+      "expression": "'$.a[*] ? (@ > 2)'::jsonpath",
+      "send": "jsonpath_send",
+      "hex": "01242e2261225b2a5d3f2840203e203229"
+    },
+    {
+      "type": "jsonpath",
+      "input": "strict $.items[last].\"이름\"",
+      "expression": "'strict $.items[last].\"이름\"'::jsonpath",
+      "send": "jsonpath_send",
+      "hex": "0173747269637420242e226974656d73225b6c6173745d2e22ec9db4eba68422"
     }
   ],
   "nested_records": [

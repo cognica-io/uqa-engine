@@ -597,7 +597,7 @@ fn comparison_operators(ty: &ColumnType) -> (i64, i64) {
         ColumnType::VarBit(_) => (1804, 1806),
         ColumnType::Numeric { .. } => (1752, 1754),
         ColumnType::Uuid => (2972, 2974),
-        ColumnType::JsonB => (3240, 3242),
+        ColumnType::JSONB => (3240, 3242),
         ColumnType::Xid => (352, 0),
         _ => (0, 0),
     }

@@ -23,9 +23,9 @@ pub(super) enum TypeTag {
     Bpchar = 11,
     Real = 12,
     DoublePrecision = 13,
-    Json = 14,
+    JSON = 14,
     Xml = 15,
-    JsonB = 16,
+    JSONB = 16,
     Bytea = 17,
     InternalChar = 18,
     Regproc = 19,
@@ -80,6 +80,7 @@ pub(super) enum TypeTag {
     Regoper = 68,
     Regoperator = 69,
     Point = 70,
+    JSONPath = 71,
 }
 impl TypeTag {
     pub(super) fn decode(tag: u8) -> Result<Self, crate::SQLError> {
@@ -98,9 +99,9 @@ impl TypeTag {
             11 => Self::Bpchar,
             12 => Self::Real,
             13 => Self::DoublePrecision,
-            14 => Self::Json,
+            14 => Self::JSON,
             15 => Self::Xml,
-            16 => Self::JsonB,
+            16 => Self::JSONB,
             17 => Self::Bytea,
             18 => Self::InternalChar,
             19 => Self::Regproc,
@@ -155,6 +156,7 @@ impl TypeTag {
             68 => Self::Regoper,
             69 => Self::Regoperator,
             70 => Self::Point,
+            71 => Self::JSONPath,
             _ => return Err(super::invalid("column type tag")),
         })
     }

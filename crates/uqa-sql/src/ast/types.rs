@@ -104,11 +104,13 @@ pub enum ColumnType {
         scale: Option<i32>,
     },
     /// `JSON` / `JSONB` columns store typed JSON values.
-    Json,
+    #[serde(rename = "Json")]
+    JSON,
     /// Native SQL/XML value; its textual carrier retains the original admitted input.
     Xml,
     /// `JSONB` columns store typed JSON values with `PostgreSQL` JSONB operators.
-    JsonB,
+    #[serde(rename = "JsonB")]
+    JSONB,
     /// `BYTEA` columns store opaque bytes.
     Bytea,
     /// Fixed-length bit sequence; the unmodified catalog type has no length constraint.
@@ -216,6 +218,8 @@ pub enum ColumnType {
     LogSequenceNumber,
     /// A `PostgreSQL` geometric point with two double precision coordinates.
     Point,
+    /// A parsed SQL/JSON path with its execution mode and variable references.
+    JSONPath,
 }
 
 impl ColumnType {

@@ -381,8 +381,8 @@ fn aggregate_result_type(
             }),
             control,
         ),
-        Op::JSONAggregate | Op::JSONObjectAggregate => inline(ColumnType::Json, control),
-        Op::JSONBAggregate | Op::JSONBObjectAggregate => inline(ColumnType::JsonB, control),
+        Op::JSONAggregate | Op::JSONObjectAggregate => inline(ColumnType::JSON, control),
+        Op::JSONBAggregate | Op::JSONBObjectAggregate => inline(ColumnType::JSONB, control),
         Op::BoolAnd | Op::BoolOr | Op::Every => single_argument_aggregate_type(
             name,
             effective,
@@ -481,7 +481,7 @@ fn declared_operator_result(
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     if let Some(input) = crate::type_resolution::BinaryOperatorInput::call(name, binding) {
-        if binding.and_then(|b| b.dispatch) == Some(FunctionDispatch::CatalogBinary)
+        if binding.is_some_and(FunctionBinding::needs_operator_selection)
             || resolver
                 .and_then(|r| r.enum_labels())
                 .is_some_and(|catalog| catalog.value_has_operators())
@@ -555,6 +555,13 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             .unwrap_or(false)
     {
         return Ok(None);
+    }
+    if let Some(function) =
+        crate::catalog::builtin_routines::JSONFunction::for_call(original_name, binding)
+    {
+        if let [ty] = function.columns() {
+            return copy(Some(ty), control);
+        }
     }
     let aggregate = crate::catalog::aggregates::AggregateOperation::resolve(original_name, binding);
     if aggregate.is_none()
@@ -761,7 +768,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             | FunctionDispatch::ArrayPrepend => {
                 return concat_type(effective(0), effective(1), control);
             }
-            FunctionDispatch::JsonPath { .. } | FunctionDispatch::JsonExtract { .. } => {
+            FunctionDispatch::JSONExtractPath { .. } | FunctionDispatch::JSONExtract { .. } => {
                 return super::super::json_path::dispatch_type(dispatch, &effective_types, control);
             }
             FunctionDispatch::NamedArgument | FunctionDispatch::VariadicArgument => {
@@ -893,7 +900,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             | FunctionDispatch::RandomNumericRange
             | FunctionDispatch::RegexSubstring
             | FunctionDispatch::SimilarSubstring
-            | FunctionDispatch::ArraySortJson
+            | FunctionDispatch::ArraySortJSON
             | FunctionDispatch::Range { .. }
             | FunctionDispatch::DeclaredRange { .. }
             | FunctionDispatch::Enum { .. } => {}
@@ -945,9 +952,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             )?;
             return inline(
                 if operation.binary() {
-                    ColumnType::JsonB
+                    ColumnType::JSONB
                 } else {
-                    ColumnType::Json
+                    ColumnType::JSON
                 },
                 control,
             );
@@ -1047,15 +1054,16 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "json_extract_path_text"
         | "jsonb_extract_path_text" => inline(ColumnType::Text, control),
         "generate_series" => copy(first(), control),
-        "json_extract_path" => inline(ColumnType::Json, control),
+        "json_extract_path" => inline(ColumnType::JSON, control),
         "jsonb_extract_path" | "json_delete_path" | "jsonb_set" | "jsonb_insert" => {
-            inline(ColumnType::JsonB, control)
+            inline(ColumnType::JSONB, control)
         }
         "aclexplode" => inline(ColumnType::Record, control),
         "starts_with" | "like" | "ilike" | "similar_to" | "regex_match_op" | "regex_imatch_op"
-        | "isfinite" | "json_contains" | "json_contained_by" | "jsonb_path_exists"
-        | "jsonpath_exists" | "jsonb_path_match" | "jsonpath_match" | "st_within"
-        | "st_dwithin" | "overlaps" => inline(ColumnType::Boolean, control),
+        | "isfinite" | "json_contains" | "json_contained_by" | "jsonpath_exists"
+        | "jsonpath_match" | "st_within" | "st_dwithin" | "overlaps" => {
+            inline(ColumnType::Boolean, control)
+        }
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
         "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls" | "num_nonnulls" => {

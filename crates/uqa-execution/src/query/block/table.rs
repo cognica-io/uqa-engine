@@ -11,8 +11,7 @@ use uqa_sql::schema::ScalarTypeSchema;
 
 use super::{
     build_facet_output, combine_filter_parts, execute_mixed_where,
-    execute_query_block_operator_output, expand_from_star_columns,
-    expr_contains_jsonpath_fts_match, expr_is_jsonpath_fts_match, facet_projection_fields,
+    execute_query_block_operator_output, expand_from_star_columns, facet_projection_fields,
     flatten_and_filter_parts, post_retrieval_score_top_k, projection_columns,
     score_limited_text_filter, score_order_top_k, AccessPathPlan, BoundSingleRelation, CTEScope,
     FacetExecution, QueryBlockPlan, QueryOutput, QueryOutputMode, SQLError, SQLParam, ScalarExpr,
@@ -94,10 +93,6 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         post_retrieval_score_top_k(stmt, context, params, ctes)?
     };
-    let has_jsonpath_fts_filter = stmt
-        .r#where
-        .as_ref()
-        .is_some_and(expr_contains_jsonpath_fts_match);
     // Try the operator-tree pipeline first: lower the WHERE clause to
     // an `OperatorTree`, run `QueryOptimizer` (10 algebraic / graph-
     // aware / fusion-reordering passes - compatibility), then execute
@@ -119,7 +114,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         RetrievalOutput::CompleteScores
     };
     let optimised: Option<crate::query::scored_input::ScoredEntriesProducer<'_>> =
-        if has_jsonpath_fts_filter || !matches!(block.access, AccessPathPlan::OperatorTree { .. }) {
+        if !matches!(block.access, AccessPathPlan::OperatorTree { .. }) {
             None
         } else if let (Some(top_k), Some(ScalarExpr::Func { name, args, .. })) =
             (score_top_k, stmt.r#where.as_ref())
@@ -182,8 +177,7 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
             AccessPathPlan::OperatorTree { .. } => {
                 let rows = match stmt.r#where.as_ref() {
                     Some(filter_expr @ ScalarExpr::Func { name, args, .. })
-                        if uqa_sql::registry::is_registered(name)
-                            && !expr_is_jsonpath_fts_match(filter_expr) =>
+                        if uqa_sql::registry::is_registered(name) =>
                     {
                         pending = Some(Box::new(move || {
                             retrieval

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL accepts `jsonpath` values in tables, views, CHECK constraints, parameters and query results. JSON path calls share their selection and predicate behavior in expressions and function sources. The C API exposes `UQA_TYPE_JSONPATH`.
 - SQL preserves the `point` type of a coordinate pair in query results, function sources, tables and views. The C API exposes `UQA_TYPE_POINT` and formats the coordinates as SQL text.
 - SQL supports `date_bin` for both timestamp types and `to_timestamp(text, text)` for formatted input with time zones and fractional seconds.
 - SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
@@ -15,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust `ColumnType` and `OperandType` now use `JSON` and `JSONB`. The dispatch variant for sorting a JSON array is `ArraySortJSON`. The JSON extraction variants are `JSONExtractPath` and `JSONExtract`. The function declaration type is `JSONExtractPathFunction`. The serialized dispatch tags are unchanged.
 - The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.
 
 ### Fixed

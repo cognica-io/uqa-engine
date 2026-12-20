@@ -127,16 +127,17 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Name => 19,
         ColumnType::Inet => OperandType::Inet as i64,
         ColumnType::Point => OperandType::Point as i64,
+        ColumnType::JSONPath => OperandType::JSONPath as i64,
         ColumnType::Uuid => 2950,
         ColumnType::Varchar(_) => 1043,
         ColumnType::Bpchar | ColumnType::Character(_) => 1042,
         ColumnType::Real => 700,
         ColumnType::DoublePrecision => 701,
         ColumnType::Numeric { .. } => 1700,
-        ColumnType::Json => 114,
+        ColumnType::JSON => 114,
         ColumnType::Xml => 142,
         ColumnType::TsVector => 3614,
-        ColumnType::JsonB => 3802,
+        ColumnType::JSONB => 3802,
         ColumnType::Bytea => 17,
         ColumnType::Bit(_) => 1560,
         ColumnType::VarBit(_) => 1562,
@@ -584,9 +585,10 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
         | ColumnType::Varchar(_)
         | ColumnType::Bpchar
         | ColumnType::Character(_)
-        | ColumnType::Json
+        | ColumnType::JSON
         | ColumnType::Xml
-        | ColumnType::JsonB
+        | ColumnType::JSONB
+        | ColumnType::JSONPath
         | ColumnType::Bytea
         | ColumnType::Bit(_)
         | ColumnType::VarBit(_)
@@ -631,16 +633,17 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Name => NAME_ARRAY_OID,
         ColumnType::Inet => 1041,
         ColumnType::Point => 1017,
+        ColumnType::JSONPath => 4073,
         ColumnType::Uuid => 2951,
         ColumnType::Varchar(_) => 1015,
         ColumnType::Bpchar | ColumnType::Character(_) => 1014,
         ColumnType::Real => 1021,
         ColumnType::DoublePrecision => 1022,
         ColumnType::Numeric { .. } => 1231,
-        ColumnType::Json => 199,
+        ColumnType::JSON => 199,
         ColumnType::Xml => 143,
         ColumnType::TsVector => 3643,
-        ColumnType::JsonB => 3807,
+        ColumnType::JSONB => 3807,
         ColumnType::Bytea => 1001,
         ColumnType::Bit(_) => 1561,
         ColumnType::VarBit(_) => 1563,
@@ -809,7 +812,7 @@ pub fn pg_type_subscript_handler(ty: &ColumnType) -> i64 {
             ARRAY_SUBSCRIPT_HANDLER
         }
         ColumnType::Name => RAW_ARRAY_SUBSCRIPT_HANDLER,
-        ColumnType::JsonB => JSONB_SUBSCRIPT_HANDLER,
+        ColumnType::JSONB => JSONB_SUBSCRIPT_HANDLER,
         _ => 0,
     }
 }
@@ -849,6 +852,11 @@ pub struct PgTypeRoutineOids {
 }
 
 impl PgTypeRoutineOids {
+    // A domain checks its constraints on input and inherits output from its base.
+    const fn domain(base: Self) -> Self {
+        Self::new(2597, base.output, 2598, base.send)
+    }
+
     /// `pg_catalog.shell_in` and `pg_catalog.shell_out` on an undefined type.
     pub const SHELL: Self = Self::new(2398, 2399, 0, 0);
 
@@ -884,10 +892,7 @@ impl PgTypeRoutineOids {
 pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
     match ty {
         ColumnType::Array(element) => array_routine_oids(element),
-        ColumnType::Domain { base, .. } => {
-            let base = pg_type_routine_oids(base);
-            PgTypeRoutineOids::new(2597, base.output, 2598, base.send)
-        }
+        ColumnType::Domain { base, .. } => PgTypeRoutineOids::domain(pg_type_routine_oids(base)),
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
@@ -927,7 +932,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::LogSequenceNumber => super::builtin_routines::lsn::IO,
         ColumnType::CommandId => super::builtin_routines::CID_IO,
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
-        ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
+        ColumnType::JSON => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
         ColumnType::TsVector => PgTypeRoutineOids {
             analyze: 3688,
@@ -968,8 +973,9 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::Pseudo(pseudo) => pseudo_routine_oids(*pseudo),
         ColumnType::Inet => PgTypeRoutineOids::new(910, 911, 2496, 2497),
         ColumnType::Point => PgTypeRoutineOids::new(117, 118, 2428, 2429),
+        ColumnType::JSONPath => PgTypeRoutineOids::new(4001, 4003, 4002, 4004),
         ColumnType::Uuid => PgTypeRoutineOids::new(2952, 2953, 2961, 2962),
-        ColumnType::JsonB => PgTypeRoutineOids::new(3806, 3804, 3805, 3803),
+        ColumnType::JSONB => PgTypeRoutineOids::new(3806, 3804, 3805, 3803),
         ColumnType::Range(_) | ColumnType::DeclaredRange(_) => {
             let mut routines = PgTypeRoutineOids::new(3834, 3835, 3836, 3837);
             routines.analyze = 3916;
@@ -1024,6 +1030,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Name => "name",
         ColumnType::Inet => OperandType::Inet.catalog_name(),
         ColumnType::Point => OperandType::Point.catalog_name(),
+        ColumnType::JSONPath => OperandType::JSONPath.catalog_name(),
         ColumnType::Uuid => "uuid",
         ColumnType::Varchar(_) => "character varying",
         ColumnType::Bpchar => "character",
@@ -1031,10 +1038,10 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Real => "real",
         ColumnType::DoublePrecision => "double precision",
         ColumnType::Numeric { .. } => "numeric",
-        ColumnType::Json => "json",
+        ColumnType::JSON => "json",
         ColumnType::Xml => "xml",
         ColumnType::TsVector => "tsvector",
-        ColumnType::JsonB => "jsonb",
+        ColumnType::JSONB => "jsonb",
         ColumnType::Bytea => "bytea",
         ColumnType::Bit(_) => "bit",
         ColumnType::VarBit(_) => "bit varying",

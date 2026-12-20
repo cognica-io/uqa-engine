@@ -225,7 +225,7 @@ fn observe(
             Some("t"),
             [
                 ("v", Some(&ColumnType::Integer), None),
-                ("x", Some(&ColumnType::Json), None),
+                ("x", Some(&ColumnType::JSON), None),
             ],
             &control,
         )?;

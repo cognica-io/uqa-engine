@@ -93,7 +93,7 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         | ColumnType::CommandId
         | ColumnType::Void
         | ColumnType::RefCursor
-        | ColumnType::Json
+        | ColumnType::JSON
         | ColumnType::PgNodeTree
         | ColumnType::Statistics(_)
         | ColumnType::ACLItem

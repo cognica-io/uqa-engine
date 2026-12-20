@@ -711,15 +711,13 @@ impl Binder<'_, '_> {
             arguments.push_produced(control.finish(value, control.empty_reservation())?)?;
             Ok(())
         };
-        let mut original_name = None;
         match expression {
             ScalarExpr::Binary { lhs, rhs, .. } => {
                 append(*lhs)?;
                 append(*rhs)?;
             }
             ScalarExpr::UnaryMinus(inner) => append(*inner)?,
-            ScalarExpr::Func { args, name, .. } => {
-                original_name = Some(name);
+            ScalarExpr::Func { args, .. } => {
                 for arg in args {
                     append(arg)?;
                 }
@@ -733,10 +731,7 @@ impl Binder<'_, '_> {
             }
             self.common_cast(arg, ty)?;
         }
-        let name = match original_name {
-            Some(name) => name,
-            None => self.retain(control.copy_text(&selected.binding.name)?),
-        };
+        let name = self.retain(control.copy_text(&selected.binding.name)?);
         Ok(ScalarExpr::Func {
             name,
             binding: Some(self.retain(selected.binding)),

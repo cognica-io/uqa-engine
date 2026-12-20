@@ -147,11 +147,11 @@ pub(crate) fn select<'a>(
     let original = [left, right];
     let inputs = [left.map(base_type), right.map(base_type)];
     let (operator, inputs, result) = match inputs {
-        [Some(ColumnType::JsonB), Some(ColumnType::JsonB) | None]
-        | [None, Some(ColumnType::JsonB)] => (
-            declaration(OperandType::JsonB, OperandType::JsonB),
-            [const { &ColumnType::JsonB }, const { &ColumnType::JsonB }],
-            const { &ColumnType::JsonB },
+        [Some(ColumnType::JSONB), Some(ColumnType::JSONB) | None]
+        | [None, Some(ColumnType::JSONB)] => (
+            declaration(OperandType::JSONB, OperandType::JSONB),
+            [const { &ColumnType::JSONB }, const { &ColumnType::JSONB }],
+            const { &ColumnType::JSONB },
         ),
         [Some(ColumnType::Bytea), Some(ColumnType::Bytea) | None]
         | [None, Some(ColumnType::Bytea)] => (

@@ -945,7 +945,7 @@ fn precedence(expression: &ScalarExpr) -> u8 {
             Some(
                 uqa_sql::ast::FunctionDispatch::AnyOperator
                     | uqa_sql::ast::FunctionDispatch::AllOperator
-                    | uqa_sql::ast::FunctionDispatch::JsonExtract { .. }
+                    | uqa_sql::ast::FunctionDispatch::JSONExtract { .. }
             )
         ) =>
         {
@@ -1022,7 +1022,7 @@ pub(super) fn prints_as_call(binding: Option<&FunctionBinding>, argument_count: 
                 | FunctionDispatch::ArraySlicesWithBounds(_)
                 | FunctionDispatch::FieldSelect
                 | FunctionDispatch::NumericOperator(_)
-                | FunctionDispatch::JsonExtract { .. }
+                | FunctionDispatch::JSONExtract { .. }
                 | FunctionDispatch::Collate { .. }
         )
     ) || (argument_count == 2

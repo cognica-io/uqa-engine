@@ -257,23 +257,23 @@ static void character_and_catalog_text(uqa_engine engine, uqa_result result) {
     assert(equal(text, "=r/postgres"));
 }
 
-static void point_result(uqa_engine engine, uqa_result result) {
+static void scalar_result(uqa_engine engine, uqa_result result, const char *sql,
+                          uqa_type_kind expected_kind, uint32_t expected_oid, const char *expected) {
     uqa_type type = NULL;
     uqa_type_kind kind = UQA_TYPE_UNKNOWN;
     uqa_buffer buffer = NULL;
     uqa_bytes_view bytes = {NULL, 0};
     uint32_t oid = 0;
-    CHECK(uqa_engine_execute(engine, "SELECT pg_catalog.point(1.25, -2)", result));
+    CHECK(uqa_engine_execute(engine, sql, result));
     uqa_value_view value = cell(result, 0);
     CHECK(uqa_value_get_type(value, &type));
     CHECK(uqa_type_get_kind(type, &kind));
     CHECK(uqa_type_get_oid(type, &oid));
-    assert(kind == UQA_TYPE_POINT && oid == 600);
+    assert(kind == expected_kind && oid == expected_oid);
     CHECK(uqa_buffer_create(&buffer));
     CHECK(uqa_value_format_sql(value, buffer));
     CHECK(uqa_buffer_get_bytes(buffer, &bytes));
-    static const char expected[] = "(1.25,-2)";
-    assert(bytes.size == sizeof(expected) - 1 && memcmp(bytes.data, expected, bytes.size) == 0);
+    assert(bytes.size == strlen(expected) && memcmp(bytes.data, expected, bytes.size) == 0);
     CHECK(uqa_buffer_destroy(&buffer));
 }
 
@@ -286,7 +286,10 @@ int main(void) {
     CHECK(test_database_open_path(path, NULL, &engine));
     CHECK(uqa_result_create(&result));
     CHECK(uqa_engine_execute(engine, "CREATE TABLE catalog_values(o oid, x xid, document xml)", result));
-    point_result(engine, result);
+    scalar_result(engine, result, "SELECT pg_catalog.point(1.25, -2)",
+                  UQA_TYPE_POINT, 600, "(1.25,-2)");
+    scalar_result(engine, result, "SELECT 'strict $.items[last]'::jsonpath",
+                  UQA_TYPE_JSONPATH, 4072, "strict $.\"items\"[last]");
     constructors(engine, result);
     metadata(engine, result);
     operator_aliases(engine, result);

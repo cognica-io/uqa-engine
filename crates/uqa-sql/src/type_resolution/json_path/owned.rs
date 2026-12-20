@@ -115,8 +115,10 @@ where
     else {
         return Ok(expression);
     };
-    if !matches!(binding.dispatch, Some(FunctionDispatch::JsonPath { .. }))
-        || binding.invocation.is_none()
+    if !matches!(
+        binding.dispatch,
+        Some(FunctionDispatch::JSONExtractPath { .. })
+    ) || binding.invocation.is_none()
     {
         return Ok(expression);
     }

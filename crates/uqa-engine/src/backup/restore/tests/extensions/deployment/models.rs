@@ -20,7 +20,7 @@ const NARROW: crate::extensions::models::OperationID =
     crate::extensions::models::OperationID(NonZeroU32::new(3).unwrap());
 
 pub(super) fn descriptor(revision: &str) -> ModelExport {
-    let json = pg_type_oid(&ColumnType::JsonB);
+    let json = pg_type_oid(&ColumnType::JSONB);
     let command = |id, name: &str, ty| {
         serde_json::json!({
             "id":id,"name":name,

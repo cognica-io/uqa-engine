@@ -82,6 +82,8 @@ A `tsvector` value has kind `UQA_TYPE_TSVECTOR` and PostgreSQL type OID 3614. Us
 
 `uqa_value_create_uuid` accepts native UUID text and has an explicit-length `_n` form; `uqa_value_create_uuid_bytes(data, size, &value)` requires exactly sixteen network-order octets. All version and variant bit patterns are admitted. `uqa_value_get_uuid_bytes` returns borrowed octets and `uqa_value_get_uuid` returns canonical lowercase hyphenated text; ordinary TEXT and BYTEA accessors reject UUID. Both views retain the value's lifetime. For example, `uqa_value_create_uuid("{550E8400-E29B-41D4-A716-446655440000}", &value)` constructs `550e8400-e29b-41d4-a716-446655440000`.
 
+For a SQL `jsonpath` result, `uqa_type_get_kind` returns `UQA_TYPE_JSONPATH`. Read its canonical path with `uqa_value_format_sql` and `uqa_buffer_get_bytes`. For example, `'$.items[last]'::jsonpath` formats as `$."items"[last]`.
+
 For a SQL `point` result, `uqa_type_get_kind` returns `UQA_TYPE_POINT`. Use `uqa_value_format_sql` and `uqa_buffer_get_bytes` to read the pair in `(x,y)` form.
 
 Independently constructed immutable values permit concurrent readers. Lazy numeric text and UUID octets publish one stable cached view atomically; discarded concurrent candidates release their own allocations. Session-backed values still follow session admission and can return `UQA_ERROR_BUSY` while another operation holds that session. Always synchronize destruction against every use of the handle and its borrowed views.

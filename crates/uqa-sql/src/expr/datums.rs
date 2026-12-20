@@ -351,6 +351,10 @@ fn read_payload(
         let (bytes, memory) = output.finish()?.into_parts();
         return Ok(control.finish(Value::Bytes(bytes), memory)?);
     }
+    if let Some(crate::ColumnType::JSONPath) = builtin {
+        let (text, memory) = super::decode_jsonpath_datum(bytes, control)?.into_parts();
+        return Ok(control.finish(Value::Str(text), memory)?);
+    }
     if let Some(ty @ (crate::ColumnType::Range(_) | crate::ColumnType::Multirange(_))) = builtin {
         return super::range::datum::read(bytes, ty, catalog, control);
     }

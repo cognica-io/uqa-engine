@@ -122,11 +122,11 @@ fn typed_variadic_builtins_preserve_catalog_precedence_and_same_schema_fixed_pri
         name: "pg_catalog.jsonb_extract_path".into(),
         argument_names: vec![Some("from_json".into()), Some("path_elems".into())],
         argument_types: vec![
-            ColumnType::JsonB,
+            ColumnType::JSONB,
             ColumnType::Array(Box::new(ColumnType::Text)),
         ],
         default_arguments: 0,
-        return_type: ColumnType::JsonB,
+        return_type: ColumnType::JSONB,
     }];
     for (schema, path, builtin) in [
         ("pg_catalog", vec!["pg_catalog", "public"], false),
@@ -141,7 +141,7 @@ fn typed_variadic_builtins_preserve_catalog_precedence_and_same_schema_fixed_pri
             "jsonb_extract_path",
             None,
             &[None, None],
-            &[Some(ColumnType::JsonB), Some(ColumnType::Text)],
+            &[Some(ColumnType::JSONB), Some(ColumnType::Text)],
             false,
             &builtins,
         )
@@ -150,7 +150,7 @@ fn typed_variadic_builtins_preserve_catalog_precedence_and_same_schema_fixed_pri
         assert_eq!(
             selected.return_type,
             if builtin {
-                ColumnType::JsonB
+                ColumnType::JSONB
             } else {
                 ColumnType::Text
             }
@@ -161,7 +161,7 @@ fn typed_variadic_builtins_preserve_catalog_precedence_and_same_schema_fixed_pri
             None,
             &[None, None],
             &[
-                Some(ColumnType::JsonB),
+                Some(ColumnType::JSONB),
                 Some(ColumnType::Array(Box::new(ColumnType::Text))),
             ],
             true,

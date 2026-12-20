@@ -16,7 +16,7 @@ fn formats_retain_native_plan_data_and_sql_result_identity() {
     );
     for (format, ty) in [
         (ExplainFormat::Text, uqa_sql::ColumnType::Text),
-        (ExplainFormat::Json, uqa_sql::ColumnType::Json),
+        (ExplainFormat::Json, uqa_sql::ColumnType::JSON),
         (ExplainFormat::Xml, uqa_sql::ColumnType::Xml),
         (ExplainFormat::Yaml, uqa_sql::ColumnType::Text),
     ] {

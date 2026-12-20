@@ -59,14 +59,15 @@ pub fn immutable_cast_type(ty: &ColumnType) -> bool {
         | ColumnType::Uuid
         | ColumnType::Inet
         | ColumnType::Point
+        | ColumnType::JSONPath
         | ColumnType::Varchar(_)
         | ColumnType::Bpchar
         | ColumnType::Character(_)
         | ColumnType::Real
         | ColumnType::DoublePrecision
         | ColumnType::Numeric { .. }
-        | ColumnType::Json
-        | ColumnType::JsonB
+        | ColumnType::JSON
+        | ColumnType::JSONB
         | ColumnType::Bytea
         | ColumnType::InternalChar => true,
         _ => false,

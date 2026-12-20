@@ -77,8 +77,12 @@ impl ScalarOperator {
 
     const EXISTENCE: [Self; 3] = [Self::HasKey, Self::HasAnyKey, Self::HasAllKeys];
 
-    pub(crate) fn uses_catalog_procedure(self) -> bool {
+    pub(crate) fn uses_json_existence_kernel(self) -> bool {
         Self::EXISTENCE.contains(&self)
+    }
+
+    pub(crate) fn uses_catalog_procedure(self) -> bool {
+        self.uses_json_existence_kernel() || self == Self::PathExists
     }
 
     pub(crate) fn json_existence_function(name: &str) -> Option<Self> {

@@ -454,9 +454,7 @@ pub fn visit_where_doc_ids<S: Clone + Send + Sync + 'static>(
             .relation_retrieval
             .optimized(table, Some(filter), params, output)?
     };
-    let scored = if is_jsonpath_fts_match_filter(filter) {
-        execute_mixed_where_expr(context, relation, filter, params, ctes, output)?
-    } else if let Some(entries) = optimized {
+    let scored = if let Some(entries) = optimized {
         entries
     } else {
         match filter {
@@ -510,13 +508,6 @@ fn expression_references_tableoid(expression: &ScalarExpr) -> bool {
         && columns.contains(uqa_sql::semantics::TABLE_OID_COLUMN)
 }
 
-fn is_jsonpath_fts_match_filter(filter: &ScalarExpr) -> bool {
-    match filter {
-        ScalarExpr::Func { name, args, .. } => is_jsonpath_fts_match(name, args),
-        _ => false,
-    }
-}
-
 fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'_, S>,
     relation: SingleRelation<'_>,
@@ -563,25 +554,11 @@ fn execute_mixed_where_expr<S: Clone + Send + Sync + 'static>(
             table,
             execute_mixed_where_expr(context, relation, inner, params, ctes, output)?,
         ),
-        ScalarExpr::Func { name, args, .. } if uqa_sql::registry::is_registered(name) => {
-            if is_jsonpath_fts_match(name, args) {
-                filter_table_rows(context, table, qualifier, filter, params, ctes)
-            } else {
-                context
-                    .relation_retrieval
-                    .function(table, signal_table, name, args, params, output)
-            }
-        }
+        ScalarExpr::Func { name, args, .. } if uqa_sql::registry::is_registered(name) => context
+            .relation_retrieval
+            .function(table, signal_table, name, args, params, output),
         other => filter_table_rows(context, table, qualifier, other, params, ctes),
     }
-}
-
-fn is_jsonpath_fts_match(name: &str, args: &[ScalarExpr]) -> bool {
-    name.eq_ignore_ascii_case("fts_match")
-        && matches!(
-            args.get(1),
-            Some(ScalarExpr::Literal(uqa_core::Value::Str(path))) if path.trim_start().starts_with('$')
-        )
 }
 
 pub use uqa_sql::semantics::expr_is_null_free;

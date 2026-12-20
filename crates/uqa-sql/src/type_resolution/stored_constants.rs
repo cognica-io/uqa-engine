@@ -571,7 +571,7 @@ fn transfer_call_arguments(
     let selected = binding.filter(|binding| binding.builtin);
     let positions = if super::array_transform::is_function(name)
         && binding.is_none_or(|binding| {
-            binding.dispatch == Some(crate::ast::FunctionDispatch::ArraySortJson)
+            binding.dispatch == Some(crate::ast::FunctionDispatch::ArraySortJSON)
         }) {
         let arguments = crate::scalar_call_arguments(stored)?;
         let names = arguments.iter().map(|arg| arg.name).collect::<Vec<_>>();

@@ -26,16 +26,16 @@ fn jsonb_extraction_comparison_preserves_static_type() {
 #[test]
 fn json_extraction_result_types_follow_input_and_operator() {
     for (sql, expected) in [
-        ("SELECT '{}'::jsonb->'query'", ColumnType::JsonB),
-        ("SELECT '{}'::json->'query'", ColumnType::Json),
-        ("SELECT '{}'::jsonb#>'{query}'", ColumnType::JsonB),
-        ("SELECT '{}'::json#>'{query}'", ColumnType::Json),
-        ("SELECT '[1]'::jsonb->0", ColumnType::JsonB),
+        ("SELECT '{}'::jsonb->'query'", ColumnType::JSONB),
+        ("SELECT '{}'::json->'query'", ColumnType::JSON),
+        ("SELECT '{}'::jsonb#>'{query}'", ColumnType::JSONB),
+        ("SELECT '{}'::json#>'{query}'", ColumnType::JSON),
+        ("SELECT '[1]'::jsonb->0", ColumnType::JSONB),
         ("SELECT '{}'::jsonb->>'query'", ColumnType::Text),
         ("SELECT '{}'::jsonb#>>'{query}'", ColumnType::Text),
         (
             "SELECT json_extract_path('{}'::json, 'query')",
-            ColumnType::Json,
+            ColumnType::JSON,
         ),
     ] {
         let expression = ExpressionPlan::lower(projection_expr(sql));

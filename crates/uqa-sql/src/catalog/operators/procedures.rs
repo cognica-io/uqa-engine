@@ -9,7 +9,10 @@
 use super::{BuiltinOperator, OperandType, OperatorKind, ScalarOperator, OPERATORS};
 use crate::catalog::{
     access_methods::BTREE,
-    builtin_routines::{bootstrap_routine_by_oid, BuiltinRoutineCatalogEntry},
+    builtin_routines::{
+        bootstrap_routine_by_oid, BuiltinRoutineCatalogEntry, JSONFunction, JSONOperation,
+        JSONPathOperation,
+    },
     index::operator_families::{slots, OPERATOR_FAMILIES, SUPPORT_PROCEDURES},
 };
 use crate::{
@@ -23,6 +26,7 @@ pub(crate) enum Kernel {
     Binary(BinaryOp),
     Numeric(NumericOperator),
     JSONExists(ScalarOperator),
+    JSONPath(JSONPathOperation),
     Negate,
 }
 
@@ -49,11 +53,19 @@ impl Kernel {
         if crate::ast::EnumFunctionOperation::by_oid(i64::from(row.function)).is_some() {
             return None;
         }
+        if let Some(JSONFunction {
+            operation: JSONOperation::Path(op),
+            operator: true,
+            ..
+        }) = JSONFunction::by_oid(i64::from(row.function))
+        {
+            return Some(Self::JSONPath(op));
+        }
         match row.operator_kind() {
             OperatorKind::Prefix => Self::prefix(row.name),
             OperatorKind::Binary => match OperatorLowering::from_syntax(row.name)? {
                 OperatorLowering::Binary(op) => Some(Self::Binary(op)),
-                OperatorLowering::Call(op) if op.uses_catalog_procedure() => {
+                OperatorLowering::Call(op) if op.uses_json_existence_kernel() => {
                     Some(Self::JSONExists(op))
                 }
                 OperatorLowering::Dispatched(FunctionDispatch::NumericOperator(op)) => {

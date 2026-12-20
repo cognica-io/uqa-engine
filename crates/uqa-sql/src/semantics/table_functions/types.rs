@@ -263,7 +263,7 @@ fn builtin_types<'a>(
         "pg_listening_channels" | "regexp_split_to_table" | "string_to_table" => {
             fixed(&[ColumnType::Text], control)
         }
-        "analyze_text" => fixed(&[ColumnType::JsonB], control),
+        "analyze_text" => fixed(&[ColumnType::JSONB], control),
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" => fixed(
             &[ColumnType::BigInteger, ColumnType::DoublePrecision],

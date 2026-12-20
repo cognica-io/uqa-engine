@@ -42,7 +42,7 @@ fn constant_field_copy_observes_compression_before_scalar_consumers() {
         assert_eq!(error.to_string(), "compressed pglz data is corrupt");
     }
     let jsonb = Value::Datum(DatumValue::new(3802, 0, vec![11, 42, 0, 0, 0]));
-    let Value::Datum(copied) = copy_constant_field(&jsonb, &crate::ColumnType::JsonB).unwrap()
+    let Value::Datum(copied) = copy_constant_field(&jsonb, &crate::ColumnType::JSONB).unwrap()
     else {
         panic!("constant copy must preserve physical scalar contents")
     };

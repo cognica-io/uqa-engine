@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "arrayop",
+      "sql": "SELECT '{\"k\":1}'::jsonb @? 'strict $.k == 1'::jsonpath"
+    },
+    {
+      "id": "matchop",
+      "sql": "SELECT '{\"k\":1}'::jsonb @@ 'strict $.k == 1'::jsonpath"
+    },
+    {
+      "id": "pathop",
+      "sql": "SELECT * FROM jsonb_path_exists_opr('true'::jsonb, '$'::jsonpath)"
+    },
+    {
+      "id": "qpath",
+      "sql": "SELECT jsonb_path_exists_opr('true'::jsonb, '$'::jsonpath) AS v"
+    },
+    {
+      "id": "col0",
+      "sql": "SELECT v @? p FROM (VALUES('{\"k\":1}'::jsonb,'strict $.k == 1'::jsonpath), ('false','lax $')) t(v,p)"
+    },
+    {
+      "id": "colq0",
+      "sql": "SELECT v OPERATOR(pg_catalog.@?) p FROM (VALUES('{\"k\":1}'::jsonb,'strict $.k == 1'::jsonpath)) t(v,p)"
+    },
+    {
+      "id": "colv0",
+      "sql": "SELECT v @? '$.k' FROM (VALUES('{\"k\":1}'::jsonb)) t(v)"
+    },
+    {
+      "id": "col1",
+      "sql": "SELECT v @@ p FROM (VALUES('{\"k\":1}'::jsonb,'strict $.k == 1'::jsonpath), ('false','lax $')) t(v,p)"
+    },
+    {
+      "id": "colq1",
+      "sql": "SELECT v OPERATOR(pg_catalog.@@) p FROM (VALUES('{\"k\":1}'::jsonb,'strict $.k == 1'::jsonpath)) t(v,p)"
+    },
+    {
+      "id": "colv1",
+      "sql": "SELECT v @@ '$.k' FROM (VALUES('{\"k\":1}'::jsonb)) t(v)"
+    },
+    {
+      "id": "jsonb_path_query0",
+      "sql": "SELECT * FROM jsonb_path_query(target=>'[1]',path=>'$')"
+    },
+    {
+      "id": "jsonb_path_query_first0",
+      "sql": "SELECT * FROM jsonb_path_query_first(target=>'[1]',path=>'$')"
+    },
+    {
+      "id": "jsonb_path_exists0",
+      "sql": "SELECT * FROM jsonb_path_exists(target=>'[1]',path=>'$')"
+    },
+    {
+      "id": "jsonb_path_query1",
+      "sql": "SELECT * FROM jsonb_path_query(path=>'$',target=>'[1]')"
+    },
+    {
+      "id": "jsonb_path_query_first1",
+      "sql": "SELECT * FROM jsonb_path_query_first(path=>'$',target=>'[1]')"
+    },
+    {
+      "id": "jsonb_path_exists1",
+      "sql": "SELECT * FROM jsonb_path_exists(path=>'$',target=>'[1]')"
+    },
+    {
+      "id": "jsonb_path_query2",
+      "sql": "SELECT * FROM jsonb_path_query(path=>'$',vars=>'{}',target=>'[1]')"
+    },
+    {
+      "id": "jsonb_path_query_first2",
+      "sql": "SELECT * FROM jsonb_path_query_first(path=>'$',vars=>'{}',target=>'[1]')"
+    },
+    {
+      "id": "jsonb_path_exists2",
+      "sql": "SELECT * FROM jsonb_path_exists(path=>'$',vars=>'{}',target=>'[1]')"
+    },
+    {
+      "id": "jsonb_path_query3",
+      "sql": "SELECT * FROM jsonb_path_query('[1]',path=>'$')"
+    },
+    {
+      "id": "jsonb_path_query_first3",
+      "sql": "SELECT * FROM jsonb_path_query_first('[1]',path=>'$')"
+    },
+    {
+      "id": "jsonb_path_exists3",
+      "sql": "SELECT * FROM jsonb_path_exists('[1]',path=>'$')"
+    },
+    {
+      "id": "jsonb_path_query4",
+      "sql": "SELECT * FROM jsonb_path_query('[1]','$',silent=>true)"
+    },
+    {
+      "id": "jsonb_path_query_first4",
+      "sql": "SELECT * FROM jsonb_path_query_first('[1]','$',silent=>true)"
+    },
+    {
+      "id": "jsonb_path_exists4",
+      "sql": "SELECT * FROM jsonb_path_exists('[1]','$',silent=>true)"
+    },
+    {
+      "id": "operator_table",
+      "sql": "CREATE TABLE path_inputs (id integer, payload jsonb, path jsonpath)"
+    },
+    {
+      "id": "documents",
+      "sql": "INSERT INTO path_inputs VALUES (1,'{\"a\":1}', '$.a == 1'), (2,'{\"a\":3}', '$.a == 1'), (3,'{}','strict $.a == 1')"
+    },
+    {
+      "id": "project",
+      "sql": "SELECT id,payload @@ path AS matches, payload @? '$.a' AS has_key FROM path_inputs ORDER BY id"
+    },
+    {
+      "id": "filter",
+      "sql": "SELECT id FROM path_inputs WHERE payload @@ path ORDER BY id"
+    },
+    {
+      "id": "select_keys",
+      "sql": "SELECT id FROM path_inputs WHERE payload @? 'strict $.a' ORDER BY id"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW selected_items AS SELECT id, payload @@ path AS matches, payload @? '$.a' AS has_key FROM path_inputs"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM selected_items ORDER BY id"
+    }
+  ]
+}

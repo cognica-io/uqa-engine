@@ -177,7 +177,7 @@ fn predecessor_vectors_and_nested_arrays_normalize_once_under_the_original_allow
     }
     let ordinary = Value::List(vec![Value::Int(1), Value::Int(2)]);
     assert!(
-        normalize_legacy_vector_carrier_with_control(&ordinary, &ColumnType::JsonB, &control)
+        normalize_legacy_vector_carrier_with_control(&ordinary, &ColumnType::JSONB, &control)
             .unwrap()
             .is_none()
     );

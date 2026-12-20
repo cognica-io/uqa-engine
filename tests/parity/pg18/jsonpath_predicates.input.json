@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "exists_op",
+      "sql": "SELECT '{\"a\":[3]}'::jsonb @? '$.a[0]' AS x"
+    },
+    {
+      "id": "match_op",
+      "sql": "SELECT '{\"a\":1}'::jsonb @@ '$.a == 1' AS x"
+    },
+    {
+      "id": "observe_op",
+      "sql": "SELECT pg_typeof('{\"a\":[3]}'::jsonb @? '$.a[0]'),pg_typeof('{\"a\":1}'::jsonb @@ '$.a == 1')"
+    },
+    {
+      "id": "strict_array",
+      "sql": "SELECT jsonb_path_query('{}','strict $[0]')"
+    },
+    {
+      "id": "strict_elements",
+      "sql": "SELECT jsonb_path_query('{}','strict $[*]')"
+    },
+    {
+      "id": "strict_members",
+      "sql": "SELECT jsonb_path_query('[]','strict $.*')"
+    },
+    {
+      "id": "strict_member",
+      "sql": "SELECT jsonb_path_query('[]','strict $.k')"
+    },
+    {
+      "id": "negative",
+      "sql": "SELECT jsonb_path_match('[1]', 'strict $[-1] == 1'),jsonb_path_exists('[1]', 'lax $[-1]')"
+    },
+    {
+      "id": "strict_filter",
+      "sql": "SELECT jsonb_path_query_array('[{\"a\":1},{\"b\":2}]','strict $[*]?(@.a == 1)'), jsonb_path_match('[]','strict $[1] == 2')"
+    },
+    {
+      "id": "vars_match",
+      "sql": "SELECT * FROM jsonb_path_match(path=>'$n >= $[0]', target=>'[2,4]', vars=>'{\"n\":3}') WITH ORDINALITY"
+    },
+    {
+      "id": "tz_named",
+      "sql": "SELECT v FROM jsonb_path_query_tz(path=>'$.a[*] ? (@ >= $min && @ < $max)',vars=>'{\"min\": 1,\"max\":3}', target=>'{\"a\":[0,1,2,3,4]}') f(v)"
+    },
+    {
+      "id": "compare",
+      "sql": "SELECT jsonb_path_match('1','$ == \"1\"'),jsonb_path_match('null','$ == null'),jsonb_path_match('1.0','$ == 1'),jsonb_path_match('9007199254740992','$ == 9007199254740993')"
+    },
+    {
+      "id": "array_lax",
+      "sql": "SELECT jsonb_path_query_array('[{\"a\":\"A\"},{\"a\":\"B\"}]', '$.a'),jsonb_path_query_array('1', '$[*]'), jsonb_path_query_array('[1,2,3]', '$[last,0 to last - 1]')"
+    },
+    {
+      "id": "members",
+      "sql": "SELECT * FROM jsonb_path_query('{\"aa\":1,\"b\":2,\"a\":3}', '$.*') WITH ORDINALITY"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT * FROM jsonb_path_query('[{\"b\":[1,2]},{\"b\":[3,4]}]', '$[*] ? (exists(@.b[*] ? (@ >= 3))).b[*]')"
+    },
+    {
+      "id": "escaped",
+      "sql": "SELECT jsonb_path_query_first('{\"q\\\"uote\":3}','$.\"q\\\"uote\"'), jsonb_path_exists('{\"a>=\":2}', '$.\"a>=\" ? (@ == 2)')"
+    },
+    {
+      "id": "operator_strict",
+      "sql": "SELECT '{}'::jsonb @@ 'strict $.x', '1'::jsonb @? 'strict $[0]', 'false'::jsonb @@ '$'::jsonpath"
+    },
+    {
+      "id": "operator_column",
+      "sql": "SELECT v @@ p, v @? p FROM (VALUES('{\"k\":1}'::jsonb,'strict $.k == 1'::jsonpath), ('false','lax $')) t(v,p)"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT 'true'::jsonb OPERATOR(pg_catalog.@@) '$', '{}'::jsonb OPERATOR(pg_catalog.@?) '$.k'"
+    },
+    {
+      "id": "operator_error",
+      "sql": "SELECT '{}'::jsonb @@ '$'::text"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT jsonb_path_exists('[]','$key','{}',true)"
+    },
+    {
+      "id": "silent_all",
+      "sql": "SELECT jsonb_path_query_array('[1,2]','strict $[0,3]','{}',true), jsonb_path_query_first('[]','strict $[1]','{}',true)"
+    },
+    {
+      "id": "root",
+      "sql": "SELECT '@ == 0'::jsonpath"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT '$.a ? (@)'::jsonpath"
+    },
+    {
+      "id": "syntax",
+      "sql": "SELECT 'strict $.a[*] ? (@ >= $min && @ < $max)'::jsonpath,'exists($.x)'::jsonpath, '$.x <> null'::jsonpath, '$.x[2,4 to last]'::jsonpath"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT jsonb_path_match('[1,\"a\"]','$[*] == 1'),jsonb_path_match('[1,\"a\"]','strict $[*] == 1'), jsonb_path_match('{}', '($.x == 1) is unknown')"
+    },
+    {
+      "id": "starts",
+      "sql": "SELECT * FROM jsonb_path_query('[\"a\",\"b\",\"ab\"]','$[*] ? (@ starts with \"a\")')"
+    },
+    {
+      "id": "shadow_fn",
+      "sql": "CREATE FUNCTION public.jsonb_path_exists(jsonb, text) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT $2 $$"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT * FROM public.jsonb_path_exists('[]'::jsonb,'$'::text)"
+    },
+    {
+      "id": "regproc",
+      "sql": "SELECT 'jsonb_path_match(jsonb,jsonpath,jsonb,boolean)'::regprocedure::oid, 'jsonpath'::regtype::oid,pg_typeof('$.x'::jsonpath)"
+    },
+    {
+      "id": "pg_type",
+      "sql": "SELECT oid,typname,typcategory,typalign,typstorage,typlen,typarray,typelem FROM pg_type WHERE oid in(4072,4073) ORDER BY oid"
+    }
+  ]
+}

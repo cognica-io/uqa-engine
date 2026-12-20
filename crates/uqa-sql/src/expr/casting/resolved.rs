@@ -42,7 +42,8 @@ enum Target {
     Uuid,
     Inet,
     Point,
-    Json { binary: bool },
+    JSONPath,
+    JSON { binary: bool },
     Temporal(TemporalCast),
 }
 
@@ -58,8 +59,9 @@ impl Target {
             Self::Uuid => ColumnType::Uuid,
             Self::Inet => ColumnType::Inet,
             Self::Point => ColumnType::Point,
-            Self::Json { binary: false } => ColumnType::Json,
-            Self::Json { binary: true } => ColumnType::JsonB,
+            Self::JSONPath => ColumnType::JSONPath,
+            Self::JSON { binary: false } => ColumnType::JSON,
+            Self::JSON { binary: true } => ColumnType::JSONB,
             Self::Temporal(cast) => cast.column_type(),
         }
     }
@@ -78,8 +80,9 @@ impl ResolvedCast {
             ColumnType::Uuid => Target::Uuid,
             ColumnType::Inet => Target::Inet,
             ColumnType::Point => Target::Point,
-            ColumnType::Json => Target::Json { binary: false },
-            ColumnType::JsonB => Target::Json { binary: true },
+            ColumnType::JSONPath => Target::JSONPath,
+            ColumnType::JSON => Target::JSON { binary: false },
+            ColumnType::JSONB => Target::JSON { binary: true },
             _ => match TemporalCast::select(target) {
                 Some(cast) => Target::Temporal(cast),
                 None if !matches!(source, Source::Temporal) => {
@@ -197,7 +200,8 @@ impl ResolvedCast {
             Target::Uuid => super::cast_uuid(value, control),
             Target::Inet => super::inet::cast(value, control),
             Target::Point => super::point::cast(value, control),
-            Target::Json { binary } => {
+            Target::JSONPath => super::super::json::cast_path(value, control),
+            Target::JSON { binary } => {
                 super::super::json::cast_json_value_with_control(value, binary, control)
             }
             Target::Temporal(cast) => cast.evaluate(value, source_name, control),
@@ -250,8 +254,9 @@ fn scalar_source(source: &ColumnType) -> Option<Source> {
         | ColumnType::Bpchar
         | ColumnType::Character(_)
         | ColumnType::Uuid
-        | ColumnType::Json
-        | ColumnType::JsonB
+        | ColumnType::JSON
+        | ColumnType::JSONB
+        | ColumnType::JSONPath
         | ColumnType::Bytea => Source::Scalar,
         ColumnType::Point => Source::Point,
         ColumnType::Inet => Source::Inet,

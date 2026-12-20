@@ -407,10 +407,8 @@ fn stream_catalog_overload(
         &names.control,
     )?;
     if let Some(function) = JSONFunction::table(call.name, binding) {
-        let [(_, argument)] = call_args.as_slice() else {
-            return Err(uqa_sql::expr::unknown_function_error(name, &call_args));
-        };
-        let rows = uqa_sql::expr::json_member_rows(function, argument, &names.control)?;
+        let rows =
+            uqa_sql::expr::json_function_rows(function, binding, &call_args, &names.control)?;
         return Ok(TableFunctionRows::new(
             columns,
             crate::SQLRowStream::new(

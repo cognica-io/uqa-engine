@@ -32,7 +32,7 @@ pub(super) fn evaluate(
                 .filter(|operator| {
                     matches!(
                         operator.result,
-                        OperandType::Text | OperandType::Bytea | OperandType::JsonB
+                        OperandType::Text | OperandType::Bytea | OperandType::JSONB
                     )
                 })
                 .ok_or_else(|| {

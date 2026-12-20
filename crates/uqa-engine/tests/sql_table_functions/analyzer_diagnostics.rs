@@ -20,7 +20,7 @@ fn analyze_text_returns_jsonb_with_positions_offsets_and_revision() {
         )
         .unwrap();
     assert_eq!(result.columns, ["analysis"]);
-    assert_eq!(result.column_types, [Some(ColumnType::JsonB)]);
+    assert_eq!(result.column_types, [Some(ColumnType::JSONB)]);
     let Value::JsonB(json) = &result.rows[0]["analysis"] else {
         panic!("analyze_text must return JSONB");
     };

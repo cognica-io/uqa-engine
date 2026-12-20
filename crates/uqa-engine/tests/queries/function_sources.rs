@@ -19,7 +19,11 @@ fn function_sources_match_postgresql(
         include_str!("../../../../tests/parity/pg18/array_source.expected.json"),
         include_str!("../../../../tests/parity/pg18/scalar_source.expected.json"),
         include_str!("../../../../tests/parity/pg18/scalar_range_overloads.expected.json"),
-        include_str!("../../../../tests/parity/pg18/point_source.expected.json")
+        include_str!("../../../../tests/parity/pg18/point_source.expected.json"),
+        include_str!("../../../../tests/parity/pg18/jsonpath_sources.expected.json"),
+        include_str!("../../../../tests/parity/pg18/jsonpath_predicates.expected.json"),
+        include_str!("../../../../tests/parity/pg18/jsonpath_operators.expected.json"),
+        include_str!("../../../../tests/parity/pg18/jsonpath_constraints.expected.json")
     )]
     transcript: &str,
 ) {

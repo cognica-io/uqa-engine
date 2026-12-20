@@ -45,7 +45,7 @@ fn domains() -> impl Iterator<Item = Domain> {
                 ColumnType::InternalChar,
             ),
             ("graphid", "ag_catalog.graphid", ColumnType::BigInteger),
-            ("agtype", "ag_catalog.agtype", ColumnType::JsonB),
+            ("agtype", "ag_catalog.agtype", ColumnType::JSONB),
         ]
         .into_iter()
         .map(|(name, qualified, base)| Domain {

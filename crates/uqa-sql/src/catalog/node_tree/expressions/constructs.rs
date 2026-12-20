@@ -60,7 +60,7 @@ impl Encoder<'_> {
         match binding.and_then(|binding| binding.dispatch) {
             Some(
                 dispatch @ (FunctionDispatch::Pattern { .. }
-                | FunctionDispatch::JsonExtract { .. }
+                | FunctionDispatch::JSONExtract { .. }
                 | FunctionDispatch::Range { .. }
                 | FunctionDispatch::DeclaredRange { .. }),
             ) => {

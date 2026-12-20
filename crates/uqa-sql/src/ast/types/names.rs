@@ -144,6 +144,9 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::RefCursor => f.write_str("refcursor"),
             ColumnType::Name => f.write_str("name"),
             ColumnType::Uuid => f.write_str("uuid"),
+            ColumnType::JSONPath => {
+                f.write_str(crate::catalog::operators::OperandType::JSONPath.catalog_name())
+            }
             ColumnType::Point => {
                 f.write_str(crate::catalog::operators::OperandType::Point.catalog_name())
             }
@@ -161,10 +164,10 @@ impl fmt::Display for TypeName<'_> {
                 scale: Some(scale),
             } => write!(f, "numeric({precision},{scale})"),
             ColumnType::Numeric { .. } => f.write_str("numeric"),
-            ColumnType::Json => f.write_str("json"),
+            ColumnType::JSON => f.write_str("json"),
             ColumnType::Xml => f.write_str("xml"),
             ColumnType::TsVector => f.write_str("tsvector"),
-            ColumnType::JsonB => f.write_str("jsonb"),
+            ColumnType::JSONB => f.write_str("jsonb"),
             ColumnType::Bytea => f.write_str("bytea"),
             ColumnType::Bit(Some(length)) => write!(f, "bit({length})"),
             ColumnType::Bit(None) => f.write_str("\"bit\""),

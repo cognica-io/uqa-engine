@@ -37,7 +37,7 @@ fn host_carrier_types_reuse_runtime_rules_without_reading_physical_values() {
         (Value::Null, None),
         (Value::Int(1), Some(ColumnType::Integer)),
         (Value::Int(i64::MAX), Some(ColumnType::BigInteger)),
-        (Value::Json("{}".into()), Some(ColumnType::Json)),
+        (Value::Json("{}".into()), Some(ColumnType::JSON)),
         // Deliberately unreadable payload: type observation must remain lazy.
         (
             Value::Datum(uqa_core::DatumValue::new(2950, u32::MAX, vec![])),

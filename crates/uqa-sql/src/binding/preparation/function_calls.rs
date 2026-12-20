@@ -288,7 +288,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 binding.and_then(|binding| binding.dispatch),
                 Some(
                     crate::ast::FunctionDispatch::NumericOperator(_)
-                        | crate::ast::FunctionDispatch::JsonExtract { .. }
+                        | crate::ast::FunctionDispatch::JSONExtract { .. }
                         | crate::ast::FunctionDispatch::CatalogBinary
                         | crate::ast::FunctionDispatch::BinaryCast(_)
                         | crate::ast::FunctionDispatch::InputOutputCast(_)
@@ -731,26 +731,23 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
             return Ok(output.finish()?);
         }
+        // A range function can already carry the selected overload. Its invocation has the same written-order coercion targets as a freshly selected scalar call.
         let declarations = selection
             .overload
             .as_ref()
+            .map(|selected| &selected.binding)
+            .or_else(|| {
+                binding.filter(|binding| {
+                    binding.builtin
+                        && binding.dispatch.is_none()
+                        && !binding.argument_types.is_empty()
+                })
+            })
             .map(|selected| {
                 selected
-                    .binding
                     .invocation
-                    .as_ref()
-                    .map_or(&selected.binding.argument_types, |invocation| {
-                        &invocation.argument_targets
-                    })
-            })
-            .or_else(|| {
-                binding
-                    .filter(|binding| {
-                        binding.builtin
-                            && binding.dispatch.is_none()
-                            && !binding.argument_types.is_empty()
-                    })
-                    .map(|binding| &binding.argument_types)
+                    .as_deref()
+                    .map_or(&selected.argument_types, |call| &call.argument_targets)
             });
         if let Some(declarations) = declarations {
             output.reserve(declarations.len())?;

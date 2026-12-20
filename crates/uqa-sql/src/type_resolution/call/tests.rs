@@ -84,12 +84,12 @@ fn auxiliary_bindings_retain_dispatch_names_cast_nodes_and_incoming_arguments() 
         &[Value::Int(1), Value::Str("true".into())],
         &control,
     );
-    let ty = ColumnType::Array(Box::new(ColumnType::Json));
+    let ty = ColumnType::Array(Box::new(ColumnType::JSON));
     let mut infer = |_: &ScalarExpr| Ok(Some(ty.clone_with_control(&control)?));
     let output = array_transform::bind_call_with_control(source, &mut infer, &control).unwrap();
     assert_eq!(
         output.binding.as_ref().unwrap().dispatch,
-        Some(FunctionDispatch::ArraySortJson)
+        Some(FunctionDispatch::ArraySortJSON)
     );
     assert!(
         matches!(&output.arguments[1], ScalarExpr::Cast {ty, ..} if ty == &ColumnType::Boolean.catalog_name())
@@ -116,7 +116,7 @@ fn array_argument_positions_and_borrowed_type_resolution_preserve_named_signatur
     drop(positions);
     assert_eq!(budget.used(), 0);
     let args = [ScalarExpr::Literal(Value::Int(1))];
-    let types = [Some(ColumnType::Array(Box::new(ColumnType::Json)))];
+    let types = [Some(ColumnType::Array(Box::new(ColumnType::JSON)))];
     let output = array_transform::resolve_type_with_control(
         "array_reverse",
         None,
@@ -127,7 +127,7 @@ fn array_argument_positions_and_borrowed_type_resolution_preserve_named_signatur
     )
     .unwrap()
     .unwrap();
-    assert_eq!(*output, ColumnType::Array(Box::new(ColumnType::Json)));
+    assert_eq!(*output, ColumnType::Array(Box::new(ColumnType::JSON)));
     assert_eq!(budget.used(), output.reserved_bytes());
     drop(output);
     assert_eq!(budget.used(), 0);
@@ -135,7 +135,7 @@ fn array_argument_positions_and_borrowed_type_resolution_preserve_named_signatur
         ScalarExpr::Literal(Value::Int(1)),
         ScalarExpr::Literal(Value::Null),
     ];
-    let types = [Some(ColumnType::JsonB), None];
+    let types = [Some(ColumnType::JSONB), None];
     let output = containment::resolve_operator_type_with_control(
         crate::catalog::operators::CollectionOperator::Contains,
         &args,
@@ -268,7 +268,7 @@ fn named_array_binding_reorders_owned_expressions_and_casts_destination_slots() 
     let source = control
         .finish(source, control.combine(memory, extra))
         .unwrap();
-    let ty = ColumnType::Array(Box::new(ColumnType::Json));
+    let ty = ColumnType::Array(Box::new(ColumnType::JSON));
     let mut infer = |_: &ScalarExpr| Ok(Some(ty.clone_with_control(&control)?));
     let output = array_transform::bind_call_with_control(source, &mut infer, &control).unwrap();
     assert_eq!(output.arguments[0], ScalarExpr::Literal(Value::Int(9)));
@@ -280,7 +280,7 @@ fn named_array_binding_reorders_owned_expressions_and_casts_destination_slots() 
     );
     assert_eq!(
         output.binding.as_ref().unwrap().dispatch,
-        Some(FunctionDispatch::ArraySortJson)
+        Some(FunctionDispatch::ArraySortJSON)
     );
     assert_eq!(budget.used(), output.reserved_bytes());
     drop(output);
@@ -441,13 +441,13 @@ fn in_place_bindings_keep_shared_sibling_leases_after_construction_and_failure()
             1,
             "contains_op",
             vec![Value::Null, Value::Int(1)],
-            ColumnType::JsonB,
+            ColumnType::JSONB,
         ),
         (
             2,
             "array_sort",
             vec![Value::Int(1), Value::Null],
-            ColumnType::Array(Box::new(ColumnType::Json)),
+            ColumnType::Array(Box::new(ColumnType::JSON)),
         ),
     ] {
         let mut root = RootOwner::new(name, &values, &control);

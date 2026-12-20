@@ -74,7 +74,7 @@ fn default_btree_class_selection_matches_actual_postgresql_indexes() {
         }
     }
     for ty in [
-        ColumnType::Json,
+        ColumnType::JSON,
         ColumnType::Xid,
         ColumnType::RefCursor,
         ColumnType::ACLItem,

@@ -61,7 +61,7 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         (32, D::RandomNumericRange),
         (33, D::RegexSubstring),
         (34, D::SimilarSubstring),
-        (35, D::ArraySortJson),
+        (35, D::ArraySortJSON),
         (37, D::ArrayConcat),
         (38, D::ArrayAppend),
         (39, D::ArrayPrepend),
@@ -99,14 +99,14 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         assert_dispatch(D::ValueNullTest { negated: flag }, &[22, u8::from(flag)]);
         for second in [false, true] {
             assert_dispatch(
-                D::JsonPath {
+                D::JSONExtractPath {
                     as_text: flag,
                     jsonb: second,
                 },
                 &[40, u8::from(flag), u8::from(second)],
             );
             assert_dispatch(
-                D::JsonExtract {
+                D::JSONExtract {
                     as_text: flag,
                     path: second,
                 },

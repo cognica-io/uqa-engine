@@ -56,8 +56,8 @@ impl BuiltinFunctionOverload {
             crate::catalog::builtin_routines::TextOutputFunction::by_oid(entry.oid)
                 .map(crate::ast::FunctionDispatch::TextOutput)
                 .or_else(|| {
-                    crate::catalog::json_path::JsonPathFunction::by_oid(entry.oid)
-                        .map(crate::catalog::json_path::JsonPathFunction::dispatch)
+                    crate::catalog::json_path::JSONExtractPathFunction::by_oid(entry.oid)
+                        .map(crate::catalog::json_path::JSONExtractPathFunction::dispatch)
                 })
                 .or_else(|| crate::catalog::builtin_routines::fixed_procedure_dispatch(entry.oid)),
             entry.argument_names,
@@ -295,7 +295,9 @@ fn resolve_bootstrap_scalar(
 ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
     let entries = crate::catalog::builtin_routines::bootstrap_candidates(name, binding, control)?;
     if !entries.iter().any(|entry| {
-        crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
+        crate::catalog::builtin_routines::JSONFunction::by_oid(entry.oid)
+            .is_some_and(|function| !function.returns_set())
+            || crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
             || entry.output_type().is_some()
             || crate::catalog::operators::procedure_oid(entry.oid).is_some()
     }) || binding.is_none()

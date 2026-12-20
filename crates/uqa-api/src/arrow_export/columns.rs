@@ -176,8 +176,8 @@ fn text(
                     .ok_or_else(|| unsupported("SQL text export requires a native descriptor"))?;
                 uqa_sql::result::format_postgres_text_with_control(value, ty, engine, control)?
             } else {
-                let ((Some(ColumnType::Json), Value::Json(text))
-                | (Some(ColumnType::JsonB), Value::JsonB(text))
+                let ((Some(ColumnType::JSON), Value::Json(text))
+                | (Some(ColumnType::JSONB), Value::JsonB(text))
                 | (Some(ColumnType::Text | ColumnType::Varchar(_)), Value::Str(text))
                 | (Some(ColumnType::Bpchar | ColumnType::Character(_)), Value::FixedChar(text))) =
                     (source.column_type(column), value)
