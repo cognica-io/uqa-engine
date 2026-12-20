@@ -56,7 +56,7 @@ impl<'de> Deserialize<'de> for FunctionBinding {
 pub enum FunctionValueBinding {
     CompositeField(CompositeFieldBinding),
     Assignment(super::AssignmentBinding),
-    /// Actual argument type OIDs for routines that invoke `PostgreSQL` type output functions.
+    /// Argument type OIDs for type output functions and operators with a polymorphic result.
     OutputTypes(Vec<u32>),
     /// The operator owns the expression dependency even when another operator uses the same procedure.
     Operator(std::num::NonZeroU32),

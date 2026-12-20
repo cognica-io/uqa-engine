@@ -431,6 +431,7 @@ mod pattern;
 mod privilege_inquiries;
 mod privileges;
 mod ranges;
+pub(crate) use ranges::range_operation;
 mod records;
 mod regular_expressions;
 mod scalar;
@@ -638,6 +639,8 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     &[super::access_methods::INDEX_BUILD_PHASE_NAME],
     privileges::ROUTINES,
     ranges::ROUTINES,
+    ranges::FUNCTIONS,
+    ranges::CONSTRUCTORS,
     sequences::ROUTINES,
     series::ROUTINES,
     &[

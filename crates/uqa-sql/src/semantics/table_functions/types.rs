@@ -178,7 +178,32 @@ fn scalar_types<'a>(
             control,
         )
     };
-    let ty = if let Some(direct) = crate::catalog::builtin_routines::ArrayResult::selected(entry) {
+    let ty = if let Some(crate::ast::FunctionBinding {
+        dispatch: Some(crate::ast::FunctionDispatch::OperatorProcedure(oid)),
+        ..
+    }) = request.binding
+    {
+        let procedure = crate::catalog::operators::procedure(*oid)
+            .ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
+        procedure.result_type(
+            request.binding.expect("procedure dispatch"),
+            resolver.enum_labels(),
+            control,
+        )?
+    } else if entry.range_operation().is_some() {
+        let binding = request
+            .binding
+            .ok_or_else(|| SQLError::Internal("missing range source binding".into()))?;
+        crate::type_resolution::range_source_result(binding, &inputs()?.1, resolver, control)?
+    } else if let Some(operation) = crate::ast::EnumFunctionOperation::by_oid(entry.oid) {
+        super::scalar::enum_reference(operation, &inputs()?.1, control)?
+            .map(|reference| {
+                crate::type_resolution::enums::result_type_with_control(
+                    operation, reference, control,
+                )
+            })
+            .transpose()?
+    } else if let Some(direct) = crate::catalog::builtin_routines::ArrayResult::selected(entry) {
         let argument = request
             .binding
             .and_then(|binding| binding.invocation.as_deref())

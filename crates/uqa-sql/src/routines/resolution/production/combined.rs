@@ -24,11 +24,18 @@ enum Candidate<'a> {
     User(Produced<Box<RoutineMatch>>),
     Builtin {
         declaration: &'a BuiltinFunctionOverload,
+        expanded: bool,
         signature: Produced<MatchedFunctionSignature>,
     },
 }
 
 impl RankedFunctionMatch for Candidate<'_> {
+    fn is_variadic_expansion(&self) -> bool {
+        match self {
+            Self::User(candidate) => candidate.is_variadic_expansion(),
+            Self::Builtin { expanded, .. } => *expanded,
+        }
+    }
     fn argument_types(&self) -> &[String] {
         match self {
             Self::User(candidate) => candidate.argument_types(),
@@ -96,6 +103,7 @@ pub(in crate::routines::resolution) fn resolve(
             )? {
                 builtin_candidates.push(Candidate::Builtin {
                     declaration: builtin,
+                    expanded: builtin.variadic && !call.explicit_variadic,
                     signature,
                 })?;
             }
@@ -172,6 +180,7 @@ fn resolve_selected(
         Candidate::Builtin {
             declaration,
             signature,
+            ..
         } => {
             drop(signature);
             resolve_local_builtin_call_with_control(

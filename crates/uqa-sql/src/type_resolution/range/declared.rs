@@ -137,8 +137,11 @@ pub(in crate::type_resolution) fn declared_result(
                 (Op::Merge, [_]) if type_oid == family.multirange_oid => family
                     .range_type_with_control(Some(catalog), control)
                     .map(Some),
-                (Op::Merge, [_, Some(other)])
-                    if type_oid == family.range_oid && declared_oid(other) == Some(type_oid) =>
+                (Op::Merge, [_, other])
+                    if type_oid == family.range_oid
+                        && other
+                            .as_ref()
+                            .is_none_or(|ty| declared_oid(ty) == Some(type_oid)) =>
                 {
                     family
                         .range_type_with_control(Some(catalog), control)

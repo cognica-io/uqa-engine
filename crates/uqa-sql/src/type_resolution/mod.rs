@@ -102,6 +102,8 @@ pub use overload_resolution::{
 };
 mod qualified_column;
 mod range;
+pub(crate) use common::polymorphic_unknown;
+pub(crate) use range::{range_source_result, typed_dispatch as range_dispatch};
 mod range_offsets;
 pub use range_offsets::range_frame_offset_type;
 mod reverse;

@@ -58,6 +58,13 @@ impl SignatureParameters for [FunctionParameterDescriptor] {
     }
 }
 
+// Each repeated simple polymorphic range parameter denotes the same
+// concrete type, even when the procedure returns a non-polymorphic result.
+fn same_range_type(selected: &mut Option<i64>, actual: &ColumnType) -> bool {
+    let oid = crate::catalog::type_metadata::pg_type_oid(actual);
+    *selected.get_or_insert(oid) == oid
+}
+
 /// Match a call against one declared signature, including named arguments, omitted defaults, domain exactness, implicit casts, and preferred types.
 #[must_use]
 pub fn match_function_signature(
@@ -178,6 +185,8 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
             return Ok(None);
         }
     }
+    let mut range = None;
+    let mut multirange = None;
     let mut raw_exact_matches = 0_usize;
     let mut exact_matches = 0_usize;
     let mut preferred_matches = 0_usize;
@@ -233,28 +242,40 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
         }
         let declared = parameters.canonical_type(index, control)?;
         if parameters.accepts_polymorphic_types() {
-            let compatible = match declared.as_str() {
-                "any" | "anyelement" | "anycompatible" => Some(true),
-                "anyarray" | "anycompatiblearray" => Some(matches!(
-                    base_type(actual_type),
-                    ColumnType::Array(_)
-                        | ColumnType::AnyArray
-                        | ColumnType::Int2Vector
-                        | ColumnType::OidVector
-                )),
-                "anynonarray" => Some(!matches!(
-                    base_type(actual_type),
-                    ColumnType::Array(_)
-                        | ColumnType::AnyArray
-                        | ColumnType::Int2Vector
-                        | ColumnType::OidVector
-                )),
-                "anymultirange" => Some(matches!(
-                    base_type(actual_type),
-                    ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
-                )),
-                "anyenum" => Some(matches!(base_type(actual_type), ColumnType::Enum(_))),
-                _ => None,
+            use crate::type_resolution::routine_signature::{
+                polymorphic_type_from_canonical, RoutinePolymorphicType as P,
+            };
+            let compatible = if declared.as_str() == crate::ast::ExpressionPseudoType::Any.name() {
+                Some(true)
+            } else {
+                polymorphic_type_from_canonical(&declared).map(|input| {
+                    let base = base_type(actual_type);
+                    let array = matches!(
+                        base,
+                        ColumnType::Array(_)
+                            | ColumnType::AnyArray
+                            | ColumnType::Int2Vector
+                            | ColumnType::OidVector
+                    );
+                    match input {
+                        P::AnyElement | P::AnyCompatible => true,
+                        P::AnyArray | P::AnyCompatibleArray => array,
+                        P::AnyNonArray | P::AnyCompatibleNonArray => !array,
+                        P::AnyRange | P::AnyCompatibleRange => {
+                            matches!(base, ColumnType::Range(_) | ColumnType::DeclaredRange(_))
+                                && (input == P::AnyCompatibleRange
+                                    || same_range_type(&mut range, base))
+                        }
+                        P::AnyMultirange | P::AnyCompatibleMultirange => {
+                            matches!(
+                                base,
+                                ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
+                            ) && (input == P::AnyCompatibleMultirange
+                                || same_range_type(&mut multirange, base))
+                        }
+                        P::AnyEnum => matches!(base, ColumnType::Enum(_)),
+                    }
+                })
             };
             if let Some(compatible) = compatible {
                 if !compatible {

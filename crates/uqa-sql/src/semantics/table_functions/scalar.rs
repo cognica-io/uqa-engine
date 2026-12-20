@@ -75,5 +75,82 @@ pub(super) fn select(
             }
             call.resolve_with_declarations(name, None, &candidates, Some(routines), control)?
         };
-    Ok(Some(selected.binding.clone_with_control(control)?))
+    let (mut binding, memory) = selected.binding.clone_with_control(control)?.into_parts();
+    if let Some(entry) = binding.scalar_source_entry() {
+        specialize(&mut binding, entry, name, call, routines, control)?;
+    }
+    Ok(Some(control.finish(binding, memory)?))
+}
+
+fn specialize(
+    binding: &mut FunctionBinding,
+    entry: &BuiltinRoutineCatalogEntry,
+    name: &str,
+    call: RoutineCallDescriptor<'_>,
+    resolver: &dyn RoutineResolution,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    use crate::{
+        ast::{EnumFunctionOperation, FunctionDispatch},
+        type_resolution::{base_type, range_dispatch},
+    };
+    let inputs = call.argument_types;
+    let mismatch = || {
+        crate::type_resolution::function_resolution_error(
+            "42883",
+            name,
+            call.argument_names,
+            inputs,
+            "does not exist",
+        )
+    };
+    if let Some(operation) = crate::ast::RangeFunctionOperation::for_procedure(entry.oid) {
+        use crate::ast::RangeFunctionOperation as Op;
+        let [Some(left), Some(right)] = inputs else {
+            return Err(mismatch());
+        };
+        let predicate = match operation {
+            Op::ContainsElement => Op::Contains,
+            Op::ElementContainedBy => Op::ContainedBy,
+            op => op,
+        };
+        let selected = range_dispatch(predicate, left, Some(right), Some(resolver), control)?
+            .ok_or_else(mismatch)?;
+        binding.dispatch = Some(selected);
+    } else if let Some(operation) = entry.range_operation() {
+        // An unknown endpoint can inherit the other operand's range identity.
+        let mut known = inputs.iter().flatten().map(base_type);
+        let first = known
+            .next()
+            .ok_or_else(crate::type_resolution::polymorphic_unknown)?;
+        let second = known.next();
+        if second.is_some_and(|other| other != first) {
+            return Err(mismatch());
+        }
+        binding.dispatch = Some(
+            range_dispatch(operation, first, second, Some(resolver), control)?
+                .ok_or_else(mismatch)?,
+        );
+    } else if let Some(operation) = EnumFunctionOperation::by_oid(entry.oid) {
+        let reference = enum_reference(operation, inputs, control)?.ok_or_else(mismatch)?;
+        binding.dispatch = Some(FunctionDispatch::Enum {
+            operation,
+            type_oid: reference.oid,
+        });
+    }
+    Ok(())
+}
+
+pub(super) fn enum_reference<'a>(
+    operation: crate::ast::EnumFunctionOperation,
+    inputs: &'a [Option<ColumnType>],
+    control: &ProductionControl<'_>,
+) -> Result<Option<&'a crate::ast::EnumTypeReference>, SQLError> {
+    let mut types = ProductionVec::new(*control);
+    for arg in inputs {
+        types.push_copy(arg.as_ref())?;
+    }
+    Ok(crate::type_resolution::enums::enum_argument_type(
+        operation, &types,
+    ))
 }

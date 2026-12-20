@@ -1,0 +1,1037 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT lower(int4range(1,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr0"
+    },
+    {
+      "sql": "SELECT * FROM lower(int4range(1,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource0"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower(int4range(1,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual0"
+    },
+    {
+      "sql": "SELECT upper(int4range(1,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr0"
+    },
+    {
+      "sql": "SELECT * FROM upper(int4range(1,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource0"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper(int4range(1,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual0"
+    },
+    {
+      "sql": "SELECT lower(int8range(-2,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "-2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr1"
+    },
+    {
+      "sql": "SELECT * FROM lower(int8range(-2,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "-2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource1"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower(int8range(-2,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "-2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual1"
+    },
+    {
+      "sql": "SELECT upper(int8range(-2,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr1"
+    },
+    {
+      "sql": "SELECT * FROM upper(int8range(-2,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource1"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper(int8range(-2,4))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual1"
+    },
+    {
+      "sql": "SELECT lower(daterange('2024-01-01','2025-01-02'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "2024-01-01"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr2"
+    },
+    {
+      "sql": "SELECT * FROM lower(daterange('2024-01-01','2025-01-02'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "2024-01-01"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower(daterange('2024-01-01','2025-01-02'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "2024-01-01"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual2"
+    },
+    {
+      "sql": "SELECT upper(daterange('2024-01-01','2025-01-02'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "2025-01-02"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr2"
+    },
+    {
+      "sql": "SELECT * FROM upper(daterange('2024-01-01','2025-01-02'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "2025-01-02"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource2"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper(daterange('2024-01-01','2025-01-02'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "2025-01-02"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual2"
+    },
+    {
+      "sql": "SELECT lower('empty'::int4range)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr3"
+    },
+    {
+      "sql": "SELECT * FROM lower('empty'::int4range)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource3"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('empty'::int4range)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual3"
+    },
+    {
+      "sql": "SELECT upper('empty'::int4range)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr3"
+    },
+    {
+      "sql": "SELECT * FROM upper('empty'::int4range)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource3"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper('empty'::int4range)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual3"
+    },
+    {
+      "sql": "SELECT lower('{[1,4)}'::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr4"
+    },
+    {
+      "sql": "SELECT * FROM lower('{[1,4)}'::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('{[1,4)}'::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual4"
+    },
+    {
+      "sql": "SELECT upper('{[1,4)}'::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr4"
+    },
+    {
+      "sql": "SELECT * FROM upper('{[1,4)}'::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper('{[1,4)}'::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual4"
+    },
+    {
+      "sql": "SELECT lower('[1,4)'::numrange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr5"
+    },
+    {
+      "sql": "SELECT * FROM lower('[1,4)'::numrange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource5"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('[1,4)'::numrange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual5"
+    },
+    {
+      "sql": "SELECT upper('[1,4)'::numrange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr5"
+    },
+    {
+      "sql": "SELECT * FROM upper('[1,4)'::numrange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource5"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper('[1,4)'::numrange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual5"
+    },
+    {
+      "sql": "SELECT lower(NULL::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerexpr6"
+    },
+    {
+      "sql": "SELECT * FROM lower(NULL::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowersource6"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower(NULL::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lowerqual6"
+    },
+    {
+      "sql": "SELECT upper(NULL::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperexpr6"
+    },
+    {
+      "sql": "SELECT * FROM upper(NULL::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "uppersource6"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.upper(NULL::int4multirange)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "upperqual6"
+    }
+  ]
+}

@@ -162,20 +162,31 @@ pub(super) fn eval_procedure(
             return Ok(control.finish(Value::Int(result), control.empty_reservation())?);
         }
     };
-    let result = crate::catalog::type_metadata::builtin_routine_type_with_control(
-        op.result as u32,
-        control,
-    )?
-    .ok_or_else(|| SQLError::Internal("missing operator result type".into()))?;
-    match (kernel, arguments) {
-        (Kernel::Binary(binary), [left, right]) => super::binary::eval_binary_values_with_engine(
-            binary.with_input_collation(binding.input_collation),
-            left,
-            right,
-            super::IntegerWidth::for_scalar(&result),
-            context.engine,
+    let result = selected
+        .result_type(
+            binding,
+            context.engine.and_then(super::EngineHook::enum_labels),
             control,
-        ),
+        )?
+        .ok_or_else(|| SQLError::Internal("missing operator result type".into()))?;
+    match (kernel, arguments) {
+        (Kernel::Binary(binary), [left, right]) => {
+            super::binary::eval_typed_binary_values_with_engine(
+                binary.with_input_collation(binding.input_collation),
+                left,
+                right,
+                super::IntegerWidth::for_scalar(&result),
+                context.engine,
+                control,
+                |_| {
+                    if selected.returns_operand_type() {
+                        Ok(Some(result.clone_with_control(control)?))
+                    } else {
+                        Ok(None)
+                    }
+                },
+            )
+        }
         (Kernel::JSONPath(op), values) => super::json::path_positional(op, true, values, control),
         (Kernel::JSONExists(operation), values) => super::json::exists(operation, values, control),
         (Kernel::Negate, [value]) => {

@@ -1,0 +1,411 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT range_eq(int4range(1,3),int8range(1,3))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function range_eq(int4range, int8range) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_eq"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(int4range(1,3),int8range(1,3))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function range_eq(int4range, int8range) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_from"
+    },
+    {
+      "sql": "SELECT * FROM multirange_eq('{[1,3)}'::int4multirange,'{[1,3)}'::int8multirange)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function multirange_eq(int4multirange, int8multirange) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_multi"
+    },
+    {
+      "sql": "SELECT * FROM range_contains_elem(int8range(1,3), 2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function range_contains_elem(int8range, integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_contains"
+    },
+    {
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange,int8range(1,3))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function multirange_contains_range(int4multirange, int8range) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_family"
+    },
+    {
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange,int4range(1,3))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "multirange_contains_range"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "contains"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(int4range(1,3),int4range(1,3))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "range_eq"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(NULL,int4range(1,3))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "range_eq"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "left"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(int4range(1,3),NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "range_eq"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "right"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(NULL,NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "could not determine polymorphic type because input has type unknown",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "neither"
+    },
+    {
+      "sql": "CREATE TYPE span AS RANGE (subtype = int4,multirange_type_name=spans)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "decl"
+    },
+    {
+      "sql": "SELECT *,pg_typeof(r)::text FROM range_merge(span(1,3),NULL) AS t(r)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            18022,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              "span"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decl1"
+    },
+    {
+      "sql": "SELECT *,pg_typeof(r)::text FROM range_merge(NULL,span(1,3)) AS t(r)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            18022,
+            25
+          ],
+          "rows": [
+            [
+              null,
+              "span"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decl2"
+    },
+    {
+      "sql": "SELECT pg_typeof(range_merge(span(2,4),NULL))::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "span"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar"
+    },
+    {
+      "sql": "SELECT * FROM range_merge(span(1,3),'[3,5)')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "range_merge"
+          ],
+          "type_oids": [
+            18022
+          ],
+          "rows": [
+            [
+              "[1,5)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decl3"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(span(1,3), int4range(1,3))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function range_eq(span, int4range) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "decl_bad"
+    },
+    {
+      "sql": "SELECT * FROM range_eq(span(1,3),span(1,3))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "range_eq"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decl_same"
+    },
+    {
+      "sql": "SELECT * FROM multirange_contains_range(spans(span(1,3)),int4range(1,3))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function multirange_contains_range(spans, int4range) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "decl_bad_multi"
+    },
+    {
+      "sql": "SELECT * FROM multirange_contains_range(spans(span(1,3)),span(1,3))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "multirange_contains_range"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decl_ok_multi"
+    },
+    {
+      "sql": "DROP TYPE span",
+      "command_tags": [
+        "DROP TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    }
+  ]
+}
