@@ -104,20 +104,7 @@ fn specialize(
             "does not exist",
         )
     };
-    if let Some(operation) = crate::ast::RangeFunctionOperation::for_procedure(entry.oid) {
-        use crate::ast::RangeFunctionOperation as Op;
-        let [Some(left), Some(right)] = inputs else {
-            return Err(mismatch());
-        };
-        let predicate = match operation {
-            Op::ContainsElement => Op::Contains,
-            Op::ElementContainedBy => Op::ContainedBy,
-            op => op,
-        };
-        let selected = range_dispatch(predicate, left, Some(right), Some(resolver), control)?
-            .ok_or_else(mismatch)?;
-        binding.dispatch = Some(selected);
-    } else if let Some(operation) = entry.range_operation() {
+    if let Some(operation) = entry.range_operation() {
         // An unknown endpoint can inherit the other operand's range identity.
         let mut known = inputs.iter().flatten().map(base_type);
         let first = known

@@ -105,7 +105,8 @@ pub(in crate::type_resolution) fn declared_result(
         };
         (operation, type_oid)
     };
-    if let Some(Some(first)) = arguments.first() {
+    let primary = usize::from(operation == Op::ElementContainedBy);
+    if let Some(Some(first)) = arguments.get(primary) {
         if !operation.accepts_input(first, arguments.len()) {
             return Ok(None);
         }

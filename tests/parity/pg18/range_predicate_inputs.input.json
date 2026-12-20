@@ -1,0 +1,212 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "elem_contained_by_range_left",
+      "sql": "SELECT * FROM elem_contained_by_range(NULL,int4range(1,3))"
+    },
+    {
+      "id": "elem_contained_by_range_right",
+      "sql": "SELECT * FROM elem_contained_by_range(1,NULL)"
+    },
+    {
+      "id": "elem_contained_by_range_both",
+      "sql": "SELECT * FROM elem_contained_by_range(NULL,NULL)"
+    },
+    {
+      "id": "elem_contained_by_range_str_left",
+      "sql": "SELECT * FROM elem_contained_by_range('1',int4range(1,3))"
+    },
+    {
+      "id": "elem_contained_by_range_str_right",
+      "sql": "SELECT * FROM elem_contained_by_range(1,'[1,3)')"
+    },
+    {
+      "id": "multirange_contains_range_left",
+      "sql": "SELECT * FROM multirange_contains_range(NULL,int4range(1,3))"
+    },
+    {
+      "id": "multirange_contains_range_right",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange,NULL)"
+    },
+    {
+      "id": "multirange_contains_range_both",
+      "sql": "SELECT * FROM multirange_contains_range(NULL,NULL)"
+    },
+    {
+      "id": "multirange_contains_range_str_left",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}',int4range(1,3))"
+    },
+    {
+      "id": "multirange_contains_range_str_right",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange,'[1,3)')"
+    },
+    {
+      "id": "range_contains_elem_left",
+      "sql": "SELECT * FROM range_contains_elem(NULL,1)"
+    },
+    {
+      "id": "range_contains_elem_right",
+      "sql": "SELECT * FROM range_contains_elem(int4range(1,3),NULL)"
+    },
+    {
+      "id": "range_contains_elem_both",
+      "sql": "SELECT * FROM range_contains_elem(NULL,NULL)"
+    },
+    {
+      "id": "range_contains_elem_str_left",
+      "sql": "SELECT * FROM range_contains_elem('[1,3)',1)"
+    },
+    {
+      "id": "range_contains_elem_str_right",
+      "sql": "SELECT * FROM range_contains_elem(int4range(1,3),'1')"
+    },
+    {
+      "id": "range_overlaps_multirange_left",
+      "sql": "SELECT * FROM range_overlaps_multirange(NULL,'{[1,3)}'::int4multirange)"
+    },
+    {
+      "id": "range_overlaps_multirange_right",
+      "sql": "SELECT * FROM range_overlaps_multirange(int4range(1,3),NULL)"
+    },
+    {
+      "id": "range_overlaps_multirange_both",
+      "sql": "SELECT * FROM range_overlaps_multirange(NULL,NULL)"
+    },
+    {
+      "id": "range_overlaps_multirange_str_left",
+      "sql": "SELECT * FROM range_overlaps_multirange('[1,3)','{[1,3)}'::int4multirange)"
+    },
+    {
+      "id": "range_overlaps_multirange_str_right",
+      "sql": "SELECT * FROM range_overlaps_multirange(int4range(1,3),'{[1,3)}')"
+    },
+    {
+      "id": "span",
+      "sql": "CREATE TYPE span AS RANGE (subtype=int4,multirange_type_name=spans)"
+    },
+    {
+      "id": "declared_elem_contained_by_range_left",
+      "sql": "SELECT * FROM elem_contained_by_range(NULL,span(1,3))"
+    },
+    {
+      "id": "declared_elem_contained_by_range_right",
+      "sql": "SELECT * FROM elem_contained_by_range(1,NULL)"
+    },
+    {
+      "id": "declared_elem_contained_by_range_both",
+      "sql": "SELECT * FROM elem_contained_by_range(NULL,NULL)"
+    },
+    {
+      "id": "declared_elem_contained_by_range_str_left",
+      "sql": "SELECT * FROM elem_contained_by_range('1',span(1,3))"
+    },
+    {
+      "id": "declared_elem_contained_by_range_str_right",
+      "sql": "SELECT * FROM elem_contained_by_range(1,'[1,3)')"
+    },
+    {
+      "id": "declared_multirange_contains_range_left",
+      "sql": "SELECT * FROM multirange_contains_range(NULL,span(1,3))"
+    },
+    {
+      "id": "declared_multirange_contains_range_right",
+      "sql": "SELECT * FROM multirange_contains_range(spans(span(1,3)),NULL)"
+    },
+    {
+      "id": "declared_multirange_contains_range_both",
+      "sql": "SELECT * FROM multirange_contains_range(NULL,NULL)"
+    },
+    {
+      "id": "declared_multirange_contains_range_str_left",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}',span(1,3))"
+    },
+    {
+      "id": "declared_multirange_contains_range_str_right",
+      "sql": "SELECT * FROM multirange_contains_range(spans(span(1,3)),'[1,3)')"
+    },
+    {
+      "id": "declared_range_contains_elem_left",
+      "sql": "SELECT * FROM range_contains_elem(NULL,1)"
+    },
+    {
+      "id": "declared_range_contains_elem_right",
+      "sql": "SELECT * FROM range_contains_elem(span(1,3),NULL)"
+    },
+    {
+      "id": "declared_range_contains_elem_both",
+      "sql": "SELECT * FROM range_contains_elem(NULL,NULL)"
+    },
+    {
+      "id": "declared_range_contains_elem_str_left",
+      "sql": "SELECT * FROM range_contains_elem('[1,3)',1)"
+    },
+    {
+      "id": "declared_range_contains_elem_str_right",
+      "sql": "SELECT * FROM range_contains_elem(span(1,3),'1')"
+    },
+    {
+      "id": "declared_range_overlaps_multirange_left",
+      "sql": "SELECT * FROM range_overlaps_multirange(NULL,spans(span(1,3)))"
+    },
+    {
+      "id": "declared_range_overlaps_multirange_right",
+      "sql": "SELECT * FROM range_overlaps_multirange(span(1,3),NULL)"
+    },
+    {
+      "id": "declared_range_overlaps_multirange_both",
+      "sql": "SELECT * FROM range_overlaps_multirange(NULL,NULL)"
+    },
+    {
+      "id": "declared_range_overlaps_multirange_str_left",
+      "sql": "SELECT * FROM range_overlaps_multirange('[1,3)',spans(span(1,3)))"
+    },
+    {
+      "id": "declared_range_overlaps_multirange_str_right",
+      "sql": "SELECT * FROM range_overlaps_multirange(span(1,3),'{[1,3)}')"
+    },
+    {
+      "id": "bad_cross",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange, '{[2,4)}')"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.range_contains_elem(int4range(0,4), '2') WITH ORDINALITY"
+    },
+    {
+      "id": "proj",
+      "sql": "SELECT multirange_contains_range(NULL,int4range(1,3)), range_contains_elem(span(1,3),'2'), elem_contained_by_range('3',int4range(1,3))"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT * FROM range_overlaps_multirange(int4range(1,2), '{[0,5)}'::int8multirange)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW bound_ranges AS SELECT x FROM multirange_contains_range(spans(span(1,3)),'[1,2)') AS m(x)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM bound_ranges"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION public.multirange_contains_range(int4multirange,text) RETURNS boolean AS $$ SELECT false $$ LANGUAGE SQL IMMUTABLE"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=public,pg_catalog"
+    },
+    {
+      "id": "custom",
+      "sql": "SELECT * FROM multirange_contains_range('{[1,3)}'::int4multirange, '[1,2)'::text)"
+    },
+    {
+      "id": "native",
+      "sql": "SELECT * FROM pg_catalog.multirange_contains_range('{[1,3)}'::int4multirange, '[1,2)')"
+    }
+  ]
+}

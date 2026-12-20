@@ -300,6 +300,7 @@ fn resolve_bootstrap_scalar(
             || crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
             || entry.output_type().is_some()
             || crate::catalog::operators::procedure_oid(entry.oid).is_some()
+            || crate::ast::RangeFunctionOperation::for_procedure(entry.oid).is_some()
     }) || binding.is_none()
         && resolver
             .map(|resolver| resolver.has_untyped_function_with_control(name, control))
@@ -324,8 +325,26 @@ fn resolve_bootstrap_scalar(
             || entry.dispatch.is_some()
             || !entry.argument_types.is_empty()
     });
-    call.resolve_with_declarations(name, binding, &candidates, resolver, control)
-        .map(Some)
+    let selected = call.resolve_with_declarations(name, binding, &candidates, resolver, control)?;
+    let Some(entry) = selected.binding.scalar_source_entry() else {
+        return Ok(Some(selected));
+    };
+    let Some(operation) = crate::ast::RangeFunctionOperation::for_procedure(entry.oid) else {
+        return Ok(Some(selected));
+    };
+    let (mut selected, memory) = selected.into_parts();
+    let additional = super::super::range::bind_predicate(
+        name,
+        &mut selected.binding,
+        entry,
+        operation,
+        call,
+        resolver,
+        control,
+    )?;
+    Ok(Some(
+        control.finish(selected, control.combine(memory, additional))?,
+    ))
 }
 
 impl RoutineCallDescriptor<'_> {
