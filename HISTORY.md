@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL supports `date_bin` for both timestamp types and `to_timestamp(text, text)` for formatted input with time zones and fractional seconds.
 - SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
 - SQL exposes `jsonb_exists`, `jsonb_exists_any` and `jsonb_exists_all`. The corresponding operators use the same PostgreSQL procedures in queries and stored expressions.
 
@@ -17,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `div` truncates the exact quotient. `gcd` and `lcm` preserve decimal scale and check the selected integer width for overflow.
 - JSONB key tests recognize top-level strings and skip NULL elements of key arrays.
 - Persistent constraints can store packed bit constants, including empty and partial-byte values.
+- SQL text and JSON timestamp output use the session time zone at the represented instant, including historical offsets and daylight saving transitions.
 
 ## [0.8.0] - 2026-12-18
 
