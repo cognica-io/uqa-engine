@@ -152,8 +152,12 @@ impl Encoder<'_> {
         } else {
             None
         };
+        // Operator syntax retains its token on the expression. Its binding
+        // identifies the procedure whose signature coerces the operands.
+        let operator = binding.filter(|binding| binding.operator_oid().is_some());
         let name = helper
             .as_ref()
+            .or(operator)
             .map_or(name, |binding| binding.name.as_ref());
         let routine = self.context.routines.resolve(
             name,
@@ -179,6 +183,14 @@ impl Encoder<'_> {
         )?;
         let (arguments, variadic) =
             self.routine_arguments(&arguments, &names, &routine.invocation)?;
+        if let Some(oid) = operator.and_then(FunctionBinding::operator_oid) {
+            return Ok(super::operator_node(
+                i64::from(oid.get()),
+                routine.oid,
+                arguments,
+                routine.result_type,
+            ));
+        }
         if let Some(signature) = routine.aggregate {
             return self.aggregate(&call, routine, signature.kind, arguments, variadic);
         }

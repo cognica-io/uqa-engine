@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "bit",
+      "sql": "SELECT substring(B'10101' from 2 for 3) AS part, substring(B'10101' from 2) AS rest, substring(B'10101'::varbit,2,3) AS varying"
+    },
+    {
+      "id": "bit_position",
+      "sql": "SELECT substring(B'10101' from 0 for 3) AS early,substring(B'10101' from 6) AS late,substring(B'10101' from 2 for 0) AS empty,substring(B'10101' from -1 for 4) AS clipped"
+    },
+    {
+      "id": "bit_unaligned",
+      "sql": "SELECT substring(B'101100011100010101010101'::varbit from 6 for 13) AS part, pg_catalog.substring(B'1011000111000101'::varbit,5) AS rest"
+    },
+    {
+      "id": "bit_negative",
+      "sql": "SELECT substring(B'10101' from 2 for -1)"
+    },
+    {
+      "id": "bit_extremes",
+      "sql": "SELECT substring(B'10101' from -2147483648) AS first,substring(B'10101' from 2 for 2147483647) AS last, substring(B'' from 1) AS empty"
+    },
+    {
+      "id": "bit_null",
+      "sql": "SELECT substring(NULL::varbit from 2) AS arg,substring(B'10' from NULL for -1) AS start_null, substring(B'101' from 1 for NULL) AS end_null"
+    },
+    {
+      "id": "bit_type",
+      "sql": "SELECT pg_typeof(substring(B'10101' from 2)) AS fixed, pg_typeof(substring(B'10101'::varbit from 2)) AS varying"
+    },
+    {
+      "id": "sha",
+      "sql": "SELECT sha224('abc'::bytea),sha256('abc'::bytea),sha384('abc'::bytea),sha512('abc'::bytea)"
+    },
+    {
+      "id": "sha_bytes",
+      "sql": "SELECT pg_catalog.sha224('') AS empty,sha256(decode('00ff8081','hex')) AS binary_digest,sha384('abc') = sha384('abc'::bytea) AS literal, pg_typeof(sha512('abc')) AS type"
+    },
+    {
+      "id": "sha_null",
+      "sql": "SELECT sha224(NULL),sha256(NULL::bytea),sha384(NULL),sha512(NULL)"
+    },
+    {
+      "id": "sha_text",
+      "sql": "SELECT sha256(t) FROM (VALUES ('abc'::text)) v(t)"
+    },
+    {
+      "id": "scale",
+      "sql": "SELECT x,scale(x),min_scale(x),trim_scale(x) FROM (VALUES (1,1.50),(2,1e2),(3,100.00),(4,-0.00000),(5,-1.005000),(6,-1234567890123456789012345678901234567890.00100),(7,'NaN'::numeric),(8,'Infinity'::numeric),(9,'-Infinity'::numeric),(10,NULL::numeric)) AS v(k,x) ORDER BY k"
+    },
+    {
+      "id": "scale_types",
+      "sql": "SELECT pg_typeof(scale(1.5)) AS display_type,pg_typeof(min_scale(1.5)) AS min_type,pg_typeof(trim_scale(1.5)) AS trimmed_type"
+    },
+    {
+      "id": "scale_cast",
+      "sql": "SELECT scale(4) AS integral, pg_catalog.min_scale('20.00') AS literal, trim_scale('0.0123000') AS trimmed"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid,proname,proargtypes::text,prorettype,proisstrict,provolatile,proparallel,proleakproof,prosrc FROM pg_catalog.pg_proc WHERE proname IN ('sha224','sha256','sha384','sha512','scale','min_scale','trim_scale','crc32','crc32c') OR (proname='substring' AND prorettype='bit'::regtype) ORDER BY oid"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA scalar_shadow"
+    },
+    {
+      "id": "shadow_digest",
+      "sql": "CREATE FUNCTION scalar_shadow.sha256(bytea) RETURNS bytea IMMUTABLE LANGUAGE SQL RETURN $1"
+    },
+    {
+      "id": "shadow_scale",
+      "sql": "CREATE FUNCTION scalar_shadow.scale(numeric) RETURNS integer IMMUTABLE LANGUAGE SQL RETURN -1"
+    },
+    {
+      "id": "shadow_path",
+      "sql": "SET search_path = scalar_shadow,pg_catalog,public"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT sha256('a'::bytea) AS local_digest,pg_catalog.sha256('a'::bytea) AS digest,scale(4.00) AS local_scale,pg_catalog.scale(4.00) AS display"
+    },
+    {
+      "id": "reset_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE scalar_sample (id integer PRIMARY KEY, payload bytea, amount numeric, mask varbit)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO scalar_sample VALUES(1,decode('0080fe','hex'),3.1400,B'1010101011100'),(2,'abc',-7.000,B'01'),(3,NULL,NULL,NULL)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW scalar_summary AS SELECT id,sha256(payload) AS digest,scale(amount) AS display,min_scale(amount) AS minimum,trim_scale(amount) AS trimmed,substring(mask from 3 for 9) AS part FROM scalar_sample"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM scalar_summary ORDER BY id"
+    },
+    {
+      "id": "check",
+      "sql": "ALTER TABLE scalar_sample ADD CONSTRAINT scalar_check CHECK (octet_length(sha384(payload)) = 48 AND scale(trim_scale(amount)) = min_scale(amount) AND substring(mask from 1 for 1) <> B'')"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION scalar_digest(bytea) RETURNS bytea LANGUAGE SQL IMMUTABLE RETURN pg_catalog.sha512($1)"
+    },
+    {
+      "id": "execute",
+      "sql": "SELECT scalar_digest(payload) AS result FROM scalar_sample ORDER BY id"
+    }
+  ]
+}

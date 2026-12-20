@@ -73,6 +73,8 @@ declarations! { pub(super) static DECLARATIONS;
             Signature::new(const { &[T::Bytea, T::Integer, T::Integer] }, T::Bytea),
         ],
         "substring" => &[
+            Signature::new(const { &[T::Bit(None), T::Integer] }, T::Bit(None)),
+            Signature::new(const { &[T::Bit(None), T::Integer, T::Integer] }, T::Bit(None)),
             Signature::new(const { &[T::Text, T::Integer] }, T::Text),
             Signature::new(const { &[T::Text, T::Integer, T::Integer] }, T::Text),
             Signature::new(const { &[T::Bytea, T::Integer] }, T::Bytea),

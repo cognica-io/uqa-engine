@@ -111,13 +111,32 @@ fn immutable_json_reads_preserve_type_extraction_numeric_and_containment_rules()
         &[json(r#"{"a":1}"#), json(r#"{"a":1.00,"b":2}"#)],
         Value::Bool(true),
     );
+}
+
+#[test]
+fn jsonb_existence_tests_only_top_level_strings_and_non_null_keys() {
     assert_value(
-        "json_has_key",
+        "jsonb_exists",
+        &[jsonb(r#""abc""#), text("abc")],
+        Value::Bool(true),
+    );
+    assert_value(
+        "jsonb_exists_all",
+        &[jsonb("[]"), Value::List(vec![Value::Null])],
+        Value::Bool(true),
+    );
+    assert_value(
+        "jsonb_exists_any",
+        &[jsonb(r#"{"NULL":1}"#), Value::List(vec![Value::Null])],
+        Value::Bool(false),
+    );
+    assert_value(
+        "jsonb_exists",
         &[json(r#"["a",1]"#), text("a")],
         Value::Bool(true),
     );
     assert_value(
-        "json_has_any_key",
+        "jsonb_exists_any",
         &[
             json(r#"{"a":1}"#),
             Value::List(vec![text("z"), Value::List(vec![text("a")])]),
@@ -125,7 +144,7 @@ fn immutable_json_reads_preserve_type_extraction_numeric_and_containment_rules()
         Value::Bool(true),
     );
     assert_value(
-        "json_has_all_keys",
+        "jsonb_exists_all",
         &[
             json(r#"["a","b"]"#),
             Value::List(vec![text("a"), text("b")]),
@@ -133,7 +152,7 @@ fn immutable_json_reads_preserve_type_extraction_numeric_and_containment_rules()
         Value::Bool(true),
     );
     assert_value(
-        "json_has_all_keys",
+        "jsonb_exists_all",
         &[json("null"), Value::List(vec![])],
         Value::Bool(true),
     );

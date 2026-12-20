@@ -8,6 +8,7 @@ The research-level foundation is developed separately in [A Typed Carrier Algebr
 
 | Document | Scope | Primary audience |
 | --- | --- | --- |
+| [PostgreSQL scalar overloads](postgresql-scalar-overloads.md) | Procedure selection, bit substrings, binary digests, exact arithmetic and JSONB key tests | SQL and Core contributors |
 | [System architecture](architecture.md) | Crate layers, carrier contracts, unified planning, physical execution, storage, retrieval, graph, ML, and extension boundaries | Contributors and integrators |
 | [Vector indexes](vector-indexes.md) | Brute-force, IVF, and HNSW selection, parameters, mutation, persistence, cache revisions, and search guarantees | Storage and retrieval contributors |
 | [Native DiskANN vector index](diskann-vector-index.md) | Proposal for a direct Rust Vamana/PQ implementation, paged search, bounded builds, provider storage, MVCC changes/rebuilds, and binding acceptance | Storage, retrieval, planner, and binding contributors |

@@ -28,31 +28,74 @@ impl DecimalValue {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<bool, ValueRetentionError> {
+        Ok(self
+            .minimum_scale_with_control(control)?
+            .map_or_else(|| self.is_infinite(), |scale| scale == 0))
+    }
+
+    /// The minimum number of fractional places required for an exact finite value.
+    pub fn minimum_scale_with_control(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<u32>, ValueRetentionError> {
         control.check()?;
-        match self.repr() {
-            DecimalRepr::Finite { coefficient, scale } => {
-                if *scale == 0 || self.is_zero() {
-                    return Ok(true);
-                }
-                // Divisibility by 10^scale is exactly the condition that every discarded least-significant decimal digit is zero. A nonzero word has at most 39 digits, so a wider scale always leaves a nonzero fraction.
-                if let Some(word) = coefficient.word() {
-                    return Ok(10_i128
-                        .checked_pow(*scale)
-                        .is_some_and(|divisor| word % divisor == 0));
-                }
-                let digits =
-                    super::format_budgeted::coefficient_digits_with_control(coefficient, control)?;
-                for digit in digits.iter().take(*scale as usize) {
-                    control.check()?;
-                    if *digit != 0 {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            }
-            DecimalRepr::NegativeInfinity | DecimalRepr::PositiveInfinity => Ok(true),
-            DecimalRepr::NaN => Ok(false),
+        let DecimalRepr::Finite { coefficient, scale } = self.repr() else {
+            return Ok(None);
+        };
+        if *scale == 0 || coefficient.is_zero() {
+            return Ok(Some(0));
         }
+        let removed = match coefficient {
+            Coefficient::Word(word) => {
+                // A nonzero word has at most 39 digits.
+                let mut word = *word;
+                let mut removed = 0;
+                while removed < *scale && word % 10 == 0 {
+                    word /= 10;
+                    removed += 1;
+                }
+                removed
+            }
+            Coefficient::Big(value) => {
+                use super::format_budgeted::{big_digits_with_control, fractional_zeros};
+                let digits = big_digits_with_control(value, control)?;
+                fractional_zeros(&digits, *scale as usize, control)? as u32
+            }
+        };
+        Ok(Some(scale - removed))
+    }
+
+    /// Remove only fractional zeros. The exact quotient has the same integer digits.
+    pub fn trim_scale_with_control(
+        &self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>, ValueRetentionError> {
+        use super::{arithmetic_control, coefficient};
+
+        let DecimalRepr::Finite { coefficient, scale } = self.repr() else {
+            return self.clone_with_control(control);
+        };
+        let minimum = self
+            .minimum_scale_with_control(control)?
+            .expect("finite decimal");
+        let removed = scale - minimum;
+        if removed == 0 {
+            return self.clone_with_control(control);
+        }
+        let reduced = match coefficient {
+            Coefficient::Word(0) => Coefficient::word_produced(0, control)?,
+            Coefficient::Word(word) => {
+                Coefficient::word_produced(word / 10_i128.pow(removed), control)?
+            }
+            Coefficient::Big(value) => {
+                let divisor = coefficient::power_of_ten(removed, control)?;
+                Coefficient::produced(coefficient::divide(value, &divisor, control)?, control)?
+            }
+        };
+        Ok(
+            arithmetic_control::checked(arithmetic_control::finite(reduced, minimum, control))?
+                .expect("removing fractional zeros preserves numeric bounds"),
+        )
     }
 
     pub fn abs_with_control(

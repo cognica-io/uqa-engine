@@ -80,6 +80,9 @@ impl Encoder<'_> {
             Some(FunctionDispatch::ValueNullTest { negated }) => {
                 return self.value_null_test(args, negated).map(Some);
             }
+            Some(FunctionDispatch::CatalogBinary) => {
+                return self.named_binary_operator(name, args).map(Some);
+            }
             Some(FunctionDispatch::NumericOperator(operator)) => {
                 return self.numeric_operator(operator, args).map(Some);
             }

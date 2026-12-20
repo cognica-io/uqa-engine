@@ -146,6 +146,7 @@ pub(crate) fn is_age_lifecycle_function(name: &str) -> bool {
 /// The built-in functions outside the scalar registry that a `pg_catalog`-qualified call names.
 fn is_pg_catalog_function(local: &str) -> bool {
     if crate::catalog::builtin_routines::SequenceFunction::lookup(local).is_some()
+        || crate::catalog::builtin_routines::UnaryFunction::lookup(local).is_some()
         || crate::catalog::builtin_routines::ValueOutput::native(local).is_some()
     {
         return true;
@@ -171,8 +172,6 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "bit_length"
             | "char_length"
             | "character_length"
-            | "crc32"
-            | "crc32c"
             | "get_byte"
             | "gamma"
             | "json_strip_nulls"

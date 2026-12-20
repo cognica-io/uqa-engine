@@ -1,0 +1,176 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "stored_tbl",
+      "sql": "CREATE TABLE ex_doc (keys jsonb, CHECK ((keys ? 'a' AND keys ?| ARRAY['b']) OR jsonb_exists_all(keys, ARRAY['a'])))"
+    },
+    {
+      "id": "stored_constraint",
+      "sql": "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'ex_doc_keys_check'"
+    },
+    {
+      "id": "stored_expr",
+      "sql": "SELECT pg_get_expr(conbin, conrelid) AS expr FROM pg_constraint WHERE conname = 'ex_doc_keys_check'"
+    },
+    {
+      "id": "stored_view",
+      "sql": "CREATE VIEW exdoc AS SELECT keys ? 'a' AS a, keys ?| ARRAY['a','b'] AS b, keys ?& ARRAY['a'] AS c, jsonb_exists(keys,'f') AS d FROM ex_doc"
+    },
+    {
+      "id": "stored_def",
+      "sql": "SELECT pg_get_viewdef('exdoc'::regclass) AS text"
+    },
+    {
+      "id": "stored_mistyped",
+      "sql": "SELECT 1::int ? 'a'::text"
+    },
+    {
+      "id": "stored_wrongkey",
+      "sql": "SELECT '[]'::jsonb ? 1"
+    },
+    {
+      "id": "stored_badtype",
+      "sql": "SELECT jsonb_exists('[]'::jsonb, 1)"
+    },
+    {
+      "id": "stored_schema",
+      "sql": "SELECT '[\"a\"]'::jsonb OPERATOR(pg_catalog.?) 'a'"
+    },
+    {
+      "id": "div",
+      "sql": "SELECT div(7, 2.5) AS fractional, div(9.99, 0.3) AS exact, div(1e30, 7) AS large, div(-7.5, 2) AS negative, div(3, -2) AS neg_divisor, div(-9223372036854775808::numeric,-1) AS wide"
+    },
+    {
+      "id": "div_special",
+      "sql": "SELECT div('NaN'::numeric,0) AS n, div('-Infinity'::numeric,-1) AS i, div(2,'Infinity'::numeric) AS small, div('Infinity'::numeric,'Infinity'::numeric) AS ratio"
+    },
+    {
+      "id": "div_zero",
+      "sql": "SELECT div(1, 0)"
+    },
+    {
+      "id": "div_inf_zero",
+      "sql": "SELECT div('Infinity'::numeric,0)"
+    },
+    {
+      "id": "fractional",
+      "sql": "SELECT gcd(7.5, 2.5) AS g, lcm(1.5, 2.5) AS l, gcd(12.0, 18) AS m, gcd(1e30,10) AS big, lcm(1.00000,2.1234567) AS exact"
+    },
+    {
+      "id": "exact",
+      "sql": "SELECT x,y,gcd(x,y),lcm(x,y) FROM (VALUES (1,7.500,2.50),(2,-12.0,18.00),(3,0.0000,2),(4,'Infinity'::numeric,2),(5,'-Infinity',0),(6,1,'Infinity'),(7,'Infinity','Infinity'),(8,'NaN',1),(9,0,0.0),(10,1e60,3)) v(i,x,y) ORDER BY i"
+    },
+    {
+      "id": "integers",
+      "sql": "SELECT gcd(-12,18) AS g, lcm(-4,6) AS l, gcd(0,0) AS zz, gcd(-2147483648,14) AS minimum, lcm('-9223372036854775808'::bigint,0) AS big, lcm(2147483647::bigint,2147483646) AS wide"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof(div(1, 2)) AS d,pg_typeof(gcd(1,2)) AS i,pg_typeof(lcm(1, 2::bigint)) AS b, pg_typeof(gcd(1,2.0)) AS n"
+    },
+    {
+      "id": "nulls",
+      "sql": "SELECT div(NULL::numeric,2), div(7::numeric,NULL), gcd(1,NULL),lcm(NULL::numeric,0)"
+    },
+    {
+      "id": "gcd_i4",
+      "sql": "SELECT gcd(-2147483648,0)"
+    },
+    {
+      "id": "lcm_i4",
+      "sql": "SELECT lcm(2147483647,2147483646)"
+    },
+    {
+      "id": "gcd_i8",
+      "sql": "SELECT gcd('-9223372036854775808'::bigint,0)"
+    },
+    {
+      "id": "lcm_i8",
+      "sql": "SELECT lcm(9223372036854775807,2)"
+    },
+    {
+      "id": "ambiguous",
+      "sql": "SELECT gcd(1::smallint,2::smallint)"
+    },
+    {
+      "id": "bad_type",
+      "sql": "SELECT div('7'::text, 2)"
+    },
+    {
+      "id": "json_keys",
+      "sql": "SELECT jsonb_exists('{\"a\":1}','a') AS object, pg_catalog.jsonb_exists('[\"a\"]','a') AS array_element, jsonb_exists('{\"b\":{\"a\":1}}','a') AS nested, jsonb_exists('\"a\"','a') AS scalar, jsonb_exists('42', '42') AS number"
+    },
+    {
+      "id": "json_many",
+      "sql": "SELECT jsonb_exists_any('{\"a\":1}',ARRAY['a','b']) AS any_key,jsonb_exists_all('{\"a\":1}',ARRAY['a','b']) AS all_keys, jsonb_exists_all('[\"a\"]',ARRAY['a',NULL]) AS has_null, jsonb_exists_any('{\"NULL\":1}',ARRAY[NULL]) AS skip_null"
+    },
+    {
+      "id": "json_empty",
+      "sql": "SELECT jsonb_exists_all('{}','{}') AS all_empty, jsonb_exists_any('{}','{}') AS any_empty, jsonb_exists_all('[\"a\",\"b\"]', ARRAY[['a','b'],['a',NULL]]) AS multi"
+    },
+    {
+      "id": "json_nulls",
+      "sql": "SELECT jsonb_exists(NULL,'a'), jsonb_exists('{}',NULL), jsonb_exists_all(NULL,ARRAY['a']), jsonb_exists_any('[]',NULL)"
+    },
+    {
+      "id": "json_operators",
+      "sql": "SELECT '{\"a\":1}'::jsonb ? 'a' AS object, '[\"a\"]'::jsonb ?| ARRAY['a','b'] AS any_key, '[\"a\"]'::jsonb ?& ARRAY['a',NULL] AS all_keys, '\"a\"'::jsonb ? 'a' AS scalar, '{}'::jsonb ?& ARRAY[NULL]::text[] AS nulls"
+    },
+    {
+      "id": "json_error",
+      "sql": "SELECT jsonb_exists('a'::text,'a')"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid,proname,proargtypes::text,prorettype,proisstrict,provolatile,proparallel,proleakproof,prosrc FROM pg_catalog.pg_proc WHERE proname IN ('gcd','lcm','div','jsonb_exists','jsonb_exists_all','jsonb_exists_any') ORDER BY oid"
+    },
+    {
+      "id": "operators",
+      "sql": "SELECT oprname,oprcode::text,oprcode::oid FROM pg_catalog.pg_operator WHERE oprname IN ('?','?|','?&') AND oprleft='jsonb'::regtype ORDER BY oid"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA binary_shadow"
+    },
+    {
+      "id": "shadow_json",
+      "sql": "CREATE FUNCTION binary_shadow.jsonb_exists(jsonb,text) RETURNS boolean IMMUTABLE LANGUAGE SQL RETURN false"
+    },
+    {
+      "id": "shadow_gcd",
+      "sql": "CREATE FUNCTION binary_shadow.gcd(integer,integer) RETURNS integer IMMUTABLE LANGUAGE SQL RETURN -1"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=binary_shadow,pg_catalog,public"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT jsonb_exists('{\"a\":1}'::jsonb,'a'::text) AS local_value, pg_catalog.jsonb_exists('{\"a\":1}'::jsonb,'a'::text) AS builtin_value,'{\"a\":1}'::jsonb ? 'a' AS operator_value,gcd(12,18) AS local_gcd,pg_catalog.gcd(12,18) AS builtin_gcd,gcd(12.0,18.00) AS numeric_gcd"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE binary_source (id int PRIMARY KEY, doc jsonb, x numeric, y numeric, CHECK(doc ? 'a' AND jsonb_exists_all(doc,ARRAY['a'])))"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO binary_source VALUES (1, '{\"a\":0}', 7.50, 2.5), (2,'[\"a\"]',9.99,0.3)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW binary_summary AS SELECT id,div(x,y) AS d,gcd(x,y) AS g,lcm(x,y) AS l,doc ? 'a' AS present,jsonb_exists_any(doc,ARRAY['a','b']) AS has_key FROM binary_source"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT * FROM binary_summary ORDER BY id"
+    }
+  ]
+}

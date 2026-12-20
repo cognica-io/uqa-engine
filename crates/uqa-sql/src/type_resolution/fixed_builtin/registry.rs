@@ -287,11 +287,6 @@ declarations! { static LOCAL;
             Signature::new(const { &[ColumnType::Text] }, ColumnType::Text),
             Signature::new(const { &[ColumnType::Bytea] }, ColumnType::Text),
         ],
-        "crc32" | "crc32c" => {
-            &[Signature::new(const { &[ColumnType::Bytea] },
-                ColumnType::BigInteger,
-            )]
-        },
         "length" | "octet_length" => &[
             Signature::new(const { &[ColumnType::Text] }, ColumnType::Integer),
             Signature::new(const { &[ColumnType::Bpchar] }, ColumnType::Integer),

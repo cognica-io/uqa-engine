@@ -384,16 +384,20 @@ mod temporal;
 pub(crate) use output::{JSONOutput, Quoting, ValueOutput};
 mod text;
 pub use text::TextOutputFunction;
+pub(crate) mod exact;
 mod text_search;
 mod type_io;
+mod unary;
 pub(crate) use operator_support::{
-    CID_EQUAL, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED,
-    TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
+    CID_EQUAL, JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY, TID_COMPARE, TID_EQUAL,
+    TID_GREATER, TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_LARGER, TID_LESS,
+    TID_LESS_EQUAL, TID_NOT_EQUAL, TID_SMALLER,
 };
 pub(crate) use type_io::{
     BYTEA_SEND, CID_INPUT, CID_IO, CID_OUTPUT, CID_SEND, INT4_SEND, TID_INPUT, TID_IO, TID_OUTPUT,
     TID_SEND,
 };
+pub(crate) use unary::UnaryFunction;
 mod windows;
 
 const fn strict_scalar(
@@ -525,6 +529,8 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     text_search::ROUTINES,
     substrings::ROUTINES,
     scalar::ROUTINES,
+    exact::ROUTINES,
+    unary::ROUTINES,
     &routine_entries!(
         super::aggregates::signatures::PROCEDURES,
         super::aggregates::signatures::Procedure::entry

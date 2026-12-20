@@ -10,6 +10,15 @@ use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
 use crate::catalog::operators::OperandType;
 
+pub(crate) const JSONB_EXISTS: BuiltinRoutineCatalogEntry =
+    routine(4047, "jsonb_exists", &[3802, 25], 16, "i", false);
+
+pub(crate) const JSONB_EXISTS_ANY: BuiltinRoutineCatalogEntry =
+    routine(4048, "jsonb_exists_any", &[3802, 1009], 16, "i", false);
+
+pub(crate) const JSONB_EXISTS_ALL: BuiltinRoutineCatalogEntry =
+    routine(4049, "jsonb_exists_all", &[3802, 1009], 16, "i", false);
+
 pub(crate) const CID_EQUAL: BuiltinRoutineCatalogEntry = routine(
     69,
     "cideq",
@@ -1094,9 +1103,9 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(4044, "jsonb_cmp", &[3802, 3802], 23, "i", false),
     routine(4045, "jsonb_hash", &[3802], 23, "i", false),
     routine(4046, "jsonb_contains", &[3802, 3802], 16, "i", false),
-    routine(4047, "jsonb_exists", &[3802, 25], 16, "i", false),
-    routine(4048, "jsonb_exists_any", &[3802, 1009], 16, "i", false),
-    routine(4049, "jsonb_exists_all", &[3802, 1009], 16, "i", false),
+    JSONB_EXISTS,
+    JSONB_EXISTS_ANY,
+    JSONB_EXISTS_ALL,
     routine(4050, "jsonb_contained", &[3802, 3802], 16, "i", false),
     routine(4063, "inet_merge", &[869, 869], 650, "i", false),
     BuiltinRoutineCatalogEntry { source: "boxes_bound_box", ..routine(4067, "bound_box", &[603, 603], 603, "i", false) },

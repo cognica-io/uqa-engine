@@ -278,13 +278,21 @@ fn controlled_selection_and_numeric_functions_keep_existing_results() {
             vec![Value::Int(i64::MIN), Value::Int(-1)],
             Value::Int(0),
         ),
-        ("div", vec![Value::Int(7), Value::Int(2)], Value::Int(3)),
+        (
+            "div",
+            vec![Value::Int(7), Value::Int(2)],
+            Value::Decimal(DecimalValue::from_i64(3)),
+        ),
         ("gcd", vec![Value::Int(6), Value::Int(9)], Value::Int(3)),
         ("lcm", vec![Value::Int(6), Value::Int(9)], Value::Int(18)),
     ] {
         assert_value(name, &args, expected);
     }
     let decimal = |text: &str| Value::Decimal(DecimalValue::parse(text).unwrap());
+    assert_value("div", &[Value::Int(7), decimal("2.5")], decimal("2"));
+    assert_value("div", &[Value::Null, decimal("0")], Value::Null);
+    assert_value("gcd", &[decimal("7.50"), decimal("2.5")], decimal("2.50"));
+    assert_value("lcm", &[decimal("1.5"), decimal("2.5")], decimal("7.5"));
     assert_value("round", &[decimal("2.50")], decimal("3"));
     assert_value("mod", &[decimal("7.5"), decimal("2")], decimal("1.5"));
     assert_value("power", &[decimal("2"), decimal("3")], decimal("8"));

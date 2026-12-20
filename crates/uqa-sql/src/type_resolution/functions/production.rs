@@ -12,7 +12,7 @@ mod windows;
 use aggregates::min_max_result_type;
 pub(in crate::type_resolution) use windows::window_call_type;
 
-use super::super::common::{base_type, common_numeric_type, numeric_type};
+use super::super::common::{base_type, numeric_type};
 use super::super::{
     array_transform,
     call::{infer_with_control, InferType},
@@ -428,27 +428,6 @@ fn numeric_unary_result_type(ty: &ColumnType) -> ColumnType {
         numeric_type()
     } else {
         ColumnType::DoublePrecision
-    }
-}
-
-fn numeric_binary_function_type(
-    left: Option<&ColumnType>,
-    right: Option<&ColumnType>,
-    control: &ProductionControl<'_>,
-) -> Result<Option<Produced<ColumnType>>, SQLError> {
-    match (left, right) {
-        (Some(left), Some(right)) => inline(
-            common_numeric_type(base_type(left), base_type(right)).ok_or_else(|| {
-                SQLError::TypeMismatch(format!(
-                    "types {} and {} are not numeric",
-                    left.sql_name(),
-                    right.sql_name()
-                ))
-            })?,
-            control,
-        ),
-        (Some(ty), None) | (None, Some(ty)) => copy(Some(base_type(ty)), control),
-        (None, None) => Ok(None),
     }
 }
 
@@ -1024,11 +1003,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             inline(ColumnType::Record, control)
         }
         "starts_with" | "like" | "ilike" | "similar_to" | "regex_match_op" | "regex_imatch_op"
-        | "isfinite" | "json_contains" | "json_contained_by" | "json_has_key"
-        | "json_has_any_key" | "json_has_all_keys" | "jsonb_path_exists" | "jsonpath_exists"
-        | "jsonb_path_match" | "jsonpath_match" | "st_within" | "st_dwithin" | "overlaps" => {
-            inline(ColumnType::Boolean, control)
-        }
+        | "isfinite" | "json_contains" | "json_contained_by" | "jsonb_path_exists"
+        | "jsonpath_exists" | "jsonb_path_match" | "jsonpath_match" | "st_within"
+        | "st_dwithin" | "overlaps" => inline(ColumnType::Boolean, control),
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
         "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls" | "num_nonnulls"
@@ -1039,8 +1016,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         "round" | "trunc" | "ceil" | "ceiling" | "floor" | "sign" => {
             optional_inline(first().map(numeric_unary_result_type), control)
         }
-        "gcd" | "lcm" => numeric_binary_function_type(argument(0), argument(1), control),
-        "div" | "factorial" | "extract" | "to_number" => inline(numeric_type(), control),
+        "factorial" | "extract" | "to_number" => inline(numeric_type(), control),
         "ln" | "log" | "log10" => {
             optional_inline(numeric_transcendental_type(args, &argument_types), control)
         }

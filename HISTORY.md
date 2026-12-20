@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
+- SQL exposes `jsonb_exists`, `jsonb_exists_any` and `jsonb_exists_all`. The corresponding operators use the same PostgreSQL procedures in queries and stored expressions.
+
+### Fixed
+
+- `div` truncates the exact quotient. `gcd` and `lcm` preserve decimal scale and check the selected integer width for overflow.
+- JSONB key tests recognize top-level strings and skip NULL elements of key arrays.
+- Persistent constraints can store packed bit constants, including empty and partial-byte values.
+
 ## [0.8.0] - 2026-12-18
 
 UQA Engine 0.8.0 adds SQL extension packages with custom types, transactional data models and planner integration. It also adds two-phase commit, PostgreSQL server statistics and binary COPY. SQLite native upgrades its storage mapping on first open. Before upgrading, keep a consistent copy of the database files and read the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.8.0/docs/manual/reference/10-upgrading.md#080).

@@ -156,14 +156,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             vec![crate::expr::internal_char::value_byte(value)
                 .ok_or_else(|| SQLError::Internal("invalid internal char carrier".into()))?]
         }
-        (Value::Str(value) | Value::FixedChar(value), ColumnType::Name) => {
-            let mut bytes = value.as_bytes().to_vec();
-            if bytes.len() > crate::catalog::name::MAX_BYTES {
-                return Err(SQLError::Internal("unclipped name Datum".into()));
-            }
-            bytes.resize(crate::catalog::name::STORAGE_BYTES, 0);
-            bytes
-        }
+        (Value::Str(value) | Value::FixedChar(value), ColumnType::Name) => name_bytes(value)?,
         (
             Value::Str(value) | Value::FixedChar(value),
             ColumnType::Text
@@ -173,7 +166,10 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::RefCursor
             | ColumnType::Xml,
         ) => varlena(value.as_bytes())?,
-        (Value::Bytes(value), ColumnType::Bytea) => varlena(value)?,
+        (Value::Bytes(_), ColumnType::Bytea)
+        | (Value::BitString(_) | Value::Datum(_), ColumnType::Bit(_) | ColumnType::VarBit(_)) => {
+            encoded_varlena(value, representation)?
+        }
         (Value::Str(text), ColumnType::Range(_) | ColumnType::Multirange(_)) => {
             varlena(&crate::expr::range_datum::encode(text, representation)?)?
         }
@@ -219,6 +215,21 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
         }
     };
     datum_field(ty, bytes)
+}
+
+fn name_bytes(value: &str) -> Result<Vec<u8>, SQLError> {
+    let mut bytes = value.as_bytes().to_vec();
+    if bytes.len() > crate::catalog::name::MAX_BYTES {
+        return Err(SQLError::Internal("unclipped name Datum".into()));
+    }
+    bytes.resize(crate::catalog::name::STORAGE_BYTES, 0);
+    Ok(bytes)
+}
+
+fn encoded_varlena(value: &Value, ty: &ColumnType) -> Result<Vec<u8>, SQLError> {
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let bytes = crate::expr::datums::encoding::encode(value, ty, None, &control)?;
+    varlena(&bytes)
 }
 
 fn datum_field(ty: &ColumnType, mut bytes: Vec<u8>) -> Result<Field, SQLError> {
@@ -308,7 +319,11 @@ pub(super) fn catalog_text(
     let ty = if let Some(element) = crate::catalog::type_metadata::builtin_array_element(oid) {
         ColumnType::Array(Box::new(element.clone()))
     } else if let Some(
-        ty @ (ColumnType::Range(_) | ColumnType::Multirange(_) | ColumnType::LogSequenceNumber),
+        ty @ (ColumnType::Range(_)
+        | ColumnType::Multirange(_)
+        | ColumnType::LogSequenceNumber
+        | ColumnType::Bit(_)
+        | ColumnType::VarBit(_)),
     ) = crate::catalog::type_metadata::builtin_scalar_type(oid)
     {
         ty.clone()

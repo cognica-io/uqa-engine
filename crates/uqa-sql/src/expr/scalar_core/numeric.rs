@@ -49,7 +49,6 @@ pub(super) fn evaluate(
             )
         }
         "mod" => remainder(args, control),
-        "div" | "gcd" | "lcm" => integer(name, args, control),
         _ => unreachable!("numeric family membership was checked"),
     }
 }
@@ -215,39 +214,49 @@ fn remainder(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
     plain(scalar, control)
 }
 
-fn integer(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
-    if args.len() != 2 {
-        return Err(SQLError::TypeMismatch(format!("{name} takes 2 args")));
+pub(in crate::expr) fn exact(
+    signature: crate::catalog::builtin_routines::exact::ExactSignature,
+    left: &Value,
+    right: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::catalog::{builtin_routines::exact::ExactFunction, operators::OperandType};
+
+    control.check()?;
+    if matches!(left, Value::Null) || matches!(right, Value::Null) {
+        return plain(Value::Null, control);
     }
-    let value = match name {
-        "div" => {
-            let divisor = to_i64_with_control(&args[1], control)?;
-            if divisor == 0 {
-                return Err(division_by_zero());
+    if signature.ty == OperandType::Numeric {
+        let left = to_decimal_with_control(left, control)?;
+        let right = to_decimal_with_control(right, control)?;
+        let result = match signature.operation {
+            ExactFunction::Divide => {
+                if right.is_zero() && !left.is_nan() {
+                    return Err(division_by_zero());
+                }
+                left.checked_div_trunc_with_control(&right, control)?
             }
-            to_i64_with_control(&args[0], control)?
-                .checked_div(divisor)
-                .ok_or_else(|| out_of_range("bigint"))?
+            ExactFunction::GCD => left.checked_gcd_with_control(&right, control)?,
+            ExactFunction::LCM => left.checked_lcm_with_control(&right, control)?,
         }
-        "gcd" => gcd_i64(
-            to_i64_with_control(&args[0], control)?,
-            to_i64_with_control(&args[1], control)?,
-        )?,
-        "lcm" => {
-            let left = to_i64_with_control(&args[0], control)?;
-            let right = to_i64_with_control(&args[1], control)?;
-            if left == 0 || right == 0 {
-                0
-            } else {
-                let gcd = i128::from(gcd_i64(left, right)?);
-                (i128::from(left) / gcd)
-                    .checked_mul(i128::from(right))
-                    .and_then(i128::checked_abs)
-                    .and_then(|value| i64::try_from(value).ok())
-                    .ok_or_else(|| out_of_range("bigint"))?
-            }
+        .ok_or_else(|| out_of_range("numeric"))?;
+        return decimal(result, control);
+    }
+
+    let left = to_i64_with_control(left, control)?;
+    let right = to_i64_with_control(right, control)?;
+    let value = match signature.operation {
+        ExactFunction::GCD => gcd_i64(left, right)?,
+        ExactFunction::LCM if left == 0 || right == 0 => 0,
+        ExactFunction::LCM => {
+            let gcd = i128::from(gcd_i64(left, right)?);
+            let multiple = (i128::from(left) / gcd) * i128::from(right);
+            i64::try_from(multiple.abs()).map_err(|_| out_of_range("bigint"))?
         }
-        _ => unreachable!("integer numeric family"),
+        ExactFunction::Divide => unreachable!("division has only a numeric signature"),
     };
+    if signature.ty == OperandType::Int4 && i32::try_from(value).is_err() {
+        return Err(out_of_range("integer"));
+    }
     plain(Value::Int(value), control)
 }

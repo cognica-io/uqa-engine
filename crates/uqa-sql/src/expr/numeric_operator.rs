@@ -176,6 +176,7 @@ pub(super) fn eval_procedure(
             context.engine,
             control,
         ),
+        (Kernel::JSONExists(operation), values) => super::json::exists(operation, values, control),
         (Kernel::Negate, [value]) => {
             super::casting::negate_value_with_control(value, Some(op.right.catalog_name()), control)
         }

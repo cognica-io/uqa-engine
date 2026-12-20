@@ -6,7 +6,7 @@
 
 //! Bootstrap operator procedures share the kernels chosen by operator syntax.
 
-use super::{BuiltinOperator, OperandType, OperatorKind, OPERATORS};
+use super::{BuiltinOperator, OperandType, OperatorKind, ScalarOperator, OPERATORS};
 use crate::catalog::{
     access_methods::BTREE,
     builtin_routines::{bootstrap_routine_by_oid, BuiltinRoutineCatalogEntry},
@@ -22,6 +22,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::LazyLock};
 pub(crate) enum Kernel {
     Binary(BinaryOp),
     Numeric(NumericOperator),
+    JSONExists(ScalarOperator),
     Negate,
 }
 
@@ -52,6 +53,9 @@ impl Kernel {
             OperatorKind::Prefix => Self::prefix(row.name),
             OperatorKind::Binary => match OperatorLowering::from_syntax(row.name)? {
                 OperatorLowering::Binary(op) => Some(Self::Binary(op)),
+                OperatorLowering::Call(op) if op.uses_catalog_procedure() => {
+                    Some(Self::JSONExists(op))
+                }
                 OperatorLowering::Dispatched(FunctionDispatch::NumericOperator(op)) => {
                     Some(Self::Numeric(op))
                 }

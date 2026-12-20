@@ -7,6 +7,7 @@
 //! Built-in `pg_operator` rows from `PostgreSQL` 18.4, ordered by OID.
 
 use super::{BuiltinOperator, OperandType};
+use crate::catalog::builtin_routines::{JSONB_EXISTS, JSONB_EXISTS_ALL, JSONB_EXISTS_ANY};
 
 const fn op(
     oid: u32,
@@ -729,9 +730,9 @@ pub const OPERATORS: &[BuiltinOperator] = {
         op(3244, "<=", [JsonB, JsonB, Bool], [3245, 3243], [4041, 336, 386], false, false),
         op(3245, ">=", [JsonB, JsonB, Bool], [3244, 3242], [4042, 337, 398], false, false),
         op(3246, "@>", [JsonB, JsonB, Bool], [3250, 0], [4046, 5040, 5041], false, false),
-        op(3247, "?", [JsonB, Text, Bool], [0, 0], [4047, 5040, 5041], false, false),
-        op(3248, "?|", [JsonB, TextArray, Bool], [0, 0], [4048, 5040, 5041], false, false),
-        op(3249, "?&", [JsonB, TextArray, Bool], [0, 0], [4049, 5040, 5041], false, false),
+        op(3247, "?", [JsonB, Text, Bool], [0, 0], [JSONB_EXISTS.oid as u32, 5040, 5041], false, false),
+        op(3248, "?|", [JsonB, TextArray, Bool], [0, 0], [JSONB_EXISTS_ANY.oid as u32, 5040, 5041], false, false),
+        op(3249, "?&", [JsonB, TextArray, Bool], [0, 0], [JSONB_EXISTS_ALL.oid as u32, 5040, 5041], false, false),
         op(3250, "<@", [JsonB, JsonB, Bool], [3246, 0], [4050, 5040, 5041], false, false),
         op(3276, "<->", [Point, Polygon, Float8], [3289, 0], [3275, 0, 0], false, false),
         op(3284, "||", [JsonB, JsonB, JsonB], [0, 0], [3301, 0, 0], false, false),

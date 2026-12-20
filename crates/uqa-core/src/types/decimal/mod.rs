@@ -21,7 +21,6 @@ mod sampling;
 mod transcendental;
 
 use num_bigint::BigInt;
-use num_traits::Zero;
 
 use coefficient::Coefficient;
 
@@ -156,30 +155,4 @@ fn align_coefficient(coefficient: &BigInt, source_scale: u32, target_scale: u32)
 
 fn pow10(power: u32) -> BigInt {
     BigInt::from(10_u8).pow(power)
-}
-
-/// The coefficient and scale without trailing fractional zeros.
-fn canonical_finite_parts(coefficient: &Coefficient, scale: u32) -> (Coefficient, u32) {
-    if coefficient.is_zero() {
-        return (Coefficient::ZERO, 0);
-    }
-    let mut scale = scale;
-    match coefficient {
-        Coefficient::Word(word) => {
-            let mut word = *word;
-            while scale > 0 && word % 10 == 0 {
-                word /= 10;
-                scale -= 1;
-            }
-            (Coefficient::Word(word), scale)
-        }
-        Coefficient::Big(value) => {
-            let mut coefficient = value.clone();
-            while scale > 0 && (&coefficient % 10_u8).is_zero() {
-                coefficient /= 10_u8;
-                scale -= 1;
-            }
-            (Coefficient::from_big(coefficient), scale)
-        }
-    }
 }

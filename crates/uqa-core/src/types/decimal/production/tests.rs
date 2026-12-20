@@ -240,3 +240,52 @@ fn normalized_coefficient_reservation_includes_integer_division_slack() {
         assert_eq!(budget.used(), 0);
     }
 }
+
+#[test]
+fn decimal_scale_preserves_exact_digits_and_retains_only_the_result() {
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    for (input, display, minimum, expected) in [
+        ("0.000", Some(3), Some(0), "0"),
+        ("-1.005000", Some(6), Some(3), "-1.005"),
+        ("100.000", Some(3), Some(0), "100"),
+        ("1e2", Some(0), Some(0), "100"),
+        (
+            "-1234567890123456789012345678901234567890.00100",
+            Some(5),
+            Some(3),
+            "-1234567890123456789012345678901234567890.001",
+        ),
+        ("NaN", None, None, "NaN"),
+        ("Infinity", None, None, "Infinity"),
+        ("-Infinity", None, None, "-Infinity"),
+    ] {
+        let value = DecimalValue::parse(input).unwrap();
+        assert_eq!(value.display_scale(), display);
+        assert_eq!(value.minimum_scale_with_control(&control).unwrap(), minimum);
+        let trimmed = value.trim_scale_with_control(&control).unwrap();
+        assert_eq!(trimmed.to_sql_string(), expected);
+        assert_eq!(trimmed.display_scale(), minimum);
+        assert_eq!(*trimmed, value);
+        assert_eq!(trimmed.reserved_bytes(), budget.used());
+        assert_eq!(trimmed.retained_bytes(), budget.used());
+    }
+    let value = DecimalValue::parse(&format!("1.{}", "0".repeat(500))).unwrap();
+    let tiny = MemoryBudget::new(1);
+    let denied = ProductionControl::new(&tiny, &token, &token);
+    assert!(value.minimum_scale_with_control(&denied).is_err());
+    assert!(value.trim_scale_with_control(&denied).is_err());
+    assert_eq!(tiny.used(), 0);
+    assert_eq!(
+        value
+            .trim_scale_with_control(&control)
+            .unwrap()
+            .to_sql_string(),
+        "1"
+    );
+    token.cancel();
+    assert!(value.minimum_scale_with_control(&control).is_err());
+    assert!(value.trim_scale_with_control(&control).is_err());
+    assert_eq!(budget.used(), 0);
+}

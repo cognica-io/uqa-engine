@@ -78,14 +78,12 @@ pub fn eval_builtin_function_call_with_control(
     )
 }
 
-fn evaluate(
-    name: &str,
+fn admit_call(
     binding: Option<&FunctionBinding>,
-    arguments: Produced<EvaluatedArguments>,
     control: &ProductionControl<'_>,
     context: &super::EvalContext<'_>,
     evaluation: BuiltinEvaluation,
-) -> Result<Produced<Value>> {
+) -> Result<()> {
     if let Some(error) = binding.and_then(|binding| binding.resolution_error.as_ref()) {
         return Err(error.sql_error());
     }
@@ -104,6 +102,18 @@ fn evaluate(
             }
         }
     }
+    Ok(())
+}
+
+fn evaluate(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    arguments: Produced<EvaluatedArguments>,
+    control: &ProductionControl<'_>,
+    context: &super::EvalContext<'_>,
+    evaluation: BuiltinEvaluation,
+) -> Result<Produced<Value>> {
+    admit_call(binding, control, context, evaluation)?;
     let sequence = crate::catalog::builtin_routines::SequenceFunction::for_call(name, binding);
     let output = crate::catalog::builtin_routines::ValueOutput::for_call(name, binding);
     let name = binding.map_or(name, |binding| binding.name.as_ref());
@@ -130,45 +140,51 @@ fn evaluate(
         return eval_dispatched(binding, dispatch, arguments, control, context, evaluation);
     }
     let collation = FunctionBinding::selected_input_collation(binding);
-    let value = match evaluation {
-        BuiltinEvaluation::Session => {
-            let arguments = arguments
-                .into_uncontrolled()
-                .expect("ordinary bound arguments");
-            let value = super::eval_function_call_inner(
-                name, arguments, context, false, collation, binding,
-            )?;
-            control.finish(value, None)?
-        }
-        BuiltinEvaluation::Admitted => {
-            let identity = crate::semantics::lowercase_function_name_with_control(name, control)?;
-            let name = crate::semantics::native_routine_candidate(&identity);
-            if arguments.iter().any(|(name, _)| name.is_some()) {
-                let Some(positional) = builtin_named_args(name, &arguments, control)? else {
-                    return Err(super::super::diagnostics::unknown_function_error(
-                        name, &arguments,
-                    ));
-                };
-                eval_scalar(
-                    &identity,
-                    &positional,
-                    control,
-                    context,
-                    collation,
-                    sequence,
-                    output,
-                )?
-            } else {
-                let evaluated = MovedArguments::new(arguments, control)?;
-                eval_scalar(
-                    &identity,
-                    &evaluated.values,
-                    control,
-                    context,
-                    collation,
-                    sequence,
-                    output,
-                )?
+    let selected = selected_scalar(name, binding, &arguments, control);
+    let value = if let Some(selected) = selected {
+        selected?
+    } else {
+        match evaluation {
+            BuiltinEvaluation::Session => {
+                let arguments = arguments
+                    .into_uncontrolled()
+                    .expect("ordinary bound arguments");
+                let value = super::eval_function_call_inner(
+                    name, arguments, context, false, collation, binding,
+                )?;
+                control.finish(value, None)?
+            }
+            BuiltinEvaluation::Admitted => {
+                let identity =
+                    crate::semantics::lowercase_function_name_with_control(name, control)?;
+                let name = crate::semantics::native_routine_candidate(&identity);
+                if arguments.iter().any(|(name, _)| name.is_some()) {
+                    let Some(positional) = builtin_named_args(name, &arguments, control)? else {
+                        return Err(super::super::diagnostics::unknown_function_error(
+                            name, &arguments,
+                        ));
+                    };
+                    eval_scalar(
+                        &identity,
+                        &positional,
+                        control,
+                        context,
+                        collation,
+                        sequence,
+                        output,
+                    )?
+                } else {
+                    let evaluated = MovedArguments::new(arguments, control)?;
+                    eval_scalar(
+                        &identity,
+                        &evaluated.values,
+                        control,
+                        context,
+                        collation,
+                        sequence,
+                        output,
+                    )?
+                }
             }
         }
     };
@@ -182,6 +198,26 @@ fn evaluate(
         }
     }
     Ok(value)
+}
+
+fn selected_scalar(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    arguments: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Option<Result<Produced<Value>>> {
+    match arguments {
+        [(None, value)] => crate::catalog::builtin_routines::UnaryFunction::for_call(name, binding)
+            .map(|operation| super::super::scalar_math::evaluate_unary(operation, value, control)),
+        [(None, left), (None, right)] => {
+            let integral = matches!((left, right), (Value::Int(_), Value::Int(_)));
+            crate::catalog::builtin_routines::exact::ExactSignature::for_call(
+                name, binding, integral,
+            )
+            .map(|signature| super::super::scalar_core::exact(signature, left, right, control))
+        }
+        _ => None,
+    }
 }
 
 fn eval_dispatched(
