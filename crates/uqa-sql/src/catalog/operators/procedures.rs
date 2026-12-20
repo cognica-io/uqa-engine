@@ -78,6 +78,36 @@ pub(crate) enum Procedure {
 }
 
 impl Procedure {
+    /// Range arithmetic is closed over one concrete range or multirange family.
+    pub(crate) fn returns_operand_type(&self) -> bool {
+        matches!(self, Self::Operator { operator, .. } if matches!(operator.result, OperandType::AnyRange | OperandType::AnyMultirange))
+    }
+
+    pub(crate) fn result_type(
+        &self,
+        binding: &crate::ast::FunctionBinding,
+        catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<crate::ColumnType>>, crate::SQLError> {
+        if self.returns_operand_type() {
+            let operand = binding
+                .output_types()
+                .into_iter()
+                .flatten()
+                .copied()
+                .find(|&oid| oid != crate::ast::ExpressionPseudoType::Unknown as u32)
+                .ok_or_else(crate::type_resolution::polymorphic_unknown)?;
+            let ty = crate::expr::type_by_oid_with_control(operand, catalog, control)?;
+            return Ok(Some(
+                crate::type_resolution::base_type(&ty).clone_with_control(control)?,
+            ));
+        }
+        crate::catalog::type_metadata::builtin_routine_type_with_control(
+            u32::try_from(self.entry().return_type).expect("bootstrap type OID"),
+            control,
+        )
+    }
+
     pub(crate) fn entry(&self) -> &'static BuiltinRoutineCatalogEntry {
         match self {
             Self::Operator { operator, .. } => operator.procedure(),

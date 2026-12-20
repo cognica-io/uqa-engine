@@ -172,7 +172,7 @@ fn select_binding(
     )?))
 }
 
-pub(super) fn typed_dispatch(
+pub(crate) fn typed_dispatch(
     operation: RangeFunctionOperation,
     left: &ColumnType,
     right: Option<&ColumnType>,
@@ -245,23 +245,13 @@ pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
     if let Some(op) = crate::catalog::operators::CollectionOperator::from_label(local) {
         return Some(op.range());
     }
-    [
-        ("lower", RangeFunctionOperation::Lower),
-        ("upper", RangeFunctionOperation::Upper),
-        ("isempty", RangeFunctionOperation::IsEmpty),
-        ("lower_inc", RangeFunctionOperation::LowerInclusive),
-        ("upper_inc", RangeFunctionOperation::UpperInclusive),
-        ("lower_inf", RangeFunctionOperation::LowerInfinite),
-        ("upper_inf", RangeFunctionOperation::UpperInfinite),
-        ("range_merge", RangeFunctionOperation::Merge),
-        ("multirange", RangeFunctionOperation::Multirange),
-        (
-            crate::catalog::operators::ScalarOperator::Adjacent.label(),
-            RangeFunctionOperation::Adjacent,
-        ),
-    ]
-    .into_iter()
-    .find_map(|(candidate, operation)| local.eq_ignore_ascii_case(candidate).then_some(operation))
+    if crate::catalog::operators::ScalarOperator::Adjacent
+        .label()
+        .eq_ignore_ascii_case(local)
+    {
+        return Some(RangeFunctionOperation::Adjacent);
+    }
+    crate::catalog::builtin_routines::range_operation(name)
 }
 
 pub(super) fn function_type(
@@ -273,26 +263,7 @@ pub(super) fn function_type(
         operation, subtype, ..
     }) = binding.and_then(|binding| binding.dispatch)
     {
-        return Some(match operation {
-            RangeFunctionOperation::Lower | RangeFunctionOperation::Upper => subtype.scalar_type(),
-            RangeFunctionOperation::Merge => ColumnType::Range(subtype),
-            RangeFunctionOperation::Multirange => ColumnType::Multirange(subtype),
-            RangeFunctionOperation::IsEmpty
-            | RangeFunctionOperation::LowerInclusive
-            | RangeFunctionOperation::UpperInclusive
-            | RangeFunctionOperation::LowerInfinite
-            | RangeFunctionOperation::UpperInfinite
-            | RangeFunctionOperation::Overlap
-            | RangeFunctionOperation::Contains
-            | RangeFunctionOperation::ContainedBy
-            | RangeFunctionOperation::ContainsElement
-            | RangeFunctionOperation::ElementContainedBy
-            | RangeFunctionOperation::Adjacent
-            | RangeFunctionOperation::StrictlyLeft
-            | RangeFunctionOperation::StrictlyRight
-            | RangeFunctionOperation::DoesNotExtendRight
-            | RangeFunctionOperation::DoesNotExtendLeft => ColumnType::Boolean,
-        });
+        return Some(result_type(operation, subtype));
     }
     let local = crate::semantics::native_routine_candidate(name);
     if let Some(subtype) = subtype_for_constructor(local) {
@@ -308,16 +279,20 @@ pub(super) fn function_type(
     if !operation.accepts_input(first, argument_types.len()) {
         return None;
     }
-    Some(match operation {
+    Some(result_type(operation, subtype))
+}
+
+fn result_type(operation: RangeFunctionOperation, subtype: RangeSubtype) -> ColumnType {
+    match operation {
         RangeFunctionOperation::Lower | RangeFunctionOperation::Upper => subtype.scalar_type(),
         RangeFunctionOperation::Merge => ColumnType::Range(subtype),
         RangeFunctionOperation::Multirange => ColumnType::Multirange(subtype),
         _ => ColumnType::Boolean,
-    })
+    }
 }
 
 fn range_identity(ty: &ColumnType) -> Option<(RangeSubtype, &'static str, bool)> {
-    match ty {
+    match super::base_type(ty) {
         ColumnType::Range(subtype) => Some((*subtype, subtype.range_name(), false)),
         ColumnType::Multirange(subtype) => Some((*subtype, subtype.multirange_name(), true)),
         ColumnType::Domain { base, .. } => range_identity(base),
@@ -339,4 +314,29 @@ fn subtype_for_constructor(name: &str) -> Option<RangeSubtype> {
         name.eq_ignore_ascii_case(subtype.range_name())
             || name.eq_ignore_ascii_case(subtype.multirange_name())
     })
+}
+
+/// Resolve a bound range call without reconstructing the operation from the source spelling.
+pub(crate) fn range_source_result(
+    binding: &FunctionBinding,
+    inputs: &[Option<ColumnType>],
+    resolver: &dyn FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    match binding.dispatch {
+        Some(FunctionDispatch::Range {
+            operation, subtype, ..
+        }) => Ok(Some(control.finish(
+            result_type(operation, subtype),
+            control.empty_reservation(),
+        )?)),
+        Some(FunctionDispatch::DeclaredRange { .. }) => declared_result(
+            &binding.name,
+            Some(binding),
+            inputs,
+            Some(resolver),
+            control,
+        ),
+        _ => Err(SQLError::Internal("range call lost its input type".into())),
+    }
 }

@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "range_union",
+      "sql": "SELECT * FROM range_union('[1,6)'::int4range,'[3,8)'::int4range)"
+    },
+    {
+      "id": "expr_range_union",
+      "sql": "SELECT range_union('[1,6)'::int4range,'[3,8)'::int4range)"
+    },
+    {
+      "id": "range_intersect",
+      "sql": "SELECT * FROM range_intersect('[1,6)'::int4range,'[3,8)'::int4range)"
+    },
+    {
+      "id": "expr_range_intersect",
+      "sql": "SELECT range_intersect('[1,6)'::int4range,'[3,8)'::int4range)"
+    },
+    {
+      "id": "range_minus",
+      "sql": "SELECT * FROM range_minus('[1,6)'::int4range,'[3,8)'::int4range)"
+    },
+    {
+      "id": "expr_range_minus",
+      "sql": "SELECT range_minus('[1,6)'::int4range,'[3,8)'::int4range)"
+    },
+    {
+      "id": "multirange_union",
+      "sql": "SELECT * FROM multirange_union('{[1,6)}'::int4multirange,'{[3,8)}'::int4multirange)"
+    },
+    {
+      "id": "expr_multirange_union",
+      "sql": "SELECT multirange_union('{[1,6)}'::int4multirange,'{[3,8)}'::int4multirange)"
+    },
+    {
+      "id": "multirange_intersect",
+      "sql": "SELECT * FROM multirange_intersect('{[1,6)}'::int4multirange,'{[3,8)}'::int4multirange)"
+    },
+    {
+      "id": "expr_multirange_intersect",
+      "sql": "SELECT multirange_intersect('{[1,6)}'::int4multirange,'{[3,8)}'::int4multirange)"
+    },
+    {
+      "id": "multirange_minus",
+      "sql": "SELECT * FROM multirange_minus('{[1,6)}'::int4multirange,'{[3,8)}'::int4multirange)"
+    },
+    {
+      "id": "expr_multirange_minus",
+      "sql": "SELECT multirange_minus('{[1,6)}'::int4multirange,'{[3,8)}'::int4multirange)"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT * FROM int4multirange()"
+    },
+    {
+      "id": "ctor",
+      "sql": "SELECT * FROM int4range(2,4)"
+    },
+    {
+      "id": "merge_null_first",
+      "sql": "SELECT * FROM range_merge(NULL,int4range(2,4))"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT * FROM lower(1)"
+    },
+    {
+      "id": "no_type",
+      "sql": "SELECT * FROM lower(NULL)"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT * FROM range_merge('[3,6)'::int4range, '[4,7)')"
+    },
+    {
+      "id": "eq",
+      "sql": "SELECT * FROM range_eq(int4range(1,2),int4range(1,2))"
+    },
+    {
+      "id": "text_in",
+      "sql": "SELECT * FROM lower('int4range')"
+    },
+    {
+      "id": "bad_null",
+      "sql": "SELECT * FROM range_merge(NULL,NULL)"
+    },
+    {
+      "id": "multimerge_null",
+      "sql": "SELECT * FROM range_merge(NULL)"
+    }
+  ]
+}

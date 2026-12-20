@@ -233,28 +233,35 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
         }
         let declared = parameters.canonical_type(index, control)?;
         if parameters.accepts_polymorphic_types() {
-            let compatible = match declared.as_str() {
-                "any" | "anyelement" | "anycompatible" => Some(true),
-                "anyarray" | "anycompatiblearray" => Some(matches!(
-                    base_type(actual_type),
-                    ColumnType::Array(_)
-                        | ColumnType::AnyArray
-                        | ColumnType::Int2Vector
-                        | ColumnType::OidVector
-                )),
-                "anynonarray" => Some(!matches!(
-                    base_type(actual_type),
-                    ColumnType::Array(_)
-                        | ColumnType::AnyArray
-                        | ColumnType::Int2Vector
-                        | ColumnType::OidVector
-                )),
-                "anymultirange" => Some(matches!(
-                    base_type(actual_type),
-                    ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
-                )),
-                "anyenum" => Some(matches!(base_type(actual_type), ColumnType::Enum(_))),
-                _ => None,
+            use crate::type_resolution::routine_signature::{
+                polymorphic_type_from_canonical, RoutinePolymorphicType as P,
+            };
+            let compatible = if declared.as_str() == crate::ast::ExpressionPseudoType::Any.name() {
+                Some(true)
+            } else {
+                polymorphic_type_from_canonical(&declared).map(|input| {
+                    let base = base_type(actual_type);
+                    let array = matches!(
+                        base,
+                        ColumnType::Array(_)
+                            | ColumnType::AnyArray
+                            | ColumnType::Int2Vector
+                            | ColumnType::OidVector
+                    );
+                    match input {
+                        P::AnyElement | P::AnyCompatible => true,
+                        P::AnyArray | P::AnyCompatibleArray => array,
+                        P::AnyNonArray | P::AnyCompatibleNonArray => !array,
+                        P::AnyRange | P::AnyCompatibleRange => {
+                            matches!(base, ColumnType::Range(_) | ColumnType::DeclaredRange(_))
+                        }
+                        P::AnyMultirange | P::AnyCompatibleMultirange => matches!(
+                            base,
+                            ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
+                        ),
+                        P::AnyEnum => matches!(base, ColumnType::Enum(_)),
+                    }
+                })
             };
             if let Some(compatible) = compatible {
                 if !compatible {

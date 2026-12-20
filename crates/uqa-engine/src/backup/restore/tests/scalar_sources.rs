@@ -76,3 +76,66 @@ fn scalar_sources_keep_their_stored_calls_and_null_rows(#[case] provider: Provid
     assert_eq!(expanded[1]["label"], Value::Null);
     assert_eq!(expanded[1]["ord"], Value::Int(2));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE periods(id int PRIMARY KEY, r int4range, m int8multirange);
+                 INSERT INTO periods VALUES (1,'[1,8)','{[1,3),[5,7)}'),(2,'[3,4)','{}'),(3,'empty',NULL);
+                 CREATE VIEW ends AS SELECT id, lo, hi
+                    FROM periods CROSS JOIN LATERAL pg_catalog.lower(r) l(lo)
+                                 CROSS JOIN LATERAL upper(m) h(hi);",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE periods SET r='[4,7)',m='{[8,11)}' WHERE id=1;
+                 DELETE FROM periods WHERE id=2;
+                 INSERT INTO periods VALUES (4,NULL,'{[5,6)}');",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let result = db.sql("SELECT * FROM ends ORDER BY id", &[]).unwrap();
+            assert_eq!(
+                result.column_types.as_slice(),
+                &[
+                    Some(ColumnType::Integer),
+                    Some(ColumnType::Integer),
+                    Some(ColumnType::BigInteger)
+                ]
+            );
+            result
+                .rows
+                .into_iter()
+                .map(|row| (row["id"].clone(), row["lo"].clone(), row["hi"].clone()))
+                .collect::<Vec<_>>()
+        },
+    );
+    use Value::{Int, Null};
+    assert_eq!(
+        before,
+        [
+            (Int(1), Int(1), Int(7)),
+            (Int(2), Int(3), Null),
+            (Int(3), Null, Null)
+        ]
+    );
+    assert_eq!(
+        after,
+        [
+            (Int(1), Int(4), Int(11)),
+            (Int(3), Null, Null),
+            (Int(4), Null, Int(6))
+        ]
+    );
+}

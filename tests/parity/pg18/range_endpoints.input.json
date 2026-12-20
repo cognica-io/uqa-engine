@@ -1,0 +1,176 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "lowerexpr0",
+      "sql": "SELECT lower(int4range(1,4))"
+    },
+    {
+      "id": "lowersource0",
+      "sql": "SELECT * FROM lower(int4range(1,4))"
+    },
+    {
+      "id": "lowerqual0",
+      "sql": "SELECT * FROM pg_catalog.lower(int4range(1,4))"
+    },
+    {
+      "id": "upperexpr0",
+      "sql": "SELECT upper(int4range(1,4))"
+    },
+    {
+      "id": "uppersource0",
+      "sql": "SELECT * FROM upper(int4range(1,4))"
+    },
+    {
+      "id": "upperqual0",
+      "sql": "SELECT * FROM pg_catalog.upper(int4range(1,4))"
+    },
+    {
+      "id": "lowerexpr1",
+      "sql": "SELECT lower(int8range(-2,4))"
+    },
+    {
+      "id": "lowersource1",
+      "sql": "SELECT * FROM lower(int8range(-2,4))"
+    },
+    {
+      "id": "lowerqual1",
+      "sql": "SELECT * FROM pg_catalog.lower(int8range(-2,4))"
+    },
+    {
+      "id": "upperexpr1",
+      "sql": "SELECT upper(int8range(-2,4))"
+    },
+    {
+      "id": "uppersource1",
+      "sql": "SELECT * FROM upper(int8range(-2,4))"
+    },
+    {
+      "id": "upperqual1",
+      "sql": "SELECT * FROM pg_catalog.upper(int8range(-2,4))"
+    },
+    {
+      "id": "lowerexpr2",
+      "sql": "SELECT lower(daterange('2024-01-01','2025-01-02'))"
+    },
+    {
+      "id": "lowersource2",
+      "sql": "SELECT * FROM lower(daterange('2024-01-01','2025-01-02'))"
+    },
+    {
+      "id": "lowerqual2",
+      "sql": "SELECT * FROM pg_catalog.lower(daterange('2024-01-01','2025-01-02'))"
+    },
+    {
+      "id": "upperexpr2",
+      "sql": "SELECT upper(daterange('2024-01-01','2025-01-02'))"
+    },
+    {
+      "id": "uppersource2",
+      "sql": "SELECT * FROM upper(daterange('2024-01-01','2025-01-02'))"
+    },
+    {
+      "id": "upperqual2",
+      "sql": "SELECT * FROM pg_catalog.upper(daterange('2024-01-01','2025-01-02'))"
+    },
+    {
+      "id": "lowerexpr3",
+      "sql": "SELECT lower('empty'::int4range)"
+    },
+    {
+      "id": "lowersource3",
+      "sql": "SELECT * FROM lower('empty'::int4range)"
+    },
+    {
+      "id": "lowerqual3",
+      "sql": "SELECT * FROM pg_catalog.lower('empty'::int4range)"
+    },
+    {
+      "id": "upperexpr3",
+      "sql": "SELECT upper('empty'::int4range)"
+    },
+    {
+      "id": "uppersource3",
+      "sql": "SELECT * FROM upper('empty'::int4range)"
+    },
+    {
+      "id": "upperqual3",
+      "sql": "SELECT * FROM pg_catalog.upper('empty'::int4range)"
+    },
+    {
+      "id": "lowerexpr4",
+      "sql": "SELECT lower('{[1,4)}'::int4multirange)"
+    },
+    {
+      "id": "lowersource4",
+      "sql": "SELECT * FROM lower('{[1,4)}'::int4multirange)"
+    },
+    {
+      "id": "lowerqual4",
+      "sql": "SELECT * FROM pg_catalog.lower('{[1,4)}'::int4multirange)"
+    },
+    {
+      "id": "upperexpr4",
+      "sql": "SELECT upper('{[1,4)}'::int4multirange)"
+    },
+    {
+      "id": "uppersource4",
+      "sql": "SELECT * FROM upper('{[1,4)}'::int4multirange)"
+    },
+    {
+      "id": "upperqual4",
+      "sql": "SELECT * FROM pg_catalog.upper('{[1,4)}'::int4multirange)"
+    },
+    {
+      "id": "lowerexpr5",
+      "sql": "SELECT lower('[1,4)'::numrange)"
+    },
+    {
+      "id": "lowersource5",
+      "sql": "SELECT * FROM lower('[1,4)'::numrange)"
+    },
+    {
+      "id": "lowerqual5",
+      "sql": "SELECT * FROM pg_catalog.lower('[1,4)'::numrange)"
+    },
+    {
+      "id": "upperexpr5",
+      "sql": "SELECT upper('[1,4)'::numrange)"
+    },
+    {
+      "id": "uppersource5",
+      "sql": "SELECT * FROM upper('[1,4)'::numrange)"
+    },
+    {
+      "id": "upperqual5",
+      "sql": "SELECT * FROM pg_catalog.upper('[1,4)'::numrange)"
+    },
+    {
+      "id": "lowerexpr6",
+      "sql": "SELECT lower(NULL::int4multirange)"
+    },
+    {
+      "id": "lowersource6",
+      "sql": "SELECT * FROM lower(NULL::int4multirange)"
+    },
+    {
+      "id": "lowerqual6",
+      "sql": "SELECT * FROM pg_catalog.lower(NULL::int4multirange)"
+    },
+    {
+      "id": "upperexpr6",
+      "sql": "SELECT upper(NULL::int4multirange)"
+    },
+    {
+      "id": "uppersource6",
+      "sql": "SELECT * FROM upper(NULL::int4multirange)"
+    },
+    {
+      "id": "upperqual6",
+      "sql": "SELECT * FROM pg_catalog.upper(NULL::int4multirange)"
+    }
+  ]
+}
