@@ -22,7 +22,8 @@ projected_enum!(FunctionValueBinding {
     Operator as "operator"(value),
     OperatorSyntax as "operator_syntax"(value),
     OperatorNamespace as "operator_namespace"(value),
-    ModelScan as "model_scan"(value)
+    ModelScan as "model_scan"(value),
+    CompositeElement as "composite_element"(value)
 });
 
 projected_struct!(BoundModelScan {

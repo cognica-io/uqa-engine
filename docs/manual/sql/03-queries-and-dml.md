@@ -136,6 +136,8 @@ JOIN (VALUES (1), (3)) AS b(m) ON r.n = b.m
 ORDER BY 1;
 ```
 
+A call in `FROM` that returns a domain over a composite supplies one column per live attribute of the base composite. For example, `FROM f() AS g(a,b)` renames the two attributes by position. In an expression, `g` still has the domain type when no column has that name. The function returns one domain value per result and applies its constraints before field expansion. A NULL result supplies NULL for every field. In a SQL function declared to return this domain, the final statement must return one assignable column. Returning the individual fields as separate columns raises `42P13`.
+
 For a single function with a scalar result, `FROM function(arguments) AS g(v)` exposes each value as `g.v`. An expression can also use `g` itself when no input column has that name. Both references preserve the result type, collation and NULLs. The alias of a function that returns a named composite keeps the composite type even when it has only one field. Multiple functions in `ROWS FROM` and sources with `WITH ORDINALITY` expose an anonymous record. A parenthesized field selection such as `(g).v` requires a composite value and reports `42809` for a scalar.
 
 ```sql execute

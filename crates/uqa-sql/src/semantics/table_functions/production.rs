@@ -41,7 +41,7 @@ pub(super) fn composite_result_type_with_control(
         return Ok(None);
     }
     let ty = routines.resolve_type_name_with_control(name, control)?;
-    Ok(ty.filter(|ty| matches!(**ty, ColumnType::Composite(_))))
+    Ok(ty.filter(|ty| ty.composite_reference().is_some()))
 }
 
 pub(crate) struct FunctionTuple {
@@ -59,11 +59,19 @@ pub(super) fn function_tuple(
     else {
         return Ok(None);
     };
-    let ColumnType::Composite(reference) = &*ty else {
-        unreachable!("selected composite result")
-    };
+    tuple_for_type(routines, ty, control).map(Some)
+}
+
+pub(super) fn tuple_for_type(
+    routines: &dyn RoutineResolution,
+    ty: Produced<ColumnType>,
+    control: &ProductionControl<'_>,
+) -> Result<FunctionTuple, SQLError> {
+    let reference = ty.composite_reference().ok_or_else(|| {
+        SQLError::Internal("selected function result is missing its composite type".into())
+    })?;
     let descriptor = descriptor_with_control(routines.composite_types(), reference.oid, control)?;
-    Ok(Some(FunctionTuple { ty, descriptor }))
+    Ok(FunctionTuple { ty, descriptor })
 }
 
 pub fn user_function_composite_result_with_control(
@@ -162,17 +170,7 @@ fn declared_columns(
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Vec<String>>>, SQLError> {
     match user_function_composite_result_with_control(routines, function, invocation, control)? {
-        Some(descriptor) => columns(
-            descriptor
-                .attributes
-                .iter()
-                .map(|attribute| ColumnName::Written(&attribute.name)),
-            descriptor.attributes.len(),
-            aliases,
-            ordinality,
-            control,
-        )
-        .map(Some),
+        Some(descriptor) => tuple_columns(&descriptor, aliases, ordinality, control).map(Some),
         None => output_columns(function, aliases, ordinality, control),
     }
 }
@@ -305,4 +303,43 @@ pub fn validate_table_function_alias_count_with_control(
         sqlstate: sqlstate.into_parts().0,
         message: message.into_parts().0,
     })
+}
+
+fn tuple_columns(
+    descriptor: &crate::expr::composites::CompositeTypeDescriptor,
+    aliases: &[String],
+    ordinality: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<String>>, SQLError> {
+    columns(
+        descriptor
+            .attributes
+            .iter()
+            .map(|attribute| ColumnName::Written(&attribute.name)),
+        descriptor.attributes.len(),
+        aliases,
+        ordinality,
+        control,
+    )
+}
+
+/// Column definitions identify the caller's anonymous record. A named row
+/// instead reads live attributes from the bound composite descriptor.
+pub fn element_columns_with_control(
+    catalog: Option<&dyn crate::expr::composites::CompositeTypeCatalog>,
+    binding: Option<&crate::ast::FunctionBinding>,
+    aliases: &[String],
+    typed: bool,
+    ordinality: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<Vec<String>>>, SQLError> {
+    if let Some(oid) = binding.and_then(crate::ast::FunctionBinding::composite_element_oid) {
+        let descriptor = descriptor_with_control(catalog, oid, control)?;
+        return tuple_columns(&descriptor, aliases, ordinality, control).map(Some);
+    }
+    if typed {
+        return apply_table_function_aliases_with_control(aliases, &[], ordinality, control)
+            .map(Some);
+    }
+    Ok(None)
 }

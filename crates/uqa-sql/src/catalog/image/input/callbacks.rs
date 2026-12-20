@@ -152,6 +152,10 @@ impl Fields<'_> {
                 }
                 .into(),
             ),
+            crate::catalog::image::COMPOSITE_ELEMENT_TAG => FunctionValueBinding::CompositeElement(
+                std::num::NonZeroU32::new(u32::from_le_bytes(self.binary.array().await?))
+                    .ok_or_else(|| invalid("composite element OID"))?,
+            ),
             _ => return Err(invalid("function value binding tag")),
         };
         Ok(Budgeted::new(Some(Box::new(value)), memory))

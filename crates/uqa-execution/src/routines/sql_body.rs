@@ -372,7 +372,7 @@ fn output_values(
     }
 }
 
-pub(super) fn row_fields(
+pub(crate) fn row_fields(
     value: Value,
     expected: usize,
     engine: Option<&dyn uqa_sql::expr::EngineHook>,

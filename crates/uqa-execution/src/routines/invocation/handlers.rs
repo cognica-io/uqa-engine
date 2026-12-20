@@ -392,9 +392,7 @@ pub(super) fn execute_resolved_table_function(
             )?,
         ),
     };
-    let composite_columns = matches!(declared.declared_type, uqa_sql::ColumnType::Composite(_))
-        .then_some(declared.columns.as_deref())
-        .flatten();
+    let composite_columns = declared.composite_columns();
     let columns = if let Some((columns, _)) = record_definition {
         columns.to_vec()
     } else if let Some(columns) = &composite_columns {
@@ -504,25 +502,61 @@ fn shape_anonymous_record_outcome(
     types: &[String],
     target: &[SQLFunctionResultColumn],
 ) -> Result<SQLTableFunctionResult, SQLError> {
-    let sql_kind = outcome.sql_result_kind;
-    let tuple = sql_kind == Some(SQLFunctionResultKind::Tuple);
-    let validate_types = |source: &[Option<uqa_sql::ColumnType>]| {
-        validate_anonymous_record_result(context.types, source, target, sql_kind)
-    };
-    if tuple {
-        if let Some(source_types) = outcome.anonymous_record_column_types.as_deref() {
-            validate_types(source_types)?;
-        }
-    }
     let source_rows = if returns_set {
         outcome.set_rows
     } else {
         vec![vec![outcome.value]]
     };
+    let rows = shape_record_rows(
+        context,
+        source_rows.into_iter(),
+        types,
+        target,
+        outcome.sql_result_kind,
+        outcome.anonymous_record_column_types.as_deref(),
+    )?;
+    Ok(SQLTableFunctionResult::new(columns.iter().cloned(), rows))
+}
+
+pub(crate) fn record_element_rows(
+    context: &RoutineInvocationContext<'_>,
+    values: Vec<Value>,
+    columns: &[String],
+    types: &[String],
+) -> Result<Vec<Vec<Value>>, SQLError> {
+    let target = anonymous_record_target(context, columns, types)?;
+    uqa_sql::routines::result_check::validate_record_values(&values)?;
+    shape_record_rows(
+        context,
+        values.into_iter().map(|value| vec![value]),
+        types,
+        &target,
+        Some(SQLFunctionResultKind::Value),
+        None,
+    )
+}
+
+fn shape_record_rows(
+    context: &RoutineInvocationContext<'_>,
+    source_rows: impl ExactSizeIterator<Item = Vec<Value>>,
+    types: &[String],
+    target: &[SQLFunctionResultColumn],
+    sql_kind: Option<SQLFunctionResultKind>,
+    source_columns: Option<&[Option<uqa_sql::ColumnType>]>,
+) -> Result<Vec<Vec<Value>>, SQLError> {
+    let tuple = sql_kind == Some(SQLFunctionResultKind::Tuple);
+    let validate_types = |source: &[Option<uqa_sql::ColumnType>]| {
+        validate_anonymous_record_result(context.types, source, target, sql_kind)
+    };
+    if tuple {
+        if let Some(source_types) = source_columns {
+            validate_types(source_types)?;
+        }
+    }
     let mut rows = Vec::with_capacity(source_rows.len());
     for row in source_rows {
         if !tuple && matches!(row.as_slice(), [Value::Null]) {
-            rows.push(vec![Value::Null; columns.len()]);
+            rows.push(vec![Value::Null; target.len()]);
             continue;
         }
         let physical_fields = if let [value] = row.as_slice() {
@@ -552,7 +586,7 @@ fn shape_anonymous_record_outcome(
                     .collect::<Vec<_>>(),
             )?;
         } else if !tuple && physical_fields.is_none() {
-            if let Some(source_types) = outcome.anonymous_record_column_types.as_deref() {
+            if let Some(source_types) = source_columns {
                 validate_types(source_types)?;
             }
         }
@@ -563,27 +597,30 @@ fn shape_anonymous_record_outcome(
             match row.as_slice() {
                 [Value::Record(fields)] => fields.iter().map(|(_, value)| value.clone()).collect(),
                 [Value::Row(values)] => values.values().to_vec(),
-                [Value::Null] => vec![Value::Null; columns.len()],
+                [Value::Null] => vec![Value::Null; target.len()],
                 _ => row,
             }
         };
-        if values.len() != columns.len() {
+        if values.len() != target.len() {
             validate_types(&vec![None; values.len()])?;
             return Err(anonymous_record_shape_error());
         }
-        if outcome.anonymous_record_column_types.is_none() && !has_runtime_descriptor {
+        if source_columns.is_none() && !has_runtime_descriptor {
             let source_types = values
                 .iter()
                 .map(runtime_record_column_type)
                 .collect::<Vec<_>>();
             validate_types(&source_types)?;
         }
-        for (value, type_name) in values.iter_mut().zip(types) {
-            *value = coerce_anonymous_record_value(context.runtime.expressions, value, type_name)?;
+        if sql_kind != Some(SQLFunctionResultKind::Value) {
+            for (value, type_name) in values.iter_mut().zip(types) {
+                *value =
+                    coerce_anonymous_record_value(context.runtime.expressions, value, type_name)?;
+            }
         }
         rows.push(values);
     }
-    Ok(SQLTableFunctionResult::new(columns.iter().cloned(), rows))
+    Ok(rows)
 }
 
 fn anonymous_record_target(

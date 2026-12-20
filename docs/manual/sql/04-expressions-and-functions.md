@@ -765,6 +765,14 @@ The window functions are `row_number`, `rank`, `dense_rank`, `percent_rank`, `cu
 | JSON expansion functions | Key/value or element rows |
 | Registered table callbacks | Schema returned by the callback |
 
+In `FROM unnest(array_expression) AS u`, the argument is a SQL array expression. For a named composite element or a domain over one, the columns of `u` follow the live fields in declaration order, including their types and collations. An alias list renames the columns by position. A NULL element contributes one row of NULL fields. A NULL or empty array contributes no rows. A reference to the entire value `u` retains its element type. Adding `WITH ORDINALITY` or combining multiple functions in `ROWS FROM` makes the complete row an anonymous record.
+
+An anonymous `record[]` argument needs a column definition list such as `AS u(x integer, y text)`. The column names are identifiers and the types describe the expected fields. Omitting this list, or writing one for a named composite, raises `42601`. The first request for a row checks the returned records. Inconsistent descriptors, a different field count or an incompatible field type raise `42804`. Expanding an array does not change the input or the session.
+
+```sql execute
+SELECT u.x, u.y FROM unnest(ARRAY[ROW(1, 'east'::text)]) AS u(x integer, y text);
+```
+
 A column alias list can rename the output columns of `unnest(tsvector)`. The function already declares their types as OUT parameters, so supplying types in the alias list raises `42601`.
 
 `generate_series` has separate two- and three-argument overloads for `integer` and `bigint`; the two-argument form is a distinct function rather than a default argument on the three-argument form. The selected overload determines the output type, so `generate_series(1, 3::bigint)` returns `bigint`. SQL routine bodies, stored views and `ROWS FROM` retain that selected identity across reopening and later search-path shadowing. The corresponding `pg_proc` rows expose the set-returning flag, argument types, result type, row estimate and planner support identity. A zero step reports `22023` `step size cannot equal zero`.

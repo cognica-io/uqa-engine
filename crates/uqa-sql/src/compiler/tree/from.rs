@@ -90,15 +90,17 @@ fn expands_multi_argument_unnest(
     column_definitions: &[Node],
 ) -> Result<bool> {
     let names = extract_strings(&call.funcname)?;
-    Ok(names.as_slice() == ["unnest"]
-        && call.args.len() > 1
-        && call.agg_order.is_empty()
-        && call.agg_filter.is_none()
-        && call.over.is_none()
-        && !call.agg_star
-        && !call.agg_distinct
-        && !call.func_variadic
-        && column_definitions.is_empty())
+    Ok(
+        names.as_slice() == [crate::catalog::builtin_routines::UnnestFunction::NAME]
+            && call.args.len() > 1
+            && call.agg_order.is_empty()
+            && call.agg_filter.is_none()
+            && call.over.is_none()
+            && !call.agg_star
+            && !call.agg_distinct
+            && !call.func_variadic
+            && column_definitions.is_empty(),
+    )
 }
 
 fn compile_table_function(call: &Node, column_definitions: &[Node]) -> Result<TableFunction> {
@@ -168,14 +170,15 @@ fn compile_range_function_members(node: &Node) -> Result<Vec<TableFunction>> {
         ));
     };
     if expands_multi_argument_unnest(raw_call, column_definitions)? {
+        let unnest = crate::catalog::builtin_routines::UnnestFunction::NAME;
         return raw_call
             .args
             .iter()
             .map(|argument| {
                 Ok(TableFunction {
-                    name: "pg_catalog.unnest".into(),
+                    name: format!("{}.{unnest}", crate::catalog::PG_CATALOG_SCHEMA),
                     binding: None,
-                    output_name: "unnest".into(),
+                    output_name: unnest.into(),
                     relations: None,
                     args: vec![compile_expr(argument)?],
                     column_aliases: Vec::new(),

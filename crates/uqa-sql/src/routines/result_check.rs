@@ -53,6 +53,14 @@ pub struct SQLFunctionResultLayout {
     pub columns: Option<Vec<SQLFunctionResultColumn>>,
 }
 
+impl SQLFunctionResultLayout {
+    /// A named row supplies its own attributes even when a domain checks it as one value.
+    pub fn composite_columns(&self) -> Option<&[SQLFunctionResultColumn]> {
+        self.declared_type.composite_reference()?;
+        self.columns.as_deref()
+    }
+}
+
 /// Check the final statement without exposing its execution layout to callers that only validate a definition.
 pub fn check_sql_function_result(
     types: &dyn RoutineTypeCatalog,
@@ -139,12 +147,7 @@ pub fn validate_sql_function_record(
                 types.format_type(target)?
             )));
         };
-        let source_oid = crate::catalog::type_metadata::pg_type_oid(source);
-        let target_oid = crate::catalog::type_metadata::pg_type_oid(target);
-        let source_modifier = crate::catalog::type_metadata::pg_type_modifier(source);
-        let target_modifier = crate::catalog::type_metadata::pg_type_modifier(target);
-        if source_oid != target_oid || (target_modifier >= 0 && source_modifier != target_modifier)
-        {
+        if !compatible_record_field(types, source, target)? {
             return Err(record_mismatch(format!(
                 "Returned type {} at ordinal position {}, but query expects {}.",
                 types.format_type(source)?,
@@ -154,6 +157,30 @@ pub fn validate_sql_function_record(
         }
     }
     Ok(())
+}
+
+/// The `PostgreSQL` function `tupledesc_match` checks binary compatibility without imposing the caller's type modifiers on a returned datum.
+fn compatible_record_field(
+    types: &dyn RoutineTypeCatalog,
+    source: &ColumnType,
+    target: &ColumnType,
+) -> Result<bool, SQLError> {
+    let oid = u32::try_from(crate::catalog::type_metadata::pg_type_oid(target))
+        .map_err(|_| SQLError::Internal("record field OID outside the catalog range".into()))?;
+    if crate::type_resolution::binary_coercible_to_oid(
+        oid,
+        source,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )? {
+        return Ok(true);
+    }
+    Ok(crate::type_resolution::declared_cast(
+        crate::type_resolution::base_type(source),
+        target,
+        types.routine_cast_catalog(),
+        crate::ast::CastContext::Implicit,
+    )
+    .is_some_and(|cast| cast.conversion == crate::catalog::casts::CastConversion::Binary))
 }
 
 fn record_mismatch(detail: String) -> SQLError {
@@ -167,9 +194,17 @@ fn record_mismatch(detail: String) -> SQLError {
 
 /// A SQL set-returning function materializes one record descriptor for all non-null rows before the caller checks the declared result. Inspect borrowed values without copying their fields.
 pub fn validate_sql_function_record_rows(result: &crate::SQLResult) -> Result<(), SQLError> {
+    validate_record_values((0..result.rows.len()).filter_map(|index| result.value_at(index, 0)))
+}
+
+/// A set of record values has a single descriptor before the caller's definition
+/// list is checked, even if individual rows would fail that check independently.
+pub fn validate_record_values<'a>(
+    values: impl IntoIterator<Item = &'a uqa_core::Value>,
+) -> Result<(), SQLError> {
     let mut descriptor = None;
-    for index in 0..result.rows.len() {
-        if let Some(uqa_core::Value::Row(row)) = result.value_at(index, 0) {
+    for value in values {
+        if let uqa_core::Value::Row(row) = value {
             if let Some(fields) = row.field_types() {
                 if descriptor.is_some_and(|previous| previous != fields) {
                     return Err(SQLError::Routine {
@@ -200,11 +235,16 @@ pub fn validate_sql_function_record_identity(
         )));
     }
     for (index, (source, target)) in source.iter().zip(target).enumerate() {
-        let target_modifier = crate::catalog::type_metadata::pg_type_modifier(target);
-        if i64::from(source.oid) == crate::catalog::type_metadata::pg_type_oid(target)
-            && (target_modifier < 0 || i64::from(source.type_modifier) == target_modifier)
-        {
+        if i64::from(source.oid) == crate::catalog::type_metadata::pg_type_oid(target) {
             continue;
+        }
+        if let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type(source.oid)
+            .cloned()
+            .or_else(|| types.resolve_catalog_user_type_by_oid(source.oid))
+        {
+            if compatible_record_field(types, &ty, target)? {
+                continue;
+            }
         }
         let source_name = if source.oid == crate::ast::ExpressionPseudoType::Unknown as u32 {
             crate::ast::ExpressionPseudoType::Unknown.name().into()

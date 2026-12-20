@@ -102,7 +102,7 @@ impl RoutineTypeCatalog for Types {
                 name: "pair_domain".into(),
                 array_oid: Some(16396),
                 oid: 16386,
-                base: Box::new(pair(16384)),
+                base: Box::new(self.resolve_catalog_column_type_name("rb.pair")?),
             }),
             _ => ColumnType::from_sql_name(name),
         }
@@ -456,5 +456,66 @@ fn a_whole_returned_record_preserves_integer_width_and_unknown_field_identity() 
         let error = super::validate_sql_function_record(&Types, &source, &target).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42804"));
         assert_eq!(error.detail(), Some(detail));
+    }
+}
+
+#[test]
+fn composite_domains_keep_one_body_value_and_the_live_tuple_descriptor() {
+    for header in [
+        "FUNCTION f() RETURNS rb.pair_domain",
+        "FUNCTION f() RETURNS SETOF rb.pair_domain",
+        "FUNCTION f(OUT result rb.pair_domain)",
+    ] {
+        let definition = definition(header);
+        let domain = Types
+            .resolve_catalog_column_type_name("rb.pair_domain")
+            .unwrap();
+        let single = AnalyzedResult::Rows(vec![Some(domain.clone())]);
+        let layout = sql_function_result_layout(&Types, &definition, Some(&single)).unwrap();
+        assert_eq!(layout.kind, SQLFunctionResultKind::Value);
+        assert_eq!(layout.declared_type, domain);
+        assert_eq!(
+            layout.declared_type.composite_reference(),
+            Types
+                .resolve_catalog_column_type_name("rb.pair")
+                .unwrap()
+                .composite_reference()
+        );
+        let columns = layout.columns.unwrap();
+        assert_eq!(columns.len(), 2);
+        assert_eq!(columns[0].name, "a");
+        assert_eq!(columns[0].ty, ColumnType::Integer);
+        assert_eq!(columns[1].name, "b");
+        assert_eq!(columns[1].ty, ColumnType::Text);
+    }
+}
+
+#[test]
+fn whole_record_fields_use_implicit_binary_casts_and_ignore_type_modifiers() {
+    let source = [
+        Some(ColumnType::Varchar(Some(5))),
+        Some(ColumnType::Varchar(Some(3))),
+        Some(ColumnType::Text),
+        Some(ColumnType::Integer),
+    ];
+    let target = [
+        ColumnType::Varchar(Some(2)),
+        ColumnType::Text,
+        ColumnType::Varchar(Some(2)),
+        ColumnType::Oid,
+    ];
+    let descriptor = source
+        .each_ref()
+        .map(|ty| crate::catalog::type_metadata::record_field_type(ty.as_ref(), None));
+    super::validate_sql_function_record(&Types, &source, &target).unwrap();
+    super::validate_sql_function_record_identity(&Types, &descriptor, &target).unwrap();
+
+    // An implicit conversion that calls a function cannot reinterpret the existing field.
+    let target = [ColumnType::BigInteger];
+    for result in [
+        super::validate_sql_function_record(&Types, &source[3..], &target),
+        super::validate_sql_function_record_identity(&Types, &descriptor[3..], &target),
+    ] {
+        assert_eq!(result.unwrap_err().sqlstate(), Some("42804"));
     }
 }

@@ -114,6 +114,25 @@ pub(crate) fn table_function_columns(
         let result = user_function_types(routines, function, request.user_invocation, control)?;
         tuple = result.1;
         result.0
+    } else if let Some(oid) = request
+        .binding
+        .and_then(crate::ast::FunctionBinding::composite_element_oid)
+    {
+        let [argument] = request.args else {
+            return Err(SQLError::Internal("invalid composite element call".into()));
+        };
+        let ty = element_type(argument, input, params, resolver, control)?
+            .filter(|ty| {
+                ty.composite_reference()
+                    .is_some_and(|reference| reference.oid == oid)
+            })
+            .ok_or_else(|| {
+                SQLError::Internal("array element and selected tuple descriptor differ".into())
+            })?;
+        let selected = super::production::tuple_for_type(routines, ty, control)?;
+        let types = tuple_types(&selected, control)?;
+        tuple = Some(selected);
+        types
     } else {
         builtin_types(routines, request, input, params, resolver, control)?
     };
@@ -314,14 +333,7 @@ fn user_function_types<'a>(
     )?
     .flatten()
     {
-        for attribute in &tuple.descriptor.attributes {
-            push_type(
-                &mut output,
-                Some(attribute.ty.clone_with_control(control)?),
-                control,
-            )?;
-        }
-        return Ok((output, Some(tuple)));
+        return Ok((tuple_types(&tuple, control)?, Some(tuple)));
     }
     let outputs = function
         .def
@@ -406,5 +418,21 @@ fn series_types<'a>(
         .flatten();
     let mut output = ProductionVec::new(*control);
     push_type(&mut output, ty, control)?;
+    Ok(output)
+}
+
+fn tuple_types<'a>(
+    tuple: &FunctionTuple,
+    control: &ProductionControl<'a>,
+) -> Result<Types<'a>, SQLError> {
+    let mut output = ProductionVec::new(*control);
+    output.reserve(tuple.descriptor.attributes.len())?;
+    for attribute in &tuple.descriptor.attributes {
+        push_type(
+            &mut output,
+            Some(attribute.ty.clone_with_control(control)?),
+            control,
+        )?;
+    }
     Ok(output)
 }

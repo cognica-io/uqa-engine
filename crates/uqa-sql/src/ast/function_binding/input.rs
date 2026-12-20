@@ -92,6 +92,7 @@ impl<'a> Input<'a, '_> {
                 let content = input.content(token)?;
                 if flattened.is_none() {
                     match key {
+                        "composite_element" => flattened = Some(("composite_element", content)),
                         "model_scan" => flattened = Some(("model_scan", content)),
                         "operator_namespace" => flattened = Some(("operator_namespace", content)),
                         "operator_syntax" => flattened = Some(("operator_syntax", content)),

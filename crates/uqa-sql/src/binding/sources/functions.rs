@@ -284,23 +284,8 @@ impl SchemaScope {
             )?;
             return Ok((columns, false));
         }
-        let registered_columns = if user_function.is_none() {
-            routines.registered_table_function_columns_with_control(name, &control)?
-        } else {
-            None
-        };
+        let registered_columns = registered_columns(routines, user_function, name, &control)?;
         let declared_host_columns = registered_columns.is_some();
-        if registered_columns
-            .as_ref()
-            .is_some_and(|columns| columns.is_empty())
-        {
-            return Err(SQLError::TypeMismatch(
-                control
-                    .format(format_args!("table function `{name}` declares no columns"))?
-                    .into_parts()
-                    .0,
-            ));
-        }
         let catalog_columns = if !self.validate_references && binding.is_none() {
             super::super::catalog_sources::user_function_output_columns_with_control(
                 self.catalog.as_ref(),
@@ -322,6 +307,15 @@ impl SchemaScope {
                 *ordinality,
                 &control,
             )?
+        } else if let Some(columns) = crate::semantics::element_columns_with_control(
+            routines.composite_types(),
+            binding,
+            column_aliases,
+            !source.column_types.is_empty(),
+            *ordinality,
+            &control,
+        )? {
+            columns
         } else {
             match registered_columns.or(catalog_columns) {
                 Some(columns) => crate::semantics::apply_table_function_aliases_with_control(
@@ -491,4 +485,29 @@ impl SchemaScope {
             Ok(schema)
         }
     }
+}
+
+fn registered_columns(
+    routines: &dyn RoutineResolution,
+    user_function: Option<&ControlledUserTableFunction>,
+    name: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<Produced<Vec<String>>>, SQLError> {
+    let registered_columns = if user_function.is_none() {
+        routines.registered_table_function_columns_with_control(name, control)?
+    } else {
+        None
+    };
+    if registered_columns
+        .as_ref()
+        .is_some_and(|columns| columns.is_empty())
+    {
+        return Err(SQLError::TypeMismatch(
+            control
+                .format(format_args!("table function `{name}` declares no columns"))?
+                .into_parts()
+                .0,
+        ));
+    }
+    Ok(registered_columns)
 }

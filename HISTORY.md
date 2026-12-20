@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- SQL expands functions that return domains over composite types and `unnest` over composite and record arrays into fields in `FROM`. Whole-row references retain the declared type, and anonymous records require matching column definitions.
 - The Node.js in-memory `Engine` constructor rejects file paths and excess arguments before loading the native addon. It still accepts an optional extension registry.
 - `unnest(tsvector)` uses its declared OUT columns and rejects a redundant column definition list.
 - A scalar table function keeps its result type when its column is renamed. A reference to the source alias reads the value, including its collation and SQL NULLs.

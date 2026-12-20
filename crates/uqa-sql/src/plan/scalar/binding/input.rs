@@ -98,6 +98,9 @@ impl Lowering<'_> {
             FunctionValueBinding::OperatorNamespace(oid) => {
                 FunctionValueBinding::OperatorNamespace(*oid)
             }
+            FunctionValueBinding::CompositeElement(oid) => {
+                FunctionValueBinding::CompositeElement(*oid)
+            }
             FunctionValueBinding::Operator(oid) => FunctionValueBinding::Operator(*oid),
             FunctionValueBinding::OutputTypes(types) => {
                 FunctionValueBinding::OutputTypes(map_from!(self, types.iter(), work, |oid| *oid))

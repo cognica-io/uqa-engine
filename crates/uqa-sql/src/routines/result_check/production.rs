@@ -134,7 +134,7 @@ fn declared_fields(
         }
         None => control.finish(ColumnType::Void, control.empty_reservation())?,
     };
-    let (kind, columns) = match &*declared_type {
+    let (kind, columns) = match crate::type_resolution::base_type(&declared_type) {
         ColumnType::Void => (SQLFunctionResultKind::Void, None),
         ColumnType::Record => (SQLFunctionResultKind::Tuple, None),
         ColumnType::Composite(reference) => {
@@ -152,7 +152,14 @@ fn declared_fields(
                     control,
                 )?)?;
             }
-            (SQLFunctionResultKind::Tuple, Some(columns.finish()?))
+            // A domain must be returned as one checked value by the body.
+            // Only the range entry expands that value into the underlying fields.
+            let kind = if matches!(*declared_type, ColumnType::Domain { .. }) {
+                SQLFunctionResultKind::Value
+            } else {
+                SQLFunctionResultKind::Tuple
+            };
+            (kind, Some(columns.finish()?))
         }
         _ => (SQLFunctionResultKind::Value, None),
     };

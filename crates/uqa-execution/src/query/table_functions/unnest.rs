@@ -19,10 +19,11 @@ pub(super) fn rows(
     context: &TableFunctionContext<'_>,
     call: &TableFunctionCall<'_>,
     schema: &RowSchema,
+    width: usize,
     mut values: Vec<Value>,
 ) -> Result<PhysicalProjectRows, SQLError> {
     if function == UnnestFunction::Array {
-        return unnest_rows(values);
+        return array_rows(context, call, width, values);
     }
     let Some(value) = values.pop() else {
         return Err(SQLError::Internal("selected unnest has no argument".into()));
@@ -113,4 +114,47 @@ fn array(elements: Vec<Value>, element_oid: u32) -> Value {
             .expect("one-dimensional lexeme metadata")
             .with_element_type_oid(Some(element_oid)),
     )
+}
+
+fn array_rows(
+    context: &TableFunctionContext<'_>,
+    call: &TableFunctionCall<'_>,
+    width: usize,
+    values: Vec<Value>,
+) -> Result<PhysicalProjectRows, SQLError> {
+    let named = call
+        .binding
+        .and_then(uqa_sql::ast::FunctionBinding::composite_element_oid)
+        .is_some();
+    if !named && call.column_types.is_empty() {
+        return unnest_rows(values);
+    }
+    let [value]: [Value; 1] = values
+        .try_into()
+        .map_err(|_| SQLError::Internal("invalid composite array invocation".into()))?;
+    let resources = context.routines.runtime.planning_resources()?;
+    let control = resources.control();
+    let values = super::values::array_elements(value, &control)?;
+    if named {
+        let mut values = values;
+        for value in &mut values {
+            control.check()?;
+            if let Value::Datum(datum) = value {
+                *value = uqa_sql::expr::datums::read_with_catalog(datum, Some(context.eval_hook))?;
+            }
+        }
+        return Ok(SQLRowStream::new(values.into_iter().map(move |value| {
+            crate::routines::sql_body::row_fields(value, width, None).map(PhysicalRow::from_values)
+        })));
+    }
+    let rows = crate::routines::invocation::record_element_rows(
+        &context.routines,
+        values,
+        call.column_aliases,
+        call.column_types,
+    )?;
+    Ok(SQLRowStream::new(
+        rows.into_iter()
+            .map(|row| Ok(PhysicalRow::from_values(row))),
+    ))
 }

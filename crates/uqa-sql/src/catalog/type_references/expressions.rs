@@ -111,6 +111,9 @@ impl TypeReferences<'_> {
                 self.stored_name_with_work(ty, work).await?;
             }
         }
+        if let Some(oid) = binding.composite_element_oid() {
+            self.type_oid(oid)?;
+        }
         match binding.dispatch {
             Some(FunctionDispatch::Enum { type_oid, .. }) => {
                 self.claim(type_oid, UserTypeKind::Enum)?;
