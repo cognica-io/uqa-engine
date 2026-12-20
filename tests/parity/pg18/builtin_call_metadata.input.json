@@ -1,0 +1,32 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "metadata",
+      "sql": "SELECT oid, proname, pronamespace, proowner, prolang, procost, prorows, provariadic, prokind, prosecdef, proleakproof, proisstrict, proretset, provolatile, proparallel, pronargs, pronargdefaults, prorettype, proargtypes, proallargtypes, proargmodes, proargnames, prosrc, proargdefaults::text FROM pg_catalog.pg_proc WHERE oid IN (1215,1348,1993,2082,2083,2307,3024,3025,3026,3027,3028,3029,3329,3403,3775,3829,4282,4285,4288,4291,4294,4297,6348,6349,6350) ORDER BY oid"
+    },
+    {
+      "id": "defaults",
+      "sql": "SELECT pg_catalog.pg_stat_reset_slru(), pg_catalog.pg_stat_reset_shared()"
+    },
+    {
+      "id": "arity",
+      "sql": "SELECT pg_catalog.pg_stat_reset_slru('one','two')"
+    },
+    {
+      "id": "register",
+      "sql": "SELECT 'pg_catalog.pg_stat_reset_slru(text)'::regprocedure, 'pg_catalog.pg_stat_reset_shared(text)'::regprocedure"
+    },
+    {
+      "id": "privileges",
+      "sql": "SELECT has_function_privilege('pg_catalog.pg_stat_reset_slru(text)','EXECUTE'), has_function_privilege('pg_catalog.int4multirange(int4range[])','EXECUTE')"
+    },
+    {
+      "id": "constructor",
+      "sql": "SELECT * FROM pg_catalog.int4multirange(VARIADIC ARRAY[int4range(1,3),int4range(3,5)])"
+    }
+  ]
+}

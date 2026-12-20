@@ -13,7 +13,8 @@ fn check_expression_identities_match_postgresql(
     #[case] provider: usize,
     #[values(
         include_str!("../../../../../tests/parity/pg18/sql_value_constraints.expected.json"),
-        include_str!("../../../../../tests/parity/pg18/variadic_null_counts.expected.json")
+        include_str!("../../../../../tests/parity/pg18/variadic_null_counts.expected.json"),
+        include_str!("../../../../../tests/parity/pg18/builtin_call_metadata.expected.json")
     )]
     transcript: &str,
 ) {

@@ -53,6 +53,18 @@ pub(super) fn resolve_overload_with_control(
         argument_types,
         control,
     )?;
+    // A keyword and an ordinary call can select the same procedure. Keep the syntax
+    // that determines how the expression is evaluated and stored.
+    let keyword = binding
+        .filter(|b| builtin_oid.is_some() && b.builtin_oid == builtin_oid)
+        .and_then(FunctionBinding::sql_value);
+    let value_memory = if keyword.is_some() {
+        control.reserve(size_of::<crate::ast::FunctionValueBinding>())?
+    } else {
+        control.empty_reservation()
+    };
+    let value_binding =
+        keyword.map(|value| Box::new(crate::ast::FunctionValueBinding::SQLValue(value)));
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (invocation, invocation_memory) = invocation.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
@@ -69,7 +81,7 @@ pub(super) fn resolve_overload_with_control(
                     builtin: true,
                     dispatch: None,
                     invocation,
-                    value_binding: None,
+                    value_binding,
                     resolution_error: None,
                     input_collation: None,
                 },
@@ -80,7 +92,7 @@ pub(super) fn resolve_overload_with_control(
                 precedes_pg_catalog: false,
             },
             control.combine(
-                invocation_memory,
+                control.combine(invocation_memory, value_memory),
                 control.combine(name_memory, control.combine(return_memory, types_memory)),
             ),
         )

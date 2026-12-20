@@ -188,6 +188,21 @@ mod tests {
     fn operator_catalog_references_resolve_in_both_directions() {
         for op in OPERATORS {
             assert_eq!(builtin_operator(op.oid), Some(op));
+            let procedure = op.procedure();
+            let inputs = [op.left, op.right]
+                .into_iter()
+                .filter(|ty| *ty != OperandType::Absent)
+                .map(|ty| ty as i64);
+            assert!(
+                inputs.eq(procedure.argument_types.iter().copied()),
+                "operator {}",
+                op.oid
+            );
+            assert_eq!(
+                procedure.return_type, op.result as i64,
+                "operator {}",
+                op.oid
+            );
             if op.commutator != 0 {
                 assert_eq!(builtin_operator(op.commutator).unwrap().commutator, op.oid);
             }

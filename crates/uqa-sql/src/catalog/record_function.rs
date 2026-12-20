@@ -552,6 +552,7 @@ impl CatalogRecord {
                 Self::CopyLogicalSlotTemporary => "pg_copy_logical_replication_slot_b",
                 Self::CopyLogicalSlotPlugin => "pg_copy_logical_replication_slot_a",
                 Self::MCVListItems => "pg_stats_ext_mcvlist_items",
+                Self::FileSettings => "show_all_file_settings",
                 _ => identity.name,
             },
         }
