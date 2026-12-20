@@ -1,0 +1,586 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT jsonb_hash('1'::jsonb) = jsonb_hash('1.00'::jsonb) AS equal_hash",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "equal_hash"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "hash_doc"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_to_recordset('[{\"a\": 1}, {\"a\": 2}]') AS r(a int)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_doc"
+    },
+    {
+      "sql": "CREATE TYPE typed_event AS (a int,b text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT jsonb_populate_recordset(NULL::typed_event,'[{\"a\":1},{\"b\":2}]') AS v",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            18722
+          ],
+          "rows": [
+            [
+              "(1,)"
+            ],
+            [
+              "(,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "targets"
+    },
+    {
+      "sql": "SELECT json_to_recordset('[{\"a\":1}]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "could not determine row type for result of json_to_recordset",
+        "detail": null,
+        "hint": "Provide a non-null record argument, or call the function in the FROM clause using a column definition list."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "SELECT (json_populate_record(NULL::typed_event,'{\"b\":\"ok\"}')).b",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "b"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ok"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "prop"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_populate_record_valid(NULL::typed_event, '{\"a\":\"bad\"}') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_record_valid",
+            "ordinality"
+          ],
+          "type_oids": [
+            16,
+            20
+          ],
+          "rows": [
+            [
+              "f",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar_as_source"
+    },
+    {
+      "sql": "CREATE VIEW typed_event_view AS SELECT jsonb_populate_record(NULL::typed_event,'{\"a\":12}') AS event",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "renamed"
+    },
+    {
+      "sql": "ALTER TYPE typed_event RENAME TO named_event",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT * FROM typed_event_view",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "event"
+          ],
+          "type_oids": [
+            18722
+          ],
+          "rows": [
+            [
+              "(12,)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT pg_typeof(event) AS name FROM typed_event_view",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "named_event"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "name"
+    },
+    {
+      "sql": "CREATE SCHEMA other",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TYPE other.named_event AS (b integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "new_type"
+    },
+    {
+      "sql": "SET search_path=other,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT pg_typeof(event) AS name,event FROM typed_event_view",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "event"
+          ],
+          "type_oids": [
+            2206,
+            18722
+          ],
+          "rows": [
+            [
+              "public.named_event",
+              "(12,)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "visible"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_populate_record(NULL::public.named_event,'{\"a\":3}') AS r",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            18722
+          ],
+          "rows": [
+            [
+              "(3,)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_populate_record(NULL::named_event,'{\"b\":1}') AS r",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            18730
+          ],
+          "rows": [
+            [
+              "(1)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "CREATE TYPE one_label AS (tag text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "single"
+    },
+    {
+      "sql": "SELECT json_populate_recordset(NULL::one_label,'[{\"tag\":\"A\"},{\"tag\":\"B\"}]') AS label",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            18733
+          ],
+          "rows": [
+            [
+              "(A)"
+            ],
+            [
+              "(B)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "one_set"
+    },
+    {
+      "sql": "SELECT pg_typeof(label),label FROM (SELECT jsonb_populate_recordset(NULL::one_label,'[{\"tag\":\"C\"}]') AS label) s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "label"
+          ],
+          "type_oids": [
+            2206,
+            18733
+          ],
+          "rows": [
+            [
+              "one_label",
+              "(C)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "one_type"
+    },
+    {
+      "sql": "SELECT unnest(ARRAY[ROW('A')::one_label,ROW('B')::one_label]) AS label",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            18733
+          ],
+          "rows": [
+            [
+              "(A)"
+            ],
+            [
+              "(B)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_element"
+    },
+    {
+      "sql": "SELECT jsonb_populate_recordset(NULL::one_label,NULL)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_populate_recordset"
+          ],
+          "type_oids": [
+            18733
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "srf_null"
+    },
+    {
+      "sql": "SELECT jsonb_populate_record(NULL::bigint,'{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "first argument of jsonb_populate_record must be a row type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_base"
+    },
+    {
+      "sql": "SELECT jsonb_to_recordset(NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "could not determine row type for result of jsonb_to_recordset",
+        "detail": null,
+        "hint": "Provide a non-null record argument, or call the function in the FROM clause using a column definition list."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_null"
+    },
+    {
+      "sql": "SELECT jsonb_to_recordset('[]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "could not determine row type for result of jsonb_to_recordset",
+        "detail": null,
+        "hint": "Provide a non-null record argument, or call the function in the FROM clause using a column definition list."
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_empty"
+    },
+    {
+      "sql": "SELECT * FROM typed_event_view",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "event"
+          ],
+          "type_oids": [
+            18722
+          ],
+          "rows": [
+            [
+              "(12,)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

@@ -39,10 +39,9 @@ pub(crate) fn resolve_table_function_binding_for_types_with_control(
             .resolve_table_function_overload_with_builtins_and_control(
                 name, None, call, &builtins, control,
             )?
-            .map(|resolved| {
-                select_element_descriptor(&resolved.binding, call.argument_types, control)
-            })
-            .transpose();
+            .map(|resolved| resolved.binding.clone_with_control(control))
+            .transpose()
+            .map_err(Into::into);
     }
     let builtin_surface = is_builtin_table_function(&builtin)
         || crate::registry::is_operator_join_table_function(&builtin)
@@ -79,7 +78,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
     control.check()?;
     let mut output = ProductionVec::new(*control);
     use crate::catalog::{builtin_routines::with_catalog_name, record_function::CatalogRecord};
-    if let Some(function) = crate::catalog::builtin_routines::JSONFunction::table(name, None) {
+    if let Some(function) = crate::catalog::builtin_routines::JSONFunction::source(name, None) {
         if let Some(declaration) =
             BuiltinFunctionOverload::from_catalog_entry(&function.entry, arguments.len(), control)?
         {
@@ -174,32 +173,4 @@ pub(super) fn builtin_table_function_overloads_with_control(
         ),
     )?)?;
     Ok(output.finish()?)
-}
-
-fn select_element_descriptor(
-    binding: &FunctionBinding,
-    arguments: &[Option<ColumnType>],
-    control: &ProductionControl<'_>,
-) -> Result<Produced<FunctionBinding>, SQLError> {
-    use crate::ast::FunctionValueBinding;
-    use crate::catalog::builtin_routines::UnnestFunction;
-
-    let selected = binding.clone_with_control(control)?;
-    let [Some(argument)] = arguments else {
-        return Ok(selected);
-    };
-    if UnnestFunction::for_call(&binding.name, Some(binding)) != Some(UnnestFunction::Array) {
-        return Ok(selected);
-    }
-    let Some(reference) = crate::type_resolution::array_element_type(argument)
-        .and_then(ColumnType::composite_reference)
-    else {
-        return Ok(selected);
-    };
-    let oid = std::num::NonZeroU32::new(reference.oid)
-        .ok_or_else(|| SQLError::Internal("invalid array composite type OID".into()))?;
-    let header = control.reserve(size_of::<FunctionValueBinding>())?;
-    let (mut binding, memory) = selected.into_parts();
-    binding.value_binding = Some(Box::new(FunctionValueBinding::CompositeElement(oid)));
-    Ok(control.finish(binding, control.combine(header, memory))?)
 }

@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "anonymous",
+      "sql": "SELECT json_populate_record(ROW(1,2),'{\"f2\":4}')"
+    },
+    {
+      "id": "anon_key",
+      "sql": "SELECT * FROM json_populate_record(ROW(1,2),'{\"a\":4,\"b\":5}') AS t(a int,b int)"
+    },
+    {
+      "id": "anon_arity",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f1\":4}') AS t(a int)"
+    },
+    {
+      "id": "anon_mismatch",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f2\":4}') AS t(a int,b text)"
+    },
+    {
+      "id": "anon_set",
+      "sql": "SELECT * FROM jsonb_populate_recordset(ROW(1,2),'[{\"f2\":4},{\"a\":5}]') AS t(a int,b int)"
+    },
+    {
+      "id": "typed_null",
+      "sql": "SELECT jsonb_populate_record(ROW(NULL::varchar(4),2),'{\"f1\":\"abc\"}')"
+    },
+    {
+      "id": "anon_empty",
+      "sql": "SELECT json_populate_record(ROW(1,2),NULL)"
+    },
+    {
+      "id": "anon_valid",
+      "sql": "SELECT jsonb_populate_record_valid(ROW(1,2),'{\"f1\":\"abc\"}')"
+    },
+    {
+      "id": "anon_unknown",
+      "sql": "SELECT jsonb_populate_record(NULL,'{}')"
+    },
+    {
+      "id": "anon_invalid",
+      "sql": "SELECT jsonb_populate_record(1,'{}')"
+    },
+    {
+      "id": "json_dims",
+      "sql": "SELECT * FROM json_to_record('{\"x\":[[[1]],2]}') AS t(x int[])"
+    },
+    {
+      "id": "jsonb_dims",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[[1]],[[2],3]]}') AS t(x int[])"
+    },
+    {
+      "id": "jsonb_dims_empty",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[],[1]]}') AS t(x int[])"
+    },
+    {
+      "id": "json_json",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[1,[2]]}') AS t(x jsonb[])"
+    }
+  ]
+}

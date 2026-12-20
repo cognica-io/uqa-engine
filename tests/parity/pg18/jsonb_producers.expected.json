@@ -1,0 +1,1017 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE json_output AS (v jsonb)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "row_type"
+    },
+    {
+      "sql": "CREATE TABLE produced (source text,v jsonb)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "storage"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'json_to_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL json_to_record(src.elem::json) AS r(v jsonb)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "json_to_record"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'json_populate_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL json_populate_record(NULL::json_output,src.elem::json) AS r",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "json_populate_record"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'json_to_recordset',r.v FROM json_to_recordset('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r(v jsonb)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "json_to_recordset"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'json_populate_recordset',r.v FROM json_populate_recordset(NULL::json_output,'[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "json_populate_recordset"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'jsonb_to_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL jsonb_to_record(src.elem::jsonb) AS r(v jsonb)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_to_record"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'jsonb_populate_record',r.v FROM json_array_elements('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS src(elem) CROSS JOIN LATERAL jsonb_populate_record(NULL::json_output,src.elem::jsonb) AS r",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_populate_record"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'jsonb_to_recordset',r.v FROM jsonb_to_recordset('[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r(v jsonb)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_to_recordset"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'jsonb_populate_recordset',r.v FROM jsonb_populate_recordset(NULL::json_output,'[{\"v\":1},{\"v\":1.0},{\"v\":\"s\"},{\"v\":true},{\"v\":[1]},{\"v\":{\"a\":1}}]') AS r",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_populate_recordset"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'each',value FROM jsonb_each('{\"a\":1,\"b\":1.0,\"c\":\"s\",\"d\":true,\"e\":[1],\"f\":{\"a\":1}}')",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "each"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'path',v FROM jsonb_path_query('[1,1.0,\"s\",true,[1],{\"a\":1}]','$[*]') AS q(v)",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "INSERT INTO produced SELECT 'array',value FROM jsonb_array_elements('[1,1.0,\"s\",true,[1],{\"a\":1}]')",
+      "command_tags": [
+        "INSERT 0 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "array"
+    },
+    {
+      "sql": "SELECT source,count(*),count(DISTINCT v) FROM produced GROUP BY source ORDER BY source",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source",
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "array",
+              "6",
+              "5"
+            ],
+            [
+              "each",
+              "6",
+              "5"
+            ],
+            [
+              "json_populate_record",
+              "6",
+              "5"
+            ],
+            [
+              "json_populate_recordset",
+              "6",
+              "5"
+            ],
+            [
+              "json_to_record",
+              "6",
+              "5"
+            ],
+            [
+              "json_to_recordset",
+              "6",
+              "5"
+            ],
+            [
+              "jsonb_populate_record",
+              "6",
+              "5"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "6",
+              "5"
+            ],
+            [
+              "jsonb_to_record",
+              "6",
+              "5"
+            ],
+            [
+              "jsonb_to_recordset",
+              "6",
+              "5"
+            ],
+            [
+              "path",
+              "6",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "groups"
+    },
+    {
+      "sql": "SELECT a.source,count(*) FROM produced a JOIN produced b ON a.v=b.v WHERE b.source='path' GROUP BY a.source ORDER BY a.source",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "array",
+              "8"
+            ],
+            [
+              "each",
+              "8"
+            ],
+            [
+              "json_populate_record",
+              "8"
+            ],
+            [
+              "json_populate_recordset",
+              "8"
+            ],
+            [
+              "json_to_record",
+              "8"
+            ],
+            [
+              "json_to_recordset",
+              "8"
+            ],
+            [
+              "jsonb_populate_record",
+              "8"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "8"
+            ],
+            [
+              "jsonb_to_record",
+              "8"
+            ],
+            [
+              "jsonb_to_recordset",
+              "8"
+            ],
+            [
+              "path",
+              "8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "join"
+    },
+    {
+      "sql": "SELECT v,count(*) FROM produced WHERE v <> '1'::jsonb GROUP BY v ORDER BY v",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "count"
+          ],
+          "type_oids": [
+            3802,
+            20
+          ],
+          "rows": [
+            [
+              "\"s\"",
+              "11"
+            ],
+            [
+              "true",
+              "11"
+            ],
+            [
+              "[1]",
+              "11"
+            ],
+            [
+              "{\"a\": 1}",
+              "11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordered"
+    },
+    {
+      "sql": "CREATE INDEX value_lookup ON produced(v)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "SELECT source,count(*) FROM produced WHERE v='1.0'::jsonb GROUP BY source ORDER BY source",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "array",
+              "2"
+            ],
+            [
+              "each",
+              "2"
+            ],
+            [
+              "json_populate_record",
+              "2"
+            ],
+            [
+              "json_populate_recordset",
+              "2"
+            ],
+            [
+              "json_to_record",
+              "2"
+            ],
+            [
+              "json_to_recordset",
+              "2"
+            ],
+            [
+              "jsonb_populate_record",
+              "2"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "2"
+            ],
+            [
+              "jsonb_to_record",
+              "2"
+            ],
+            [
+              "jsonb_to_recordset",
+              "2"
+            ],
+            [
+              "path",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT DISTINCT v FROM produced WHERE v>'1'::jsonb ORDER BY v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "true"
+            ],
+            [
+              "[1]"
+            ],
+            [
+              "{\"a\": 1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordered_index"
+    },
+    {
+      "sql": "SELECT source,v,jsonb_hash(v),jsonb_hash_extended(v,123456789::bigint),count(*) FROM produced GROUP BY source,v ORDER BY source,v",
+      "command_tags": [
+        "SELECT 55"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source",
+            "v",
+            "jsonb_hash",
+            "jsonb_hash_extended",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            3802,
+            23,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "array",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "array",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "array",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "array",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "array",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "each",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "each",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "each",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "each",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "each",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "json_populate_record",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "json_populate_record",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "json_populate_record",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "json_populate_record",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "json_populate_record",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "json_populate_recordset",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "json_populate_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "json_populate_recordset",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "json_populate_recordset",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "json_populate_recordset",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "json_to_record",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "json_to_record",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "json_to_record",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "json_to_record",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "json_to_record",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "json_to_recordset",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "json_to_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "json_to_recordset",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "json_to_recordset",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "json_to_recordset",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "jsonb_populate_record",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "jsonb_populate_record",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "jsonb_populate_record",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "jsonb_populate_record",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "jsonb_populate_record",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "jsonb_to_record",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "jsonb_to_record",
+              "1.0",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "jsonb_to_record",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "jsonb_to_record",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "jsonb_to_record",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "jsonb_to_recordset",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "jsonb_to_recordset",
+              "1",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "jsonb_to_recordset",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "jsonb_to_recordset",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "jsonb_to_recordset",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ],
+            [
+              "path",
+              "\"s\"",
+              "587959127",
+              "6759636256771841471",
+              "1"
+            ],
+            [
+              "path",
+              "1.0",
+              "-822615224",
+              "128554050065834836",
+              "2"
+            ],
+            [
+              "path",
+              "true",
+              "-2147483646",
+              "-2018631664670001294",
+              "1"
+            ],
+            [
+              "path",
+              "[1]",
+              "-822615224",
+              "128554050065834836",
+              "1"
+            ],
+            [
+              "path",
+              "{\"a\": 1}",
+              "1322320426",
+              "940070411186208467",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "hash"
+    },
+    {
+      "sql": "SELECT source,count(*) FROM produced WHERE jsonb_hash(v)=jsonb_hash('1'::jsonb) AND jsonb_hash_extended(v,7)=jsonb_hash_extended('1.00'::jsonb,7) GROUP BY source ORDER BY source",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "source",
+            "count"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "array",
+              "3"
+            ],
+            [
+              "each",
+              "3"
+            ],
+            [
+              "json_populate_record",
+              "3"
+            ],
+            [
+              "json_populate_recordset",
+              "3"
+            ],
+            [
+              "json_to_record",
+              "3"
+            ],
+            [
+              "json_to_recordset",
+              "3"
+            ],
+            [
+              "jsonb_populate_record",
+              "3"
+            ],
+            [
+              "jsonb_populate_recordset",
+              "3"
+            ],
+            [
+              "jsonb_to_record",
+              "3"
+            ],
+            [
+              "jsonb_to_recordset",
+              "3"
+            ],
+            [
+              "path",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "matching"
+    }
+  ]
+}

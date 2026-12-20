@@ -32,7 +32,7 @@ mod floating;
 mod in_range;
 pub(crate) mod integer_input;
 mod json;
-pub use json::{json_function_rows, json_member_rows};
+pub use json::{json_function_rows, json_member_rows, json_source_rows};
 mod json_strip;
 mod log_sequence_number;
 pub(crate) mod observations;

@@ -149,27 +149,7 @@ impl<'a> Arguments<'a> {
         args: &'a [(Option<String>, Value)],
         control: &ProductionControl<'_>,
     ) -> Result<Option<Self>> {
-        let entry = function.entry;
-        let bad_call = || crate::expr::unknown_function_error(entry.name, args);
-        let mut slots = [None; 4];
-        if let Some(invocation) = binding.and_then(|b| b.invocation.as_deref()) {
-            if invocation.argument_positions.len() != args.len() {
-                return Err(bad_call());
-            }
-            for (&slot, (_, value)) in invocation.argument_positions.iter().zip(args) {
-                *slots.get_mut(slot).ok_or_else(bad_call)? = Some(value);
-            }
-        } else if function.operator {
-            let [(None, left), (None, right)] = args else {
-                return Err(bad_call());
-            };
-            slots = [Some(left), Some(right), None, None];
-        } else {
-            let selected =
-                crate::expr::call_dispatch::select_slots(args, entry.argument_names, control)?
-                    .ok_or_else(bad_call)?;
-            slots.copy_from_slice(&selected);
-        }
+        let slots = super::argument_slots(function, binding, args, control)?;
         Self::new(slots, function.operator)
     }
 
@@ -210,19 +190,17 @@ impl<'a> Arguments<'a> {
     }
 }
 
-pub(in crate::expr) fn path_scalar(
-    name: &str,
+pub(super) fn path_scalar(
+    function: JSONFunction,
+    op: Operation,
     binding: Option<&FunctionBinding>,
     args: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
-) -> Option<Result<Produced<Value>>> {
-    let function = JSONFunction::for_call(name, binding)?;
-    let JSONOperation::Path(op) = function.operation else {
-        return None;
-    };
-    Some(
-        Arguments::for_call(function, binding, args, control)
-            .and_then(|call| scalar(op, call, control)),
+) -> Result<Produced<Value>> {
+    scalar(
+        op,
+        Arguments::for_call(function, binding, args, control)?,
+        control,
     )
 }
 
@@ -287,6 +265,15 @@ pub fn json_function_rows(
     args: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
 ) -> Result<impl Iterator<Item = Produced<Vec<Value>>> + Send + 'static> {
+    Ok(rows(function, binding, args, control)?.into_owned_iter())
+}
+
+pub(super) fn rows(
+    function: JSONFunction,
+    binding: Option<&FunctionBinding>,
+    args: &[(Option<String>, Value)],
+    control: &ProductionControl<'_>,
+) -> Result<members::Rows> {
     control.check()?;
     let rows = if let JSONOperation::Path(Operation::Query) = function.operation {
         let mut rows = members::Rows::new(control);
@@ -308,7 +295,7 @@ pub fn json_function_rows(
         };
         members::member_rows(function, value, control)?
     };
-    Ok(rows.into_owned_iter())
+    Ok(rows)
 }
 
 #[cfg(test)]

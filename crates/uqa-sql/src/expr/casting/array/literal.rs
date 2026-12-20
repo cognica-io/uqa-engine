@@ -352,7 +352,7 @@ impl<'a, 'control> ArrayLiteralParser<'a, 'control> {
         self.error(if self.declared {
             "Specified array dimensions do not match array contents."
         } else {
-            "Multidimensional arrays must have sub-arrays with matching dimensions."
+            super::ARRAY_SHAPE_DETAIL
         })
     }
 

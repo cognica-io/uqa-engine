@@ -18,6 +18,9 @@ use crate::{
 
 use super::cast_value_from_with_control;
 
+pub(in crate::expr) const ARRAY_SHAPE_DETAIL: &str =
+    "Multidimensional arrays must have sub-arrays with matching dimensions.";
+
 /// Binary array coercion retains even an empty explicit dimension; element conversion constructs an ordinary dimensionless empty array.
 pub(super) fn binary_compatible_elements(
     source: Option<&str>,

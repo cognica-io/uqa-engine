@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "shape0",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[[[[[[1]]]]]]]}') t(x int[])"
+    },
+    {
+      "id": "shape1",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1],null]}') t(x int[])"
+    },
+    {
+      "id": "shape2",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[1,[2]]}') t(x int[])"
+    },
+    {
+      "id": "shape3",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1],2]}') t(x int[])"
+    },
+    {
+      "id": "shape4",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[],[]]}') t(x int[])"
+    },
+    {
+      "id": "shape5",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[]}') t(x int[])"
+    },
+    {
+      "id": "shape6",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1,2],[3]]}') t(x int[])"
+    },
+    {
+      "id": "shape7",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[null]]}') t(x int[])"
+    },
+    {
+      "id": "shape8",
+      "sql": "SELECT * FROM jsonb_to_record('{\"x\":[[1],[null]]}') t(x int[])"
+    },
+    {
+      "id": "nuls",
+      "sql": "SELECT * FROM json_to_record('{\"unused\":\"\\u0000\",\"a\":\"abc\"}') AS t(a text)"
+    },
+    {
+      "id": "nonrow",
+      "sql": "SELECT * FROM jsonb_populate_record(1,'{}')"
+    },
+    {
+      "id": "nonrowset",
+      "sql": "SELECT * FROM jsonb_populate_recordset(1,'[]')"
+    },
+    {
+      "id": "row",
+      "sql": "SELECT jsonb_populate_record(ROW(1,2),'{\"f1\":4}')"
+    },
+    {
+      "id": "row_from",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f1\":4}')"
+    },
+    {
+      "id": "row_def",
+      "sql": "SELECT * FROM jsonb_populate_record(ROW(1,2),'{\"f1\":4}') AS t(a int,b int)"
+    },
+    {
+      "id": "null_base",
+      "sql": "SELECT jsonb_populate_record(NULL::record,NULL::jsonb)"
+    },
+    {
+      "id": "no_base",
+      "sql": "SELECT json_to_record(NULL::json)"
+    },
+    {
+      "id": "text_cast",
+      "sql": "SELECT * FROM jsonb_to_record('{\"a\":1,\"s\":\"abc\",\"n\":null}') t(a json, s jsonb, n json)"
+    }
+  ]
+}

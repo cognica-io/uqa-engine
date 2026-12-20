@@ -26,12 +26,12 @@ pub(super) use production::{
 };
 pub(super) use production::{
     cast_path, encode_jsonpath_datum, hash_jsonb_with_control, inspect, path_positional,
-    path_scalar,
+    selected_scalar,
 };
 pub(crate) use production::{
     decode_jsonb_datum_with_control, encode_jsonb_datum, encode_jsonb_datum_with_control,
 };
-pub use production::{json_function_rows, json_member_rows};
+pub use production::{json_function_rows, json_member_rows, json_source_rows};
 
 /// Quote borrowed UTF-8 with the native JSON string escaper, charging output and bounded scratch to the invoking allowance.
 pub fn quote_json_string_with_control(

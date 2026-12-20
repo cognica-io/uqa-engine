@@ -50,6 +50,16 @@ A path in a catalog expression has the same binary layout as a PostgreSQL 18 jso
 
 The original operator syntax identifies the call site when a stored expression is bound. The selected operator and procedure identify the executable call. Matching the original site and copying that binding preserves both the dependency and its behavior when the parser represents the operator as a function call. Reopening the catalog and restoring either backup therefore enforce the same constraint on a given input.
 
+## JSON record conversion
+
+Let a row descriptor $D$ consist of the live attributes $(n_i,t_i)$ in declaration order. Let $B$ be the base row, with absent fields interpreted as SQL NULL. For an object $x$, let $x[n]$ select the last occurrence of a key. The field at position $i$ in $R_D(B,x)$ is $B_i$ for an absent key, SQL NULL for JSON null, and the input conversion for $t_i$ applied to $x[n_i]$ otherwise. Domain checks apply to the converted input, including a missing field with no base. The result is partial because input or domain checks may fail.
+
+The member visitor retains source spans in order. Looking up a field from the end selects the last occurrence without reading a superseded value as the target type. Each primitive uses the selected type's input function. For a nested row, the same rule applies to the selected subdescriptor and its previous field. For an array, the constructor checks equal child dimensions and preserves element order. Induction over the finite input and the nested descriptor therefore gives the same typed value at each position as an independent conversion of that field. No intermediate floating-point approximation is needed for JSONB numbers.
+
+The set operation maps $R_D(B,\cdot)$ over the input sequence. For two valid sequences $X$ and $Y$, conversion of their concatenation is the concatenation of their conversions because the base stays fixed and no element changes another. This establishes order, multiplicity and ordinal positions, including repeated elements. A lateral call repeats this construction for each outer row. Existing row grouping, joins and index comparisons receive the same typed JSONB values as direct input. A rewrite that removes a potentially failing field conversion or changes which error occurs first is not justified by this identity.
+
+The stored view retains the selected function and the row type or its declared column list. If a restored catalog has the same definitions, keys and input rows, the field rule and the sequence identity give the same output and failures. The restore comparison observes a changed array, an unchanged row with a missing field, deletion, insertion, a domain rejection and indexed JSONB equality.
+
 ## JSONB hash consistency
 
 For a fixed seed, a scalar contributes its type's hash. A finite, nonzero numeric value contributes a hash of its significant base-10000 digits combined with their leading weight. Dropping a zero group on the fractional end changes neither input. Zero and special values have separate contributions. The physical reader and the expression reader use the same numeric conversion and container order. JSONB equality therefore implies equal scalar contributions at each corresponding position.

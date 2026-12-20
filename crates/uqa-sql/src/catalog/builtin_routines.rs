@@ -455,7 +455,7 @@ pub use text::TextOutputFunction;
 pub(crate) mod datetime;
 pub(crate) mod exact;
 pub(crate) mod json;
-pub use json::{JSONFunction, JSONOperation, JSONPathOperation};
+pub use json::{JSONFunction, JSONOperation, JSONPathOperation, JSONRecordOperation};
 mod text_search;
 mod type_io;
 mod unary;
@@ -605,6 +605,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     exact::ROUTINES,
     json::ROUTINES,
     json::PATH_ROUTINES,
+    json::RECORD_ROUTINES,
     unary::ROUTINES,
     &routine_entries!(
         super::aggregates::signatures::PROCEDURES,

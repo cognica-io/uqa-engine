@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - SQL exposes `jsonb_hash`, `jsonb_hash_extended`, `hash_numeric` and `hash_numeric_extended` for JSONB and numeric values.
+- SQL converts JSON and JSONB objects and arrays into records with declared columns or a composite base. `jsonb_populate_record_valid` checks the conversion.
 - SQL accepts `jsonpath` values in tables, views, CHECK constraints, parameters and query results. JSON path calls share their selection and predicate behavior in expressions and function sources. The C API exposes `UQA_TYPE_JSONPATH`.
 - SQL preserves the `point` type of a coordinate pair in query results, function sources, tables and views. The C API exposes `UQA_TYPE_POINT` and formats the coordinates as SQL text.
 - SQL supports `date_bin` for both timestamp types and `to_timestamp(text, text)` for formatted input with time zones and fractional seconds.

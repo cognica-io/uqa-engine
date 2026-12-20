@@ -379,6 +379,7 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | SQL/JSON path | `jsonb_path_exists`, `jsonb_path_match`, `jsonb_path_query`, `jsonb_path_query_array`, `jsonb_path_query_first`, their `_tz` forms, `jsonpath_exists`, `jsonpath_match` |
 | Mutation | `jsonb_set`, `jsonb_insert`, `json_delete_path` |
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
+| Records | [Record conversion](#json-record-conversion) |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
 
 The SQL/JSON path functions take `(target jsonb, path jsonpath [, vars jsonb [, silent boolean]])`. The operators `target @? path` and `target @@ path` test existence and a predicate respectively. Use `::jsonpath` to supply a typed path from a text expression. A column of type `jsonpath` holds a path for later use with any target document. You can use a path in a table or domain `CHECK` constraint. For example, `CHECK (body @? '$.field')` requires a non-NULL document to contain a matching field.
@@ -459,6 +460,34 @@ SELECT ('{"query":{}}'::jsonb -> 'query') = '{}'::jsonb AS matches,
 The results are `true`, `true`, `true`, SQL NULL, JSONB `7` and text `UQA`.
 
 The selected operator determines both operand types before execution: field keys are `text`, positional keys are `integer`, and paths are `text[]`. Applicable implicit casts, including `smallint` to `integer` and `varchar[]` to `text[]`, follow the shared operator rules. A `bigint` or Boolean key, an integer-array path or an explicitly typed scalar-text path is not accepted merely because a value is NULL or the relation is empty. Unknown path literals are read as arrays during analysis. Textual `json` extraction preserves the selected value's original spelling and internal whitespace; `jsonb` uses canonical output. Object extraction selects the last matching duplicate key, and text extraction decodes selected strings.
+
+### JSON record conversion
+
+```sql
+json_to_record(document) AS alias (column_name type [, ...])
+jsonb_to_record(document) AS alias (column_name type [, ...])
+json_to_recordset(document) AS alias (column_name type [, ...])
+jsonb_to_recordset(document) AS alias (column_name type [, ...])
+json_populate_record(base, from_json [, use_json_as_text])
+jsonb_populate_record(base, document)
+json_populate_recordset(base, from_json [, use_json_as_text])
+jsonb_populate_recordset(base, document)
+jsonb_populate_record_valid(base, document)
+```
+
+Pass a `json` value to the `json_` functions and a `jsonb` value to the `jsonb_` functions. The single-row forms take an object. The set forms take an array of objects. In a `FROM` item, the alias, column names and type names are SQL syntax. The base and document are values. A typed base such as `NULL::address` supplies the row type. The optional Boolean `use_json_as_text` defaults to false.
+
+Each output field takes the value of the matching key. Extra keys are ignored. Missing keys retain the base field, or yield SQL NULL when there is no base value. An explicit JSON null yields SQL NULL even if the base provides a value. Array and composite fields are converted recursively. JSON fields preserve JSON values, including the quotes around strings. JSONB fields use the same equality, grouping and ordering rules as other JSONB expressions.
+
+A record set returns one row per array element in input order. Each conversion starts with the same base. A SQL NULL document yields no rows for a set, a NULL record for the single-row conversion or the base for the single-row population function. In `FROM`, a NULL record supplies one row of NULL fields. The functions read the current type definitions and leave database state unchanged.
+
+A function returning anonymous `record` needs a column definition list in `FROM`. A named composite already defines the columns. Missing or redundant definitions raise `42601`. The set forms reject non-object elements with `22023`. Field conversions enforce the declared types and domain constraints. `jsonb_populate_record_valid` reports whether conversion succeeds and returns SQL NULL for a SQL NULL document.
+
+```sql
+SELECT * FROM jsonb_to_recordset('[{"a": 1}, {"a": 2}]') AS r(a int);
+```
+
+The result has one integer column `a` with values 1 and 2.
 
 ### JSONB and numeric hashes
 

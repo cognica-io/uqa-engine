@@ -262,9 +262,12 @@ impl<'a> SetProjection<'a> {
         descriptions: &uqa_sql::routines::invocation::descriptions::RoutineCallDescriptions,
     ) -> ExecResult<SetFunctionState> {
         let identity = call.name.to_ascii_lowercase();
-        if uqa_sql::semantics::builtin_function_dispatch_name(&identity) == "unnest"
-            && call.args.len() != 1
-            && call.binding.as_ref().is_none_or(|binding| binding.builtin)
+        if call.args.len() != 1
+            && uqa_sql::catalog::builtin_routines::UnnestFunction::for_call(
+                &call.name,
+                call.binding.as_ref(),
+            )
+            .is_some()
         {
             return Err(SQLError::UnknownFunction(
                 "unnest with multiple arrays is only valid in FROM".into(),
@@ -297,6 +300,7 @@ impl<'a> SetProjection<'a> {
             let output = super::registered_table_function_rows(&call.name, result, None, &[])?;
             return Ok(SetFunctionState::Set {
                 columns: output.columns,
+                composite_oid: None,
                 rows: output.rows,
                 exhausted: false,
             });
@@ -317,6 +321,7 @@ impl<'a> SetProjection<'a> {
         let output = runtime.table_function_rows(table_call, self.params, Some(row))?;
         Ok(SetFunctionState::Set {
             columns: output.columns,
+            composite_oid: binding.and_then(uqa_sql::ast::FunctionBinding::composite_element_oid),
             rows: output.rows,
             exhausted: false,
         })

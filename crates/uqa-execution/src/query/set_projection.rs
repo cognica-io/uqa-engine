@@ -69,6 +69,7 @@ enum SetFunctionState {
     Scalar(Value),
     Set {
         columns: Vec<String>,
+        composite_oid: Option<u32>,
         rows: PhysicalProjectRows,
         exhausted: bool,
     },
@@ -110,6 +111,7 @@ impl SetExpansion {
                 SetFunctionState::Scalar(value) => values.push(value.clone()),
                 SetFunctionState::Set {
                     columns,
+                    composite_oid,
                     rows,
                     exhausted,
                 } => {
@@ -119,7 +121,7 @@ impl SetExpansion {
                     }
                     if let Some(row) = rows.next() {
                         produced = true;
-                        values.push(set_row_value(row?, columns));
+                        values.push(set_row_value(row?, columns, *composite_oid));
                     } else {
                         *exhausted = true;
                         values.push(Value::Null);
@@ -149,20 +151,17 @@ fn close_calls(calls: &mut [SetFunctionState]) -> ExecResult<()> {
     result
 }
 
-fn set_row_value(row: PhysicalRow, columns: &[String]) -> Value {
+fn set_row_value(row: PhysicalRow, columns: &[String], composite_oid: Option<u32>) -> Value {
     let values = row.into_physical_values();
-    if values.len() == 1 {
+    // A one-attribute composite retains its row identity and field name.
+    if values.len() == 1 && composite_oid.is_none() {
         return values.into_iter().next().unwrap_or(Value::Null);
     }
     debug_assert_eq!(columns.len(), values.len());
-    Value::Record(
-        columns
-            .iter()
-            .cloned()
-            .zip(values)
-            .collect::<Vec<_>>()
-            .into(),
-    )
+    Value::Record(uqa_core::RecordValue::from_parts(
+        columns.iter().cloned().zip(values).collect(),
+        composite_oid,
+    ))
 }
 
 /// Projection and output batching applied after set expansion.
