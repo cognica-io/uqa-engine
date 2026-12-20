@@ -7,9 +7,9 @@
 //! SQL diagnostic wording for the shared JSON reader's structural failures.
 
 use crate::SQLError;
-use uqa_core::json::JsonExpected;
+use uqa_core::json::JSONExpected;
 
-pub(super) fn invalid_input(input: &str, (offset, expected): (usize, JsonExpected)) -> SQLError {
+pub(super) fn invalid_input(input: &str, (offset, expected): (usize, JSONExpected)) -> SQLError {
     let bytes = input.as_bytes();
     let detail = if offset == bytes.len() {
         Some("The input string ended unexpectedly.".into())
@@ -46,16 +46,16 @@ pub(super) fn invalid_input(input: &str, (offset, expected): (usize, JsonExpecte
     }
 }
 
-fn unexpected_token(expected: JsonExpected, token: &str) -> String {
+fn unexpected_token(expected: JSONExpected, token: &str) -> String {
     let expected = match expected {
-        JsonExpected::Value => "JSON value",
-        JsonExpected::End => "end of input",
-        JsonExpected::ArrayValueOrEnd => "array element or \"]\"",
-        JsonExpected::ArraySeparator => "\",\" or \"]\"",
-        JsonExpected::ObjectKeyOrEnd => "string or \"}\"",
-        JsonExpected::ObjectSeparator => "\",\" or \"}\"",
-        JsonExpected::Key => "string",
-        JsonExpected::Colon => "\":\"",
+        JSONExpected::Value => "JSON value",
+        JSONExpected::End => "end of input",
+        JSONExpected::ArrayValueOrEnd => "array element or \"]\"",
+        JSONExpected::ArraySeparator => "\",\" or \"]\"",
+        JSONExpected::ObjectKeyOrEnd => "string or \"}\"",
+        JSONExpected::ObjectSeparator => "\",\" or \"}\"",
+        JSONExpected::Key => "string",
+        JSONExpected::Colon => "\":\"",
     };
     format!("Expected {expected}, but found \"{token}\".")
 }

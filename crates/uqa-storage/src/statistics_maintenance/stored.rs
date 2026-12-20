@@ -14,7 +14,7 @@ use crate::{
 };
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{decode_json_string_with_work, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string_with_work, JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, ProductionControl},
 };
 
@@ -67,15 +67,15 @@ async fn read(
     json: &str,
     control: &StorageReadControl,
     input: &mut AsyncImageInput<'_>,
-) -> Result<StatisticsMaintenance, JsonReadError> {
+) -> Result<StatisticsMaintenance, JSONReadError> {
     let production =
         ProductionControl::new(control.memory(), control.cancellation(), input.cancellation);
     let mut work = metadata::RetainedWork { control, input };
-    let mut reader = JsonReader::with_control(json, &production).with_ignored_string_escapes();
+    let mut reader = JSONReader::with_control(json, &production).with_ignored_string_escapes();
     let object = match next(&mut reader, &mut work).await? {
-        JsonToken::StartObject => true,
-        JsonToken::StartArray => false,
-        _ => return Err(JsonReadError::InvalidJson),
+        JSONToken::StartObject => true,
+        JSONToken::StartArray => false,
+        _ => return Err(JSONReadError::InvalidJson),
     };
     let mut state = StatisticsMaintenance::default();
     let mut seen = [false; FIELDS.len()];
@@ -84,25 +84,25 @@ async fn read(
         let token = next(&mut reader, &mut work).await?;
         if matches!(
             (object, token),
-            (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+            (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
         ) {
             break;
         }
         let selected = if object {
-            let JsonToken::Key(key) = token else {
-                return Err(JsonReadError::InvalidJson);
+            let JSONToken::Key(key) = token else {
+                return Err(JSONReadError::InvalidJson);
             };
             let key = decode_json_string_with_work(key, &production, &mut work).await?;
             FIELDS.iter().position(|name| *name == key.as_str())
         } else {
             if position == FIELDS.len() {
-                return Err(JsonReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJson);
             }
             position += 1;
             Some(position - 1)
         };
         if selected.is_some_and(|index| seen[index]) {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
         let value = if object {
             next(&mut reader, &mut work).await?
@@ -122,7 +122,7 @@ async fn read(
             4 => state.analyzed_rows = optional_number(value)?,
             5 => {
                 state.statistics_format =
-                    u32::try_from(number(value)?).map_err(|_| JsonReadError::InvalidJson)?;
+                    u32::try_from(number(value)?).map_err(|_| JSONReadError::InvalidJson)?;
             }
             6 => state.analyzed_at = optional_number(value)?,
             7 => state.analysis_generation = optional_number(value)?,
@@ -131,42 +131,42 @@ async fn read(
                 state.relation_pages = optional_number(value)?
                     .map(u32::try_from)
                     .transpose()
-                    .map_err(|_| JsonReadError::InvalidJson)?;
+                    .map_err(|_| JSONReadError::InvalidJson)?;
             }
             _ => unreachable!(),
         }
     }
     if reader.next_event_with_work(&mut work).await?.is_some() {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
     production.check_cancellation()?;
     Ok(state)
 }
 
 async fn next<'a>(
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     input: &mut metadata::RetainedWork<'_, '_>,
-) -> Result<JsonToken<'a, &'a [u8]>, JsonReadError> {
+) -> Result<JSONToken<'a, &'a [u8]>, JSONReadError> {
     reader
         .next_event_with_work(input)
         .await?
         .map(|event| event.token)
-        .ok_or(JsonReadError::InvalidJson)
+        .ok_or(JSONReadError::InvalidJson)
 }
 
-fn number(value: JsonToken<'_, &[u8]>) -> Result<u64, JsonReadError> {
-    let JsonToken::Number(bytes) = value else {
-        return Err(JsonReadError::InvalidJson);
+fn number(value: JSONToken<'_, &[u8]>) -> Result<u64, JSONReadError> {
+    let JSONToken::Number(bytes) = value else {
+        return Err(JSONReadError::InvalidJson);
     };
     // Valid JSON integers have no leading zeros. Every representable u64 fits in twenty bytes; the public typed decoder retains float, exponent and negative-zero rejection.
     if bytes.len() > 20 {
-        return Err(JsonReadError::InvalidJson);
+        return Err(JSONReadError::InvalidJson);
     }
-    serde_json::from_slice(bytes).map_err(|_| JsonReadError::InvalidJson)
+    serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJson)
 }
 
-fn optional_number(value: JsonToken<'_, &[u8]>) -> Result<Option<u64>, JsonReadError> {
-    if value == JsonToken::Null {
+fn optional_number(value: JSONToken<'_, &[u8]>) -> Result<Option<u64>, JSONReadError> {
+    if value == JSONToken::Null {
         Ok(None)
     } else {
         number(value).map(Some)
@@ -174,40 +174,40 @@ fn optional_number(value: JsonToken<'_, &[u8]>) -> Result<Option<u64>, JsonReadE
 }
 
 async fn object_id(
-    first: JsonToken<'_, &[u8]>,
-    reader: &mut JsonReader<'_, '_>,
+    first: JSONToken<'_, &[u8]>,
+    reader: &mut JSONReader<'_, '_>,
     input: &mut metadata::RetainedWork<'_, '_>,
-) -> Result<Option<[u8; 16]>, JsonReadError> {
-    if first == JsonToken::Null {
+) -> Result<Option<[u8; 16]>, JSONReadError> {
+    if first == JSONToken::Null {
         return Ok(None);
     }
-    if first != JsonToken::StartArray {
-        return Err(JsonReadError::InvalidJson);
+    if first != JSONToken::StartArray {
+        return Err(JSONReadError::InvalidJson);
     }
     let mut identity = [0; 16];
     for byte in &mut identity {
         *byte = u8::try_from(number(next(reader, input).await?)?)
-            .map_err(|_| JsonReadError::InvalidJson)?;
+            .map_err(|_| JSONReadError::InvalidJson)?;
     }
-    if next(reader, input).await? != JsonToken::EndArray {
-        return Err(JsonReadError::InvalidJson);
+    if next(reader, input).await? != JSONToken::EndArray {
+        return Err(JSONReadError::InvalidJson);
     }
     Ok(Some(identity))
 }
 
 async fn skip(
-    first: JsonToken<'_, &[u8]>,
-    reader: &mut JsonReader<'_, '_>,
+    first: JSONToken<'_, &[u8]>,
+    reader: &mut JSONReader<'_, '_>,
     input: &mut metadata::RetainedWork<'_, '_>,
-) -> Result<(), JsonReadError> {
+) -> Result<(), JSONReadError> {
     let mut depth = usize::from(matches!(
         first,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         match next(reader, input).await? {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => (),
         }
     }

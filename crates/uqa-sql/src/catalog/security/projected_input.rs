@@ -10,8 +10,8 @@ use crate::ast::stored_input::{invalid, InputError};
 use uqa_core::{
     catalog_role::{BoundACLEntry, RoleIdentity},
     json::{
-        decode_json_string_with_control, parse_json_integer, JsonObjectProjection, JsonReader,
-        JsonToken,
+        decode_json_string_with_control, parse_json_integer, JSONReader, JSONToken,
+        JsonObjectProjection,
     },
     memory::{Produced, ProductionControl, ProductionVec},
 };
@@ -57,11 +57,11 @@ impl Input<'_> {
 
     fn scalar(&self, bytes: &[u8]) -> Result<Option<(Produced<String>, bool)>, InputError> {
         self.control.check()?;
-        let mut reader = JsonReader::from_slice_with_control(bytes, &self.control);
-        if reader.next_event()?.map(|event| event.token) != Some(JsonToken::StartObject) {
+        let mut reader = JSONReader::from_slice_with_control(bytes, &self.control);
+        if reader.next_event()?.map(|event| event.token) != Some(JSONToken::StartObject) {
             return Ok(None);
         }
-        let Some(JsonToken::Key(key)) = reader.next_event()?.map(|event| event.token) else {
+        let Some(JSONToken::Key(key)) = reader.next_event()?.map(|event| event.token) else {
             return Ok(None);
         };
         let key = decode_json_string_with_control(key, &self.control)?;
@@ -69,19 +69,19 @@ impl Input<'_> {
         if !number && key.as_str() != self.protocol.raw {
             return Ok(None);
         }
-        let Some(JsonToken::String(text)) = reader.next_event()?.map(|event| event.token) else {
+        let Some(JSONToken::String(text)) = reader.next_event()?.map(|event| event.token) else {
             return Err(invalid());
         };
         let text = decode_json_string_with_control(text, &self.control)?;
-        if reader.next_event()?.map(|event| event.token) != Some(JsonToken::EndObject)
+        if reader.next_event()?.map(|event| event.token) != Some(JSONToken::EndObject)
             || reader.next_event()?.is_some()
         {
             return Err(invalid());
         }
         if number {
-            let mut number_reader = JsonReader::with_control(&text, &self.control);
+            let mut number_reader = JSONReader::with_control(&text, &self.control);
             let event = number_reader.next_event()?.ok_or_else(invalid)?;
-            if !matches!(event.token, JsonToken::Number(_))
+            if !matches!(event.token, JSONToken::Number(_))
                 || event.range != (0..text.len())
                 || number_reader.next_event()?.is_some()
             {
@@ -100,11 +100,11 @@ impl Input<'_> {
         mut field: impl FnMut(usize, &[u8]) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         let source = self.source(bytes)?;
-        let mut reader = JsonReader::from_slice_with_control(source.bytes(), &self.control);
+        let mut reader = JSONReader::from_slice_with_control(source.bytes(), &self.control);
         let first = reader.next_event()?.ok_or_else(invalid)?.token;
         let mut seen = 0;
         let required = match first {
-            JsonToken::StartObject => {
+            JSONToken::StartObject => {
                 let object =
                     JsonObjectProjection::read_with_control(source.bytes(), &self.control)?;
                 for (name, bytes) in object.iter() {
@@ -118,7 +118,7 @@ impl Input<'_> {
                 }
                 required[0]
             }
-            JsonToken::StartArray => {
+            JSONToken::StartArray => {
                 let mut index = 0;
                 self.array(source.bytes(), |bytes| {
                     if index == names.len() {
@@ -147,26 +147,26 @@ impl Input<'_> {
     ) -> Result<(), InputError> {
         let source = self.source(bytes)?;
         let bytes = source.bytes();
-        let mut reader = JsonReader::from_slice_with_control(bytes, &self.control);
-        if reader.next_event()?.map(|event| event.token) != Some(JsonToken::StartArray) {
+        let mut reader = JSONReader::from_slice_with_control(bytes, &self.control);
+        if reader.next_event()?.map(|event| event.token) != Some(JSONToken::StartArray) {
             return Err(invalid());
         }
         loop {
             let event = reader.next_event()?.ok_or_else(invalid)?;
-            if event.token == JsonToken::EndArray {
+            if event.token == JSONToken::EndArray {
                 break;
             }
             let start = event.range.start;
             let mut end = event.range.end;
             let mut depth = usize::from(matches!(
                 event.token,
-                JsonToken::StartArray | JsonToken::StartObject
+                JSONToken::StartArray | JSONToken::StartObject
             ));
             while depth != 0 {
                 let event = reader.next_event()?.ok_or_else(invalid)?;
                 match event.token {
-                    JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                    JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                    JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                    JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                     _ => (),
                 }
                 end = event.range.end;
@@ -181,14 +181,14 @@ impl Input<'_> {
 
     pub fn null(&self, bytes: &[u8]) -> Result<bool, InputError> {
         let source = self.source(bytes)?;
-        let mut reader = JsonReader::from_slice_with_control(source.bytes(), &self.control);
-        Ok(reader.next_event()?.ok_or_else(invalid)?.token == JsonToken::Null)
+        let mut reader = JSONReader::from_slice_with_control(source.bytes(), &self.control);
+        Ok(reader.next_event()?.ok_or_else(invalid)?.token == JSONToken::Null)
     }
 
     pub fn boolean(&self, bytes: &[u8]) -> Result<bool, InputError> {
         let source = self.source(bytes)?;
-        let mut reader = JsonReader::from_slice_with_control(source.bytes(), &self.control);
-        let JsonToken::Bool(value) = reader.next_event()?.ok_or_else(invalid)?.token else {
+        let mut reader = JSONReader::from_slice_with_control(source.bytes(), &self.control);
+        let JSONToken::Bool(value) = reader.next_event()?.ok_or_else(invalid)?.token else {
             return Err(invalid());
         };
         if reader.next_event()?.is_some() {
@@ -202,8 +202,8 @@ impl Input<'_> {
         bytes: &[u8],
     ) -> Result<T, InputError> {
         let source = self.source(bytes)?;
-        let mut reader = JsonReader::from_slice_with_control(source.bytes(), &self.control);
-        let JsonToken::Number(text) = reader.next_event()?.ok_or_else(invalid)?.token else {
+        let mut reader = JSONReader::from_slice_with_control(source.bytes(), &self.control);
+        let JSONToken::Number(text) = reader.next_event()?.ok_or_else(invalid)?.token else {
             return Err(invalid());
         };
         let value = parse_json_integer(text).ok_or_else(invalid)?;

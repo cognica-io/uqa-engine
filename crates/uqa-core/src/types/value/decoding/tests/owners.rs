@@ -26,7 +26,7 @@ fn json_value_input_preserves_original_and_invoking_cancellation() {
             decoder.fields("{}").map(drop),
             decoder.visit_fields("{}", &mut |_, _| panic!("cancelled field visitor")),
         ] {
-            assert!(matches!(result, Err(JsonReadError::Cancelled(_))));
+            assert!(matches!(result, Err(JSONReadError::Cancelled(_))));
             assert_eq!(memory.used(), retained);
         }
         assert_eq!(*prior, Value::Str("completed value".into()));
@@ -58,7 +58,7 @@ fn json_value_visitors_cancel_before_the_next_original_field() {
             }
             Ok(())
         });
-        assert!(matches!(result, Err(JsonReadError::Cancelled(_))));
+        assert!(matches!(result, Err(JSONReadError::Cancelled(_))));
         assert_eq!(memory.used(), prior.as_ref().unwrap().reserved_bytes());
         assert_eq!(**prior.as_ref().unwrap(), Value::Str("retained".into()));
         drop(prior);

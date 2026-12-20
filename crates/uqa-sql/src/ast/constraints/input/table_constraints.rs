@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Produced, Values};
+use super::{Input, InputError, JSONToken, Produced, Values};
 use crate::ast::{
     stored_input::{boolean, unit},
     TableConstraintSet,
@@ -51,7 +51,7 @@ impl TableConstraintSet {
 impl<'a> Input<'a, '_> {
     pub(super) fn table_constraints(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<TableConstraintSet>, InputError> {
         self.table_constraint_fields(token, values)?
@@ -60,7 +60,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn table_constraint_fields(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<ParsedTableConstraints, InputError> {
         let mut result = ParsedTableConstraints::new(&self.control)?;
@@ -74,7 +74,7 @@ impl<'a> Input<'a, '_> {
                         input.array(token, Self::dropped_column)?,
                     );
                 }
-                1 if token == JsonToken::Null => (),
+                1 if token == JSONToken::Null => (),
                 1 => constraints.columns_declared = Some(boolean(token)?),
                 2 => {
                     constraints.checks = retain(
@@ -100,7 +100,7 @@ impl<'a> Input<'a, '_> {
                     constraints.hierarchy =
                         retain(&mut memory.hierarchy, input.table_hierarchy(token, values)?);
                 }
-                8 if token == JsonToken::Null => (),
+                8 if token == JSONToken::Null => (),
                 8 => constraints.catalog_oids = Some(input.relation_oids(token)?),
                 9 => {
                     constraints.row_type_array_name =

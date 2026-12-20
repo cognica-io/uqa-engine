@@ -9,7 +9,7 @@
 use super::{reference, validation, StoredForeignTable};
 use serde::de::Error as _;
 use uqa_core::{
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, BudgetedVec, MemoryReservation, Produced, ProductionControl},
     CancellationToken,
 };
@@ -117,10 +117,10 @@ fn invalid() -> StorageBackendError {
     ))
 }
 
-fn json_error(error: JsonReadError) -> StorageBackendError {
+fn json_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         _ => invalid(),
     }
 }

@@ -5,7 +5,7 @@
 //
 
 use super::{
-    invalid, FromClause, Input, InputError, JoinUsing, JsonToken, Native, OperatorJoinRelations,
+    invalid, FromClause, Input, InputError, JSONToken, JoinUsing, Native, OperatorJoinRelations,
     Parts, Stored, TableFunction, Values,
 };
 

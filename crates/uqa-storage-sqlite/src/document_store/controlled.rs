@@ -7,7 +7,7 @@
 //! Native document decoding reserves payloads before allocation and transfers their leases to readers.
 
 use uqa_core::{
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, BudgetedVec},
     Value, ValueRetentionError,
 };
@@ -23,24 +23,24 @@ mod typed;
 
 pub(super) use blob::{decode_blob, marker, Marker};
 
-fn retention_error(error: ValueRetentionError) -> JsonReadError {
+fn retention_error(error: ValueRetentionError) -> JSONReadError {
     match error {
-        ValueRetentionError::Memory(error) => JsonReadError::Memory(error),
-        ValueRetentionError::Cancelled(error) => JsonReadError::Cancelled(error),
+        ValueRetentionError::Memory(error) => JSONReadError::Memory(error),
+        ValueRetentionError::Cancelled(error) => JSONReadError::Cancelled(error),
         ValueRetentionError::Malformed { kind, reason } => {
-            JsonReadError::Malformed { kind, reason }
+            JSONReadError::Malformed { kind, reason }
         }
     }
 }
 
-pub(super) fn read_error(error: JsonReadError) -> SQLiteError {
+pub(super) fn read_error(error: JSONReadError) -> SQLiteError {
     match error {
-        JsonReadError::Memory(error) => SQLiteError::Memory(error),
-        JsonReadError::Cancelled(error) => SQLiteError::Cancelled(error),
-        JsonReadError::InvalidJson => {
+        JSONReadError::Memory(error) => SQLiteError::Memory(error),
+        JSONReadError::Cancelled(error) => SQLiteError::Cancelled(error),
+        JSONReadError::InvalidJson => {
             SQLiteError::StorageBackend("invalid persisted document value".into())
         }
-        error @ JsonReadError::Malformed { .. } => {
+        error @ JSONReadError::Malformed { .. } => {
             SQLiteError::StorageBackend(format!("invalid persisted document value: {error}"))
         }
     }

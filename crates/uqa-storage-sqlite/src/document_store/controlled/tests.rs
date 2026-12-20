@@ -55,7 +55,7 @@ fn parity(input: &[u8]) {
             );
             drop(actual);
         }
-        (Err(_), Err(JsonReadError::InvalidJson | JsonReadError::Malformed { .. })) => {}
+        (Err(_), Err(JSONReadError::InvalidJson | JSONReadError::Malformed { .. })) => {}
         (expected, actual) => {
             panic!("typed parity failed for {input:?}: {expected:?} / {actual:?}")
         }
@@ -415,7 +415,7 @@ fn numeric_blob_decoders_preserve_bits_and_reject_corrupt_lengths() {
         payload.pop();
         assert!(matches!(
             decode_blob(&payload, marker, &control),
-            Err(JsonReadError::InvalidJson)
+            Err(JSONReadError::InvalidJson)
         ));
         assert_eq!(control.memory().used(), 0);
     }
@@ -438,19 +438,19 @@ fn typed_and_binary_quota_failures_preserve_previous_readers_and_release_workspa
         .unwrap();
     assert!(matches!(
         typed::decode(&encoded(Value::Bytes(vec![1; 1024])), &control, 127, false),
-        Err(JsonReadError::Memory(_))
+        Err(JSONReadError::Memory(_))
     ));
     let marker_value = ordinary::blob_marker("field".into());
     assert!(matches!(
         decode_blob(&[1; 1024], marker(&marker_value).unwrap(), &control),
-        Err(JsonReadError::Memory(_))
+        Err(JSONReadError::Memory(_))
     ));
     drop(full);
     assert_eq!(control.memory().used(), baseline);
     control.cancellation().cancel();
     assert!(matches!(
         decode_blob(&[], marker(&marker_value).unwrap(), &control),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(*first, Value::Str("retained".repeat(64)));
     drop(first);
@@ -477,7 +477,7 @@ fn legacy_record_decoding_admits_shared_descriptor_conversion_and_releases_scrat
     let small = StorageReadControl::with_limit(exact - 1);
     assert!(matches!(
         typed::decode(&input, &small, 127, false),
-        Err(JsonReadError::Memory(_))
+        Err(JSONReadError::Memory(_))
     ));
     assert_eq!(small.memory().used(), 0);
     drop(decoded);
@@ -485,6 +485,6 @@ fn legacy_record_decoding_admits_shared_descriptor_conversion_and_releases_scrat
     control.cancellation().cancel();
     assert!(matches!(
         typed::decode(&input, &control, 127, false),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
 }

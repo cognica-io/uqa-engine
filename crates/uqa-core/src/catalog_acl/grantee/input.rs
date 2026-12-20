@@ -9,7 +9,7 @@
 use super::ACLGrantee;
 use crate::{
     json::{
-        JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork, JsonValue,
+        JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonPosition, JsonValue,
         JsonValueKind,
     },
     memory::{Produced, ProductionControl},
@@ -17,12 +17,12 @@ use crate::{
 
 impl ACLGrantee {
     /// Read the current tagged or legacy recipient from an already decoded generic value. PUBLIC and a quoted role named PUBLIC retain their distinct meaning; only completed owned names escape the input generation.
-    pub async fn from_json_value_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn from_json_value_with_work<W: JSONReadWork<Error = JSONReadError>>(
         value: JsonValue<'_>,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Produced<Self>, JsonInputError> {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
         let name = if let Some(name) = value.as_str() {
             (name != "PUBLIC").then_some(value)
@@ -32,7 +32,7 @@ impl ACLGrantee {
         let Some(name) = name else {
             return Ok(control
                 .finish(Self::Public, control.empty_reservation())
-                .map_err(JsonReadError::from)?);
+                .map_err(JSONReadError::from)?);
         };
         let (name, memory) = name
             .read_string_with_work(control, work)
@@ -40,11 +40,11 @@ impl ACLGrantee {
             .into_parts();
         Ok(control
             .finish(Self::Role(name), memory)
-            .map_err(JsonReadError::from)?)
+            .map_err(JSONReadError::from)?)
     }
 }
 
-async fn tagged<'a, W: JsonReadWork<Error = JsonReadError>>(
+async fn tagged<'a, W: JSONReadWork<Error = JSONReadError>>(
     value: JsonValue<'a>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -54,7 +54,7 @@ async fn tagged<'a, W: JsonReadWork<Error = JsonReadError>>(
         let mut name = None;
         for (key, value) in fields {
             work.checkpoint().await?;
-            control.check().map_err(JsonReadError::from)?;
+            control.check().map_err(JSONReadError::from)?;
             match key {
                 "kind" => kind = Some(value),
                 "name" => name = Some(value),

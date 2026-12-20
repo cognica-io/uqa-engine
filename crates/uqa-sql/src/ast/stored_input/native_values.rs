@@ -6,7 +6,7 @@
 
 use super::{Input, InputError};
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{MemoryBudget, Produced, ProductionControl},
     CancellationToken, JsonValueDecoder, Value,
 };
@@ -25,7 +25,7 @@ impl Values<'_> {
     pub fn value<'a>(
         &self,
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<Value>, InputError> {
         let (text, depth) = input.encoded(token)?;
         Ok(JsonValueDecoder::new(self.memory, self.original)

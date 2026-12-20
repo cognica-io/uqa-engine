@@ -17,14 +17,14 @@ pub use legacy::{legacy_column_entries, legacy_entries};
 use super::TablePrivileges;
 use crate::{
     catalog_role::{BoundACLEntry, RoleIdentity},
-    json::{decode_json_string, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, BudgetedVec, MemoryBudget, OwnedMap},
     CancellationToken,
 };
 
 type Entry = BoundACLEntry<TablePrivileges>;
 type Columns = OwnedMap<String, Vec<Entry>>;
-type Result<T> = std::result::Result<T, JsonReadError>;
+type Result<T> = std::result::Result<T, JSONReadError>;
 
 /// Decode the existing role-identity JSON shape without constructing an intermediate value tree. Identity validity remains the catalog validator's responsibility.
 pub fn role_identity(
@@ -56,8 +56,8 @@ pub fn entries(
 
 /// Consume one optional ACL after its first token was read from the supplied enclosing stream, leaving the following token unread. The enclosing reader owns its syntax policy; durable catalog envelopes use ignored-string escape handling for discarded fields. Typed ACL fields retain strict validation and their original memory owner.
 pub fn entries_from_token<'a, 'c>(
-    first: JsonToken<'a>,
-    reader: &mut JsonReader<'a, 'c>,
+    first: JSONToken<'a>,
+    reader: &mut JSONReader<'a, 'c>,
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
 ) -> Result<Budgeted<Option<Vec<Entry>>>> {
@@ -69,8 +69,8 @@ pub fn entries_from_token<'a, 'c>(
 
 /// Read one address inside an independently versioned catalog row.
 pub fn tuple_location_from_token<'a, 'c>(
-    first: JsonToken<'a>,
-    reader: &mut JsonReader<'a, 'c>,
+    first: JSONToken<'a>,
+    reader: &mut JSONReader<'a, 'c>,
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
 ) -> Result<crate::TupleLocation> {
@@ -86,17 +86,17 @@ pub fn column_entries(
 ) -> Result<Budgeted<Columns>> {
     let mut tokens = reader(bytes, memory, cancellation);
     let mut input = Input::new(&mut tokens, memory, cancellation);
-    if input.next()? != JsonToken::StartObject {
+    if input.next()? != JSONToken::StartObject {
         return Err(invalid("expected a column ACL map"));
     }
     let mut reservation = memory.empty_reservation();
     let mut columns = Columns::new();
     loop {
         let token = input.next()?;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(name) = token else {
+        let JSONToken::Key(name) = token else {
             return Err(invalid("expected a column ACL name"));
         };
         let name = decode_json_string(name, memory, cancellation)?;
@@ -125,12 +125,12 @@ fn reader<'a, 'c>(
     bytes: &'a [u8],
     memory: &MemoryBudget,
     cancellation: &'c CancellationToken,
-) -> JsonReader<'a, 'c> {
-    JsonReader::from_slice(bytes, memory, cancellation).with_ignored_string_escapes()
+) -> JSONReader<'a, 'c> {
+    JSONReader::from_slice(bytes, memory, cancellation).with_ignored_string_escapes()
 }
 
 struct Input<'a, 'c, 'r> {
-    reader: &'r mut JsonReader<'a, 'c>,
+    reader: &'r mut JSONReader<'a, 'c>,
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
     projection: Option<&'a [u8]>,
@@ -138,18 +138,18 @@ struct Input<'a, 'c, 'r> {
 }
 
 trait PrivilegeInput: Default {
-    fn read<'a>(input: &mut Input<'a, '_, '_>, value: JsonToken<'a>) -> Result<Self>;
+    fn read<'a>(input: &mut Input<'a, '_, '_>, value: JSONToken<'a>) -> Result<Self>;
 }
 
 impl PrivilegeInput for TablePrivileges {
-    fn read<'a>(input: &mut Input<'a, '_, '_>, value: JsonToken<'a>) -> Result<Self> {
+    fn read<'a>(input: &mut Input<'a, '_, '_>, value: JSONToken<'a>) -> Result<Self> {
         input.privileges(value)
     }
 }
 
 impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
     fn new(
-        reader: &'r mut JsonReader<'a, 'c>,
+        reader: &'r mut JSONReader<'a, 'c>,
         memory: &'c MemoryBudget,
         cancellation: &'c CancellationToken,
     ) -> Self {
@@ -162,8 +162,8 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         }
     }
 
-    fn tuple_location(&mut self, token: JsonToken<'a>) -> Result<crate::TupleLocation> {
-        if token != JsonToken::StartArray {
+    fn tuple_location(&mut self, token: JSONToken<'a>) -> Result<crate::TupleLocation> {
+        if token != JSONToken::StartArray {
             return Err(invalid("invalid catalog tuple location"));
         }
         let block = self.next()?;
@@ -171,14 +171,14 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         let offset = self.next()?;
         let offset = self.number(offset)?;
         let location = crate::TupleLocation::try_from((block, offset)).map_err(invalid)?;
-        if self.next()? != JsonToken::EndArray {
+        if self.next()? != JSONToken::EndArray {
             return Err(invalid("invalid catalog tuple location"));
         }
         Ok(location)
     }
 
-    fn optional_acl(&mut self, token: JsonToken<'a>) -> Result<Budgeted<Option<Vec<Entry>>>> {
-        if token == JsonToken::Null {
+    fn optional_acl(&mut self, token: JSONToken<'a>) -> Result<Budgeted<Option<Vec<Entry>>>> {
+        if token == JSONToken::Null {
             Ok(Budgeted::new(None, self.memory.empty_reservation()))
         } else {
             let (entries, memory) = self.acl(token)?.into_parts();
@@ -186,7 +186,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         }
     }
 
-    fn next(&mut self) -> Result<JsonToken<'a>> {
+    fn next(&mut self) -> Result<JSONToken<'a>> {
         let event = self
             .reader
             .next_event()?
@@ -203,7 +203,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         Ok(())
     }
 
-    fn role(&mut self, token: JsonToken<'a>) -> Result<RoleIdentity> {
+    fn role(&mut self, token: JSONToken<'a>) -> Result<RoleIdentity> {
         let mut oid = 0;
         let mut object_id = [0; 16];
         self.fields(
@@ -222,8 +222,8 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         Ok(RoleIdentity { oid, object_id })
     }
 
-    fn identity(&mut self, token: JsonToken<'a>) -> Result<[u8; 16]> {
-        if token != JsonToken::StartArray {
+    fn identity(&mut self, token: JSONToken<'a>) -> Result<[u8; 16]> {
+        if token != JSONToken::StartArray {
             return Err(invalid("expected a catalog incarnation array"));
         }
         let mut identity = [0; 16];
@@ -231,13 +231,13 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
             let value = self.next()?;
             *byte = self.number(value)?;
         }
-        if self.next()? != JsonToken::EndArray {
+        if self.next()? != JSONToken::EndArray {
             return Err(invalid("invalid catalog incarnation width"));
         }
         Ok(identity)
     }
 
-    fn acl(&mut self, token: JsonToken<'a>) -> Result<Budgeted<Vec<Entry>>> {
+    fn acl(&mut self, token: JSONToken<'a>) -> Result<Budgeted<Vec<Entry>>> {
         self.acl_with(token, |input, token| {
             Ok(Budgeted::new(
                 input.entry(token)?,
@@ -248,17 +248,17 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
 
     fn acl_with<T>(
         &mut self,
-        token: JsonToken<'a>,
-        mut entry: impl FnMut(&mut Self, JsonToken<'a>) -> Result<Budgeted<T>>,
+        token: JSONToken<'a>,
+        mut entry: impl FnMut(&mut Self, JSONToken<'a>) -> Result<Budgeted<T>>,
     ) -> Result<Budgeted<Vec<T>>> {
-        if token != JsonToken::StartArray {
+        if token != JSONToken::StartArray {
             return Err(invalid("expected an ACL path array"));
         }
         let mut payloads = self.memory.empty_reservation();
         let mut entries = BudgetedVec::new(self.memory);
         loop {
             let token = self.next()?;
-            if token == JsonToken::EndArray {
+            if token == JSONToken::EndArray {
                 break;
             }
             let value = entry(self, token)?;
@@ -272,7 +272,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         Ok(Budgeted::new(entries, payloads))
     }
 
-    fn entry<P: PrivilegeInput>(&mut self, token: JsonToken<'a>) -> Result<BoundACLEntry<P>> {
+    fn entry<P: PrivilegeInput>(&mut self, token: JSONToken<'a>) -> Result<BoundACLEntry<P>> {
         let mut role = None;
         let mut grantor = RoleIdentity::BOOTSTRAP;
         let mut privileges = P::default();
@@ -283,7 +283,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
             [true; 4],
             |input, index, value| {
                 match index {
-                    0 if value == JsonToken::Null => (),
+                    0 if value == JSONToken::Null => (),
                     0 => role = Some(input.role(value)?),
                     1 => grantor = input.role(value)?,
                     2 => privileges = P::read(input, value)?,
@@ -301,7 +301,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
         })
     }
 
-    fn privileges(&mut self, token: JsonToken<'a>) -> Result<TablePrivileges> {
+    fn privileges(&mut self, token: JSONToken<'a>) -> Result<TablePrivileges> {
         let mut flags = [false; 8];
         self.fields(
             token,
@@ -317,7 +317,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
             ],
             [false; 8],
             |_, index, value| {
-                let JsonToken::Bool(value) = value else {
+                let JSONToken::Bool(value) = value else {
                     return Err(invalid("expected a privilege flag"));
                 };
                 flags[index] = value;
@@ -339,7 +339,7 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
 
     fn number<T: serde::de::DeserializeOwned + std::str::FromStr>(
         &self,
-        token: JsonToken<'_>,
+        token: JSONToken<'_>,
     ) -> Result<T> {
         if self.projection.is_some() {
             projected::integer(token)
@@ -349,16 +349,16 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
     }
 }
 
-fn number<T: serde::de::DeserializeOwned>(token: JsonToken<'_>) -> Result<T> {
-    let JsonToken::Number(value) = token else {
+fn number<T: serde::de::DeserializeOwned>(token: JSONToken<'_>) -> Result<T> {
+    let JSONToken::Number(value) = token else {
         return Err(invalid("expected an integer authority field"));
     };
     // Fixed-width scalar decoding preserves the durable numeric classification without string or container scratch.
     serde_json::from_str(value).map_err(|error| invalid(error.to_string()))
 }
 
-fn invalid(reason: impl Into<String>) -> JsonReadError {
-    JsonReadError::Malformed {
+fn invalid(reason: impl Into<String>) -> JSONReadError {
+    JSONReadError::Malformed {
         kind: "relation authority",
         reason: reason.into(),
     }

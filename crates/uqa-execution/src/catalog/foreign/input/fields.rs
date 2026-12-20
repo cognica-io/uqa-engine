@@ -10,12 +10,12 @@ use super::{
     invalid, json_error, retained, take, Budgeted, ProductionControl, StorageBackendResult,
 };
 use uqa_core::{
-    json::{decode_json_string_with_control, JsonReader, JsonToken},
+    json::{decode_json_string_with_control, JSONReader, JSONToken},
     memory::{BudgetedVec, OwnedMap},
 };
 
 pub(super) struct Reader<'a, 'c> {
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
     text: &'a str,
     range: std::ops::Range<usize>,
     control: ProductionControl<'c>,
@@ -24,14 +24,14 @@ pub(super) struct Reader<'a, 'c> {
 impl<'a, 'c> Reader<'a, 'c> {
     pub(super) fn new(text: &'a str, control: ProductionControl<'c>) -> Self {
         Self {
-            reader: JsonReader::with_control(text, &control).with_depth_limit(127),
+            reader: JSONReader::with_control(text, &control).with_depth_limit(127),
             text,
             range: 0..0,
             control,
         }
     }
 
-    pub(super) fn next(&mut self) -> StorageBackendResult<JsonToken<'a>> {
+    pub(super) fn next(&mut self) -> StorageBackendResult<JSONToken<'a>> {
         let event = self
             .reader
             .next_event()
@@ -41,16 +41,16 @@ impl<'a, 'c> Reader<'a, 'c> {
         Ok(event.token)
     }
 
-    fn encoded(&mut self, first: JsonToken<'a>) -> StorageBackendResult<&'a str> {
+    fn encoded(&mut self, first: JSONToken<'a>) -> StorageBackendResult<&'a str> {
         let start = self.range.start;
         let mut depth = usize::from(matches!(
             first,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             match self.next()? {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
         }
@@ -72,8 +72,8 @@ impl<'a, 'c> Reader<'a, 'c> {
         deny_unknown: bool,
     ) -> StorageBackendResult<[Option<&'a str>; N]> {
         let object = match self.next()? {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid()),
         };
         let mut fields = [None; N];
@@ -82,12 +82,12 @@ impl<'a, 'c> Reader<'a, 'c> {
             let token = self.next()?;
             if matches!(
                 (object, token),
-                (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+                (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
             ) {
                 break;
             }
             let (index, token) = if object {
-                let JsonToken::Key(key) = token else {
+                let JSONToken::Key(key) = token else {
                     return Err(invalid());
                 };
                 let key =
@@ -125,7 +125,7 @@ pub(super) fn text(
     control: ProductionControl<'_>,
 ) -> StorageBackendResult<Budgeted<String>> {
     let mut reader = Reader::new(text, control);
-    let JsonToken::String(text) = reader.next()? else {
+    let JSONToken::String(text) = reader.next()? else {
         return Err(invalid());
     };
     let value = retained(decode_json_string_with_control(text, &control).map_err(json_error)?);
@@ -134,9 +134,9 @@ pub(super) fn text(
 }
 
 pub(super) fn number<T: serde::de::DeserializeOwned>(
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
 ) -> StorageBackendResult<T> {
-    let JsonToken::Number(text) = token else {
+    let JSONToken::Number(text) = token else {
         return Err(invalid());
     };
     uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
@@ -160,14 +160,14 @@ pub(super) fn identity(
     control: ProductionControl<'_>,
 ) -> StorageBackendResult<[u8; 16]> {
     let mut reader = Reader::new(text, control);
-    if reader.next()? != JsonToken::StartArray {
+    if reader.next()? != JSONToken::StartArray {
         return Err(invalid());
     }
     let mut value = [0; 16];
     for byte in &mut value {
         *byte = number(reader.next()?)?;
     }
-    if reader.next()? != JsonToken::EndArray {
+    if reader.next()? != JSONToken::EndArray {
         return Err(invalid());
     }
     reader.end()?;
@@ -182,15 +182,15 @@ pub(super) fn texts(
     let mut memory = budget.empty_reservation();
     let mut values = BudgetedVec::new(budget);
     let mut reader = Reader::new(text, control);
-    if reader.next()? != JsonToken::StartArray {
+    if reader.next()? != JSONToken::StartArray {
         return Err(invalid());
     }
     loop {
         let token = reader.next()?;
-        if token == JsonToken::EndArray {
+        if token == JSONToken::EndArray {
             break;
         }
-        let JsonToken::String(text) = token else {
+        let JSONToken::String(text) = token else {
             return Err(invalid());
         };
         let value = retained(decode_json_string_with_control(text, &control).map_err(json_error)?);
@@ -212,19 +212,19 @@ pub(super) fn options(
         .empty_reservation();
     let mut values = OwnedMap::<String, String>::new();
     let mut reader = Reader::new(text, control);
-    if reader.next()? != JsonToken::StartObject {
+    if reader.next()? != JSONToken::StartObject {
         return Err(invalid());
     }
     loop {
         let token = reader.next()?;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(key) = token else {
+        let JSONToken::Key(key) = token else {
             return Err(invalid());
         };
         let key = retained(decode_json_string_with_control(key, &control).map_err(json_error)?);
-        let JsonToken::String(value) = reader.next()? else {
+        let JSONToken::String(value) = reader.next()? else {
             return Err(invalid());
         };
         let value = retained(decode_json_string_with_control(value, &control).map_err(json_error)?);

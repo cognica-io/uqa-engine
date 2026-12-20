@@ -21,7 +21,7 @@ fn input(
     original: &CancellationToken,
     invoking: &CancellationToken,
     expected: Option<serde_json::Value>,
-) -> ImageDecoder<usize, JsonReadError> {
+) -> ImageDecoder<usize, JSONReadError> {
     let retained = memory.clone();
     let original = original.clone();
     ImageDecoder::new(memory, invoking, |mut channel| async move {
@@ -52,9 +52,9 @@ fn input(
 }
 
 fn finish(
-    input: &mut ImageDecoder<usize, JsonReadError>,
+    input: &mut ImageDecoder<usize, JSONReadError>,
     steps: usize,
-) -> Result<(usize, usize), JsonReadError> {
+) -> Result<(usize, usize), JSONReadError> {
     for polls in 1..1_000_000 {
         if let Some(count) = input.advance(&mut NoRead, ImageDecodeWindow { bytes: 1, steps })? {
             return Ok((count, polls));
@@ -133,7 +133,7 @@ fn retained_object_projection_validates_overwritten_values_depth_and_every_trunc
         let actual = finish(&mut input, 1);
         assert_eq!(actual.is_ok(), expected.is_some(), "{bytes:?}");
         if let Err(error) = actual {
-            assert!(matches!(error, JsonReadError::InvalidJson));
+            assert!(matches!(error, JSONReadError::InvalidJson));
         }
         assert_eq!(memory.used(), 0);
     }
@@ -183,10 +183,10 @@ fn retained_object_projection_retires_admitted_prefixes_on_each_terminal_boundar
                 let error = finish(&mut input, usize::from(terminal != "zero")).unwrap_err();
                 match terminal {
                     "original" | "invoking" => {
-                        assert!(matches!(error, JsonReadError::Cancelled(_)));
+                        assert!(matches!(error, JSONReadError::Cancelled(_)));
                     }
-                    "memory" => assert!(matches!(error, JsonReadError::Memory(_))),
-                    "zero" => assert!(matches!(error, JsonReadError::InvalidJson)),
+                    "memory" => assert!(matches!(error, JSONReadError::Memory(_))),
+                    "zero" => assert!(matches!(error, JSONReadError::InvalidJson)),
                     _ => unreachable!(),
                 }
                 assert!(finish(&mut input, 1).is_err());

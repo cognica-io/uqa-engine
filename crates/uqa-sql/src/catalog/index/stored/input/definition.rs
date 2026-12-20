@@ -13,7 +13,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{MemoryBudget, Produced},
     CancellationToken,
 };
@@ -51,7 +51,7 @@ pub fn definition_uncontrolled(text: Option<&str>) -> Result<IndexDefinition, SQ
 impl<'a> Input<'a, '_> {
     fn index_definition(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<IndexDefinition>, InputError> {
         let mut parts = Parts::new(self.control);
@@ -101,7 +101,7 @@ impl<'a> Input<'a, '_> {
 
     fn index_catalog(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<IndexCatalogIdentity>, InputError> {
         let (mut identity, mut table_object_id, mut physical_key) = (None, [0; 16], None);
         self.closed_fields(
@@ -128,7 +128,7 @@ impl<'a> Input<'a, '_> {
 
     fn index_relationships(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<IndexRelationships, InputError> {
         let mut value = IndexRelationships::default();
         self.closed_fields(

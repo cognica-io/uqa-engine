@@ -8,19 +8,19 @@ use super::{JsonDocument, Value};
 use crate::{
     json::{
         copy_json_number_with_work, decode_json_string_with_work, read_json_number_text,
-        JsonDiagnostic, JsonInputError, JsonReadError, JsonReadWork, JsonReader,
-        JsonScalarProtocol, JsonToken,
+        JSONReadError, JSONReadWork, JSONReader, JSONToken, JsonDiagnostic, JsonInputError,
+        JsonScalarProtocol,
     },
     memory::{Budgeted, BudgetedVec, MapKeyInput, OwnedMap, ProductionControl},
 };
 use std::{cmp::Ordering, future::Future, pin::Pin};
 
 type Result<T> = std::result::Result<T, JsonInputError>;
-type Token<'a> = JsonToken<'a, &'a [u8]>;
+type Token<'a> = JSONToken<'a, &'a [u8]>;
 
-pub(super) async fn map<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn map<W: JSONReadWork<Error = JSONReadError>>(
     document: &mut JsonDocument,
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
     protocol: JsonScalarProtocol,
@@ -46,14 +46,14 @@ pub(super) async fn map<W: JsonReadWork<Error = JsonReadError>>(
         .await
         .map_err(|error| JsonInputError::from_reader(reader, error))?
         .token;
-    if !matches!(token, JsonToken::StartObject) {
+    if !matches!(token, JSONToken::StartObject) {
         return Err(JsonInputError::Invalid);
     }
     let mut fields = OwnedMap::new();
     loop {
         let token = next(reader, work).await?;
-        let JsonToken::Key(encoded) = token else {
-            return if matches!(token, JsonToken::EndObject) {
+        let JSONToken::Key(encoded) = token else {
+            return if matches!(token, JSONToken::EndObject) {
                 document.insert(Value::Object(fields))
             } else {
                 Err(JsonInputError::Invalid)
@@ -84,14 +84,14 @@ enum Frame {
     },
 }
 
-pub(super) async fn text<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn text<W: JSONReadWork<Error = JSONReadError>>(
     document: &mut JsonDocument,
     bytes: &[u8],
     control: &ProductionControl<'_>,
     work: &mut W,
     protocol: JsonScalarProtocol,
 ) -> Result<usize> {
-    let mut reader = JsonReader::from_slice_with_control(bytes, control);
+    let mut reader = JSONReader::from_slice_with_control(bytes, control);
     let root = value(document, &mut reader, control, work, protocol).await?;
     if reader
         .next_event_with_work(work)
@@ -104,9 +104,9 @@ pub(super) async fn text<W: JsonReadWork<Error = JsonReadError>>(
     Ok(root)
 }
 
-async fn value<W: JsonReadWork<Error = JsonReadError>>(
+async fn value<W: JSONReadWork<Error = JSONReadError>>(
     document: &mut JsonDocument,
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
     protocol: JsonScalarProtocol,
@@ -114,7 +114,7 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
     let memory = control.budget().expect("admitted JSON document");
     let mut frames = BudgetedVec::new(memory);
     loop {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         let token = next(reader, work).await?;
         let completed = if let Some(Frame::Scalar { number }) = frames.last() {
             let index = scalar(document, reader, token, *number, control, work, protocol).await?;
@@ -122,12 +122,12 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
             Some(index)
         } else {
             match token {
-                JsonToken::StartArray => {
+                JSONToken::StartArray => {
                     crate::json::value::generic_container_depth(reader)?;
                     frames.push(Frame::Array(BudgetedVec::new(memory)))?;
                     None
                 }
-                JsonToken::StartObject => {
+                JSONToken::StartObject => {
                     crate::json::value::generic_container_depth(reader)?;
                     frames.push(Frame::Object {
                         fields: OwnedMap::new(),
@@ -135,7 +135,7 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
                     })?;
                     None
                 }
-                JsonToken::Key(encoded) => {
+                JSONToken::Key(encoded) => {
                     let name = decode_json_string_with_work(encoded, control, work)
                         .await?
                         .into_budgeted()
@@ -155,21 +155,21 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
                     }
                     None
                 }
-                JsonToken::EndArray => {
+                JSONToken::EndArray => {
                     let Some(Frame::Array(items)) = frames.pop() else {
                         return Err(JsonInputError::Invalid);
                     };
                     Some(document.insert(Value::Array(items))?)
                 }
-                JsonToken::EndObject => {
+                JSONToken::EndObject => {
                     let Some(Frame::Object { fields, key: None }) = frames.pop() else {
                         return Err(JsonInputError::Invalid);
                     };
                     Some(document.insert(Value::Object(fields))?)
                 }
-                JsonToken::Null => Some(document.insert(Value::Null)?),
-                JsonToken::Bool(value) => Some(document.insert(Value::Boolean(value))?),
-                JsonToken::String(encoded) => Some(
+                JSONToken::Null => Some(document.insert(Value::Null)?),
+                JSONToken::Bool(value) => Some(document.insert(Value::Boolean(value))?),
+                JSONToken::String(encoded) => Some(
                     document.insert(Value::String(
                         decode_json_string_with_work(encoded, control, work)
                             .await?
@@ -177,7 +177,7 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
                             .unwrap_or_else(|_| unreachable!("admitted JSON string")),
                     ))?,
                 ),
-                JsonToken::Number(bytes) => Some(document.insert(Value::Number(
+                JSONToken::Number(bytes) => Some(document.insert(Value::Number(
                     copy_json_number_with_work(bytes, control, work).await?,
                 ))?),
             }
@@ -201,16 +201,16 @@ async fn value<W: JsonReadWork<Error = JsonReadError>>(
     }
 }
 
-async fn scalar<W: JsonReadWork<Error = JsonReadError>>(
+async fn scalar<W: JSONReadWork<Error = JSONReadError>>(
     document: &mut JsonDocument,
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     token: Token<'_>,
     number: bool,
     control: &ProductionControl<'_>,
     work: &mut W,
     protocol: JsonScalarProtocol,
 ) -> Result<usize> {
-    let JsonToken::String(encoded) = token else {
+    let JSONToken::String(encoded) = token else {
         return Err(JsonDiagnostic::invalid_type_with_work(
             token,
             reader.position(),
@@ -246,8 +246,8 @@ async fn scalar<W: JsonReadWork<Error = JsonReadError>>(
     Ok(index)
 }
 
-async fn next<'a, W: JsonReadWork<Error = JsonReadError>>(
-    reader: &mut JsonReader<'a, '_>,
+async fn next<'a, W: JSONReadWork<Error = JSONReadError>>(
+    reader: &mut JSONReader<'a, '_>,
     work: &mut W,
 ) -> Result<Token<'a>> {
     reader
@@ -259,7 +259,7 @@ async fn next<'a, W: JsonReadWork<Error = JsonReadError>>(
 }
 
 type Raw<'a> = Budgeted<Pin<Box<dyn Future<Output = Result<usize>> + Send + 'a>>>;
-fn raw<'a, W: JsonReadWork<Error = JsonReadError> + 'a>(
+fn raw<'a, W: JSONReadWork<Error = JSONReadError> + 'a>(
     document: &'a mut JsonDocument,
     text: &'a str,
     control: ProductionControl<'a>,
@@ -287,10 +287,10 @@ pub(super) struct Comparison<'a, 'c, W> {
     pub(super) control: &'a ProductionControl<'c>,
     pub(super) work: &'a mut W,
 }
-impl<W: JsonReadWork<Error = JsonReadError>> MapKeyInput<String> for Comparison<'_, '_, W> {
+impl<W: JSONReadWork<Error = JSONReadError>> MapKeyInput<String> for Comparison<'_, '_, W> {
     type Error = JsonInputError;
     async fn checkpoint(&mut self) -> Result<()> {
-        self.control.check().map_err(JsonReadError::from)?;
+        self.control.check().map_err(JSONReadError::from)?;
         self.work.checkpoint().await?;
         Ok(())
     }

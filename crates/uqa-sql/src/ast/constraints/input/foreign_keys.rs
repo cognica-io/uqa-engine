@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced};
+use super::{Input, InputError, JSONToken, Parts, Produced};
 use crate::ast::{
     stored_input::{boolean, unit},
     ForeignKey, ForeignKeyAction, ForeignKeyMatch,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn table_foreign_key(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<ForeignKey>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = ForeignKey {

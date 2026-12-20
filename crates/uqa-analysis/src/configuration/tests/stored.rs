@@ -8,7 +8,7 @@ use super::*;
 use crate::{AnalyzerConfigurationError, AnalyzerDefinition};
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, BudgetedString, MemoryBudget, ProductionControl},
     CancellationToken, ValueRetentionError,
 };
@@ -58,7 +58,7 @@ fn compare(text: &str) {
                 "{text}"
             );
         }
-        (Err(_), Err(AnalyzerConfigurationError::Decoding(JsonReadError::InvalidJson))) => (),
+        (Err(_), Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson))) => (),
         (expected, actual) => panic!("{text}: expected {expected:?}, got {actual:?}"),
     }
     assert_eq!(memory.used(), 0, "{text}");

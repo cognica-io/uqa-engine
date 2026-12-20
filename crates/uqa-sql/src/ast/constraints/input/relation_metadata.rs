@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced};
+use super::{Input, InputError, JSONToken, Parts, Produced};
 use crate::{
     ast::stored_input::{boolean, number, optional},
     catalog::{relation_attributes::DroppedAttribute, relation_oids::RelationCatalogOids},
@@ -13,7 +13,7 @@ use crate::{
 impl<'a> Input<'a, '_> {
     pub(super) fn relation_oids(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<RelationCatalogOids, InputError> {
         let mut value = RelationCatalogOids {
             relation: 0,
@@ -40,7 +40,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn dropped_column(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<DroppedAttribute>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = DroppedAttribute {

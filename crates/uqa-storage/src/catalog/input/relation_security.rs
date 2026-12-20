@@ -14,7 +14,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_acl::{input::projected, RelationACLRevisions},
-    json::{decode_json_string, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReader, JSONToken},
     memory::{Budgeted, OwnedMap},
 };
 
@@ -99,7 +99,7 @@ fn legacy(
         match name.as_str() {
             "role_owner" => {
                 let mut reader =
-                    JsonReader::from_slice(bytes, control.memory(), control.cancellation());
+                    JSONReader::from_slice(bytes, control.memory(), control.cancellation());
                 owner = Some(text(next(&mut reader)?, control)?);
             }
             "acl" => {
@@ -128,10 +128,10 @@ fn legacy(
 }
 
 fn text(
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<String>> {
-    let JsonToken::String(value) = token else {
+    let JSONToken::String(value) = token else {
         return Err(invalid("expected a table catalog string"));
     };
     decode_json_string(value, control.memory(), control.cancellation()).map_err(json_error)

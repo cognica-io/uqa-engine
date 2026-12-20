@@ -4,8 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, AsyncImageInput, JsonToken, Result};
-use uqa_core::json::{JsonEvent, JsonReader};
+use super::{invalid, AsyncImageInput, JSONToken, Result};
+use uqa_core::json::{JSONEvent, JSONReader};
 
 #[derive(Clone, Copy)]
 pub(super) enum Raw<'a> {
@@ -35,7 +35,7 @@ impl<'a> Raw<'a> {
         let Self::Json { text, depth, .. } = self else {
             return Ok(());
         };
-        let mut reader = JsonReader::new(text, work.memory, work.cancellation)
+        let mut reader = JSONReader::new(text, work.memory, work.cancellation)
             .with_depth_limit(depth.saturating_sub(1));
         while reader.next_event_from(work).await?.is_some() {}
         Ok(())
@@ -43,7 +43,7 @@ impl<'a> Raw<'a> {
 }
 
 pub(super) struct Cursor<'a, 'c> {
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
     text: &'a str,
     content: bool,
     depth: usize,
@@ -60,7 +60,7 @@ impl<'a, 'c> Cursor<'a, 'c> {
             return Err(invalid());
         };
         Ok(Self {
-            reader: JsonReader::new(text, work.memory, work.cancellation)
+            reader: JSONReader::new(text, work.memory, work.cancellation)
                 .with_ignored_string_escapes(),
             text,
             content,
@@ -71,7 +71,7 @@ impl<'a, 'c> Cursor<'a, 'c> {
     pub(super) async fn container(
         raw: Raw<'a>,
         work: &mut AsyncImageInput<'c>,
-        expected: JsonToken<'_, &[u8]>,
+        expected: JSONToken<'_, &[u8]>,
     ) -> Result<Self> {
         let mut cursor = Self::scalar(raw, work)?;
         if cursor.next(work).await?.token != expected {
@@ -93,7 +93,7 @@ impl<'a, 'c> Cursor<'a, 'c> {
     pub(super) async fn next(
         &mut self,
         work: &mut AsyncImageInput<'_>,
-    ) -> Result<JsonEvent<'a, &'a [u8]>> {
+    ) -> Result<JSONEvent<'a, &'a [u8]>> {
         self.reader.next_event_from(work).await?.ok_or_else(invalid)
     }
 
@@ -106,21 +106,21 @@ impl<'a, 'c> Cursor<'a, 'c> {
 
     pub(super) async fn value(
         &mut self,
-        first: JsonEvent<'a, &'a [u8]>,
+        first: JSONEvent<'a, &'a [u8]>,
         work: &mut AsyncImageInput<'_>,
     ) -> Result<Raw<'a>> {
         let start = first.range.start;
         let mut end = first.range.end;
         let mut depth = usize::from(matches!(
             first.token,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             let event = self.next(work).await?;
             end = event.range.end;
             match event.token {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
         }

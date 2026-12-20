@@ -169,11 +169,11 @@ fn native_analyzer_publication_retires_every_interrupted_continuation() {
                 match (failure, result) {
                     (
                         "cancel",
-                        Err(AnalyzerConfigurationError::Decoding(JsonReadError::Cancelled(_))),
+                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::Cancelled(_))),
                     )
                     | (
                         "window",
-                        Err(AnalyzerConfigurationError::Decoding(JsonReadError::InvalidJson)),
+                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson)),
                     ) => (),
                     (
                         "memory",

@@ -10,7 +10,7 @@ use super::{
     invalid_json, legacy, read_error, text, Document, StorageBackendResult, StorageReadControl,
 };
 use uqa_core::{
-    json::{decode_json_string, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReader, JSONToken},
     memory::{Budgeted, BudgetedSmallVec},
     Value,
 };
@@ -80,13 +80,13 @@ fn ordered_primitives<'a>(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<PrimitiveMembers<'a>>> {
     let mut reader =
-        JsonReader::new(input, control.memory(), control.cancellation()).with_depth_limit(127);
+        JSONReader::new(input, control.memory(), control.cancellation()).with_depth_limit(127);
     if !matches!(
         reader
             .next_event()
             .map_err(read_error)?
             .map(|event| event.token),
-        Some(JsonToken::StartObject)
+        Some(JSONToken::StartObject)
     ) {
         return Ok(None);
     }
@@ -97,10 +97,10 @@ fn ordered_primitives<'a>(
             .next_event()
             .map_err(read_error)?
             .ok_or_else(|| invalid_json("missing document object field"))?;
-        if event.token == JsonToken::EndObject {
+        if event.token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(encoded) = event.token else {
+        let JSONToken::Key(encoded) = event.token else {
             return Err(invalid_json("expected document object field"));
         };
         if encoded.contains(&b'\\') {
@@ -119,7 +119,7 @@ fn ordered_primitives<'a>(
             .next_event()
             .map_err(read_error)?
             .ok_or_else(|| invalid_json("missing document field value"))?;
-        if matches!(event.token, JsonToken::StartObject | JsonToken::StartArray) {
+        if matches!(event.token, JSONToken::StartObject | JSONToken::StartArray) {
             return Ok(None);
         }
         members.push((name, &input.as_bytes()[event.range]))?;

@@ -6,7 +6,7 @@
 
 //! Root visitors borrow ordinary field names and retain only escape scratch.
 
-use super::{Budgeted, JsonReadError, JsonValueDecoder};
+use super::{Budgeted, JSONReadError, JsonValueDecoder};
 
 pub(super) enum FieldName<'a> {
     Borrowed(&'a str),
@@ -20,11 +20,11 @@ impl<'a> FieldName<'a> {
     pub(super) fn read(
         token: &'a [u8],
         decoder: &JsonValueDecoder<'_>,
-    ) -> Result<Self, JsonReadError> {
+    ) -> Result<Self, JSONReadError> {
         if token.contains(&b'\\') {
             Ok(Self::Decoded(decoder.text(token)?))
         } else {
-            // JsonReader has already validated quotes, Unicode and controls.
+            // JSONReader has already validated quotes, Unicode and controls.
             Ok(Self::Borrowed(
                 std::str::from_utf8(&token[1..token.len() - 1])
                     .expect("validated JSON string token"),

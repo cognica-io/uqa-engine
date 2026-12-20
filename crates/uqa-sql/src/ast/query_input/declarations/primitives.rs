@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Native, Stored, Values};
+use super::{Input, InputError, JSONToken, Native, Stored, Values};
 use crate::ast::{ObjectACLEntry, RoleAttribute};
 use uqa_core::{
     catalog_identity::CatalogObjectIdentity,
@@ -18,7 +18,7 @@ macro_rules! scalar {
         impl Stored for $ty {
             fn read<'a>(
                 $input: &mut Input<'a, '_>,
-                $token: JsonToken<'a>,
+                $token: JSONToken<'a>,
                 _: &Values<'_>,
             ) -> Result<Native<Self>, InputError> {
                 let value = $value?;
@@ -47,7 +47,7 @@ scalar!(
 impl Stored for ObjectACLEntry {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(input.stored_object_acl(token)?, input.control)
@@ -57,7 +57,7 @@ impl Stored for ObjectACLEntry {
 impl Stored for Value {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(values.value(input, token)?, input.control)
@@ -67,7 +67,7 @@ impl Stored for Value {
 impl Stored for RoleAttribute {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let value = input.unit_tag_with(token, |tag| crate::ast::stored_input::unit(&tag))?;
@@ -78,7 +78,7 @@ impl Stored for RoleAttribute {
 impl Stored for OwnedSet<RoleAttribute> {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let result = input.set(token, |input, token| {
@@ -91,7 +91,7 @@ impl Stored for OwnedSet<RoleAttribute> {
 impl Stored for OwnedMap<RoleAttribute, bool> {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut result = Self::new();

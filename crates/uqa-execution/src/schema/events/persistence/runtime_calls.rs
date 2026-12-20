@@ -9,7 +9,7 @@
 use crate::catalog::type_records::marker::protocol;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{decode_json_string_with_work, JsonDocument, JsonInputError, JsonReader, JsonToken},
+    json::{decode_json_string_with_work, JSONReader, JSONToken, JsonDocument, JsonInputError},
     memory::ProductionControl,
 };
 use uqa_sql::{
@@ -64,7 +64,7 @@ impl Catalog {
                 let [version, entries] =
                     fields(bytes, [("format_version", 0), ("rules", 1)], control, input).await?;
                 if let Some(version) = version {
-                    let version = JsonReader::from_slice_with_control(version, control)
+                    let version = JSONReader::from_slice_with_control(version, control)
                         .read_u32_from(input)
                         .await?;
                     rule_catalog_requires_migration(version, true)
@@ -93,13 +93,13 @@ impl Catalog {
             return Ok(());
         };
         let keys = protocol::keys(&control)?;
-        let mut reader = JsonReader::from_slice_with_control(entries, &control);
+        let mut reader = JSONReader::from_slice_with_control(entries, &control);
         if reader
             .next_event_with_work(input)
             .await
             .map_err(JsonInputError::from)?
             .map(|event| event.token)
-            != Some(JsonToken::StartArray)
+            != Some(JSONToken::StartArray)
         {
             return Err(JsonInputError::Invalid.into());
         }
@@ -188,7 +188,7 @@ async fn fields<'a, const N: usize>(
     control: &ProductionControl<'_>,
     input: &mut AsyncImageInput<'_>,
 ) -> Result<[Option<&'a [u8]>; N], JsonInputError> {
-    let mut reader = JsonReader::from_slice_with_control(bytes, control);
+    let mut reader = JSONReader::from_slice_with_control(bytes, control);
     let token = reader
         .next_event_with_work(input)
         .await?
@@ -196,15 +196,15 @@ async fn fields<'a, const N: usize>(
         .token;
     let mut fields = [None; N];
     match token {
-        JsonToken::StartObject => loop {
+        JSONToken::StartObject => loop {
             match reader
                 .next_event_with_work(input)
                 .await?
                 .ok_or(JsonInputError::Invalid)?
                 .token
             {
-                JsonToken::EndObject => break,
-                JsonToken::Key(key) => {
+                JSONToken::EndObject => break,
+                JSONToken::Key(key) => {
                     let key = decode_json_string_with_work(key, control, input).await?;
                     let field = selection.iter().position(|(name, _)| *name == key.as_str());
                     let value = reader.read_value_span_with_work(input).await?;
@@ -217,7 +217,7 @@ async fn fields<'a, const N: usize>(
                 _ => return Err(JsonInputError::Invalid),
             }
         },
-        JsonToken::StartArray => {
+        JSONToken::StartArray => {
             let mut position = 0;
             while reader.next_array_value_with_work(input).await? {
                 let value = reader.read_value_span_with_work(input).await?;

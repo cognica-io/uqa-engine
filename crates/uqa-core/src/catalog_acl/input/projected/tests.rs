@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::catalog_acl::{ACLGrantee, TablePrivileges};
-use crate::json::JsonReadError;
+use crate::json::JSONReadError;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 
@@ -271,7 +271,7 @@ fn projected_authority_retires_partial_input_and_denied_names_without_value_copi
         let measured = allocation_counter::measure(|| {
             assert!(matches!(
                 legacy_column_entries(text.as_bytes(), &memory, &cancellation),
-                Err(JsonReadError::Memory(_))
+                Err(JSONReadError::Memory(_))
             ));
         });
         assert!(measured.bytes_max < 65536);
@@ -282,7 +282,7 @@ fn projected_authority_retires_partial_input_and_denied_names_without_value_copi
     cancellation.cancel();
     assert!(matches!(
         entries(b"null", &memory, &cancellation),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), 0);
 }

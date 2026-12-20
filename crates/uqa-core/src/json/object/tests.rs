@@ -122,7 +122,7 @@ fn json_object_projection_retires_truncation_cancelled_and_denied_names_without_
         let measured = allocation_counter::measure(|| {
             assert!(matches!(
                 JsonObjectProjection::read(text.as_bytes(), &memory, &cancellation),
-                Err(JsonReadError::Memory(_))
+                Err(JSONReadError::Memory(_))
             ));
         });
         assert!(measured.bytes_max < 65536);
@@ -133,7 +133,7 @@ fn json_object_projection_retires_truncation_cancelled_and_denied_names_without_
     cancellation.cancel();
     assert!(matches!(
         JsonObjectProjection::read(b"{}", &memory, &cancellation),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), 0);
 }

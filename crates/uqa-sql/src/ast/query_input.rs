@@ -18,7 +18,7 @@ use super::{
     WindowReference, WindowReferenceKind, WindowSpec, CTE,
 };
 use crate::{ast::ComparisonOperator, ir::BoundSubqueryTest};
-use uqa_core::{json::JsonToken, memory::Produced};
+use uqa_core::{json::JSONToken, memory::Produced};
 
 #[macro_use]
 mod fields;
@@ -33,7 +33,7 @@ mod tests;
 trait Stored: Sized {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError>;
 }
@@ -45,7 +45,7 @@ use construction::Parts;
 impl<'a> Input<'a, '_> {
     fn stored<T: Stored>(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<T>, InputError> {
         T::read(self, token, values)
@@ -54,7 +54,7 @@ impl<'a> Input<'a, '_> {
     pub(in crate::ast) fn query_payload(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Expr>, InputError> {
         match tag {
@@ -114,7 +114,7 @@ impl<'a> Input<'a, '_> {
 impl Stored for crate::catalog::languages::RoutineLanguage {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut parts = Parts::new(input.control);
@@ -126,7 +126,7 @@ impl Stored for crate::catalog::languages::RoutineLanguage {
 impl Stored for String {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(input.text(token)?, input.control)
@@ -135,7 +135,7 @@ impl Stored for String {
 impl Stored for bool {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(
@@ -147,7 +147,7 @@ impl Stored for bool {
 impl Stored for Expr {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         input.query_expression(token, values)
@@ -156,7 +156,7 @@ impl Stored for Expr {
 impl Stored for FunctionBinding {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(input.function_binding(token)?, input.control)
@@ -165,7 +165,7 @@ impl Stored for FunctionBinding {
 impl Stored for ColumnType {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(input.column(token)?, input.control)
@@ -174,10 +174,10 @@ impl Stored for ColumnType {
 impl<T: Stored> Stored for Option<T> {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
-        if token == JsonToken::Null {
+        if token == JSONToken::Null {
             return Parts::new(input.control).finish(None);
         }
         let (value, memory) = input.stored::<T>(token, values)?.into_parts();
@@ -187,7 +187,7 @@ impl<T: Stored> Stored for Option<T> {
 impl<T: Stored> Stored for Vec<T> {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut output = uqa_core::memory::ProductionVec::new(input.control);
@@ -201,7 +201,7 @@ impl<T: Stored> Stored for Vec<T> {
 impl<T: Stored> Stored for Box<T> {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let value = input.stored::<T>(token, values)?;
@@ -218,10 +218,10 @@ impl<T: Stored> Stored for Box<T> {
 impl<A: Stored, B: Stored> Stored for (A, B) {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
-        if token != JsonToken::StartArray {
+        if token != JSONToken::StartArray {
             return Err(invalid());
         }
         let mut first = None;
@@ -245,7 +245,7 @@ impl<A: Stored, B: Stored> Stored for (A, B) {
 
 macro_rules! numbers {
     ($($ty:ty),* $(,)?) => {$(impl Stored for $ty {
-        fn read<'a>(input: &mut Input<'a, '_>, token: JsonToken<'a>, _: &Values<'_>) -> Result<Native<Self>, InputError> {
+        fn read<'a>(input: &mut Input<'a, '_>, token: JSONToken<'a>, _: &Values<'_>) -> Result<Native<Self>, InputError> {
             Native::new(input.scalar(super::stored_input::number(token)?)?, input.control)
         }
     })*};
@@ -273,7 +273,7 @@ macro_rules! units {
     ($($ty:ident { $($variant:ident),+ $(,)? }),+ $(,)?) => {
         projected_units!($($ty { $($variant),+ }),+);
         $(impl Stored for $ty {
-            fn read<'a>(input: &mut Input<'a, '_>, token: JsonToken<'a>, _: &Values<'_>) -> Result<Native<Self>, InputError> {
+            fn read<'a>(input: &mut Input<'a, '_>, token: JSONToken<'a>, _: &Values<'_>) -> Result<Native<Self>, InputError> {
                 let tag = input.unit_tag(token)?;
                 Native::new(input.scalar(crate::ast::stored_input::unit(&tag)?)?, input.control)
             }
@@ -340,7 +340,7 @@ units!(
 impl Stored for InternalRelationId {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(

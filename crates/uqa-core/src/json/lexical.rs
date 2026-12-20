@@ -6,9 +6,9 @@
 
 //! Token scanning borrows input and validates escapes without decoder scratch.
 
-use super::{work::Work, JsonReader, JsonSyntaxKind};
+use super::{work::Work, JSONReader, JsonSyntaxKind};
 
-impl<'a> JsonReader<'a, '_> {
+impl<'a> JSONReader<'a, '_> {
     pub(super) fn peek(&self) -> Option<u8> {
         self.input.get(self.position).copied()
     }

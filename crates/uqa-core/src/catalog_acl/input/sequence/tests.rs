@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{catalog_role::RoleIdentity, json::JsonReadError};
+use crate::{catalog_role::RoleIdentity, json::JSONReadError};
 use serde::de::DeserializeOwned;
 
 type Read<T> = fn(&[u8], &MemoryBudget, &CancellationToken) -> Result<Budgeted<T>>;
@@ -187,14 +187,14 @@ fn sequence_acl_cancellation_retires_active_paths_and_preserves_completed_output
         token.cancel();
         Ok(entry)
     });
-    assert!(matches!(actual, Err(JsonReadError::Cancelled(_))));
+    assert!(matches!(actual, Err(JSONReadError::Cancelled(_))));
     drop(tokens);
     assert_eq!(memory.used(), retained);
     for read in [legacy_entries, projected_legacy_entries] {
         let allocations = allocation_counter::measure(|| {
             assert!(matches!(
                 read(text.as_bytes(), &memory, &token),
-                Err(JsonReadError::Cancelled(_))
+                Err(JSONReadError::Cancelled(_))
             ));
         });
         assert_eq!(allocations.bytes_total, 0);

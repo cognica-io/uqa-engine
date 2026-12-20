@@ -7,14 +7,14 @@
 use super::{invalid, Child, Expr, Input, InputError, Parts, Slot};
 use crate::ast::stored_input::{boolean, unit};
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{BudgetedVec, Produced},
 };
 
 impl<'a> Input<'a, '_> {
     fn binary_operator(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<crate::ast::BinaryOp, InputError> {
         let (tag, object) = self.tag(token)?;
         let op = if tag.as_str() == "Compare" {
@@ -45,7 +45,7 @@ impl<'a> Input<'a, '_> {
                 collation: collation.expect("required collation"),
             }
         } else {
-            if object && self.next()? != JsonToken::Null {
+            if object && self.next()? != JSONToken::Null {
                 return Err(invalid());
             }
             unit(&tag)?
@@ -56,7 +56,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn binary_expression(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
     ) -> Result<Produced<Expr>, InputError> {
         let (mut op, mut lhs, mut rhs) = (None, None, None);
@@ -80,7 +80,7 @@ impl<'a> Input<'a, '_> {
     pub(super) fn structured_expression(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
     ) -> Result<Produced<Expr>, InputError> {
         let (names, required): (&[&str], _) = match tag {
@@ -130,7 +130,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn case_expression(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
     ) -> Result<Produced<Expr>, InputError> {
         let (mut base, mut when, mut otherwise) = (None, None, None);
@@ -173,11 +173,11 @@ impl<'a> Input<'a, '_> {
 
     fn case_pair(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
         index: usize,
     ) -> Result<Produced<(Expr, Expr)>, InputError> {
-        if token != JsonToken::StartArray {
+        if token != JSONToken::StartArray {
             return Err(invalid());
         }
         let mut pair = (None, None);

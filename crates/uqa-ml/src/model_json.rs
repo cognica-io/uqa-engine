@@ -10,8 +10,8 @@ use crate::{DeepLayerSpec, DeepModel, GatingSpec};
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, JsonDiagnostic, JsonInputError, JsonReader, JsonScalarProtocol,
-        JsonToken,
+        decode_json_string_from, JSONReader, JSONToken, JsonDiagnostic, JsonInputError,
+        JsonScalarProtocol,
     },
     memory::{Budgeted, BudgetedVec, MemoryReservation, ProductionControl},
 };
@@ -19,7 +19,7 @@ use uqa_core::{
 mod layers;
 
 type Result<T> = std::result::Result<T, JsonInputError>;
-type Token<'a> = JsonToken<'a, &'a [u8]>;
+type Token<'a> = JSONToken<'a, &'a [u8]>;
 
 pub(crate) async fn read_model_json_from(
     text: &str,
@@ -36,7 +36,7 @@ pub(crate) async fn read_model_json_from(
     .expect("enabled public generic scalar representations");
     drop(scalar_memory);
     let mut reader =
-        JsonReader::from_slice_with_control(text.as_bytes(), &control).with_depth_limit(127);
+        JSONReader::from_slice_with_control(text.as_bytes(), &control).with_depth_limit(127);
     let mut input = Input {
         io,
         control,
@@ -44,8 +44,8 @@ pub(crate) async fn read_model_json_from(
         protocol,
     };
     let model = match input.next(&mut reader).await? {
-        JsonToken::StartObject => input.object(&mut reader).await?,
-        JsonToken::StartArray => input.sequence(&mut reader).await?,
+        JSONToken::StartObject => input.object(&mut reader).await?,
+        JSONToken::StartArray => input.sequence(&mut reader).await?,
         token => {
             return Err(input
                 .invalid_type(&reader, token, "struct DeepModel")
@@ -71,7 +71,7 @@ struct Input<'a, 'c> {
 }
 
 impl Input<'_, '_> {
-    async fn next<'a>(&mut self, reader: &mut JsonReader<'a, '_>) -> Result<Token<'a>> {
+    async fn next<'a>(&mut self, reader: &mut JSONReader<'a, '_>) -> Result<Token<'a>> {
         reader
             .next_event_from(self.io)
             .await
@@ -82,7 +82,7 @@ impl Input<'_, '_> {
 
     async fn invalid_type(
         &mut self,
-        reader: &JsonReader<'_, '_>,
+        reader: &JSONReader<'_, '_>,
         token: Token<'_>,
         expected: &'static str,
     ) -> Result<JsonInputError> {
@@ -93,12 +93,12 @@ impl Input<'_, '_> {
         )
     }
 
-    async fn object(&mut self, reader: &mut JsonReader<'_, '_>) -> Result<DeepModel> {
+    async fn object(&mut self, reader: &mut JSONReader<'_, '_>) -> Result<DeepModel> {
         let (mut layers, mut alpha, mut gating) = (None, None, None);
         loop {
             let token = self.next(reader).await?;
-            let JsonToken::Key(encoded) = token else {
-                if matches!(token, JsonToken::EndObject) {
+            let JSONToken::Key(encoded) = token else {
+                if matches!(token, JSONToken::EndObject) {
                     break;
                 }
                 return Err(JsonInputError::Invalid);
@@ -133,14 +133,14 @@ impl Input<'_, '_> {
         })
     }
 
-    async fn element(&mut self, reader: &mut JsonReader<'_, '_>) -> Result<bool> {
+    async fn element(&mut self, reader: &mut JSONReader<'_, '_>) -> Result<bool> {
         reader
             .next_array_value_with_work(self.io)
             .await
             .map_err(|error| JsonInputError::from_reader(reader, error))
     }
 
-    async fn sequence(&mut self, reader: &mut JsonReader<'_, '_>) -> Result<DeepModel> {
+    async fn sequence(&mut self, reader: &mut JSONReader<'_, '_>) -> Result<DeepModel> {
         if !self.element(reader).await? {
             return Err(JsonDiagnostic::invalid_field_length(
                 0,
@@ -180,9 +180,9 @@ impl Input<'_, '_> {
         })
     }
 
-    async fn layers(&mut self, reader: &mut JsonReader<'_, '_>) -> Result<Vec<DeepLayerSpec>> {
+    async fn layers(&mut self, reader: &mut JSONReader<'_, '_>) -> Result<Vec<DeepLayerSpec>> {
         let token = self.next(reader).await?;
-        if !matches!(token, JsonToken::StartArray) {
+        if !matches!(token, JSONToken::StartArray) {
             return Err(self.invalid_type(reader, token, "a sequence").await?);
         }
         let mut layers = BudgetedVec::new(self.io.memory);
@@ -201,7 +201,7 @@ impl Input<'_, '_> {
         Ok(layers)
     }
 
-    async fn gating(&mut self, reader: &mut JsonReader<'_, '_>) -> Result<GatingSpec> {
+    async fn gating(&mut self, reader: &mut JSONReader<'_, '_>) -> Result<GatingSpec> {
         Ok(
             match reader
                 .read_unit_variant_from(&["none", "re_l_u", "swish"], self.io)

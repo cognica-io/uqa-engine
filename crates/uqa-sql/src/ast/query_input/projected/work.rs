@@ -6,7 +6,7 @@
 
 //! Projected syntax retains its typed constructor and result through the shared native SQL driver.
 
-use super::{frame, Input, JsonReadError, JsonReadWork, Native, Projected, Read, Result};
+use super::{frame, Input, JSONReadError, JSONReadWork, Native, Projected, Read, Result};
 use crate::construction;
 
 type Output<T> = construction::Output<Result<Native<T>>>;
@@ -39,7 +39,7 @@ impl<'a> Work<'a> {
                 };
                 result
             })
-            .map_err(JsonReadError::from)?)
+            .map_err(JSONReadError::from)?)
     }
 }
 
@@ -62,8 +62,8 @@ fn projected<'i, 'a, T: Projected>(
     }
 }
 
-impl JsonReadWork for Work<'_> {
-    type Error = JsonReadError;
+impl JSONReadWork for Work<'_> {
+    type Error = JSONReadError;
 
     async fn checkpoint(&mut self) -> std::result::Result<(), Self::Error> {
         self.inner.checkpoint().await;
@@ -71,7 +71,7 @@ impl JsonReadWork for Work<'_> {
     }
 }
 
-pub(super) fn run<'a, 'w, T: Projected, W: JsonReadWork<Error = JsonReadError> + 'w>(
+pub(super) fn run<'a, 'w, T: Projected, W: JSONReadWork<Error = JSONReadError> + 'w>(
     input: Input<'a>,
     work: &'w mut W,
 ) -> Result<Read<'w, T>>
@@ -86,7 +86,7 @@ pub(in crate::ast::query_input) fn run_with<
     'w,
     T: Send + 'static,
     A: Send + 'a,
-    W: JsonReadWork<Error = JsonReadError> + 'w,
+    W: JSONReadWork<Error = JSONReadError> + 'w,
 >(
     input: Input<'a>,
     argument: A,
@@ -97,12 +97,12 @@ where
     'a: 'w,
 {
     frame(input.control, async move {
-        let mut driver = construction::Driver::new(input.control).map_err(JsonReadError::from)?;
+        let mut driver = construction::Driver::new(input.control).map_err(JSONReadError::from)?;
         let mut owner = Work {
             inner: driver.work(),
         };
         let output = owner.submit_with(input, argument, constructor)?;
-        while driver.advance().await.map_err(JsonReadError::from)? {
+        while driver.advance().await.map_err(JSONReadError::from)? {
             work.checkpoint().await?;
         }
         construction::receive(output).await

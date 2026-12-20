@@ -15,7 +15,7 @@ use crate::{
     StorageBackendResult,
 };
 use uqa_core::{
-    json::{decode_json_string, JsonEvent, JsonReader, JsonToken},
+    json::{decode_json_string, JSONEvent, JSONReader, JSONToken},
     memory::{Budgeted, OwnedMap, ProductionControl},
 };
 
@@ -32,9 +32,9 @@ pub(crate) fn row(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<ForeignTableRow>> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_ignored_string_escapes();
-    if next(&mut reader)?.token != JsonToken::StartObject {
+    if next(&mut reader)?.token != JSONToken::StartObject {
         return Err(invalid("expected a foreign table catalog map"));
     }
     let mut seen = [false; 4];
@@ -43,10 +43,10 @@ pub(crate) fn row(
     let mut authority = OwnedMap::new();
     loop {
         let event = next(&mut reader)?;
-        if event.token == JsonToken::EndObject {
+        if event.token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(name) = event.token else {
+        let JSONToken::Key(name) = event.token else {
             return Err(invalid("expected a foreign table catalog field"));
         };
         let name = decode_json_string(name, control.memory(), control.cancellation())
@@ -62,13 +62,13 @@ pub(crate) fn row(
         let start = event.range.start;
         match selected {
             Some(0) => {
-                let JsonToken::Number(number) = event.token else {
+                let JSONToken::Number(number) = event.token else {
                     return Err(invalid("expected a foreign table security version"));
                 };
                 version = Some(serde_json::from_str::<u8>(number)?);
             }
             Some(index) => {
-                let JsonToken::String(value) = event.token else {
+                let JSONToken::String(value) = event.token else {
                     return Err(invalid("expected a foreign table catalog string"));
                 };
                 text[index - 1] = Some(
@@ -120,24 +120,24 @@ pub(crate) fn row(
     Ok(Budgeted::new(row, memory))
 }
 
-fn next<'a>(reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<JsonEvent<'a>> {
+fn next<'a>(reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<JSONEvent<'a>> {
     reader
         .next_event()
         .map_err(json_error)?
         .ok_or_else(|| invalid("unexpected end of foreign table catalog JSON"))
 }
 
-fn skip<'a>(first: &JsonEvent<'a>, reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<usize> {
+fn skip<'a>(first: &JSONEvent<'a>, reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<usize> {
     let mut end = first.range.end;
     let mut depth = usize::from(matches!(
         first.token,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         let event = next(reader)?;
         match event.token {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => (),
         }
         end = event.range.end;

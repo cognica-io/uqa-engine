@@ -7,20 +7,20 @@
 use super::{invalid, Child, Expr, Input, InputError, Parts, Slot, Values};
 use crate::ast::{stored_input::number, InternalColumnRef};
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{BudgetedVec, Produced},
 };
 
 impl<'a> Input<'a, '_> {
     pub(super) fn schema_node(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
         values: &Values<'_>,
     ) -> Result<Produced<Expr>, InputError> {
         let (tag, object) = self.tag(token)?;
         let value = if matches!(tag.as_str(), "Star" | "Default") {
-            if object && self.next()? != JsonToken::Null {
+            if object && self.next()? != JSONToken::Null {
                 return Err(invalid());
             }
             let value = if tag.as_str() == "Star" {
@@ -44,7 +44,7 @@ impl<'a> Input<'a, '_> {
     fn schema_payload(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
         values: &Values<'_>,
     ) -> Result<Produced<Expr>, InputError> {
@@ -83,7 +83,7 @@ impl<'a> Input<'a, '_> {
         parts.finish(value)
     }
 
-    fn qualified_column(&mut self, token: JsonToken<'a>) -> Result<Produced<Expr>, InputError> {
+    fn qualified_column(&mut self, token: JSONToken<'a>) -> Result<Produced<Expr>, InputError> {
         let (mut qualifier, mut column) = (None, None);
         self.fields(token, &["qualifier", "column"], 3, |input, index, token| {
             if index == 0 {
@@ -101,7 +101,7 @@ impl<'a> Input<'a, '_> {
         parts.finish(value)
     }
 
-    fn internal_column(&mut self, token: JsonToken<'a>) -> Result<InternalColumnRef, InputError> {
+    fn internal_column(&mut self, token: JSONToken<'a>) -> Result<InternalColumnRef, InputError> {
         let (mut relation, mut attribute) = (0, 0);
         self.fields(token, &["relation", "attribute"], 3, |_, index, token| {
             if index == 0 {

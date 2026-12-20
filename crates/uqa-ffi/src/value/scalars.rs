@@ -73,12 +73,12 @@ fn string_field(
     key: &str,
     out: &mut *mut UQAValue,
 ) -> boundary::Result<crate::abi::UQAStatus> {
-    use uqa_core::json::{decode_json_string_with_control, JsonObjectProjection, JsonReadError};
+    use uqa_core::json::{decode_json_string_with_control, JSONReadError, JsonObjectProjection};
 
-    fn field_error(error: JsonReadError) -> UQAError {
+    fn field_error(error: JSONReadError) -> UQAError {
         match error {
-            JsonReadError::Memory(e) => e.into(),
-            JsonReadError::Cancelled(e) => uqa_core::ValueRetentionError::from(e).into(),
+            JSONReadError::Memory(e) => e.into(),
+            JSONReadError::Cancelled(e) => uqa_core::ValueRetentionError::from(e).into(),
             _ => UQAError::new(
                 crate::abi::UQA_ERROR_TYPE,
                 "expected a JSON object with a string or null field",

@@ -7,17 +7,17 @@
 //! Typed array and unit-variant operations own structural admission and completion.
 
 use super::{
-    decode_json_string_with_work, Frame, JsonDiagnostic, JsonEvent, JsonExpected, JsonInputError,
-    JsonReadError, JsonReadWork, JsonReader, JsonSyntaxKind, JsonToken, ReadStep,
+    decode_json_string_with_work, Frame, JSONEvent, JSONExpected, JSONReadError, JSONReadWork,
+    JSONReader, JSONToken, JsonDiagnostic, JsonInputError, JsonSyntaxKind, ReadStep,
 };
 use crate::image_io::AsyncImageInput;
 use crate::memory::{Produced, ProductionControl};
 
 mod numbers;
 
-impl<'a> JsonReader<'a, '_> {
+impl<'a> JSONReader<'a, '_> {
     /// Read a typed string before admitting a rejected container. The supplied control owns the decoded result; the expected description belongs to its original scalar visitor.
-    pub async fn read_string_with_work<W: JsonReadWork>(
+    pub async fn read_string_with_work<W: JSONReadWork>(
         &mut self,
         expected: &'static str,
         control: &ProductionControl<'_>,
@@ -27,7 +27,7 @@ impl<'a> JsonReader<'a, '_> {
         W::Error: From<JsonDiagnostic>,
     {
         if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-            return Err(JsonReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJson.into());
         }
         if self.peek() != Some(b'"') {
             return Err(self
@@ -36,25 +36,25 @@ impl<'a> JsonReader<'a, '_> {
                 .into());
         }
         let event = self.value(work, false).await?;
-        let JsonToken::String(encoded) = event.token else {
+        let JSONToken::String(encoded) = event.token else {
             unreachable!("validated string")
         };
         decode_json_string_with_work(encoded, control, work).await
     }
 
-    pub(super) async fn array_step<W: JsonReadWork>(
+    pub(super) async fn array_step<W: JSONReadWork>(
         &mut self,
         work: &mut W,
-    ) -> Result<Option<JsonEvent<'a, &'a [u8]>>, W::Error> {
+    ) -> Result<Option<JSONEvent<'a, &'a [u8]>>, W::Error> {
         let frame = self.stack.frames().last().copied();
         self.expected = match frame {
-            Some(Frame::ArrayFirst) => JsonExpected::ArrayValueOrEnd,
-            Some(Frame::ArrayAfter) => JsonExpected::ArraySeparator,
-            _ => return Err(JsonReadError::InvalidJson.into()),
+            Some(Frame::ArrayFirst) => JSONExpected::ArrayValueOrEnd,
+            Some(Frame::ArrayAfter) => JSONExpected::ArraySeparator,
+            _ => return Err(JSONReadError::InvalidJson.into()),
         };
         match (frame, self.peek()) {
             (Some(Frame::ArrayFirst | Frame::ArrayAfter), Some(b']')) => {
-                return self.close(JsonToken::EndArray).map_err(Into::into)
+                return self.close(JSONToken::EndArray).map_err(Into::into)
             }
             (Some(Frame::ArrayFirst | Frame::ArrayAfter), None) => {
                 return Err(self.reject(JsonSyntaxKind::EndOfArray, false).into())
@@ -62,7 +62,7 @@ impl<'a> JsonReader<'a, '_> {
             (Some(Frame::ArrayAfter), Some(b',')) => {
                 self.advance(work).await?;
                 self.skip_whitespace(work).await?;
-                self.expected = JsonExpected::Value;
+                self.expected = JSONExpected::Value;
             }
             (Some(Frame::ArrayAfter), _) => {
                 return Err(self
@@ -70,14 +70,14 @@ impl<'a> JsonReader<'a, '_> {
                     .into())
             }
             (Some(Frame::ArrayFirst), _) => (),
-            _ => return Err(JsonReadError::InvalidJson.into()),
+            _ => return Err(JSONReadError::InvalidJson.into()),
         }
         self.replace(Frame::ArrayValue);
         Ok(None)
     }
 
     /// Admit the next array element without consuming it under a value-specific policy. A closing delimiter completes the array; another call cannot skip the admitted value. The subsequent typed or raw operation owns its original string and scalar rules.
-    pub async fn next_array_value_with_work<W: JsonReadWork>(
+    pub async fn next_array_value_with_work<W: JSONReadWork>(
         &mut self,
         work: &mut W,
     ) -> Result<bool, W::Error> {
@@ -95,7 +95,7 @@ impl<'a> JsonReader<'a, '_> {
     }
 
     /// Complete a positional struct after its final declared field. Reject extra values at the original sequence boundary without parsing their payloads.
-    pub async fn finish_array_with_work<W: JsonReadWork>(
+    pub async fn finish_array_with_work<W: JSONReadWork>(
         &mut self,
         work: &mut W,
     ) -> Result<(), W::Error> {
@@ -105,12 +105,12 @@ impl<'a> JsonReader<'a, '_> {
             self.stack.frames().last(),
             Some(Frame::ArrayFirst | Frame::ArrayAfter)
         ) {
-            return Err(JsonReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJson.into());
         }
         self.skip_whitespace(work).await?;
         let kind = match self.peek() {
             Some(b']') => {
-                self.close(JsonToken::EndArray)?;
+                self.close(JSONToken::EndArray)?;
                 return Ok(());
             }
             Some(b',') => {
@@ -141,7 +141,7 @@ impl<'a> JsonReader<'a, '_> {
     }
 
     /// Decode the same closed enum through the caller's original production owner and error channel.
-    pub async fn read_unit_variant_with_work<W: JsonReadWork>(
+    pub async fn read_unit_variant_with_work<W: JSONReadWork>(
         &mut self,
         variants: &'static [&'static str],
         control: &ProductionControl<'_>,
@@ -151,7 +151,7 @@ impl<'a> JsonReader<'a, '_> {
         W::Error: From<JsonDiagnostic>,
     {
         if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-            return Err(JsonReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJson.into());
         }
         let object = match self.peek() {
             Some(b'{') => {
@@ -181,7 +181,7 @@ impl<'a> JsonReader<'a, '_> {
             return Err(self.reject(kind, true).into());
         }
         let event = self.value(work, false).await?;
-        let JsonToken::String(encoded) = event.token else {
+        let JSONToken::String(encoded) = event.token else {
             unreachable!("validated variant string")
         };
         let name = decode_json_string_with_work(encoded, control, work).await?;
@@ -195,7 +195,7 @@ impl<'a> JsonReader<'a, '_> {
         if object {
             self.replace(Frame::ObjectValue);
             if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-                return Err(JsonReadError::InvalidJson.into());
+                return Err(JSONReadError::InvalidJson.into());
             }
             if self.peek() != Some(b'n') {
                 return Err(self
@@ -216,7 +216,7 @@ impl<'a> JsonReader<'a, '_> {
                 );
                 return Err(error.into());
             }
-            self.close(JsonToken::EndObject)?;
+            self.close(JSONToken::EndObject)?;
         }
         Ok(index)
     }

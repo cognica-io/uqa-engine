@@ -11,7 +11,7 @@ use uqa_core::image_io::{ImageDecodeWindow, ImageDecoder};
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition, JsonReadError, JsonReadWork,
+        JSONReadError, JSONReadWork, JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition,
         JsonScalarProtocol, JsonValue,
     },
     memory::{Budgeted, BudgetedVec, MemoryBudget, ProductionControl, ProductionString},
@@ -175,7 +175,7 @@ impl RoutineCatalogDocument {
         Self::read_with_work(json, allows_migration, &control, input).await
     }
 
-    pub async fn read_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_with_work<W: JSONReadWork<Error = JSONReadError>>(
         json: Option<&str>,
         allows_migration: bool,
         control: &ProductionControl<'_>,
@@ -190,7 +190,7 @@ impl RoutineCatalogDocument {
         .await
     }
 
-    async fn read_record_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    async fn read_record_with_work<W: JSONReadWork<Error = JSONReadError>>(
         record: &[u8],
         allows_migration: bool,
         control: &ProductionControl<'_>,
@@ -240,7 +240,7 @@ impl RoutineCatalogDocument {
     }
 }
 
-async fn read_definitions<W: JsonReadWork<Error = JsonReadError>>(
+async fn read_definitions<W: JSONReadWork<Error = JSONReadError>>(
     value: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -278,7 +278,7 @@ async fn read_definitions<W: JsonReadWork<Error = JsonReadError>>(
     Ok(definitions)
 }
 
-async fn copy_text<W: JsonReadWork<Error = JsonReadError>>(
+async fn copy_text<W: JSONReadWork<Error = JSONReadError>>(
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -300,7 +300,7 @@ async fn copy_text<W: JsonReadWork<Error = JsonReadError>>(
         .unwrap_or_else(|_| unreachable!("admitted routine name")))
 }
 
-async fn checkpoint<W: JsonReadWork<Error = JsonReadError>>(
+async fn checkpoint<W: JSONReadWork<Error = JSONReadError>>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> StorageBackendResult<()> {

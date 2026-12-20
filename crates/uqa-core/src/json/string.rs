@@ -7,7 +7,7 @@
 //! String tokens use the shared grammar and admit their decoded UTF-8 output before production.
 
 use super::work::{self, Work};
-use super::{Budgeted, CancellationToken, JsonReadError, JsonReader, JsonToken, MemoryBudget};
+use super::{Budgeted, CancellationToken, JSONReadError, JSONReader, JSONToken, MemoryBudget};
 use crate::memory::{Produced, ProductionControl, ProductionString};
 
 /// Decode one quoted JSON string under a shared allowance, retaining its actual destination capacity.
@@ -15,7 +15,7 @@ pub fn decode_json_string(
     encoded: impl AsRef<[u8]>,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<String>, JsonReadError> {
+) -> Result<Budgeted<String>, JSONReadError> {
     decode_json_string_with_control(
         encoded,
         &ProductionControl::new(memory, cancellation, cancellation),
@@ -28,7 +28,7 @@ pub fn decode_json_string(
 pub fn decode_json_string_with_control(
     encoded: impl AsRef<[u8]>,
     control: &ProductionControl<'_>,
-) -> Result<Produced<String>, JsonReadError> {
+) -> Result<Produced<String>, JSONReadError> {
     work::inline(decode(encoded.as_ref(), *control, &mut ()))
 }
 
@@ -36,7 +36,7 @@ pub fn decode_json_string_with_control(
 pub async fn decode_json_string_from(
     encoded: &[u8],
     input: &mut crate::image_io::AsyncImageInput<'_>,
-) -> Result<Budgeted<String>, JsonReadError> {
+) -> Result<Budgeted<String>, JSONReadError> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
     decode(encoded, control, input)
         .await?
@@ -58,28 +58,28 @@ async fn decode<W: Work>(
     control: ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Produced<String>, W::Error> {
-    control.check().map_err(JsonReadError::from)?;
-    let mut reader = JsonReader::from_slice_with_control(encoded, &control);
+    control.check().map_err(JSONReadError::from)?;
+    let mut reader = JSONReader::from_slice_with_control(encoded, &control);
     let event = reader
         .next_event_with_work(work)
         .await?
-        .ok_or(JsonReadError::InvalidJson)?;
-    let JsonToken::String(token) = event.token else {
-        return Err(JsonReadError::InvalidJson.into());
+        .ok_or(JSONReadError::InvalidJson)?;
+    let JSONToken::String(token) = event.token else {
+        return Err(JSONReadError::InvalidJson.into());
     };
     if reader.next_event_with_work(work).await?.is_some() {
-        return Err(JsonReadError::InvalidJson.into());
+        return Err(JSONReadError::InvalidJson.into());
     }
     let mut output = ProductionString::new(control);
     let mut position = 1;
     while position < token.len() - 1 {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
         let start = position;
         while position < token.len() - 1 && token[position] != b'\\' {
             position += 1;
             if position.is_multiple_of(4096) {
-                control.check().map_err(JsonReadError::from)?;
+                control.check().map_err(JSONReadError::from)?;
                 work.checkpoint().await?;
             }
         }
@@ -89,11 +89,11 @@ async fn decode<W: Work>(
         }
         position += 1;
         let character = escaped_character(token, &mut position).expect("validated JSON escape");
-        output.push(character).map_err(JsonReadError::from)?;
+        output.push(character).map_err(JSONReadError::from)?;
     }
     output
         .finish()
-        .map_err(JsonReadError::from)
+        .map_err(JSONReadError::from)
         .map_err(Into::into)
 }
 
@@ -143,9 +143,9 @@ async fn copy_literal<W: Work>(
             Err(error) if error.error_len().is_none() && length < bytes.len() => {
                 std::str::from_utf8(&bytes[..error.valid_up_to()]).expect("validated UTF-8 prefix")
             }
-            Err(_) => return Err(JsonReadError::InvalidJson.into()),
+            Err(_) => return Err(JSONReadError::InvalidJson.into()),
         };
-        output.push_str(text).map_err(JsonReadError::from)?;
+        output.push_str(text).map_err(JSONReadError::from)?;
         bytes = &bytes[text.len()..];
     }
     Ok(())

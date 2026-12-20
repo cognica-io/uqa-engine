@@ -24,14 +24,14 @@ pub enum JsonbKeyError {
     Cancelled(#[from] QueryCancelled),
 }
 
-impl From<crate::json::JsonReadError> for JsonbKeyError {
-    fn from(error: crate::json::JsonReadError) -> Self {
+impl From<crate::json::JSONReadError> for JsonbKeyError {
+    fn from(error: crate::json::JSONReadError) -> Self {
         match error {
             // JSONB text never contains tagged carriers; a malformed one has no native representation.
-            crate::json::JsonReadError::InvalidJson
-            | crate::json::JsonReadError::Malformed { .. } => Self::InvalidJson,
-            crate::json::JsonReadError::Memory(error) => Self::Memory(error),
-            crate::json::JsonReadError::Cancelled(error) => Self::Cancelled(error),
+            crate::json::JSONReadError::InvalidJson
+            | crate::json::JSONReadError::Malformed { .. } => Self::InvalidJson,
+            crate::json::JSONReadError::Memory(error) => Self::Memory(error),
+            crate::json::JSONReadError::Cancelled(error) => Self::Cancelled(error),
         }
     }
 }

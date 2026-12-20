@@ -4,11 +4,11 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{ColumnType, InputError, JsonToken, Produced};
+use super::{ColumnType, InputError, JSONToken, Produced};
 use crate::ast::stored_input::{number, optional, unit, Input};
 
 impl<'a> Input<'a, '_> {
-    pub(super) fn numeric(&mut self, token: JsonToken<'a>) -> Result<ColumnType, InputError> {
+    pub(super) fn numeric(&mut self, token: JSONToken<'a>) -> Result<ColumnType, InputError> {
         let (mut precision, mut scale) = (None, None);
         self.fields(token, &["precision", "scale"], 0, |_, index, token| {
             if index == 0 {
@@ -21,7 +21,7 @@ impl<'a> Input<'a, '_> {
         Ok(ColumnType::Numeric { precision, scale })
     }
 
-    pub(super) fn interval(&mut self, token: JsonToken<'a>) -> Result<ColumnType, InputError> {
+    pub(super) fn interval(&mut self, token: JSONToken<'a>) -> Result<ColumnType, InputError> {
         let (mut fields, mut precision) = (None, None);
         self.fields(token, &["fields", "precision"], 1, |input, index, token| {
             if index == 0 {
@@ -39,7 +39,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn domain(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let (mut schema, mut name, mut base) = (None, None, None);
         let (mut oid, mut array_oid, mut collation_oid) = (0, None, None);

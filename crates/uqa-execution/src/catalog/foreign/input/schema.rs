@@ -12,7 +12,7 @@ use super::{
 };
 use crate::catalog::foreign::{ForeignServerReference, PersistedForeignTableSchema};
 use uqa_core::{
-    json::{JsonReader, JsonToken},
+    json::{JSONReader, JSONToken},
     CancellationToken,
 };
 use uqa_storage::read_control::StorageReadControl;
@@ -24,7 +24,7 @@ pub(super) fn read(
 ) -> StorageBackendResult<Budgeted<PersistedForeignTableSchema>> {
     let production = ProductionControl::new(control.memory(), control.cancellation(), invoking);
     // The original untagged decoder validates all generic content before trying either typed variant. Arbitrary-precision numeric text stays borrowed; no normalized JSON tree is needed.
-    let mut reader = JsonReader::with_control(text, &production).with_depth_limit(127);
+    let mut reader = JSONReader::with_control(text, &production).with_depth_limit(127);
     let first = reader
         .next_event()
         .map_err(json_error)?
@@ -35,10 +35,10 @@ pub(super) fn read(
         .map_err(json_error)?
         .map(|event| event.token);
     while reader.next_event().map_err(json_error)?.is_some() {}
-    if first == JsonToken::StartArray
+    if first == JSONToken::StartArray
         && matches!(
             second,
-            Some(JsonToken::StartArray | JsonToken::StartObject | JsonToken::EndArray)
+            Some(JSONToken::StartArray | JSONToken::StartObject | JSONToken::EndArray)
         )
     {
         let columns = uqa_sql::ast::read_stored_columns_content_json(

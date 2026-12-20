@@ -5,7 +5,7 @@
 //
 
 use super::{
-    boolean, number, Input, InputError, JsonToken, Parts, Produced, RelationIdentity, RoleIdentity,
+    boolean, number, Input, InputError, JSONToken, Parts, Produced, RelationIdentity, RoleIdentity,
     StoredComposite,
 };
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
 impl<'a> Input<'a, '_> {
     pub(super) fn stored_composite(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<StoredComposite>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = StoredComposite {
@@ -65,7 +65,7 @@ impl<'a> Input<'a, '_> {
 
     fn stored_attribute(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<StoredCompositeAttribute>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = StoredCompositeAttribute {

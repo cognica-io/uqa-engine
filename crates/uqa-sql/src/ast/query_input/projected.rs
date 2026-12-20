@@ -10,7 +10,7 @@ use super::{InputError, Native, Parts};
 use std::future::Future;
 use uqa_core::{
     json::{
-        JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition, JsonReadError, JsonReadWork,
+        JSONReadError, JSONReadWork, JsonDiagnostic, JsonDocument, JsonInputError, JsonPosition,
         JsonScalarProtocol, JsonValue, JsonValueKind,
     },
     memory::{MemoryReservation, Produced, ProductionControl, ProductionString},
@@ -61,11 +61,11 @@ impl<'a> Input<'a> {
 
     pub async fn checkpoint(
         self,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<()> {
-        self.control.check().map_err(JsonReadError::from)?;
+        self.control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        self.control.check().map_err(JsonReadError::from)?;
+        self.control.check().map_err(JSONReadError::from)?;
         Ok(())
     }
 
@@ -73,7 +73,7 @@ impl<'a> Input<'a> {
         work::receive(work.submit::<T>(self)?).await
     }
 
-    pub fn run<'w, T: Projected, W: JsonReadWork<Error = JsonReadError> + 'w>(
+    pub fn run<'w, T: Projected, W: JSONReadWork<Error = JSONReadError> + 'w>(
         self,
         work: &'w mut W,
     ) -> Result<Read<'w, T>>
@@ -86,7 +86,7 @@ impl<'a> Input<'a> {
     pub async fn type_error(
         self,
         expected: &'static str,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<JsonInputError> {
         let diagnostic = if self.buffered {
             JsonDiagnostic::buffered_type_with_work(self.value, expected, &self.control, work)
@@ -100,7 +100,7 @@ impl<'a> Input<'a> {
 
     pub async fn buffer(
         self,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<Option<JsonDocument>> {
         if self.buffered {
             return Ok(None);
@@ -128,7 +128,7 @@ impl<'a> Input<'a> {
         native(
             self.control
                 .finish(value, self.control.empty_reservation())
-                .map_err(JsonReadError::from)?,
+                .map_err(JSONReadError::from)?,
             self.control,
         )
     }
@@ -136,10 +136,10 @@ impl<'a> Input<'a> {
     pub async fn text(
         self,
         text: &str,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<Produced<String>> {
         let mut output = ProductionString::new(self.control);
-        output.reserve(text.len()).map_err(JsonReadError::from)?;
+        output.reserve(text.len()).map_err(JSONReadError::from)?;
         let mut begin = 0;
         while begin < text.len() {
             self.checkpoint(work).await?;
@@ -149,13 +149,13 @@ impl<'a> Input<'a> {
             }
             output
                 .push_str(&text[begin..end])
-                .map_err(JsonReadError::from)?;
+                .map_err(JSONReadError::from)?;
             begin = end;
         }
-        Ok(output.finish().map_err(JsonReadError::from)?)
+        Ok(output.finish().map_err(JSONReadError::from)?)
     }
 
-    pub async fn tag(self, work: &mut impl JsonReadWork<Error = JsonReadError>) -> Result<Tag<'a>> {
+    pub async fn tag(self, work: &mut impl JSONReadWork<Error = JSONReadError>) -> Result<Tag<'a>> {
         self.checkpoint(work).await?;
         if let Some(name) = self.value.as_str() {
             return Ok(Tag { name, value: None });
@@ -179,7 +179,7 @@ impl<'a> Input<'a> {
     pub async fn unit_name<T: serde::de::DeserializeOwned + Copy>(
         self,
         name: &str,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<T> {
         match crate::ast::stored_input::unit_name(name) {
             Ok(value) => Ok(value),
@@ -191,7 +191,7 @@ impl<'a> Input<'a> {
         self,
         tag: &str,
         expected: &'static [&'static str],
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<JsonInputError> {
         Ok(JsonDiagnostic::unknown_variant(
             self.text(tag, work).await?,
@@ -210,7 +210,7 @@ impl<'a> Tag<'a> {
     pub async fn structure(
         self,
         input: Input<'a>,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<Input<'a>> {
         let child = input.child(self.payload("struct variant")?);
         if child.value.kind() != JsonValueKind::Object
@@ -224,7 +224,7 @@ impl<'a> Tag<'a> {
     pub async fn unit(
         self,
         input: Input<'a>,
-        work: &mut impl JsonReadWork<Error = JsonReadError>,
+        work: &mut impl JSONReadWork<Error = JSONReadError>,
     ) -> Result<()> {
         if let Some(value) = self.value {
             if value.kind() != JsonValueKind::Null {
@@ -244,7 +244,7 @@ where
     F: Future<Output = Result<Native<T>>> + Send + 'a,
     T: 'a,
 {
-    Ok(Read::new(control, future).map_err(JsonReadError::from)?)
+    Ok(Read::new(control, future).map_err(JSONReadError::from)?)
 }
 
 pub(super) struct Cursor<'a, T> {
@@ -263,7 +263,7 @@ pub(super) fn iterator<'a, T: 'a>(
 ) -> Result<Cursor<'a, T>> {
     let memory = control
         .reserve(size_of_val(&values))
-        .map_err(JsonReadError::from)?;
+        .map_err(JSONReadError::from)?;
     Ok(Cursor {
         values: Box::new(values),
         _memory: memory,
@@ -281,7 +281,7 @@ pub(super) fn finish<T>(parts: Parts<'_>, value: T) -> Result<Native<T>> {
 fn stored_error(error: InputError) -> JsonInputError {
     match error {
         InputError::Invalid => JsonInputError::Invalid,
-        InputError::Resource(error) => JsonReadError::from(error).into(),
+        InputError::Resource(error) => JSONReadError::from(error).into(),
     }
 }
 

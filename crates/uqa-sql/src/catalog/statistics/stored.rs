@@ -17,7 +17,7 @@ use crate::{
     SQLError,
 };
 use std::num::NonZeroU32;
-use uqa_core::{json::JsonToken, memory::MemoryBudget, CancellationToken, RelationIdentity};
+use uqa_core::{json::JSONToken, memory::MemoryBudget, CancellationToken, RelationIdentity};
 
 impl StatisticsObject {
     pub fn to_catalog_record(&self) -> Result<String, SQLError> {
@@ -83,7 +83,7 @@ impl StatisticsObjects {
         let owner = input.stored_role_identity(token)?;
         let table_oid = number(fields.next(&mut input)?.ok_or_else(invalid)?)?;
         let token = fields.next(&mut input)?.ok_or_else(invalid)?;
-        let target = if token == JsonToken::Null {
+        let target = if token == JSONToken::Null {
             None
         } else {
             Some(number(token)?)
@@ -114,7 +114,7 @@ impl StatisticsObjects {
                 }
                 break;
             };
-            if token == JsonToken::Null {
+            if token == JSONToken::Null {
                 continue;
             }
             samples.replace(
@@ -153,7 +153,7 @@ impl StatisticsObjects {
 impl StatisticsSample {
     fn read<'i, 'c>(
         input: &mut Input<'i, 'c>,
-        token: JsonToken<'i>,
+        token: JSONToken<'i>,
         values: &Values<'c>,
         parts: &mut Parts<'c>,
     ) -> Result<Self, SQLError> {

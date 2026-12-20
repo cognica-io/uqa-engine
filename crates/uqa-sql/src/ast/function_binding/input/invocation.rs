@@ -9,12 +9,12 @@ use crate::ast::{
     stored_input::{invalid, number, Input, Parts},
     RoutineInvocationBinding, RoutineVariadicMode,
 };
-use uqa_core::{json::JsonToken, memory::Produced};
+use uqa_core::{json::JSONToken, memory::Produced};
 
 impl<'a> Input<'a, '_> {
     pub(super) fn invocation(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<RoutineInvocationBinding>, InputError> {
         let (mut positions, mut targets, mut sources, mut parameters, mut result) =
             (None, None, None, None, None);
@@ -64,11 +64,11 @@ impl<'a> Input<'a, '_> {
         parts.finish(value)
     }
 
-    fn variadic(&mut self, token: JsonToken<'a>) -> Result<RoutineVariadicMode, InputError> {
+    fn variadic(&mut self, token: JSONToken<'a>) -> Result<RoutineVariadicMode, InputError> {
         let (tag, object) = self.tag(token)?;
         let value = match tag.as_str() {
             "None" => {
-                if object && self.next()? != JsonToken::Null {
+                if object && self.next()? != JSONToken::Null {
                     return Err(invalid());
                 }
                 RoutineVariadicMode::None

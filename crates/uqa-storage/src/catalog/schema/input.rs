@@ -11,7 +11,7 @@ use crate::{read_control::StorageReadControl, StorageBackendError, StorageBacken
 use serde::de::Error as _;
 use uqa_core::{
     catalog_acl::input::schema,
-    json::{JsonObjectProjection, JsonReadError, JsonReader, JsonToken},
+    json::{JSONReadError, JSONReader, JSONToken, JsonObjectProjection},
     memory::Budgeted,
 };
 
@@ -21,25 +21,25 @@ pub fn row(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<SchemaRow>> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation());
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation());
     let object = reader
         .next_event()
         .map_err(json_error)?
         .map(|event| event.token)
-        == Some(JsonToken::StartObject);
+        == Some(JSONToken::StartObject);
     drop(reader);
     if object {
         let fields = JsonObjectProjection::read(bytes, control.memory(), control.cancellation())
             .map_err(json_error)?;
         if let Some(version) = fields.get("schema_security_format") {
             let mut reader =
-                JsonReader::from_slice(version, control.memory(), control.cancellation());
+                JSONReader::from_slice(version, control.memory(), control.cancellation());
             let version = match reader
                 .next_event()
                 .map_err(json_error)?
                 .map(|event| event.token)
             {
-                Some(JsonToken::Number(value)) => value.parse::<u64>().ok(),
+                Some(JSONToken::Number(value)) => value.parse::<u64>().ok(),
                 _ => None,
             };
             let version = read_format(version, fields.get("tuple").is_some()).map_err(invalid)?;
@@ -64,10 +64,10 @@ fn invalid(message: impl std::fmt::Display) -> StorageBackendError {
     StorageBackendError::Serde(serde_json::Error::custom(message))
 }
 
-fn json_error(error: JsonReadError) -> StorageBackendError {
+fn json_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         error => invalid(error),
     }
 }

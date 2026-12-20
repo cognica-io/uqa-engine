@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{decode_json_string_from, JsonReadError, JsonToken},
+    json::{decode_json_string_from, JSONReadError, JSONToken},
     memory::{Budgeted, BudgetedVec, MemoryReservation},
 };
 
@@ -22,9 +22,9 @@ mod numbers;
 use cursor::{Cursor, Raw};
 use fields::Fields;
 
-type Result<T> = std::result::Result<T, JsonReadError>;
-fn invalid() -> JsonReadError {
-    JsonReadError::InvalidJson
+type Result<T> = std::result::Result<T, JSONReadError>;
+fn invalid() -> JSONReadError {
+    JSONReadError::InvalidJson
 }
 
 struct Input<'a, 'w, 'c> {
@@ -72,7 +72,7 @@ impl<'a, 'w, 'c> Input<'a, 'w, 'c> {
             Raw::NumberText(text) => numbers::text(text, self.work).await?,
             raw @ Raw::Json { .. } => {
                 let mut cursor = Cursor::scalar(raw, self.work)?;
-                let JsonToken::String(bytes) = cursor.next(self.work).await?.token else {
+                let JSONToken::String(bytes) = cursor.next(self.work).await?.token else {
                     return Err(invalid());
                 };
                 let value = decode_json_string_from(bytes, self.work).await?;
@@ -93,7 +93,7 @@ impl<'a, 'w, 'c> Input<'a, 'w, 'c> {
         } = self.current
         {
             let mut scalar = Cursor::scalar(self.current, self.work)?;
-            if matches!(scalar.next(self.work).await?.token, JsonToken::Number(_))
+            if matches!(scalar.next(self.work).await?.token, JSONToken::Number(_))
                 && numbers::is_map(text.trim())
             {
                 scalar.end(self.work).await?;
@@ -109,14 +109,14 @@ impl<'a, 'w, 'c> Input<'a, 'w, 'c> {
                 return Ok(values);
             }
         }
-        let mut cursor = Cursor::container(self.current, self.work, JsonToken::StartObject).await?;
+        let mut cursor = Cursor::container(self.current, self.work, JSONToken::StartObject).await?;
         let mut entries = Entries::new(self.work.memory.empty_reservation());
         loop {
             let event = cursor.next(self.work).await?;
-            if event.token == JsonToken::EndObject {
+            if event.token == JSONToken::EndObject {
                 break;
             }
-            let JsonToken::Key(bytes) = event.token else {
+            let JSONToken::Key(bytes) = event.token else {
                 return Err(invalid());
             };
             let key = decode_json_string_from(bytes, self.work).await?;
@@ -171,7 +171,7 @@ impl<T> Entries<T> {
 }
 
 impl Read for Input<'_, '_, '_> {
-    type Error = JsonReadError;
+    type Error = JSONReadError;
     fn error(&self, _: serde_json::Error) -> Self::Error {
         invalid()
     }
@@ -201,7 +201,7 @@ impl Read for Input<'_, '_, '_> {
                 .next(self.work)
                 .await?
                 .token,
-            JsonToken::String(_)
+            JSONToken::String(_)
         ))
     }
     async fn object(&mut self, _: &'static str) -> Result<()> {
@@ -253,7 +253,7 @@ impl Read for Input<'_, '_, '_> {
             return Ok(false);
         }
         let mut cursor = Cursor::scalar(self.current, self.work)?;
-        if cursor.next(self.work).await?.token == JsonToken::Null {
+        if cursor.next(self.work).await?.token == JSONToken::Null {
             cursor.end(self.work).await?;
             Ok(true)
         } else {
@@ -261,11 +261,11 @@ impl Read for Input<'_, '_, '_> {
         }
     }
     async fn sequence<T: Item>(&mut self) -> Result<Vec<T>> {
-        let mut cursor = Cursor::container(self.current, self.work, JsonToken::StartArray).await?;
+        let mut cursor = Cursor::container(self.current, self.work, JSONToken::StartArray).await?;
         let mut values = BudgetedVec::new(self.work.memory);
         loop {
             let event = cursor.next(self.work).await?;
-            if event.token == JsonToken::EndArray {
+            if event.token == JSONToken::EndArray {
                 break;
             }
             values.reserve(1)?;

@@ -5,7 +5,7 @@
 //
 
 use super::special::read_explain;
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::stored_input::{boolean, optional};
 use crate::ast::{
     AlterForeignServer, ClusterStmt, CreateForeignServer, CreateForeignTable, CreateIndex,
@@ -154,7 +154,7 @@ impl<'a> Input<'a, '_> {
     /// Stored index definitions and CREATE INDEX share the two required sort flags. Older positional records end before the optional collation fields.
     pub(crate) fn index_column_order(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<IndexColumnOrder>, InputError> {
         let mut value = IndexColumnOrder::default();
         self.fields_with_defaults(
@@ -186,7 +186,7 @@ impl<'a> Input<'a, '_> {
 impl Stored for IndexColumnOrder {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         _: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         Native::new(input.index_column_order(token)?, input.control)

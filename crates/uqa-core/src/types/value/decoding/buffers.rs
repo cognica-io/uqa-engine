@@ -9,7 +9,7 @@
 use std::collections::{btree_map::Entry, BTreeMap};
 
 use crate::{
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryReservation, ProductionControl},
     Value,
 };
@@ -27,7 +27,7 @@ impl ArrayBuffer {
         }
     }
 
-    pub(super) fn push(&mut self, value: Budgeted<Value>) -> Result<(), JsonReadError> {
+    pub(super) fn push(&mut self, value: Budgeted<Value>) -> Result<(), JSONReadError> {
         self.values.reserve(1)?;
         let (value, memory) = value.into_parts();
         self.values.push(value)?;
@@ -67,7 +67,7 @@ impl FieldBuffer {
         self.key = Some(key);
     }
 
-    pub(super) fn push(&mut self, value: Budgeted<Value>) -> Result<(), JsonReadError> {
+    pub(super) fn push(&mut self, value: Budgeted<Value>) -> Result<(), JSONReadError> {
         let (key, mut memory) = self
             .key
             .take()
@@ -89,7 +89,7 @@ impl FieldBuffer {
     pub(super) fn finish(
         mut self,
         control: &ProductionControl<'_>,
-    ) -> Result<Budgeted<BTreeMap<String, Value>>, JsonReadError> {
+    ) -> Result<Budgeted<BTreeMap<String, Value>>, JSONReadError> {
         let mut output = Fields {
             values: BTreeMap::new(),
             memory: self.memory.budget().empty_reservation(),

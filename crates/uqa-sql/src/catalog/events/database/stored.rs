@@ -16,7 +16,7 @@ use crate::{
 };
 use std::num::NonZeroU32;
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{Produced, ProductionControl},
 };
 
@@ -57,7 +57,7 @@ impl StoredEventTrigger {
         let event = fields.next(&mut input)?.ok_or_else(invalid)?;
         let event = DatabaseEvent::from_name(&input.text(event)?).ok_or_else(invalid)?;
         let filter = fields.next(&mut input)?.ok_or_else(invalid)?;
-        let tags = if filter == JsonToken::Null {
+        let tags = if filter == JSONToken::Null {
             None
         } else {
             if event == DatabaseEvent::Login {

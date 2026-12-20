@@ -6,7 +6,7 @@
 
 //! Stored registry struct fields preserve defaults, duplicate detection and ignored values.
 
-use super::{invalid, Input, JsonToken, StorageBackendResult, Token, Work};
+use super::{invalid, Input, JSONToken, StorageBackendResult, Token, Work};
 
 const NAMES: [&str; 6] = [
     "allocation_id",
@@ -26,8 +26,8 @@ pub(super) struct Fields {
 impl Fields {
     pub(super) fn new(first: Token<'_>) -> StorageBackendResult<Self> {
         let object = match first {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid()),
         };
         Ok(Self {
@@ -46,7 +46,7 @@ impl Fields {
             let token = source.next(work).await?;
             if matches!(
                 (self.object, token),
-                (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+                (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
             ) {
                 return Ok(None);
             }
@@ -58,7 +58,7 @@ impl Fields {
                 self.position += 1;
                 return Ok(Some((field, token)));
             }
-            let JsonToken::Key(_) = token else {
+            let JSONToken::Key(_) = token else {
                 return Err(invalid());
             };
             let name = source.text(token, work).await?;
@@ -83,12 +83,12 @@ async fn skip<'a>(
 ) -> StorageBackendResult<()> {
     let mut depth = usize::from(matches!(
         first,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         match source.next(work).await? {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => (),
         }
     }

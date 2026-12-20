@@ -4,12 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, number, Input, InputError, JsonToken, Produced};
+use super::{invalid, number, Input, InputError, JSONToken, Produced};
 use serde::de::{value::StrDeserializer, DeserializeOwned};
 use uqa_core::memory::ProductionVec;
 
-pub(crate) fn boolean(token: JsonToken<'_>) -> Result<bool, InputError> {
-    let JsonToken::Bool(value) = token else {
+pub(crate) fn boolean(token: JSONToken<'_>) -> Result<bool, InputError> {
+    let JSONToken::Bool(value) = token else {
         return Err(invalid());
     };
     Ok(value)
@@ -46,13 +46,13 @@ impl serde::de::Error for ExpectedVariants {
 }
 
 impl<'a> Input<'a, '_> {
-    pub fn texts(&mut self, token: JsonToken<'a>) -> Result<Produced<Vec<String>>, InputError> {
+    pub fn texts(&mut self, token: JSONToken<'a>) -> Result<Produced<Vec<String>>, InputError> {
         self.array(token, |input, token| input.text(token))
     }
 
     pub fn optional_text(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<Option<String>>, InputError> {
         self.maybe(token, |input, token| input.text(token))
     }
@@ -65,10 +65,10 @@ impl<'a> Input<'a, '_> {
 
     pub fn maybe<T>(
         &mut self,
-        token: JsonToken<'a>,
-        read: impl FnOnce(&mut Self, JsonToken<'a>) -> Result<Produced<T>, InputError>,
+        token: JSONToken<'a>,
+        read: impl FnOnce(&mut Self, JSONToken<'a>) -> Result<Produced<T>, InputError>,
     ) -> Result<Produced<Option<T>>, InputError> {
-        if token == JsonToken::Null {
+        if token == JSONToken::Null {
             return Ok(self
                 .control
                 .finish(None, self.control.empty_reservation())?);
@@ -79,8 +79,8 @@ impl<'a> Input<'a, '_> {
 
     pub fn boxed<T>(
         &mut self,
-        token: JsonToken<'a>,
-        read: impl FnOnce(&mut Self, JsonToken<'a>) -> Result<Produced<T>, InputError>,
+        token: JSONToken<'a>,
+        read: impl FnOnce(&mut Self, JSONToken<'a>) -> Result<Produced<T>, InputError>,
     ) -> Result<Produced<Box<T>>, InputError> {
         let value = read(self, token)?;
         let box_memory = self.control.reserve(size_of::<T>())?;
@@ -92,7 +92,7 @@ impl<'a> Input<'a, '_> {
 
     pub(crate) fn text_pairs(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<Vec<(String, String)>>, InputError> {
         self.array(first, |input, token| {
             let mut pair = input.array_cursor(token)?;
@@ -111,8 +111,8 @@ impl<'a> Input<'a, '_> {
 
     pub fn array<T>(
         &mut self,
-        first: JsonToken<'a>,
-        mut read: impl FnMut(&mut Self, JsonToken<'a>) -> Result<Produced<T>, InputError>,
+        first: JSONToken<'a>,
+        mut read: impl FnMut(&mut Self, JSONToken<'a>) -> Result<Produced<T>, InputError>,
     ) -> Result<Produced<Vec<T>>, InputError> {
         let mut values = ProductionVec::new(self.control);
         self.visit_array(first, |input, token| {
@@ -125,8 +125,8 @@ impl<'a> Input<'a, '_> {
     /// Validate and visit each original array item without constructing a second collection.
     pub fn visit_array(
         &mut self,
-        first: JsonToken<'a>,
-        mut visit: impl FnMut(&mut Self, JsonToken<'a>) -> Result<(), InputError>,
+        first: JSONToken<'a>,
+        mut visit: impl FnMut(&mut Self, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         let mut cursor = self.array_cursor(first)?;
         while let Some(token) = cursor.next(self)? {
@@ -137,10 +137,10 @@ impl<'a> Input<'a, '_> {
 
     pub fn set<T: Ord>(
         &mut self,
-        first: JsonToken<'a>,
-        mut read: impl FnMut(&mut Self, JsonToken<'a>) -> Result<T, InputError>,
+        first: JSONToken<'a>,
+        mut read: impl FnMut(&mut Self, JSONToken<'a>) -> Result<T, InputError>,
     ) -> Result<Produced<uqa_core::memory::OwnedSet<T>>, InputError> {
-        if first != JsonToken::StartArray {
+        if first != JSONToken::StartArray {
             return Err(invalid());
         }
         self.enter()?;
@@ -148,7 +148,7 @@ impl<'a> Input<'a, '_> {
         let mut values = uqa_core::memory::OwnedSet::new();
         loop {
             let token = self.next()?;
-            if token == JsonToken::EndArray {
+            if token == JSONToken::EndArray {
                 break;
             }
             let value = read(self, token)?;
@@ -164,15 +164,15 @@ impl<'a> Input<'a, '_> {
         Ok(self.control.finish(values, memory)?)
     }
 
-    pub fn identity(&mut self, first: JsonToken<'a>) -> Result<[u8; 16], InputError> {
+    pub fn identity(&mut self, first: JSONToken<'a>) -> Result<[u8; 16], InputError> {
         self.integer_array(first)
     }
 
     pub fn integer_array<T: DeserializeOwned + Copy + Default, const N: usize>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<[T; N], InputError> {
-        if first != JsonToken::StartArray {
+        if first != JSONToken::StartArray {
             return Err(invalid());
         }
         self.enter()?;
@@ -180,7 +180,7 @@ impl<'a> Input<'a, '_> {
         for element in &mut value {
             *element = number(self.next()?)?;
         }
-        if self.next()? != JsonToken::EndArray {
+        if self.next()? != JSONToken::EndArray {
             return Err(invalid());
         }
         self.remaining_depth += 1;

@@ -14,7 +14,7 @@ use crate::{
 };
 use serde::de::Error as _;
 use uqa_core::{
-    json::{decode_json_string, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, BudgetedVec},
 };
 
@@ -35,20 +35,20 @@ pub fn vector_fields(
 }
 
 struct Input<'a, 'c> {
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
     control: &'c StorageReadControl,
 }
 
 impl<'a, 'c> Input<'a, 'c> {
     fn new(bytes: &'a [u8], control: &'c StorageReadControl) -> Self {
         Self {
-            reader: JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+            reader: JSONReader::from_slice(bytes, control.memory(), control.cancellation())
                 .with_ignored_string_escapes(),
             control,
         }
     }
 
-    fn next(&mut self) -> StorageBackendResult<JsonToken<'a>> {
+    fn next(&mut self) -> StorageBackendResult<JSONToken<'a>> {
         self.reader
             .next_event()
             .map_err(json_error)?
@@ -56,8 +56,8 @@ impl<'a, 'c> Input<'a, 'c> {
             .ok_or_else(|| invalid("unexpected end of table field JSON"))
     }
 
-    fn text(&self, token: JsonToken<'_>) -> StorageBackendResult<Budgeted<String>> {
-        let JsonToken::String(value) = token else {
+    fn text(&self, token: JSONToken<'_>) -> StorageBackendResult<Budgeted<String>> {
+        let JSONToken::String(value) = token else {
             return Err(invalid("expected a table field name"));
         };
         decode_json_string(value, self.control.memory(), self.control.cancellation())
@@ -67,17 +67,17 @@ impl<'a, 'c> Input<'a, 'c> {
     fn sequence<T>(
         mut self,
         require_end: bool,
-        mut element: impl FnMut(&mut Self, JsonToken<'a>) -> StorageBackendResult<Budgeted<T>>,
+        mut element: impl FnMut(&mut Self, JSONToken<'a>) -> StorageBackendResult<Budgeted<T>>,
     ) -> StorageBackendResult<Budgeted<Vec<T>>> {
         self.control.check()?;
-        if self.next()? != JsonToken::StartArray {
+        if self.next()? != JSONToken::StartArray {
             return Err(invalid("expected a table field array"));
         }
         let mut payloads = self.control.memory().empty_reservation();
         let mut values = BudgetedVec::new(self.control.memory());
         loop {
             let token = self.next()?;
-            if token == JsonToken::EndArray {
+            if token == JSONToken::EndArray {
                 break;
             }
             let value = element(&mut self, token)?;
@@ -97,11 +97,11 @@ impl<'a, 'c> Input<'a, 'c> {
 
     fn vector(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> StorageBackendResult<Budgeted<VectorFieldSchema>> {
         let object = match first {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid("expected a vector field declaration")),
         };
         let mut name = None;
@@ -111,12 +111,12 @@ impl<'a, 'c> Input<'a, 'c> {
             let token = self.next()?;
             if matches!(
                 (object, token),
-                (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+                (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
             ) {
                 break;
             }
             let selected = if object {
-                let JsonToken::Key(key) = token else {
+                let JSONToken::Key(key) = token else {
                     return Err(invalid("expected a vector field property"));
                 };
                 let key =
@@ -142,7 +142,7 @@ impl<'a, 'c> Input<'a, 'c> {
             match selected {
                 Some(0) => name = Some(self.text(value)?),
                 Some(1) => {
-                    let JsonToken::Number(value) = value else {
+                    let JSONToken::Number(value) = value else {
                         return Err(invalid("expected vector dimensions as an integer"));
                     };
                     // The public scalar decoder preserves the stored u32 classification, including negative zero and exponent forms.
@@ -161,15 +161,15 @@ impl<'a, 'c> Input<'a, 'c> {
         ))
     }
 
-    fn skip(&mut self, first: JsonToken<'_>) -> StorageBackendResult<()> {
+    fn skip(&mut self, first: JSONToken<'_>) -> StorageBackendResult<()> {
         let mut depth = usize::from(matches!(
             first,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             match self.next()? {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
         }
@@ -181,10 +181,10 @@ fn invalid(message: impl std::fmt::Display) -> StorageBackendError {
     StorageBackendError::Serde(serde_json::Error::custom(message))
 }
 
-fn json_error(error: JsonReadError) -> StorageBackendError {
+fn json_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         error => invalid(error),
     }
 }

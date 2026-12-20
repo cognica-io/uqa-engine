@@ -6,30 +6,30 @@
 
 //! Preserve the shared serde struct shapes without retaining an intermediate value tree.
 
-use super::{decode_json_string, invalid, Input, JsonToken, Result};
+use super::{decode_json_string, invalid, Input, JSONToken, Result};
 
 impl<'a, 'c> Input<'a, 'c, '_> {
     pub(super) fn fields<const N: usize>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: [&str; N],
         required: [bool; N],
-        field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JsonToken<'s>) -> Result<()>,
+        field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JSONToken<'s>) -> Result<()>,
     ) -> Result<()> {
         self.fields_with_unknown(first, names, required, false, field)
     }
 
     pub(super) fn fields_with_unknown<const N: usize>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: [&str; N],
         required: [bool; N],
         deny_unknown: bool,
-        mut field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JsonToken<'s>) -> Result<()>,
+        mut field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JSONToken<'s>) -> Result<()>,
     ) -> Result<()> {
         let object = match first {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid("expected an authority struct")),
         };
         if object && self.projection.is_some() {
@@ -41,12 +41,12 @@ impl<'a, 'c> Input<'a, 'c, '_> {
             let token = self.next()?;
             if matches!(
                 (object, token),
-                (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+                (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
             ) {
                 break;
             }
             let selected = if object {
-                let JsonToken::Key(key) = token else {
+                let JSONToken::Key(key) = token else {
                     return Err(invalid("expected an authority field name"));
                 };
                 let key = decode_json_string(key, self.memory, self.cancellation)?;
@@ -82,15 +82,15 @@ impl<'a, 'c> Input<'a, 'c, '_> {
         Ok(())
     }
 
-    pub(super) fn skip(&mut self, first: JsonToken<'a>) -> Result<()> {
+    pub(super) fn skip(&mut self, first: JSONToken<'a>) -> Result<()> {
         let mut depth = usize::from(matches!(
             first,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             match self.next()? {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
         }

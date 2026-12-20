@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::{RoleRecipient, RoleSpecification};
 
 struct Tagged<'a> {
@@ -14,7 +14,7 @@ struct Tagged<'a> {
 
 fn tagged<'a>(
     input: &mut Input<'a, '_>,
-    token: JsonToken<'a>,
+    token: JSONToken<'a>,
     content: &'static str,
 ) -> Result<Tagged<'a>, InputError> {
     let mut tag = None;
@@ -37,14 +37,14 @@ fn tagged<'a>(
 impl Stored for RoleSpecification {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut child = input.content_child(token)?;
         let token = child.next()?;
         let input = &mut child;
         let mut parts = Parts::new(input.control);
-        if matches!(token, JsonToken::String(_)) {
+        if matches!(token, JSONToken::String(_)) {
             let name = input.text(token)?;
             let value = match name.as_str() {
                 "CURRENT_USER" => Self::CurrentUser,
@@ -66,7 +66,7 @@ impl Stored for RoleSpecification {
             "current_user" | "session_user" => {
                 if let Some((text, depth)) = body {
                     let mut child = Input::content_at_depth(text, input.control, depth);
-                    if child.next()? != JsonToken::Null {
+                    if child.next()? != JSONToken::Null {
                         return Err(invalid());
                     }
                     child.end()?;
@@ -86,14 +86,14 @@ impl Stored for RoleSpecification {
 impl Stored for RoleRecipient {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut child = input.content_child(token)?;
         let token = child.next()?;
         let input = &mut child;
         let mut parts = Parts::new(input.control);
-        if matches!(token, JsonToken::String(_)) {
+        if matches!(token, JSONToken::String(_)) {
             let name = input.text(token)?;
             let value = match name.as_str() {
                 "PUBLIC" => Self::Public,
@@ -116,7 +116,7 @@ impl Stored for RoleRecipient {
             "public" => {
                 if let Some((text, depth)) = body {
                     let mut child = Input::content_at_depth(text, input.control, depth);
-                    if child.next()? != JsonToken::Null {
+                    if child.next()? != JSONToken::Null {
                         return Err(invalid());
                     }
                     child.end()?;

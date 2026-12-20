@@ -10,7 +10,7 @@ use super::CatalogInputLimits;
 use crate::{read_control::StorageReadControl, CatalogFacade, StorageBackendResult};
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{JsonReadError, JsonReadWork},
+    json::{JSONReadError, JSONReadWork},
     memory::{Budgeted, BudgetedString, MemoryError},
 };
 
@@ -19,10 +19,10 @@ pub(crate) struct RetainedWork<'a, 'i> {
     pub input: &'a mut AsyncImageInput<'i>,
 }
 
-impl JsonReadWork for RetainedWork<'_, '_> {
-    type Error = JsonReadError;
+impl JSONReadWork for RetainedWork<'_, '_> {
+    type Error = JSONReadError;
 
-    async fn checkpoint(&mut self) -> Result<(), JsonReadError> {
+    async fn checkpoint(&mut self) -> Result<(), JSONReadError> {
         self.control.cancellation().check()?;
         self.input.checkpoint().await?;
         self.control.cancellation().check()?;

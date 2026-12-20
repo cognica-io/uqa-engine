@@ -11,7 +11,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{Budgeted, ProductionControl},
 };
 
@@ -37,7 +37,7 @@ impl RoleSettings {
             |input, index, token| {
                 match index {
                     0 => key.database = number(token)?,
-                    1 if token != JsonToken::Null => {
+                    1 if token != JSONToken::Null => {
                         key.role = Some(input.stored_role_identity(token)?);
                     }
                     1 => (),

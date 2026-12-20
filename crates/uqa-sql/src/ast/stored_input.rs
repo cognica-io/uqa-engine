@@ -23,7 +23,7 @@ mod parts;
 mod values;
 pub(crate) use parts::Parts;
 use uqa_core::{
-    json::{decode_json_string_with_control, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string_with_control, JSONReadError, JSONReader, JSONToken},
     memory::{Produced, ProductionControl},
 };
 pub(crate) use values::{boolean, unit, unit_name};
@@ -67,7 +67,7 @@ macro_rules! struct_expectation {
 pub(crate) use struct_expectation;
 
 pub(crate) struct Input<'a, 'c> {
-    reader: JsonReader<'a, 'c>,
+    reader: JSONReader<'a, 'c>,
     text: &'a str,
     range: std::ops::Range<usize>,
     content_numbers: bool,
@@ -79,11 +79,11 @@ pub(crate) fn invalid() -> InputError {
     InputError::Invalid
 }
 
-fn error(error: JsonReadError) -> InputError {
+fn error(error: JSONReadError) -> InputError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
-        JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => invalid(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
+        JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => invalid(),
     }
 }
 
@@ -98,7 +98,7 @@ impl<'a, 'c> Input<'a, 'c> {
         remaining_depth: usize,
     ) -> Self {
         Self {
-            reader: JsonReader::with_control(text, &control).with_ignored_string_escapes(),
+            reader: JSONReader::with_control(text, &control).with_ignored_string_escapes(),
             text,
             range: 0..0,
             content_numbers: false,
@@ -133,7 +133,7 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     /// Untagged representations inspect generic content before selecting their typed form.
-    pub fn content_child(&mut self, token: JsonToken<'a>) -> Result<Self, InputError> {
+    pub fn content_child(&mut self, token: JSONToken<'a>) -> Result<Self, InputError> {
         let (text, depth) = self.encoded(token)?;
         let mut input = Self::content_at_depth(text, self.control, depth);
         let token = input.next()?;
@@ -143,13 +143,13 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     /// Child syntax borrows its original range and the parent's remaining typed-container allowance.
-    pub fn encoded(&mut self, first: JsonToken<'a>) -> Result<(&'a str, usize), InputError> {
+    pub fn encoded(&mut self, first: JSONToken<'a>) -> Result<(&'a str, usize), InputError> {
         let start = self.range.start;
         self.skip(first)?;
         Ok((&self.text[start..self.range.end], self.remaining_depth))
     }
 
-    pub fn next(&mut self) -> Result<JsonToken<'a>, InputError> {
+    pub fn next(&mut self) -> Result<JSONToken<'a>, InputError> {
         #[cfg(test)]
         test_control::observe(&self.control);
         let event = self
@@ -171,20 +171,20 @@ impl<'a, 'c> Input<'a, 'c> {
         Ok(())
     }
 
-    pub fn text(&self, token: JsonToken<'_>) -> Result<Produced<String>, InputError> {
-        let (JsonToken::String(value) | JsonToken::Key(value)) = token else {
+    pub fn text(&self, token: JSONToken<'_>) -> Result<Produced<String>, InputError> {
+        let (JSONToken::String(value) | JSONToken::Key(value)) = token else {
             return Err(invalid());
         };
         decode_json_string_with_control(value, &self.control).map_err(error)
     }
 
-    pub fn tag(&mut self, first: JsonToken<'a>) -> Result<(Produced<String>, bool), InputError> {
+    pub fn tag(&mut self, first: JSONToken<'a>) -> Result<(Produced<String>, bool), InputError> {
         match first {
-            JsonToken::String(_) => Ok((self.text(first)?, false)),
-            JsonToken::StartObject => {
+            JSONToken::String(_) => Ok((self.text(first)?, false)),
+            JSONToken::StartObject => {
                 self.enter()?;
                 let token = self.next()?;
-                if !matches!(token, JsonToken::Key(_)) {
+                if !matches!(token, JSONToken::Key(_)) {
                     return Err(invalid());
                 }
                 Ok((self.text(token)?, true))
@@ -195,7 +195,7 @@ impl<'a, 'c> Input<'a, 'c> {
 
     pub fn close_tag(&mut self, object: bool) -> Result<(), InputError> {
         if object {
-            if self.next()? != JsonToken::EndObject {
+            if self.next()? != JSONToken::EndObject {
                 return Err(invalid());
             }
             self.remaining_depth += 1;
@@ -203,18 +203,18 @@ impl<'a, 'c> Input<'a, 'c> {
         Ok(())
     }
 
-    pub fn unit_tag(&mut self, first: JsonToken<'a>) -> Result<Produced<String>, InputError> {
+    pub fn unit_tag(&mut self, first: JSONToken<'a>) -> Result<Produced<String>, InputError> {
         self.unit_tag_with(first, Ok)
     }
 
     pub fn unit_tag_with<T>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         read: impl FnOnce(Produced<String>) -> Result<T, InputError>,
     ) -> Result<T, InputError> {
         let (tag, object) = self.tag(first)?;
         let value = read(tag)?;
-        if object && self.next()? != JsonToken::Null {
+        if object && self.next()? != JSONToken::Null {
             return Err(invalid());
         }
         self.close_tag(object)?;
@@ -230,15 +230,15 @@ impl<'a, 'c> Input<'a, 'c> {
         Ok(())
     }
 
-    fn skip(&mut self, first: JsonToken<'a>) -> Result<(), InputError> {
+    fn skip(&mut self, first: JSONToken<'a>) -> Result<(), InputError> {
         let mut depth = usize::from(matches!(
             first,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             match self.next()? {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
         }
@@ -247,9 +247,9 @@ impl<'a, 'c> Input<'a, 'c> {
 }
 
 pub(crate) fn number<T: serde::de::DeserializeOwned>(
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
 ) -> Result<T, InputError> {
-    let JsonToken::Number(text) = token else {
+    let JSONToken::Number(text) = token else {
         return Err(invalid());
     };
     uqa_core::json::IntegerToken::from_lexeme(text.as_bytes())
@@ -259,9 +259,9 @@ pub(crate) fn number<T: serde::de::DeserializeOwned>(
 }
 
 pub(crate) fn optional<T: serde::de::DeserializeOwned>(
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
 ) -> Result<Option<T>, InputError> {
-    if token == JsonToken::Null {
+    if token == JSONToken::Null {
         Ok(None)
     } else {
         number(token).map(Some)

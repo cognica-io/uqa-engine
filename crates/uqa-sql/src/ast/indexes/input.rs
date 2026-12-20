@@ -14,8 +14,8 @@ use crate::ast::{
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, JsonDiagnostic, JsonInputError, JsonReadError, JsonReader,
-        JsonToken,
+        decode_json_string_from, JSONReadError, JSONReader, JSONToken, JsonDiagnostic,
+        JsonInputError,
     },
     memory::{Budgeted, BudgetedVec},
 };
@@ -41,7 +41,7 @@ impl IndexKey {
         let mut input = Input::new(text, control);
         let first = input.next()?;
         let keys = input.array(first, |input, token| {
-            let (key, memory) = if matches!(token, JsonToken::String(_)) {
+            let (key, memory) = if matches!(token, JSONToken::String(_)) {
                 let (name, memory) = input.text(token)?.into_parts();
                 (Self::Column(name), memory)
             } else {
@@ -104,13 +104,13 @@ async fn read(
     text: &str,
     work: &mut AsyncImageInput<'_>,
 ) -> Result<BudgetedVec<Budgeted<String>>, JsonInputError> {
-    let mut reader = JsonReader::new(text, work.memory, work.cancellation).with_depth_limit(127);
+    let mut reader = JSONReader::new(text, work.memory, work.cancellation).with_depth_limit(127);
     let first = reader
         .next_event_from(work)
         .await
         .map_err(|error| JsonInputError::from_reader(&reader, error))?
         .ok_or(JsonInputError::Invalid)?;
-    if first.token != JsonToken::StartArray {
+    if first.token != JSONToken::StartArray {
         return Err(JsonDiagnostic::invalid_type_from(
             first.token,
             reader.position(),
@@ -127,10 +127,10 @@ async fn read(
             .await
             .map_err(|error| JsonInputError::from_reader(&reader, error))?
             .ok_or(JsonInputError::Invalid)?;
-        if first.token == JsonToken::EndArray {
+        if first.token == JSONToken::EndArray {
             break;
         }
-        if let JsonToken::String(encoded) = first.token {
+        if let JSONToken::String(encoded) = first.token {
             columns.push(decode_json_string_from(encoded, work).await?)?;
             continue;
         }
@@ -138,7 +138,7 @@ async fn read(
         let mut end = first.range.end;
         let mut depth = usize::from(matches!(
             first.token,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             let event = reader
@@ -147,8 +147,8 @@ async fn read(
                 .map_err(|error| JsonInputError::from_reader(&reader, error))?
                 .ok_or(JsonInputError::Invalid)?;
             match event.token {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
             end = event.range.end;
@@ -206,7 +206,7 @@ impl<'a> Pending<'a> {
         &mut self,
         shape: Shape,
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<(), InputError> {
         let (text, depth) = input.encoded(token)?;
         self.value(shape, Value { text, depth })
@@ -232,9 +232,9 @@ impl<'a> Pending<'a> {
         let mut input = Input::content_at_depth(value.text, values.control(), value.depth);
         let token = input.next()?;
         match shape {
-            Shape::Text if matches!(token, JsonToken::String(_)) => (),
-            Shape::Bool if matches!(token, JsonToken::Bool(_)) => (),
-            Shape::Null if token == JsonToken::Null => (),
+            Shape::Text if matches!(token, JSONToken::String(_)) => (),
+            Shape::Bool if matches!(token, JSONToken::Bool(_)) => (),
+            Shape::Null if token == JSONToken::Null => (),
             Shape::Scalar(read) => read(&mut input, token)?,
             Shape::Binding => {
                 input.function_binding(token)?;
@@ -243,7 +243,7 @@ impl<'a> Pending<'a> {
                 input.column(token)?;
             }
             Shape::Optional(shape) => {
-                if token != JsonToken::Null {
+                if token != JSONToken::Null {
                     self.token(*shape, &mut input, token)?;
                 }
             }
@@ -300,7 +300,7 @@ impl<'a> Pending<'a> {
         &mut self,
         fields: &[Field],
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<(), InputError> {
         let mut names = [""; 32];
         let (mut required, mut sequence_required) = (0, 0);
@@ -356,7 +356,7 @@ async fn validate(text: &str, work: &mut AsyncImageInput<'_>) -> Result<(), Inpu
     };
     pending.value(Shape::Node(Kind::Expression), Value { text, depth: 127 })?;
     while let Some(task) = pending.tasks.pop() {
-        work.checkpoint().await.map_err(JsonReadError::from)?;
+        work.checkpoint().await.map_err(JSONReadError::from)?;
         let Task::Read(shape, value) = task else {
             continue;
         };
@@ -370,7 +370,7 @@ async fn validate(text: &str, work: &mut AsyncImageInput<'_>) -> Result<(), Inpu
                         break;
                     }
                     Some(Task::Read(_, _)) => {
-                        work.checkpoint().await.map_err(JsonReadError::from)?;
+                        work.checkpoint().await.map_err(JSONReadError::from)?;
                     }
                     None => return Err(invalid()),
                 }

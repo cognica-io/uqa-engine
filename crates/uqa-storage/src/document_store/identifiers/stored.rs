@@ -12,7 +12,7 @@ use crate::{
     read_control::StorageReadControl,
     CatalogFacade, StorageBackendError, StorageBackendResult,
 };
-use uqa_core::{image_io::AsyncImageInput, json::JsonReadWork};
+use uqa_core::{image_io::AsyncImageInput, json::JSONReadWork};
 
 /// Read the selected reservation with the same absent/empty and u128 semantics as the ordinary loader. Leading zeros and the optional plus sign remain valid, regardless of text length. Visible document maxima are combined by `restored_document_id_watermark` separately.
 pub async fn load_legacy_document_id_watermark_from(

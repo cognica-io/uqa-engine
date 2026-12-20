@@ -8,14 +8,14 @@ use super::{Input, Result};
 use crate::{AggregationSpec, DeepLayerSpec, DirectionSpec, PoolKindSpec, PoolMethodSpec};
 use uqa_core::{
     json::{
-        JsonDiagnostic, JsonDocument, JsonInputError, JsonMessageFormat, JsonPosition, JsonReader,
+        JSONReader, JsonDiagnostic, JsonDocument, JsonInputError, JsonMessageFormat, JsonPosition,
         JsonValue,
     },
     memory::BudgetedVec,
 };
 
 impl Input<'_, '_> {
-    pub(super) async fn layer(&mut self, reader: &mut JsonReader<'_, '_>) -> Result<DeepLayerSpec> {
+    pub(super) async fn layer(&mut self, reader: &mut JSONReader<'_, '_>) -> Result<DeepLayerSpec> {
         let document =
             JsonDocument::read_map_with_work(reader, &self.control, self.io, self.protocol).await?;
         let fields = document.root();

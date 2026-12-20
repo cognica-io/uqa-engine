@@ -6,7 +6,7 @@
 
 //! Legacy named ACL paths retain their buffers until catalog role binding completes.
 
-use super::{invalid, reader, Input, JsonToken, Result};
+use super::{invalid, reader, Input, JSONToken, Result};
 use crate::{
     catalog_acl::{ACLGrantee, TableACLEntry},
     json::decode_json_string,
@@ -25,7 +25,7 @@ pub fn legacy_entries(
     let mut tokens = reader(bytes, memory, cancellation);
     let mut input = Input::new(&mut tokens, memory, cancellation);
     let token = input.next()?;
-    let result = if token == JsonToken::Null {
+    let result = if token == JSONToken::Null {
         Budgeted::new(None, memory.empty_reservation())
     } else {
         let (entries, memory) = input.legacy_acl(token)?.into_parts();
@@ -43,17 +43,17 @@ pub fn legacy_column_entries(
 ) -> Result<Budgeted<Columns>> {
     let mut tokens = reader(bytes, memory, cancellation);
     let mut input = Input::new(&mut tokens, memory, cancellation);
-    if input.next()? != JsonToken::StartObject {
+    if input.next()? != JSONToken::StartObject {
         return Err(invalid("expected a column ACL map"));
     }
     let mut reservation = memory.empty_reservation();
     let mut columns = Columns::new();
     loop {
         let token = input.next()?;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(name) = token else {
+        let JSONToken::Key(name) = token else {
             return Err(invalid("expected a column ACL name"));
         };
         let name = decode_json_string(name, memory, cancellation)?;
@@ -107,12 +107,12 @@ pub(super) struct LegacyEntry<P> {
 impl<'a> Input<'a, '_, '_> {
     pub(super) fn legacy_acl(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Budgeted<Vec<TableACLEntry>>> {
         self.acl_with(first, Self::legacy_entry)
     }
 
-    fn legacy_entry(&mut self, first: JsonToken<'a>) -> Result<Budgeted<TableACLEntry>> {
+    fn legacy_entry(&mut self, first: JSONToken<'a>) -> Result<Budgeted<TableACLEntry>> {
         self.legacy_fields::<super::TablePrivileges>(first)?
             .try_map(|entry| {
                 Ok(TableACLEntry {
@@ -126,7 +126,7 @@ impl<'a> Input<'a, '_, '_> {
 
     pub(super) fn legacy_fields<P: super::PrivilegeInput>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Budgeted<LegacyEntry<P>>> {
         let mut role = None;
         let mut grantor = None;
@@ -139,7 +139,7 @@ impl<'a> Input<'a, '_, '_> {
             |input, index, value| {
                 match index {
                     0 => role = Some(input.legacy_grantee(value)?),
-                    1 if value == JsonToken::Null => (),
+                    1 if value == JSONToken::Null => (),
                     1 => grantor = Some(input.legacy_name(value)?),
                     2 => privileges = P::read(input, value)?,
                     3 => grant_options = P::read(input, value)?,
@@ -165,15 +165,15 @@ impl<'a> Input<'a, '_, '_> {
         ))
     }
 
-    fn legacy_name(&self, value: JsonToken<'_>) -> Result<Budgeted<String>> {
-        let JsonToken::String(value) = value else {
+    fn legacy_name(&self, value: JSONToken<'_>) -> Result<Budgeted<String>> {
+        let JSONToken::String(value) = value else {
             return Err(invalid("expected an ACL role name"));
         };
         decode_json_string(value, self.memory, self.cancellation)
     }
 
-    fn legacy_grantee(&mut self, first: JsonToken<'a>) -> Result<Budgeted<ACLGrantee>> {
-        if matches!(first, JsonToken::String(_)) {
+    fn legacy_grantee(&mut self, first: JSONToken<'a>) -> Result<Budgeted<ACLGrantee>> {
+        if matches!(first, JSONToken::String(_)) {
             let name = self.legacy_name(first)?;
             if name.as_str() == "PUBLIC" {
                 return Ok(Budgeted::new(
@@ -189,7 +189,7 @@ impl<'a> Input<'a, '_, '_> {
         self.fields_with_unknown(
             first,
             ["kind", "name"],
-            [true, first == JsonToken::StartArray],
+            [true, first == JSONToken::StartArray],
             true,
             |input, index, value| {
                 match index {
@@ -200,7 +200,7 @@ impl<'a> Input<'a, '_, '_> {
                             _ => return Err(invalid("unknown ACL recipient kind")),
                         };
                     }
-                    1 if value == JsonToken::Null => (),
+                    1 if value == JSONToken::Null => (),
                     1 => name = Some(input.legacy_name(value)?),
                     _ => unreachable!(),
                 }

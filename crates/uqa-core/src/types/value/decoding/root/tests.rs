@@ -84,14 +84,14 @@ fn visited_root_cancellation_and_quota_preserve_unrelated_leases() {
             cancellation.cancel();
             Ok(())
         }),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), 7);
     cancellation.reset();
     let input = format!(r#"{{"a":"{}"}}"#, "x".repeat(4096));
     assert!(matches!(
         decoder.visit_fields(&input, &mut |_, _| panic!("unadmitted value")),
-        Err(JsonReadError::Memory(_))
+        Err(JSONReadError::Memory(_))
     ));
     assert_eq!(memory.used(), 7);
     drop(unrelated);

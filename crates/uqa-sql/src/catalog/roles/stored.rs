@@ -12,7 +12,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{OwnedSet, Produced, ProductionControl},
 };
 
@@ -48,7 +48,7 @@ impl RoleMembership {
 impl<'a> Input<'a, '_> {
     fn role_definition(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<RoleDefinition>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = RoleDefinition {
@@ -86,10 +86,10 @@ impl<'a> Input<'a, '_> {
                             .take(input.set(token, |input, token| unit(&input.unit_tag(token)?))?);
                     }
                     5 => value.connection_limit = number(token)?,
-                    6 if token != JsonToken::Null => {
+                    6 if token != JSONToken::Null => {
                         value.password = Some(parts.take(input.text(token)?));
                     }
-                    7 if token != JsonToken::Null => value.valid_until = Some(number(token)?),
+                    7 if token != JSONToken::Null => value.valid_until = Some(number(token)?),
                     _ => (),
                 }
                 Ok(())
@@ -98,7 +98,7 @@ impl<'a> Input<'a, '_> {
         parts.finish(value)
     }
 
-    fn role_binding(&mut self, first: JsonToken<'a>) -> Result<Produced<RoleBinding>, InputError> {
+    fn role_binding(&mut self, first: JSONToken<'a>) -> Result<Produced<RoleBinding>, InputError> {
         let mut parts = Parts::new(self.control);
         let (mut name, mut oid, mut object_id) = (String::new(), 0, [0; 16]);
         self.fields(
@@ -119,7 +119,7 @@ impl<'a> Input<'a, '_> {
 
     fn role_membership(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<RoleMembership>, InputError> {
         let mut parts = Parts::new(self.control);
         let empty = || RoleBinding::new(String::new(), 0, [0; 16]);

@@ -247,8 +247,8 @@ fn generic_document_buffering_adopts_native_allocations_and_preserves_scalar_map
 }
 
 struct Yield;
-impl JsonReadWork for Yield {
-    type Error = JsonReadError;
+impl JSONReadWork for Yield {
+    type Error = JSONReadError;
     async fn checkpoint(&mut self) -> Result<(), Self::Error> {
         let mut suspended = false;
         std::future::poll_fn(|_| {

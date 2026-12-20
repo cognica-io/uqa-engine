@@ -32,7 +32,7 @@ fn check_value(text: &str) {
             assert_eq!(memory.used(), payload, "{text}");
             drop(actual);
         }
-        (Err(JsonReadError::InvalidJson), Err(_)) => {}
+        (Err(JSONReadError::InvalidJson), Err(_)) => {}
         (actual, expected) => panic!("different decoding for {text}: {actual:?} / {expected:?}"),
     }
     assert_eq!(memory.used(), 0, "{text}");
@@ -114,7 +114,7 @@ fn root_fields_preserve_reserved_names_and_recognize_only_nested_tags() {
     for invalid in ["null", "[]", "1", r#""text""#] {
         assert!(matches!(
             JsonValueDecoder::new(&memory, &cancellation).fields(invalid),
-            Err(JsonReadError::InvalidJson)
+            Err(JSONReadError::InvalidJson)
         ));
         assert_eq!(memory.used(), 0);
     }
@@ -158,7 +158,7 @@ fn malformed_input_and_container_limits_match_the_existing_decoder() {
     assert!(decoder.value("[1]").is_ok());
     assert!(matches!(
         decoder.value("[[1]]"),
-        Err(JsonReadError::InvalidJson)
+        Err(JSONReadError::InvalidJson)
     ));
     assert_eq!(memory.used(), 0);
 }
@@ -179,7 +179,7 @@ fn quota_failures_release_partial_values_and_preserve_prior_results() {
         let memory = MemoryBudget::new(limit);
         let result = JsonValueDecoder::new(&memory, &cancellation).value(text);
         match result {
-            Err(JsonReadError::Memory(MemoryError::Limit { .. })) => rejected += 1,
+            Err(JSONReadError::Memory(MemoryError::Limit { .. })) => rejected += 1,
             Ok(value) => {
                 // BudgetedVec may choose its required capacity when geometric growth would exceed the allowance.
                 assert_eq!(*value, expected, "limit {limit}");
@@ -200,14 +200,14 @@ fn quota_failures_release_partial_values_and_preserve_prior_results() {
     let large = format!("[\"{}\"]", "x".repeat(8192));
     assert!(matches!(
         JsonValueDecoder::new(&memory, &cancellation).value(&large),
-        Err(JsonReadError::Memory(_))
+        Err(JSONReadError::Memory(_))
     ));
     assert_eq!(memory.used(), retained);
     assert_eq!(*prior, Value::Str("prior".into()));
     cancellation.cancel();
     assert!(matches!(
         JsonValueDecoder::new(&memory, &cancellation).value(text),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), retained);
     drop(prior);

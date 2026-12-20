@@ -5,7 +5,7 @@
 //
 
 use super::special::read_estimate;
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::routine_security::{
     AlterDefaultPrivilegesStmt, AlterRoleSettingStmt, AlterRoleStmt, AlterRoutineKind,
     AlterRoutineOwnerStmt, AlterRoutineStmt, CreateRoleStmt, DefaultACLObject, DropOwnedStmt,

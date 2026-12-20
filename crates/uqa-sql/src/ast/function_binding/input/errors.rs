@@ -9,12 +9,12 @@ use crate::ast::{
     stored_input::{invalid, Input, Parts},
     FunctionResolutionError, OperatorResolutionError,
 };
-use uqa_core::{json::JsonToken, memory::Produced};
+use uqa_core::{json::JSONToken, memory::Produced};
 
 impl<'a> Input<'a, '_> {
     pub(super) fn resolution_error(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<FunctionResolutionError>, InputError> {
         let (tag, object) = self.tag(token)?;
         if !object {
@@ -44,7 +44,7 @@ impl<'a> Input<'a, '_> {
 
     fn operator_error(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<OperatorResolutionError>, InputError> {
         let (mut sqlstate, mut message) = (None, None);
         self.fields(token, &["sqlstate", "message"], 3, |input, index, token| {

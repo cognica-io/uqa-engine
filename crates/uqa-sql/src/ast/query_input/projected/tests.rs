@@ -424,12 +424,12 @@ fn projected_queries_and_column_types_share_the_original_small_stack() {
         .unwrap();
 }
 
-impl JsonReadWork for Yielding {
-    type Error = JsonReadError;
+impl JSONReadWork for Yielding {
+    type Error = JSONReadError;
     async fn checkpoint(&mut self) -> std::result::Result<(), Self::Error> {
         self.steps += 1;
         if self.fail_at == Some(self.steps) {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
         let mut suspended = false;
         std::future::poll_fn(|context| {

@@ -11,20 +11,20 @@ use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{decode_json_string_from, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string_from, JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryReservation},
     CancellationToken,
 };
 
-pub(super) type Result<T> = std::result::Result<T, JsonReadError>;
+pub(super) type Result<T> = std::result::Result<T, JSONReadError>;
 
-pub(super) fn invalid() -> JsonReadError {
-    JsonReadError::InvalidJson
+pub(super) fn invalid() -> JSONReadError {
+    JSONReadError::InvalidJson
 }
 
 pub(super) struct Input<'a, 'c> {
-    reader: JsonReader<'a, 'c>,
-    pending: Option<JsonToken<'a, &'a [u8]>>,
+    reader: JSONReader<'a, 'c>,
+    pending: Option<JSONToken<'a, &'a [u8]>>,
     work: AsyncImageInput<'c>,
     pub(super) budget: &'c MemoryBudget,
     pub(super) cancellation: &'c CancellationToken,
@@ -37,7 +37,7 @@ impl<'a, 'c> Input<'a, 'c> {
         let cancellation = work.cancellation;
         cancellation.check()?;
         Ok(Self {
-            reader: JsonReader::from_slice(bytes, budget, cancellation),
+            reader: JSONReader::from_slice(bytes, budget, cancellation),
             pending: None,
             work,
             budget,
@@ -54,7 +54,7 @@ impl<'a, 'c> Input<'a, 'c> {
         Ok(Budgeted::new(value, self.memory))
     }
 
-    pub(super) async fn peek(&mut self) -> Result<JsonToken<'a, &'a [u8]>> {
+    pub(super) async fn peek(&mut self) -> Result<JSONToken<'a, &'a [u8]>> {
         if self.pending.is_none() {
             self.pending = Some(
                 self.reader
@@ -67,7 +67,7 @@ impl<'a, 'c> Input<'a, 'c> {
         Ok(self.pending.expect("pending token"))
     }
 
-    pub(super) async fn next(&mut self) -> Result<JsonToken<'a, &'a [u8]>> {
+    pub(super) async fn next(&mut self) -> Result<JSONToken<'a, &'a [u8]>> {
         if let Some(token) = self.pending.take() {
             return Ok(token);
         }
@@ -79,7 +79,7 @@ impl<'a, 'c> Input<'a, 'c> {
             .token)
     }
 
-    pub(super) async fn expect(&mut self, expected: JsonToken<'_, &[u8]>) -> Result<()> {
+    pub(super) async fn expect(&mut self, expected: JSONToken<'_, &[u8]>) -> Result<()> {
         if self.next().await? != expected {
             return Err(invalid());
         }
@@ -87,7 +87,7 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     pub(super) async fn key(&mut self, expected: &str) -> Result<()> {
-        let JsonToken::Key(bytes) = self.next().await? else {
+        let JSONToken::Key(bytes) = self.next().await? else {
             return Err(invalid());
         };
         if bytes.get(1..bytes.len() - 1) != Some(expected.as_bytes()) {
@@ -98,7 +98,7 @@ impl<'a, 'c> Input<'a, 'c> {
 
     /// The producer's enum vocabulary is ASCII and contains no escaped names.
     pub(super) async fn tag(&mut self) -> Result<&'a str> {
-        let JsonToken::String(bytes) = self.next().await? else {
+        let JSONToken::String(bytes) = self.next().await? else {
             return Err(invalid());
         };
         // Native discriminator names are a fixed ASCII vocabulary shorter than 64 bytes.
@@ -109,7 +109,7 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     pub(super) async fn text(&mut self) -> Result<String> {
-        let JsonToken::String(bytes) = self.next().await? else {
+        let JSONToken::String(bytes) = self.next().await? else {
             return Err(invalid());
         };
         self.copy_text(bytes).await
@@ -124,9 +124,9 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     pub(super) async fn sequence<T: Item>(&mut self) -> Result<Vec<T>> {
-        self.expect(JsonToken::StartArray).await?;
+        self.expect(JSONToken::StartArray).await?;
         let mut values = BudgetedVec::new(self.budget);
-        while self.peek().await? != JsonToken::EndArray {
+        while self.peek().await? != JSONToken::EndArray {
             values.reserve(1)?;
             values.push(T::read(self).await?)?;
         }
@@ -137,10 +137,10 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     pub(super) async fn map<T: Item>(&mut self) -> Result<BTreeMap<String, T>> {
-        self.expect(JsonToken::StartObject).await?;
+        self.expect(JSONToken::StartObject).await?;
         let mut values: BTreeMap<String, T> = BTreeMap::new();
-        while self.peek().await? != JsonToken::EndObject {
-            let JsonToken::Key(bytes) = self.next().await? else {
+        while self.peek().await? != JSONToken::EndObject {
+            let JSONToken::Key(bytes) = self.next().await? else {
                 return Err(invalid());
             };
             let key = self.copy_text(bytes).await?;
@@ -174,7 +174,7 @@ impl<'a, 'c> Input<'a, 'c> {
 }
 
 impl Read for Input<'_, '_> {
-    type Error = JsonReadError;
+    type Error = JSONReadError;
     fn error(&self, _: serde_json::Error) -> Self::Error {
         invalid()
     }
@@ -196,11 +196,11 @@ impl Read for Input<'_, '_> {
     }
     #[cfg(any(feature = "nori", feature = "kuromoji"))]
     async fn is_text(&mut self) -> Result<bool> {
-        Ok(matches!(self.peek().await?, JsonToken::String(_)))
+        Ok(matches!(self.peek().await?, JSONToken::String(_)))
     }
 
     async fn object(&mut self, _: &'static str) -> Result<()> {
-        self.expect(JsonToken::StartObject).await
+        self.expect(JSONToken::StartObject).await
     }
     async fn tagged(
         &mut self,
@@ -208,7 +208,7 @@ impl Read for Input<'_, '_> {
         tag: &'static str,
         variants: &'static [&'static str],
     ) -> Result<&'static str> {
-        self.expect(JsonToken::StartObject).await?;
+        self.expect(JSONToken::StartObject).await?;
         self.key(tag).await?;
         let tag = self.tag().await?;
         variants
@@ -226,14 +226,14 @@ impl Read for Input<'_, '_> {
         previous: &mut Option<usize>,
     ) -> Result<Option<usize>> {
         match self.next().await? {
-            JsonToken::EndObject => {
+            JSONToken::EndObject => {
                 let next = previous.map_or(0, |index| index + 1);
                 if omitted[next..].iter().any(|value| !value) {
                     return Err(invalid());
                 }
                 Ok(None)
             }
-            JsonToken::Key(bytes) => {
+            JSONToken::Key(bytes) => {
                 let index = names
                     .iter()
                     .position(|name| Some(name.as_bytes()) == bytes.get(1..bytes.len() - 1))
@@ -256,20 +256,20 @@ impl Read for Input<'_, '_> {
     }
     async fn atom<T: DeserializeOwned + Send>(&mut self) -> Result<T> {
         match self.next().await? {
-            JsonToken::Bool(value) => {
+            JSONToken::Bool(value) => {
                 serde_json::from_value(serde_json::Value::Bool(value)).map_err(|_| invalid())
             }
-            JsonToken::Number(value) if value.len() <= 40 => {
+            JSONToken::Number(value) if value.len() <= 40 => {
                 serde_json::from_slice(value).map_err(|_| invalid())
             }
-            JsonToken::String(value) if value.len() <= 66 && !value.contains(&b'\\') => {
+            JSONToken::String(value) if value.len() <= 66 && !value.contains(&b'\\') => {
                 serde_json::from_slice(value).map_err(|_| invalid())
             }
             _ => Err(invalid()),
         }
     }
     async fn null(&mut self) -> Result<bool> {
-        if self.peek().await? == JsonToken::Null {
+        if self.peek().await? == JSONToken::Null {
             self.next().await?;
             Ok(true)
         } else {
