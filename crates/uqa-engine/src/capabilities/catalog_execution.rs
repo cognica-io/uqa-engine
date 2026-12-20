@@ -378,9 +378,12 @@ impl RelationCounts for Engine {
     }
 }
 impl CatalogNamespace for Engine {
+    fn initialize_temporary_namespace(&self) -> Result<(), SQLError> {
+        self.relation_creation_context()
+            .initialize_temporary_namespace()
+    }
     fn current_schema_names(&self, implicit: bool) -> Result<Vec<String>, SQLError> {
-        Engine::current_schema_names_in_execution(self, implicit)
-            .map_err(|error| SQLError::Internal(error.to_string()))
+        self.catalog_execution().current_schema_names(implicit)
     }
     fn current_schema_names_with_catalog(
         &self,

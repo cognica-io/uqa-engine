@@ -14,6 +14,8 @@ use crate::ast::FunctionBinding;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CatalogScalar {
+    CurrentSchema,
+    CurrentSchemas,
     TemporarySchema,
     OtherTemporarySchema,
     Notify,

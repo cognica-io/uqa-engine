@@ -96,6 +96,9 @@ impl CatalogSession for CatalogServices {
 }
 
 impl CatalogNamespace for CatalogServices {
+    fn initialize_temporary_namespace(&self) -> Result<(), SQLError> {
+        unreachable!("read-only catalog fixture")
+    }
     fn current_schema_names(&self, _: bool) -> Result<Vec<String>, SQLError> {
         Err(SQLError::Internal("catalog selection is required".into()))
     }

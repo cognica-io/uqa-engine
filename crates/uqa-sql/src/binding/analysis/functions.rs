@@ -613,7 +613,6 @@ fn builtin_scalar_function(name: &str, argument_count: usize) -> bool {
                 | "timeofday"
                 | "current_database"
                 | "current_catalog"
-                | "current_schema"
                 | "current_user"
                 | "session_user"
                 | "gen_random_uuid"

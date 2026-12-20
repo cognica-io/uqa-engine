@@ -174,3 +174,25 @@ fn analysis_paths_compare_usable_namespaces_and_the_creation_target() {
     temporary.temporary_namespace_allocated = true;
     assert_ne!(path(&temporary), public);
 }
+
+#[test]
+fn only_the_first_usable_explicit_alias_requests_a_temporary_namespace() {
+    let catalog = catalog();
+    let graph = resolution(&["g", "pg_temp"]);
+    assert!(!explicit_schema_names(&catalog, &graph, "uqa").pending_temporary);
+    for (names, pending) in [
+        (&["missing", "private", "pg_temp", "public"][..], true),
+        (&["pg_temp", "pg_temp"][..], true),
+        (&["g", "pg_temp"][..], true),
+        (&["public", "pg_temp", "pg_temp"][..], false),
+        (&["pg_temp_1"][..], false),
+        (&[][..], false),
+    ] {
+        let mut path = resolution(names);
+        let selected = explicit_schema_names(&catalog, &path, "reader");
+        assert_eq!(selected.pending_temporary, pending, "{names:?}");
+        assert!(!selected.names.contains(&path.temporary_schema));
+        path.temporary_namespace_allocated = true;
+        assert!(!explicit_schema_names(&catalog, &path, "reader").pending_temporary);
+    }
+}

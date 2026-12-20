@@ -498,7 +498,8 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
 
     fn current_schema(&self) -> std::result::Result<Option<String>, String> {
         self.catalog_context()
-            .current_schema_name()
+            .fetch_search_path(false)
+            .map(|path| path.into_iter().next())
             .map_err(|error| error.to_string())
     }
 
@@ -559,7 +560,7 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
         include_implicit: bool,
     ) -> std::result::Result<Option<Vec<String>>, String> {
         self.catalog_context()
-            .current_schema_names(include_implicit)
+            .fetch_search_path(include_implicit)
             .map(Some)
             .map_err(|error| error.to_string())
     }

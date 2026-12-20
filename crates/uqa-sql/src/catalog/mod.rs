@@ -65,6 +65,8 @@ pub use type_production::system_catalog_domain_with_control;
 
 /// Namespace of the `PostgreSQL` system catalogs and bootstrap types.
 pub const PG_CATALOG_SCHEMA: &str = "pg_catalog";
+/// First existing explicit namespace in a fresh database.
+pub const PUBLIC_SCHEMA: &str = "public";
 
 /// Namespace of the Apache AGE catalog relations, types, and functions.
 pub const AG_CATALOG_SCHEMA: &str = "ag_catalog";

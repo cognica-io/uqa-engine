@@ -44,15 +44,15 @@ impl Engine {
         }
     }
 
-    /// First usable namespace on this logical session's explicit search path: a durable, virtual system or graph namespace.
+    /// First usable namespace on this logical session's explicit search path. A leading effective `pg_temp` creates the session's temporary namespace.
     pub fn current_schema_name(&self) -> StorageBackendResult<Option<String>> {
-        self.with_catalog_read_snapshot(Self::current_schema_name_in_execution)
+        self.current_schema_names(false)
+            .map(|path| path.into_iter().next())
     }
 
     pub(crate) fn current_schema_name_in_execution(&self) -> StorageBackendResult<Option<String>> {
-        self.catalog_execution()
-            .current_schema_name()
-            .map_err(|error| uqa_storage::StorageBackendError::backend("schema namespace", error))
+        self.current_schema_names_in_execution(false)
+            .map(|path| path.into_iter().next())
     }
 
     /// Existing schemas with USAGE privilege in this logical session's search path. `PostgreSQL` implicitly searches `pg_catalog` unless it is already named explicitly.
@@ -60,9 +60,12 @@ impl Engine {
         &self,
         include_implicit: bool,
     ) -> StorageBackendResult<Vec<String>> {
-        self.with_catalog_read_snapshot(|engine| {
-            engine.current_schema_names_in_execution(include_implicit)
-        })
+        // Fetching the path can allocate the session's namespace pair. Even an in-memory call needs the transaction that owns the OIDs and locks.
+        self.with_direct_query_snapshot(
+            false,
+            |engine| engine.current_schema_names_in_execution(include_implicit),
+            |error| uqa_storage::StorageBackendError::backend("schema namespace", error),
+        )
     }
 
     pub(crate) fn current_schema_names_in_execution(
@@ -70,7 +73,7 @@ impl Engine {
         include_implicit: bool,
     ) -> StorageBackendResult<Vec<String>> {
         self.catalog_execution()
-            .current_schema_names(include_implicit)
+            .fetch_search_path(include_implicit)
             .map_err(|error| uqa_storage::StorageBackendError::backend("schema namespace", error))
     }
 

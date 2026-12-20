@@ -82,7 +82,7 @@ macro_rules! declaration {
         declaration!(@signature $operation.entry(), $operation.default_arguments(), FunctionDispatch::CatalogRecord($operation))
     };
 }
-use crate::catalog::builtin_routines::{definitions, exact};
+use crate::catalog::builtin_routines::{definitions, exact, namespaces};
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(@entry exact::DIV.entry),
@@ -97,6 +97,8 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(@entry UnaryFunction::Scale.entry()),
     declaration!(@entry UnaryFunction::MinScale.entry()),
     declaration!(@entry UnaryFunction::TrimScale.entry()),
+    declaration!(@entry namespaces::CURRENT_SCHEMA),
+    declaration!(@entry namespaces::CURRENT_SCHEMAS),
     declaration!(@entry definitions::STATISTICS_DEFINITION),
     declaration!(@entry definitions::STATISTICS_COLUMNS),
     declaration!(@entry definitions::STATISTICS_EXPRESSIONS),

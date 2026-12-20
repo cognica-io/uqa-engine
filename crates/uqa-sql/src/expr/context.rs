@@ -386,7 +386,7 @@ pub trait EngineHook {
 
     /// The first schema of the session's search path that exists and that the role may use, or `None` when there is none, which `current_schema()` reports as NULL. A hook without a session reports `public`, the first schema of the default search path.
     fn current_schema(&self) -> std::result::Result<Option<String>, String> {
-        Ok(Some("public".into()))
+        Ok(Some(crate::catalog::PUBLIC_SCHEMA.into()))
     }
 
     fn current_user(&self) -> std::result::Result<Option<String>, crate::SQLError> {

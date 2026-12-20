@@ -298,6 +298,7 @@ impl RelationCreationRuntime for Engine {
                 Ok(uqa_execution::schema::namespaces::identity::namespace_oid_in_use(self, oid))
             })?;
         self.session.state.write().temporary_namespace = Some(oids);
+        self.runtime.invalidate_catalog_views();
         Ok(())
     }
 }

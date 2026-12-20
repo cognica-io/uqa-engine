@@ -1047,9 +1047,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             }),
             control,
         ),
-        "current_database" | "current_catalog" | "current_schema" | "current_user"
-        | "session_user" => inline(ColumnType::Name, control),
-        "current_schemas" => array(Some(&ColumnType::Name), control),
+        "current_database" | "current_catalog" | "current_user" | "session_user" => {
+            inline(ColumnType::Name, control)
+        }
         _ => extension_type(
             resolver,
             FunctionTypeCall {

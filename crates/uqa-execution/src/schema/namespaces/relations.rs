@@ -186,10 +186,10 @@ impl RelationCreationContext<'_> {
         .ensure_database_privilege(&current_user, DatabaseACLPrivilege::Temporary)
     }
     pub fn temporary_name(&self, name: &str) -> Result<String, SQLError> {
-        self.ensure_temporary_privilege()?;
-        let (temporary_schema, relation) = creation::temporary_creation_parts(self.state, name)?;
-        self.access_temporary_namespace()?;
-        Ok(RelationIdentity::new(temporary_schema, relation).qualified_name())
+        Ok(self
+            .access_temporary_namespace(Some(name))?
+            .expect("requested a temporary relation name")
+            .qualified_name())
     }
     /// `RangeVarGetAndCheckCreationNamespace` for a new relation: its canonical name and the persistence `RangeVarAdjustRelationPersistence` gives it there. A relation that [goes to the session's temporary namespace](Self::targets_temporary_namespace) creates the namespace when it does not exist yet; any other goes to its schema, which must exist and allow CREATE. A relation in the temporary namespace or its TOAST namespace is then temporary, and a temporary relation elsewhere or an unlogged one there is `42P16`.
     pub fn relation_target(
@@ -249,8 +249,25 @@ impl RelationCreationContext<'_> {
             }
         }
     }
-    /// `AccessTempTableNamespace`: the session's first temporary object creates the session's temporary namespace, and later ones find it.
-    fn access_temporary_namespace(&self) -> Result<(), SQLError> {
+    /// Fetch a temporary namespace for a reference that does not itself create a relation. A previously allocated namespace remains visible after a role change.
+    pub fn initialize_temporary_namespace(&self) -> Result<(), SQLError> {
+        self.access_temporary_namespace(None).map(drop)
+    }
+
+    /// `AccessTempTableNamespace` checks TEMP for a new namespace or relation. Resolve the target before consuming the two namespace OIDs.
+    fn access_temporary_namespace(
+        &self,
+        name: Option<&str>,
+    ) -> Result<Option<RelationIdentity>, SQLError> {
+        let allocated = self.schemas.temporary_namespace_allocated();
+        if allocated && name.is_none() {
+            return Ok(None);
+        }
+        self.ensure_temporary_privilege()?;
+        let target = name
+            .map(|name| creation::temporary_creation_parts(self.state, name))
+            .transpose()?
+            .map(|(schema, name)| RelationIdentity::new(schema, name));
         if self.names.security_restricted() {
             return Err(SQLError::Routine {
                 sqlstate: "42501".into(),
@@ -258,10 +275,10 @@ impl RelationCreationContext<'_> {
                     .into(),
             });
         }
-        if self.schemas.temporary_namespace_allocated() {
-            return Ok(());
+        if !allocated {
+            self.runtime.create_temporary_namespace()?;
         }
-        self.runtime.create_temporary_namespace()
+        Ok(target)
     }
     pub fn api_name(&self, name: &str) -> StorageBackendResult<String> {
         self.lock_relation_namespace(|| {
@@ -296,10 +313,7 @@ impl RelationCreationContext<'_> {
         let temporary = self.state.temporary_schema_name();
         let mut target = target.clone();
         if target.schema == uqa_sql::catalog::temporary_namespace::TEMPORARY_SCHEMA_ALIAS {
-            if !self.schemas.temporary_namespace_allocated() {
-                self.ensure_temporary_privilege()?;
-                self.access_temporary_namespace()?;
-            }
+            self.initialize_temporary_namespace()?;
             target.schema.clone_from(&temporary);
         } else if target.schema == temporary && !self.schemas.temporary_namespace_allocated() {
             return Err(super::locking::missing(&temporary));
