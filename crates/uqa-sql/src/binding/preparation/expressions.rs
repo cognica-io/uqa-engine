@@ -1045,6 +1045,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .map(|selected| {
                 let (mut selected, memory) = selected.into_parts();
                 selected.input_collation = collation;
+                arguments.observe_argument(&mut selected, signature.observation);
                 self.scope
                     .control()
                     .finish(selected, memory)

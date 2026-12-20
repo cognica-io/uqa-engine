@@ -44,6 +44,17 @@ pub fn bound_table_function_empty_schema_with_control(
     ordinality: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
+    if binding
+        .and_then(crate::ast::FunctionBinding::scalar_source_entry)
+        .is_some()
+    {
+        return super::apply_table_function_aliases_with_control(
+            &[alias.unwrap_or(output_name)],
+            aliases,
+            ordinality,
+            control,
+        );
+    }
     let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
     let unnest = crate::catalog::builtin_routines::UnnestFunction::for_call(name, binding);
     let json = crate::catalog::builtin_routines::JSONFunction::table(name, binding);

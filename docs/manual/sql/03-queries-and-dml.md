@@ -148,6 +148,17 @@ CREATE FUNCTION sample_item() RETURNS positive_item LANGUAGE SQL AS
 SELECT g.a, g.b, pg_typeof(g) FROM sample_item() AS g(a, b);
 ```
 
+A scalar call can supply a row in `FROM [LATERAL] function(arguments) [WITH ORDINALITY] [AS alias(column)]`. Use a function name, optionally qualified by a schema, and the same SQL expressions as in a select list. Arguments may refer to an earlier source in the same `FROM` list. For a built-in that returns a single scalar, the column name defaults to the function name or the relation alias. An explicit column alias takes precedence.
+
+The result is one row per invocation, even when the value is NULL. Ordinality starts at one for each invocation. A scalar member of `ROWS FROM` contributes its value to the first row and NULL to any further rows. The call uses the current session and transaction. The scan checks `EXECUTE` when it starts. An unresolved overload raises `42883`, an excess column alias raises `42P10` and a typed column list on a scalar result raises `42601`.
+
+```sql execute
+SELECT t.id, f.normalized, f.n
+FROM (VALUES (1, 'AbC'), (2, NULL)) AS t(id, label)
+CROSS JOIN LATERAL lower(t.label) WITH ORDINALITY AS f(normalized, n)
+ORDER BY t.id;
+```
+
 For a single function with a scalar result, `FROM function(arguments) AS g(v)` exposes each value as `g.v`. An expression can also use `g` itself when no input column has that name. Both references preserve the result type, collation and NULLs. The alias of a function that returns a named composite keeps the composite type even when it has only one field. Multiple functions in `ROWS FROM` and sources with `WITH ORDINALITY` expose an anonymous record. A parenthesized field selection such as `(g).v` requires a composite value and reports `42809` for a scalar.
 
 ```sql execute

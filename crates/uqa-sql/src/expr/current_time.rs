@@ -54,6 +54,49 @@ impl Drop for TransactionClockScope {
     }
 }
 
+use crate::catalog::builtin_routines::SessionValue;
+
+fn timestamp_micros(context: Option<&EvalContext<'_>>, statement: bool) -> i64 {
+    context
+        .and_then(|context| context.engine)
+        .and_then(|engine| {
+            if statement {
+                engine.statement_timestamp_micros()
+            } else {
+                engine.transaction_timestamp_micros()
+            }
+        })
+        .or_else(|| (!statement).then(transaction_clock_micros).flatten())
+        .unwrap_or_else(clock_timestamp_micros)
+}
+
+pub(super) fn session_value(
+    op: SessionValue,
+    context: Option<&EvalContext<'_>>,
+) -> Option<Result<Value>> {
+    let micros = match op {
+        SessionValue::Random => return super::random::session_random(context?),
+        SessionValue::TimeOfDay => {
+            let now = clock_timestamp_micros();
+            return Some((|| {
+                let zone = context
+                    .and_then(|ctx| ctx.engine)
+                    .map(|engine| engine.runtime_parameter("TimeZone"))
+                    .transpose()?
+                    .flatten();
+                timeofday(now, zone.as_deref().unwrap_or("UTC")).map(Value::Str)
+            })());
+        }
+        SessionValue::Clock => clock_timestamp_micros(),
+        SessionValue::Statement | SessionValue::Transaction => {
+            timestamp_micros(context, op == SessionValue::Statement)
+        }
+    };
+    Some(Ok(Value::Temporal(TemporalValue::TimestampTz {
+        postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,
+    })))
+}
+
 pub(super) fn eval_current_time(
     name: &str,
     args: &[Value],
@@ -61,16 +104,7 @@ pub(super) fn eval_current_time(
 ) -> Option<Result<Value>> {
     if !(matches!(
         name,
-        "now"
-            | "clock_timestamp"
-            | "timeofday"
-            | "transaction_timestamp"
-            | "statement_timestamp"
-            | "current_timestamp"
-            | "current_date"
-            | "current_time"
-            | "localtime"
-            | "localtimestamp"
+        "current_timestamp" | "current_date" | "current_time" | "localtime" | "localtimestamp"
     ) || name == "age" && args.len() == 1)
     {
         return None;
@@ -86,32 +120,7 @@ pub(super) fn eval_current_time(
                 actual: args.len(),
             });
         }
-        if matches!(name, "clock_timestamp" | "timeofday") {
-            let now = clock_timestamp_micros();
-            if name == "clock_timestamp" {
-                return Ok(Value::Temporal(TemporalValue::TimestampTz {
-                    postgres_micros: now - uqa_core::POSTGRES_EPOCH_MICROS,
-                }));
-            }
-            let zone = context
-                .and_then(|ctx| ctx.engine)
-                .map(|engine| engine.runtime_parameter("TimeZone"))
-                .transpose()?
-                .flatten();
-            return timeofday(now, zone.as_deref().unwrap_or("UTC")).map(Value::Str);
-        }
-        let statement = name == "statement_timestamp";
-        let micros = context
-            .and_then(|context| context.engine)
-            .and_then(|engine| {
-                if statement {
-                    engine.statement_timestamp_micros()
-                } else {
-                    engine.transaction_timestamp_micros()
-                }
-            })
-            .or_else(|| (!statement).then(transaction_clock_micros).flatten())
-            .unwrap_or_else(clock_timestamp_micros);
+        let micros = timestamp_micros(context, false);
         const MICROS_PER_DAY: i64 = 86_400_000_000;
         let value = match name {
             "current_date" => TemporalValue::Date {

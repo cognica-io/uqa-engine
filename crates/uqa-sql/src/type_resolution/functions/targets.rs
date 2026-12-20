@@ -6,7 +6,7 @@
 
 //! Argument target vectors borrow source declarations and admit each copied payload.
 
-use super::{compatible_array_argument, compatible_array_result_type, fixed_builtin};
+use super::{compatible_array_result_type, fixed_builtin};
 use crate::{ColumnType, SQLError};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
@@ -22,11 +22,10 @@ pub(crate) fn builtin_function_argument_targets_with_control(
     {
         return Ok(targets);
     }
-    let array = if matches!(
-        name,
-        "array_cat" | "array_append" | "array_prepend" | "array_remove" | "array_replace"
-    ) {
-        semantic_optional(compatible_array_result_type(name, types, control))?
+    let family =
+        crate::catalog::builtin_routines::CompatibleArrayCall::for_call(name, None, types.len());
+    let array = if let Some(family) = family {
+        semantic_optional(compatible_array_result_type(family, types, control))?
     } else {
         None
     };
@@ -41,11 +40,13 @@ pub(crate) fn builtin_function_argument_targets_with_control(
     let mut output = ProductionVec::new(*control);
     output.reserve(types.len())?;
     for (position, ty) in types.iter().enumerate() {
-        let selected = if let Some(array) = &array {
+        let selected = if let (Some(family), Some(array)) =
+            (family.filter(|sig| position < sig.width()), &array)
+        {
             let ColumnType::Array(element) = &**array else {
                 unreachable!("compatible array result");
             };
-            Some(if compatible_array_argument(name, position) {
+            Some(if family.is_array(position) {
                 &**array
             } else {
                 &**element

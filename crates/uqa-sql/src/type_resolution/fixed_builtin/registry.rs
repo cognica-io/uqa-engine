@@ -16,6 +16,14 @@ pub(crate) enum ArgumentObservation {
 }
 
 impl ArgumentObservation {
+    pub(crate) fn selected(dispatch: Option<FunctionDispatch>) -> Option<Self> {
+        match dispatch? {
+            FunctionDispatch::TypeOf { .. } => Some(Self::Type),
+            FunctionDispatch::CollationFor { .. } => Some(Self::Collation),
+            _ => None,
+        }
+    }
+
     fn type_of(ty: Option<&ColumnType>) -> FunctionDispatch {
         FunctionDispatch::TypeOf {
             type_oid: ty.map_or(ExpressionPseudoType::Unknown as u32, Self::type_oid),

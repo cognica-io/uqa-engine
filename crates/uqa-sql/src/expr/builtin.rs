@@ -24,6 +24,10 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
     reason = "builtin dispatch preserves arity, NULL, and error precedence"
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
+    let sample = crate::catalog::builtin_routines::ARRAY_SAMPLE;
+    if argument_count == sample.argument_types.len() && name == sample.name {
+        return Some(sample.strict);
+    }
     let folded = lowercase_function_name(name);
     if let Some(signature) = crate::catalog::builtin_routines::ValueOutput::signature(
         native_routine_candidate(&folded),

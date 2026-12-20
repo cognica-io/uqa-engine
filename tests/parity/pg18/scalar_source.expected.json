@@ -1,0 +1,3657 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM lower('A');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1007_1"
+    },
+    {
+      "sql": "SELECT * FROM lower('A') AS l(v);",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1007_2"
+    },
+    {
+      "sql": "SELECT count(*) FROM now();",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1007_3"
+    },
+    {
+      "sql": "SELECT * FROM regexp_split_to_array('a,b', ',');",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regexp_split_to_array"
+          ],
+          "type_oids": [
+            1009
+          ],
+          "rows": [
+            [
+              "{a,b}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1007_4"
+    },
+    {
+      "sql": "SELECT * FROM upper('a') WITH ORDINALITY;",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "A",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1007_5"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (lower('A'), generate_series(1, 2));",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower",
+            "generate_series"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "1"
+            ],
+            [
+              null,
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1007_6"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('A') l",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "l"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bare"
+    },
+    {
+      "sql": "SELECT g, g.v, pg_typeof(g) FROM upper('a') g(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "v",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25,
+            25,
+            2206
+          ],
+          "rows": [
+            [
+              "A",
+              "A",
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "alias"
+    },
+    {
+      "sql": "SELECT * FROM lower(NULL) WITH ORDINALITY AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null"
+    },
+    {
+      "sql": "SELECT i,g,n FROM (VALUES (1,'AB'),(2,'Cd'),(3,NULL)) AS t(i,name) CROSS JOIN LATERAL lower(name) WITH ORDINALITY AS v(g,n) ORDER BY i",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "g",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "ab",
+              "1"
+            ],
+            [
+              "2",
+              "cd",
+              "1"
+            ],
+            [
+              "3",
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lateral"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (upper('a'),lower(NULL),generate_series(2,3)) WITH ORDINALITY AS s(a,b,c,n)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "n"
+          ],
+          "type_oids": [
+            25,
+            25,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "A",
+              null,
+              "2",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "3",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT s,pg_typeof(s),s.a FROM ROWS FROM (upper('ab')) AS s(a)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "pg_typeof",
+            "a"
+          ],
+          "type_oids": [
+            25,
+            2206,
+            25
+          ],
+          "rows": [
+            [
+              "AB",
+              "text",
+              "AB"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "group"
+    },
+    {
+      "sql": "SELECT count(*),count(a) FROM lower(NULL) s(a)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_count"
+    },
+    {
+      "sql": "SELECT * FROM lower('ABC') AS c(a,b)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "table \"c\" has 1 columns available but 2 columns specified",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "aliases"
+    },
+    {
+      "sql": "SELECT * FROM lower('ABC') AS c(a text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is only allowed for functions returning \"record\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "definitions"
+    },
+    {
+      "sql": "SELECT * FROM lower('ABC') WITH ORDINALITY AS c(a,b,c)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "table \"c\" has 2 columns available but 3 columns specified",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordinal_aliases"
+    },
+    {
+      "sql": "SELECT * FROM lower(arg => 'ABC')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function lower(arg => unknown) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "named_args"
+    },
+    {
+      "sql": "SELECT * FROM lower(4)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function lower(integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_overload"
+    },
+    {
+      "sql": "SELECT * FROM lower()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function lower() does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_arguments"
+    },
+    {
+      "sql": "SELECT pg_collation_for(g),pg_collation_for(g.x) FROM lower('A' COLLATE \"C\") AS g(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for",
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"C\"",
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collation"
+    },
+    {
+      "sql": "SELECT * FROM length('abc')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "length"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "length"
+    },
+    {
+      "sql": "SELECT * FROM count(1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in functions in FROM",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "count"
+    },
+    {
+      "sql": "SELECT * FROM abs(-17)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "abs"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "17"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "abs"
+    },
+    {
+      "sql": "SELECT * FROM array_length(ARRAY[1,2,3], 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_length"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_typeof('null'::jsonb)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_typeof"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "null"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json_scalar"
+    },
+    {
+      "sql": "SELECT * FROM json_array_length('[1,2,3]') AS f",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json_array_length"
+    },
+    {
+      "sql": "SELECT * FROM scale(2.30)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scale"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "numeric"
+    },
+    {
+      "sql": "SELECT * FROM reverse('hello') AS r",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "olleh"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "symbol"
+    },
+    {
+      "sql": "SELECT * FROM concat('a','B')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "concat"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "aB"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "text_concat"
+    },
+    {
+      "sql": "SELECT * FROM regexp_replace('foo', 'o', 'A','g')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regexp_replace"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "fAA"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "regex"
+    },
+    {
+      "sql": "SELECT * FROM lower((1/0)::text) LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "skip"
+    },
+    {
+      "sql": "SELECT * FROM lower((1/0)::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "error"
+    },
+    {
+      "sql": "SELECT t,pg_typeof(t), pg_typeof(n),n FROM lower('X') WITH ORDINALITY AS v(t,n)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t",
+            "pg_typeof",
+            "pg_typeof",
+            "n"
+          ],
+          "type_oids": [
+            25,
+            2206,
+            2206,
+            20
+          ],
+          "rows": [
+            [
+              "x",
+              "text",
+              "bigint",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ord"
+    },
+    {
+      "sql": "SELECT a,b,pg_typeof(a),pg_typeof(b) FROM ROWS FROM (lower('A'), abs(4)) AS z(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "pg_typeof",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25,
+            23,
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "a",
+              "4",
+              "text",
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows2"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (pg_catalog.reverse('xyz'),pg_catalog.generate_series(1,3),pg_catalog.upper(NULL::text)) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "reverse",
+            "generate_series",
+            "upper",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            23,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "zyx",
+              "1",
+              null,
+              "1"
+            ],
+            [
+              null,
+              "2",
+              null,
+              "2"
+            ],
+            [
+              null,
+              "3",
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows3"
+    },
+    {
+      "sql": "SELECT i,x FROM generate_series(1,3) s(i), LATERAL abs(i-2) a(x) ORDER BY i",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "0"
+            ],
+            [
+              "3",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT count(*),count(s) FROM lower(NULL::text) s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "count"
+          ],
+          "type_oids": [
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "count_null"
+    },
+    {
+      "sql": "SELECT i,x FROM (VALUES(1),(2)) t(i) CROSS JOIN LATERAL pg_catalog.abs(t.i-2) a(x) ORDER BY i",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lateral_2"
+    },
+    {
+      "sql": "SELECT a,pg_typeof(a) FROM abs(-1.5::float8) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            701,
+            2206
+          ],
+          "rows": [
+            [
+              "1.5",
+              "double precision"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overload_float"
+    },
+    {
+      "sql": "SELECT a,pg_typeof(a) FROM abs(-12.30::numeric) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            1700,
+            2206
+          ],
+          "rows": [
+            [
+              "12.30",
+              "numeric"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overload_numeric"
+    },
+    {
+      "sql": "SELECT t,pg_typeof(t) FROM length('AB'::bytea) t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            23,
+            2206
+          ],
+          "rows": [
+            [
+              "2",
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overload_bytes"
+    },
+    {
+      "sql": "SELECT pg_typeof(n),n = now() FROM pg_catalog.now() n",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "timestamp with time zone",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overload_time"
+    },
+    {
+      "sql": "SELECT count(*) FROM random()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vol"
+    },
+    {
+      "sql": "SELECT * FROM initcap('hello world')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "initcap"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "Hello World"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "casefold"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.substr('hello',2,3)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "substr"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ell"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "substr"
+    },
+    {
+      "sql": "SELECT * FROM replace('a', 'a', 'b')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "replace"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "replace"
+    },
+    {
+      "sql": "SELECT * FROM repeat('xy', 2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "repeat"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "xyxy"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rep"
+    },
+    {
+      "sql": "SELECT * FROM string_to_array('x:y',':')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "string_to_array"
+          ],
+          "type_oids": [
+            1009
+          ],
+          "rows": [
+            [
+              "{x,y}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "str_arr"
+    },
+    {
+      "sql": "SELECT * FROM md5('abc'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "md5"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "900150983cd24fb0d6963f7d28e17f72"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "md5"
+    },
+    {
+      "sql": "SELECT * FROM concat_ws('#','x',NULL,'y')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "concat_ws"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "x#y"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "var"
+    },
+    {
+      "sql": "SELECT x, pg_typeof(x) FROM to_jsonb(2) AS t(x)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            3802,
+            2206
+          ],
+          "rows": [
+            [
+              "2",
+              "jsonb"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json"
+    },
+    {
+      "sql": "SELECT * FROM array_lower(ARRAY[10,20],1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_lower"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_lower"
+    },
+    {
+      "sql": "SELECT * FROM cardinality(ARRAY[10,20])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "cardinality"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "card"
+    },
+    {
+      "sql": "SELECT * FROM array_append(ARRAY[1,2],3)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_append"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "anyarray"
+    },
+    {
+      "sql": "SELECT pg_typeof(v), v FROM array_cat(ARRAY[1,2],ARRAY[3]) v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "v"
+          ],
+          "type_oids": [
+            2206,
+            1007
+          ],
+          "rows": [
+            [
+              "integer[]",
+              "{1,2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_type"
+    },
+    {
+      "sql": "SELECT * FROM pg_typeof(42)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT t::text FROM pg_typeof(NULL::text) AS t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "type_text"
+    },
+    {
+      "sql": "SELECT * FROM date_bin('30 min',timestamp '2020-01-01 12:37',timestamp '2020-01-01')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "date_bin"
+          ],
+          "type_oids": [
+            1114
+          ],
+          "rows": [
+            [
+              "2020-01-01 12:30:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "date"
+    },
+    {
+      "sql": "SELECT * FROM int4out(5)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4out"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "textout"
+    },
+    {
+      "sql": "SELECT * FROM lower(pg_catalog.upper('x'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "out"
+    },
+    {
+      "sql": "SELECT * FROM unknown_schema.lower('A')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"unknown_schema\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ns_missing"
+    },
+    {
+      "sql": "SELECT * FROM lower(unnest(ARRAY['X']))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "set-returning functions must appear at top level of FROM",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_nested"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_collation_for('a'::text COLLATE \"C\")",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collation_source"
+    },
+    {
+      "sql": "SELECT * FROM pg_collation_for('X')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collation_unknown"
+    },
+    {
+      "sql": "SELECT * FROM pg_collation_for(2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "collations are not supported by type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "collation_int"
+    },
+    {
+      "sql": "SELECT * FROM pg_typeof('abc')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "unknown"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "col_unknown"
+    },
+    {
+      "sql": "SELECT t,pg_typeof(t) FROM ROWS FROM (pg_typeof(1),lower('xyz')) WITH ORDINALITY AS s(t,b,n)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "integer",
+              "regtype"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row_ordinality"
+    },
+    {
+      "sql": "SELECT pg_typeof(t), t = statement_timestamp() FROM pg_catalog.statement_timestamp() t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "timestamp with time zone",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stmt"
+    },
+    {
+      "sql": "SELECT pg_typeof(t), t = now() FROM transaction_timestamp() t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "timestamp with time zone",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "txn"
+    },
+    {
+      "sql": "SELECT pg_typeof(t), t IS NOT NULL FROM clock_timestamp() t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "timestamp with time zone",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "wall"
+    },
+    {
+      "sql": "SELECT pg_typeof(t), t IS NOT NULL FROM timeofday() t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "text",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "wall_text"
+    },
+    {
+      "sql": "SELECT pg_typeof(t), t >= 0.0 AND t < 1.0 FROM random() t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "double precision",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "random_value"
+    },
+    {
+      "sql": "SELECT pg_typeof(t),t FROM random(3,3) t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "t"
+          ],
+          "type_oids": [
+            2206,
+            23
+          ],
+          "rows": [
+            [
+              "integer",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "random_range"
+    },
+    {
+      "sql": "SELECT pg_typeof(t),t IS NULL FROM random(NULL::int,3) t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "integer",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "random_null"
+    },
+    {
+      "sql": "SELECT * FROM abs(-20::bigint)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "abs"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "20"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "source_abs_range"
+    },
+    {
+      "sql": "SELECT * FROM pg_typeof(pg_catalog.int4out(10))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "cstring"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "regtype"
+    },
+    {
+      "sql": "SELECT pg_typeof(x),x FROM pg_catalog.int4out(10) x",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "x"
+          ],
+          "type_oids": [
+            2206,
+            2275
+          ],
+          "rows": [
+            [
+              "cstring",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "out_type"
+    },
+    {
+      "sql": "SELECT pg_typeof(x),x FROM int8out(NULL) x",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "x"
+          ],
+          "type_oids": [
+            2206,
+            2275
+          ],
+          "rows": [
+            [
+              "cstring",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "out_null"
+    },
+    {
+      "sql": "SELECT * FROM boolout(true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "boolout"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "boolout"
+    },
+    {
+      "sql": "SELECT * FROM textout('hello')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "textout"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "hello"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "out_text"
+    },
+    {
+      "sql": "SELECT * FROM numeric_out(1.234::numeric)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "numeric_out"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "1.234"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "num"
+    },
+    {
+      "sql": "SELECT * FROM to_jsonb('x'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_jsonb"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "\"x\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json_string"
+    },
+    {
+      "sql": "SELECT * FROM json_build_array(1,2,NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_build_array"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "[1, 2, null]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json_array"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_build_object('a',1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_build_object"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "{\"a\": 1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "json_obj"
+    },
+    {
+      "sql": "SELECT * FROM to_json(null::integer)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_json"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "tojsonnull"
+    },
+    {
+      "sql": "SELECT * FROM concat_ws(',',1,'a')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "concat_ws"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "1,a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "concat"
+    },
+    {
+      "sql": "SELECT pg_typeof(a),a FROM array_append(ARRAY[1],2147483648::bigint) a",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "a"
+          ],
+          "type_oids": [
+            2206,
+            1016
+          ],
+          "rows": [
+            [
+              "bigint[]",
+              "{1,2147483648}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overload_array"
+    },
+    {
+      "sql": "SELECT * FROM array_append(NULL, 5)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_append"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{5}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nularray"
+    },
+    {
+      "sql": "SELECT * FROM array_prepend('xy',ARRAY['ab','cd'])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_prepend"
+          ],
+          "type_oids": [
+            1009
+          ],
+          "rows": [
+            [
+              "{xy,ab,cd}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "textarray"
+    },
+    {
+      "sql": "SELECT * FROM array_cat(ARRAY[]::int[], ARRAY[2])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_cat"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "emptyarray"
+    },
+    {
+      "sql": "SELECT * FROM repeat(NULL, 0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "repeat"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "repeat_null"
+    },
+    {
+      "sql": "SELECT * FROM string_to_array('a,zz,,',',','zz')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "string_to_array"
+          ],
+          "type_oids": [
+            1009
+          ],
+          "rows": [
+            [
+              "{a,NULL,\"\",\"\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "string_null"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.random(min=>1,max=>1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "random"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named"
+    },
+    {
+      "sql": "SELECT * FROM int4div(8,2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4div"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "intdiv"
+    },
+    {
+      "sql": "SELECT * FROM int4eq(4,4)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4eq"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "op"
+    },
+    {
+      "sql": "SELECT * FROM char_length('abcd')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "char_length"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "character_length"
+    },
+    {
+      "sql": "SELECT pg_typeof(x), x = current_setting('server_version_num') FROM current_setting('server_version_num') x",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "text",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "setting"
+    },
+    {
+      "sql": "SELECT * FROM current_schema()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "current_schema"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "public"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "schema_source"
+    },
+    {
+      "sql": "SELECT pg_typeof(v),v IS NOT NULL FROM version() v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "text",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version_fn"
+    },
+    {
+      "sql": "SELECT * FROM regexp_match('foo','(.)')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regexp_match"
+          ],
+          "type_oids": [
+            1009
+          ],
+          "rows": [
+            [
+              "{f}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "regexp"
+    },
+    {
+      "sql": "SELECT * FROM format('foo %s','bar')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "format"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "foo bar"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "format"
+    },
+    {
+      "sql": "SELECT * FROM sqrt(4::float8)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sqrt"
+          ],
+          "type_oids": [
+            701
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "simple"
+    },
+    {
+      "sql": "SELECT * FROM btrim('a b ',' ')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "btrim"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "btrim"
+    },
+    {
+      "sql": "SELECT int4out(42)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4out"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_0"
+    },
+    {
+      "sql": "SELECT pg_catalog.int4out(42)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4out"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_1"
+    },
+    {
+      "sql": "SELECT pg_typeof(int4out(42))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "cstring"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_2"
+    },
+    {
+      "sql": "SELECT pg_typeof(pg_catalog.int4out(42))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "cstring"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_3"
+    },
+    {
+      "sql": "SELECT * FROM pg_typeof(int4out(42))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "cstring"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_4"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.int4out(42)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "int4out"
+          ],
+          "type_oids": [
+            2275
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_5"
+    },
+    {
+      "sql": "SELECT * FROM lower(current_setting('server_encoding'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "utf8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_6"
+    },
+    {
+      "sql": "SELECT pg_typeof(x), x = current_database() FROM current_database() x",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "name",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_7"
+    },
+    {
+      "sql": "SELECT * FROM set_config('application_name','range-test',false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "set_config"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "range-test"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_9"
+    },
+    {
+      "sql": "SELECT * FROM current_setting('application_name')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "current_setting"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "range-test"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_10"
+    },
+    {
+      "sql": "SELECT * FROM current_setting('uqa.test_nonexistent',true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "current_setting"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_11"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.btrim('!ABC!','!')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "btrim"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ABC"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_12"
+    },
+    {
+      "sql": "SELECT * FROM ltrim('!!Hi','!')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ltrim"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "Hi"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_13"
+    },
+    {
+      "sql": "SELECT * FROM rtrim('!Hi!!','!')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "rtrim"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "!Hi"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_14"
+    },
+    {
+      "sql": "SELECT * FROM array_remove(ARRAY[1,2,1],1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_remove"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_15"
+    },
+    {
+      "sql": "SELECT * FROM array_replace(ARRAY[1,2],2,3)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_replace"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_16"
+    },
+    {
+      "sql": "SELECT * FROM array_position(ARRAY[1,2,2],2,3)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_position"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_17"
+    },
+    {
+      "sql": "SELECT * FROM array_positions(ARRAY[1,2,2],2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_positions"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_18"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (lower('A'),current_setting('server_encoding'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower",
+            "current_setting"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "a",
+              "UTF8"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_19"
+    },
+    {
+      "sql": "SELECT * FROM pg_typeof(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "unknown"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_21"
+    },
+    {
+      "sql": "SELECT * FROM pg_collation_for('a'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_22"
+    },
+    {
+      "sql": "SELECT * FROM int4out(1) AS g, LATERAL pg_typeof(g) AS x",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "x"
+          ],
+          "type_oids": [
+            2275,
+            2206
+          ],
+          "rows": [
+            [
+              "1",
+              "cstring"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_23"
+    },
+    {
+      "sql": "SELECT * FROM width_bucket(5,0,10,5)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "width_bucket"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_24"
+    },
+    {
+      "sql": "SELECT * FROM pi()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pi"
+          ],
+          "type_oids": [
+            701
+          ],
+          "rows": [
+            [
+              "3.141592653589793"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_25"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1,2) g(i),LATERAL lower(sum(i)::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in functions in FROM",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested_26"
+    },
+    {
+      "sql": "SELECT * FROM current_schemas(true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "current_schemas"
+          ],
+          "type_oids": [
+            1003
+          ],
+          "rows": [
+            [
+              "{pg_catalog,public}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_27"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_backend_pid() t WHERE t IS NULL",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_28"
+    },
+    {
+      "sql": "SELECT * FROM setseed(0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "setseed"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_29"
+    },
+    {
+      "sql": "SELECT * FROM abs(count(*))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in functions in FROM",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested_30"
+    },
+    {
+      "sql": "SELECT pg_typeof(x), x = current_database() FROM pg_catalog.current_database() x",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "name",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_31"
+    },
+    {
+      "sql": "CREATE FUNCTION my_lower(text) RETURNS text AS $$ SELECT lower($1) $$ LANGUAGE SQL",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ddl"
+    },
+    {
+      "sql": "SELECT * FROM my_lower('ABC') s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "abc"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sr"
+    },
+    {
+      "sql": "SELECT * FROM my_lower(NULL) WITH ORDINALITY AS s(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sr_null"
+    },
+    {
+      "sql": "DROP FUNCTION my_lower(text)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "privdrop"
+    },
+    {
+      "sql": "CREATE SCHEMA app",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION app.lower(text) RETURNS text LANGUAGE SQL AS $$ SELECT 'app'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "SET search_path = app, pg_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('A')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT * FROM lower('A')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lower"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "app"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE TYPE app.pair AS (a int,b int)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_composite"
+    },
+    {
+      "sql": "CREATE FUNCTION app.val() RETURNS app.pair LANGUAGE SQL AS $$ SELECT ROW(1,2)::app.pair $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "composite_function"
+    },
+    {
+      "sql": "SELECT * FROM app.val() AS p(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "expanded"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.lower(text) FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke"
+    },
+    {
+      "sql": "CREATE ROLE from_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SET ROLE from_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_rights"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('a')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function lower",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.lower('a') LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function lower",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_lazy"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.lower(text) TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore"
+    },
+    {
+      "sql": "DROP ROLE from_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "CREATE VIEW app.transformed AS SELECT s FROM pg_catalog.lower('ABCDEFG'::text) AS s(item)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT s,pg_typeof(s) FROM app.transformed",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25,
+            2206
+          ],
+          "rows": [
+            [
+              "abcdefg",
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

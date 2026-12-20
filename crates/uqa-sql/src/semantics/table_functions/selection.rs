@@ -47,7 +47,15 @@ pub(crate) fn resolve_table_function_binding_for_types_with_control(
     let builtin_surface = is_builtin_table_function(&builtin)
         || crate::registry::is_operator_join_table_function(&builtin)
         || routines.has_registered_table_function_with_control(&identity, control)?;
+    if !builtin_surface {
+        if let Some(selected) = super::scalar::select(routines, name, call, control)? {
+            return Ok(Some(selected));
+        }
+    }
     if !routines.has_visible_sql_functions_with_control(name, control)? {
+        if crate::semantics::is_builtin_aggregate_call(name, None) {
+            crate::semantics::sets::placement::SetPlacement::FromFunction.admit_aggregate()?;
+        }
         return Ok(None);
     }
     match routines.resolve_static_sql_function_binding_with_control(

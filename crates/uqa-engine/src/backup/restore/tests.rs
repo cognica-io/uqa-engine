@@ -445,6 +445,7 @@ mod routine_types;
 mod row_security;
 mod rule_bindings;
 mod scalar_overloads;
+mod scalar_sources;
 mod security_labels;
 mod sequence_catalog;
 mod server_configuration;

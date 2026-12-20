@@ -15,6 +15,11 @@ mod immutable;
 pub(super) use immutable::eval_temporal_functions_with_control;
 
 pub(super) fn eval_session_temporal(name: &str, args: &[Value]) -> Option<Result<Value>> {
+    if args.is_empty() {
+        if let Some(op) = crate::catalog::builtin_routines::SessionValue::for_call(name, None) {
+            return super::current_time::session_value(op, None);
+        }
+    }
     if let Some(result) = super::current_time::eval_current_time(name, args, None) {
         return Some(result);
     }

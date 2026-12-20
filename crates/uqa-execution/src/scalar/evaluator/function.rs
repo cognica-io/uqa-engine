@@ -33,6 +33,16 @@ pub(super) fn evaluate_expression(
     if let Some(clause) = uqa_sql::catalog::collations::expression::scalar_clause(expression)? {
         return eval_scalar_inner(clause.argument, context, control);
     }
+    evaluate_call(name, binding, args, context, control)
+}
+
+pub(super) fn evaluate_call(
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    args: &[ScalarExpr],
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
     let call = initialize_call(name, binding, context, control)?;
     if let Some(dispatch) = binding.and_then(|binding| binding.dispatch) {
         if let Some(result) = uqa_sql::expr::eval_distinct_boolean(dispatch, args.len(), |index| {

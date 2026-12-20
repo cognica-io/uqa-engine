@@ -14,21 +14,7 @@ const fn routine(
     return_type: i64,
     argument_types: &'static [i64],
 ) -> BuiltinRoutineCatalogEntry {
-    BuiltinRoutineCatalogEntry {
-        oid,
-        name,
-        kind: "f",
-        strict: true,
-        volatility: "s",
-        parallel: "s",
-        leakproof: false,
-        return_type,
-        argument_types,
-        argument_names: &[],
-        default_arguments: 0,
-        argument_defaults: None,
-        source: name,
-    }
+    super::strict_scalar(oid, name, argument_types, return_type, "s", false)
 }
 
 const fn inspection(
@@ -45,11 +31,59 @@ const fn inspection(
     }
 }
 
-pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+const fn compatible(
+    oid: i64,
+    name: &'static str,
+    result: i64,
+    inputs: &'static [i64],
+    source: &'static str,
+) -> BuiltinRoutineCatalogEntry {
     BuiltinRoutineCatalogEntry {
         strict: false,
-        ..inspection(378, "array_append", 5078, &[5078, 5077], "array_append")
+        ..inspection(oid, name, result, inputs, source)
+    }
+}
+
+pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+    compatible(3167, "array_remove", 5078, &[5078, 5077], "array_remove"),
+    compatible(
+        3168,
+        "array_replace",
+        5078,
+        &[5078, 5077, 5077],
+        "array_replace",
+    ),
+    compatible(3277, "array_position", 23, &[5078, 5077], "array_position"),
+    compatible(
+        3278,
+        "array_position",
+        23,
+        &[5078, 5077, 23],
+        "array_position_start",
+    ),
+    compatible(
+        3279,
+        "array_positions",
+        1007,
+        &[5078, 5077],
+        "array_positions",
+    ),
+    compatible(378, "array_append", 5078, &[5078, 5077], "array_append"),
+    BuiltinRoutineCatalogEntry {
+        strict: false,
+        ..inspection(394, "string_to_array", 1009, &[25, 25], "text_to_array")
     },
+    BuiltinRoutineCatalogEntry {
+        strict: false,
+        ..inspection(
+            376,
+            "string_to_array",
+            1009,
+            &[25, 25, 25],
+            "text_to_array_null",
+        )
+    },
+    SAMPLE,
     inspection(747, "array_dims", 25, &[2277], "array_dims"),
     inspection(748, "array_ndims", 23, &[2277], "array_ndims"),
     inspection(2091, "array_lower", 23, &[2277, 23], "array_lower"),
@@ -62,3 +96,130 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2401, "array_send", 17, &[2277]),
     routine(3816, "array_typanalyze", 16, &[2281]),
 ];
+
+/// Polymorphic argument positions are declared by `pg_proc`. A trailing fixed parameter, such as the starting offset of `array_position`, does not participate in common element selection.
+#[derive(Clone, Copy)]
+pub(crate) struct CompatibleArrayCall(&'static BuiltinRoutineCatalogEntry);
+
+impl CompatibleArrayCall {
+    const ARRAY: i64 = crate::ast::ExpressionPseudoType::AnyCompatibleArray as i64;
+    const ELEMENT: i64 = crate::ast::ExpressionPseudoType::AnyCompatible as i64;
+
+    pub(crate) fn selected(entry: &'static BuiltinRoutineCatalogEntry) -> Option<Self> {
+        entry
+            .argument_types
+            .contains(&Self::ARRAY)
+            .then_some(Self(entry))
+    }
+
+    pub(crate) fn for_call(
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+        count: usize,
+    ) -> Option<Self> {
+        super::operation_for_call(
+            name,
+            binding,
+            |oid| super::bootstrap_routine_by_oid(oid).and_then(Self::selected),
+            |name| {
+                super::lookup_catalog_name(name, |local| {
+                    let mut entries = super::bootstrap_routines_named(local)
+                        .iter()
+                        .copied()
+                        .filter_map(Self::selected);
+                    let first = entries.next()?;
+                    if first.arity() == count {
+                        return Some(first);
+                    }
+                    Some(entries.find(|item| item.arity() == count).unwrap_or(first))
+                })
+            },
+        )
+    }
+
+    pub(crate) fn arity(self) -> usize {
+        self.0.argument_types.len()
+    }
+    pub(crate) fn width(self) -> usize {
+        self.0
+            .argument_types
+            .iter()
+            .take_while(|&&oid| matches!(oid, Self::ARRAY | Self::ELEMENT))
+            .count()
+    }
+    pub(crate) fn is_array(self, position: usize) -> bool {
+        self.0.argument_types.get(position) == Some(&Self::ARRAY)
+    }
+    pub(crate) fn fixed_parameters(
+        self,
+    ) -> impl Iterator<Item = (usize, &'static crate::ColumnType)> {
+        self.0
+            .argument_types
+            .iter()
+            .enumerate()
+            .skip(self.width())
+            .map(|(position, &oid)| {
+                let oid = u32::try_from(oid).expect("catalog type OID");
+                (
+                    position,
+                    crate::catalog::type_metadata::builtin_scalar_type(oid)
+                        .expect("fixed argument type"),
+                )
+            })
+    }
+    pub(crate) fn result(self) -> i64 {
+        self.0.return_type
+    }
+    pub(crate) fn returns_array(self) -> bool {
+        self.result() == Self::ARRAY
+    }
+}
+
+/// The concrete array type of a non-compatible polymorphic result is fixed by its input.
+#[derive(Clone, Copy)]
+pub(crate) enum ArrayResult {
+    Input,
+    Sample,
+    Element,
+}
+
+impl ArrayResult {
+    pub(crate) fn selected(entry: &BuiltinRoutineCatalogEntry) -> Option<Self> {
+        let array = crate::catalog::operators::OperandType::AnyArray as i64;
+        if entry.return_type != array {
+            return None;
+        }
+        let first = *entry.argument_types.first()?;
+        if entry.oid == SAMPLE.oid {
+            Some(Self::Sample)
+        } else if first == array {
+            Some(Self::Input)
+        } else if first == crate::ast::ExpressionPseudoType::AnyElement as i64 {
+            Some(Self::Element)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn for_call(
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> Option<Self> {
+        super::operation_for_call(
+            name,
+            binding,
+            |oid| Self::selected(super::bootstrap_routine_by_oid(oid)?),
+            |name| {
+                super::lookup_catalog_name(name, |local| {
+                    super::bootstrap_routines_named(local)
+                        .iter()
+                        .copied()
+                        .find_map(Self::selected)
+                })
+            },
+        )
+    }
+}
+
+pub(crate) const SAMPLE: BuiltinRoutineCatalogEntry =
+    super::strict_scalar(6216, "array_sample", &[2277, 23], 2277, "v", false);

@@ -359,7 +359,13 @@ fn legacy_vector_compatible_array_functions_return_and_bind_true_arrays() {
                 ],
             ),
         ] {
-            let result = super::super::compatible_array_result_type(name, &types, &control)
+            let family = crate::catalog::builtin_routines::CompatibleArrayCall::for_call(
+                name,
+                None,
+                types.len(),
+            )
+            .unwrap();
+            let result = super::super::compatible_array_result_type(family, &types, &control)
                 .unwrap()
                 .unwrap();
             assert_eq!(*result, array, "{name}");
@@ -373,8 +379,11 @@ fn legacy_vector_compatible_array_functions_return_and_bind_true_arrays() {
             element
         );
     }
+    let family =
+        crate::catalog::builtin_routines::CompatibleArrayCall::for_call("array_append", None, 2)
+            .unwrap();
     let result = super::super::compatible_array_result_type(
-        "array_append",
+        family,
         &[Some(ColumnType::Int2Vector), Some(ColumnType::Integer)],
         &control,
     )

@@ -14,7 +14,7 @@ use super::{
     ResultColumns, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::scalar::plan::PlanSubqueryArena;
-use crate::{eval_call_arguments, ScalarEvalContext};
+use crate::{eval_call_arguments, ScalarEvalContext, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
 use uqa_sql::catalog::builtin_routines::{JSONFunction, UnnestFunction};
@@ -119,9 +119,32 @@ pub(crate) fn deferred_table_function_columns_with_control(
     catalog: Option<&dyn uqa_sql::expr::composites::CompositeTypeCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<Vec<String>>>, SQLError> {
+    if call
+        .binding
+        .and_then(uqa_sql::ast::FunctionBinding::scalar_source_entry)
+        .is_some()
+    {
+        return scalar_columns(call, control).map(Some);
+    }
     streaming_builtin(call, control)?
         .map(|name| builtin_columns(&name, call, catalog, control))
         .transpose()
+}
+
+fn scalar_columns(
+    call: &TableFunctionCall<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<String>>, SQLError> {
+    uqa_sql::semantics::bound_table_function_empty_schema_with_control(
+        call.name,
+        call.binding,
+        call.output_name,
+        call.alias,
+        call.column_aliases,
+        call.args.len(),
+        call.ordinality,
+        control,
+    )
 }
 
 /// The dispatch name of a built-in set-returning function that this module streams.
@@ -228,6 +251,22 @@ fn build_table_function_value_row_stream_with_row(
         .and_then(uqa_sql::ast::FunctionBinding::model_binding)
     {
         return model_rows(context, &call, row, names, scan);
+    }
+    if let Some(binding) = call
+        .binding
+        .filter(|binding| binding.scalar_source_entry().is_some())
+    {
+        let columns = scalar_columns(&call, &names.control)?;
+        let mut cells = uqa_core::memory::ProductionVec::new(names.control);
+        let value = with_scalar_context(context, &call, row, |args, scalar| {
+            crate::scalar::eval_scalar_source(call.name, binding, args, scalar, &names.control)
+        })?;
+        cells.push_produced(value)?;
+        let row = crate::PhysicalRow::from_produced_values(cells.finish()?);
+        return Ok(TableFunctionRows::new(
+            columns,
+            crate::SQLRowStream::new(std::iter::once(Ok(row))),
+        ));
     }
     if let Some(name) = streaming_builtin(&call, &names.control)? {
         return stream_catalog_overload(context, call, row, &name, names);
@@ -682,6 +721,15 @@ fn evaluate_arguments(
     call: &TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
 ) -> Result<Vec<(Option<String>, Value)>, SQLError> {
+    with_scalar_context(context, call, row, eval_call_arguments)
+}
+
+fn with_scalar_context<T>(
+    context: &TableFunctionContext<'_>,
+    call: &TableFunctionCall<'_>,
+    row: Option<&crate::OwnedPhysicalRow>,
+    evaluate: impl FnOnce(&[ScalarExpr], &ScalarEvalContext<'_>) -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
     let subquery_arena = PlanSubqueryArena::new(context.subqueries, Some(context.subquery_runner));
     let scalar_context = match row {
         Some(row) => ScalarEvalContext::from_row_lookup(row, context.params)
@@ -710,7 +758,7 @@ fn evaluate_arguments(
             })
             .collect::<Vec<_>>()
     });
-    eval_call_arguments(bound.as_deref().unwrap_or(call.args), &scalar_context)
+    evaluate(bound.as_deref().unwrap_or(call.args), &scalar_context)
 }
 
 fn builtin_arguments(

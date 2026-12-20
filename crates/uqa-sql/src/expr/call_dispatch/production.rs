@@ -153,7 +153,7 @@ fn evaluate(
         );
     }
     let collation = FunctionBinding::selected_input_collation(binding);
-    let selected = selected_scalar(name, binding, &arguments, control);
+    let selected = selected_scalar(name, binding, &arguments, control, context);
     let value = if let Some(selected) = selected {
         selected?
     } else {
@@ -172,6 +172,13 @@ fn evaluate(
                     crate::semantics::lowercase_function_name_with_control(name, control)?;
                 let name = crate::semantics::native_routine_candidate(&identity);
                 let evaluate_values = |values: &[Value]| {
+                    if context.engine.is_some() {
+                        if let Some(result) =
+                            super::session_function(&identity, binding, values, context)
+                        {
+                            return Ok(control.retain_external_value(result?)?);
+                        }
+                    }
                     eval_scalar(
                         &identity, values, control, context, collation, sequence, output,
                     )
@@ -202,13 +209,40 @@ fn evaluate(
     Ok(value)
 }
 
+pub(super) fn type_output(
+    ty: &crate::ColumnType,
+    value: &Value,
+    context: &super::EvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if matches!(value, Value::Null) {
+        return Ok(control.finish(Value::Null, control.empty_reservation())?);
+    }
+    let (text, memory) =
+        crate::result::format_postgres_text_with_control(value, ty, context.engine, control)?
+            .into_parts();
+    Ok(control.finish(Value::Str(text), memory)?)
+}
+
 fn selected_scalar(
     name: &str,
     binding: Option<&FunctionBinding>,
     arguments: &[(Option<String>, Value)],
     control: &ProductionControl<'_>,
+    context: &super::EvalContext<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    use crate::catalog::builtin_routines::{BuiltinRoutineCatalogEntry, SessionValue};
+    if context.engine.is_some() && arguments.is_empty() {
+        if let Some(result) = SessionValue::for_call(name, binding)
+            .and_then(|op| super::super::current_time::session_value(op, Some(context)))
+        {
+            return Some(result.and_then(|value| Ok(control.retain_external_value(value)?)));
+        }
+    }
     if let [(None, value)] = arguments {
+        if let Some(ty) = BuiltinRoutineCatalogEntry::type_output_for_call(name, binding) {
+            return Some(type_output(ty, value, context, control));
+        }
         if let Some(function) =
             crate::catalog::builtin_routines::JSONFunction::for_call(name, binding)
                 .filter(|f| !f.returns_set())
@@ -220,6 +254,15 @@ fn selected_scalar(
         [(None, value)] => crate::catalog::builtin_routines::UnaryFunction::for_call(name, binding)
             .map(|operation| super::super::scalar_math::evaluate_unary(operation, value, control)),
         [(None, left), (None, right)] => {
+            use crate::catalog::builtin_routines::ArrayResult;
+            if context.engine.is_some()
+                && matches!(
+                    ArrayResult::for_call(name, binding),
+                    Some(ArrayResult::Sample)
+                )
+            {
+                return Some(super::super::scalar_postgres::sample(left, right, control));
+            }
             let integral = matches!((left, right), (Value::Int(_), Value::Int(_)));
             crate::catalog::builtin_routines::exact::ExactSignature::for_call(
                 name, binding, integral,
@@ -254,11 +297,11 @@ fn eval_dispatched(
                 )))
             });
     }
-    if evaluation == BuiltinEvaluation::Session {
+    if evaluation == BuiltinEvaluation::Session || context.engine.is_some() {
         if let Some(result) =
             super::super::random::eval_dispatched_random_function(dispatch, &arguments, context)
         {
-            return Ok(control.finish(result?, None)?);
+            return Ok(control.retain_external_value(result?)?);
         }
     }
     if arguments.iter().any(|(name, _)| name.is_some()) {
@@ -314,6 +357,13 @@ fn eval_scalar(
     {
         return result;
     }
+    if let Some(crate::catalog::builtin_routines::ValueOutput::JSON(operation)) = output {
+        if let Some(engine) = context.engine {
+            let catalog = super::super::EngineValueCatalog(engine);
+            let value = super::super::scalar_json::output(operation, arguments, Some(&catalog))?;
+            return Ok(control.retain_external_value(value)?);
+        }
+    }
     let name = crate::semantics::native_routine_candidate(identity);
     if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
         let value = super::age_lifecycle_value(command, arguments, context)?;
@@ -324,8 +374,15 @@ fn eval_scalar(
             operation, arguments, context, control,
         );
     }
-    super::super::scalar_dispatch::eval_generated_scalar_function_with_context(
-        identity, arguments, control, context, collation,
+    // Generated expressions have no session hook. An admitted SQL call retains
+    // the session's functions and charges their output to this operation.
+    super::super::scalar_dispatch::evaluate_with_context(
+        identity,
+        arguments,
+        control,
+        context,
+        collation,
+        context.engine.is_some(),
     )
 }
 

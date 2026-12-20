@@ -95,20 +95,16 @@ pub fn builtin_function_argument_targets(
     .expect("ordinary target vector")
 }
 
-pub(super) fn compatible_array_argument(name: &str, position: usize) -> bool {
-    name == "array_cat" || position == usize::from(name == "array_prepend")
-}
-
-pub(super) fn compatible_array_result_type(
-    name: &str,
+pub(crate) fn compatible_array_result_type(
+    signature: crate::catalog::builtin_routines::CompatibleArrayCall,
     argument_types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     let mut element: Option<Produced<ColumnType>> = None;
-    for (position, argument) in argument_types.iter().enumerate() {
+    for (position, argument) in argument_types.iter().take(signature.width()).enumerate() {
         control.check()?;
         let Some(argument) = argument else { continue };
-        let candidate = if compatible_array_argument(name, position) {
+        let candidate = if signature.is_array(position) {
             let Some(element) = super::array_element_type(argument) else {
                 return Ok(None);
             };

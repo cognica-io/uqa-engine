@@ -70,15 +70,37 @@ pub(super) fn eval_scalar_inner(
             | ScalarExpr::Func { .. }
             | ScalarExpr::ScalarSubquery(_)
     ) {
-        if let Some(engine) = context.function_hook() {
-            return uqa_sql::expr::composites::retain_expression_value_with_control(
-                value,
-                engine.composite_types(),
-                control,
-            );
-        }
+        return retain_value(value, context, control);
     }
     Ok(value)
+}
+
+fn retain_value(
+    value: Produced<Value>,
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    if let Some(engine) = context.function_hook() {
+        return uqa_sql::expr::composites::retain_expression_value_with_control(
+            value,
+            engine.composite_types(),
+            control,
+        );
+    }
+    Ok(value)
+}
+
+/// A function range entry already owns the call fields separately in the plan.
+pub(crate) fn eval_scalar_source(
+    name: &str,
+    binding: &uqa_sql::ast::FunctionBinding,
+    args: &[ScalarExpr],
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
+    let value = function::evaluate_call(name, Some(binding), args, context, control)?;
+    retain_value(value, context, control)
 }
 
 fn evaluate_expression(

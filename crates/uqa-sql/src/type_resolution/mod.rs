@@ -63,6 +63,7 @@ mod functions;
 pub(crate) use function_inputs::{call_type_from_observations_with_control, CallInputTypes};
 pub(crate) use functions::builtin_function_argument_targets_with_control;
 pub(crate) use functions::builtin_function_type_with_resolver_and_control;
+pub(crate) use functions::compatible_array_result_type;
 mod gamma;
 mod inference;
 pub(crate) use inference::quantified_row_casts;

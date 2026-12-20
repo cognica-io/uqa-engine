@@ -622,15 +622,13 @@ impl SchemaScope {
             return Ok(None);
         };
         let (mut selected, memory) = selected.into_parts();
-        if binding.is_none()
-            && selected.builtin
-            && crate::expr::binds_input_collation_by_name(
-                &crate::semantics::builtin_function_dispatch_name_with_control(name, &control)?,
-            )
-        {
-            selected.input_collation = super::preparation::call_input_collation(
+        if binding.is_none() && selected.builtin {
+            let arguments = super::preparation::source_arguments(
                 self, routines, name, args, &input, subqueries, params,
             )?;
+            selected.input_collation = arguments.input_collation(args.len(), None, false)?;
+            let observer = crate::type_resolution::ArgumentObservation::selected(selected.dispatch);
+            arguments.observe_argument(&mut selected, observer);
         }
         Ok(Some(control.finish(selected, memory)?))
     }
