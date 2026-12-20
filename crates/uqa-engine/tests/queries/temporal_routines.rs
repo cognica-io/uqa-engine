@@ -18,6 +18,7 @@ fn temporal_routines_match_postgresql(#[case] provider: usize) {
         include_str!("../../../../tests/parity/pg18/temporal_extra.expected.json"),
         include_str!("../../../../tests/parity/pg18/temporal_stored.expected.json"),
         include_str!("../../../../tests/parity/pg18/temporal_zones.expected.json"),
+        include_str!("../../../../tests/parity/pg18/temporal_review.expected.json"),
     ] {
         crate::pg18_oracle::verify(&db, transcript);
     }

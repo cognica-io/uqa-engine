@@ -570,7 +570,7 @@ impl Fields {
         let sign = if self.era == 1 { -1 } else { 1 };
         let century = i64::from(self.century) * sign;
         let year = i64::from(self.year);
-        let year = if century == 0 || self.year_width > 2 {
+        let year = if century == 0 || (year != 0 && self.year_width > 2) {
             let signed = year * sign;
             signed + i64::from(signed < 0)
         } else if year == 0 {
@@ -748,6 +748,31 @@ pub(in crate::expr) fn parse_timestamp(
     Ok(value)
 }
 
+// TZH and OF may start with a sign. TZM forces a fixed width on a
+// preceding number but does not itself accept an ordinal.
+fn numeric_field(name: &str) -> bool {
+    !matches!(
+        name,
+        "DAY"
+            | "DY"
+            | "MON"
+            | "MONTH"
+            | "AM"
+            | "PM"
+            | "AD"
+            | "BC"
+            | "FX"
+            | "A.M."
+            | "P.M."
+            | "A.D."
+            | "B.C."
+            | "TZ"
+            | "TZH"
+            | "OF"
+            | "RM"
+    )
+}
+
 fn parse(
     text: &str,
     template: &str,
@@ -793,24 +818,7 @@ fn parse(
                 fill,
             } => {
                 let next_digit = match next_token {
-                    Some(Item::Field { name, .. }) => !matches!(
-                        name,
-                        "DAY"
-                            | "DY"
-                            | "MON"
-                            | "MONTH"
-                            | "AM"
-                            | "PM"
-                            | "AD"
-                            | "BC"
-                            | "FX"
-                            | "A.M."
-                            | "P.M."
-                            | "A.D."
-                            | "B.C."
-                            | "TZ"
-                            | "RM"
-                    ),
+                    Some(Item::Field { name, .. }) => numeric_field(name),
                     Some(Item::Literal { ch, .. }) => ch.is_ascii_digit(),
                     None => false,
                 };
@@ -823,7 +831,7 @@ fn parse(
                 } else {
                     fields.read(name, spelling, &mut input, fixed, control)?;
                 }
-                if ordinal {
+                if ordinal && numeric_field(name) && name != "TZM" {
                     let mut rest = input.chars();
                     rest.nth(1);
                     input = rest.as_str();

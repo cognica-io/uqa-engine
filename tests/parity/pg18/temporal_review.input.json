@@ -1,0 +1,56 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "named_epoch",
+      "sql": "SELECT to_timestamp(bogus => 0.0)"
+    },
+    {
+      "id": "named_template",
+      "sql": "SELECT pg_catalog.to_timestamp('2024', picture => 'YYYY')"
+    },
+    {
+      "id": "named_date",
+      "sql": "SELECT to_date(value => '2024', picture => 'YYYY')"
+    },
+    {
+      "id": "named_bin",
+      "sql": "SELECT date_bin('1 day', timestamp '2024-02-02', origin => timestamp '2024-01-01')"
+    },
+    {
+      "id": "century_zero",
+      "sql": "SELECT to_timestamp('21 0000','CC YYYY'),to_date('21 0000','CC YYYY'),to_date('21 0023','CC YYYY')"
+    },
+    {
+      "id": "century_short",
+      "sql": "SELECT to_date('21 00','CC YY'),to_date('21 01','CC YY'),to_date('21','CC')"
+    },
+    {
+      "id": "epoch_zero",
+      "sql": "SELECT to_date('0000','YYYY'),to_date('0000 BC','YYYY BC'),to_date('21 0000 BC','CC YYYY BC')"
+    },
+    {
+      "id": "adjacent_zone",
+      "sql": "SELECT to_timestamp('2024-01-01 9+03','YYYY-MM-DD HH24TZH'),to_timestamp('2024-01-01 9+03:10','YYYY-MM-DD HH24OF')"
+    },
+    {
+      "id": "adjacent_minute",
+      "sql": "SELECT to_timestamp('2024-01-01 9+0330','YYYY-MM-DD HH24TZHTZM')"
+    },
+    {
+      "id": "roman_ordinal",
+      "sql": "SELECT to_timestamp('II-2024','RMTH-YYYY'),to_date('II-2024','RMTH-YYYY'),to_date('March-2024','MonthTH-YYYY')"
+    },
+    {
+      "id": "ordinal_day",
+      "sql": "SELECT to_date('03rd-2024','DDTH-YYYY'),to_timestamp('2024-02-11th','YYYY-MM-DDth')"
+    },
+    {
+      "id": "zoneordinal",
+      "sql": "SELECT to_timestamp('2024 +03:30-12','YYYY TZH:TZMTH-DD')"
+    }
+  ]
+}

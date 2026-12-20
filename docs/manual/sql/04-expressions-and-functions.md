@@ -467,7 +467,11 @@ SELECT extract(epoch FROM interval '1 year') AS exact_seconds,
 
 The results are `31557600.000000`, `3093527980799.123456` and `0`, with numeric, numeric and double-precision result types.
 
-`date_bin(stride interval, source timestamp, origin timestamp)` returns a timestamp. The overload with two `timestamp with time zone` arguments returns `timestamp with time zone`. Both return the start of the half-open bin containing the source, aligned to the origin in either direction. An interval day spans 24 hours, including across daylight saving transitions. The stride must be finite and positive and cannot contain months or years. An infinite source is returned unchanged. A finite source requires a finite origin. These immutable functions return NULL for any NULL argument and have no transaction or session side effects.
+`date_bin(stride, source, origin)` takes three positional values. Supply an `interval` for the bin width and two `timestamp` or two `timestamp with time zone` values for the instant to locate and the alignment point. The argument labels describe the values and cannot be used for named notation.
+
+The result has the timestamp type of the selected overload. It is the start of the half-open bin containing the source, aligned to the origin in either direction. A day in the stride spans 24 hours, including across daylight saving transitions. Any NULL argument gives NULL. Both overloads are immutable and leave the session and transaction unchanged.
+
+An infinite source passes through unchanged. For a finite source the origin must be finite and the stride must be finite and positive. A stride with a month or year component raises `0A000`. Other invalid strides, a nonfinite origin and arithmetic overflow raise `22008`.
 
 ```sql execute
 SELECT date_bin('15 minutes', timestamp '2024-01-01 10:23', timestamp '2024-01-01 10:05') AS start_time,
@@ -476,9 +480,13 @@ SELECT date_bin('15 minutes', timestamp '2024-01-01 10:23', timestamp '2024-01-0
 
 The two bins start at `10:20` and `09:50` on January 1, 2024.
 
-`to_timestamp(text, text)` reads a timestamp using a format template and returns `timestamp with time zone`. It shares calendar fields and clock validation with `to_date(text, text)`, which returns a date. Use `HH24` for a 24-hour clock or `HH12` with `AM` or `PM`. `MS` and `US` read fractional seconds. `FF1` through `FF6` select the fractional precision. A template can specify an abbreviation with `TZ` or an offset with `TZH:TZM` or `OF`. When no zone is specified, the timestamp uses the session's `TimeZone`. An explicit zone identifies the instant. SQL output displays that instant in the session zone, using the offset in force at the instant.
+`to_timestamp(input_text, template)` and `to_date(input_text, template)` take two positional text values. The first contains the date or timestamp and the second describes how to read it. `to_timestamp(epoch_seconds)` takes a single double-precision value in seconds since the Unix epoch. The argument labels describe values and cannot be used for named notation.
 
-The template functions are stable. The immutable overload `to_timestamp(double precision)` converts seconds since the Unix epoch to `timestamp with time zone`. All three return NULL for any NULL argument and leave the session and transaction unchanged.
+`to_timestamp` returns `timestamp with time zone` and `to_date` returns `date`. All three overloads return NULL for any NULL argument. The template functions are stable and the epoch conversion is immutable. None changes session or transaction state.
+
+Use `HH24` for a 24-hour clock or `HH12` with `AM` or `PM`. `MS` and `US` read fractional seconds. `FF1` through `FF6` select fractional precision. A template can specify an abbreviation with `TZ` or an offset with `TZH:TZM` or `OF`. Without a zone, timestamp input uses the session's `TimeZone`. An explicit zone identifies the instant. SQL output displays that instant in the session zone using the offset in force at that time.
+
+Invalid field syntax raises `22007`, out-of-range dates and times raise `22008`, and an invalid numeric time zone displacement raises `22009`.
 
 ```sql execute
 SET TIME ZONE 'UTC';
