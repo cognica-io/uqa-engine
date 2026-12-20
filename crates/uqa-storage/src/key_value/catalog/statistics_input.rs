@@ -14,7 +14,7 @@ use crate::{
     ColumnStatsRow, StorageBackendError, StorageBackendResult,
 };
 use uqa_core::{
-    json::{decode_json_string, JsonToken},
+    json::{decode_json_string, JSONToken},
     memory::{Budgeted, ProductionControl},
 };
 
@@ -89,7 +89,7 @@ fn decode(
     let [distinct, nulls, min, max, rows, histogram, values, frequencies] =
         strings::fields_with(value, names, control, |index, token| {
             if matches!(index, 0 | 1 | 4) {
-                let JsonToken::Number(number) = token else {
+                let JSONToken::Number(number) = token else {
                     return Err(strings::invalid(format!(
                         "invalid integer field `{}`",
                         names[index].0
@@ -100,12 +100,12 @@ fn decode(
                     .map_err(Into::into);
             }
             match token {
-                JsonToken::String(text) => {
+                JSONToken::String(text) => {
                     decode_json_string(text, control.memory(), control.cancellation())
                         .map(Field::Text)
                         .map_err(strings::json_error)
                 }
-                JsonToken::Null if names[index].1 => Ok(Field::Absent),
+                JSONToken::Null if names[index].1 => Ok(Field::Absent),
                 _ => Err(strings::invalid(format!(
                     "invalid string field `{}`",
                     names[index].0

@@ -9,8 +9,8 @@
 use super::{read, JsonDocument, JsonValue, Value};
 use crate::{
     json::{
-        read_json_number_text, JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError,
-        JsonReadWork, JsonScalarProtocol,
+        read_json_number_text, JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError,
+        JsonPosition, JsonScalarProtocol,
     },
     memory::{
         Budgeted, BudgetedMap, BudgetedMapIter, BudgetedVec, OwnedMap, ProductionControl,
@@ -40,7 +40,7 @@ enum Frame<'a> {
     },
 }
 
-pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn value<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -49,7 +49,7 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
     project(source, control, work, protocol, Projection::Generic).await
 }
 
-pub(super) async fn buffered<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn buffered<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -58,7 +58,7 @@ pub(super) async fn buffered<W: JsonReadWork<Error = JsonReadError>>(
     project(source, control, work, protocol, Projection::Buffered).await
 }
 
-async fn project<W: JsonReadWork<Error = JsonReadError>>(
+async fn project<W: JSONReadWork<Error = JSONReadError>>(
     source: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -75,7 +75,7 @@ async fn project<W: JsonReadWork<Error = JsonReadError>>(
     frames.push(Frame::Value(source.index))?;
     while let Some(frame) = frames.pop() {
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         let completed = match frame {
             Frame::Value(index) => {
                 let value = JsonValue {
@@ -144,7 +144,7 @@ async fn project<W: JsonReadWork<Error = JsonReadError>>(
                 Some(Frame::Value(_)) => unreachable!("child parent is a container"),
                 None => {
                     document.root = index;
-                    control.check().map_err(JsonReadError::from)?;
+                    control.check().map_err(JSONReadError::from)?;
                     return Ok(document);
                 }
             }
@@ -153,7 +153,7 @@ async fn project<W: JsonReadWork<Error = JsonReadError>>(
     unreachable!("complete generic root")
 }
 
-async fn enter<'a, W: JsonReadWork<Error = JsonReadError>>(
+async fn enter<'a, W: JSONReadWork<Error = JSONReadError>>(
     document: &mut JsonDocument,
     source: JsonValue<'a>,
     frames: &mut BudgetedVec<Frame<'a>>,
@@ -225,7 +225,7 @@ async fn enter<'a, W: JsonReadWork<Error = JsonReadError>>(
     })
 }
 
-async fn scalar<W: JsonReadWork<Error = JsonReadError>>(
+async fn scalar<W: JSONReadWork<Error = JSONReadError>>(
     output: &mut JsonDocument,
     value: JsonValue<'_>,
     number: bool,
@@ -270,7 +270,7 @@ async fn scalar<W: JsonReadWork<Error = JsonReadError>>(
     }
 }
 
-pub(super) async fn copy_text<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn copy_text<W: JSONReadWork<Error = JSONReadError>>(
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -285,12 +285,12 @@ pub(super) async fn copy_text<W: JsonReadWork<Error = JsonReadError>>(
         }
         output
             .push_str(&text[offset..end])
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
         offset = end;
     }
     Ok(output
         .finish()
-        .map_err(JsonReadError::from)?
+        .map_err(JSONReadError::from)?
         .into_budgeted()
         .unwrap_or_else(|_| unreachable!("admitted projected text")))
 }

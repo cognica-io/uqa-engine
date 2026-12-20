@@ -7,7 +7,7 @@
 //! Domain fields retain native scalar defaults and checks without catalog binding or execution.
 
 use super::{
-    boolean, number, Input, InputError, JsonToken, Parts, Produced, RelationIdentity, RoleIdentity,
+    boolean, number, Input, InputError, JSONToken, Parts, Produced, RelationIdentity, RoleIdentity,
 };
 use crate::{
     ast::{
@@ -54,7 +54,7 @@ impl StoredDomain {
 impl<'a> Input<'a, '_> {
     fn stored_domain(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<StoredDomain>, InputError> {
         let mut parts = Parts::new(self.control);
@@ -102,7 +102,7 @@ impl<'a> Input<'a, '_> {
 
     fn domain_declaration(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<CreateDomain>, InputError> {
         let mut parts = Parts::new(self.control);
@@ -148,7 +148,7 @@ impl<'a> Input<'a, '_> {
 
     fn domain_not_null(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<DomainNotNull>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = DomainNotNull {
@@ -174,7 +174,7 @@ impl<'a> Input<'a, '_> {
 
     fn domain_check(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<DomainCheck>, InputError> {
         let mut parts = Parts::new(self.control);

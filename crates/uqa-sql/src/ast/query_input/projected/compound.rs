@@ -7,7 +7,7 @@
 //! Flattened declarations observe every unknown field before their selected native constructors.
 
 use super::{
-    finish, native, FlatFields, Input, JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError,
+    finish, native, FlatFields, Input, JSONReadError, JsonDiagnostic, JsonInputError, JsonPosition,
     Native, Parts, Read, Result,
 };
 use crate::{
@@ -95,13 +95,13 @@ async fn read_value_binding<'a>(
     let header = input
         .control
         .reserve(size_of::<FunctionValueBinding>())
-        .map_err(JsonReadError::from)?;
+        .map_err(JSONReadError::from)?;
     let (value, memory) = value.into_parts();
     native(
         input
             .control
             .finish(Some(Box::new(value)), input.control.combine(memory, header))
-            .map_err(JsonReadError::from)?,
+            .map_err(JSONReadError::from)?,
         input.control,
     )
 }
@@ -150,7 +150,7 @@ async fn read_explain_options<'a>(
                 input
                     .control
                     .finish(ExplainOptions { options }, memory)
-                    .map_err(JsonReadError::from)?,
+                    .map_err(JSONReadError::from)?,
                 input.control,
             );
         }
@@ -162,11 +162,11 @@ async fn read_explain_options<'a>(
         None => input
             .control
             .finish(None, input.control.empty_reservation())
-            .map_err(JsonReadError::from)?,
+            .map_err(JSONReadError::from)?,
     };
     native(
         ExplainOptions::from_legacy_with_control(analyze, verbose, format, input.control)
-            .map_err(JsonReadError::from)?,
+            .map_err(JSONReadError::from)?,
         input.control,
     )
 }

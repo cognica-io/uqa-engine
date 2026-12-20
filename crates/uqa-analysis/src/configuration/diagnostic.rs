@@ -12,13 +12,13 @@ use std::{future::Future, pin::Pin};
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_from, observe_json_text, JsonInputError, JsonObjectProjection,
-        JsonReadError, JsonReader, JsonScalarProtocol, JsonToken,
+        decode_json_string_from, observe_json_text, JSONReadError, JSONReader, JSONToken,
+        JsonInputError, JsonObjectProjection, JsonScalarProtocol,
     },
     memory::{Budgeted, ProductionControl},
 };
 
-type Result<T> = std::result::Result<T, JsonReadError>;
+type Result<T> = std::result::Result<T, JSONReadError>;
 
 /// A completely validated generic JSON value borrowing its original diagnostic text. Configuration defaults and aliases are not applied to this source.
 pub struct AnalyzerDiagnostic<'a> {
@@ -39,7 +39,7 @@ impl<'a> AnalyzerDiagnostic<'a> {
                 &serde_json::Number::from(1u8),
                 serde_json::value::RawValue::NULL,
             )
-            .map_err(|_| JsonReadError::InvalidJson)?
+            .map_err(|_| JSONReadError::InvalidJson)?
         };
         observe_json_text(text.as_bytes(), &control, input, protocol, None).await?;
         Ok(Self { text, protocol })
@@ -99,11 +99,11 @@ async fn scalar_source(
     input: &mut AsyncImageInput<'_>,
 ) -> Result<Option<(Budgeted<String>, bool)>> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
-    let mut reader = JsonReader::from_slice_with_control(bytes, &control);
-    if next(&mut reader, input).await?.token != JsonToken::StartObject {
+    let mut reader = JSONReader::from_slice_with_control(bytes, &control);
+    if next(&mut reader, input).await?.token != JSONToken::StartObject {
         return Ok(None);
     }
-    let JsonToken::Key(key) = next(&mut reader, input).await?.token else {
+    let JSONToken::Key(key) = next(&mut reader, input).await?.token else {
         return Ok(None);
     };
     let key = decode_json_string_from(key, input).await?;
@@ -111,8 +111,8 @@ async fn scalar_source(
     if !number && key.as_str() != protocol.raw {
         return Ok(None);
     }
-    let JsonToken::String(text) = next(&mut reader, input).await?.token else {
-        return Err(JsonReadError::InvalidJson);
+    let JSONToken::String(text) = next(&mut reader, input).await?.token else {
+        return Err(JSONReadError::InvalidJson);
     };
     Ok(Some((decode_json_string_from(text, input).await?, number)))
 }
@@ -127,11 +127,11 @@ async fn compare(
     let source = source(bytes, protocol, input).await?;
     let bytes = source.bytes();
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
-    let mut reader = JsonReader::from_slice_with_control(bytes, &control);
+    let mut reader = JSONReader::from_slice_with_control(bytes, &control);
     let token = next(&mut reader, input).await?.token;
     match expected.form(false) {
         Form::Object(values) => {
-            if token != JsonToken::StartObject {
+            if token != JSONToken::StartObject {
                 return Ok(false);
             }
             let fields =
@@ -155,7 +155,7 @@ async fn compare(
         Form::Text(text) => text_equal(text, token, input).await,
         Form::Path(path) => {
             text_equal(
-                path.to_str().ok_or(JsonReadError::InvalidJson)?,
+                path.to_str().ok_or(JSONReadError::InvalidJson)?,
                 token,
                 input,
             )
@@ -164,23 +164,23 @@ async fn compare(
         Form::Scalar(value) => {
             let _memory = input.memory.reserve(256)?;
             match (
-                serde_json::to_value(value).map_err(|_| JsonReadError::InvalidJson)?,
+                serde_json::to_value(value).map_err(|_| JSONReadError::InvalidJson)?,
                 token,
             ) {
-                (serde_json::Value::Null, JsonToken::Null) => Ok(true),
-                (serde_json::Value::Bool(expected), JsonToken::Bool(actual)) => {
+                (serde_json::Value::Null, JSONToken::Null) => Ok(true),
+                (serde_json::Value::Bool(expected), JSONToken::Bool(actual)) => {
                     Ok(expected == actual)
                 }
                 (serde_json::Value::String(expected), token) => {
                     text_equal(&expected, token, input).await
                 }
-                (serde_json::Value::Number(expected), JsonToken::Number(bytes)) => {
+                (serde_json::Value::Number(expected), JSONToken::Number(bytes)) => {
                     // Native scalar numbers are usize/i32 integers. Longer valid spellings cannot equal their public numeric representation.
                     if bytes.len() > 21 {
                         return Ok(false);
                     }
                     let actual: serde_json::Number =
-                        serde_json::from_slice(bytes).map_err(|_| JsonReadError::InvalidJson)?;
+                        serde_json::from_slice(bytes).map_err(|_| JSONReadError::InvalidJson)?;
                     Ok(actual == expected)
                 }
                 _ => Ok(false),
@@ -210,13 +210,13 @@ async fn array(
     input: &mut AsyncImageInput<'_>,
 ) -> Result<bool> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
-    let mut reader = JsonReader::from_slice_with_control(bytes, &control);
-    if next(&mut reader, input).await?.token != JsonToken::StartArray {
+    let mut reader = JSONReader::from_slice_with_control(bytes, &control);
+    if next(&mut reader, input).await?.token != JSONToken::StartArray {
         return Ok(false);
     }
     loop {
         let event = next(&mut reader, input).await?;
-        if event.token == JsonToken::EndArray {
+        if event.token == JSONToken::EndArray {
             return Ok(expected.next().is_none());
         }
         let Some(value) = expected.next() else {
@@ -226,13 +226,13 @@ async fn array(
         let mut end = event.range.end;
         let mut depth = usize::from(matches!(
             event.token,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         while depth != 0 {
             let event = next(&mut reader, input).await?;
             match event.token {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
             end = event.range.end;
@@ -245,10 +245,10 @@ async fn array(
 
 async fn text_equal(
     expected: &str,
-    actual: JsonToken<'_, &[u8]>,
+    actual: JSONToken<'_, &[u8]>,
     input: &mut AsyncImageInput<'_>,
 ) -> Result<bool> {
-    let JsonToken::String(encoded) = actual else {
+    let JSONToken::String(encoded) = actual else {
         return Ok(false);
     };
     let actual = decode_json_string_from(encoded, input).await?;
@@ -256,11 +256,11 @@ async fn text_equal(
 }
 
 async fn next<'a>(
-    reader: &mut JsonReader<'a, '_>,
+    reader: &mut JSONReader<'a, '_>,
     input: &mut AsyncImageInput<'_>,
-) -> Result<uqa_core::json::JsonEvent<'a, &'a [u8]>> {
+) -> Result<uqa_core::json::JSONEvent<'a, &'a [u8]>> {
     reader
         .next_event_from(input)
         .await?
-        .ok_or(JsonReadError::InvalidJson)
+        .ok_or(JSONReadError::InvalidJson)
 }

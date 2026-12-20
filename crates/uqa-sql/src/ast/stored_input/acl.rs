@@ -6,7 +6,7 @@
 
 //! Routine and type privileges share their stored bound endpoint fields.
 
-use super::{boolean, Input, InputError, JsonToken};
+use super::{boolean, Input, InputError, JSONToken};
 use crate::ast::ObjectACLEntry;
 use uqa_core::{
     catalog_role::{BoundACLEntry, RoleIdentity},
@@ -16,8 +16,8 @@ use uqa_core::{
 impl<'a> Input<'a, '_> {
     pub(crate) fn bound_acl_entry<P: Copy + Default>(
         &mut self,
-        first: JsonToken<'a>,
-        mut privilege: impl FnMut(&mut Self, JsonToken<'a>) -> Result<P, InputError>,
+        first: JSONToken<'a>,
+        mut privilege: impl FnMut(&mut Self, JSONToken<'a>) -> Result<P, InputError>,
     ) -> Result<Produced<BoundACLEntry<P>>, InputError> {
         let mut entry = BoundACLEntry {
             role: None,
@@ -31,7 +31,7 @@ impl<'a> Input<'a, '_> {
             [15, 15],
             |input, field, token| {
                 match field {
-                    0 if token != JsonToken::Null => {
+                    0 if token != JSONToken::Null => {
                         entry.role = Some(input.stored_role_identity(token)?);
                     }
                     0 => (),
@@ -49,7 +49,7 @@ impl<'a> Input<'a, '_> {
 
     pub(crate) fn stored_object_acl(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<ObjectACLEntry>, InputError> {
         let (mut role, mut grantor, mut grant_option) = (None, RoleIdentity::BOOTSTRAP, false);
         self.fields(
@@ -58,7 +58,7 @@ impl<'a> Input<'a, '_> {
             7,
             |input, field, token| {
                 match field {
-                    0 if token != JsonToken::Null => {
+                    0 if token != JSONToken::Null => {
                         role = Some(input.stored_role_identity(token)?);
                     }
                     1 => grantor = input.stored_role_identity(token)?,

@@ -13,7 +13,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{BudgetedVec, MemoryBudget, Produced, ProductionControl},
     CancellationToken,
 };
@@ -270,7 +270,7 @@ fn slot(expression: &mut Expr, slot: Slot) -> &mut Expr {
 impl<'a> Input<'a, '_> {
     pub(crate) fn schema_expression(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<Expr>, InputError> {
         let (text, depth) = self.encoded(token)?;
@@ -279,7 +279,7 @@ impl<'a> Input<'a, '_> {
 
     pub(in crate::ast) fn query_expression(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Expr>, InputError> {
         let (text, depth) = self.encoded(token)?;
@@ -288,7 +288,7 @@ impl<'a> Input<'a, '_> {
 
     fn child(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
         slot: Slot,
     ) -> Result<Produced<Expr>, InputError> {
@@ -301,7 +301,7 @@ impl<'a> Input<'a, '_> {
 
     fn child_box(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
         slot: Slot,
     ) -> Result<Produced<Box<Expr>>, InputError> {
@@ -310,7 +310,7 @@ impl<'a> Input<'a, '_> {
 
     fn items(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
     ) -> Result<Produced<Vec<Expr>>, InputError> {
         let mut index = 0;

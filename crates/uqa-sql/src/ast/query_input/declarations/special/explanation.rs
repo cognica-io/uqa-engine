@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::{
     ast::Statement,
     explain::{ExplainOption, ExplainOptionValue, ExplainOptions},
@@ -19,7 +19,7 @@ stored_enum!(ExplainOptionValue { Boolean(value), Integer(value), Float(value), 
 
 fn read_options<'a>(
     input: &mut Input<'a, '_>,
-    token: JsonToken<'a>,
+    token: JSONToken<'a>,
     values: &Values<'_>,
 ) -> Result<Native<ExplainOptions>, InputError> {
     let (mut options, mut analyze, mut verbose, mut format) = (None, None, None, None);
@@ -62,7 +62,7 @@ fn read_options<'a>(
 
 pub(in crate::ast::query_input::declarations) fn read_explain<'a>(
     input: &mut Input<'a, '_>,
-    token: JsonToken<'a>,
+    token: JSONToken<'a>,
     values: &Values<'_>,
 ) -> Result<Native<Statement>, InputError> {
     let (text, depth) = input.encoded(token)?;

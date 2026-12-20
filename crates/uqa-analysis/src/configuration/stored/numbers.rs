@@ -8,7 +8,7 @@
 
 use super::{
     cursor::{Cursor, Raw},
-    decode_json_string_from, invalid, AsyncImageInput, Budgeted, JsonToken, Result,
+    decode_json_string_from, invalid, AsyncImageInput, Budgeted, JSONToken, Result,
 };
 use serde::de::{
     value::{BoolDeserializer, MapAccessDeserializer, MapDeserializer, StrDeserializer},
@@ -29,21 +29,21 @@ pub(super) async fn atom<T: DeserializeOwned>(
 ) -> Result<T> {
     let mut cursor = Cursor::scalar(raw, work)?;
     let value = match cursor.next(work).await?.token {
-        JsonToken::Bool(value) => T::deserialize(BoolDeserializer::<serde_json::Error>::new(value)),
-        JsonToken::Number(bytes) => IntegerToken::from_lexeme(bytes)
+        JSONToken::Bool(value) => T::deserialize(BoolDeserializer::<serde_json::Error>::new(value)),
+        JSONToken::Number(bytes) => IntegerToken::from_lexeme(bytes)
             .ok_or_else(invalid)?
             .deserialize(),
-        JsonToken::String(bytes) => {
+        JSONToken::String(bytes) => {
             let text = decode_json_string_from(bytes, work).await?;
             T::deserialize(StrDeserializer::<serde_json::Error>::new(&text))
         }
-        JsonToken::StartObject => {
-            let JsonToken::Key(bytes) = cursor.next(work).await?.token else {
+        JSONToken::StartObject => {
+            let JSONToken::Key(bytes) = cursor.next(work).await?.token else {
                 return Err(invalid());
             };
             let key = decode_json_string_from(bytes, work).await?;
-            if cursor.next(work).await?.token != JsonToken::Null
-                || cursor.next(work).await?.token != JsonToken::EndObject
+            if cursor.next(work).await?.token != JSONToken::Null
+                || cursor.next(work).await?.token != JSONToken::EndObject
             {
                 return Err(invalid());
             }

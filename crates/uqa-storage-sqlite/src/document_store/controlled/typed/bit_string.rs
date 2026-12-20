@@ -7,7 +7,7 @@
 //! Packed bit payloads keep the typed codec's field rules and original read allowance.
 
 use super::{
-    array, integer, string, Budgeted, BudgetedVec, Container, JsonReadError, Kind,
+    array, integer, string, Budgeted, BudgetedVec, Container, JSONReadError, Kind,
     StorageReadControl, Value,
 };
 
@@ -15,14 +15,14 @@ pub(super) fn decode(
     input: &[u8],
     control: &StorageReadControl,
     depth: usize,
-) -> Result<Budgeted<Value>, JsonReadError> {
+) -> Result<Budgeted<Value>, JSONReadError> {
     let mut container = Container::new(input, control, depth)?;
     let (mut bytes, mut length) = (None, None);
     if container.kind == Kind::Array {
-        bytes = Some(container.next()?.ok_or(JsonReadError::InvalidJson)?.value);
-        length = Some(container.next()?.ok_or(JsonReadError::InvalidJson)?.value);
+        bytes = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
+        length = Some(container.next()?.ok_or(JSONReadError::InvalidJson)?.value);
         if container.next()?.is_some() {
-            return Err(JsonReadError::InvalidJson);
+            return Err(JSONReadError::InvalidJson);
         }
     } else {
         while let Some(item) = container.next()? {
@@ -33,12 +33,12 @@ pub(super) fn decode(
                 _ => continue,
             };
             if slot.replace(item.value).is_some() {
-                return Err(JsonReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJson);
             }
         }
     }
-    let length = integer::<u32>(length.ok_or(JsonReadError::InvalidJson)?, control)?;
-    let mut bytes = array(bytes.ok_or(JsonReadError::InvalidJson)?, control, depth - 1)?;
+    let length = integer::<u32>(length.ok_or(JSONReadError::InvalidJson)?, control)?;
+    let mut bytes = array(bytes.ok_or(JSONReadError::InvalidJson)?, control, depth - 1)?;
     let mut packed = BudgetedVec::new(control.memory());
     while let Some(item) = bytes.next()? {
         let byte = integer::<u8>(item.value, control)?;
@@ -48,6 +48,6 @@ pub(super) fn decode(
     control.cancellation().check()?;
     memory.grow(uqa_core::BitStringValue::retained_header_bytes())?;
     let bits = uqa_core::BitStringValue::try_from_packed(packed, length)
-        .ok_or(JsonReadError::InvalidJson)?;
+        .ok_or(JSONReadError::InvalidJson)?;
     Ok(Budgeted::new(Value::BitString(bits), memory))
 }

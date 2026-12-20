@@ -10,8 +10,8 @@ use super::TypeRecordFormat;
 use uqa_core::{
     image_io::AsyncImageInput,
     json::{
-        decode_json_string_with_work, observe_json_text, JsonDiagnostic, JsonInputError,
-        JsonReadError, JsonReadWork, JsonReader, JsonToken,
+        decode_json_string_with_work, observe_json_text, JSONReadError, JSONReadWork, JSONReader,
+        JSONToken, JsonDiagnostic, JsonInputError,
     },
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
@@ -24,7 +24,7 @@ mod tests;
 mod value;
 pub(crate) use value::FieldProjection;
 
-type Token<'a> = JsonToken<'a, &'a [u8]>;
+type Token<'a> = JSONToken<'a, &'a [u8]>;
 
 /// Observe one field of the original generic root value, including transparent raw-value representations.
 pub(crate) async fn field_from(
@@ -66,16 +66,16 @@ pub(super) async fn check_from(
     check_with_work(format, text, control, work).await
 }
 
-async fn check_with_work<W: JsonReadWork<Error = JsonReadError>>(
+async fn check_with_work<W: JSONReadWork<Error = JSONReadError>>(
     format: &TypeRecordFormat,
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> StorageBackendResult<()> {
     let keys = protocol::keys(control)?;
-    let mut reader = JsonReader::with_control(text, control);
+    let mut reader = JSONReader::with_control(text, control);
     let first = next(&mut reader, work).await?;
-    if first != JsonToken::StartObject {
+    if first != JSONToken::StartObject {
         return Err(JsonDiagnostic::invalid_type_with_work(
             first,
             reader.position(),
@@ -91,10 +91,10 @@ async fn check_with_work<W: JsonReadWork<Error = JsonReadError>>(
     let mut version = None;
     loop {
         let token = next(&mut reader, work).await?;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(encoded) = token else {
+        let JSONToken::Key(encoded) = token else {
             return Err(invalid());
         };
         let name = decode_json_string_with_work(encoded, control, work)
@@ -132,8 +132,8 @@ async fn check_with_work<W: JsonReadWork<Error = JsonReadError>>(
     Ok(())
 }
 
-async fn next<'a, W: JsonReadWork<Error = JsonReadError>>(
-    reader: &mut JsonReader<'a, '_>,
+async fn next<'a, W: JSONReadWork<Error = JSONReadError>>(
+    reader: &mut JSONReader<'a, '_>,
     work: &mut W,
 ) -> StorageBackendResult<Token<'a>> {
     reader

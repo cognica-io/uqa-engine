@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken, Parts, Produced};
+use super::{Input, InputError, JSONToken, Parts, Produced};
 use crate::ast::{
     stored_input::unit, AutoIncrement, AutoIncrementOwner, IdentitySequenceDeclaration,
     IdentitySequenceName,
@@ -13,7 +13,7 @@ use crate::ast::{
 impl<'a> Input<'a, '_> {
     pub(super) fn auto_increment(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<Option<AutoIncrement>>, InputError> {
         // The native optional untagged form validates generic content before choosing boolean or provenance syntax.
         let (text, depth) = self.encoded(token)?;
@@ -23,7 +23,7 @@ impl<'a> Input<'a, '_> {
         content.end()?;
         let mut input = Input::content_at_depth(text, self.control, depth);
         let token = input.next()?;
-        let value = if let JsonToken::Bool(enabled) = token {
+        let value = if let JSONToken::Bool(enabled) = token {
             input.control.finish(
                 enabled.then(AutoIncrement::legacy),
                 input.control.empty_reservation(),
@@ -37,7 +37,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn sequence_provenance(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<AutoIncrement>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = AutoIncrement::legacy();
@@ -65,7 +65,7 @@ impl<'a> Input<'a, '_> {
 
     fn sequence_owner(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<AutoIncrementOwner>, InputError> {
         let (mut table, mut column) = (None, None);
         self.fields(token, &["table", "column"], 3, |input, index, token| {
@@ -86,7 +86,7 @@ impl<'a> Input<'a, '_> {
 
     fn identity_declaration(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<IdentitySequenceDeclaration>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = IdentitySequenceDeclaration::default();
@@ -97,7 +97,7 @@ impl<'a> Input<'a, '_> {
             |input, index, token| {
                 match index {
                     0 => value.name = parts.take(input.maybe(token, Self::identity_sequence_name)?),
-                    1 if token == JsonToken::Null => (),
+                    1 if token == JSONToken::Null => (),
                     1 => value.persistence = Some(unit(&input.unit_tag(token)?)?),
                     2 => value.sequence = parts.take(input.sequence_declaration(token)?),
                     _ => value.error = parts.take(input.maybe(token, Self::deferred_sql_error)?),
@@ -110,7 +110,7 @@ impl<'a> Input<'a, '_> {
 
     fn identity_sequence_name(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<IdentitySequenceName>, InputError> {
         let (mut schema, mut name) = (None, None);
         self.fields(token, &["schema", "name"], 2, |input, index, token| {

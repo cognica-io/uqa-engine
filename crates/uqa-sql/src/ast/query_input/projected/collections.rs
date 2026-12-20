@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{frame, iterator, Input, JsonReadError, JsonReadWork, Projected, Read, Result};
+use super::{frame, iterator, Input, JSONReadError, JSONReadWork, Projected, Read, Result};
 use crate::ast::RoleAttribute;
 use std::cmp::Ordering;
 use uqa_core::memory::{Budgeted, MapKeyInput, OwnedMap, OwnedSet};
@@ -69,7 +69,7 @@ struct Comparison<'a, 'w, W> {
     input: Input<'a>,
     work: &'w mut W,
 }
-impl<W: JsonReadWork<Error = JsonReadError>> MapKeyInput<String> for Comparison<'_, '_, W> {
+impl<W: JSONReadWork<Error = JSONReadError>> MapKeyInput<String> for Comparison<'_, '_, W> {
     type Error = super::JsonInputError;
     async fn checkpoint(&mut self) -> Result<()> {
         self.input.checkpoint(self.work).await

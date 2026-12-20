@@ -7,7 +7,7 @@
 //! Untagged declarations buffer their original generic observations before selecting an alternative.
 
 use super::{
-    finish, Input, JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork,
+    finish, Input, JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError, JsonPosition,
     JsonValueKind, Native, Parts, Result,
 };
 use crate::ast::{AutoIncrement, SequenceRestart};
@@ -27,7 +27,7 @@ pub(super) fn untagged<T>(value: Result<T>, name: &'static str) -> Result<T> {
 
 pub(in crate::ast::query_input) async fn read_owner(
     input: Input<'_>,
-    work: &mut impl JsonReadWork<Error = JsonReadError>,
+    work: &mut impl JSONReadWork<Error = JSONReadError>,
 ) -> Result<Native<Option<RoleIdentity>>> {
     let prepared = input.buffer(work).await?;
     let input = input.buffered_value(prepared.as_ref());
@@ -47,7 +47,7 @@ pub(in crate::ast::query_input) async fn read_owner(
 
 pub(in crate::ast::query_input) async fn read_estimate(
     input: Input<'_>,
-    work: &mut impl JsonReadWork<Error = JsonReadError>,
+    work: &mut impl JSONReadWork<Error = JSONReadError>,
 ) -> Result<Native<Option<f32>>> {
     let prepared = input.buffer(work).await?;
     let input = input.buffered_value(prepared.as_ref());
@@ -88,7 +88,7 @@ pub(in crate::ast::query_input) async fn read_estimate(
 
 pub(in crate::ast::query_input) async fn read_auto_increment(
     input: Input<'_>,
-    work: &mut impl JsonReadWork<Error = JsonReadError>,
+    work: &mut impl JSONReadWork<Error = JSONReadError>,
 ) -> Result<Native<Option<AutoIncrement>>> {
     let prepared = input.buffer(work).await?;
     let input = input.buffered_value(prepared.as_ref());
@@ -106,7 +106,7 @@ pub(in crate::ast::query_input) async fn read_auto_increment(
 
 pub(in crate::ast::query_input) async fn read_sequence_restart(
     input: Input<'_>,
-    work: &mut impl JsonReadWork<Error = JsonReadError>,
+    work: &mut impl JSONReadWork<Error = JSONReadError>,
 ) -> Result<Native<SequenceRestart>> {
     let prepared = input.buffer(work).await?;
     let input = input.buffered_value(prepared.as_ref());

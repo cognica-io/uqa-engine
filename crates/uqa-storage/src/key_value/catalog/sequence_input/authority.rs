@@ -17,7 +17,7 @@ use crate::{
 use uqa_core::{
     catalog_acl::input::{projected, sequence},
     catalog_sequence::{BoundSequenceSecurity, LegacySequenceSecurity},
-    json::{decode_json_string, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReader, JSONToken},
     memory::{Budgeted, OwnedMap, ProductionControl},
 };
 
@@ -55,8 +55,8 @@ pub(super) fn read(
             }
             "role_owner" => {
                 let mut reader =
-                    JsonReader::from_slice(bytes, control.memory(), control.cancellation());
-                let JsonToken::String(value) = next(&mut reader)? else {
+                    JSONReader::from_slice(bytes, control.memory(), control.cancellation());
+                let JSONToken::String(value) = next(&mut reader)? else {
                     return Err(invalid("expected a sequence role owner name"));
                 };
                 name = Some(

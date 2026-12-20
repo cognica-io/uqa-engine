@@ -116,17 +116,17 @@ fn interrupted(source: &str) {
                     (
                         "memory",
                         Err(
-                            AnalyzerConfigurationError::Decoding(JsonReadError::Memory(_))
+                            AnalyzerConfigurationError::Decoding(JSONReadError::Memory(_))
                             | AnalyzerConfigurationError::Admission(ValueRetentionError::Memory(_)),
                         ),
                     )
                     | (
                         "cancel",
-                        Err(AnalyzerConfigurationError::Decoding(JsonReadError::Cancelled(_))),
+                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::Cancelled(_))),
                     )
                     | (
                         "window",
-                        Err(AnalyzerConfigurationError::Decoding(JsonReadError::InvalidJson)),
+                        Err(AnalyzerConfigurationError::Decoding(JSONReadError::InvalidJson)),
                     ) => (),
                     (_, value) => panic!("{stop}/{mode}: {value:?}"),
                 }

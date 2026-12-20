@@ -6,7 +6,7 @@
 
 use super::{JsonValue, Value};
 use crate::{
-    json::{JsonInputError, JsonReadError, JsonReadWork},
+    json::{JSONReadError, JSONReadWork, JsonInputError},
     memory::{Budgeted, BudgetedMapIter, BudgetedVec, ProductionControl, ProductionString},
 };
 
@@ -22,7 +22,7 @@ enum Frame<'a> {
     },
 }
 
-pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
+pub(super) async fn value<W: JSONReadWork<Error = JSONReadError>>(
     value: JsonValue<'_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -32,7 +32,7 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
     frames.push(Frame::Value(value.index))?;
     while let Some(frame) = frames.pop() {
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         match frame {
             Frame::Value(index) => {
                 let value = &value
@@ -42,21 +42,21 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
                     .expect("JSON output node")
                     .value;
                 match value {
-                    Value::Null => output.push_str("null").map_err(JsonReadError::from)?,
+                    Value::Null => output.push_str("null").map_err(JSONReadError::from)?,
                     Value::Boolean(value) => output
                         .push_str(if *value { "true" } else { "false" })
-                        .map_err(JsonReadError::from)?,
+                        .map_err(JSONReadError::from)?,
                     Value::Number(value) => text(value, &mut output, work).await?,
                     Value::String(value) => string(value, &mut output, work).await?,
                     Value::Array(values) => {
-                        output.push('[').map_err(JsonReadError::from)?;
+                        output.push('[').map_err(JSONReadError::from)?;
                         frames.push(Frame::Array {
                             items: values.iter(),
                             first: true,
                         })?;
                     }
                     Value::Object(values) => {
-                        output.push('{').map_err(JsonReadError::from)?;
+                        output.push('{').map_err(JSONReadError::from)?;
                         let memory = control
                             .budget()
                             .expect("admitted JSON output")
@@ -71,7 +71,7 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
             Frame::Array { mut items, first } => {
                 if let Some(&index) = items.next() {
                     if !first {
-                        output.push(',').map_err(JsonReadError::from)?;
+                        output.push(',').map_err(JSONReadError::from)?;
                     }
                     frames.push(Frame::Array {
                         items,
@@ -79,35 +79,35 @@ pub(super) async fn value<W: JsonReadWork<Error = JsonReadError>>(
                     })?;
                     frames.push(Frame::Value(index))?;
                 } else {
-                    output.push(']').map_err(JsonReadError::from)?;
+                    output.push(']').map_err(JSONReadError::from)?;
                 }
             }
             Frame::Object { mut items, first } => {
                 if let Some((name, &index)) = items.as_mut().next() {
                     if !first {
-                        output.push(',').map_err(JsonReadError::from)?;
+                        output.push(',').map_err(JSONReadError::from)?;
                     }
                     string(name, &mut output, work).await?;
-                    output.push(':').map_err(JsonReadError::from)?;
+                    output.push(':').map_err(JSONReadError::from)?;
                     frames.push(Frame::Object {
                         items,
                         first: false,
                     })?;
                     frames.push(Frame::Value(index))?;
                 } else {
-                    output.push('}').map_err(JsonReadError::from)?;
+                    output.push('}').map_err(JSONReadError::from)?;
                 }
             }
         }
     }
     Ok(output
         .finish()
-        .map_err(JsonReadError::from)?
+        .map_err(JSONReadError::from)?
         .into_budgeted()
         .unwrap_or_else(|_| unreachable!("admitted JSON output")))
 }
 
-async fn text<W: JsonReadWork<Error = JsonReadError>>(
+async fn text<W: JSONReadWork<Error = JSONReadError>>(
     value: &str,
     output: &mut ProductionString<'_>,
     work: &mut W,
@@ -121,19 +121,19 @@ async fn text<W: JsonReadWork<Error = JsonReadError>>(
         }
         output
             .push_str(&value[offset..end])
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
         offset = end;
     }
     Ok(())
 }
 
-async fn string<W: JsonReadWork<Error = JsonReadError>>(
+async fn string<W: JSONReadWork<Error = JSONReadError>>(
     value: &str,
     output: &mut ProductionString<'_>,
     work: &mut W,
 ) -> Result<(), JsonInputError> {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    output.push('"').map_err(JsonReadError::from)?;
+    output.push('"').map_err(JSONReadError::from)?;
     let mut offset = 0;
     while offset < value.len() {
         work.checkpoint().await?;
@@ -143,28 +143,28 @@ async fn string<W: JsonReadWork<Error = JsonReadError>>(
         }
         for ch in value[offset..end].chars() {
             match ch {
-                '"' => output.push_str("\\\"").map_err(JsonReadError::from)?,
-                '\\' => output.push_str("\\\\").map_err(JsonReadError::from)?,
-                '\x08' => output.push_str("\\b").map_err(JsonReadError::from)?,
-                '\x0c' => output.push_str("\\f").map_err(JsonReadError::from)?,
-                '\n' => output.push_str("\\n").map_err(JsonReadError::from)?,
-                '\r' => output.push_str("\\r").map_err(JsonReadError::from)?,
-                '\t' => output.push_str("\\t").map_err(JsonReadError::from)?,
+                '"' => output.push_str("\\\"").map_err(JSONReadError::from)?,
+                '\\' => output.push_str("\\\\").map_err(JSONReadError::from)?,
+                '\x08' => output.push_str("\\b").map_err(JSONReadError::from)?,
+                '\x0c' => output.push_str("\\f").map_err(JSONReadError::from)?,
+                '\n' => output.push_str("\\n").map_err(JSONReadError::from)?,
+                '\r' => output.push_str("\\r").map_err(JSONReadError::from)?,
+                '\t' => output.push_str("\\t").map_err(JSONReadError::from)?,
                 ch if ch < ' ' => {
                     let byte = u8::try_from(ch).expect("ASCII control character");
-                    output.push_str("\\u00").map_err(JsonReadError::from)?;
+                    output.push_str("\\u00").map_err(JSONReadError::from)?;
                     output
                         .push(char::from(HEX[usize::from(byte >> 4)]))
-                        .map_err(JsonReadError::from)?;
+                        .map_err(JSONReadError::from)?;
                     output
                         .push(char::from(HEX[usize::from(byte & 15)]))
-                        .map_err(JsonReadError::from)?;
+                        .map_err(JSONReadError::from)?;
                 }
-                ch => output.push(ch).map_err(JsonReadError::from)?,
+                ch => output.push(ch).map_err(JSONReadError::from)?,
             }
         }
         offset = end;
     }
-    output.push('"').map_err(JsonReadError::from)?;
+    output.push('"').map_err(JSONReadError::from)?;
     Ok(())
 }

@@ -6,7 +6,7 @@
 
 //! Syntax observations retain the original source position without reconstructing or reparsing input.
 
-use super::{JsonReadError, JsonReader};
+use super::{JSONReadError, JSONReader};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JsonPosition {
@@ -108,9 +108,9 @@ impl std::fmt::Display for JsonSyntaxError {
 
 impl std::error::Error for JsonSyntaxError {}
 
-impl JsonReader<'_, '_> {
+impl JSONReader<'_, '_> {
     /// Retire a struct after an unlocated visitor error. Consume only its ordinary completion boundary before the caller assigns that error's original position. The failed reader is terminal and no further value is decoded.
-    pub async fn finish_struct_error_with_work<W: super::JsonReadWork>(
+    pub async fn finish_struct_error_with_work<W: super::JSONReadWork>(
         &mut self,
         work: &mut W,
     ) -> Result<JsonPosition, W::Error> {
@@ -146,7 +146,7 @@ impl JsonReader<'_, '_> {
     pub async fn finish_sequence_error_from(
         mut self,
         work: &mut crate::image_io::AsyncImageInput<'_>,
-    ) -> Result<JsonPosition, JsonReadError> {
+    ) -> Result<JsonPosition, JSONReadError> {
         self.skip_whitespace(work).await?;
         match self.peek() {
             Some(b']') => self.advance(work).await?,
@@ -159,7 +159,7 @@ impl JsonReader<'_, '_> {
         Ok(self.position())
     }
 
-    pub(super) fn reject(&mut self, kind: JsonSyntaxKind, peek: bool) -> JsonReadError {
+    pub(super) fn reject(&mut self, kind: JsonSyntaxKind, peek: bool) -> JSONReadError {
         let mut position = self.position();
         if peek {
             if let Some(byte) = self.peek() {
@@ -179,8 +179,8 @@ impl JsonReader<'_, '_> {
         &mut self,
         kind: JsonSyntaxKind,
         position: JsonPosition,
-    ) -> JsonReadError {
+    ) -> JSONReadError {
         self.syntax_error = Some(JsonSyntaxError { kind, position });
-        JsonReadError::InvalidJson
+        JSONReadError::InvalidJson
     }
 }

@@ -10,7 +10,7 @@ use super::RelationACLTuple;
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use serde::de::Error as _;
 use uqa_core::{
-    json::{decode_json_string, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReadError, JSONReader, JSONToken},
     memory::Budgeted,
 };
 
@@ -21,11 +21,11 @@ impl RelationACLTuple {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Budgeted<Self>> {
         control.check()?;
-        let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+        let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
             .with_ignored_string_escapes();
         let object = match next(&mut reader)? {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid("expected an ACL tuple")),
         };
         let mut format = None;
@@ -39,12 +39,12 @@ impl RelationACLTuple {
             let token = next(&mut reader)?;
             if matches!(
                 (object, token),
-                (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+                (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
             ) {
                 break;
             }
             let index = if object {
-                let JsonToken::Key(key) = token else {
+                let JSONToken::Key(key) = token else {
                     return Err(invalid("expected an ACL tuple field"));
                 };
                 let key = decode_json_string(key, control.memory(), control.cancellation())
@@ -79,7 +79,7 @@ impl RelationACLTuple {
                         .map_err(json_error)?,
                     );
                 }
-                3 if value != JsonToken::Null => {
+                3 if value != JSONToken::Null => {
                     location = Some(
                         uqa_core::catalog_acl::input::tuple_location_from_token(
                             value,
@@ -117,30 +117,30 @@ impl RelationACLTuple {
 }
 
 fn identity(
-    first: JsonToken<'_>,
-    reader: &mut JsonReader<'_, '_>,
+    first: JSONToken<'_>,
+    reader: &mut JSONReader<'_, '_>,
 ) -> StorageBackendResult<[u8; 16]> {
-    if first != JsonToken::StartArray {
+    if first != JSONToken::StartArray {
         return Err(invalid("expected an ACL revision array"));
     }
     let mut revision = [0; 16];
     for byte in &mut revision {
         *byte = number(next(reader)?)?;
     }
-    if next(reader)? != JsonToken::EndArray {
+    if next(reader)? != JSONToken::EndArray {
         return Err(invalid("invalid ACL revision width"));
     }
     Ok(revision)
 }
 
-fn number<T: serde::de::DeserializeOwned>(value: JsonToken<'_>) -> StorageBackendResult<T> {
-    let JsonToken::Number(value) = value else {
+fn number<T: serde::de::DeserializeOwned>(value: JSONToken<'_>) -> StorageBackendResult<T> {
+    let JSONToken::Number(value) = value else {
         return Err(invalid("expected an integer ACL tuple field"));
     };
     Ok(serde_json::from_str(value)?)
 }
 
-pub(super) fn next<'a>(reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<JsonToken<'a>> {
+pub(super) fn next<'a>(reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<JSONToken<'a>> {
     reader
         .next_event()
         .map_err(json_error)?
@@ -152,10 +152,10 @@ pub(super) fn invalid(message: impl std::fmt::Display) -> StorageBackendError {
     StorageBackendError::Serde(serde_json::Error::custom(message))
 }
 
-pub(super) fn json_error(error: JsonReadError) -> StorageBackendError {
+pub(super) fn json_error(error: JSONReadError) -> StorageBackendError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         error => invalid(error),
     }
 }

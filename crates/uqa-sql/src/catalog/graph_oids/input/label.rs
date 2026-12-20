@@ -8,7 +8,7 @@
 
 use super::{
     fields::{invalid, number, optional, Fields, Input},
-    Budgeted, JsonToken, LabelCatalogOids, OwnedMap, SQLError,
+    Budgeted, JSONToken, LabelCatalogOids, OwnedMap, SQLError,
 };
 use crate::catalog::{
     graph_oids::{EndpointIndexOids, IndexConstraintOids},
@@ -18,7 +18,7 @@ use crate::catalog::{
 impl Input<'_, '_, '_, '_> {
     pub(super) async fn label(
         &mut self,
-        first: JsonToken<'_, &[u8]>,
+        first: JSONToken<'_, &[u8]>,
     ) -> Result<Budgeted<LabelCatalogOids>, SQLError> {
         let mut fields = Fields::new(
             first,
@@ -48,11 +48,11 @@ impl Input<'_, '_, '_, '_> {
                 4 => not_null = Some(self.not_null(token).await?),
                 5 => numbers[3] = number(token)?,
                 6 => numbers[4] = number(token)?,
-                7 if token != JsonToken::Null => {
+                7 if token != JSONToken::Null => {
                     let [index, constraint] = self.pair(token, &["index", "constraint"]).await?;
                     primary_key = Some(IndexConstraintOids { index, constraint });
                 }
-                8 if token != JsonToken::Null => {
+                8 if token != JSONToken::Null => {
                     let [start_id, end_id] = self.pair(token, &["start_id", "end_id"]).await?;
                     endpoint_indexes = Some(EndpointIndexOids { start_id, end_id });
                 }
@@ -81,7 +81,7 @@ impl Input<'_, '_, '_, '_> {
 
     async fn relation(
         &mut self,
-        first: JsonToken<'_, &[u8]>,
+        first: JSONToken<'_, &[u8]>,
     ) -> Result<RelationCatalogOids, SQLError> {
         let mut fields = Fields::new(first, &["relation", "row_type", "array_type", "rule"], 1)?;
         let (mut relation, mut row_type, mut array_type, mut rule) = (0, None, None, None);
@@ -104,7 +104,7 @@ impl Input<'_, '_, '_, '_> {
 
     async fn pair(
         &mut self,
-        first: JsonToken<'_, &[u8]>,
+        first: JSONToken<'_, &[u8]>,
         names: &'static [&'static str; 2],
     ) -> Result<[u32; 2], SQLError> {
         let mut fields = Fields::new(first, names, 3)?;
@@ -117,19 +117,19 @@ impl Input<'_, '_, '_, '_> {
 
     async fn not_null(
         &mut self,
-        first: JsonToken<'_, &[u8]>,
+        first: JSONToken<'_, &[u8]>,
     ) -> Result<Budgeted<OwnedMap<String, u32>>, SQLError> {
-        if first != JsonToken::StartObject {
+        if first != JSONToken::StartObject {
             return Err(invalid());
         }
         let mut memory = self.memory().empty_reservation();
         let mut values = OwnedMap::<String, u32>::new();
         loop {
             let key = self.next().await?;
-            if key == JsonToken::EndObject {
+            if key == JSONToken::EndObject {
                 break;
             }
-            if !matches!(key, JsonToken::Key(_)) {
+            if !matches!(key, JSONToken::Key(_)) {
                 return Err(invalid());
             }
             let key = self.text(key).await?;

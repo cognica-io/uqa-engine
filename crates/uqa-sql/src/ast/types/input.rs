@@ -9,7 +9,7 @@
 use super::ColumnType;
 use crate::SQLError;
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{Produced, ProductionControl},
 };
 
@@ -35,11 +35,11 @@ impl ColumnType {
 impl<'a> Input<'a, '_> {
     pub(crate) fn column(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let (tag, object) = self.tag(first)?;
         let value = if let Ok(value) = unit::<ColumnType>(&tag) {
-            if object && self.next()? != JsonToken::Null {
+            if object && self.next()? != JSONToken::Null {
                 return Err(invalid());
             }
             self.finish(value)?
@@ -57,7 +57,7 @@ impl<'a> Input<'a, '_> {
     fn payload(
         &mut self,
         tag: &str,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let scalar = match tag {
             "Named" => {

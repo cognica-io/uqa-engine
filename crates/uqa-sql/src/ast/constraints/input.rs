@@ -12,7 +12,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{MemoryBudget, Produced},
     CancellationToken,
 };

@@ -6,13 +6,13 @@
 
 use super::{Cause, JsonDiagnostic, JsonInputError, JsonPosition, Unexpected};
 use crate::{
-    json::{JsonReadError, JsonReadWork, JsonValue, JsonValueKind},
+    json::{JSONReadError, JSONReadWork, JsonValue, JsonValueKind},
     memory::{ProductionControl, ProductionString},
 };
 
 impl JsonDiagnostic {
     /// Type errors after generic-value projection have no physical location. Number failures retain the arbitrary-precision value classification; strings retain admitted decoded payloads.
-    pub async fn projected_type_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn projected_type_with_work<W: JSONReadWork<Error = JSONReadError>>(
         value: JsonValue<'_>,
         expected: &'static str,
         control: &ProductionControl<'_>,
@@ -36,13 +36,13 @@ impl JsonDiagnostic {
                     }
                     output
                         .push_str(&text[offset..end])
-                        .map_err(JsonReadError::from)?;
+                        .map_err(JSONReadError::from)?;
                     offset = end;
                 }
-                Unexpected::String(output.finish().map_err(JsonReadError::from)?)
+                Unexpected::String(output.finish().map_err(JSONReadError::from)?)
             }
         };
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         Ok(Self {
             position: JsonPosition::unlocated(),
             cause: Cause::Type { expected, actual },
@@ -72,16 +72,16 @@ impl JsonDiagnostic {
     }
 
     /// Type observation after flattened or untagged buffering retains the numeric visitor's actual classification instead of the generic value's arbitrary-precision number classification.
-    pub async fn buffered_type_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn buffered_type_with_work<W: JSONReadWork<Error = JSONReadError>>(
         value: JsonValue<'_>,
         expected: &'static str,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Self, JsonInputError> {
         use crate::json::document::project::numbers::{observe, Observation};
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         let Some(text) = value.number_text() else {
             return Self::projected_type_with_work(value, expected, control, work).await;
         };

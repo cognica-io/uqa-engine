@@ -11,12 +11,12 @@ fn compare(bytes: &[u8]) {
     let expected = serde_json::from_slice::<serde_json::Value>(bytes);
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
-    let mut reader = JsonReader::from_slice(bytes, &memory, &token).with_depth_limit(127);
+    let mut reader = JSONReader::from_slice(bytes, &memory, &token).with_depth_limit(127);
     let actual = loop {
         match reader.next_event() {
             Ok(Some(_)) => (),
             Ok(None) => break Ok(()),
-            Err(JsonReadError::InvalidJson) => {
+            Err(JSONReadError::InvalidJson) => {
                 break Err(reader.syntax_error().expect("syntax cause"))
             }
             Err(error) => panic!("unexpected resource failure: {error}"),
@@ -118,14 +118,14 @@ fn native_json_diagnostics_retain_locations_across_bounded_input_without_replay(
     let memory = MemoryBudget::new(16384);
     let token = CancellationToken::new();
     let mut input =
-        ImageDecoder::<_, JsonReadError>::new(&memory, &token, |mut reader| async move {
+        ImageDecoder::<_, JSONReadError>::new(&memory, &token, |mut reader| async move {
             let mut work = reader.input();
-            let mut json = JsonReader::new(&text, work.memory, work.cancellation);
+            let mut json = JSONReader::new(&text, work.memory, work.cancellation);
             loop {
                 match json.next_event_from(&mut work).await {
                     Ok(Some(_)) => (),
                     Ok(None) => panic!("malformed escape was accepted"),
-                    Err(JsonReadError::InvalidJson) => return Ok(json.syntax_error().unwrap()),
+                    Err(JSONReadError::InvalidJson) => return Ok(json.syntax_error().unwrap()),
                     Err(error) => return Err(error),
                 }
             }
@@ -154,20 +154,20 @@ fn native_json_resource_failures_do_not_become_syntax_diagnostics() {
     let memory = MemoryBudget::new(0);
     let token = CancellationToken::new();
     let text = "[".repeat(32);
-    let mut reader = JsonReader::new(&text, &memory, &token);
+    let mut reader = JSONReader::new(&text, &memory, &token);
     loop {
         match reader.next_event() {
             Ok(Some(_)) => (),
-            Err(JsonReadError::Memory(_)) => break,
+            Err(JSONReadError::Memory(_)) => break,
             result => panic!("expected native admission failure: {result:?}"),
         }
     }
     assert!(reader.syntax_error().is_none());
-    let mut reader = JsonReader::new("[", &memory, &token);
+    let mut reader = JSONReader::new("[", &memory, &token);
     token.cancel();
     assert!(matches!(
         reader.next_event(),
-        Err(JsonReadError::Cancelled(_))
+        Err(JSONReadError::Cancelled(_))
     ));
     assert!(reader.syntax_error().is_none());
 }

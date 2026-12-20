@@ -9,7 +9,7 @@
 use super::{
     invalid,
     paths::{decode, optional},
-    projected, Input, JsonToken, Result,
+    projected, Input, JSONToken, Result,
 };
 use crate::{
     catalog_role::BoundACLEntry,
@@ -87,7 +87,7 @@ pub fn projected_bound_row(
             |input, index, value| {
                 match index {
                     0 => name = Some(input.schema_text(value)?),
-                    1 if value == JsonToken::Null => (),
+                    1 if value == JSONToken::Null => (),
                     1 => tuple = Some(input.schema_tuple(value)?),
                     2 => owner = Some(input.role(value)?),
                     3 => acl = bound(input, value)?,
@@ -161,7 +161,7 @@ fn take<T>(value: Budgeted<T>, memory: &mut MemoryReservation) -> T {
 
 fn bound<'a>(
     input: &mut Input<'a, '_, '_>,
-    first: JsonToken<'a>,
+    first: JSONToken<'a>,
 ) -> Result<Budgeted<Option<Vec<Entry>>>> {
     optional(input, first, |input, first| {
         let entry = input.entry::<SchemaPrivileges>(first)?;
@@ -171,7 +171,7 @@ fn bound<'a>(
 
 fn named<'a>(
     input: &mut Input<'a, '_, '_>,
-    first: JsonToken<'a>,
+    first: JSONToken<'a>,
 ) -> Result<Budgeted<Option<Vec<SchemaACLEntry>>>> {
     optional(input, first, |input, first| {
         input
@@ -188,23 +188,23 @@ fn named<'a>(
 }
 
 impl super::PrivilegeInput for SchemaPrivileges {
-    fn read<'a>(input: &mut Input<'a, '_, '_>, value: JsonToken<'a>) -> Result<Self> {
+    fn read<'a>(input: &mut Input<'a, '_, '_>, value: JSONToken<'a>) -> Result<Self> {
         input.schema_privileges(value)
     }
 }
 
 impl<'a> Input<'a, '_, '_> {
-    fn schema_text(&self, value: JsonToken<'_>) -> Result<Budgeted<String>> {
-        let JsonToken::String(value) = value else {
+    fn schema_text(&self, value: JSONToken<'_>) -> Result<Budgeted<String>> {
+        let JSONToken::String(value) = value else {
             return Err(invalid("expected a schema text field"));
         };
         crate::json::decode_json_string(value, self.memory, self.cancellation)
     }
 
-    fn schema_privileges(&mut self, first: JsonToken<'a>) -> Result<SchemaPrivileges> {
+    fn schema_privileges(&mut self, first: JSONToken<'a>) -> Result<SchemaPrivileges> {
         let mut flags = [false; 2];
         self.fields(first, ["usage", "create"], [false; 2], |_, index, value| {
-            let JsonToken::Bool(value) = value else {
+            let JSONToken::Bool(value) = value else {
                 return Err(invalid("expected a privilege flag"));
             };
             flags[index] = value;
@@ -214,7 +214,7 @@ impl<'a> Input<'a, '_, '_> {
         Ok(SchemaPrivileges { usage, create })
     }
 
-    fn schema_tuple(&mut self, first: JsonToken<'a>) -> Result<SchemaTupleIdentity> {
+    fn schema_tuple(&mut self, first: JSONToken<'a>) -> Result<SchemaTupleIdentity> {
         let mut oid = 0;
         let mut object_id = [0; 16];
         let mut revision = [0; 16];
@@ -230,7 +230,7 @@ impl<'a> Input<'a, '_, '_> {
                     1 => object_id = input.identity(value)?,
                     2 => revision = input.identity(value)?,
                     3 => {
-                        if value != JsonToken::Null {
+                        if value != JSONToken::Null {
                             location = Some(input.tuple_location(value)?);
                         }
                     }

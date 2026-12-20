@@ -8,7 +8,7 @@ use super::*;
 use crate::StorageBackendError;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder, ImageIoError},
-    json::{JsonDiagnostic, JsonInputError, JsonReader},
+    json::{JSONReader, JsonDiagnostic, JsonInputError},
     memory::{MemoryBudget, MemoryError},
     CancellationToken,
 };
@@ -46,7 +46,7 @@ fn backup_native_json_boundary_retires_payloads_and_preserves_diagnostic_identit
         let mut input =
             ImageDecoder::<(), JsonInputError>::new(&memory, &token, |mut reader| async move {
                 let mut work = reader.input();
-                let mut json = JsonReader::new(text, work.memory, work.cancellation);
+                let mut json = JSONReader::new(text, work.memory, work.cancellation);
                 while let Some(event) = json
                     .next_event_from(&mut work)
                     .await

@@ -7,8 +7,8 @@
 //! Raw values borrow one complete span without changing the enclosing typed grammar.
 
 use super::{
-    Frame, JsonDiagnostic, JsonPosition, JsonReadError, JsonReadWork, JsonReader, JsonSyntaxKind,
-    JsonToken,
+    Frame, JSONReadError, JSONReadWork, JSONReader, JSONToken, JsonDiagnostic, JsonPosition,
+    JsonSyntaxKind,
 };
 use crate::memory::ProductionControl;
 
@@ -21,7 +21,7 @@ enum Span {
 
 /// A string supplied to the raw scalar representation must contain exactly one
 /// complete raw value before the generic decoder interprets its contents.
-pub async fn validate_raw_json_text<W: JsonReadWork>(
+pub async fn validate_raw_json_text<W: JSONReadWork>(
     text: &str,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -38,7 +38,7 @@ where
         )
         .into());
     }
-    let mut reader = JsonReader::with_control(text, control);
+    let mut reader = JSONReader::with_control(text, control);
     reader
         .value_span(work, Span::ScalarText)
         .await
@@ -76,9 +76,9 @@ fn is_raw_key(quoted: &[u8], expected: &str) -> bool {
     offset == contents.len()
 }
 
-impl<'a> JsonReader<'a, '_> {
+impl<'a> JSONReader<'a, '_> {
     /// Locate one original raw value through the same retained grammar and work channel. Escapes are checked without interpreting surrogate pairs, and raw nesting has no typed-value depth limit. The next ordinary event retains the reader's original string and depth policies. The span excludes surrounding whitespace and borrows the source without allocation or reserialization.
-    pub async fn read_raw_value_with_work<W: JsonReadWork>(
+    pub async fn read_raw_value_with_work<W: JSONReadWork>(
         &mut self,
         work: &mut W,
     ) -> Result<&'a [u8], W::Error> {
@@ -86,14 +86,14 @@ impl<'a> JsonReader<'a, '_> {
     }
 
     /// Borrow a complete value using the reader's ordinary event rules, including strict strings and its configured depth limit. Unlike raw descriptor input, typed numeric and delimiter diagnostics remain unchanged.
-    pub async fn read_value_span_with_work<W: JsonReadWork>(
+    pub async fn read_value_span_with_work<W: JSONReadWork>(
         &mut self,
         work: &mut W,
     ) -> Result<&'a [u8], W::Error> {
         self.value_span(work, Span::Typed).await
     }
 
-    async fn value_span<W: JsonReadWork>(
+    async fn value_span<W: JSONReadWork>(
         &mut self,
         work: &mut W,
         kind: Span,
@@ -102,10 +102,10 @@ impl<'a> JsonReader<'a, '_> {
         let first = self
             .next_event_with_policy(work, raw)
             .await?
-            .ok_or(JsonReadError::InvalidJson)?;
+            .ok_or(JSONReadError::InvalidJson)?;
         if matches!(
             first.token,
-            JsonToken::EndArray | JsonToken::EndObject | JsonToken::Key(_)
+            JSONToken::EndArray | JSONToken::EndObject | JSONToken::Key(_)
         ) {
             return Err(self.reject(JsonSyntaxKind::ExpectedValue, false).into());
         }
@@ -113,7 +113,7 @@ impl<'a> JsonReader<'a, '_> {
         let mut end = first.range.end;
         let mut depth = usize::from(matches!(
             first.token,
-            JsonToken::StartArray | JsonToken::StartObject
+            JSONToken::StartArray | JSONToken::StartObject
         ));
         let origin = self.position();
         let mut nested = None;
@@ -124,9 +124,9 @@ impl<'a> JsonReader<'a, '_> {
             let event = self
                 .next_event_with_policy(work, raw)
                 .await?
-                .ok_or(JsonReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJson)?;
             end = event.range.end;
-            if let JsonToken::Key(key) = event.token {
+            if let JSONToken::Key(key) = event.token {
                 if first_key && is_raw_key(key, super::JsonScalarProtocol::installed().raw) {
                     let position = self.position();
                     let line = position.line - origin.line + 1;
@@ -149,8 +149,8 @@ impl<'a> JsonReader<'a, '_> {
                 }
             }
             match event.token {
-                JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-                JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+                JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
                 _ => (),
             }
         }

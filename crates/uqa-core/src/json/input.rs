@@ -7,8 +7,8 @@
 //! Typed input failures retain native diagnostics and original resource owners.
 
 use super::{
-    decode_json_string_with_work, JsonPosition, JsonReadError, JsonReadWork, JsonReader,
-    JsonSyntaxError, JsonToken,
+    decode_json_string_with_work, JSONReadError, JSONReadWork, JSONReader, JSONToken, JsonPosition,
+    JsonSyntaxError,
 };
 use crate::{
     image_io::{AsyncImageInput, ImageIoError},
@@ -34,16 +34,16 @@ pub enum JsonInputError {
 }
 
 impl JsonInputError {
-    pub(super) fn retain_syntax(self, reader: &JsonReader<'_, '_>) -> Self {
+    pub(super) fn retain_syntax(self, reader: &JSONReader<'_, '_>) -> Self {
         match self {
-            Self::Invalid => Self::from_reader(reader, JsonReadError::InvalidJson),
+            Self::Invalid => Self::from_reader(reader, JSONReadError::InvalidJson),
             error => error,
         }
     }
 
-    pub fn from_reader(reader: &JsonReader<'_, '_>, error: JsonReadError) -> Self {
+    pub fn from_reader(reader: &JSONReader<'_, '_>, error: JSONReadError) -> Self {
         match error {
-            JsonReadError::InvalidJson => reader
+            JSONReadError::InvalidJson => reader
                 .syntax_error()
                 .map_or(Self::Invalid, |error| Self::Diagnostic(error.into())),
             error => error.into(),
@@ -51,12 +51,12 @@ impl JsonInputError {
     }
 }
 
-impl From<JsonReadError> for JsonInputError {
-    fn from(error: JsonReadError) -> Self {
+impl From<JSONReadError> for JsonInputError {
+    fn from(error: JSONReadError) -> Self {
         match error {
-            JsonReadError::Memory(error) => Self::Memory(error),
-            JsonReadError::Cancelled(error) => Self::Cancelled(error),
-            JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => Self::Invalid,
+            JSONReadError::Memory(error) => Self::Memory(error),
+            JSONReadError::Cancelled(error) => Self::Cancelled(error),
+            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => Self::Invalid,
         }
     }
 }
@@ -131,8 +131,8 @@ impl std::io::Write for JsonFloatWriter<'_, '_> {
     }
 }
 
-impl JsonReader<'_, '_> {
-    pub(super) async fn type_error_with_work<W: JsonReadWork>(
+impl JSONReader<'_, '_> {
+    pub(super) async fn type_error_with_work<W: JSONReadWork>(
         &mut self,
         expected: &'static str,
         control: &ProductionControl<'_>,
@@ -342,7 +342,7 @@ impl JsonDiagnostic {
 
     /// Observe a validated token at its original direct-deserializer boundary. Containers fail before their opening delimiter; native scalars fail after their complete token.
     pub async fn invalid_type_from(
-        token: JsonToken<'_, &'_ [u8]>,
+        token: JSONToken<'_, &'_ [u8]>,
         position: JsonPosition,
         expected: &'static str,
         input: &mut AsyncImageInput<'_>,
@@ -352,8 +352,8 @@ impl JsonDiagnostic {
     }
 
     /// Observe the same direct-deserializer failure with the caller's original production ownership and work scheduler.
-    pub async fn invalid_type_with_work<W: JsonReadWork<Error = JsonReadError>>(
-        token: JsonToken<'_, &'_ [u8]>,
+    pub async fn invalid_type_with_work<W: JSONReadWork<Error = JSONReadError>>(
+        token: JSONToken<'_, &'_ [u8]>,
         position: JsonPosition,
         expected: &'static str,
         control: &ProductionControl<'_>,
@@ -365,35 +365,35 @@ impl JsonDiagnostic {
     }
 
     /// Preserve a direct typed observation through a caller-owned error channel. String values retain either their original admitted lease or the ordinary producer's ownership.
-    pub async fn observe_type_with_work<W: JsonReadWork>(
-        token: JsonToken<'_, &'_ [u8]>,
+    pub async fn observe_type_with_work<W: JSONReadWork>(
+        token: JSONToken<'_, &'_ [u8]>,
         mut position: JsonPosition,
         expected: &'static str,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Self, W::Error> {
         let actual = match token {
-            JsonToken::Null => Unexpected::Null,
-            JsonToken::Bool(value) => Unexpected::Bool(value),
-            JsonToken::Number(bytes) => number(bytes),
-            JsonToken::String(bytes) | JsonToken::Key(bytes) => {
+            JSONToken::Null => Unexpected::Null,
+            JSONToken::Bool(value) => Unexpected::Bool(value),
+            JSONToken::Number(bytes) => number(bytes),
+            JSONToken::String(bytes) | JSONToken::Key(bytes) => {
                 Unexpected::String(decode_json_string_with_work(bytes, control, work).await?)
             }
-            JsonToken::StartArray => Unexpected::Sequence,
-            JsonToken::StartObject => Unexpected::Map,
-            JsonToken::EndArray | JsonToken::EndObject => {
-                return Err(JsonReadError::InvalidJson.into())
+            JSONToken::StartArray => Unexpected::Sequence,
+            JSONToken::StartObject => Unexpected::Map,
+            JSONToken::EndArray | JSONToken::EndObject => {
+                return Err(JSONReadError::InvalidJson.into())
             }
         };
         if matches!(actual, Unexpected::Sequence | Unexpected::Map) {
             position.byte_offset = position
                 .byte_offset
                 .checked_sub(1)
-                .ok_or(JsonReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJson)?;
             position.column = position
                 .column
                 .checked_sub(1)
-                .ok_or(JsonReadError::InvalidJson)?;
+                .ok_or(JSONReadError::InvalidJson)?;
         }
         Ok(Self {
             position,

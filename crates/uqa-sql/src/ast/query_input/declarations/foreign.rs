@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::{relation_lifecycle::AlterForeignTableStmtSerde, AlterForeignTableStmt};
 
 stored_struct!(AlterForeignTableStmtSerde {
@@ -20,7 +20,7 @@ stored_struct!(AlterForeignTableStmtSerde {
 impl Stored for AlterForeignTableStmt {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut parts = Parts::new(input.control);

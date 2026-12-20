@@ -16,7 +16,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{Produced, ProductionControl},
 };
 
@@ -78,7 +78,7 @@ const FIELDS: &[&str] = &[
 impl<'a> Input<'a, '_> {
     pub(crate) fn function_binding(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<FunctionBinding>, InputError> {
         let (mut object_id, mut builtin, mut dispatch, mut input_collation) =
             (None, false, None, None);
@@ -110,12 +110,12 @@ impl<'a> Input<'a, '_> {
             }
             seen |= bit;
             match index {
-                0 if token == JsonToken::Null => (),
+                0 if token == JSONToken::Null => (),
                 0 => object_id = Some(input.identity(token)?),
                 1 => name = Some(input.text(token)?),
                 2 => argument_types = Some(input.array(token, |input, token| input.text(token))?),
                 3 => builtin = boolean(token)?,
-                4 if token == JsonToken::Null => (),
+                4 if token == JSONToken::Null => (),
                 4 => dispatch = Some(input.dispatch(token)?),
                 5 => {
                     invocation = Some(

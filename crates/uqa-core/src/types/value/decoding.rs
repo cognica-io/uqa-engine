@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    json::{decode_json_string_with_control, JsonReadError, JsonReader, JsonToken},
+    json::{decode_json_string_with_control, JSONReadError, JSONReader, JSONToken},
     memory::{Budgeted, BudgetedVec, MemoryBudget, ProductionControl},
     CancellationToken, DecimalValue, ValueRetentionError,
 };
@@ -21,7 +21,7 @@ mod root;
 use buffers::{ArrayBuffer, FieldBuffer};
 use root::FieldName;
 
-type FieldVisitor<'a> = dyn FnMut(&str, Budgeted<Value>) -> Result<(), JsonReadError> + 'a;
+type FieldVisitor<'a> = dyn FnMut(&str, Budgeted<Value>) -> Result<(), JSONReadError> + 'a;
 
 /// Decode canonical values while reserving owned containers, strings and tagged payloads before allocation. Returned values retain their payload allowance; parser and conversion scratch is released before returning.
 pub struct JsonValueDecoder<'a> {
@@ -39,7 +39,7 @@ enum Container {
 
 impl Value {
     pub(crate) async fn from_projected_json_fields<
-        W: crate::json::JsonReadWork<Error = JsonReadError>,
+        W: crate::json::JSONReadWork<Error = JSONReadError>,
     >(
         fields: crate::memory::Produced<BTreeMap<String, Value>>,
         control: ProductionControl<'_>,
@@ -54,7 +54,7 @@ impl Value {
     }
 
     pub(crate) async fn from_projected_json_number<
-        W: crate::json::JsonReadWork<Error = JsonReadError>,
+        W: crate::json::JSONReadWork<Error = JSONReadError>,
     >(
         text: &str,
         control: ProductionControl<'_>,
@@ -77,7 +77,7 @@ impl Value {
     pub fn from_json_fields_budgeted(
         fields: Budgeted<BTreeMap<String, Value>>,
         cancellation: &CancellationToken,
-    ) -> Result<Budgeted<Self>, JsonReadError> {
+    ) -> Result<Budgeted<Self>, JSONReadError> {
         let (fields, reservation) = fields.into_parts();
         let memory = reservation.budget().clone();
         JsonValueDecoder::new(&memory, cancellation).object(Budgeted::new(fields, reservation))
@@ -105,7 +105,7 @@ impl<'a> JsonValueDecoder<'a> {
         ProductionControl::new(self.memory, self.cancellation, self.invoking)
     }
 
-    fn text(&self, encoded: &[u8]) -> Result<Budgeted<String>, JsonReadError> {
+    fn text(&self, encoded: &[u8]) -> Result<Budgeted<String>, JSONReadError> {
         decode_json_string_with_control(encoded, &self.control())?
             .into_budgeted()
             .map_err(|_| unreachable!("controlled value string"))
@@ -118,12 +118,12 @@ impl<'a> JsonValueDecoder<'a> {
         self
     }
 
-    pub fn value(&self, text: &str) -> Result<Budgeted<Value>, JsonReadError> {
+    pub fn value(&self, text: &str) -> Result<Budgeted<Value>, JSONReadError> {
         self.read(text, false, None)
     }
 
     /// Decode an object whose root keys are ordinary fields, including reserved tagged-value names. Nested field values keep normal tagged-value recognition.
-    pub fn fields(&self, text: &str) -> Result<Budgeted<BTreeMap<String, Value>>, JsonReadError> {
+    pub fn fields(&self, text: &str) -> Result<Budgeted<BTreeMap<String, Value>>, JSONReadError> {
         let (value, memory) = self.read(text, true, None)?.into_parts();
         let Value::Map(fields) = value else {
             unreachable!("field root is an object");
@@ -140,7 +140,7 @@ impl<'a> JsonValueDecoder<'a> {
         &self,
         text: &str,
         visitor: &mut FieldVisitor<'_>,
-    ) -> Result<(), JsonReadError> {
+    ) -> Result<(), JSONReadError> {
         self.read(text, true, Some(visitor)).map(|_| ())
     }
 
@@ -148,13 +148,13 @@ impl<'a> JsonValueDecoder<'a> {
         Budgeted::new(value, self.memory.empty_reservation())
     }
 
-    fn number(&self, text: &str) -> Result<Budgeted<Value>, JsonReadError> {
+    fn number(&self, text: &str) -> Result<Budgeted<Value>, JSONReadError> {
         self.control().check()?;
         if let Some(value) = primitive_number(text) {
             return Ok(self.scalar(value));
         }
         let decimal = DecimalValue::parse_with_control(text, &self.control())?
-            .ok_or(JsonReadError::InvalidJson)?;
+            .ok_or(JSONReadError::InvalidJson)?;
         let (decimal, memory) = decimal.into_parts();
         Ok(Budgeted::new(
             Value::Decimal(decimal),
@@ -165,7 +165,7 @@ impl<'a> JsonValueDecoder<'a> {
     fn object(
         &self,
         fields: Budgeted<BTreeMap<String, Value>>,
-    ) -> Result<Budgeted<Value>, JsonReadError> {
+    ) -> Result<Budgeted<Value>, JSONReadError> {
         if fields.len() == 1 {
             if let Some(Value::Str(text)) =
                 fields.get(crate::json::JsonScalarProtocol::installed().number)
@@ -181,23 +181,23 @@ impl<'a> JsonValueDecoder<'a> {
         text: &str,
         field_root: bool,
         mut visitor: Option<&mut FieldVisitor<'_>>,
-    ) -> Result<Budgeted<Value>, JsonReadError> {
+    ) -> Result<Budgeted<Value>, JSONReadError> {
         self.control().check()?;
         let mut reader =
-            JsonReader::with_control(text, &self.control()).with_depth_limit(self.depth_limit);
+            JSONReader::with_control(text, &self.control()).with_depth_limit(self.depth_limit);
         let mut stack = BudgetedVec::new(self.memory);
         let mut root = None;
         let mut root_key = None;
         let mut first = true;
         while let Some(event) = reader.next_event()? {
-            if first && field_root && event.token != JsonToken::StartObject {
-                return Err(JsonReadError::InvalidJson);
+            if first && field_root && event.token != JSONToken::StartObject {
+                return Err(JSONReadError::InvalidJson);
             }
             first = false;
             let value = match event.token {
-                JsonToken::Null => self.scalar(Value::Null),
-                JsonToken::Bool(value) => self.scalar(Value::Bool(value)),
-                JsonToken::Number(text) => {
+                JSONToken::Null => self.scalar(Value::Null),
+                JSONToken::Bool(value) => self.scalar(Value::Bool(value)),
+                JSONToken::Number(text) => {
                     // serde_json's arbitrary-precision visitor first emits an unsigned primitive when the complete token fits u64.
                     if let Ok(value) = text.parse::<u64>() {
                         self.scalar(
@@ -207,11 +207,11 @@ impl<'a> JsonValueDecoder<'a> {
                         self.number(text)?
                     }
                 }
-                JsonToken::String(text) => {
+                JSONToken::String(text) => {
                     let (text, memory) = self.text(text)?.into_parts();
                     Budgeted::new(Value::Str(text), memory)
                 }
-                JsonToken::Key(text) => {
+                JSONToken::Key(text) => {
                     match stack.last_mut() {
                         Some(Container::VisitedFields) => {
                             root_key = Some(FieldName::read(text, self)?);
@@ -223,11 +223,11 @@ impl<'a> JsonValueDecoder<'a> {
                     }
                     continue;
                 }
-                JsonToken::StartArray => {
+                JSONToken::StartArray => {
                     stack.push(Container::Array(ArrayBuffer::new(self.memory)))?;
                     continue;
                 }
-                JsonToken::StartObject => {
+                JSONToken::StartObject => {
                     stack.push(if stack.is_empty() && visitor.is_some() {
                         Container::VisitedFields
                     } else {
@@ -235,13 +235,13 @@ impl<'a> JsonValueDecoder<'a> {
                     })?;
                     continue;
                 }
-                JsonToken::EndArray => {
+                JSONToken::EndArray => {
                     let Some(Container::Array(values)) = stack.pop() else {
                         unreachable!("array end event");
                     };
                     values.finish()
                 }
-                JsonToken::EndObject => match stack.pop() {
+                JSONToken::EndObject => match stack.pop() {
                     Some(Container::VisitedFields) => self.scalar(Value::Null),
                     Some(Container::Object(fields)) => {
                         let fields = fields.finish(&self.control())?;
@@ -266,7 +266,7 @@ impl<'a> JsonValueDecoder<'a> {
             }
         }
         self.control().check()?;
-        root.ok_or(JsonReadError::InvalidJson)
+        root.ok_or(JSONReadError::InvalidJson)
     }
 }
 
@@ -280,7 +280,7 @@ pub(super) fn primitive_number(text: &str) -> Option<Value> {
         .map(Value::Float)
 }
 
-impl From<ValueRetentionError> for JsonReadError {
+impl From<ValueRetentionError> for JSONReadError {
     fn from(error: ValueRetentionError) -> Self {
         match error {
             ValueRetentionError::Memory(error) => Self::Memory(error),

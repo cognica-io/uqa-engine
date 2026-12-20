@@ -6,7 +6,7 @@
 
 use super::{
     invalid, AssignmentStep as GenericAssignmentStep, AssignmentTarget, AssignmentTargets, Expr,
-    Input, InputError, JsonToken, MultipleAssignmentTargets as GenericMultipleAssignmentTargets,
+    Input, InputError, JSONToken, MultipleAssignmentTargets as GenericMultipleAssignmentTargets,
     Native, Parts, Stored, Values,
 };
 
@@ -21,10 +21,10 @@ stored_struct!(MultipleAssignmentTargets {
 impl Stored for AssignmentTarget {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
-        if matches!(token, JsonToken::String(_)) {
+        if matches!(token, JSONToken::String(_)) {
             let mut parts = Parts::new(input.control);
             let result = Self {
                 column: parts.take(input.text(token)?),
@@ -47,7 +47,7 @@ impl Stored for AssignmentTarget {
 impl Stored for AssignmentTargets {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let (text, depth) = input.encoded(token)?;

@@ -6,7 +6,7 @@
 
 //! Shared controlled entry points and nullable ACL paths.
 
-use super::{reader, Input, JsonToken, Result};
+use super::{reader, Input, JSONToken, Result};
 use crate::{
     memory::{Budgeted, MemoryBudget},
     CancellationToken,
@@ -16,7 +16,7 @@ pub(super) fn decode<'a, 'c, T>(
     bytes: &'a [u8],
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
-    operation: impl for<'r> FnOnce(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<T>,
+    operation: impl for<'r> FnOnce(&mut Input<'a, 'c, 'r>, JSONToken<'a>) -> Result<T>,
 ) -> Result<T> {
     let mut tokens = reader(bytes, memory, cancellation);
     let mut input = Input::new(&mut tokens, memory, cancellation);
@@ -28,10 +28,10 @@ pub(super) fn decode<'a, 'c, T>(
 
 pub(super) fn optional<'a, 'c, 'r, T>(
     input: &mut Input<'a, 'c, 'r>,
-    first: JsonToken<'a>,
-    entry: impl FnMut(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<Budgeted<T>>,
+    first: JSONToken<'a>,
+    entry: impl FnMut(&mut Input<'a, 'c, 'r>, JSONToken<'a>) -> Result<Budgeted<T>>,
 ) -> Result<Budgeted<Option<Vec<T>>>> {
-    if first == JsonToken::Null {
+    if first == JSONToken::Null {
         Ok(Budgeted::new(None, input.memory.empty_reservation()))
     } else {
         input

@@ -13,7 +13,7 @@ use crate::{
 };
 use std::io::Write;
 use uqa_core::{
-    json::{decode_json_string, JsonReader, JsonToken},
+    json::{decode_json_string, JSONReader, JSONToken},
     memory::Budgeted,
 };
 
@@ -59,11 +59,11 @@ fn column(
     bytes: &[u8],
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<Budgeted<String>>> {
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation());
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation());
     let value = super::input::next(&mut reader)?;
     let column = match value {
-        JsonToken::Null => None,
-        JsonToken::String(value) => Some(
+        JSONToken::Null => None,
+        JSONToken::String(value) => Some(
             decode_json_string(value, control.memory(), control.cancellation())
                 .map_err(super::input::json_error)?,
         ),

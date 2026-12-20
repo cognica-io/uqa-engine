@@ -14,7 +14,7 @@ use rusqlite::types::ValueRef;
 use serde::de::Error as _;
 use uqa_core::{
     catalog_acl::{input, RelationACLRevisions},
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{Budgeted, MemoryReservation, OwnedMap, ProductionControl},
 };
 use uqa_storage::{read_control::StorageReadControl, RelationSecurityRow};
@@ -218,10 +218,10 @@ pub(in crate::catalog) fn take<T>(value: Budgeted<T>, memory: &mut MemoryReserva
     value
 }
 
-fn json_error(error: JsonReadError) -> SQLiteError {
+fn json_error(error: JSONReadError) -> SQLiteError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         error => SQLiteError::Serde(serde_json::Error::custom(error)),
     }
 }

@@ -13,7 +13,7 @@ use crate::{
     read_control::StorageReadControl, RelationIdentity, StorageBackendResult, TableSchema,
 };
 use uqa_core::{
-    json::{decode_json_string, JsonEvent, JsonReader, JsonToken},
+    json::{decode_json_string, JSONEvent, JSONReader, JSONToken},
     memory::{Budgeted, OwnedMap},
 };
 
@@ -34,9 +34,9 @@ pub fn row(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<TableSchema>> {
     control.check()?;
-    let mut reader = JsonReader::from_slice(bytes, control.memory(), control.cancellation())
+    let mut reader = JSONReader::from_slice(bytes, control.memory(), control.cancellation())
         .with_ignored_string_escapes();
-    if next(&mut reader)?.token != JsonToken::StartObject {
+    if next(&mut reader)?.token != JSONToken::StartObject {
         return Err(invalid("expected a table catalog map"));
     }
     let mut seen = [false; 8];
@@ -51,10 +51,10 @@ pub fn row(
     let mut authority = OwnedMap::new();
     loop {
         let event = next(&mut reader)?;
-        if event.token == JsonToken::EndObject {
+        if event.token == JSONToken::EndObject {
             break;
         }
-        let JsonToken::Key(name) = event.token else {
+        let JSONToken::Key(name) = event.token else {
             return Err(invalid("expected a table catalog field"));
         };
         let name = decode_json_string(name, control.memory(), control.cancellation())
@@ -150,33 +150,33 @@ fn empty(control: &StorageReadControl) -> Budgeted<String> {
 }
 
 fn text(
-    token: JsonToken<'_>,
+    token: JSONToken<'_>,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<String>> {
-    let JsonToken::String(value) = token else {
+    let JSONToken::String(value) = token else {
         return Err(invalid("expected a table catalog string"));
     };
     decode_json_string(value, control.memory(), control.cancellation()).map_err(json_error)
 }
 
-fn next<'a>(reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<JsonEvent<'a>> {
+fn next<'a>(reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<JSONEvent<'a>> {
     reader
         .next_event()
         .map_err(json_error)?
         .ok_or_else(|| invalid("unexpected end of table catalog JSON"))
 }
 
-fn skip<'a>(first: &JsonEvent<'a>, reader: &mut JsonReader<'a, '_>) -> StorageBackendResult<usize> {
+fn skip<'a>(first: &JSONEvent<'a>, reader: &mut JSONReader<'a, '_>) -> StorageBackendResult<usize> {
     let mut end = first.range.end;
     let mut depth = usize::from(matches!(
         first.token,
-        JsonToken::StartArray | JsonToken::StartObject
+        JSONToken::StartArray | JSONToken::StartObject
     ));
     while depth != 0 {
         let event = next(reader)?;
         match event.token {
-            JsonToken::StartArray | JsonToken::StartObject => depth += 1,
-            JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+            JSONToken::StartArray | JSONToken::StartObject => depth += 1,
+            JSONToken::EndArray | JSONToken::EndObject => depth -= 1,
             _ => (),
         }
         end = event.range.end;

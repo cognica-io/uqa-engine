@@ -16,14 +16,14 @@ use crate::{
     },
 };
 use uqa_core::{
-    json::JsonToken,
+    json::JSONToken,
     memory::{BudgetedVec, Produced},
 };
 
 impl<'a> Input<'a, '_> {
     pub(super) fn typed_literal(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<Expr>, InputError> {
         let (mut value, mut ty, mut composite_source) = (None, None, None);
@@ -59,7 +59,7 @@ impl<'a> Input<'a, '_> {
 
     pub(super) fn composite_row(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         children: &mut BudgetedVec<Child<'a>>,
     ) -> Result<Produced<Expr>, InputError> {
         let (mut items, mut binding) = (None, None);
@@ -81,7 +81,7 @@ impl<'a> Input<'a, '_> {
 
     fn composite_row_binding(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<CompositeRowBinding>, InputError> {
         let (mut ty, mut attributes, mut layout, mut argument_types) = (None, None, None, None);
         self.closed_fields(
@@ -97,7 +97,7 @@ impl<'a> Input<'a, '_> {
                                 input.scalar(number::<i16>(token)?)
                             })?);
                     }
-                    2 if token == JsonToken::Null => (),
+                    2 if token == JSONToken::Null => (),
                     2 => layout = Some(input.composite_layout(token)?),
                     _ => {
                         argument_types = Some(
@@ -118,7 +118,7 @@ impl<'a> Input<'a, '_> {
         parts.finish(value)
     }
 
-    fn composite_layout(&mut self, token: JsonToken<'a>) -> Result<CompositeRowLayout, InputError> {
+    fn composite_layout(&mut self, token: JSONToken<'a>) -> Result<CompositeRowLayout, InputError> {
         let (mut width, mut implicit) = (0, false);
         self.closed_fields(token, &["width", "implicit"], [3, 3], |_, index, token| {
             if index == 0 {
@@ -133,7 +133,7 @@ impl<'a> Input<'a, '_> {
 
     fn composite_source(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Produced<CompositeConstantSource>, InputError> {
         let (mut value, mut descriptors) = (None, None);
@@ -160,7 +160,7 @@ impl<'a> Input<'a, '_> {
 
     fn composite_descriptor(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<CompositeTypeDescriptor>, InputError> {
         let (mut dropped, mut attributes) = (None, None);
         let (mut type_oid, mut relation_oid) = (0, 0);
@@ -195,7 +195,7 @@ impl<'a> Input<'a, '_> {
 
     fn composite_attribute(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<Produced<CompositeAttribute>, InputError> {
         let (mut name, mut ty) = (None, None);
         let (mut collation_oid, mut number_value) = (None, 0);
@@ -225,7 +225,7 @@ impl<'a> Input<'a, '_> {
 
     fn dropped_attribute(
         &mut self,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
     ) -> Result<DroppedCompositeAttribute, InputError> {
         let (mut number_value, mut length, mut alignment) = (0, 0, 0);
         self.fields(

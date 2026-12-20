@@ -374,8 +374,8 @@ struct FailingWork {
     memory_failure: bool,
 }
 
-impl JsonReadWork for FailingWork {
-    type Error = JsonReadError;
+impl JSONReadWork for FailingWork {
+    type Error = JSONReadError;
 
     async fn checkpoint(&mut self) -> Result<(), Self::Error> {
         self.visited += 1;

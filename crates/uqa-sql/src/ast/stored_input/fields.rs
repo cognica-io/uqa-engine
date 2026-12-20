@@ -4,15 +4,15 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Input, InputError, JsonToken};
+use super::{Input, InputError, JSONToken};
 
 impl<'a> Input<'a, '_> {
     pub fn fields(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: &[&str],
         required: u64,
-        field: impl FnMut(&mut Self, usize, JsonToken<'a>) -> Result<(), InputError>,
+        field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         self.fields_with_defaults(first, names, required, (1 << names.len()) - 1, field)
     }
@@ -20,32 +20,32 @@ impl<'a> Input<'a, '_> {
     /// Struct maps ignore unknown values; sequence forms retain every declared positional field.
     pub fn fields_with_defaults(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: &[&str],
         required: u64,
         sequence_required: u64,
-        field: impl FnMut(&mut Self, usize, JsonToken<'a>) -> Result<(), InputError>,
+        field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         self.field_set(first, names, [required, sequence_required], false, field)
     }
 
     pub fn closed_fields(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: &[&str],
         required: [u64; 2],
-        field: impl FnMut(&mut Self, usize, JsonToken<'a>) -> Result<(), InputError>,
+        field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         self.field_set(first, names, required, true, field)
     }
 
     fn field_set(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: &[&str],
         [required, sequence_required]: [u64; 2],
         reject_unknown: bool,
-        mut field: impl FnMut(&mut Self, usize, JsonToken<'a>) -> Result<(), InputError>,
+        mut field: impl FnMut(&mut Self, usize, JSONToken<'a>) -> Result<(), InputError>,
     ) -> Result<(), InputError> {
         let mut cursor =
             self.field_cursor(first, names, [required, sequence_required], reject_unknown)?;
@@ -55,8 +55,8 @@ impl<'a> Input<'a, '_> {
         Ok(())
     }
 
-    pub(super) fn content_number_fields(&self, token: JsonToken<'_>) -> bool {
-        let JsonToken::Number(text) = token else {
+    pub(super) fn content_number_fields(&self, token: JSONToken<'_>) -> bool {
+        let JSONToken::Number(text) = token else {
             return false;
         };
         self.content_numbers && uqa_core::json::IntegerToken::from_lexeme(text.as_bytes()).is_none()

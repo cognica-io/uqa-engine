@@ -13,7 +13,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_identity::CatalogObjectIdentity,
-    json::JsonToken,
+    json::JSONToken,
     memory::{Produced, ProductionControl},
 };
 
@@ -56,7 +56,7 @@ pub async fn metadata_with_work<'a, W: Work + Send>(
     };
     let mut result = IndexMetadata::default();
     let mut seen = FieldSet::new(IndexField::NAMES);
-    let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
+    let mut input = Input::begin(text, JSONToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
         match IndexField::ORDER[seen.field(&key)?] {
             IndexField::Catalog if value != "null" => {
@@ -101,7 +101,7 @@ async fn catalog<W: Work + Send>(
     let mut identity = None;
     let mut table_object_id = None;
     let mut physical_key = None;
-    let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
+    let mut input = Input::begin(text, JSONToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
         match seen.field(&key)? {
             0 => identity = Some(address(value, control, work).await?),
@@ -132,7 +132,7 @@ async fn address<W: Work + Send>(
     let mut seen = FieldSet::new(&["object_id", "oid"]);
     let mut object = None;
     let mut oid = None;
-    let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
+    let mut input = Input::begin(text, JSONToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
         match seen.field(&key)? {
             0 => object = Some(object_id(value, control, work).await?),
@@ -154,7 +154,7 @@ async fn relationships<W: Work + Send>(
 ) -> Result<IndexRelationships, SQLError> {
     let mut seen = FieldSet::new(&["owning_constraint", "parent_index"]);
     let mut result = IndexRelationships::default();
-    let mut input = Input::begin(text, JsonToken::StartObject, control, work).await?;
+    let mut input = Input::begin(text, JSONToken::StartObject, control, work).await?;
     while let Some((key, value)) = input.field(work).await? {
         let field = seen.field(&key)?;
         let id = if value == "null" {
@@ -190,7 +190,7 @@ impl<'a, 'c> ColumnKeys<'a, 'c> {
         work: &mut W,
     ) -> Result<Self, SQLError> {
         Ok(Self {
-            input: Input::begin(text, JsonToken::StartArray, control, work).await?,
+            input: Input::begin(text, JSONToken::StartArray, control, work).await?,
             complete: false,
         })
     }

@@ -129,7 +129,7 @@ fn durable_named_acl_input_retires_partial_fields_and_denied_allocations() {
     cancellation.cancel();
     assert!(matches!(
         legacy_entries(b"null", &memory, &cancellation),
-        Err(crate::json::JsonReadError::Cancelled(_))
+        Err(crate::json::JSONReadError::Cancelled(_))
     ));
     assert_eq!(memory.used(), 0);
 }

@@ -9,8 +9,8 @@
 use super::super::JsonValue;
 use crate::{
     json::{
-        parse_json_integer, JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError,
-        JsonReadWork, JsonSyntaxError, JsonSyntaxKind,
+        parse_json_integer, JSONReadError, JSONReadWork, JsonDiagnostic, JsonInputError,
+        JsonPosition, JsonSyntaxError, JsonSyntaxKind,
     },
     memory::ProductionControl,
 };
@@ -18,7 +18,7 @@ use crate::{
 macro_rules! integer {
     ($name:ident, $ty:ty) => {
         #[doc = concat!("Read a typed `", stringify!($ty), "` from a complete generic value without allocating scalar storage or a physical source position.")]
-        pub async fn $name<W: JsonReadWork<Error = JsonReadError>>(
+        pub async fn $name<W: JSONReadWork<Error = JSONReadError>>(
             self,
             control: &ProductionControl<'_>,
             work: &mut W,
@@ -30,14 +30,14 @@ macro_rules! integer {
 
 impl JsonValue<'_> {
     /// Read the arbitrary-precision generic number's direct f64 visitor. This is distinct from text parsing and content buffering: the public number visitor uses Rust's scalar conversion, including signed zero and infinity on overflow.
-    pub async fn read_f64_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_f64_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<f64, JsonInputError> {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         if let Some(text) = self.number_text() {
             return text.parse().map_err(|_| {
                 JsonDiagnostic::from(JsonSyntaxError {
@@ -64,16 +64,16 @@ impl JsonValue<'_> {
 
     async fn integer_with_work<
         T: std::str::FromStr<Err = std::num::ParseIntError>,
-        W: JsonReadWork<Error = JsonReadError>,
+        W: JSONReadWork<Error = JSONReadError>,
     >(
         self,
         expected: &'static str,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<T, JsonInputError> {
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         if let Some(text) = self.number_text() {
             if let Some(value) = parse_json_integer(text) {
                 return Ok(value);
@@ -95,7 +95,7 @@ impl JsonValue<'_> {
 macro_rules! buffered_integer {
     ($name:ident, $ty:ty) => {
         #[doc = concat!("Read a `", stringify!($ty), "` after generic content buffering, preserving native numeric visitor range errors.")]
-        pub async fn $name<W: JsonReadWork<Error = JsonReadError>>(
+        pub async fn $name<W: JSONReadWork<Error = JSONReadError>>(
             self, control: &ProductionControl<'_>, work: &mut W,
         ) -> Result<$ty, JsonInputError> {
             self.buffered_integer_with_work(stringify!($ty), control, work).await
@@ -114,7 +114,7 @@ impl JsonValue<'_> {
 
     async fn buffered_integer_with_work<
         T: TryFrom<u64> + TryFrom<i64>,
-        W: JsonReadWork<Error = JsonReadError>,
+        W: JSONReadWork<Error = JSONReadError>,
     >(
         self,
         expected: &'static str,
@@ -122,9 +122,9 @@ impl JsonValue<'_> {
         work: &mut W,
     ) -> Result<T, JsonInputError> {
         use super::super::project::numbers::{observe, Observation};
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         if let Some(text) = self.number_text() {
             match observe(text) {
                 Observation::Unsigned(value) => {
@@ -150,15 +150,15 @@ impl JsonValue<'_> {
     }
 
     /// Read the float visitor retained by generic content buffering, including native-width integer conversion.
-    pub async fn read_buffered_f32_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_buffered_f32_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<f32, JsonInputError> {
         use super::super::project::numbers::{observe, Observation};
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         work.checkpoint().await?;
-        control.check().map_err(JsonReadError::from)?;
+        control.check().map_err(JSONReadError::from)?;
         if let Some(text) = self.number_text() {
             match observe(text) {
                 Observation::Unsigned(value) => return Ok(value as f32),
@@ -177,7 +177,7 @@ impl JsonValue<'_> {
 
 impl JsonValue<'_> {
     /// Read a nonzero identity at its direct generic-value boundary.
-    pub async fn read_nonzero_u32_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_nonzero_u32_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -191,7 +191,7 @@ impl JsonValue<'_> {
     }
 
     /// Read the same nonzero identity after generic content buffering.
-    pub async fn read_buffered_nonzero_u32_with_work<W: JsonReadWork<Error = JsonReadError>>(
+    pub async fn read_buffered_nonzero_u32_with_work<W: JSONReadWork<Error = JSONReadError>>(
         self,
         control: &ProductionControl<'_>,
         work: &mut W,

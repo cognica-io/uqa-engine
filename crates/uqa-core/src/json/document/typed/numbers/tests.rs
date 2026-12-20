@@ -5,7 +5,7 @@
 //
 
 use crate::{
-    json::{JsonDocument, JsonInputError, JsonReadError, JsonReadWork, JsonScalarProtocol},
+    json::{JSONReadError, JSONReadWork, JsonDocument, JsonInputError, JsonScalarProtocol},
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
 };
@@ -102,9 +102,9 @@ fn generic_document_typed_integers_preserve_each_width_and_value_diagnostics() {
 }
 
 struct CancelAtCheckpoint(CancellationToken);
-impl JsonReadWork for CancelAtCheckpoint {
-    type Error = JsonReadError;
-    async fn checkpoint(&mut self) -> Result<(), JsonReadError> {
+impl JSONReadWork for CancelAtCheckpoint {
+    type Error = JSONReadError;
+    async fn checkpoint(&mut self) -> Result<(), JSONReadError> {
         self.0.cancel();
         Ok(())
     }

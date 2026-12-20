@@ -8,7 +8,7 @@
 
 use super::{columns::Builder, ColumnStatistics, ColumnStats};
 use uqa_core::{
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{
         Budgeted, MemoryBudget, MemoryReservation, Produced, ProductionControl, ProductionVec,
     },
@@ -47,7 +47,7 @@ pub enum StoredColumnStatsError {
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
-    Input(#[from] JsonReadError),
+    Input(#[from] JSONReadError),
     #[error(transparent)]
     Resource(#[from] ValueRetentionError),
     #[error(transparent)]

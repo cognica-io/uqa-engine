@@ -5,7 +5,7 @@
 //
 
 use super::special::read_sequence_restart;
-use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
+use super::{invalid, Input, InputError, JSONToken, Native, Parts, Stored, Values};
 use crate::ast::relation_lifecycle::{
     AlterForeignTableAction, AlterSequence, AlterViewAction, AlterViewKind, AlterViewStmt,
     CreateSequence, DatabasePrivilege, DatabaseRevokeBehavior, DropColumnAction,

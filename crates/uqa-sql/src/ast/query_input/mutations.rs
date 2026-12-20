@@ -5,7 +5,7 @@
 //
 
 use super::{
-    invalid, DeleteStmt, Input, InputError, InsertStmt, JsonToken, MergeStmt,
+    invalid, DeleteStmt, Input, InputError, InsertStmt, JSONToken, MergeStmt,
     MergeTargetColumnBinding, MergeWhen, Native, OnConflict, OnConflictAction, Parts,
     ReturningAliases, Stored, UpdateStmt, Values,
 };
@@ -91,14 +91,14 @@ stored_struct!(InferenceQualifiers {
 impl Stored for crate::ast::ConflictTargetConstraint {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut parts = Parts::new(input.control);
         let value = match token {
-            JsonToken::Null => Self::Unqualified,
-            JsonToken::String(_) => Self::Named(parts.take(input.stored(token, values)?)),
-            JsonToken::StartObject => {
+            JSONToken::Null => Self::Unqualified,
+            JSONToken::String(_) => Self::Named(parts.take(input.stored(token, values)?)),
+            JSONToken::StartObject => {
                 Self::from(parts.take(input.stored::<InferenceQualifiers>(token, values)?))
             }
             _ => Self::Collations(parts.take(input.stored(token, values)?)),
@@ -136,7 +136,7 @@ stored_enum!(MergeWhen {
 impl Stored for MergeTargetColumnBinding {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let mut object_id = None;
@@ -174,7 +174,7 @@ impl Stored for MergeTargetColumnBinding {
 impl Stored for OwnedMap<String, MergeTargetColumnBinding> {
     fn read<'a>(
         input: &mut Input<'a, '_>,
-        token: JsonToken<'a>,
+        token: JSONToken<'a>,
         values: &Values<'_>,
     ) -> Result<Native<Self>, InputError> {
         let control = input.control;

@@ -6,7 +6,7 @@
 
 //! Analysis owns native value allocations; Core retains lexical and public scalar boundaries.
 
-use super::{Error, Input, InputError, JsonReadError, JsonToken, Produced, Scheduler, Value, Work};
+use super::{Error, Input, InputError, JSONReadError, JSONToken, Produced, Scheduler, Value, Work};
 use std::{future::Future, pin::Pin};
 use uqa_core::json::{
     read_json_number_text, validate_raw_json_text, JsonScalarProtocol, ScalarKind,
@@ -48,15 +48,15 @@ impl Input<'_> {
                     .await?
                     .expect("generic input expects one value");
                 match token {
-                    JsonToken::StartArray => {
+                    JSONToken::StartArray => {
                         stack.push(Frame::Array(Vec::new()));
                         continue;
                     }
-                    JsonToken::StartObject => {
+                    JSONToken::StartObject => {
                         stack.push(Frame::Object(serde_json::Map::new(), None));
                         continue;
                     }
-                    JsonToken::Key(encoded) => {
+                    JSONToken::Key(encoded) => {
                         let name = self.model_string(encoded, work).await?;
                         let Some(Frame::Object(values, pending)) = stack.last_mut() else {
                             unreachable!("object key")
@@ -69,25 +69,25 @@ impl Input<'_> {
                         }
                         continue;
                     }
-                    JsonToken::EndArray => {
+                    JSONToken::EndArray => {
                         let Some(Frame::Array(values)) = stack.pop() else {
                             unreachable!("matching array")
                         };
                         Value::Array(values)
                     }
-                    JsonToken::EndObject => {
+                    JSONToken::EndObject => {
                         let Some(Frame::Object(values, None)) = stack.pop() else {
                             unreachable!("complete object")
                         };
                         Value::Object(values)
                     }
-                    JsonToken::Null => Value::Null,
-                    JsonToken::Bool(value) => Value::Bool(value),
-                    JsonToken::String(encoded) => {
+                    JSONToken::Null => Value::Null,
+                    JSONToken::Bool(value) => Value::Bool(value),
+                    JSONToken::String(encoded) => {
                         Value::String(self.model_string(encoded, work).await?)
                     }
                     // The public numeric constructor retains its existing atomic conversion boundary.
-                    JsonToken::Number(encoded) => Value::Number(serde_json::from_slice(encoded)?),
+                    JSONToken::Number(encoded) => Value::Number(serde_json::from_slice(encoded)?),
                 }
             };
             match stack.last_mut() {
@@ -175,12 +175,12 @@ fn retain<'a, E: InputError + 'a>(
 ) -> Result<Raw<'a, E>, Error<E>> {
     let memory = control
         .reserve(size_of_val(&future))
-        .map_err(JsonReadError::from)?;
+        .map_err(JSONReadError::from)?;
     let future: Pin<Box<dyn Future<Output = Result<Value, Error<E>>> + Send + 'a>> =
         Box::pin(future);
     control
         .finish(future, memory)
-        .map_err(|error| JsonReadError::from(error).into())
+        .map_err(|error| JSONReadError::from(error).into())
 }
 
 fn raw<'a, E: InputError + 'a, W: Work<E> + 'a>(

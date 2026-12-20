@@ -56,7 +56,7 @@ macro_rules! fields {
     ($input:ident, $token:ident, $values:ident, $make:ident $(::$variant:ident)? { $($field:ident : $mode:ident $(($default:expr))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flatten:expr))?) => {{
         fn read_fields<'a>(
             input: &mut Input<'a, '_>,
-            token: JsonToken<'a>,
+            token: JSONToken<'a>,
             values: &Values<'_>,
         ) -> Result<Native<$make>, InputError> {
             $(let mut $field = None;)*
@@ -93,7 +93,7 @@ macro_rules! fields {
 
 macro_rules! stored_variant {
     ($input:ident, $values:ident, $object:ident, $ty:ident::$variant:ident) => {{
-        if $object && $input.next()? != JsonToken::Null { return Err(invalid()); }
+        if $object && $input.next()? != JSONToken::Null { return Err(invalid()); }
         fn construct(input: &Input<'_, '_>) -> Result<Native<$ty>, InputError> {
             Parts::new(input.control).finish($ty::$variant)
         }
@@ -332,7 +332,7 @@ macro_rules! stored_enum {
             $(stored_pattern!($ty::$variant $(($value))? $({ $($field: $mode $(($($argument)*))?),* })? $(=> $reader)?))|* $( $(| stored_pattern!($ty::$skip $($skip_payload)?))* )? => (),
         };
         impl Stored for $ty {
-            fn read<'a>(input: &mut Input<'a, '_>, token: JsonToken<'a>, values: &Values<'_>) -> Result<Native<Self>, InputError> {
+            fn read<'a>(input: &mut Input<'a, '_>, token: JSONToken<'a>, values: &Values<'_>) -> Result<Native<Self>, InputError> {
                 let _ = values;
                 let (tag, object) = input.tag(token)?;
                 let result = match tag.as_str() {
@@ -357,7 +357,7 @@ macro_rules! stored_struct {
     };
     ($ty:ident $(as $owner:ident)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })?) => {
         impl Stored for $ty {
-            fn read<'a>(input: &mut Input<'a, '_>, token: JsonToken<'a>, values: &Values<'_>) -> Result<Native<Self>, InputError> {
+            fn read<'a>(input: &mut Input<'a, '_>, token: JSONToken<'a>, values: &Values<'_>) -> Result<Native<Self>, InputError> {
                 fields!(input, token, values, $ty { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })?)
             }
         }

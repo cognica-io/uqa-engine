@@ -7,7 +7,7 @@
 //! Unversioned documents retain the historical JSON normalization, tagged-value conversion and byte-array preference in that order.
 
 use uqa_core::{
-    json::{decode_json_string, JsonReader, JsonToken, ScalarKind},
+    json::{decode_json_string, JSONReader, JSONToken, ScalarKind},
     memory::{Budgeted, BudgetedVec},
     Value,
 };
@@ -82,13 +82,13 @@ fn with_document_members<R>(
     control: &StorageReadControl,
     visit: &mut impl FnMut(&[Member<'_>]) -> StorageBackendResult<R>,
 ) -> StorageBackendResult<R> {
-    let mut reader = JsonReader::new(input, control.memory(), control.cancellation());
+    let mut reader = JSONReader::new(input, control.memory(), control.cancellation());
     if !matches!(
         reader
             .next_event()
             .map_err(read_error)?
             .map(|event| event.token),
-        Some(JsonToken::StartObject)
+        Some(JSONToken::StartObject)
     ) {
         return Err(other_error(
             "persisted KeyValue document is not a JSON object",
@@ -119,15 +119,15 @@ fn value(
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<Value>> {
     control.check()?;
-    let mut reader = JsonReader::new(input, control.memory(), control.cancellation());
+    let mut reader = JSONReader::new(input, control.memory(), control.cancellation());
     let event = reader
         .next_event()
         .map_err(read_error)?
         .ok_or_else(|| invalid_json("missing legacy document value"))?;
     match event.token {
-        JsonToken::StartObject => object(input, mode, control),
-        JsonToken::StartArray => array(input, mode, control),
-        JsonToken::Number(text) => number(text, mode, control),
+        JSONToken::StartObject => object(input, mode, control),
+        JSONToken::StartArray => array(input, mode, control),
+        JSONToken::Number(text) => number(text, mode, control),
         _ => decoder(control).value(input).map_err(read_error),
     }
 }

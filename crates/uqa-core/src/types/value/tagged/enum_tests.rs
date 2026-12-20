@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{json::JsonReadError, memory::MemoryBudget, JsonValueDecoder};
+use crate::{json::JSONReadError, memory::MemoryBudget, JsonValueDecoder};
 
 fn label(type_oid: u32, key: &[u8]) -> Value {
     Value::Enum(EnumValue::new(
@@ -14,7 +14,7 @@ fn label(type_oid: u32, key: &[u8]) -> Value {
     ))
 }
 
-fn decode_controlled(text: &str) -> Result<Value, JsonReadError> {
+fn decode_controlled(text: &str) -> Result<Value, JSONReadError> {
     let memory = MemoryBudget::new(1 << 20);
     let cancellation = CancellationToken::new();
     let value = JsonValueDecoder::new(&memory, &cancellation).value(text)?;
@@ -115,7 +115,7 @@ fn malformed_enum_carriers_are_typed_failures() {
         assert!(error.contains("malformed enum value"), "{text}: {error}");
         assert!(error.contains(reason), "{text}: {error}");
         match decode_controlled(text) {
-            Err(JsonReadError::Malformed {
+            Err(JSONReadError::Malformed {
                 kind: "enum",
                 reason: actual,
             }) => {

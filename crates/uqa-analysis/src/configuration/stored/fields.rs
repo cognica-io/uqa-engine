@@ -6,7 +6,7 @@
 
 use super::{
     cursor::{Cursor, Raw},
-    decode_json_string_from, invalid, AsyncImageInput, JsonToken, Result,
+    decode_json_string_from, invalid, AsyncImageInput, JSONToken, Result,
 };
 
 pub(super) struct Fields<'a, 'c> {
@@ -25,8 +25,8 @@ impl<'a, 'c> Fields<'a, 'c> {
     ) -> Result<Self> {
         let mut cursor = Cursor::scalar(raw, work)?;
         let object = match cursor.next(work).await?.token {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid()),
         };
         cursor.enter()?;
@@ -54,9 +54,9 @@ impl<'a, 'c> Fields<'a, 'c> {
             let event = self.cursor.next(work).await?;
             if event.token
                 == if self.object {
-                    JsonToken::EndObject
+                    JSONToken::EndObject
                 } else {
-                    JsonToken::EndArray
+                    JSONToken::EndArray
                 }
             {
                 self.cursor.end(work).await?;
@@ -71,7 +71,7 @@ impl<'a, 'c> Fields<'a, 'c> {
                 self.index += 1;
                 return Ok(Some((index, value)));
             }
-            let JsonToken::Key(bytes) = event.token else {
+            let JSONToken::Key(bytes) = event.token else {
                 return Err(invalid());
             };
             let key = decode_json_string_from(bytes, work).await?;
@@ -107,8 +107,8 @@ pub(super) async fn tag(
 ) -> Result<&'static str> {
     let mut cursor = Cursor::scalar(raw, work)?;
     let object = match cursor.next(work).await?.token {
-        JsonToken::StartObject => true,
-        JsonToken::StartArray => false,
+        JSONToken::StartObject => true,
+        JSONToken::StartArray => false,
         _ => return Err(invalid()),
     };
     cursor.enter()?;
@@ -117,15 +117,15 @@ pub(super) async fn tag(
         let event = cursor.next(work).await?;
         if event.token
             == if object {
-                JsonToken::EndObject
+                JSONToken::EndObject
             } else {
-                JsonToken::EndArray
+                JSONToken::EndArray
             }
         {
             break;
         }
         let (is_tag, first) = if object {
-            let JsonToken::Key(bytes) = event.token else {
+            let JSONToken::Key(bytes) = event.token else {
                 return Err(invalid());
             };
             let key = decode_json_string_from(bytes, work).await?;
@@ -139,7 +139,7 @@ pub(super) async fn tag(
             if selected.is_some() {
                 return Err(invalid());
             }
-            let JsonToken::String(bytes) = first.token else {
+            let JSONToken::String(bytes) = first.token else {
                 return Err(invalid());
             };
             let value = decode_json_string_from(bytes, work).await?;

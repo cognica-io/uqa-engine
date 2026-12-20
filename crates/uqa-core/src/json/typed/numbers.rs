@@ -7,7 +7,7 @@
 //! Typed numbers preserve the public scalar parser's classifications and consumed boundary.
 
 use super::{
-    AsyncImageInput, JsonDiagnostic, JsonInputError, JsonReadError, JsonReadWork, JsonReader,
+    AsyncImageInput, JSONReadError, JSONReadWork, JSONReader, JsonDiagnostic, JsonInputError,
     JsonSyntaxKind, ProductionControl, ReadStep,
 };
 use serde::{de, Deserializer};
@@ -91,7 +91,7 @@ impl Width {
     }
 }
 
-fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize), JsonReadError> {
+fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize), JSONReadError> {
     let mut parser = serde_json::Deserializer::from_slice(input);
     let visitor = Observe(width.expected());
     let number = match width {
@@ -108,7 +108,7 @@ fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize)
                 bytes: [0; 128],
                 length: 0,
             };
-            write!(message, "{error}").map_err(|_| JsonReadError::InvalidJson)?;
+            write!(message, "{error}").map_err(|_| JSONReadError::InvalidJson)?;
             let message = &message.bytes[..message.length];
             let kind = if error.is_eof() {
                 JsonSyntaxKind::EndOfValue
@@ -117,7 +117,7 @@ fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize)
             } else if message.starts_with(JsonSyntaxKind::NumberOutOfRange.message().as_bytes()) {
                 JsonSyntaxKind::NumberOutOfRange
             } else {
-                return Err(JsonReadError::InvalidJson);
+                return Err(JSONReadError::InvalidJson);
             };
             Err(Syntax {
                 kind,
@@ -129,7 +129,7 @@ fn observe(input: &[u8], width: Width) -> Result<(Result<Number, Syntax>, usize)
     Ok((number, consumed))
 }
 
-impl JsonReader<'_, '_> {
+impl JSONReader<'_, '_> {
     /// Read a direct f64 scalar through the public text parser. Its integer-to-float and decimal conversion remain distinct from generic-value number projection.
     pub async fn read_f64_from(
         &mut self,
@@ -141,7 +141,7 @@ impl JsonReader<'_, '_> {
             .map_err(|error| error.retain_syntax(self))
     }
 
-    pub async fn read_f64_with_work<W: JsonReadWork>(
+    pub async fn read_f64_with_work<W: JSONReadWork>(
         &mut self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -173,7 +173,7 @@ impl JsonReader<'_, '_> {
     }
 
     /// Read the original unsigned 32-bit scalar through the caller's work and error channels.
-    pub async fn read_u32_with_work<W: JsonReadWork>(
+    pub async fn read_u32_with_work<W: JSONReadWork>(
         &mut self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -188,7 +188,7 @@ impl JsonReader<'_, '_> {
     }
 
     /// Read the original unsigned byte scalar, retaining its own public scalar parser and range diagnostics.
-    pub async fn read_u8_with_work<W: JsonReadWork>(
+    pub async fn read_u8_with_work<W: JSONReadWork>(
         &mut self,
         control: &ProductionControl<'_>,
         work: &mut W,
@@ -202,7 +202,7 @@ impl JsonReader<'_, '_> {
         Ok(u8::try_from(value).expect("validated u8"))
     }
 
-    async fn read_unsigned_with_work<W: JsonReadWork>(
+    async fn read_unsigned_with_work<W: JSONReadWork>(
         &mut self,
         width: Width,
         control: &ProductionControl<'_>,
@@ -227,7 +227,7 @@ impl JsonReader<'_, '_> {
         }
     }
 
-    async fn read_number_with_work<W: JsonReadWork>(
+    async fn read_number_with_work<W: JSONReadWork>(
         &mut self,
         width: Width,
         control: &ProductionControl<'_>,
@@ -237,7 +237,7 @@ impl JsonReader<'_, '_> {
         W::Error: From<JsonDiagnostic>,
     {
         if !matches!(self.next_step(work, false).await?, ReadStep::Value) {
-            return Err(JsonReadError::InvalidJson.into());
+            return Err(JSONReadError::InvalidJson.into());
         }
         let expected = width.expected();
         if !matches!(self.peek(), Some(b'-' | b'0'..=b'9')) {
@@ -249,7 +249,7 @@ impl JsonReader<'_, '_> {
         let start = self.position();
         let scratch = control
             .reserve(SCALAR_SCRATCH)
-            .map_err(JsonReadError::from)?;
+            .map_err(JSONReadError::from)?;
         let (number, consumed) = observe(&self.input[self.position..], width)?;
         drop(scratch);
         for _ in 0..consumed {

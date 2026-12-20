@@ -9,7 +9,7 @@
 use super::super::super::PathDeclaration;
 use uqa_core::{
     image_io::AsyncImageInput,
-    json::{decode_json_string_from, JsonDiagnostic, JsonInputError, JsonReader, JsonToken},
+    json::{decode_json_string_from, JSONReader, JSONToken, JsonDiagnostic, JsonInputError},
     memory::{Budgeted, BudgetedString, BudgetedVec, MemoryReservation, ProductionControl},
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
@@ -41,7 +41,7 @@ impl Definition {
 }
 
 async fn start_array(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<()> {
     let event = reader
@@ -49,7 +49,7 @@ async fn start_array(
         .await
         .map_err(|error| JsonInputError::from_reader(reader, error))?
         .ok_or(JsonInputError::Invalid)?;
-    if event.token == JsonToken::StartArray {
+    if event.token == JSONToken::StartArray {
         return Ok(());
     }
     Err(
@@ -60,7 +60,7 @@ async fn start_array(
 }
 
 async fn has_element(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<bool> {
     reader
@@ -70,7 +70,7 @@ async fn has_element(
 }
 
 async fn label(
-    reader: &mut JsonReader<'_, '_>,
+    reader: &mut JSONReader<'_, '_>,
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<Budgeted<String>> {
     let event = reader
@@ -78,7 +78,7 @@ async fn label(
         .await
         .map_err(|error| JsonInputError::from_reader(reader, error))?
         .ok_or(JsonInputError::Invalid)?;
-    let JsonToken::String(encoded) = event.token else {
+    let JSONToken::String(encoded) = event.token else {
         return Err(JsonDiagnostic::invalid_type_from(
             event.token,
             reader.position(),
@@ -132,7 +132,7 @@ pub(super) async fn read(
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<Definition> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
-    let mut reader = JsonReader::with_control(text, &control).with_depth_limit(127);
+    let mut reader = JSONReader::with_control(text, &control).with_depth_limit(127);
     start_array(&mut reader, input).await?;
     let mut outer = BudgetedVec::new(input.memory);
     let mut output = BudgetedString::new(input.memory);

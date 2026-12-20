@@ -9,7 +9,7 @@
 use super::StoredFunctionSite;
 use crate::SQLError;
 use uqa_core::{
-    json::{decode_json_string_with_work, JsonReadError, JsonReadWork, JsonReader, JsonToken},
+    json::{decode_json_string_with_work, JSONReadError, JSONReadWork, JSONReader, JSONToken},
     memory::{BudgetedVec, Produced, ProductionControl},
 };
 
@@ -214,16 +214,16 @@ impl Frame {
     }
 }
 
-fn json_error(error: JsonReadError) -> SQLError {
+fn json_error(error: JSONReadError) -> SQLError {
     match error {
-        JsonReadError::Memory(error) => error.into(),
-        JsonReadError::Cancelled(error) => error.into(),
+        JSONReadError::Memory(error) => error.into(),
+        JSONReadError::Cancelled(error) => error.into(),
         _ => SQLError::Internal("invalid stored query representation".into()),
     }
 }
 
 /// Observe runtime function lookups in the existing durable lowered-query representation. The physical reader and SQL scratch share the caller's byte/poll and allocation controls. Object field order is immaterial. No query, application callback or SQL literal is evaluated.
-pub async fn visit_stored_query_json_runtime_calls<W: JsonReadWork<Error = JsonReadError>>(
+pub async fn visit_stored_query_json_runtime_calls<W: JSONReadWork<Error = JSONReadError>>(
     bytes: &[u8],
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -233,7 +233,7 @@ pub async fn visit_stored_query_json_runtime_calls<W: JsonReadWork<Error = JsonR
 }
 
 pub(crate) async fn visit_expression_plan_json_runtime_calls<
-    W: JsonReadWork<Error = JsonReadError>,
+    W: JSONReadWork<Error = JSONReadError>,
 >(
     bytes: &[u8],
     control: &ProductionControl<'_>,
@@ -243,35 +243,35 @@ pub(crate) async fn visit_expression_plan_json_runtime_calls<
     visit_json_runtime_calls(bytes, Role::ExpressionPlan, control, work, visit).await
 }
 
-async fn visit_json_runtime_calls<W: JsonReadWork<Error = JsonReadError>>(
+async fn visit_json_runtime_calls<W: JSONReadWork<Error = JSONReadError>>(
     bytes: &[u8],
     root: Role,
     control: &ProductionControl<'_>,
     work: &mut W,
     visit: &mut (impl FnMut(&str, StoredFunctionSite) -> Result<(), SQLError> + Send),
 ) -> Result<(), SQLError> {
-    let mut input = JsonReader::from_slice_with_control(bytes, control);
+    let mut input = JSONReader::from_slice_with_control(bytes, control);
     let mut frames = BudgetedVec::<Frame>::new(control.budget().expect("admitted stored query"));
     let mut ignored = 0usize;
     while let Some(event) = input.next_event_with_work(work).await.map_err(json_error)? {
         work.checkpoint().await.map_err(json_error)?;
         if ignored != 0 {
             match event.token {
-                JsonToken::StartArray | JsonToken::StartObject => ignored += 1,
-                JsonToken::EndArray | JsonToken::EndObject => ignored -= 1,
+                JSONToken::StartArray | JSONToken::StartObject => ignored += 1,
+                JSONToken::EndArray | JSONToken::EndObject => ignored -= 1,
                 _ => (),
             }
             continue;
         }
         match event.token {
-            JsonToken::Key(key) => {
+            JSONToken::Key(key) => {
                 let frame = frames.last_mut().expect("JSON object");
                 let key = decode_json_string_with_work(key, control, work)
                     .await
                     .map_err(json_error)?;
                 frame.field = frame.role.field(&key);
             }
-            JsonToken::EndArray | JsonToken::EndObject => {
+            JSONToken::EndArray | JSONToken::EndObject => {
                 let frame = frames.pop().expect("JSON container");
                 if frame.role == Role::Binding && frame.selected {
                     frames.last_mut().expect("call owning binding").selected = true;
@@ -280,7 +280,7 @@ async fn visit_json_runtime_calls<W: JsonReadWork<Error = JsonReadError>>(
                     if !frame.selected {
                         let name = frame
                             .name
-                            .ok_or_else(|| json_error(JsonReadError::InvalidJson))?;
+                            .ok_or_else(|| json_error(JSONReadError::InvalidJson))?;
                         visit(&name, site)?;
                     }
                 }
@@ -296,13 +296,13 @@ async fn visit_json_runtime_calls<W: JsonReadWork<Error = JsonReadError>>(
                     if let Some(index) = &mut frame.index {
                         *index += 1;
                     }
-                    if field == Role::Selected && !matches!(token, JsonToken::Null)
-                        || field == Role::Builtin && matches!(token, JsonToken::Bool(true))
+                    if field == Role::Selected && !matches!(token, JSONToken::Null)
+                        || field == Role::Builtin && matches!(token, JSONToken::Bool(true))
                     {
                         frame.selected = true;
                     }
                     if field == Role::Name {
-                        if let JsonToken::String(name) = token {
+                        if let JSONToken::String(name) = token {
                             frame.name = Some(
                                 decode_json_string_with_work(name, control, work)
                                     .await
@@ -311,11 +311,11 @@ async fn visit_json_runtime_calls<W: JsonReadWork<Error = JsonReadError>>(
                         }
                     }
                 }
-                if matches!(token, JsonToken::StartArray | JsonToken::StartObject) {
+                if matches!(token, JSONToken::StartArray | JSONToken::StartObject) {
                     match field {
                         Role::Ignored | Role::Selected => ignored = 1,
                         _ => frames
-                            .push(Frame::new(field, matches!(token, JsonToken::StartArray)))?,
+                            .push(Frame::new(field, matches!(token, JSONToken::StartArray)))?,
                     }
                 }
             }

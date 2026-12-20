@@ -6,7 +6,7 @@
 
 //! Container cursors retain declaration position while a native child constructor is pending.
 
-use super::{invalid, Input, InputError, JsonToken, Produced};
+use super::{invalid, Input, InputError, JSONToken, Produced};
 
 pub(crate) struct ArrayCursor {
     complete: bool,
@@ -32,8 +32,8 @@ enum FieldContainer {
 }
 
 impl<'a> Input<'a, '_> {
-    pub(crate) fn array_cursor(&mut self, first: JsonToken<'a>) -> Result<ArrayCursor, InputError> {
-        if first != JsonToken::StartArray {
+    pub(crate) fn array_cursor(&mut self, first: JSONToken<'a>) -> Result<ArrayCursor, InputError> {
+        if first != JSONToken::StartArray {
             return Err(invalid());
         }
         self.enter()?;
@@ -42,9 +42,9 @@ impl<'a> Input<'a, '_> {
 
     pub(crate) fn object_cursor(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
     ) -> Result<ObjectCursor, InputError> {
-        if first != JsonToken::StartObject {
+        if first != JSONToken::StartObject {
             return Err(invalid());
         }
         self.enter()?;
@@ -53,7 +53,7 @@ impl<'a> Input<'a, '_> {
 
     pub(crate) fn field_cursor<'n>(
         &mut self,
-        first: JsonToken<'a>,
+        first: JSONToken<'a>,
         names: &'n [&'n str],
         required: [u64; 2],
         reject_unknown: bool,
@@ -66,8 +66,8 @@ impl<'a> Input<'a, '_> {
             FieldContainer::Complete
         } else {
             match first {
-                JsonToken::StartObject => FieldContainer::Object(self.object_cursor(first)?),
-                JsonToken::StartArray => FieldContainer::Array(self.array_cursor(first)?, 0),
+                JSONToken::StartObject => FieldContainer::Object(self.object_cursor(first)?),
+                JSONToken::StartArray => FieldContainer::Array(self.array_cursor(first)?, 0),
                 _ => return Err(invalid()),
             }
         };
@@ -86,12 +86,12 @@ impl ArrayCursor {
     pub(crate) fn next<'a>(
         &mut self,
         input: &mut Input<'a, '_>,
-    ) -> Result<Option<JsonToken<'a>>, InputError> {
+    ) -> Result<Option<JSONToken<'a>>, InputError> {
         if self.complete {
             return Ok(None);
         }
         let token = input.next()?;
-        if token == JsonToken::EndArray {
+        if token == JSONToken::EndArray {
             self.complete = true;
             input.remaining_depth += 1;
             Ok(None)
@@ -105,7 +105,7 @@ impl ObjectCursor {
     pub(crate) fn next<'a>(
         &mut self,
         input: &mut Input<'a, '_>,
-    ) -> Result<Option<(Produced<String>, JsonToken<'a>)>, InputError> {
+    ) -> Result<Option<(Produced<String>, JSONToken<'a>)>, InputError> {
         let Some(key) = self.key(input)? else {
             return Ok(None);
         };
@@ -117,12 +117,12 @@ impl ObjectCursor {
             return Ok(None);
         }
         let token = input.next()?;
-        if token == JsonToken::EndObject {
+        if token == JSONToken::EndObject {
             self.complete = true;
             input.remaining_depth += 1;
             return Ok(None);
         }
-        if !matches!(token, JsonToken::Key(_)) {
+        if !matches!(token, JSONToken::Key(_)) {
             return Err(invalid());
         }
         Ok(Some(input.text(token)?))
@@ -142,7 +142,7 @@ impl FieldCursor<'_> {
     pub(crate) fn next<'a>(
         &mut self,
         input: &mut Input<'a, '_>,
-    ) -> Result<Option<(usize, JsonToken<'a>)>, InputError> {
+    ) -> Result<Option<(usize, JSONToken<'a>)>, InputError> {
         loop {
             match &mut self.container {
                 FieldContainer::Complete => return Ok(None),

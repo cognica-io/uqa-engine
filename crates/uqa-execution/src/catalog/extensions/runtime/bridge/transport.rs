@@ -18,7 +18,7 @@ use serde::{
 use serde_json::value::RawValue;
 use std::{fmt, io};
 use uqa_core::{
-    json::JsonReadError,
+    json::JSONReadError,
     memory::{MemoryError, Produced, ProductionControl, ProductionVec},
     ValueRetentionError,
 };
@@ -45,12 +45,12 @@ impl From<MemoryError> for Error {
         Self::Resource(error.into())
     }
 }
-impl From<JsonReadError> for Error {
-    fn from(error: JsonReadError) -> Self {
+impl From<JSONReadError> for Error {
+    fn from(error: JSONReadError) -> Self {
         match error {
-            JsonReadError::Memory(error) => error.into(),
-            JsonReadError::Cancelled(error) => Self::Resource(error.into()),
-            JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => Self::Protocol,
+            JSONReadError::Memory(error) => error.into(),
+            JSONReadError::Cancelled(error) => Self::Resource(error.into()),
+            JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => Self::Protocol,
         }
     }
 }

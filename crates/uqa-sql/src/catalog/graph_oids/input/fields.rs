@@ -7,11 +7,11 @@
 //! Closed stored structs accept their original named and positional Serde representations.
 
 use super::{
-    read_error, AsyncImageInput, Budgeted, JsonReader, JsonToken, ProductionControl, SQLError,
+    read_error, AsyncImageInput, Budgeted, JSONReader, JSONToken, ProductionControl, SQLError,
 };
 
 pub(super) struct Input<'a, 'c, 'w, 'i> {
-    pub reader: JsonReader<'a, 'c>,
+    pub reader: JSONReader<'a, 'c>,
     pub control: ProductionControl<'c>,
     pub work: &'w mut AsyncImageInput<'i>,
 }
@@ -23,7 +23,7 @@ impl<'a> Input<'a, '_, '_, '_> {
             .expect("retained graph input is admitted")
     }
 
-    pub async fn next(&mut self) -> Result<JsonToken<'a, &'a [u8]>, SQLError> {
+    pub async fn next(&mut self) -> Result<JSONToken<'a, &'a [u8]>, SQLError> {
         self.reader
             .next_event_from(self.work)
             .await
@@ -34,9 +34,9 @@ impl<'a> Input<'a, '_, '_, '_> {
 
     pub async fn text(
         &mut self,
-        token: JsonToken<'_, &[u8]>,
+        token: JSONToken<'_, &[u8]>,
     ) -> Result<Budgeted<String>, SQLError> {
-        let (JsonToken::String(text) | JsonToken::Key(text)) = token else {
+        let (JSONToken::String(text) | JSONToken::Key(text)) = token else {
             return Err(invalid());
         };
         Ok(
@@ -59,13 +59,13 @@ pub(super) struct Fields {
 
 impl Fields {
     pub fn new(
-        first: JsonToken<'_, &[u8]>,
+        first: JSONToken<'_, &[u8]>,
         names: &'static [&'static str],
         required: u16,
     ) -> Result<Self, SQLError> {
         let object = match first {
-            JsonToken::StartObject => true,
-            JsonToken::StartArray => false,
+            JSONToken::StartObject => true,
+            JSONToken::StartArray => false,
             _ => return Err(invalid()),
         };
         Ok(Self {
@@ -80,11 +80,11 @@ impl Fields {
     pub async fn next<'a>(
         &mut self,
         input: &mut Input<'a, '_, '_, '_>,
-    ) -> Result<Option<(usize, JsonToken<'a, &'a [u8]>)>, SQLError> {
+    ) -> Result<Option<(usize, JSONToken<'a, &'a [u8]>)>, SQLError> {
         let first = input.next().await?;
         if matches!(
             (self.object, first),
-            (true, JsonToken::EndObject) | (false, JsonToken::EndArray)
+            (true, JSONToken::EndObject) | (false, JSONToken::EndArray)
         ) {
             if self.seen & self.required != self.required {
                 return Err(invalid());
@@ -92,7 +92,7 @@ impl Fields {
             return Ok(None);
         }
         let (index, token) = if self.object {
-            if !matches!(first, JsonToken::Key(_)) {
+            if !matches!(first, JSONToken::Key(_)) {
                 return Err(invalid());
             }
             let name = input.text(first).await?;
@@ -120,8 +120,8 @@ impl Fields {
     }
 }
 
-pub(super) fn number(token: JsonToken<'_, &[u8]>) -> Result<u32, SQLError> {
-    let JsonToken::Number(text) = token else {
+pub(super) fn number(token: JSONToken<'_, &[u8]>) -> Result<u32, SQLError> {
+    let JSONToken::Number(text) = token else {
         return Err(invalid());
     };
     if text.is_empty() || text.len() > 10 || (text.len() > 1 && text[0] == b'0') {
@@ -138,8 +138,8 @@ pub(super) fn number(token: JsonToken<'_, &[u8]>) -> Result<u32, SQLError> {
     })
 }
 
-pub(super) fn optional(token: JsonToken<'_, &[u8]>) -> Result<Option<u32>, SQLError> {
-    if token == JsonToken::Null {
+pub(super) fn optional(token: JSONToken<'_, &[u8]>) -> Result<Option<u32>, SQLError> {
+    if token == JSONToken::Null {
         Ok(None)
     } else {
         number(token).map(Some)
