@@ -428,15 +428,99 @@ class PerformanceChecksTest(unittest.TestCase):
         self.assertIsNone(capture.call_args.kwargs["timeout"])
         self.assertEqual(json.loads((self.root / "run-output/test-inventory.json").read_text()), self.listing)
 
-    def test_in_place_build_uses_the_local_targets_and_bounded_discovery(self):
+    def test_in_place_build_preserves_executable_identity_for_discovery_and_execution(self):
+        directory = self.root / "run-output"
+        metadata = directory / "binaries-metadata.json"
+        binary = {"binary-path": str(self.root / "test")}
+        binaries = json.dumps({"rust-binaries": {"uqa-example": binary}, "rust-build-meta": {}})
+        self.suite.update(binary)
+        self.listing.update({"rust-build-meta": {}, "test-count": len(self.suite["testcases"])})
+        with (
+            mock.patch.object(runner, "inventory", return_value=[self.check]),
+            mock.patch.object(runner, "capture", return_value=binaries) as build,
+            mock.patch("sys.argv", ["run-performance-checks", "--build-in-place", "--output", str(directory)]),
+        ):
+            self.assertEqual(runner.main(), 0)
+        build.assert_called_once_with("cargo", "nextest", "list", "--list-type", "binaries-only",
+                                      "--message-format", "json", "--profile", "ci", "--locked", "--lib",
+                                      "--tests", "-p", "uqa-example")
+        self.assertEqual(metadata.read_text(), binaries)
         status, result, capture, run = self.run_main(built_in_place=True)
         self.assertEqual(status, 0)
         self.assertEqual(result["checks"][0]["selected_cases"], 2)
-        selection = runner.arguments([self.check], self.root / "run-output/selection.toml")
+        self.assertEqual(result["binaries_metadata_sha256"], runner.file_sha256(metadata))
+        selection = ["--profile", "ci", "--binaries-metadata", str(metadata.resolve()),
+                     "--tool-config-file", f"uqa-performance:{(directory / 'selection.toml').resolve()}"]
         self.assertEqual(capture.call_args_list[3:], [
-            mock.call("cargo", "nextest", "list", "--message-format", "json", *selection, timeout=120)
+            mock.call("cargo", "nextest", "list", "--message-format", "json", *selection,
+                      "-E", "binary_id(=uqa-example)", timeout=120)
         ])
         run.assert_called_once_with(["cargo", "nextest", "run", *selection], cwd=self.root, check=True)
+
+    def test_discovery_owns_one_deadline_per_executable_and_preserves_every_case(self):
+        meta = self.root / "binaries-metadata.json"
+        binaries = {key: {"binary-id": key} for key in ("uqa-example", "uqa-example::integration", "uqa-other")}
+        build = {"target-directory": str(self.root)}
+        meta.write_text(json.dumps({"rust-build-meta": build, "rust-binaries": binaries}))
+        suites = {
+            "uqa-example": {**self.suite, **binaries["uqa-example"]},
+            "uqa-example::integration": {**binaries["uqa-example::integration"], "package-name": "uqa-example",
+                                         "kind": "test", "status": "skipped-default-filter", "testcases": {}},
+            "uqa-other": {**self.suite, **binaries["uqa-other"], "package-name": "uqa-other"},
+        }
+
+        def listing(key):
+            found = {k: {"status": "skipped"} for k in binaries}
+            found[key] = suites[key]
+            return {"rust-build-meta": build, "rust-suites": found, "test-count": len(suites[key]["testcases"])}
+
+        responses = [listing(key) for key in binaries]
+        checks = [self.check, {**self.check, "package": "uqa-other"}]
+        args = ["--binaries-metadata", str(meta)]
+        with mock.patch.object(runner, "capture", side_effect=list(map(json.dumps, responses))) as capture:
+            inventory = runner.discover_in_place(meta, args)
+        self.assertEqual(capture.call_args_list, [
+            mock.call("cargo", "nextest", "list", "--message-format", "json", *args,
+                      "-E", f"binary_id(={key})", timeout=120) for key in binaries
+        ])
+        self.assertEqual(inventory["rust-suites"], suites)
+        self.assertEqual(inventory["test-count"], sum(response["test-count"] for response in responses))
+        self.assertEqual(len(runner.verify_selection(checks, inventory)), len(checks))
+
+        with mock.patch.object(runner, "capture", side_effect=[
+                json.dumps(responses[0]), subprocess.TimeoutExpired(["cargo"], 120)]) as capture:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                runner.discover_in_place(meta, args)
+            self.assertEqual(capture.call_count, 2)
+
+        for change in ("build", "binary", "foreign", "missing"):
+            first = copy.deepcopy(responses[0])
+            if change == "build":
+                first["rust-build-meta"] = {}
+            elif change == "binary":
+                first["rust-suites"]["uqa-example"]["binary-id"] = "other"
+            elif change == "foreign":
+                first["rust-suites"]["uqa-other"] = suites["uqa-other"]
+            else:
+                del first["rust-suites"]["uqa-other"]
+            with self.subTest(change=change), mock.patch.object(runner, "capture", return_value=json.dumps(first)):
+                with self.assertRaises(ValueError):
+                    runner.discover_in_place(meta, args)
+
+    def test_in_place_failure_cannot_reuse_stale_binaries_or_compile_during_discovery(self):
+        directory = self.root / "run-output"
+        directory.mkdir()
+        metadata = directory / "binaries-metadata.json"
+        metadata.write_text("stale metadata")
+        with mock.patch.object(runner, "capture", side_effect=subprocess.CalledProcessError(1, ["cargo"])):
+            with self.assertRaises(subprocess.CalledProcessError):
+                runner.build_in_place(directory, runner.build_arguments([self.check]))
+        self.assertFalse(metadata.exists())
+        status, result, capture, run = self.run_main(built_in_place=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(result["stage"], "build identity")
+        self.assertEqual(len(capture.call_args_list), 3)
+        run.assert_not_called()
 
     def test_test_process_failure_stays_failed_and_retains_summary(self):
         status, result, _, _ = self.run_main(failure=subprocess.CalledProcessError(100, ["cargo", "nextest", "run"]))

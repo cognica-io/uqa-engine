@@ -118,7 +118,11 @@ jobs:
           # Linux reuses workspace build units and lets Cargo rebuild the selected packages' distinct features.
           if [[ "$RUNNER_OS" == macOS ]]; then export CARGO_PROFILE_DEV_DEBUG=0; fi
           python3 -m unittest discover -s scripts/tests -p test_performance_checks.py
-          python3 scripts/run-performance-checks.py --build-archive "$RUNNER_TEMP/uqa-performance-tests.tar.zst"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            python3 scripts/run-performance-checks.py --build-in-place
+          else
+            python3 scripts/run-performance-checks.py --build-archive "$RUNNER_TEMP/uqa-performance-tests.tar.zst"
+          fi
           python3 scripts/run-performance-checks.py --build-claim-fixture
           tar -czf "$RUNNER_TEMP/uqa-claim-fixture.tar.gz" -C target/debug/examples row_claim_contention
       - name: Verify macOS bounded work, memory and output correctness
