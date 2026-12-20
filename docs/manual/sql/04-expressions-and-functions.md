@@ -274,6 +274,29 @@ SELECT length('é') AS characters,
        bit_length(decode('00ff10', 'hex')) AS raw_bits;
 ```
 
+### Unicode normalization
+
+Use `normalize(text [, form])` to convert a string and `text IS [NOT] [form] NORMALIZED` to test its current representation. In this syntax the form is an unquoted keyword. The ordinary calls `pg_catalog.normalize(text [, text])` and `pg_catalog.is_normalized(text [, text])` take the form as a case-insensitive text value, so it can come from a parameter or column.
+
+| Form | Conversion |
+|---|---|
+| `NFC` (default) | Canonical decomposition followed by composition |
+| `NFD` | Canonical decomposition |
+| `NFKC` | Compatibility decomposition followed by composition |
+| `NFKD` | Compatibility decomposition |
+
+`normalize` returns text. The predicate and `is_normalized` return a boolean. `unicode_assigned(text)` is true if every character has an assigned Unicode general category, including private-use characters. It is true for empty text. A NULL argument produces NULL, including in the negated predicate. `unicode_version()` and `icu_unicode_version()` return the Unicode data version as text. Both report `16.0`.
+
+Normalization uses the same character data in every collation. It leaves the input unchanged in storage. Use the normalized result in a generated column or a check constraint to enforce a particular representation. An invalid text form raises `22023`. A quoted form in the SQL keyword syntax raises `42601`.
+
+```sql execute
+SELECT normalize('e' || chr(769)) = 'é' AS same,
+       'é' IS NFD NORMALIZED AS decomposed,
+       normalize('ﬁ', NFKC) AS letters;
+```
+
+This returns true, false and `fi`.
+
 ### Regular expressions
 
 The operators `~`, `~*`, `!~` and `!~*`, `SIMILAR TO`, the functions `regexp_like`, `regexp_match`, `regexp_matches`, `regexp_count`, `regexp_instr`, `regexp_substr`, `regexp_replace`, `regexp_split_to_table` and `regexp_split_to_array`, and the pattern forms of `substring` evaluate patterns with PostgreSQL 18.4's own Advanced Regular Expression engine, Henry Spencer's library from PostgreSQL's `src/backend/regex`, which the `uqa-pg-regex` crate builds from unchanged, checksummed sources. Patterns therefore have PostgreSQL's syntax and select PostgreSQL's matches: the whole match is the longest or the shortest at the earliest position, as the expression's first quantified atom prefers, and the engine supports back-references, lookahead and lookbehind constraints, the escapes `\d`, `\s`, `\w`, `\m`, `\M`, `\y`, `\Y`, `\A` and `\Z`, bracket expressions with character classes, bounds such as `{2,5}`, non-greedy quantifiers, embedded options such as `(?i)`, and the `***=` and `***:` directors.

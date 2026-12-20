@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL supports Unicode 16 normalization, normalization predicates, character assignment checks and Unicode version queries. Stored definitions preserve keyword and ordinary call syntax.
 - `generate_series` supports exact numeric steps, timestamp intervals and calendar arithmetic in an explicit or session time zone. Queries, lateral sources and stored views use the same PostgreSQL overloads. The last numeric term is retained even when the next step exceeds the numeric range.
 - `age` compares timestamps with time zone in the session calendar, including across changes in the UTC offset.
 - Stored table and domain constraints preserve SQL value functions and their precision. The catalog exposes `num_nulls` and `num_nonnulls` as variadic procedures.
@@ -20,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust `FunctionCallSyntax` adds `Normalize` and `IsNormalized`. Exhaustive matches must cover both forms.
 - The Rust variant `FunctionValueBinding::SQLValue` carries a `SQLValueExpression`. Exhaustive matches on function value bindings need an arm for this variant.
 - Rust `ColumnType` and `OperandType` now use `JSON` and `JSONB`. The dispatch variant for sorting a JSON array is `ArraySortJSON`. The JSON extraction variants are `JSONExtractPath` and `JSONExtract`. The function declaration type is `JSONExtractPathFunction`. The serialized dispatch tags are unchanged.
 - The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.

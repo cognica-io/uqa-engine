@@ -1,0 +1,1363 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT normalize('a'),normalize(chr(101)||chr(769))=chr(233), 'a' IS NORMALIZED, 'a' IS NFKC NORMALIZED, 'a' IS NOT NFC NORMALIZED,(chr(101)||chr(769)) IS NFC NORMALIZED,pg_catalog.is_normalized('a','nfd')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "normalize",
+            "?column?",
+            "is_normalized",
+            "is_normalized",
+            "?column?",
+            "is_normalized",
+            "is_normalized"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "a",
+              "t",
+              "t",
+              "t",
+              "f",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "default"
+    },
+    {
+      "sql": "SELECT unicode_version(),icu_unicode_version(),pg_typeof(unicode_version()),pg_typeof(icu_unicode_version()),unicode_assigned('a')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unicode_version",
+            "icu_unicode_version",
+            "pg_typeof",
+            "pg_typeof",
+            "unicode_assigned"
+          ],
+          "type_oids": [
+            25,
+            25,
+            2206,
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "16.0",
+              "16.0",
+              "text",
+              "text",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "versions"
+    },
+    {
+      "sql": "SELECT unicode_assigned(''),unicode_assigned(chr(888)),unicode_assigned(chr(57344)),unicode_assigned(chr(65534)),unicode_assigned(chr(129769)),unicode_assigned(chr(129770)),unicode_assigned('abc'||chr(888)),unicode_assigned(chr(1))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unicode_assigned",
+            "unicode_assigned",
+            "unicode_assigned",
+            "unicode_assigned",
+            "unicode_assigned",
+            "unicode_assigned",
+            "unicode_assigned",
+            "unicode_assigned"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t",
+              "f",
+              "t",
+              "f",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "classes"
+    },
+    {
+      "sql": "SELECT normalize(NULL), NULL IS NORMALIZED, NULL IS NOT NFD NORMALIZED, pg_catalog.normalize(NULL,'bogus'), pg_catalog.is_normalized('a',NULL),unicode_assigned(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "normalize",
+            "is_normalized",
+            "?column?",
+            "normalize",
+            "is_normalized",
+            "unicode_assigned"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nulls"
+    },
+    {
+      "sql": "SELECT s,normalize(s,NFC) AS converted,s IS NFC NORMALIZED AS orig,s IS NOT NFC NORMALIZED AS changed,pg_catalog.normalize(s,'nfc') AS ordinary,pg_catalog.is_normalized(s,'nfc') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)",
+      "command_tags": [
+        "SELECT 13"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "converted",
+            "orig",
+            "changed",
+            "ordinary",
+            "checked"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "é",
+              "é",
+              "t",
+              "f",
+              "é",
+              "t"
+            ],
+            [
+              "é",
+              "é",
+              "f",
+              "t",
+              "é",
+              "f"
+            ],
+            [
+              "ﬁ",
+              "ﬁ",
+              "t",
+              "f",
+              "ﬁ",
+              "t"
+            ],
+            [
+              "㍿",
+              "㍿",
+              "t",
+              "f",
+              "㍿",
+              "t"
+            ],
+            [
+              "각",
+              "각",
+              "t",
+              "f",
+              "각",
+              "t"
+            ],
+            [
+              "각",
+              "각",
+              "f",
+              "t",
+              "각",
+              "f"
+            ],
+            [
+              "𝟘",
+              "𝟘",
+              "t",
+              "f",
+              "𝟘",
+              "t"
+            ],
+            [
+              "Ǻ",
+              "Ǻ",
+              "f",
+              "t",
+              "Ǻ",
+              "f"
+            ],
+            [
+              "가각",
+              "가각",
+              "t",
+              "f",
+              "가각",
+              "t"
+            ],
+            [
+              "",
+              "",
+              "t",
+              "f",
+              "",
+              "t"
+            ],
+            [
+              "á̧̀",
+              "á̧̀",
+              "f",
+              "t",
+              "á̧̀",
+              "f"
+            ],
+            [
+              "̧̀",
+              "̧̀",
+              "f",
+              "t",
+              "̧̀",
+              "f"
+            ],
+            [
+              "x͸",
+              "x͸",
+              "t",
+              "f",
+              "x͸",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nfc"
+    },
+    {
+      "sql": "SELECT s,normalize(s,NFD) AS converted,s IS NFD NORMALIZED AS orig,s IS NOT NFD NORMALIZED AS changed,pg_catalog.normalize(s,'nfd') AS ordinary,pg_catalog.is_normalized(s,'nfd') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)",
+      "command_tags": [
+        "SELECT 13"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "converted",
+            "orig",
+            "changed",
+            "ordinary",
+            "checked"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "é",
+              "é",
+              "f",
+              "t",
+              "é",
+              "f"
+            ],
+            [
+              "é",
+              "é",
+              "t",
+              "f",
+              "é",
+              "t"
+            ],
+            [
+              "ﬁ",
+              "ﬁ",
+              "t",
+              "f",
+              "ﬁ",
+              "t"
+            ],
+            [
+              "㍿",
+              "㍿",
+              "t",
+              "f",
+              "㍿",
+              "t"
+            ],
+            [
+              "각",
+              "각",
+              "f",
+              "t",
+              "각",
+              "f"
+            ],
+            [
+              "각",
+              "각",
+              "t",
+              "f",
+              "각",
+              "t"
+            ],
+            [
+              "𝟘",
+              "𝟘",
+              "t",
+              "f",
+              "𝟘",
+              "t"
+            ],
+            [
+              "Ǻ",
+              "Ǻ",
+              "f",
+              "t",
+              "Ǻ",
+              "f"
+            ],
+            [
+              "가각",
+              "가각",
+              "f",
+              "t",
+              "가각",
+              "f"
+            ],
+            [
+              "",
+              "",
+              "t",
+              "f",
+              "",
+              "t"
+            ],
+            [
+              "á̧̀",
+              "á̧̀",
+              "f",
+              "t",
+              "á̧̀",
+              "f"
+            ],
+            [
+              "̧̀",
+              "̧̀",
+              "f",
+              "t",
+              "̧̀",
+              "f"
+            ],
+            [
+              "x͸",
+              "x͸",
+              "t",
+              "f",
+              "x͸",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nfd"
+    },
+    {
+      "sql": "SELECT s,normalize(s,NFKC) AS converted,s IS NFKC NORMALIZED AS orig,s IS NOT NFKC NORMALIZED AS changed,pg_catalog.normalize(s,'nfkc') AS ordinary,pg_catalog.is_normalized(s,'nfkc') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)",
+      "command_tags": [
+        "SELECT 13"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "converted",
+            "orig",
+            "changed",
+            "ordinary",
+            "checked"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "é",
+              "é",
+              "t",
+              "f",
+              "é",
+              "t"
+            ],
+            [
+              "é",
+              "é",
+              "f",
+              "t",
+              "é",
+              "f"
+            ],
+            [
+              "ﬁ",
+              "fi",
+              "f",
+              "t",
+              "fi",
+              "f"
+            ],
+            [
+              "㍿",
+              "株式会社",
+              "f",
+              "t",
+              "株式会社",
+              "f"
+            ],
+            [
+              "각",
+              "각",
+              "t",
+              "f",
+              "각",
+              "t"
+            ],
+            [
+              "각",
+              "각",
+              "f",
+              "t",
+              "각",
+              "f"
+            ],
+            [
+              "𝟘",
+              "0",
+              "f",
+              "t",
+              "0",
+              "f"
+            ],
+            [
+              "Ǻ",
+              "Ǻ",
+              "f",
+              "t",
+              "Ǻ",
+              "f"
+            ],
+            [
+              "가각",
+              "가각",
+              "t",
+              "f",
+              "가각",
+              "t"
+            ],
+            [
+              "",
+              "",
+              "t",
+              "f",
+              "",
+              "t"
+            ],
+            [
+              "á̧̀",
+              "á̧̀",
+              "f",
+              "t",
+              "á̧̀",
+              "f"
+            ],
+            [
+              "̧̀",
+              "̧̀",
+              "f",
+              "t",
+              "̧̀",
+              "f"
+            ],
+            [
+              "x͸",
+              "x͸",
+              "t",
+              "f",
+              "x͸",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nfkc"
+    },
+    {
+      "sql": "SELECT s,normalize(s,NFKD) AS converted,s IS NFKD NORMALIZED AS orig,s IS NOT NFKD NORMALIZED AS changed,pg_catalog.normalize(s,'nfkd') AS ordinary,pg_catalog.is_normalized(s,'nfkd') AS checked FROM (VALUES ('é'),('é'),('ﬁ'),('㍿'),('각'),('각'),('𝟘'),('Ǻ'),('가각'),(''),('á̧̀'),('̧̀'),('x'||chr(888))) t(s)",
+      "command_tags": [
+        "SELECT 13"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s",
+            "converted",
+            "orig",
+            "changed",
+            "ordinary",
+            "checked"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "é",
+              "é",
+              "f",
+              "t",
+              "é",
+              "f"
+            ],
+            [
+              "é",
+              "é",
+              "t",
+              "f",
+              "é",
+              "t"
+            ],
+            [
+              "ﬁ",
+              "fi",
+              "f",
+              "t",
+              "fi",
+              "f"
+            ],
+            [
+              "㍿",
+              "株式会社",
+              "f",
+              "t",
+              "株式会社",
+              "f"
+            ],
+            [
+              "각",
+              "각",
+              "f",
+              "t",
+              "각",
+              "f"
+            ],
+            [
+              "각",
+              "각",
+              "t",
+              "f",
+              "각",
+              "t"
+            ],
+            [
+              "𝟘",
+              "0",
+              "f",
+              "t",
+              "0",
+              "f"
+            ],
+            [
+              "Ǻ",
+              "Ǻ",
+              "f",
+              "t",
+              "Ǻ",
+              "f"
+            ],
+            [
+              "가각",
+              "가각",
+              "f",
+              "t",
+              "가각",
+              "f"
+            ],
+            [
+              "",
+              "",
+              "t",
+              "f",
+              "",
+              "t"
+            ],
+            [
+              "á̧̀",
+              "á̧̀",
+              "f",
+              "t",
+              "á̧̀",
+              "f"
+            ],
+            [
+              "̧̀",
+              "̧̀",
+              "f",
+              "t",
+              "̧̀",
+              "f"
+            ],
+            [
+              "x͸",
+              "x͸",
+              "t",
+              "f",
+              "x͸",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nfkd"
+    },
+    {
+      "sql": "SELECT pg_catalog.normalize('ﬁ','nFkC'), pg_catalog.is_normalized('ﬁ','nfKd'), pg_catalog.normalize(chr(119134),'nFD'),pg_catalog.normalize('x','nfC')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "normalize",
+            "is_normalized",
+            "normalize",
+            "normalize"
+          ],
+          "type_oids": [
+            25,
+            16,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "fi",
+              "f",
+              "𝅗𝅥",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT normalize(chr(67017),NFD),normalize(chr(67017),NFKD),normalize(chr(42994),NFKC),normalize(chr(0x1ccd6), NFKD),unicode_assigned(chr(0x1ccf9)),unicode_assigned(chr(0x1faea))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "normalize",
+            "normalize",
+            "normalize",
+            "normalize",
+            "unicode_assigned",
+            "unicode_assigned"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "𐗉",
+              "𐗉",
+              "C",
+              "A",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unicode16"
+    },
+    {
+      "sql": "SELECT pg_catalog.normalize('a','XYZ')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid normalization form: XYZ",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_form"
+    },
+    {
+      "sql": "SELECT pg_catalog.is_normalized('a','nfc ')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid normalization form: nfc ",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_test"
+    },
+    {
+      "sql": "SELECT pg_catalog.normalize('a','')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid normalization form: ",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_form"
+    },
+    {
+      "sql": "SELECT normalize('a','XYZ')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error at or near \"'XYZ'\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_keyword"
+    },
+    {
+      "sql": "SELECT 'a' IS XYZZY NORMALIZED",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error at or near \"XYZZY\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_predicate"
+    },
+    {
+      "sql": "SELECT normalize(1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.normalize(integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_type"
+    },
+    {
+      "sql": "SELECT pg_catalog.normalize()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.normalize() does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_arity"
+    },
+    {
+      "sql": "SELECT oid,proname,prosrc,prorettype,proargtypes,provolatile,proisstrict,proparallel,pronargdefaults,pg_get_expr(proargdefaults,0),pg_get_function_arguments(oid) FROM pg_proc WHERE proname IN ('normalize','is_normalized','unicode_assigned','icu_unicode_version','unicode_version') ORDER BY oid",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prosrc",
+            "prorettype",
+            "proargtypes",
+            "provolatile",
+            "proisstrict",
+            "proparallel",
+            "pronargdefaults",
+            "pg_get_expr",
+            "pg_get_function_arguments"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            26,
+            30,
+            18,
+            16,
+            18,
+            21,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "4350",
+              "normalize",
+              "unicode_normalize_func",
+              "25",
+              "25 25",
+              "i",
+              "t",
+              "s",
+              "1",
+              "'NFC'::text",
+              "text, text DEFAULT 'NFC'::text"
+            ],
+            [
+              "4351",
+              "is_normalized",
+              "unicode_is_normalized",
+              "16",
+              "25 25",
+              "i",
+              "t",
+              "s",
+              "1",
+              "'NFC'::text",
+              "text, text DEFAULT 'NFC'::text"
+            ],
+            [
+              "4549",
+              "unicode_version",
+              "unicode_version",
+              "25",
+              "",
+              "i",
+              "t",
+              "s",
+              "0",
+              null,
+              ""
+            ],
+            [
+              "6099",
+              "icu_unicode_version",
+              "icu_unicode_version",
+              "25",
+              "",
+              "i",
+              "t",
+              "s",
+              "0",
+              null,
+              ""
+            ],
+            [
+              "6105",
+              "unicode_assigned",
+              "unicode_assigned",
+              "16",
+              "25",
+              "i",
+              "t",
+              "s",
+              "0",
+              null,
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog"
+    },
+    {
+      "sql": "CREATE TABLE unicode_inputs (s text DEFAULT normalize('é',NFC), d text GENERATED ALWAYS AS (normalize(s,NFKD)) STORED, CONSTRAINT normalized CHECK (s IS NFC NORMALIZED))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO unicode_inputs VALUES(DEFAULT),('각'),('ﬁ')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "INSERT INTO unicode_inputs VALUES ('é')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"unicode_inputs\" violates check constraint \"normalized\"",
+        "detail": "Failing row contains (é, é).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_insert"
+    },
+    {
+      "sql": "CREATE VIEW unicode_view AS SELECT normalize(s) AS n,normalize(s,NFD) AS d, s IS NORMALIZED AS x, s IS NOT nfkc NORMALIZED AS y, pg_catalog.is_normalized(s,'nfkc') AS z,pg_catalog.normalize(s) AS other FROM unicode_inputs",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.normalize('é','NFC') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "normalize",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "é",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "source"
+    },
+    {
+      "sql": "CREATE FUNCTION public.normalize(text) RETURNS text LANGUAGE SQL IMMUTABLE RETURN 'owned'::text",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadowdef"
+    },
+    {
+      "sql": "SET search_path = public, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadowpath"
+    },
+    {
+      "sql": "SELECT public.normalize('é'),normalize('é'),pg_catalog.normalize('é')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "normalize",
+            "normalize",
+            "normalize"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "owned",
+              "é",
+              "é"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('unicode_view'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT NORMALIZE(s) AS n,\n    NORMALIZE(s, NFD) AS d,\n    (s IS NORMALIZED) AS x,\n    (NOT (s IS NFKC NORMALIZED)) AS y,\n    is_normalized(s, 'nfkc'::text) AS z,\n    \"normalize\"(s) AS other\n   FROM unicode_inputs;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM unicode_view ORDER BY n COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "d",
+            "x",
+            "y",
+            "z",
+            "other"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "é",
+              "é",
+              "t",
+              "f",
+              "t",
+              "é"
+            ],
+            [
+              "각",
+              "각",
+              "t",
+              "f",
+              "t",
+              "각"
+            ],
+            [
+              "ﬁ",
+              "ﬁ",
+              "t",
+              "t",
+              "f",
+              "ﬁ"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "SELECT pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='unicode_inputs'::regclass ORDER BY adnum",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_expr"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "NORMALIZE('é'::text, NFC)"
+            ],
+            [
+              "NORMALIZE(s, NFKD)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "default_text"
+    },
+    {
+      "sql": "SELECT pg_get_constraintdef(oid),pg_get_expr(conbin,conrelid) FROM pg_constraint WHERE conrelid='unicode_inputs'::regclass AND conname='normalized'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_constraintdef",
+            "pg_get_expr"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "CHECK ((s IS NFC NORMALIZED))",
+              "(s IS NFC NORMALIZED)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "check_text"
+    },
+    {
+      "sql": "CREATE FUNCTION apply_forms(text) RETURNS boolean LANGUAGE SQL IMMUTABLE RETURN normalize($1,NFKC) IS NFC NORMALIZED",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "routine"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('apply_forms(text)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.apply_forms(text)\n RETURNS boolean\n LANGUAGE sql\n IMMUTABLE\nRETURN (NORMALIZE($1, NFKC) IS NFC NORMALIZED)\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "body"
+    },
+    {
+      "sql": "SELECT apply_forms('ﬁ')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "apply_forms"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "evalbody"
+    }
+  ]
+}

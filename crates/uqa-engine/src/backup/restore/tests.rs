@@ -462,6 +462,7 @@ mod text_search_catalogs;
 mod timezones;
 mod transforms;
 mod tuple_locations;
+mod unicode_forms;
 mod vacuum_progress;
 mod view_maintenance;
 mod wal_activity;
