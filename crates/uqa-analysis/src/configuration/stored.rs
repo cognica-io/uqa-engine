@@ -38,7 +38,10 @@ pub(crate) async fn decode_from(
     text: &str,
     work: &mut AsyncImageInput<'_>,
 ) -> Result<Budgeted<Analyzer>> {
-    let mut input = Input::new(Raw::json(text, false, 128), work);
+    let mut input = Input::new(
+        Raw::json(text, false, uqa_core::json::SERDE_RECURSION_LIMIT),
+        work,
+    );
     let value = super::analyzer(&mut input).await?;
     input.finish(value)
 }

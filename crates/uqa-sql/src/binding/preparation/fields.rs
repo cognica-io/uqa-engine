@@ -105,7 +105,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .transpose()
             };
         let (ty, collation) =
-            if let Some(qualifier) = field_selection::whole_row_qualifier(base, input) {
+            if let Some(qualifier) = field_selection::composite_qualifier(base, input) {
                 if !input.has_qualified_column(qualifier, name) {
                     return Err(field_selection::missing_relation_column(qualifier, name));
                 }

@@ -57,7 +57,8 @@ impl<'a> JsonObjectProjection<'a> {
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<Self, JSONReadError> {
-        let mut reader = JSONReader::from_slice_with_control(bytes, control).with_depth_limit(127);
+        let mut reader = JSONReader::from_slice_with_control(bytes, control)
+            .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
         if reader
             .next_event_with_work(work)
             .await?

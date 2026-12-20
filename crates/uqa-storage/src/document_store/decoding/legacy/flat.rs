@@ -58,8 +58,8 @@ fn primitive_members<'a>(
     input: &'a str,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Option<BudgetedVec<Member<'a>>>> {
-    let mut reader =
-        JSONReader::new(input, control.memory(), control.cancellation()).with_depth_limit(127);
+    let mut reader = JSONReader::new(input, control.memory(), control.cancellation())
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     if !matches!(
         reader
             .next_event()

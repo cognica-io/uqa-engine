@@ -90,7 +90,7 @@ impl<'a> JsonValueDecoder<'a> {
             memory,
             cancellation,
             invoking: cancellation,
-            depth_limit: 127,
+            depth_limit: crate::json::SERDE_CONTAINER_LIMIT,
         }
     }
 
@@ -114,7 +114,7 @@ impl<'a> JsonValueDecoder<'a> {
     /// Reduce the remaining container allowance when an owning format has already decoded outer containers. The ordinary serde value limit remains the maximum.
     #[must_use]
     pub fn with_depth_limit(mut self, depth_limit: usize) -> Self {
-        self.depth_limit = depth_limit.min(127);
+        self.depth_limit = depth_limit.min(crate::json::SERDE_CONTAINER_LIMIT);
         self
     }
 

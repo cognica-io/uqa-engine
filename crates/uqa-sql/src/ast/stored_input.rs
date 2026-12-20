@@ -89,7 +89,7 @@ fn error(error: JSONReadError) -> InputError {
 
 impl<'a, 'c> Input<'a, 'c> {
     pub fn new(text: &'a str, control: ProductionControl<'c>) -> Self {
-        Self::with_depth(text, control, 128)
+        Self::with_depth(text, control, uqa_core::json::SERDE_RECURSION_LIMIT)
     }
 
     pub fn with_depth(

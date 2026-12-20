@@ -201,32 +201,38 @@ fn builtin_result_class(
     if super::FixedRecordOutput::for_call(builtin.as_str(), request.binding).is_some() {
         return Ok(ResultClass::OutParameters);
     }
+    if crate::catalog::builtin_routines::JSONFunction::table(request.name, request.binding)
+        .is_some()
+    {
+        return Ok(ResultClass::Scalar);
+    }
     Ok(match builtin.as_str() {
         "generate_series"
         | "pg_listening_channels"
         | "regexp_matches"
         | "regexp_split_to_table"
-        | "string_to_table"
-        | "json_array_elements"
-        | "jsonb_array_elements"
-        | "json_array_elements_text"
-        | "jsonb_array_elements_text"
-        | "json_object_keys"
-        | "jsonb_object_keys" => ResultClass::Scalar,
+        | "string_to_table" => ResultClass::Scalar,
         // `unnest` returns its array's element type; an array of anonymous records produces one record column, which this check leaves unclassified.
-        "unnest" => match request.args {
-            [argument] => {
-                super::types::element_type(argument, input_schema, params, resolver, control)?
-                    .map_or(
-                        ResultClass::Unclassified,
-                        |element| match type_result_class(&element) {
-                            ResultClass::Record => ResultClass::Unclassified,
-                            class => class,
-                        },
-                    )
+        _ if crate::catalog::builtin_routines::UnnestFunction::for_call(
+            request.name,
+            request.binding,
+        )
+        .is_some() =>
+        {
+            match request.args {
+                [argument] => {
+                    super::types::element_type(argument, input_schema, params, resolver, control)?
+                        .map_or(
+                            ResultClass::Unclassified,
+                            |element| match type_result_class(&element) {
+                                ResultClass::Record => ResultClass::Unclassified,
+                                class => class,
+                            },
+                        )
+                }
+                _ => ResultClass::Unclassified,
             }
-            _ => ResultClass::Unclassified,
-        },
+        }
         _ => ResultClass::Unclassified,
     })
 }

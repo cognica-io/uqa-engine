@@ -4,10 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Lazy generate-series, string, and JSON value streams.
+//! Lazy array, series and string value streams.
 
 use uqa_core::Value;
-use uqa_sql::assignment::conversion::{json_table_arg, json_table_value_to_text};
 use uqa_sql::SQLError;
 
 /// The rows of `unnest(array [, ...])`: one per position of the longest array, with NULL past the end of a shorter one.
@@ -157,64 +156,4 @@ impl Iterator for LiteralSplitValues {
         self.done = true;
         Some(Value::Str(self.source[self.cursor..].to_string()))
     }
-}
-
-pub fn json_array_values(
-    name: &str,
-    evaluated: Vec<Value>,
-) -> Result<Box<dyn Iterator<Item = Value> + Send>, SQLError> {
-    if evaluated.len() != 1 {
-        return Err(SQLError::TypeMismatch(format!("{name} takes 1 arg")));
-    }
-    let parsed = json_table_arg(&evaluated[0], name)?;
-    let serde_json::Value::Array(items) = parsed else {
-        return Err(SQLError::TypeMismatch(format!(
-            "{name}: argument is not an array"
-        )));
-    };
-    Ok(Box::new(
-        items
-            .into_iter()
-            .map(|value| json_table_value_to_text(&value)),
-    ))
-}
-
-pub fn json_object_key_values(
-    name: &str,
-    evaluated: Vec<Value>,
-) -> Result<Box<dyn Iterator<Item = Value> + Send>, SQLError> {
-    if evaluated.len() != 1 {
-        return Err(SQLError::TypeMismatch(format!("{name} takes 1 arg")));
-    }
-    let parsed = json_table_arg(&evaluated[0], name)?;
-    let serde_json::Value::Object(object) = parsed else {
-        return Err(SQLError::TypeMismatch(format!(
-            "{name}: argument is not an object"
-        )));
-    };
-    Ok(Box::new(object.into_iter().map(|(key, _)| Value::Str(key))))
-}
-
-/// The rows of `json_each` and its variants: one key and value per member of a JSON object.
-pub fn json_each_rows(
-    name: &str,
-    evaluated: Vec<Value>,
-) -> Result<crate::PhysicalProjectRows, SQLError> {
-    if evaluated.len() != 1 {
-        return Err(SQLError::TypeMismatch(format!("{name} takes 1 arg")));
-    }
-    let parsed = json_table_arg(&evaluated[0], name)?;
-    let serde_json::Value::Object(object) = parsed else {
-        return Err(SQLError::TypeMismatch(format!(
-            "{name}: argument is not an object"
-        )));
-    };
-    Ok(crate::SQLRowStream::new(object.into_iter().map(
-        move |(key, value)| {
-            Ok(crate::PhysicalRow::from_values(vec![
-                Value::Str(key),
-                json_table_value_to_text(&value),
-            ]))
-        },
-    )))
 }

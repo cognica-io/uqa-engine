@@ -104,7 +104,8 @@ async fn read(
     text: &str,
     work: &mut AsyncImageInput<'_>,
 ) -> Result<BudgetedVec<Budgeted<String>>, JsonInputError> {
-    let mut reader = JSONReader::new(text, work.memory, work.cancellation).with_depth_limit(127);
+    let mut reader = JSONReader::new(text, work.memory, work.cancellation)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let first = reader
         .next_event_from(work)
         .await
@@ -354,7 +355,13 @@ async fn validate(text: &str, work: &mut AsyncImageInput<'_>) -> Result<(), Inpu
     let mut pending = Pending {
         tasks: BudgetedVec::new(work.memory),
     };
-    pending.value(Shape::Node(Kind::Expression), Value { text, depth: 127 })?;
+    pending.value(
+        Shape::Node(Kind::Expression),
+        Value {
+            text,
+            depth: uqa_core::json::SERDE_CONTAINER_LIMIT,
+        },
+    )?;
     while let Some(task) = pending.tasks.pop() {
         work.checkpoint().await.map_err(JSONReadError::from)?;
         let Task::Read(shape, value) = task else {

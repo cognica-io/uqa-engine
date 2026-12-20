@@ -80,7 +80,9 @@ pub(in crate::document_store) fn decode_blob(
         }
         Encoding::F64List => f64_list(bytes, control),
         Encoding::F64Tensor => f64_tensor(bytes, control),
-        Encoding::Typed => typed::decode(bytes, control, 127, false),
+        Encoding::Typed => {
+            typed::decode(bytes, control, uqa_core::json::SERDE_CONTAINER_LIMIT, false)
+        }
     }
 }
 

@@ -70,6 +70,14 @@ pub(super) fn builtin_table_function_overloads_with_control(
     control.check()?;
     let mut output = ProductionVec::new(*control);
     use crate::catalog::{builtin_routines::with_catalog_name, record_function::CatalogRecord};
+    if let Some(function) = crate::catalog::builtin_routines::JSONFunction::table(name, None) {
+        if let Some(declaration) =
+            BuiltinFunctionOverload::from_catalog_entry(&function.entry, arguments.len(), control)?
+        {
+            output.push_produced(declaration)?;
+        }
+        return Ok(output.finish()?);
+    }
     if with_catalog_name(name, control, |local| {
         let mut found = false;
         for record in CatalogRecord::ALL {
@@ -113,14 +121,6 @@ pub(super) fn builtin_table_function_overloads_with_control(
     let (types, result): (&[ColumnType], &ColumnType) = match name {
         "pg_listening_channels" => (&[], &ColumnType::Text),
         "string_to_table" => (&[ColumnType::Text, ColumnType::Text], &ColumnType::Text),
-        "json_array_elements" => (&[ColumnType::Json], &ColumnType::Json),
-        "jsonb_array_elements" => (&[ColumnType::JsonB], &ColumnType::JsonB),
-        "json_array_elements_text" | "json_object_keys" => (&[ColumnType::Json], &ColumnType::Text),
-        "jsonb_array_elements_text" | "jsonb_object_keys" => {
-            (&[ColumnType::JsonB], &ColumnType::Text)
-        }
-        "json_each" | "json_each_text" => (&[ColumnType::Json], &ColumnType::Record),
-        "jsonb_each" | "jsonb_each_text" => (&[ColumnType::JsonB], &ColumnType::Record),
         "pg_get_sequence_data" => (&[ColumnType::Regclass], &ColumnType::Record),
         "pg_sequence_parameters" => (&[ColumnType::Oid], &ColumnType::Record),
         "aclexplode" => {

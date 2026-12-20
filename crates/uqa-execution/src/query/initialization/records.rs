@@ -39,10 +39,12 @@ pub(super) fn initialize_whole_row<S: Clone>(
     let Some(qualifier) = uqa_sql::type_resolution::whole_row_qualifier(expression, schema) else {
         return Ok(());
     };
-    if matches!(
-        schema.whole_row_type(qualifier),
-        Some(uqa_sql::ColumnType::Composite(_))
-    ) {
+    if schema.scalar_function_source(qualifier)
+        || matches!(
+            schema.whole_row_type(qualifier),
+            Some(uqa_sql::ColumnType::Composite(_))
+        )
+    {
         return Ok(());
     }
     let Some(range) = startup.ranges.and_then(|scope| scope.resolve(qualifier)) else {

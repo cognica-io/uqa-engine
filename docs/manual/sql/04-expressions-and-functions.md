@@ -367,6 +367,24 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
 
+The inspection functions are `json_typeof(document)`, `jsonb_typeof(document)`, `json_array_length(document)` and `jsonb_array_length(document)`. The expansion functions in the table take the same single argument, as in `json_each(document)` and `jsonb_array_elements_text(document)`.
+
+Supply a `json` value to a `json_` function or a `jsonb` value to its `jsonb_` counterpart. The argument is a document value. Its object keys need no SQL identifier quoting.
+
+The `typeof` functions return the top-level kind as text. The `array_length` functions return the number of elements as an integer. The `each` functions return a text key and a value of the input type. The `object_keys` functions return just the keys. The `array_elements` functions return one value of the input type per element. Textual JSON retains source order, repeated keys and each member's original spelling. JSONB uses its canonical object order and retains the last value for a repeated key.
+
+JSON null is a value in these results. The `each_text` and `array_elements_text` variants return text, decode string contents and turn JSON null into SQL NULL. A SQL NULL input yields SQL NULL for inspection or an empty set for expansion. These functions leave session and transaction state unchanged.
+
+Textual JSON input, inspection and `json_array_elements` preserve Unicode escapes without decoding them. Operations that decode a string reject `\u0000` with `22P05` and unpaired surrogates with `22P02`. Invalid JSON syntax raises `22P02`. The detail describes the invalid token or unexpected end of input. The context identifies the line and shows the input up to the error. Applying an array function to an object or scalar, or an object function to an array or scalar, raises `22023`.
+
+```sql execute
+SELECT key, value, json_typeof(value) AS kind
+FROM json_each('{"n":1e2,"n":null,"k":"x"}') WITH ORDINALITY
+ORDER BY ordinality;
+```
+
+The first two rows have key `n`. Their values are `1e2` and JSON `null`. The final row has key `k` and the JSON string `"x"`. See [JSON member expansion](../../design/postgresql-json-members.md) for the rules shared by table functions and select lists.
+
 `jsonb_exists(document jsonb, key text)` and `?` test whether the key matches a top-level object key, string array element or string scalar. `jsonb_exists_any(document jsonb, keys text[])` and `?|` test whether any key matches. `jsonb_exists_all(document jsonb, keys text[])` and `?&` require every key to match. Both array forms ignore NULL elements. With no keys to check, the first returns false and the second returns true. All forms return `boolean`, yield NULL for a NULL argument and leave database and transaction state unchanged. They are immutable.
 
 ```sql execute
@@ -740,12 +758,14 @@ The window functions are `row_number`, `rank`, `dense_rank`, `percent_rank`, `cu
 | `generate_series(start, stop [, step])` | Integer series with two or three arguments |
 | `unnest(array)` | One row per array element, in storage order |
 | `unnest(multirange)` | One row per range, in ascending order |
-| `unnest(tsvector)` | One row per lexeme, with its positions and weights |
+| `unnest(tsvector)` | One row per lexeme with `lexeme text`, `positions smallint[]` and `weights text[]` |
 | `regexp_matches(string, pattern [, flags])` | One `text[]` row per match |
 | `regexp_split_to_table(string, pattern [, flags])` | One row per split value |
 | `string_to_table(text, delimiter)` | One row per split value |
 | JSON expansion functions | Key/value or element rows |
 | Registered table callbacks | Schema returned by the callback |
+
+A column alias list can rename the output columns of `unnest(tsvector)`. The function already declares their types as OUT parameters, so supplying types in the alias list raises `42601`.
 
 `generate_series` has separate two- and three-argument overloads for `integer` and `bigint`; the two-argument form is a distinct function rather than a default argument on the three-argument form. The selected overload determines the output type, so `generate_series(1, 3::bigint)` returns `bigint`. SQL routine bodies, stored views and `ROWS FROM` retain that selected identity across reopening and later search-path shadowing. The corresponding `pg_proc` rows expose the set-returning flag, argument types, result type, row estimate and planner support identity. A zero step reports `22023` `step size cannot equal zero`.
 

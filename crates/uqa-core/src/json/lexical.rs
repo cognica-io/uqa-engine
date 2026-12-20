@@ -6,7 +6,10 @@
 
 //! Token scanning borrows input and validates escapes without decoder scratch.
 
-use super::{work::Work, JSONReader, JsonSyntaxKind};
+use super::{work::Work, JSONReader, JSONStringError, JSONStringPolicy, JsonSyntaxKind};
+
+const HIGH_SURROGATE: std::ops::RangeInclusive<u16> = 0xD800..=0xDBFF;
+const LOW_SURROGATE: std::ops::RangeInclusive<u16> = 0xDC00..=0xDFFF;
 
 impl<'a> JSONReader<'a, '_> {
     pub(super) fn peek(&self) -> Option<u8> {
@@ -33,6 +36,7 @@ impl<'a> JSONReader<'a, '_> {
         {
             self.advance(work).await?;
         }
+        self.token_start = self.position();
         Ok(())
     }
 
@@ -64,6 +68,7 @@ impl<'a> JSONReader<'a, '_> {
         self.advance(work).await?;
         while let Some(byte) = self.peek() {
             if ignored_escapes && byte <= 31 {
+                self.string_error = Some(JSONStringError::Control(self.position));
                 return Err(self.reject(JsonSyntaxKind::ControlCharacter, false).into());
             }
             self.advance(work).await?;
@@ -95,7 +100,13 @@ impl<'a> JSONReader<'a, '_> {
                             continue;
                         }
                         match unit {
-                            0xD800..=0xDBFF => {
+                            0 if self.string_policy == JSONStringPolicy::NulFreeText => {
+                                self.string_error = Some(JSONStringError::Nul);
+                                return Err(self
+                                    .reject(JsonSyntaxKind::InvalidUnicode, false)
+                                    .into());
+                            }
+                            code if HIGH_SURROGATE.contains(&code) => {
                                 for expected in [b'\\', b'u'] {
                                     if self.peek() != Some(expected) {
                                         let kind = if self.peek().is_none() {
@@ -107,13 +118,18 @@ impl<'a> JSONReader<'a, '_> {
                                     }
                                     self.advance(work).await?;
                                 }
-                                if !(0xDC00..=0xDFFF).contains(&self.hex_quad(work).await?) {
+                                let next = self.hex_quad(work).await?;
+                                if !LOW_SURROGATE.contains(&next) {
+                                    if HIGH_SURROGATE.contains(&next) {
+                                        self.string_error =
+                                            Some(JSONStringError::RepeatedHighSurrogate);
+                                    }
                                     return Err(self
                                         .reject(JsonSyntaxKind::InvalidSurrogate, false)
                                         .into());
                                 }
                             }
-                            0xDC00..=0xDFFF => {
+                            code if LOW_SURROGATE.contains(&code) => {
                                 return Err(self
                                     .reject(JsonSyntaxKind::InvalidSurrogate, false)
                                     .into())
@@ -122,9 +138,15 @@ impl<'a> JSONReader<'a, '_> {
                         }
                     }
                     None => return Err(self.reject(JsonSyntaxKind::EndOfString, false).into()),
-                    _ => return Err(self.reject(JsonSyntaxKind::InvalidEscape, true).into()),
+                    _ => {
+                        self.string_error = Some(JSONStringError::Escape(self.position));
+                        return Err(self.reject(JsonSyntaxKind::InvalidEscape, true).into());
+                    }
                 },
-                0..=31 => return Err(self.reject(JsonSyntaxKind::ControlCharacter, false).into()),
+                0..=31 => {
+                    self.string_error = Some(JSONStringError::Control(self.position - 1));
+                    return Err(self.reject(JsonSyntaxKind::ControlCharacter, false).into());
+                }
                 _ => {}
             }
         }
@@ -132,28 +154,27 @@ impl<'a> JSONReader<'a, '_> {
     }
 
     async fn hex_quad<W: Work>(&mut self, work: &mut W) -> Result<u16, W::Error> {
-        if self.input.len() - self.position < 4 {
-            while self.peek().is_some() {
-                self.advance(work).await?;
-            }
-            return Err(self.reject(JsonSyntaxKind::EndOfString, false).into());
-        }
         let mut result = 0;
-        let mut valid = true;
+        let mut invalid = None;
         for _ in 0..4 {
-            let digit = match self.peek().expect("complete four-byte escape") {
+            let Some(byte) = self.peek() else {
+                self.string_error = invalid;
+                return Err(self.reject(JsonSyntaxKind::EndOfString, false).into());
+            };
+            let digit = match byte {
                 byte @ b'0'..=b'9' => byte - b'0',
                 byte @ b'a'..=b'f' => byte - b'a' + 10,
                 byte @ b'A'..=b'F' => byte - b'A' + 10,
                 _ => {
-                    valid = false;
+                    invalid.get_or_insert(JSONStringError::HexDigit(self.position));
                     0
                 }
             };
             result = (result << 4) | u16::from(digit);
             self.advance(work).await?;
         }
-        if !valid {
+        if invalid.is_some() {
+            self.string_error = invalid;
             return Err(self.reject(JsonSyntaxKind::InvalidEscape, false).into());
         }
         Ok(result)

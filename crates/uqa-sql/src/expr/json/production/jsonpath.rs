@@ -240,7 +240,11 @@ fn find(input: &str, needle: &str, control: &ProductionControl<'_>) -> Result<Op
 
 fn literal(input: &str, control: &ProductionControl<'_>) -> Result<Node> {
     let input = input.trim();
-    if let Some(value) = parsed::parse_optional(input, control)? {
+    if let Some(value) = parsed::parse_optional(
+        input,
+        uqa_core::json::JSONStringPolicy::NulFreeText,
+        control,
+    )? {
         return Ok(value);
     }
     if input.starts_with('"') && input.ends_with('"') {

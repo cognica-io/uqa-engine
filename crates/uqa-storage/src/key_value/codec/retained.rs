@@ -53,7 +53,7 @@ fn current_fields(
 ) -> StorageBackendResult<(Budgeted<Document>, DocumentMetadata)> {
     let (fields, metadata) = current_field_input(input, control)?;
     let fields = decoder(control)
-        .with_depth_limit(126)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT - 1)
         .fields(text(fields)?)
         .map_err(read_error)?;
     Ok((fields, metadata))

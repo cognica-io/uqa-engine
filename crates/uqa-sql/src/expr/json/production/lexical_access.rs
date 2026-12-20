@@ -18,6 +18,50 @@ use uqa_core::{
 #[cfg(test)]
 mod tests;
 
+/// Inspect the document while validating all its tokens. Array length counts
+/// immediate members only. A nested value consumes exactly one source span.
+pub(super) fn inspect_document<'a>(
+    text: &'a str,
+    strings: uqa_core::json::JSONStringPolicy,
+    control: &ProductionControl<'_>,
+) -> Result<(JSONToken<'a>, usize), SQLError> {
+    let mut reader = JSONReader::with_control(text, control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT)
+        .with_string_policy(strings);
+    let root = next(&mut reader, text, control)?;
+    let token = root.token;
+    let mut length = 0;
+    if token == JSONToken::StartArray {
+        loop {
+            let first = next(&mut reader, text, control)?;
+            if first.token == JSONToken::EndArray {
+                break;
+            }
+            value_range(&mut reader, first, text, control)?;
+            length += 1;
+        }
+    } else {
+        value_range(&mut reader, root, text, control)?;
+    }
+    finish(&mut reader, text, control)?;
+    Ok((token, length))
+}
+
+pub(super) fn finish(
+    reader: &mut JSONReader<'_, '_>,
+    text: &str,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    if reader
+        .next_event()
+        .map_err(|error| super::parsed::read_error(error, text, reader, control))?
+        .is_some()
+    {
+        return Err(crate::expr::json_strip::invalid_json_input(text));
+    }
+    Ok(())
+}
+
 pub(super) fn extract<K: std::borrow::Borrow<Value>>(
     text: &str,
     keys: &[K],
@@ -25,17 +69,13 @@ pub(super) fn extract<K: std::borrow::Borrow<Value>>(
     array_index: Option<bool>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
-    let mut reader = JSONReader::with_control(text, control).with_depth_limit(127);
+    let mut reader = JSONReader::with_control(text, control)
+        .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let first = next(&mut reader, text, control)?;
     let scalar = !matches!(first.token, JSONToken::StartArray | JSONToken::StartObject);
     let mut selected = value_range(&mut reader, first, text, control)?;
-    if reader
-        .next_event()
-        .map_err(|error| read_error(error, text))?
-        .is_some()
-    {
-        return Err(crate::expr::json_strip::invalid_json_input(text));
-    }
+    finish(&mut reader, text, control)?;
     // PostgreSQL's empty-path scalar callback retains the original prefix before its token.
     if scalar && keys.is_empty() {
         selected.start = 0;
@@ -47,9 +87,17 @@ pub(super) fn extract<K: std::borrow::Borrow<Value>>(
         };
         selected = selected.start + child.start..selected.start + child.end;
     }
-    let source = &text[selected];
+    render(&text[selected], as_text, control)
+}
+
+pub(super) fn render(
+    source: &str,
+    as_text: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
     if as_text {
-        let mut reader = JSONReader::with_control(source, control);
+        let mut reader = JSONReader::with_control(source, control)
+            .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText);
         match next(&mut reader, source, control)?.token {
             JSONToken::Null => return super::inline(Value::Null, control),
             JSONToken::String(encoded) => {
@@ -73,7 +121,9 @@ fn child_range(
     array_index: Option<bool>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Range<usize>>, SQLError> {
-    let mut reader = JSONReader::with_control(text, control).with_depth_limit(127);
+    let mut reader = JSONReader::with_control(text, control)
+        .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let root = next(&mut reader, text, control)?;
     match root.token {
         JSONToken::StartObject if array_index != Some(true) => {
@@ -126,7 +176,7 @@ fn child_range(
     }
 }
 
-fn value_range(
+pub(super) fn value_range(
     reader: &mut JSONReader<'_, '_>,
     first: JSONEvent<'_>,
     text: &str,
@@ -149,41 +199,18 @@ fn value_range(
     Ok(range)
 }
 
-fn next<'a>(
+pub(super) fn next<'a>(
     reader: &mut JSONReader<'a, '_>,
     text: &str,
     control: &ProductionControl<'_>,
 ) -> Result<JSONEvent<'a>, SQLError> {
-    let event = reader
+    reader
         .next_event()
-        .map_err(|error| read_error(error, text))?
-        .ok_or_else(|| crate::expr::json_strip::invalid_json_input(text))?;
-    if let JSONToken::Key(encoded) | JSONToken::String(encoded) = event.token {
-        let mut offset = 0;
-        let mut next_check = 0;
-        while offset < encoded.len() {
-            if offset >= next_check {
-                control.check()?;
-                next_check = offset.saturating_add(4096);
-            }
-            if encoded[offset] == b'\\' {
-                if encoded.get(offset + 1..offset + 6) == Some(b"u0000") {
-                    return Err(SQLError::Diagnostic {
-                        sqlstate: "22P05".into(),
-                        message: "unsupported Unicode escape sequence".into(),
-                        detail: Some("\\u0000 cannot be converted to text.".into()),
-                        hint: None,
-                    });
-                }
-                offset += 1;
-            }
-            offset += 1;
-        }
-    }
-    Ok(event)
+        .map_err(|error| super::parsed::read_error(error, text, reader, control))?
+        .ok_or_else(|| crate::expr::json_strip::invalid_json_input(text))
 }
 
-fn read_error(error: JSONReadError, text: &str) -> SQLError {
+pub(super) fn read_error(error: JSONReadError, text: &str) -> SQLError {
     match error {
         JSONReadError::Memory(error) => error.into(),
         JSONReadError::Cancelled(error) => error.into(),

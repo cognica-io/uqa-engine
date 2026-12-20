@@ -31,7 +31,7 @@ impl<'a> ContainerSpans<'a> {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
         let mut reader = JSONReader::from_slice(input, control.memory(), control.cancellation())
-            .with_depth_limit(127);
+            .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
         Self::collect(input, control, &mut reader)
     }
 

@@ -44,6 +44,10 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
     ) {
         return Some(signature.entry.strict);
     }
+    if let Some(function) = crate::catalog::builtin_routines::JSONFunction::lookup(&folded) {
+        return (argument_count == function.entry.argument_types.len())
+            .then_some(function.entry.strict);
+    }
     if let Some(operation) = crate::catalog::builtin_routines::UnaryFunction::lookup(&folded) {
         let entry = operation.entry();
         return (argument_count == entry.argument_types.len()).then_some(entry.strict);
@@ -128,10 +132,6 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         | "hashbpchar"
         | "initcap"
         | "isfinite"
-        | "json_array_length"
-        | "jsonb_array_length"
-        | "json_typeof"
-        | "jsonb_typeof"
         | "jsonb_pretty"
         | "justify_days"
         | "justify_hours"

@@ -426,11 +426,19 @@ impl SchemaScope {
             .ok_or_else(|| SQLError::Internal("ROWS FROM group has no functions".into()))?;
         let mut columns = ProductionVec::new(control);
         let mut fields = ProductionVec::new(control);
+        let mut source_type = None;
         let mut open = false;
         for function in functions {
             let member = function.copy_for_execution(&control)?;
             let schema = self.bind_source(routines, &member, subqueries, params, outer)?;
             open |= schema.columns_are_open(None);
+            if functions.len() == 1 && !*ordinality {
+                use crate::schema::ScalarTypeSchema;
+                source_type = schema
+                    .whole_row_type(&function.output_name)
+                    .map(|ty| ty.clone_with_control(&control))
+                    .transpose()?;
+            }
             for (position, column) in schema.iter().enumerate() {
                 columns.push_produced(
                     control.copy_text(schema.public_name(position).unwrap_or(column))?,
@@ -477,6 +485,8 @@ impl SchemaScope {
         )?;
         if open {
             RowSchema::with_open_columns_with_control(&schema, Some(qualifier), &control)
+        } else if let Some(ty) = source_type {
+            schema.with_source_type_with_control(qualifier, &ty, &control)
         } else {
             Ok(schema)
         }

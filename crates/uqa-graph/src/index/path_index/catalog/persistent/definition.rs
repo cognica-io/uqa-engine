@@ -132,7 +132,8 @@ pub(super) async fn read(
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<Definition> {
     let control = ProductionControl::new(input.memory, input.cancellation, input.cancellation);
-    let mut reader = JSONReader::with_control(text, &control).with_depth_limit(127);
+    let mut reader = JSONReader::with_control(text, &control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     start_array(&mut reader, input).await?;
     let mut outer = BudgetedVec::new(input.memory);
     let mut output = BudgetedString::new(input.memory);

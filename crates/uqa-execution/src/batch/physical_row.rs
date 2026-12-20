@@ -246,11 +246,24 @@ impl PhysicalRow {
     }
 
     pub fn from_values(values: Vec<Value>) -> Self {
+        Self::from_contiguous(
+            (!values.is_empty()).then(|| SharedDocumentValues::Ordinary(Arc::new(values))),
+        )
+    }
+
+    pub(crate) fn from_produced_values(values: uqa_core::memory::Produced<Vec<Value>>) -> Self {
+        match values.into_budgeted() {
+            Ok(row) => Self::from_contiguous(
+                (!row.is_empty()).then(|| SharedDocumentValues::Retained(Arc::new(row))),
+            ),
+            Err(row) => Self::from_values(row.into_parts().0),
+        }
+    }
+
+    fn from_contiguous(values: Option<SharedDocumentValues>) -> Self {
         let mut fragments = RowFragments::new();
-        if !values.is_empty() {
-            fragments.push(RowFragment::contiguous(SharedDocumentValues::Ordinary(
-                Arc::new(values),
-            )));
+        if let Some(values) = values {
+            fragments.push(RowFragment::contiguous(values));
         }
         Self {
             fragments,

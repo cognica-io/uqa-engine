@@ -14,7 +14,7 @@ use super::{
 use crate::{RowSchema, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
-use crate::expr::composites::OwnedCompositeTypeDescriptor;
+use super::production::FunctionTuple;
 
 type Types<'a> = ProductionVec<'a, Option<ColumnType>>;
 
@@ -82,7 +82,7 @@ pub fn table_function_column_types_with_control(
 
 pub(crate) struct FunctionColumns {
     pub types: Produced<Vec<Option<ColumnType>>>,
-    pub tuple: Option<OwnedCompositeTypeDescriptor>,
+    pub tuple: Option<FunctionTuple>,
 }
 
 /// Preserve the selected tuple descriptor together with its result types so a range entry can use its declared attribute collations.
@@ -161,20 +161,22 @@ fn builtin_types<'a>(
         )?;
         return fixed(&model.types, control);
     }
+    if let Some(function) =
+        crate::catalog::builtin_routines::JSONFunction::table(name.as_str(), request.binding)
+    {
+        return fixed(function.columns(), control);
+    }
     if let Some(outputs) = super::FixedRecordOutput::for_call(name.as_str(), request.binding) {
         return fixed(outputs.types, control);
     }
     match name.as_str() {
         "generate_series" => series_types(routines, request, input, params, resolver, control),
-        "unnest" if super::is_tsvector_unnest(request.binding) => fixed(
-            &[
-                ColumnType::Text,
-                ColumnType::Array(Box::new(ColumnType::SmallInteger)),
-                ColumnType::Array(Box::new(ColumnType::Text)),
-            ],
-            control,
-        ),
-        "unnest" => {
+        _ if crate::catalog::builtin_routines::UnnestFunction::for_call(
+            request.name,
+            request.binding,
+        )
+        .is_some() =>
+        {
             let mut output = ProductionVec::new(*control);
             for argument in request.args {
                 push_type(
@@ -192,15 +194,10 @@ fn builtin_types<'a>(
             push_type(&mut output, Some(ty), control)?;
             Ok(output)
         }
-        "pg_listening_channels"
-        | "regexp_split_to_table"
-        | "string_to_table"
-        | "json_object_keys"
-        | "jsonb_object_keys"
-        | "json_array_elements_text"
-        | "jsonb_array_elements_text" => fixed(&[ColumnType::Text], control),
-        "analyze_text" | "jsonb_array_elements" => fixed(&[ColumnType::JsonB], control),
-        "json_array_elements" => fixed(&[ColumnType::Json], control),
+        "pg_listening_channels" | "regexp_split_to_table" | "string_to_table" => {
+            fixed(&[ColumnType::Text], control)
+        }
+        "analyze_text" => fixed(&[ColumnType::JsonB], control),
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" => fixed(
             &[ColumnType::BigInteger, ColumnType::DoublePrecision],
@@ -309,22 +306,22 @@ fn user_function_types<'a>(
     function: &SQLUserFunction,
     invocation: Option<&RoutineInvocationBinding>,
     control: &ProductionControl<'a>,
-) -> Result<(Types<'a>, Option<OwnedCompositeTypeDescriptor>), SQLError> {
+) -> Result<(Types<'a>, Option<FunctionTuple>), SQLError> {
     let mut output = ProductionVec::new(*control);
-    if let Some(descriptor) = probe(
-        super::user_function_composite_result_with_control(routines, function, invocation, control),
+    if let Some(tuple) = probe(
+        super::production::function_tuple(routines, function, invocation, control),
         control,
     )?
     .flatten()
     {
-        for attribute in &descriptor.attributes {
+        for attribute in &tuple.descriptor.attributes {
             push_type(
                 &mut output,
                 Some(attribute.ty.clone_with_control(control)?),
                 control,
             )?;
         }
-        return Ok((output, Some(descriptor)));
+        return Ok((output, Some(tuple)));
     }
     let outputs = function
         .def

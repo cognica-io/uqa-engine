@@ -8,23 +8,45 @@ use super::{normalize_fields, Field, Node, Values};
 use crate::error::Result;
 use uqa_core::json::{
     copy_json_number_with_control, decode_json_string_with_control, JSONReadError, JSONReader,
-    JSONToken,
+    JSONStringPolicy, JSONToken,
 };
 use uqa_core::memory::ProductionControl;
 
 pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
-    let mut reader = JSONReader::with_control(text, control).with_depth_limit(127);
-    parse_node(&mut reader, control).map_err(|error| match error {
+    parse_with_policy(text, JSONStringPolicy::NulFreeText, control)
+}
+
+fn parse_with_policy(
+    text: &str,
+    policy: JSONStringPolicy,
+    control: &ProductionControl<'_>,
+) -> Result<Node> {
+    let mut reader = JSONReader::with_control(text, control)
+        .with_string_policy(policy)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
+    parse_node(&mut reader, control).map_err(|error| read_error(error, text, &reader, control))
+}
+
+pub(super) fn read_error(
+    error: JSONReadError,
+    text: &str,
+    reader: &JSONReader<'_, '_>,
+    control: &ProductionControl<'_>,
+) -> crate::SQLError {
+    match error {
         JSONReadError::InvalidJson | JSONReadError::Malformed { .. } => {
-            super::super::diagnostics::invalid_input(text, reader.syntax_position())
+            super::super::diagnostics::invalid_input(text, reader, control)
         }
         JSONReadError::Memory(error) => error.into(),
         JSONReadError::Cancelled(error) => error.into(),
-    })
+    }
 }
 
-pub(in crate::expr::json) fn parse_json_value(text: &str) -> Result<serde_json::Value> {
-    let node = parse(text, &ProductionControl::uncontrolled())?;
+pub(in crate::expr::json) fn parse_json_value(
+    text: &str,
+    policy: JSONStringPolicy,
+) -> Result<serde_json::Value> {
+    let node = parse_with_policy(text, policy, &ProductionControl::uncontrolled())?;
     into_json_value(node).map_err(|_| crate::expr::json_strip::invalid_json_input(text))
 }
 
@@ -50,8 +72,12 @@ fn into_json_value(node: Node) -> serde_json::Result<serde_json::Value> {
     })
 }
 
-pub(super) fn parse_optional(text: &str, control: &ProductionControl<'_>) -> Result<Option<Node>> {
-    match parse(text, control) {
+pub(super) fn parse_optional(
+    text: &str,
+    policy: JSONStringPolicy,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Node>> {
+    match parse_with_policy(text, policy, control) {
         Ok(node) => Ok(Some(node)),
         Err(error) if error.sqlstate() == Some("22P02") => Ok(None),
         Err(error) => Err(error),

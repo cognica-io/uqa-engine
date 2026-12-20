@@ -19,6 +19,20 @@ pub(crate) struct FixedRecordOutput {
 
 impl FixedRecordOutput {
     pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        use crate::catalog::builtin_routines::UnnestFunction;
+        if UnnestFunction::for_call(name, binding) == Some(UnnestFunction::Lexemes) {
+            return Some(Self {
+                names: &UnnestFunction::LEXEME_COLUMNS,
+                types: UnnestFunction::lexeme_types(),
+            });
+        }
+        if let Some(function) = crate::catalog::builtin_routines::JSONFunction::table(name, binding)
+        {
+            return (function.columns().len() > 1).then(|| Self {
+                names: &function.entry.argument_names[function.entry.argument_types.len()..],
+                types: function.columns(),
+            });
+        }
         if let Some(report) = crate::catalog::extensions::ModelReport::for_call(name, binding) {
             let (names, types) = report.columns();
             return Some(Self { names, types });
@@ -70,7 +84,7 @@ impl FixedRecordOutput {
 }
 
 fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
-    use ColumnType::{BigInteger, Boolean, Json, JsonB, Oid, Text};
+    use ColumnType::{BigInteger, Boolean, Oid, Text};
     let (names, types): (&[&str], &[ColumnType]) = match name {
         "ts_token_type" => {
             const {
@@ -107,9 +121,6 @@ fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
                 )
             }
         }
-        "json_each" => const { (&["key", "value"], &[Text, Json]) },
-        "jsonb_each" => const { (&["key", "value"], &[Text, JsonB]) },
-        "json_each_text" | "jsonb_each_text" => const { (&["key", "value"], &[Text, Text]) },
         _ => return None,
     };
     Some(FixedRecordOutput { names, types })

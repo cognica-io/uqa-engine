@@ -30,16 +30,6 @@ use crate::semantics::aggregates::is_aggregate;
 const SET_RETURNING_BUILTINS: &[&str] = &[
     "aclexplode",
     "generate_series",
-    "json_array_elements",
-    "json_array_elements_text",
-    "json_each",
-    "json_each_text",
-    "json_object_keys",
-    "jsonb_array_elements",
-    "jsonb_array_elements_text",
-    "jsonb_each",
-    "jsonb_each_text",
-    "jsonb_object_keys",
     "pg_listening_channels",
     "regexp_matches",
     "regexp_split_to_table",
@@ -49,8 +39,9 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
 ];
 
 pub fn builtin_returns_set(name: &str) -> bool {
-    crate::catalog::record_function::CatalogRecord::lookup(name)
-        .is_some_and(crate::catalog::record_function::CatalogRecord::returns_set)
+    crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
+        || crate::catalog::record_function::CatalogRecord::lookup(name)
+            .is_some_and(crate::catalog::record_function::CatalogRecord::returns_set)
         || SET_RETURNING_BUILTINS.binary_search(&name).is_ok()
 }
 
@@ -59,8 +50,9 @@ pub(super) fn bound_builtin_returns_set(name: &str) -> bool {
         Some((schema, local)) if schema.eq_ignore_ascii_case("pg_catalog") => local,
         _ => name,
     };
-    crate::catalog::record_function::CatalogRecord::lookup(name)
-        .is_some_and(crate::catalog::record_function::CatalogRecord::returns_set)
+    crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
+        || crate::catalog::record_function::CatalogRecord::lookup(name)
+            .is_some_and(crate::catalog::record_function::CatalogRecord::returns_set)
         || SET_RETURNING_BUILTINS
             .binary_search_by(|candidate| {
                 candidate

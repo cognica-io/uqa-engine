@@ -166,6 +166,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn all_argument_types(self) -> Option<&'static [i64]> {
+        if let Some(function) = JSONFunction::by_oid(self.oid) {
+            return function.all_types;
+        }
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return Some(observation.all_types());
         }
@@ -182,7 +185,12 @@ impl BuiltinRoutineCatalogEntry {
             3713 => Some(&[26, 23, 25, 25]),
             3714 => Some(&[25, 23, 25, 25]),
             3343 => Some(self.argument_types),
-            3322 => Some(&[3614, 25, 1005, 1009]),
+            oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&[
+                super::operators::OperandType::TsVector as i64,
+                super::operators::OperandType::Text as i64,
+                super::type_metadata::SMALL_INTEGER_ARRAY_OID,
+                super::operators::OperandType::TextArray as i64,
+            ]),
             3078 => Some(&[26, 20, 20, 20, 20, 16, 20, 26]),
             6427 => Some(&[2205, 20, 16]),
             1689 => Some(&[1034, 26, 26, 25, 16]),
@@ -191,6 +199,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn argument_modes(self) -> Option<&'static [&'static str]> {
+        if let Some(function) = JSONFunction::by_oid(self.oid) {
+            return function.modes();
+        }
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return Some(observation.modes());
         }
@@ -208,7 +219,8 @@ impl BuiltinRoutineCatalogEntry {
             });
         }
         match self.oid {
-            3322 | 3713 | 3714 => Some(&["i", "o", "o", "o"]),
+            3713 | 3714 => Some(&["i", "o", "o", "o"]),
+            oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&["i", "o", "o", "o"]),
             3343 => Some(&["i", "v"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
             6427 => Some(&["i", "o", "o"]),
@@ -218,10 +230,14 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
+        if let Some(function) = JSONFunction::by_oid(self.oid) {
+            return function.returns_set();
+        }
         if let Some(record) = CatalogRecord::by_oid(self.oid) {
             return record.returns_set();
         }
-        matches!(self.oid, 1066..=1069 | 1293 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
+        UnnestFunction::by_oid(self.oid).is_some()
+            || matches!(self.oid, 1066..=1069 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
     }
 
     pub const fn support_oid(self) -> i64 {
@@ -236,7 +252,7 @@ impl BuiltinRoutineCatalogEntry {
             3696 => 6242,
             3858 => 6345,
             3860 => 6346,
-            2331 => 3996,
+            oid if oid == UnnestFunction::Array.entry().oid => 3996,
             1066 | 1067 => 3994,
             1068 | 1069 => 3995,
             3100 => 6233,
@@ -267,7 +283,11 @@ impl BuiltinRoutineCatalogEntry {
             1000.0
         } else if matches!(self.oid, 3713 | 3714) {
             16.0
-        } else if matches!(self.oid, 1293 | 2331) {
+        } else if matches!(
+            UnnestFunction::by_oid(self.oid),
+            Some(UnnestFunction::Array | UnnestFunction::Multirange)
+        ) || matches!(JSONFunction::by_oid(self.oid), Some(function) if function.returns_set())
+        {
             100.0
         } else if self.oid == 2763 {
             1.0
@@ -375,6 +395,7 @@ pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
 mod output;
 mod series;
+pub use series::UnnestFunction;
 mod shells;
 mod sleep_bodies;
 mod statistics_io;
@@ -386,6 +407,8 @@ mod text;
 pub use text::TextOutputFunction;
 pub(crate) mod datetime;
 pub(crate) mod exact;
+pub(crate) mod json;
+pub use json::{JSONFunction, JSONOperation};
 mod text_search;
 mod type_io;
 mod unary;
@@ -532,6 +555,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     scalar::ROUTINES,
     datetime::ROUTINES,
     exact::ROUTINES,
+    json::ROUTINES,
     unary::ROUTINES,
     &routine_entries!(
         super::aggregates::signatures::PROCEDURES,

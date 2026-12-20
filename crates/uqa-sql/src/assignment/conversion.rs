@@ -342,23 +342,3 @@ pub fn json_to_core_value(json: serde_json::Value) -> Value {
 }
 
 pub use crate::expr::core_value_to_json;
-
-pub fn json_table_value_to_text(value: &serde_json::Value) -> Value {
-    match value {
-        serde_json::Value::Null => Value::Null,
-        serde_json::Value::String(s) => Value::Str(s.clone()),
-        serde_json::Value::Bool(b) => Value::Str(b.to_string()),
-        serde_json::Value::Number(n) => Value::Str(n.to_string()),
-        serde_json::Value::Array(_) | serde_json::Value::Object(_) => Value::Str(value.to_string()),
-    }
-}
-
-pub fn json_table_arg(value: &Value, name: &str) -> Result<serde_json::Value, SQLError> {
-    match value {
-        Value::Json(s) | Value::JsonB(s) | Value::Str(s) => {
-            serde_json::from_str::<serde_json::Value>(s)
-                .map_err(|e| SQLError::TypeMismatch(format!("{name}: invalid JSON: {e}")))
-        }
-        other => core_value_to_json(other),
-    }
-}

@@ -151,17 +151,32 @@ impl RelationRowTypes {
 
 impl crate::RowSchema {
     pub fn with_relation_row_type_with_control(
+        self,
+        qualifier: &str,
+        ty: &crate::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        if !matches!(ty, crate::ColumnType::Composite(_)) {
+            return Err(SQLError::Internal(
+                "a relation row type requires its named composite".into(),
+            ));
+        }
+        self.with_source_type_with_control(qualifier, ty, control)
+    }
+
+    /// Retain the declared whole value of a single source. A scalar
+    /// function exposes its one output even after a column rename.
+    pub(crate) fn with_source_type_with_control(
         mut self,
         qualifier: &str,
         ty: &crate::ColumnType,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        if !matches!(ty, crate::ColumnType::Composite(_))
-            || (!self.is_empty() && !self.has_qualifier(qualifier))
-        {
+        if !self.is_empty() && !self.has_qualifier(qualifier) {
             return Err(SQLError::Internal(
-                "a relation row type requires its named composite and source namespace".into(),
+                "a source type requires its own namespace".into(),
             ));
         }
         let previous = self.index.cold.row_types.0.as_deref();

@@ -32,6 +32,88 @@ const fn routine(
     }
 }
 
+/// The procedure selected for a table or value call. The array syntax can
+/// also supply several independent inputs before overload resolution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnnestFunction {
+    Array,
+    Multirange,
+    Lexemes,
+}
+
+impl UnnestFunction {
+    pub const NAME: &'static str = "unnest";
+    pub const LEXEME_COLUMNS: [&'static str; 3] = ["lexeme", "positions", "weights"];
+
+    pub(crate) fn lexeme_types() -> &'static [crate::ColumnType] {
+        use crate::ColumnType::{Array, SmallInteger, Text};
+        static TYPES: std::sync::LazyLock<
+            [crate::ColumnType; UnnestFunction::LEXEME_COLUMNS.len()],
+        > = std::sync::LazyLock::new(|| {
+            [Text, Array(Box::new(SmallInteger)), Array(Box::new(Text))]
+        });
+        &*TYPES
+    }
+
+    pub const fn entry(self) -> BuiltinRoutineCatalogEntry {
+        use crate::ast::ExpressionPseudoType;
+        use crate::catalog::operators::OperandType as Type;
+        match self {
+            Self::Array => routine(
+                2331,
+                Self::NAME,
+                "array_unnest",
+                &[Type::AnyArray as i64],
+                Type::AnyElement as i64,
+            ),
+            Self::Multirange => routine(
+                1293,
+                Self::NAME,
+                "multirange_unnest",
+                &[ExpressionPseudoType::AnyMultiRange as i64],
+                ExpressionPseudoType::AnyRange as i64,
+            ),
+            Self::Lexemes => BuiltinRoutineCatalogEntry {
+                argument_names: const {
+                    &[
+                        Type::TsVector.catalog_name(),
+                        Self::LEXEME_COLUMNS[0],
+                        Self::LEXEME_COLUMNS[1],
+                        Self::LEXEME_COLUMNS[2],
+                    ]
+                },
+                ..routine(
+                    3322,
+                    Self::NAME,
+                    "tsvector_unnest",
+                    &[Type::TsVector as i64],
+                    Type::Record as i64,
+                )
+            },
+        }
+    }
+
+    pub(super) const fn by_oid(oid: i64) -> Option<Self> {
+        if oid == Self::Array.entry().oid {
+            Some(Self::Array)
+        } else if oid == Self::Multirange.entry().oid {
+            Some(Self::Multirange)
+        } else if oid == Self::Lexemes.entry().oid {
+            Some(Self::Lexemes)
+        } else {
+            None
+        }
+    }
+
+    pub fn for_call(name: &str, binding: Option<&crate::ast::FunctionBinding>) -> Option<Self> {
+        super::operation_for_call(name, binding, Self::by_oid, |identity| {
+            super::lookup_catalog_name(identity, |local| {
+                (local == Self::NAME).then_some(Self::Array)
+            })
+        })
+    }
+}
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(
         1066,
@@ -61,12 +143,9 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         &[20, 20],
         20,
     ),
-    routine(1293, "unnest", "multirange_unnest", &[4537], 3831),
-    routine(2331, "unnest", "array_unnest", &[2277], 2283),
-    BuiltinRoutineCatalogEntry {
-        argument_names: &["tsvector", "lexeme", "positions", "weights"],
-        ..routine(3322, "unnest", "tsvector_unnest", &[3614], 2249)
-    },
+    UnnestFunction::Multirange.entry(),
+    UnnestFunction::Array.entry(),
+    UnnestFunction::Lexemes.entry(),
     routine(
         3996,
         "array_unnest_support",

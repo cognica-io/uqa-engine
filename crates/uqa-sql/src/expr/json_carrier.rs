@@ -36,8 +36,10 @@ pub fn core_value_to_json(value: &Value) -> crate::error::Result<serde_json::Val
                 || serde_json::Value::String(d.to_sql_string()),
                 serde_json::Value::Number,
             ),
-        Value::Str(text) | Value::Json(text) | Value::JsonB(text) => super::json::parse_json(text)
-            .unwrap_or_else(|_| serde_json::Value::String(text.clone())),
+        Value::Str(text) | Value::Json(text) | Value::JsonB(text) => {
+            super::json::parse_carrier(text)
+                .unwrap_or_else(|_| serde_json::Value::String(text.clone()))
+        }
         Value::FixedChar(s) => serde_json::Value::String(s.trim_end_matches(' ').to_string()),
         Value::Bytes(bytes) => serde_json::Value::String(String::from_utf8_lossy(bytes).into()),
         Value::BitString(_) | Value::TupleIdentifier(_) | Value::LogSequenceNumber(_) => {

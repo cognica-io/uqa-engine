@@ -206,7 +206,11 @@ pub(super) fn set_or_insert(
     let mut current = input(&args[0], control)?;
     let path = access::path_arg(&args[1], control)?;
     let text = value_to_string_with_control(&args[2], control)?;
-    let new_value = match parsed::parse_optional(&text, control)? {
+    let new_value = match parsed::parse_optional(
+        &text,
+        uqa_core::json::JSONStringPolicy::NulFreeText,
+        control,
+    )? {
         Some(value) => value,
         None => Node::String(text),
     };

@@ -65,8 +65,11 @@ where
     D: serde::Deserializer<'de>,
 {
     let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
-    CreateDomain::from_stored_json_uncontrolled_at_depth(raw.get(), 127)
-        .map_err(serde::de::Error::custom)
+    CreateDomain::from_stored_json_uncontrolled_at_depth(
+        raw.get(),
+        uqa_core::json::SERDE_CONTAINER_LIMIT,
+    )
+    .map_err(serde::de::Error::custom)
 }
 
 impl<Owner> StoredDomain<Owner> {

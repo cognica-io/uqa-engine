@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1021_1",
+      "sql": "SELECT g FROM generate_series(1, 3) g(v) WHERE v = 2;"
+    },
+    {
+      "id": "i1021_2",
+      "sql": "SELECT pg_typeof(g) FROM generate_series(1, 2) g(v);"
+    },
+    {
+      "id": "i1021_3",
+      "sql": "SELECT v FROM generate_series(1, 3) g(v) WHERE g = ROW(2);"
+    },
+    {
+      "id": "i1021_4",
+      "sql": "SELECT row_to_json(g) FROM generate_series(1, 3) g(v) WHERE v = 2;"
+    },
+    {
+      "id": "i1021_5",
+      "sql": "SELECT pg_typeof(g) FROM ROWS FROM (generate_series(1, 2)) g(v);"
+    },
+    {
+      "id": "i1021_6",
+      "sql": "SELECT pg_typeof(g), g FROM unnest(ARRAY['a', 'b']) g(v);"
+    },
+    {
+      "id": "ordinary",
+      "sql": "SELECT g, pg_typeof(g), pg_typeof(g.*), g.* FROM generate_series(1,2) g(v)"
+    },
+    {
+      "id": "plain_alias",
+      "sql": "SELECT g,pg_typeof(g) FROM generate_series(1,2) g"
+    },
+    {
+      "id": "ordinal",
+      "sql": "SELECT g,pg_typeof(g),row_to_json(g) FROM generate_series(1,2) WITH ORDINALITY g(v,n)"
+    },
+    {
+      "id": "multi",
+      "sql": "SELECT g,pg_typeof(g),row_to_json(g) FROM ROWS FROM (generate_series(1,2),unnest(ARRAY['a'])) AS g(i,t)"
+    },
+    {
+      "id": "single_group",
+      "sql": "SELECT g,pg_typeof(g),g = 3 FROM ROWS FROM (generate_series(2,3)) AS g(i)"
+    },
+    {
+      "id": "element",
+      "sql": "SELECT pg_typeof(g), g = '1'::jsonb FROM jsonb_array_elements('[1,2]') AS g(x)"
+    },
+    {
+      "id": "keys",
+      "sql": "SELECT g, pg_typeof(g),upper(g) FROM json_object_keys('{\"a\":1,\"b\":2}') AS g(k)"
+    },
+    {
+      "id": "alias_result",
+      "sql": "SELECT g AS item, g+1 AS next, g = v FROM generate_series(1,2) g(v) ORDER BY g"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT g, f, g.v, f.k FROM generate_series(1,2) g(v), LATERAL generate_series(g, g+1) AS f(k) ORDER BY g,f"
+    },
+    {
+      "id": "joined",
+      "sql": "SELECT g, f,pg_typeof(f) FROM generate_series(1,2) g(v) LEFT JOIN generate_series(1,1) AS f(k) ON g = f ORDER BY g"
+    },
+    {
+      "id": "scalar_field",
+      "sql": "SELECT (g).v FROM generate_series(1,2) g(v)"
+    },
+    {
+      "id": "scalar_missing",
+      "sql": "SELECT (g).no_such FROM generate_series(1,2) g(v)"
+    },
+    {
+      "id": "aggregate",
+      "sql": "SELECT g, count(*) FROM unnest(ARRAY[2,2,3,NULL]) g(v) GROUP BY g ORDER BY g NULLS LAST"
+    },
+    {
+      "id": "collate",
+      "sql": "SELECT pg_collation_for(g),pg_collation_for(v) FROM unnest(ARRAY['a' COLLATE \"C\"]) g(v)"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT g, x.v FROM (VALUES (5)) AS t(g) CROSS JOIN generate_series(1,1) x(v)"
+    },
+    {
+      "id": "collision",
+      "sql": "SELECT g, g.v FROM (VALUES (5)) AS t(g) CROSS JOIN generate_series(1,1) g(v)"
+    },
+    {
+      "id": "single_relation",
+      "sql": "SELECT g,pg_typeof(g), (g).v FROM (VALUES(1)) AS g(v)"
+    },
+    {
+      "id": "derived",
+      "sql": "SELECT g,pg_typeof(g),row_to_json(g) FROM (SELECT * FROM generate_series(1,1) AS x(v)) AS g"
+    },
+    {
+      "id": "stored_type",
+      "sql": "CREATE TYPE one_field AS (elem integer)"
+    },
+    {
+      "id": "recordfn",
+      "sql": "CREATE FUNCTION f_one() RETURNS SETOF one_field LANGUAGE sql AS $$ SELECT ROW(42)::one_field $$"
+    },
+    {
+      "id": "composite",
+      "sql": "SELECT pg_typeof(g), g, g.v FROM f_one() AS g(v)"
+    },
+    {
+      "id": "scalarfn",
+      "sql": "CREATE FUNCTION f_scalar(n integer) RETURNS SETOF integer LANGUAGE sql AS $$ SELECT n $$"
+    },
+    {
+      "id": "userscalar",
+      "sql": "SELECT pg_typeof(g), g, g.v FROM f_scalar(4) AS g(v)"
+    },
+    {
+      "id": "stored",
+      "sql": "CREATE VIEW series_value AS SELECT g AS n FROM generate_series(1,2) AS g(i)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_typeof(n), n FROM series_value ORDER BY n"
+    },
+    {
+      "id": "lexemes",
+      "sql": "SELECT * FROM pg_catalog.unnest('cat:1A dog'::tsvector) AS u"
+    },
+    {
+      "id": "lexeme_alias",
+      "sql": "SELECT pg_typeof(u), u.k, u.positions, u.weights FROM unnest(tsvector => 'rat:2'::tsvector) AS u(k)"
+    },
+    {
+      "id": "lexeme_record",
+      "sql": "SELECT * FROM unnest('cat:1'::tsvector) AS u(k text)"
+    },
+    {
+      "id": "range_elements",
+      "sql": "SELECT v,pg_typeof(v),v.r FROM unnest('{[2,5),[7,8)}'::int4multirange) AS v(r)"
+    },
+    {
+      "id": "multicolumn",
+      "sql": "SELECT * FROM unnest(ARRAY[1,2],ARRAY['x']) AS x(a,b)"
+    },
+    {
+      "id": "paired",
+      "sql": "SELECT * FROM ROWS FROM (unnest(ARRAY[1,2]), unnest('cat:4'::tsvector)) WITH ORDINALITY AS g"
+    },
+    {
+      "id": "overload_schema",
+      "sql": "CREATE SCHEMA funcs"
+    },
+    {
+      "id": "user_unnest",
+      "sql": "CREATE FUNCTION funcs.unnest(tsvector) RETURNS SETOF text LANGUAGE SQL AS $$ SELECT 'local'::text $$"
+    },
+    {
+      "id": "user_same_name",
+      "sql": "SELECT u,pg_typeof(u) FROM funcs.unnest('cat'::tsvector) AS u(v)"
+    },
+    {
+      "id": "qualify_json",
+      "sql": "CREATE FUNCTION funcs.json_array_elements(json) RETURNS SETOF integer LANGUAGE SQL AS $$ SELECT 5 $$"
+    },
+    {
+      "id": "user_elements",
+      "sql": "SELECT * FROM funcs.json_array_elements('[]') AS u"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = funcs, pg_catalog, public"
+    },
+    {
+      "id": "shadow_unnest",
+      "sql": "SELECT * FROM unnest('cat'::tsvector) AS s"
+    },
+    {
+      "id": "shadow_element",
+      "sql": "SELECT * FROM json_array_elements('[]'::json) AS s"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT * FROM pg_catalog.unnest('cat'::tsvector) AS s"
+    },
+    {
+      "id": "reset_path",
+      "sql": "RESET search_path"
+    }
+  ]
+}

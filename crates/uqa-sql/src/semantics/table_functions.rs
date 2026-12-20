@@ -98,13 +98,18 @@ pub fn user_function_composite_result(
     function: &SQLUserFunction,
     invocation: Option<&RoutineInvocationBinding>,
 ) -> Result<Option<Arc<crate::expr::composites::CompositeTypeDescriptor>>, SQLError> {
-    production::composite_result_oid_with_control(
+    production::composite_result_type_with_control(
         routines,
         function,
         invocation,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
-    .map(|oid| crate::expr::composites::descriptor(routines.composite_types(), oid))
+    .map(|ty| {
+        let ColumnType::Composite(reference) = &*ty else {
+            unreachable!("selected composite result")
+        };
+        crate::expr::composites::descriptor(routines.composite_types(), reference.oid)
+    })
     .transpose()
 }
 
@@ -284,13 +289,13 @@ pub struct TableFunctionAnalysis<'a> {
 }
 
 /// OUT columns of the catalog declaration unnest(tsvector).
-pub const TSVECTOR_UNNEST_COLUMNS: [&str; 3] = ["lexeme", "positions", "weights"];
+pub const TSVECTOR_UNNEST_COLUMNS: [&str; 3] =
+    crate::catalog::builtin_routines::UnnestFunction::LEXEME_COLUMNS;
 
 pub fn is_tsvector_unnest(binding: Option<&FunctionBinding>) -> bool {
-    binding.is_some_and(|b| {
-        b.builtin
-            && b.name.rsplit('.').next() == Some("unnest")
-            && matches!(b.argument_types.as_slice(), [ty] if ty == "tsvector")
+    use crate::catalog::builtin_routines::UnnestFunction;
+    binding.is_some_and(|binding| {
+        UnnestFunction::for_call(&binding.name, Some(binding)) == Some(UnnestFunction::Lexemes)
     })
 }
 
@@ -418,6 +423,7 @@ pub(crate) fn resolve_table_function_binding_for_types(
 
 fn has_builtin_table_function_overloads(name: &str) -> bool {
     crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
+        || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
         || matches!(
             name,
             "generate_series"
@@ -426,16 +432,6 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
                 | "regexp_matches"
                 | "regexp_split_to_table"
                 | "string_to_table"
-                | "json_array_elements"
-                | "jsonb_array_elements"
-                | "json_array_elements_text"
-                | "jsonb_array_elements_text"
-                | "json_object_keys"
-                | "jsonb_object_keys"
-                | "json_each"
-                | "jsonb_each"
-                | "json_each_text"
-                | "jsonb_each_text"
                 | "pg_get_sequence_data"
                 | "ts_token_type"
                 | "pg_sequence_parameters"
@@ -460,6 +456,7 @@ fn builtin_table_function_overloads(
 
 pub fn is_builtin_table_function(name: &str) -> bool {
     crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
+        || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
         || matches!(
             name,
             "generate_series"
@@ -468,16 +465,6 @@ pub fn is_builtin_table_function(name: &str) -> bool {
                 | "regexp_matches"
                 | "regexp_split_to_table"
                 | "string_to_table"
-                | "json_array_elements"
-                | "jsonb_array_elements"
-                | "json_array_elements_text"
-                | "jsonb_array_elements_text"
-                | "json_object_keys"
-                | "jsonb_object_keys"
-                | "json_each"
-                | "jsonb_each"
-                | "json_each_text"
-                | "jsonb_each_text"
                 | "pg_get_sequence_data"
                 | "ts_token_type"
                 | "pg_sequence_parameters"
@@ -582,13 +569,9 @@ pub fn table_function_column_types(
 }
 
 pub fn is_json_array_table_function(name: &str) -> bool {
-    matches!(
-        name,
-        "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-    )
+    crate::catalog::builtin_routines::JSONFunction::lookup(name)
+        .and_then(|f| f.element_column())
+        .is_some()
 }
 
 pub fn scalar_table_function_default_column(
@@ -598,11 +581,11 @@ pub fn scalar_table_function_default_column(
     column_aliases: &[String],
 ) -> String {
     column_aliases.first().cloned().unwrap_or_else(|| {
-        if is_json_array_table_function(normalized_name) {
-            "value".into()
-        } else {
-            alias.unwrap_or(output_name).to_string()
-        }
+        crate::catalog::builtin_routines::JSONFunction::lookup(normalized_name)
+            .and_then(|f| f.element_column())
+            .or(alias)
+            .unwrap_or(output_name)
+            .to_owned()
     })
 }
 pub fn join_alias_columns(

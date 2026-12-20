@@ -48,8 +48,16 @@ fn assert_value(name: &str, args: &[Value], expected: Value) {
 fn immutable_json_reads_preserve_type_extraction_numeric_and_containment_rules() {
     for name in ["json_typeof", "jsonb_typeof"] {
         assert_value(name, &[json(r#"{"x":null}"#)], text("object"));
-        assert_value(name, &[text("not JSON")], text("string"));
-        assert_value(name, &[Value::Null], text("null"));
+        assert_value(name, &[text(r#""string""#)], text("string"));
+        let error = eval_json_functions_with_control(
+            name,
+            &[text("not JSON")],
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22P02"));
+        assert_value(name, &[Value::Null], Value::Null);
         let sql_null = crate::expr::tests::eval_scalar_function(name, &[Value::Null]).unwrap();
         assert_eq!(sql_null, Value::Null, "{name}(NULL)");
         let json_null = if name == "json_typeof" {

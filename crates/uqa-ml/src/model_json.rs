@@ -35,8 +35,8 @@ pub(crate) async fn read_model_json_from(
     )
     .expect("enabled public generic scalar representations");
     drop(scalar_memory);
-    let mut reader =
-        JSONReader::from_slice_with_control(text.as_bytes(), &control).with_depth_limit(127);
+    let mut reader = JSONReader::from_slice_with_control(text.as_bytes(), &control)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let mut input = Input {
         io,
         control,

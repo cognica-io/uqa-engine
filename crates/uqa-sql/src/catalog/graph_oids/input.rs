@@ -31,7 +31,8 @@ pub async fn decode(
         ));
     }
     let mut input = Input {
-        reader: JSONReader::with_control(text, control).with_depth_limit(127),
+        reader: JSONReader::with_control(text, control)
+            .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT),
         control: *control,
         work,
     };

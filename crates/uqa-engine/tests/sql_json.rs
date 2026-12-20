@@ -865,8 +865,8 @@ fn json_each_key_value_pairs() {
         .iter()
         .map(|r| (r["key"].clone(), r["value"].clone()))
         .collect();
-    assert_eq!(kv[&s("x")], s("10"));
-    assert_eq!(kv[&s("y")], s("20"));
+    assert_eq!(kv[&s("x")], json("10"));
+    assert_eq!(kv[&s("y")], json("20"));
 }
 
 #[test]
@@ -879,7 +879,7 @@ fn json_each_in_the_select_list_returns_a_typed_record() {
         Value::Record(
             vec![
                 ("key".into(), Value::Str("a".into())),
-                ("value".into(), Value::Str("1".into())),
+                ("value".into(), json("1")),
             ]
             .into()
         )
@@ -922,6 +922,7 @@ fn jsonb_each_returns_rows() {
     let result = exec(&engine, "SELECT * FROM jsonb_each('{\"p\": 100}')");
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0]["key"], s("p"));
+    assert_eq!(result.rows[0]["value"], jsonb("100"));
 }
 
 #[test]
@@ -939,9 +940,7 @@ fn json_array_elements_values() {
         "SELECT value FROM json_array_elements('[10, 20, 30]')",
     );
     let values: Vec<_> = result.rows.iter().map(|r| r["value"].clone()).collect();
-    assert!(values.contains(&s("10")));
-    assert!(values.contains(&s("20")));
-    assert!(values.contains(&s("30")));
+    assert_eq!(values, [json("10"), json("20"), json("30")]);
 }
 
 #[test]
@@ -970,7 +969,7 @@ fn json_array_elements_single_element() {
     let engine = Engine::new();
     let result = exec(&engine, "SELECT * FROM json_array_elements('[42]')");
     assert_eq!(result.rows.len(), 1);
-    assert_eq!(result.rows[0]["value"], s("42"));
+    assert_eq!(result.rows[0]["value"], json("42"));
 }
 
 #[test]
@@ -982,9 +981,10 @@ fn json_array_elements_from_literal() {
     );
     let values: Vec<_> = result.rows.iter().map(|r| r["value"].clone()).collect();
     assert_eq!(result.rows.len(), 3);
-    assert!(values.contains(&s("python")));
-    assert!(values.contains(&s("sql")));
-    assert!(values.contains(&s("rust")));
+    assert_eq!(
+        values,
+        [json(r#""python""#), json(r#""sql""#), json(r#""rust""#)]
+    );
 }
 
 #[test]

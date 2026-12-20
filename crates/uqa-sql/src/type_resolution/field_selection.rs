@@ -106,10 +106,19 @@ pub fn relation_column_ref<'a>(
     schema: &'a crate::RowSchema,
 ) -> Option<&'a crate::ColumnIdentity> {
     let (base, field) = field_reference(expression)?;
-    let qualifier = whole_row_qualifier(base, schema)?;
+    let qualifier = composite_qualifier(base, schema)?;
     schema
         .qualified_position(qualifier, field)
         .and_then(|position| schema.identity(position))
+}
+
+/// A scalar range entry denotes its one column. Parenthesized field notation
+/// on it goes through expression typing, even when the column has that name.
+pub(crate) fn composite_qualifier<'a>(
+    base: &'a crate::ScalarExpr,
+    schema: &dyn crate::schema::ScalarTypeSchema,
+) -> Option<&'a str> {
+    whole_row_qualifier(base, schema).filter(|name| !schema.scalar_function_source(name))
 }
 
 /// Whole-row projection resolves directly against the relation namespace, before consulting a named composite descriptor.

@@ -11,7 +11,8 @@ fn compare(bytes: &[u8]) {
     let expected = serde_json::from_slice::<serde_json::Value>(bytes);
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
-    let mut reader = JSONReader::from_slice(bytes, &memory, &token).with_depth_limit(127);
+    let mut reader = JSONReader::from_slice(bytes, &memory, &token)
+        .with_depth_limit(crate::json::SERDE_CONTAINER_LIMIT);
     let actual = loop {
         match reader.next_event() {
             Ok(Some(_)) => (),
@@ -78,7 +79,8 @@ fn native_json_diagnostics_preserve_original_syntax_messages_positions_and_eof()
     ] {
         compare(text.as_bytes());
     }
-    for depth in [126, 127, 128, 129] {
+    let limit = crate::json::SERDE_CONTAINER_LIMIT;
+    for depth in [limit - 1, limit, limit + 1, limit + 2] {
         compare(format!("{}0{}", "[".repeat(depth), "]".repeat(depth)).as_bytes());
     }
 }
@@ -170,4 +172,50 @@ fn native_json_resource_failures_do_not_become_syntax_diagnostics() {
         Err(JSONReadError::Cancelled(_))
     ));
     assert!(reader.syntax_error().is_none());
+}
+
+#[test]
+fn unicode_escape_diagnostics_preserve_byte_consumption_and_the_first_invalid_digit() {
+    let control = ProductionControl::uncontrolled();
+    for policy in [
+        JSONStringPolicy::Unicode,
+        JSONStringPolicy::PreserveEscapes,
+        JSONStringPolicy::NulFreeText,
+    ] {
+        for text in [r#""\u\xxé""#, r#""\u0\🦀""#, r#""\u12ø""#, r#""\u120q""#] {
+            let mut reader = JSONReader::with_control(text, &control).with_string_policy(policy);
+            assert!(reader.next_event().is_err());
+            let prefix = r#""\u"#;
+            let at = text[prefix.len()..]
+                .find(|ch: char| !ch.is_ascii_hexdigit())
+                .unwrap();
+            assert_eq!(
+                reader.string_error(),
+                Some(JSONStringError::HexDigit(prefix.len() + at))
+            );
+            assert_eq!(reader.syntax_position().0, prefix.len() + 4);
+        }
+    }
+}
+
+#[test]
+fn string_policy_controls_only_decoding_and_nul_acceptance() {
+    let control = ProductionControl::uncontrolled();
+    for (input, unicode, raw, text) in [
+        (r#""\u0000""#, true, true, false),
+        (r#""\\u0000""#, true, true, true),
+        (r#""\uD800""#, false, true, false),
+        (r#""\uDC00""#, false, true, false),
+        (r#""\uD800\uDC00""#, true, true, true),
+        (r#""\u123x""#, false, false, false),
+    ] {
+        for (policy, accepted) in [
+            (JSONStringPolicy::Unicode, unicode),
+            (JSONStringPolicy::PreserveEscapes, raw),
+            (JSONStringPolicy::NulFreeText, text),
+        ] {
+            let mut reader = JSONReader::with_control(input, &control).with_string_policy(policy);
+            assert_eq!(reader.next_event().is_ok(), accepted, "{input} {policy:?}");
+        }
+    }
 }

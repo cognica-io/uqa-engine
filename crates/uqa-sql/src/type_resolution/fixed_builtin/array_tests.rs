@@ -149,22 +149,44 @@ fn array_inspection_rejects_unknown_scalar_dimension_and_named_inputs() {
 #[test]
 fn unnest_selects_each_catalog_declaration_and_preserves_ambiguity() {
     use crate::ast::RangeSubtype;
-    for (ty, declared, result) in [
+    use crate::catalog::builtin_routines::UnnestFunction;
+    for (ty, declared, result, function) in [
         (
             ColumnType::Array(Box::new(ColumnType::Integer)),
             "anyarray",
             ColumnType::Integer,
+            UnnestFunction::Array,
         ),
         (
             ColumnType::Multirange(RangeSubtype::Integer),
             "anymultirange",
             ColumnType::Range(RangeSubtype::Integer),
+            UnnestFunction::Multirange,
         ),
-        (ColumnType::TsVector, "tsvector", ColumnType::Record),
+        (
+            ColumnType::TsVector,
+            "tsvector",
+            ColumnType::Record,
+            UnnestFunction::Lexemes,
+        ),
     ] {
         let selected = resolve_overload("unnest", None, &[None], &[Some(ty)], false, None).unwrap();
         assert_eq!(selected.binding.argument_types, [declared]);
         assert_eq!(selected.return_type, result);
+        let mut binding = selected.binding;
+        assert_eq!(
+            binding.builtin_oid,
+            Some(function.entry().identity().nonzero_oid())
+        );
+        binding.name = "renamed".into();
+        assert_eq!(
+            UnnestFunction::for_call("renamed", Some(&binding)),
+            Some(function)
+        );
+        binding.builtin = false;
+        binding.builtin_oid = None;
+        binding.name = "unnest".into();
+        assert_eq!(UnnestFunction::for_call("unnest", Some(&binding)), None);
     }
     let error = resolve_overload("unnest", None, &[None], &[None], false, None).unwrap_err();
     assert_eq!(error.sqlstate(), Some("42725"));

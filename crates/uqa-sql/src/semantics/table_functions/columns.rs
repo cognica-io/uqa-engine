@@ -45,8 +45,9 @@ pub fn bound_table_function_empty_schema_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
     let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
+    let unnest = crate::catalog::builtin_routines::UnnestFunction::for_call(name, binding);
+    let json = crate::catalog::builtin_routines::JSONFunction::table(name, binding);
     let defaults: &[&str] = match lower.as_str() {
-        "unnest" if super::is_tsvector_unnest(binding) => &super::TSVECTOR_UNNEST_COLUMNS,
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" => &["_doc_id", "_score"],
         "rpq" => &["vertex_id"],
@@ -73,22 +74,18 @@ pub fn bound_table_function_empty_schema_with_control(
     };
     let width = if !defaults.is_empty() {
         defaults.len()
-    } else if lower.as_str() == "unnest" {
+    } else if unnest.is_some() {
         output_width.max(1)
-    } else if matches!(
-        lower.as_str(),
-        "generate_series"
-            | "pg_listening_channels"
-            | "regexp_matches"
-            | "regexp_split_to_table"
-            | "string_to_table"
-            | "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-            | "json_object_keys"
-            | "jsonb_object_keys"
-    ) {
+    } else if json.is_some()
+        || matches!(
+            lower.as_str(),
+            "generate_series"
+                | "pg_listening_channels"
+                | "regexp_matches"
+                | "regexp_split_to_table"
+                | "string_to_table"
+        )
+    {
         1
     } else {
         if ordinality && aliases.len() > 1 {
@@ -98,9 +95,9 @@ pub fn bound_table_function_empty_schema_with_control(
         }
         .max(1)
     };
-    let default = if super::is_json_array_table_function(&lower) {
-        "value"
-    } else if lower.as_str() == "unnest" && width > 1 {
+    let default = if let Some(column) = json.and_then(|function| function.element_column()) {
+        column
+    } else if unnest.is_some() && width > 1 {
         output_name
     } else {
         alias.unwrap_or(output_name)

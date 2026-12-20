@@ -388,3 +388,27 @@ fn failed_json_read_retains_the_original_position_and_structural_expectation() {
         assert_eq!(reader.syntax_position(), (offset, expected), "{input}");
     }
 }
+
+#[test]
+fn failed_events_retain_the_unconsumed_and_partly_read_token_origins() {
+    for (input, offset, line, column) in [
+        ("{\n  \"a\": tr", 9, 2, 7),
+        ("[0,\n  \"bad\\z\"]", 6, 2, 2),
+        ("[42 50]", 4, 1, 4),
+        ("{\"k\":\n  ", 8, 2, 2),
+        ("[ -2e+]", 2, 1, 2),
+    ] {
+        let mut reader = JSONReader::unbounded(input);
+        while reader.next_event().is_ok_and(|event| event.is_some()) {}
+        assert!(reader.syntax_error().is_some(), "{input}");
+        assert_eq!(
+            reader.token_start(),
+            JsonPosition {
+                byte_offset: offset,
+                line,
+                column
+            },
+            "{input}"
+        );
+    }
+}

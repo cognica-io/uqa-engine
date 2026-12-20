@@ -145,7 +145,8 @@ pub(crate) fn is_age_lifecycle_function(name: &str) -> bool {
 
 /// The built-in functions outside the scalar registry that a `pg_catalog`-qualified call names.
 fn is_pg_catalog_function(local: &str) -> bool {
-    if crate::catalog::builtin_routines::SequenceFunction::lookup(local).is_some()
+    if crate::catalog::builtin_routines::JSONFunction::lookup(local).is_some()
+        || crate::catalog::builtin_routines::SequenceFunction::lookup(local).is_some()
         || crate::catalog::builtin_routines::UnaryFunction::lookup(local).is_some()
         || crate::catalog::builtin_routines::ValueOutput::native(local).is_some()
     {
@@ -156,17 +157,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
         "generate_series"
             | "unnest"
             | "string_to_table"
-            | "json_array_elements"
-            | "jsonb_array_elements"
-            | "json_array_elements_text"
-            | "jsonb_array_elements_text"
-            | "json_each"
-            | "jsonb_each"
-            | "json_each_text"
-            | "jsonb_each_text"
             | "aclexplode"
-            | "json_object_keys"
-            | "jsonb_object_keys"
             | "upper"
             | "lower"
             | "bit_length"

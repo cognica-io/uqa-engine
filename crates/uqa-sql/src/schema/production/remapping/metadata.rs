@@ -16,11 +16,11 @@ pub(super) fn produce(
     collations: Collations,
     wildcard_hidden: SchemaSet<usize>,
     keep_input_aliases: bool,
-    rebound_score: Option<&str>,
+    source_qualifier: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
     let cold = &input.index.cold;
-    let (score_sources, memory) = scores(input, rebound_score, control)?.into_parts();
+    let (score_sources, memory) = scores(input, source_qualifier, control)?.into_parts();
     let mut metadata = SchemaBuildMetadata {
         collations,
         record_fields: SchemaMap::from_produced(
@@ -52,69 +52,86 @@ pub(super) fn produce(
         ..SchemaBuildMetadata::empty_with_control(control)
     };
     if keep_input_aliases {
-        metadata.aliases = SchemaMap::from_produced(
-            input
-                .index
-                .aliases
-                .iter()
-                .map(|(identity, slot)| {
-                    Ok((
-                        identity.clone_with_control(control)?,
-                        inline(*slot, control)?,
-                    ))
-                })
-                .chain(aliases.iter().map(|(identity, slot, _)| {
-                    Ok((
-                        identity.clone_with_control(control)?,
-                        inline(*slot, control)?,
-                    ))
-                })),
-            control,
-        )?;
-        metadata.alias_types = SchemaMap::from_produced(
-            cold.aliases
-                .iter()
-                .map(|(identity, ty)| {
-                    Ok((
-                        identity.clone_with_control(control)?,
-                        optional_type(ty.as_ref(), control)?,
-                    ))
-                })
-                .chain(aliases.iter().map(|(identity, _, ty)| {
-                    Ok((
-                        identity.clone_with_control(control)?,
-                        optional_type(*ty, control)?,
-                    ))
-                })),
-            control,
-        )?;
-        metadata.binding_only = SchemaMap::from_produced(
-            cold.binding_only.iter().map(|(identity, ty)| {
+        retain_aliases(&mut metadata, input, aliases, control)?;
+        metadata.row_types =
+            if let Some(qualifier) = source_qualifier.filter(|name| !name.is_empty()) {
+                cold.row_types
+                    .requalified_with_control(input, qualifier, control)?
+            } else {
+                cold.row_types.clone()
+            };
+        metadata.row_presence = cold.row_presence.clone();
+    }
+    Ok(metadata)
+}
+
+fn retain_aliases(
+    metadata: &mut SchemaBuildMetadata,
+    input: &RowSchema,
+    aliases: &[OutputAlias<'_>],
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    let cold = &input.index.cold;
+    metadata.aliases = SchemaMap::from_produced(
+        input
+            .index
+            .aliases
+            .iter()
+            .map(|(identity, slot)| {
+                Ok((
+                    identity.clone_with_control(control)?,
+                    inline(*slot, control)?,
+                ))
+            })
+            .chain(aliases.iter().map(|(identity, slot, _)| {
+                Ok((
+                    identity.clone_with_control(control)?,
+                    inline(*slot, control)?,
+                ))
+            })),
+        control,
+    )?;
+    metadata.alias_types = SchemaMap::from_produced(
+        cold.aliases
+            .iter()
+            .map(|(identity, ty)| {
                 Ok((
                     identity.clone_with_control(control)?,
                     optional_type(ty.as_ref(), control)?,
                 ))
-            }),
-            control,
-        )?;
-        metadata.open_qualifiers = SchemaSet::from_produced(
-            cold.open_qualifiers.iter().map(|name| {
-                let (name, memory) = match name {
-                    Some(name) => {
-                        let (name, memory) =
-                            super::super::lease::boxed_text(name, control)?.into_parts();
-                        (Some(name), memory)
-                    }
-                    None => (None, control.empty_reservation()),
-                };
-                Ok(control.finish(name, memory)?)
-            }),
-            control,
-        )?;
-        metadata.row_types = cold.row_types.clone();
-        metadata.row_presence = cold.row_presence.clone();
-    }
-    Ok(metadata)
+            })
+            .chain(aliases.iter().map(|(identity, _, ty)| {
+                Ok((
+                    identity.clone_with_control(control)?,
+                    optional_type(*ty, control)?,
+                ))
+            })),
+        control,
+    )?;
+    metadata.binding_only = SchemaMap::from_produced(
+        cold.binding_only.iter().map(|(identity, ty)| {
+            Ok((
+                identity.clone_with_control(control)?,
+                optional_type(ty.as_ref(), control)?,
+            ))
+        }),
+        control,
+    )?;
+    metadata.open_qualifiers = SchemaSet::from_produced(
+        cold.open_qualifiers.iter().map(|name| {
+            let (name, memory) = match name {
+                Some(name) => {
+                    let (name, memory) =
+                        super::super::lease::boxed_text(name, control)?.into_parts();
+                    (Some(name), memory)
+                }
+                None => (None, control.empty_reservation()),
+            };
+            Ok(control.finish(name, memory)?)
+        }),
+        control,
+    )?;
+    Ok(())
 }
 
 fn scores(

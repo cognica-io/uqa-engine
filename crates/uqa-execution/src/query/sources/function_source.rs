@@ -362,6 +362,7 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
             columns: &columns,
             ordinality: source.ordinality,
         },
+        source.alias.unwrap_or(source.output_name),
         &input_schema,
         params,
         || crate::query::binding::binding_context_with_control(ctes, control),

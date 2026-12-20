@@ -1,0 +1,1282 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT g FROM generate_series(1, 3) g(v) WHERE v = 2;",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1021_1"
+    },
+    {
+      "sql": "SELECT pg_typeof(g) FROM generate_series(1, 2) g(v);",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "integer"
+            ],
+            [
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1021_2"
+    },
+    {
+      "sql": "SELECT v FROM generate_series(1, 3) g(v) WHERE g = ROW(2);",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer = record",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1021_3"
+    },
+    {
+      "sql": "SELECT row_to_json(g) FROM generate_series(1, 3) g(v) WHERE v = 2;",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function row_to_json(integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "i1021_4"
+    },
+    {
+      "sql": "SELECT pg_typeof(g) FROM ROWS FROM (generate_series(1, 2)) g(v);",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "integer"
+            ],
+            [
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1021_5"
+    },
+    {
+      "sql": "SELECT pg_typeof(g), g FROM unnest(ARRAY['a', 'b']) g(v);",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "g"
+          ],
+          "type_oids": [
+            2206,
+            25
+          ],
+          "rows": [
+            [
+              "text",
+              "a"
+            ],
+            [
+              "text",
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "i1021_6"
+    },
+    {
+      "sql": "SELECT g, pg_typeof(g), pg_typeof(g.*), g.* FROM generate_series(1,2) g(v)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "pg_typeof",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            2206,
+            2206,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "integer",
+              "integer",
+              "1"
+            ],
+            [
+              "2",
+              "integer",
+              "integer",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary"
+    },
+    {
+      "sql": "SELECT g,pg_typeof(g) FROM generate_series(1,2) g",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            23,
+            2206
+          ],
+          "rows": [
+            [
+              "1",
+              "integer"
+            ],
+            [
+              "2",
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "plain_alias"
+    },
+    {
+      "sql": "SELECT g,pg_typeof(g),row_to_json(g) FROM generate_series(1,2) WITH ORDINALITY g(v,n)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "row_to_json"
+          ],
+          "type_oids": [
+            2249,
+            2206,
+            114
+          ],
+          "rows": [
+            [
+              "(1,1)",
+              "record",
+              "{\"v\":1,\"n\":1}"
+            ],
+            [
+              "(2,2)",
+              "record",
+              "{\"v\":2,\"n\":2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinal"
+    },
+    {
+      "sql": "SELECT g,pg_typeof(g),row_to_json(g) FROM ROWS FROM (generate_series(1,2),unnest(ARRAY['a'])) AS g(i,t)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "row_to_json"
+          ],
+          "type_oids": [
+            2249,
+            2206,
+            114
+          ],
+          "rows": [
+            [
+              "(1,a)",
+              "record",
+              "{\"i\":1,\"t\":\"a\"}"
+            ],
+            [
+              "(2,)",
+              "record",
+              "{\"i\":2,\"t\":null}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "multi"
+    },
+    {
+      "sql": "SELECT g,pg_typeof(g),g = 3 FROM ROWS FROM (generate_series(2,3)) AS g(i)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            23,
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "2",
+              "integer",
+              "f"
+            ],
+            [
+              "3",
+              "integer",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "single_group"
+    },
+    {
+      "sql": "SELECT pg_typeof(g), g = '1'::jsonb FROM jsonb_array_elements('[1,2]') AS g(x)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "jsonb",
+              "t"
+            ],
+            [
+              "jsonb",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "element"
+    },
+    {
+      "sql": "SELECT g, pg_typeof(g),upper(g) FROM json_object_keys('{\"a\":1,\"b\":2}') AS g(k)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "upper"
+          ],
+          "type_oids": [
+            25,
+            2206,
+            25
+          ],
+          "rows": [
+            [
+              "a",
+              "text",
+              "A"
+            ],
+            [
+              "b",
+              "text",
+              "B"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "keys"
+    },
+    {
+      "sql": "SELECT g AS item, g+1 AS next, g = v FROM generate_series(1,2) g(v) ORDER BY g",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "item",
+            "next",
+            "?column?"
+          ],
+          "type_oids": [
+            23,
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "2",
+              "t"
+            ],
+            [
+              "2",
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "alias_result"
+    },
+    {
+      "sql": "SELECT g, f, g.v, f.k FROM generate_series(1,2) g(v), LATERAL generate_series(g, g+1) AS f(k) ORDER BY g,f",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "f",
+            "v",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "1",
+              "2",
+              "1",
+              "2"
+            ],
+            [
+              "2",
+              "2",
+              "2",
+              "2"
+            ],
+            [
+              "2",
+              "3",
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT g, f,pg_typeof(f) FROM generate_series(1,2) g(v) LEFT JOIN generate_series(1,1) AS f(k) ON g = f ORDER BY g",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "f",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            23,
+            23,
+            2206
+          ],
+          "rows": [
+            [
+              "1",
+              "1",
+              "integer"
+            ],
+            [
+              "2",
+              null,
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joined"
+    },
+    {
+      "sql": "SELECT (g).v FROM generate_series(1,2) g(v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "column notation .v applied to type integer, which is not a composite type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "scalar_field"
+    },
+    {
+      "sql": "SELECT (g).no_such FROM generate_series(1,2) g(v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "column notation .no_such applied to type integer, which is not a composite type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "scalar_missing"
+    },
+    {
+      "sql": "SELECT g, count(*) FROM unnest(ARRAY[2,2,3,NULL]) g(v) GROUP BY g ORDER BY g NULLS LAST",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              "1"
+            ],
+            [
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aggregate"
+    },
+    {
+      "sql": "SELECT pg_collation_for(g),pg_collation_for(v) FROM unnest(ARRAY['a' COLLATE \"C\"]) g(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_collation_for",
+            "pg_collation_for"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "\"C\"",
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collate"
+    },
+    {
+      "sql": "SELECT g, x.v FROM (VALUES (5)) AS t(g) CROSS JOIN generate_series(1,1) x(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "5",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT g, g.v FROM (VALUES (5)) AS t(g) CROSS JOIN generate_series(1,1) g(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "5",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collision"
+    },
+    {
+      "sql": "SELECT g,pg_typeof(g), (g).v FROM (VALUES(1)) AS g(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "v"
+          ],
+          "type_oids": [
+            2249,
+            2206,
+            23
+          ],
+          "rows": [
+            [
+              "(1)",
+              "record",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "single_relation"
+    },
+    {
+      "sql": "SELECT g,pg_typeof(g),row_to_json(g) FROM (SELECT * FROM generate_series(1,1) AS x(v)) AS g",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g",
+            "pg_typeof",
+            "row_to_json"
+          ],
+          "type_oids": [
+            2249,
+            2206,
+            114
+          ],
+          "rows": [
+            [
+              "(1)",
+              "record",
+              "{\"v\":1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "derived"
+    },
+    {
+      "sql": "CREATE TYPE one_field AS (elem integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_type"
+    },
+    {
+      "sql": "CREATE FUNCTION f_one() RETURNS SETOF one_field LANGUAGE sql AS $$ SELECT ROW(42)::one_field $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recordfn"
+    },
+    {
+      "sql": "SELECT pg_typeof(g), g, g.v FROM f_one() AS g(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "g",
+            "v"
+          ],
+          "type_oids": [
+            2206,
+            16907,
+            23
+          ],
+          "rows": [
+            [
+              "one_field",
+              "(42)",
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "composite"
+    },
+    {
+      "sql": "CREATE FUNCTION f_scalar(n integer) RETURNS SETOF integer LANGUAGE sql AS $$ SELECT n $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "scalarfn"
+    },
+    {
+      "sql": "SELECT pg_typeof(g), g, g.v FROM f_scalar(4) AS g(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "g",
+            "v"
+          ],
+          "type_oids": [
+            2206,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "integer",
+              "4",
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "userscalar"
+    },
+    {
+      "sql": "CREATE VIEW series_value AS SELECT g AS n FROM generate_series(1,2) AS g(i)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored"
+    },
+    {
+      "sql": "SELECT pg_typeof(n), n FROM series_value ORDER BY n",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "n"
+          ],
+          "type_oids": [
+            2206,
+            23
+          ],
+          "rows": [
+            [
+              "integer",
+              "1"
+            ],
+            [
+              "integer",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.unnest('cat:1A dog'::tsvector) AS u",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lexeme",
+            "positions",
+            "weights"
+          ],
+          "type_oids": [
+            25,
+            1005,
+            1009
+          ],
+          "rows": [
+            [
+              "cat",
+              "{1}",
+              "{A}"
+            ],
+            [
+              "dog",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lexemes"
+    },
+    {
+      "sql": "SELECT pg_typeof(u), u.k, u.positions, u.weights FROM unnest(tsvector => 'rat:2'::tsvector) AS u(k)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "k",
+            "positions",
+            "weights"
+          ],
+          "type_oids": [
+            2206,
+            25,
+            1005,
+            1009
+          ],
+          "rows": [
+            [
+              "record",
+              "rat",
+              "{2}",
+              "{D}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lexeme_alias"
+    },
+    {
+      "sql": "SELECT * FROM unnest('cat:1'::tsvector) AS u(k text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is redundant for a function with OUT parameters",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "lexeme_record"
+    },
+    {
+      "sql": "SELECT v,pg_typeof(v),v.r FROM unnest('{[2,5),[7,8)}'::int4multirange) AS v(r)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "pg_typeof",
+            "r"
+          ],
+          "type_oids": [
+            3904,
+            2206,
+            3904
+          ],
+          "rows": [
+            [
+              "[2,5)",
+              "int4range",
+              "[2,5)"
+            ],
+            [
+              "[7,8)",
+              "int4range",
+              "[7,8)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_elements"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[1,2],ARRAY['x']) AS x(a,b)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "x"
+            ],
+            [
+              "2",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "multicolumn"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (unnest(ARRAY[1,2]), unnest('cat:4'::tsvector)) WITH ORDINALITY AS g",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unnest",
+            "lexeme",
+            "positions",
+            "weights",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            1005,
+            1009,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "cat",
+              "{4}",
+              "{D}",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              null,
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "paired"
+    },
+    {
+      "sql": "CREATE SCHEMA funcs",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION funcs.unnest(tsvector) RETURNS SETOF text LANGUAGE SQL AS $$ SELECT 'local'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_unnest"
+    },
+    {
+      "sql": "SELECT u,pg_typeof(u) FROM funcs.unnest('cat'::tsvector) AS u(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "u",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25,
+            2206
+          ],
+          "rows": [
+            [
+              "local",
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_same_name"
+    },
+    {
+      "sql": "CREATE FUNCTION funcs.json_array_elements(json) RETURNS SETOF integer LANGUAGE SQL AS $$ SELECT 5 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualify_json"
+    },
+    {
+      "sql": "SELECT * FROM funcs.json_array_elements('[]') AS u",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "u"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_elements"
+    },
+    {
+      "sql": "SET search_path = funcs, pg_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT * FROM unnest('cat'::tsvector) AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "local"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_unnest"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[]'::json) AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_element"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.unnest('cat'::tsvector) AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lexeme",
+            "positions",
+            "weights"
+          ],
+          "type_oids": [
+            25,
+            1005,
+            1009
+          ],
+          "rows": [
+            [
+              "cat",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_path"
+    }
+  ]
+}

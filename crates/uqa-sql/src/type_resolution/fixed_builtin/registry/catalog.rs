@@ -82,12 +82,26 @@ macro_rules! declaration {
         declaration!(@signature $operation.entry(), $operation.default_arguments(), FunctionDispatch::CatalogRecord($operation))
     };
 }
-use crate::catalog::builtin_routines::{datetime, definitions, exact, namespaces};
+use crate::catalog::builtin_routines::{datetime, definitions, exact, json, namespaces};
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
     declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),
     declaration!(@entry datetime::PARSE_DATE.entry),
+    declaration!(@entry json::TYPE.entry),
+    declaration!(@entry json::BINARY_TYPE.entry),
+    declaration!(@entry json::LENGTH.entry),
+    declaration!(@entry json::BINARY_LENGTH.entry),
+    declaration!(@entry json::KEYS.entry),
+    declaration!(@entry json::BINARY_KEYS.entry),
+    declaration!(@entry json::ELEMENTS.entry),
+    declaration!(@entry json::BINARY_ELEMENTS.entry),
+    declaration!(@entry json::ELEMENTS_TEXT.entry),
+    declaration!(@entry json::BINARY_ELEMENTS_TEXT.entry),
+    declaration!(@entry json::EACH.entry),
+    declaration!(@entry json::BINARY_EACH.entry),
+    declaration!(@entry json::EACH_TEXT.entry),
+    declaration!(@entry json::BINARY_EACH_TEXT.entry),
     declaration!(@entry exact::DIV.entry),
     declaration!(
         Signatures,

@@ -94,7 +94,7 @@ fn read<'a, T>(
     values: &Values<'_>,
     decode: impl FnOnce(&mut Input<'a, '_>, JSONToken<'a>) -> Result<Produced<T>, InputError>,
 ) -> Result<Produced<T>, SQLError> {
-    if !(1..=128).contains(&depth) {
+    if !(1..=uqa_core::json::SERDE_RECURSION_LIMIT).contains(&depth) {
         return Err(InputError::Invalid.into());
     }
     let mut input = Input::content_at_depth(text, values.control(), depth);

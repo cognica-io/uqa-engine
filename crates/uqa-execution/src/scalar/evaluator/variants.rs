@@ -8,8 +8,7 @@
 
 use super::{
     eval_scalar_inner, evaluate_items, evaluate_qualified_whole_row, execute_exists_subquery,
-    ordinary_output, plain, Produced, ProductionControl, SQLError, ScalarEvalContext, ScalarExpr,
-    Value,
+    plain, Produced, ProductionControl, SQLError, ScalarEvalContext, ScalarExpr, Value,
 };
 use crate::scalar::state::{
     ColumnSlot, ConstantCast, ContextSchema, OperandMetadata, RowCast, SchemaSlot,
@@ -580,10 +579,7 @@ pub(super) fn column(
         .row_schema()
         .and_then(|schema| uqa_sql::type_resolution::whole_row_qualifier(expression, schema))
     {
-        return ordinary_output(
-            evaluate_qualified_whole_row(qualifier, context, control),
-            control,
-        );
+        return evaluate_qualified_whole_row(qualifier, context, control);
     }
     let value = context
         .sql_context()

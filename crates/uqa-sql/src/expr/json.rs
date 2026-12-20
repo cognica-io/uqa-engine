@@ -16,8 +16,10 @@ use super::{hex_encode, out_of_range};
 mod diagnostics;
 mod path;
 mod production;
+pub(super) use production::inspect;
 #[cfg(test)]
 pub(super) use production::json_delete_with_control;
+pub use production::json_member_rows;
 pub(super) use production::{
     cast_json_value_with_control, compare_jsonb_datums_with_control, contains, evaluate, exists,
     format_core_value_as_json_with_control, format_value_as_json_with_control,
@@ -39,7 +41,12 @@ pub fn quote_json_string_with_control(
 }
 
 pub(super) fn parse_json(s: &str) -> Result<serde_json::Value> {
-    production::parse_json_value(s)
+    production::parse_json_value(s, uqa_core::json::JSONStringPolicy::NulFreeText)
+}
+
+/// Core containers can embed complete Unicode strings, including U+0000.
+pub(super) fn parse_carrier(s: &str) -> Result<serde_json::Value> {
+    production::parse_json_value(s, uqa_core::json::JSONStringPolicy::Unicode)
 }
 
 /// Render a parsed JSON value in `PostgreSQL`'s compact result format. JSONB

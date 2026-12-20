@@ -114,7 +114,7 @@ impl<'a, 'c> Layout<'a, 'c> {
         width: usize,
         aliases: &[OutputAlias<'a>],
         keep_input_aliases: bool,
-        rebound_score: Option<&str>,
+        source_qualifier: Option<&str>,
         control: &ProductionControl<'_>,
     ) -> Result<RowSchema, SQLError> {
         let hidden = SchemaSet::from_produced(
@@ -129,7 +129,7 @@ impl<'a, 'c> Layout<'a, 'c> {
             self.collations.finish(control)?,
             hidden,
             keep_input_aliases,
-            rebound_score,
+            source_qualifier,
             control,
         )?;
         parts::produce(
@@ -252,7 +252,7 @@ impl RowSchema {
         input: &Self,
         qualifier: Option<&str>,
         columns: impl IntoIterator<Item = (&'a str, usize)>,
-        score_qualifier: Option<&str>,
+        source_qualifier: Option<&str>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let mut layout = Layout::new(input, control)?;
@@ -266,7 +266,7 @@ impl RowSchema {
                 input.index.cold.wildcard_hidden.contains(&logical),
             )?;
         }
-        layout.finish(input.physical_width(), &[], true, score_qualifier, control)
+        layout.finish(input.physical_width(), &[], true, source_qualifier, control)
     }
 }
 

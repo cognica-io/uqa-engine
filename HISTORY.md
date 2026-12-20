@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - The Node.js in-memory `Engine` constructor rejects file paths and excess arguments before loading the native addon. It still accepts an optional extension registry.
+- `unnest(tsvector)` uses its declared OUT columns and rejects a redundant column definition list.
+- A scalar table function keeps its result type when its column is renamed. A reference to the source alias reads the value, including its collation and SQL NULLs.
+- JSON expansion retains duplicate keys and original member text. Raw array elements preserve Unicode escapes, and malformed escapes produce diagnostics at character boundaries. JSONB expansion returns typed values in canonical order. Both distinguish JSON null from SQL NULL and report invalid input and wrong container shapes separately.
 - `current_schema` and `current_schemas` allocate the temporary schema when `pg_temp` is first on the effective search path and respect database privileges and transaction rollback.
 - `div` truncates the exact quotient. `gcd` and `lcm` preserve decimal scale and check the selected integer width for overflow.
 - JSONB key tests recognize top-level strings and skip NULL elements of key arrays.
