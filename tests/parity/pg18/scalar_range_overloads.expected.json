@@ -1879,6 +1879,127 @@
       ],
       "notices": [],
       "id": "named_default"
+    },
+    {
+      "sql": "SELECT pg_catalog.array_sort(descending=>true, \"array\"=>ARRAY[1,2]) AS x, f.v FROM pg_catalog.array_sort(descending=>true, \"array\"=>ARRAY[1,2]) AS f(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "v"
+          ],
+          "type_oids": [
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "{2,1}",
+              "{2,1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort_named"
+    },
+    {
+      "sql": "SELECT * FROM array_sort(nulls_first=>true, \"array\"=>ARRAY[2,NULL,3,1], descending=>false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sort"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{NULL,1,2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort_3"
+    },
+    {
+      "sql": "SELECT * FROM array_reverse(ARRAY[1,2])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_reverse"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{2,1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reverse_arg"
+    },
+    {
+      "sql": "CREATE FUNCTION public.array_sort(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT $1 + 1 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_sort"
+    },
+    {
+      "sql": "SELECT public.array_sort(1),a,b FROM ROWS FROM (public.array_sort(2), pg_catalog.array_sort(ARRAY[2,1])) t(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sort",
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23,
+            1007
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "{1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_sort_result"
     }
   ]
 }

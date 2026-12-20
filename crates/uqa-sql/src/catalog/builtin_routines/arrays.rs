@@ -223,3 +223,76 @@ impl ArrayResult {
 
 pub(crate) const SAMPLE: BuiltinRoutineCatalogEntry =
     super::strict_scalar(6216, "array_sample", &[2277, 23], 2277, "v", false);
+
+pub(super) const REVERSE: BuiltinRoutineCatalogEntry =
+    inspection(6381, "array_reverse", 2277, &[2277], "array_reverse");
+pub(super) const SORT: BuiltinRoutineCatalogEntry =
+    inspection(6388, "array_sort", 2277, &[2277], "array_sort");
+pub(super) const SORT_ORDER: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    argument_names: &["array", "descending"],
+    ..inspection(
+        6389,
+        SORT.name,
+        SORT.return_type,
+        &[2277, 16],
+        "array_sort_order",
+    )
+};
+pub(super) const SORT_NULLS: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    argument_names: &["array", "descending", "nulls_first"],
+    ..inspection(
+        6390,
+        SORT.name,
+        SORT.return_type,
+        &[2277, 16, 16],
+        "array_sort_order_nulls_first",
+    )
+};
+
+/// Transform calls bind named slots and boolean options before selecting the polymorphic result.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArrayTransform {
+    Sort,
+    Reverse,
+}
+
+impl ArrayTransform {
+    fn entries(self) -> &'static [BuiltinRoutineCatalogEntry] {
+        match self {
+            Self::Sort => &[SORT, SORT_ORDER, SORT_NULLS],
+            Self::Reverse => &[REVERSE],
+        }
+    }
+
+    pub(crate) fn for_call(
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> Option<Self> {
+        if matches!(
+            binding.and_then(|binding| binding.dispatch.as_ref()),
+            Some(crate::ast::FunctionDispatch::ArraySortJson)
+        ) {
+            return Some(Self::Sort);
+        }
+        const ALL: [ArrayTransform; 2] = [ArrayTransform::Sort, ArrayTransform::Reverse];
+        super::operation_for_call(
+            name,
+            binding,
+            |oid| {
+                ALL.into_iter()
+                    .find(|kind| kind.entries().iter().any(|entry| entry.oid == oid))
+            },
+            |name| {
+                super::lookup_catalog_name(name, |local| {
+                    ALL.into_iter()
+                        .find(|kind| kind.entries().iter().any(|entry| entry.name == local))
+                })
+            },
+        )
+    }
+    pub(crate) fn signature(self, arity: usize) -> Option<&'static BuiltinRoutineCatalogEntry> {
+        self.entries()
+            .iter()
+            .find(|entry| entry.argument_types.len() == arity)
+    }
+}

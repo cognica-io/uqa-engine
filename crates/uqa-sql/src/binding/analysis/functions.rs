@@ -203,7 +203,7 @@ pub(super) fn validate_scalar_function(
     ) {
         return validate_uuid_extraction_function(name, args, schema, params, resolver);
     }
-    if binding.is_none() && matches!(lower.as_ref(), "array_sort" | "array_reverse") {
+    if crate::catalog::builtin_routines::ArrayTransform::for_call(name, binding).is_some() {
         crate::scalar_type_with_resolver(expression, schema, params, resolver)?;
         return Ok(());
     }

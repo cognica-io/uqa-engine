@@ -164,26 +164,20 @@ pub(super) fn eval_dispatched_postgres_function_with_control(
 }
 
 fn eval_postgres_function(name: &str, args: &[Value]) -> Result<Value> {
-    (|| -> Result<Value> {
-        match name {
-            // -------------------------------------------------------------
-            // PostgreSQL scalar surface: math, strings, arrays, operators
-            // lowered to internal functions.
-            // -------------------------------------------------------------
-            "string_to_table" => immutable::string_to_array(
-                args,
-                crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
-                &ProductionControl::uncontrolled(),
-            )
-            .map(|value| {
-                value
-                    .into_uncontrolled()
-                    .expect("ordinary string_to_table result")
-            }),
-            "current_catalog" => Ok(database_name()),
-            _ => unreachable!("function family membership was checked before dispatch"),
-        }
-    })()
+    match name {
+        "string_to_table" => immutable::string_to_array(
+            args,
+            crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+            &ProductionControl::uncontrolled(),
+        )
+        .map(|value| {
+            value
+                .into_uncontrolled()
+                .expect("ordinary string_to_table result")
+        }),
+        "current_catalog" => Ok(database_name()),
+        _ => unreachable!("function family membership was checked before dispatch"),
+    }
 }
 
 pub(super) use arrays::sample;

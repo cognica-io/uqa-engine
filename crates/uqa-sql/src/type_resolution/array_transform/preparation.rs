@@ -7,7 +7,7 @@
 //! Read-only argument selection is shared by ordinary and mutable-owner call construction.
 
 use super::{
-    argument_names_with_control, is_json_array_type, local_name, named_argument_value, ColumnType,
+    argument_names_with_control, is_json_array_type, named_argument_value, ColumnType,
     FunctionBinding, FunctionDispatch, InferType, Produced, ProductionControl, SQLError,
     ScalarExpr, Value,
 };
@@ -59,7 +59,8 @@ pub(super) fn prepare(
         if position > 0 && ty.is_none() {
             cast_names[position] = Some(ColumnType::Boolean.catalog_name_with_control(control)?);
         } else if position == 0
-            && local_name(name).eq_ignore_ascii_case("array_sort")
+            && crate::catalog::builtin_routines::ArrayTransform::for_call(name, None)
+                == Some(crate::catalog::builtin_routines::ArrayTransform::Sort)
             && ty.as_deref().is_some_and(is_json_array_type)
         {
             selected = Some(FunctionBinding::dispatched_with_control(

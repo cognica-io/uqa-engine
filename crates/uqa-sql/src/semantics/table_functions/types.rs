@@ -179,7 +179,14 @@ fn scalar_types<'a>(
         )
     };
     let ty = if let Some(direct) = crate::catalog::builtin_routines::ArrayResult::selected(entry) {
-        direct.resolve(inputs()?.1.first().and_then(Option::as_ref), control)?
+        let argument = request
+            .binding
+            .and_then(|binding| binding.invocation.as_deref())
+            .map_or(Some(0), |call| {
+                call.argument_positions.iter().position(|&slot| slot == 0)
+            })
+            .ok_or_else(|| SQLError::Internal("missing polymorphic array input".into()))?;
+        direct.resolve(inputs()?.1.get(argument).and_then(Option::as_ref), control)?
     } else if let Some(family) =
         crate::catalog::builtin_routines::CompatibleArrayCall::selected(entry)
             .filter(|f| f.returns_array())

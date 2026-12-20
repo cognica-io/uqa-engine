@@ -15,8 +15,28 @@ pub(crate) fn builtin_function_argument_targets_with_control(
     types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<Option<ColumnType>>>, SQLError> {
-    let lower = crate::semantics::lowercase_function_name_with_control(name, control)?;
-    let name = lower.strip_prefix("pg_catalog.").unwrap_or(&lower);
+    if let Some(targets) =
+        crate::catalog::builtin_routines::with_catalog_name(name, control, |local| {
+            catalog_targets(local, types, control).map(Some)
+        })?
+    {
+        return Ok(targets);
+    }
+    let mut output = ProductionVec::new(*control);
+    output.reserve(types.len())?;
+    for ty in types {
+        output.push_produced(copy_optional(ty.as_ref(), control)?)?;
+    }
+    Ok(output.finish()?)
+}
+
+fn catalog_targets(
+    name: &str,
+    types: &[Option<ColumnType>],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<Option<ColumnType>>>, SQLError> {
+    let transform = crate::catalog::builtin_routines::ArrayTransform::for_call(name, None)
+        .and_then(|kind| kind.signature(types.len()));
     if let Some(targets) =
         fixed_builtin::preparation::selected_argument_targets_with_control(name, types, control)?
     {
@@ -68,8 +88,10 @@ pub(crate) fn builtin_function_argument_targets_with_control(
                 | "text_match"
         ) {
             Some(&ColumnType::Text)
-        } else if name == "array_sort" && matches!(types.len(), 2 | 3) && position > 0 {
-            Some(&ColumnType::Boolean)
+        } else if let Some(signature) = transform.filter(|_| position > 0) {
+            let oid =
+                u32::try_from(signature.argument_types[position]).expect("catalog parameter OID");
+            crate::catalog::type_metadata::builtin_scalar_type(oid)
         } else if let Some(concat) = &concat {
             Some(concat.argument(position))
         } else {

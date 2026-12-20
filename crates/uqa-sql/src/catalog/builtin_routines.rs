@@ -409,7 +409,7 @@ pub(super) const FALSE_TRIPLE: (usize, Option<&str>) = (
 );
 
 mod arrays;
-pub(crate) use arrays::{ArrayResult, CompatibleArrayCall, SAMPLE as ARRAY_SAMPLE};
+pub(crate) use arrays::{ArrayResult, ArrayTransform, CompatibleArrayCall, SAMPLE as ARRAY_SAMPLE};
 mod session;
 pub(crate) use session::SessionFunction;
 mod clock_and_case;

@@ -291,6 +291,26 @@
     {
       "id": "named_default",
       "sql": "SELECT * FROM pg_catalog.jsonb_set('[]', ARRAY['0'], '4')"
+    },
+    {
+      "id": "sort_named",
+      "sql": "SELECT pg_catalog.array_sort(descending=>true, \"array\"=>ARRAY[1,2]) AS x, f.v FROM pg_catalog.array_sort(descending=>true, \"array\"=>ARRAY[1,2]) AS f(v)"
+    },
+    {
+      "id": "sort_3",
+      "sql": "SELECT * FROM array_sort(nulls_first=>true, \"array\"=>ARRAY[2,NULL,3,1], descending=>false)"
+    },
+    {
+      "id": "reverse_arg",
+      "sql": "SELECT * FROM array_reverse(ARRAY[1,2])"
+    },
+    {
+      "id": "user_sort",
+      "sql": "CREATE FUNCTION public.array_sort(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT $1 + 1 $$"
+    },
+    {
+      "id": "user_sort_result",
+      "sql": "SELECT public.array_sort(1),a,b FROM ROWS FROM (public.array_sort(2), pg_catalog.array_sort(ARRAY[2,1])) t(a,b)"
     }
   ]
 }

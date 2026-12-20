@@ -974,6 +974,21 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             return crate::catalog::type_metadata::builtin_routine_type_with_control(oid, control);
         }
     }
+    if crate::catalog::builtin_routines::ArrayTransform::for_call(original_name, binding).is_some()
+    {
+        return array_type(
+            FunctionTypeCall {
+                name: original_name,
+                binding,
+                args,
+            },
+            &argument_types,
+            explicit_variadic,
+            params,
+            resolver,
+            control,
+        );
+    }
     if let Some(result) =
         crate::catalog::builtin_routines::ArrayResult::for_call(original_name, binding)
     {
@@ -1031,18 +1046,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "string_to_table"
         | "json_extract_path_text"
         | "jsonb_extract_path_text" => inline(ColumnType::Text, control),
-        "array_sort" | "array_reverse" => array_type(
-            FunctionTypeCall {
-                name: original_name,
-                binding,
-                args,
-            },
-            &argument_types,
-            explicit_variadic,
-            params,
-            resolver,
-            control,
-        ),
         "generate_series" => copy(first(), control),
         "json_extract_path" => inline(ColumnType::Json, control),
         "jsonb_extract_path" | "json_delete_path" | "jsonb_set" | "jsonb_insert" => {
