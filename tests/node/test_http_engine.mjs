@@ -149,6 +149,13 @@ test("package imports expose HTTP and parameters without loading a native addon"
   JSON.stringify(uqa);
   assert.equal({} instanceof uqa.Engine, false);
   assert.equal(Object.keys(require.cache).includes(join(packagePath, "index.js")), false);
+  for (const construct of [uqa.Engine, esm.Engine]) {
+    assert.throws(() => construct(), /requires new/);
+    assert.throws(() => new construct("unopened.db"), {
+      name: "TypeError", message: /Engine\.open\(path\)/,
+    });
+  }
+  assert.equal(Object.keys(require.cache).includes(join(packagePath, "index.js")), false);
   assert.throws(() => new uqa.Engine(), /native binding/);
 });
 

@@ -2,9 +2,17 @@ import type * as Native from "./index";
 
 export * from "./index";
 export * from "./extensions";
-export declare class ExtensionRegistry implements Native.ExtensionRegistry {
+
+// Share the native handle identity with the generated constructor and file factories.
+declare const registryHandle: unique symbol;
+declare module "./index" {
+  interface ExtensionRegistry { readonly [registryHandle]: never }
+}
+export interface ExtensionRegistry extends Native.ExtensionRegistry {}
+export declare class ExtensionRegistry {
   constructor(packages: ReadonlyArray<import("./extensions").ExtensionPackage>);
 }
+
 export declare class ExtensionValue { private constructor(); }
 export interface ExtensionValue extends Native.ExtensionValue {}
 

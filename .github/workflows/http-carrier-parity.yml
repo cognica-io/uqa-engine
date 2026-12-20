@@ -34,6 +34,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Build published HTTP and embedded Next.js consumers
+        run: node tests/node/next/verify.mjs
       - uses: dtolnay/rust-toolchain@stable
       - name: Free Linux runner disk
         run: bash .github/scripts/free-linux-runner-disk.sh

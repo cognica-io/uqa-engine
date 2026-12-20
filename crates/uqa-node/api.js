@@ -27,12 +27,20 @@ function loadNativeBinding() {
 
 // The exported constructor is inert until embedded functionality is used.
 // CommonJS-to-ESM namespace creation can inspect every export without loading an addon.
-const Engine = new Proxy(function Engine(...args) {
-  if (new.target === undefined) throw new TypeError("Engine requires new");
-  assertEngineCallAllowed();
-  const native = loadNativeBinding().Engine;
-  return Reflect.construct(native, args, new.target === Engine ? native : new.target);
+const Engine = new Proxy(function Engine() {
+  throw new TypeError("Engine requires new");
 }, {
+  construct(_target, args, newTarget) {
+    assertEngineCallAllowed();
+    if (args.length > 1 || (args[0] != null && !(args[0] instanceof ExtensionRegistry))) {
+      throw new TypeError(
+        "new Engine() accepts only an optional ExtensionRegistry for an in-memory database. " +
+        "For a file, use Engine.open(path), Engine.openAuto(path, key), or Engine.openEncrypted(path, key)."
+      );
+    }
+    const native = loadNativeBinding().Engine;
+    return Reflect.construct(native, args, newTarget === Engine ? native : newTarget);
+  },
   get(target, key, receiver) {
     if (key === Symbol.hasInstance) {
       return (value) => binding !== undefined && value instanceof binding.Engine;
