@@ -1,0 +1,220 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "scope_scope",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "scope_schema",
+      "sql": "CREATE SCHEMA path_scope"
+    },
+    {
+      "id": "scope_define",
+      "sql": "CREATE FUNCTION path_scope.current_schemas(boolean) RETURNS name[] LANGUAGE SQL IMMUTABLE RETURN ARRAY['override']::name[]"
+    },
+    {
+      "id": "scope_overload",
+      "sql": "CREATE FUNCTION path_scope.current_schemas(integer) RETURNS name[] LANGUAGE SQL IMMUTABLE RETURN ARRAY['integer']::name[]"
+    },
+    {
+      "id": "scope_single",
+      "sql": "CREATE FUNCTION path_scope.current_schema() RETURNS name LANGUAGE SQL IMMUTABLE RETURN 'overridden'::name"
+    },
+    {
+      "id": "scope_set",
+      "sql": "SET LOCAL search_path=path_scope,pg_catalog,public"
+    },
+    {
+      "id": "scope_query",
+      "sql": "SELECT CURRENT_SCHEMA AS keyword, current_schema() AS fn, pg_catalog.current_schema() AS sys, path_scope.current_schema() AS local_name, current_schemas(false) AS local_path, pg_catalog.current_schemas(false) AS sys_path, current_schemas(1) AS overload"
+    },
+    {
+      "id": "scope_reset",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "scope_tx",
+      "sql": "BEGIN READ ONLY"
+    },
+    {
+      "id": "scope_first",
+      "sql": "SET LOCAL search_path=pg_temp,public"
+    },
+    {
+      "id": "scope_prepared",
+      "sql": "PREPARE paths AS SELECT current_schema IS NOT NULL AS selected"
+    },
+    {
+      "id": "scope_pending",
+      "sql": "SELECT pg_my_temp_schema() = 0 AS pending"
+    },
+    {
+      "id": "scope_execute",
+      "sql": "EXECUTE paths"
+    },
+    {
+      "id": "scope_done",
+      "sql": "SELECT pg_my_temp_schema() <> 0 AS allocated"
+    },
+    {
+      "id": "scope_release",
+      "sql": "DEALLOCATE paths"
+    },
+    {
+      "id": "scope_undo",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "initial",
+      "sql": "SELECT pg_my_temp_schema() = 0 AS absent"
+    },
+    {
+      "id": "empty",
+      "sql": "SET search_path = ''"
+    },
+    {
+      "id": "empty_state",
+      "sql": "SELECT current_schema() IS NULL AS missing, current_schemas(false) AS path, pg_my_temp_schema()=0 AS absent"
+    },
+    {
+      "id": "nonfirst",
+      "sql": "SET search_path=public, pg_temp"
+    },
+    {
+      "id": "nonfirst_state",
+      "sql": "SELECT current_schema() AS first, current_schemas(false) AS path, pg_my_temp_schema()=0 AS absent"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid, proname, prosrc, prorettype, proargtypes, proisstrict, provolatile, proparallel FROM pg_catalog.pg_proc WHERE oid IN (1402,1403) ORDER BY oid"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "restricted",
+      "sql": "CREATE ROLE path_reader"
+    },
+    {
+      "id": "hidden",
+      "sql": "CREATE SCHEMA path_hidden"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE TEMP ON DATABASE uqa FROM PUBLIC"
+    },
+    {
+      "id": "role",
+      "sql": "SET ROLE path_reader"
+    },
+    {
+      "id": "hidden_path",
+      "sql": "SET search_path=missing,path_hidden,pg_temp,public"
+    },
+    {
+      "id": "deferred",
+      "sql": "SELECT pg_my_temp_schema()=0 AS absent, current_schemas(NULL::boolean) IS NULL AS strict"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT current_schema() AS requested"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "path",
+      "sql": "SET LOCAL search_path=missing,pg_temp,public,pg_temp"
+    },
+    {
+      "id": "before",
+      "sql": "SELECT pg_my_temp_schema() = 0 AS absent"
+    },
+    {
+      "id": "savepoint",
+      "sql": "SAVEPOINT lazy"
+    },
+    {
+      "id": "implicit",
+      "sql": "SELECT array_length(pg_catalog.current_schemas(true),1) AS count, pg_my_temp_schema()<>0 AS allocated"
+    },
+    {
+      "id": "identity",
+      "sql": "SELECT current_schema = nspname AS first, current_schema()=nspname AS same, (current_schemas(false))[1]=nspname AS named FROM pg_namespace WHERE oid=pg_my_temp_schema()"
+    },
+    {
+      "id": "restore",
+      "sql": "ROLLBACK TO SAVEPOINT lazy"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT pg_my_temp_schema() = 0 AS absent"
+    },
+    {
+      "id": "retry",
+      "sql": "SELECT current_schema() IS NOT NULL AS first, array_length(current_schemas(false),1) AS count, pg_my_temp_schema()<>0 AS allocated"
+    },
+    {
+      "id": "rollback_again",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "forgotten",
+      "sql": "SELECT pg_my_temp_schema()=0 AS absent"
+    },
+    {
+      "id": "only",
+      "sql": "SET search_path=pg_temp"
+    },
+    {
+      "id": "temp_state",
+      "sql": "SELECT current_schema() IS NOT NULL AS assigned, array_length(current_schemas(false),1) AS length, pg_my_temp_schema()<>0 AS allocated"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE session_values(id int)"
+    },
+    {
+      "id": "temp_table",
+      "sql": "SELECT pg_my_temp_schema() = relnamespace AS local FROM pg_catalog.pg_class WHERE relname='session_values'"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE session_values"
+    },
+    {
+      "id": "another",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "other_role",
+      "sql": "CREATE ROLE path_second"
+    },
+    {
+      "id": "revoke_again",
+      "sql": "REVOKE TEMP ON DATABASE uqa FROM PUBLIC"
+    },
+    {
+      "id": "change_role",
+      "sql": "SET ROLE path_second"
+    },
+    {
+      "id": "existing",
+      "sql": "SELECT current_schema IS NOT NULL AS accessible, pg_my_temp_schema()<>0 AS allocated"
+    },
+    {
+      "id": "end",
+      "sql": "ROLLBACK"
+    }
+  ]
+}
