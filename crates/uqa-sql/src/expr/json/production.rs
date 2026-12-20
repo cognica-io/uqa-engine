@@ -136,8 +136,18 @@ pub(in crate::expr) fn utf8_lossy_with_control(
     Ok(output.finish()?)
 }
 
-fn parsed_or_string(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
-    Ok(match parsed::parse_optional(text, control)? {
+fn parsed_or_string(
+    text: &str,
+    core_carrier: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Node> {
+    use uqa_core::json::JSONStringPolicy;
+    let policy = if core_carrier {
+        JSONStringPolicy::Unicode
+    } else {
+        JSONStringPolicy::NulFreeText
+    };
+    Ok(match parsed::parse_optional(text, policy, control)? {
         Some(value) => value,
         None => Node::String(control.copy_text(text)?),
     })
@@ -183,7 +193,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
                 Node::Number(text)
             }
         }
-        Value::Str(value) if core_carrier => parsed_or_string(value, control)?,
+        Value::Str(value) if core_carrier => parsed_or_string(value, core_carrier, control)?,
         Value::Str(value) => Node::String(control.copy_text(value)?),
         Value::FixedChar(value) => Node::String(control.copy_text(value.trim_end_matches(' '))?),
         Value::TupleIdentifier(value) => Node::String(control.format(format_args!("{value}"))?),
@@ -201,7 +211,7 @@ fn from_value(value: &Value, core_carrier: bool, control: &ProductionControl<'_>
         Value::Temporal(value) => {
             Node::String(super::super::conversion::temporal_json(value, control)?)
         }
-        Value::Json(text) | Value::JsonB(text) => parsed_or_string(text, control)?,
+        Value::Json(text) | Value::JsonB(text) => parsed_or_string(text, core_carrier, control)?,
         Value::Array(array) => array_node(
             array.elements(),
             core_carrier,

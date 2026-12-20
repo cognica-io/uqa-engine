@@ -41,7 +41,12 @@ pub fn quote_json_string_with_control(
 }
 
 pub(super) fn parse_json(s: &str) -> Result<serde_json::Value> {
-    production::parse_json_value(s)
+    production::parse_json_value(s, uqa_core::json::JSONStringPolicy::NulFreeText)
+}
+
+/// Core containers can embed complete Unicode strings, including U+0000.
+pub(super) fn parse_carrier(s: &str) -> Result<serde_json::Value> {
+    production::parse_json_value(s, uqa_core::json::JSONStringPolicy::Unicode)
 }
 
 /// Render a parsed JSON value in `PostgreSQL`'s compact result format. JSONB

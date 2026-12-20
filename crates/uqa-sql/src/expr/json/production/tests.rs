@@ -331,3 +331,42 @@ fn assignment_carrier_keeps_json_strings_float_conversion_and_lossy_bytes_distin
         token.reset();
     }
 }
+
+#[test]
+fn embedded_unicode_nul_remains_data_in_core_containers_and_is_rejected_as_sql_text() {
+    use crate::expr::{core_value_to_json, value_to_text_with_control};
+    let memory = MemoryBudget::new(1024 * 1024);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    for source in [r#"{"x":"\u0000"}"#, r#"{"\u0000":"text"}"#] {
+        let expected: serde_json::Value = serde_json::from_str(source).unwrap();
+        for inner in [Value::Str(source.into()), Value::Json(source.into())] {
+            for (outer, document) in [
+                (
+                    Value::List(vec![inner.clone()]),
+                    serde_json::json!([expected]),
+                ),
+                (
+                    Value::Map([("key".into(), inner)].into_iter().collect()),
+                    serde_json::json!({"key":expected}),
+                ),
+            ] {
+                assert_eq!(core_value_to_json(&outer).unwrap(), document);
+                let text = value_to_text_with_control(&outer, &control).unwrap();
+                assert_eq!(&**text, document.to_string());
+                assert_eq!(memory.used(), text.reserved_bytes());
+                drop(text);
+                assert_eq!(memory.used(), 0);
+            }
+        }
+        assert_eq!(parse_json(source).unwrap_err().sqlstate(), Some("22P05"));
+        assert_eq!(
+            cast_json_value_with_control(&Value::Str(source.into()), true, &control)
+                .err()
+                .unwrap()
+                .sqlstate(),
+            Some("22P05")
+        );
+        assert_eq!(memory.used(), 0);
+    }
+}
