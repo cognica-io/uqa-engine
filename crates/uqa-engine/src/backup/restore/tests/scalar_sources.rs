@@ -83,6 +83,8 @@ fn scalar_sources_keep_their_stored_calls_and_null_rows(#[case] provider: Provid
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] provider: Provider) {
+    use Value::{Int, Null};
+
     let (before, after) = compare_full_and_incremental_restores(
         provider,
         |db| {
@@ -121,7 +123,6 @@ fn range_sources_restore_the_selected_family_and_nullable_endpoints(#[case] prov
                 .collect::<Vec<_>>()
         },
     );
-    use Value::{Int, Null};
     assert_eq!(
         before,
         [
