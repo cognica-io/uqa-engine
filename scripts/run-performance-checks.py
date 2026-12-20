@@ -26,6 +26,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "benchmarks/regressions/manifest.json"
+DISCOVERY_TIMEOUT = 120
 
 
 def inventory(path: pathlib.Path = MANIFEST) -> list[dict]:
@@ -105,12 +106,15 @@ def selection_config(checks: list[dict]) -> str:
     return "[profile.ci]\ndefault-filter = " + json.dumps(expression) + "\n"
 
 
-def arguments(checks: list[dict], selection_file: pathlib.Path, prepared_build: pathlib.Path | None = None) -> list[str]:
-    source = build_arguments(checks) if prepared_build is None else [
-        "--binaries-metadata", str((prepared_build / "binaries-metadata.json").resolve()),
-        "--cargo-metadata", str((prepared_build / "cargo-metadata.json").resolve()),
-        "--workspace-remap", str(ROOT), "--target-dir-remap", str(ROOT / "target"),
-    ]
+def arguments(checks: list[dict], selection_file: pathlib.Path, prepared_build: pathlib.Path | None = None,
+              *, in_place: bool = False) -> list[str]:
+    if prepared_build is None:
+        source = build_arguments(checks)
+    else:
+        source = ["--binaries-metadata", str((prepared_build / "binaries-metadata.json").resolve())]
+        if not in_place:
+            source.extend(["--cargo-metadata", str((prepared_build / "cargo-metadata.json").resolve()),
+                           "--workspace-remap", str(ROOT), "--target-dir-remap", str(ROOT / "target")])
     return ["--profile", "ci", *source, "--tool-config-file", f"uqa-performance:{selection_file.resolve()}"]
 
 
@@ -149,6 +153,18 @@ def binary_identity(suite: dict, build: dict) -> dict:
             "build_script": build.get("build-script-info", {}).get(package)}
 
 
+def build_in_place(directory: pathlib.Path, source: list[str]) -> tuple[pathlib.Path, dict]:
+    """Freeze the worker's actual executables before starting any bounded test listing."""
+    directory.mkdir(parents=True, exist_ok=True)
+    metadata = directory / "binaries-metadata.json"
+    metadata.unlink(missing_ok=True)
+    listing_json = capture("cargo", "nextest", "list", "--list-type", "binaries-only",
+                           "--message-format", "json", *source)
+    listing = json.loads(listing_json)
+    metadata.write_text(listing_json, encoding="utf-8")
+    return metadata, listing
+
+
 def record_workspace(directory: pathlib.Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     record = directory / "workspace.json"
@@ -157,12 +173,7 @@ def record_workspace(directory: pathlib.Path) -> None:
     workspace_junit.unlink(missing_ok=True)
     junit = ROOT / "target/nextest/ci/junit.xml"
     junit.unlink(missing_ok=True)
-    source = ["--workspace", "--locked"]
-    metadata = directory / "binaries-metadata.json"
-    listing_json = capture("cargo", "nextest", "list", "--list-type", "binaries-only",
-                           "--message-format", "json", *source)
-    metadata.write_text(listing_json, encoding="utf-8")
-    listing = json.loads(listing_json)
+    metadata, listing = build_in_place(directory, ["--workspace", "--locked"])
     build = listing["rust-build-meta"]
     binaries = {key: binary_identity(suite, build) for key, suite in listing["rust-binaries"].items()}
     try:
@@ -176,6 +187,43 @@ def record_workspace(directory: pathlib.Path) -> None:
         "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"), "junit_sha256": file_sha256(workspace_junit),
         "binaries": binaries, "runtime_paths": runtime_paths(build),
     }), encoding="utf-8")
+
+
+def binary_filter(suites) -> str:
+    if not suites or any(not re.fullmatch(r"[A-Za-z0-9_.:-]+", suite) for suite in suites):
+        raise ValueError("unexpected nextest binary ID")
+    return " | ".join(f"binary_id(={suite})" for suite in sorted(suites))
+
+
+def discover_in_place(metadata: pathlib.Path, selection: list[str]) -> dict:
+    """Give each executable its own first launch before validating the complete inventory."""
+    prepared = json.loads(metadata.read_text(encoding="utf-8"))
+    binaries = prepared["rust-binaries"]
+    if not binaries:
+        raise ValueError("empty nextest binary inventory")
+    build = prepared["rust-build-meta"]
+    suites = {}
+    count = 0
+    # On macOS system policy can hold several new executables before their entry points.
+    # Start one harness at a time. Keep nextest responsible for its normal and ignored listings.
+    for key, binary in binaries.items():
+        print(f"Discovering {key}", file=sys.stderr, flush=True)
+        listing = json.loads(capture(
+            "cargo", "nextest", "list", "--message-format", "json", *selection,
+            "-E", binary_filter([key]), timeout=DISCOVERY_TIMEOUT,
+        ))
+        found = listing["rust-suites"]
+        if listing["rust-build-meta"] != build or found.keys() != binaries.keys():
+            raise ValueError(f"build identity changed during discovery of {key}")
+        suite = found[key]
+        if any(suite.get(field) != value for field, value in binary.items()):
+            raise ValueError(f"binary identity changed during discovery of {key}")
+        if (any(candidate.get("testcases") for name, candidate in found.items() if key != name)
+                or listing["test-count"] != len(suite.get("testcases", {}))):
+            raise ValueError(f"unexpected test selection during discovery of {key}")
+        suites[key] = suite
+        count += listing["test-count"]
+    return {"rust-build-meta": build, "test-count": count, "rust-suites": suites}
 
 
 def selected_cases(listing: dict) -> set[tuple[str, str]]:
@@ -228,9 +276,7 @@ def run_with_workspace(directory: pathlib.Path, listing: dict, selection: list[s
     junit = ROOT / "target/nextest/ci/junit.xml"
     if separate:
         # Nextest intersects the binary filter with the reviewed profile default filter.
-        if any(not re.fullmatch(r"[A-Za-z0-9_.:-]+", suite) for suite in standalone):
-            raise ValueError("unexpected nextest binary ID")
-        harnesses = " | ".join(f"binary_id(={suite})" for suite in sorted(standalone))
+        harnesses = binary_filter(standalone)
         subprocess.run(["cargo", "nextest", "run", *selection, "-E", harnesses], cwd=ROOT, check=True)
         completed.update(passed_cases(junit, separate, exact=True))
         shutil.copyfile(junit, standalone_junit)
@@ -405,6 +451,7 @@ def main() -> int:
     parser.add_argument("--output", type=pathlib.Path, default=ROOT / "target/performance-checks")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="validate inventory without building or running")
+    mode.add_argument("--build-in-place", action="store_true", help="compile the inventory and retain its nextest binaries on this worker")
     mode.add_argument("--build-archive", type=pathlib.Path, help="compile the inventory's test targets without executing them")
     mode.add_argument("--build-claim-fixture", action="store_true", help="compile the claim example with the archive's package features and test profile")
     mode.add_argument("--archive-file", type=pathlib.Path, help="verify and run an already compiled nextest archive")
@@ -418,6 +465,9 @@ def main() -> int:
     checks = inventory()
     if args.check:
         print(f"{len(checks)} deterministic checks, {sum(check['cases'] for check in checks)} required cases")
+        return 0
+    if args.build_in_place:
+        build_in_place(args.output, ["--profile", "ci", *build_arguments(checks)])
         return 0
     if args.build_archive is not None:
         subprocess.run([
@@ -454,22 +504,30 @@ def main() -> int:
         args.output.mkdir(parents=True, exist_ok=True)
         selection_file = args.output / "selection.toml"
         selection_file.write_text(selection_config(checks), encoding="utf-8")
+        in_place = args.built_in_place or args.workspace_results is not None
         prepared_build = None
         if args.archive_file is not None:
             result["stage"] = "extraction"
             print("Extracting the compiled regression archive", file=sys.stderr, flush=True)
             prepared_build = extract_archive(args.archive_file)
+        elif in_place:
+            result["stage"] = "build identity"
+            prepared_build = args.output
+            result["binaries_metadata_sha256"] = file_sha256(prepared_build / "binaries-metadata.json")
         result["stage"] = "discovery"
-        selection = arguments(checks, selection_file, prepared_build)
+        selection = arguments(checks, selection_file, prepared_build, in_place=in_place)
         print("Discovering the exact regression inventory", file=sys.stderr, flush=True)
-        listing_text = capture(
-            "cargo", "nextest", "list", "--message-format", "json", *selection,
-            timeout=120 if args.built_in_place or args.archive_file is not None or args.workspace_results is not None else None,
-        )
+        if in_place:
+            listing = discover_in_place(args.output / "binaries-metadata.json", selection)
+            listing_text = json.dumps(listing)
+        else:
+            listing_text = capture(
+                "cargo", "nextest", "list", "--message-format", "json", *selection,
+                timeout=DISCOVERY_TIMEOUT if prepared_build is not None else None,
+            )
+            listing = json.loads(listing_text)
         discovered.write_text(listing_text + "\n", encoding="utf-8")
         result["stage"] = "selection"
-        print("Validating the discovered case identities", file=sys.stderr, flush=True)
-        listing = json.loads(listing_text)
         result["checks"] = verify_selection(checks, listing)
         result["stage"] = "execution"
         if args.workspace_results is not None:

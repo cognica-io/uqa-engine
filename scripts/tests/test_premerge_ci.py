@@ -213,6 +213,10 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn('scripts/run-performance-checks.py --workspace-results "$RUNNER_TEMP/workspace-results"', build)
         self.assertIn('if [[ "$WORKSPACE_OUTCOME" == success ]]', build)
         self.assertIn("scripts/run-performance-checks.py --built-in-place", build)
+        self.assertIn('if [[ "$RUNNER_OS" == macOS ]]; then\n'
+                      '            python3 scripts/run-performance-checks.py --build-in-place\n'
+                      '          else\n'
+                      '            python3 scripts/run-performance-checks.py --build-archive', build)
         self.assertIn("!cancelled() && runner.os == 'macOS' && steps.regression_build.outcome == 'success'", build)
         self.assertIn("row_claim_contention --verify > target/performance-checks/claim-contention.json", build)
         self.assertIn("performance-checks-${{ inputs.os }}", build)
