@@ -74,6 +74,19 @@ impl super::BinaryOperatorCatalogEntry {
 }
 
 impl RangeFunctionOperation {
+    pub(crate) fn for_procedure(oid: i64) -> Option<Self> {
+        static PROCEDURES: LazyLock<BTreeMap<i64, RangeFunctionOperation>> = LazyLock::new(|| {
+            PREDICATES
+                .iter()
+                .map(|(&id, &operation)| {
+                    let row = builtin_operator(id).expect("range operator");
+                    (i64::from(row.function), operation)
+                })
+                .collect()
+        });
+        PROCEDURES.get(&oid).copied()
+    }
+
     pub(crate) fn catalog_token(token: &str) -> Option<&'static str> {
         super::binary_overloads(token)
             .find(|operator| PREDICATES.contains_key(&operator.oid))
@@ -84,5 +97,18 @@ impl RangeFunctionOperation {
         PREDICATES.iter().find_map(|(oid, &operation)| {
             (operation == self).then(|| builtin_operator(*oid).expect("range operator").name)
         })
+    }
+}
+
+impl crate::ast::FunctionBinding {
+    /// A named predicate has a procedure identity but no operator syntax site.
+    /// Only the latter uses the operator's unknown-input matching rules.
+    pub(crate) fn is_range_predicate_call(&self) -> bool {
+        matches!(
+            self.dispatch,
+            Some(FunctionDispatch::Range { .. } | FunctionDispatch::DeclaredRange { .. })
+        ) && self.builtin_oid.is_some()
+            && self.operator_oid().is_none()
+            && self.scalar_operator().is_none()
     }
 }

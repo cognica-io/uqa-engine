@@ -588,3 +588,56 @@ fn range_scalars_keep_the_selected_procedure_across_aliases() {
         ["src", "ordinality"]
     );
 }
+
+#[test]
+fn selected_endpoint_types_survive_renaming_and_ordinality() {
+    use crate::ast::RangeSubtype;
+    for (ty, endpoint) in [
+        (
+            ColumnType::Range(RangeSubtype::Integer),
+            ColumnType::Integer,
+        ),
+        (
+            ColumnType::Multirange(RangeSubtype::BigInteger),
+            ColumnType::BigInteger,
+        ),
+        (ColumnType::Range(RangeSubtype::Date), ColumnType::Date),
+    ] {
+        let input = RowSchema::with_qualified_types("src", vec!["span".into()], vec![Some(ty)]);
+        let args = [ScalarExpr::qualified_column("src", "span")];
+        for name in ["pg_catalog.lower", "upper"] {
+            let mut binding = super::resolve_table_function_binding(
+                &BuiltinRoutines,
+                name,
+                None,
+                &args,
+                &input,
+                &[],
+                &BuiltinRoutines,
+            )
+            .unwrap()
+            .unwrap();
+            binding.name = "audit.unrelated".into();
+            let columns = super::table_function_column_types(
+                &BuiltinRoutines,
+                super::TableFunctionTypeRequest {
+                    name: &binding.name,
+                    binding: Some(&binding),
+                    args: &args,
+                    user_function: None,
+                    user_invocation: None,
+                    declared_types: &[],
+                    columns: &["edge".into(), "position".into()],
+                    ordinality: true,
+                },
+                &input,
+                &[],
+                &BuiltinRoutines,
+            );
+            assert_eq!(
+                columns,
+                [Some(endpoint.clone()), Some(ColumnType::BigInteger)]
+            );
+        }
+    }
+}

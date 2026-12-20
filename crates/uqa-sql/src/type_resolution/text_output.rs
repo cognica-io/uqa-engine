@@ -35,18 +35,25 @@ pub(super) fn argument_types(
     variadic: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Option<Box<FunctionValueBinding>>>, SQLError> {
+    let mut elements = actual.iter().map(Option::as_ref);
+    if variadic && !actual.is_empty() {
+        let last = elements
+            .next_back()
+            .flatten()
+            .and_then(super::common::array_element_type)
+            .ok_or_else(crate::expr::variadic_any::not_an_array)?;
+        return input_types(elements.chain([Some(last)]), control);
+    }
+    input_types(elements, control)
+}
+
+pub(super) fn input_types<'a>(
+    actual: impl Iterator<Item = Option<&'a ColumnType>>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Option<Box<FunctionValueBinding>>>, SQLError> {
     let mut types = ProductionVec::new(*control);
-    types.reserve(actual.len())?;
-    for (i, ty) in actual.iter().enumerate() {
-        let ty = if variadic && i + 1 == actual.len() {
-            Some(
-                ty.as_ref()
-                    .and_then(super::common::array_element_type)
-                    .ok_or_else(crate::expr::variadic_any::not_an_array)?,
-            )
-        } else {
-            ty.as_ref()
-        };
+    types.reserve(actual.size_hint().0)?;
+    for ty in actual {
         let oid = match ty {
             None => ExpressionPseudoType::Unknown as u32,
             Some(ty) => u32::try_from(crate::catalog::type_metadata::pg_type_oid(ty))

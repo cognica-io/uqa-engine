@@ -13,7 +13,7 @@ use super::{
     },
     CanonicalMultirange, CanonicalRange, Result, SQLError, Value,
 };
-use crate::ast::{RangeFunctionOperation, RangeSubtype};
+use crate::ast::{FunctionBinding, FunctionDispatch, RangeFunctionOperation, RangeSubtype};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use RangeFunctionOperation as Op;
 
@@ -76,6 +76,70 @@ pub(super) fn eval_dispatched_range_function(
     )?
     .into_uncontrolled()
     .expect("ordinary dispatched range result"))
+}
+
+pub(super) fn selected(
+    binding: &FunctionBinding,
+    dispatch: FunctionDispatch,
+    args: &[Value],
+    engine: Option<&dyn super::EngineHook>,
+    catalog: Option<&dyn super::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let inputs = predicate_inputs(binding, args, engine, catalog, control)?;
+    let args = inputs.as_ref().map_or(args, |values| values.as_slice());
+    match dispatch {
+        FunctionDispatch::Range {
+            operation,
+            subtype,
+            multirange,
+        } => eval_dispatched_range_function_with_control(
+            operation, subtype, multirange, args, control,
+        ),
+        FunctionDispatch::DeclaredRange {
+            operation,
+            type_oid,
+        } => eval_declared_range_operation(operation, type_oid, args, catalog, engine, control),
+        _ => unreachable!("selected range operation"),
+    }
+}
+
+/// A selected procedure determines the target of every unknown literal.
+/// Use its type input function before comparing bounds or checking elements.
+fn predicate_inputs(
+    binding: &FunctionBinding,
+    args: &[Value],
+    engine: Option<&dyn super::EngineHook>,
+    catalog: Option<&dyn super::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<Vec<Value>>>> {
+    let Some(types) = binding.output_types() else {
+        return Ok(None);
+    };
+    if !args.iter().any(|v| matches!(v, Value::Str(_))) {
+        return Ok(None);
+    }
+    let mut values = ProductionVec::new(*control);
+    values.reserve(args.len())?;
+    for (index, value) in args.iter().enumerate() {
+        let value = if let Value::Str(text) = value {
+            let oid = types.get(index).ok_or_else(super::missing_type_output)?;
+            let ty = super::type_by_oid_with_control(*oid, catalog, control)?;
+            if let Some(engine) = engine {
+                super::read_postgres_text_with_control(Some(text), &ty, engine, control)?
+            } else {
+                crate::assignment::conversion::convert_value_to_column_type_with_control(
+                    control.copy_value(value)?,
+                    &ty,
+                    control,
+                )?
+            }
+        } else {
+            control.copy_value(value)?
+        };
+        values.push_produced(value)?;
+    }
+    Ok(Some(values.finish()?))
 }
 
 pub(super) fn eval_dispatched_range_function_with_control(
@@ -141,6 +205,17 @@ pub(super) fn eval_declared_range_operation(
             RangeComparisonValue::declared_physical_oid(value, Some(catalog))?
                 .ok_or_else(|| SQLError::Internal("missing range operand".into()))?
         };
+        // An untyped literal acquires the selected operand's input procedure,
+        // including any canonical function on the declared range.
+        let parsed;
+        let value = if let Value::Str(text) = value {
+            parsed = engine
+                .ok_or_else(super::missing_type_output)?
+                .read_range_input(oid, text, control)?;
+            &*parsed
+        } else {
+            value
+        };
         match RangeComparisonValue::from_declared_with_control(value, oid, Some(catalog), control)?
         {
             Some(RangeComparisonValue::DeclaredRange(range))
@@ -166,7 +241,8 @@ pub(super) fn eval_declared_range_operation(
             }
             [first, last] if descriptor.range_oid == type_oid => {
                 let first = read(first, true)?;
-                let last = read(last, false)?;
+                // Both operands of the binary merge have the same declared range type.
+                let last = read(last, true)?;
                 super::range::cover_bounds(
                     first.ranges().iter().chain(last.ranges()),
                     &compare,

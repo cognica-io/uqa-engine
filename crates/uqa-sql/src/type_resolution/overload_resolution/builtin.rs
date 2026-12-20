@@ -298,6 +298,7 @@ fn resolve_bootstrap_scalar(
         crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
             || entry.output_type().is_some()
             || crate::catalog::operators::procedure_oid(entry.oid).is_some()
+            || crate::ast::RangeFunctionOperation::for_procedure(entry.oid).is_some()
     }) || binding.is_none()
         && resolver
             .map(|resolver| resolver.has_untyped_function_with_control(name, control))
@@ -322,8 +323,26 @@ fn resolve_bootstrap_scalar(
             || entry.dispatch.is_some()
             || !entry.argument_types.is_empty()
     });
-    call.resolve_with_declarations(name, binding, &candidates, resolver, control)
-        .map(Some)
+    let selected = call.resolve_with_declarations(name, binding, &candidates, resolver, control)?;
+    let Some(entry) = selected.binding.scalar_source_entry() else {
+        return Ok(Some(selected));
+    };
+    let Some(operation) = crate::ast::RangeFunctionOperation::for_procedure(entry.oid) else {
+        return Ok(Some(selected));
+    };
+    let (mut selected, memory) = selected.into_parts();
+    let additional = super::super::range::bind_predicate(
+        name,
+        &mut selected.binding,
+        entry,
+        operation,
+        call,
+        resolver,
+        control,
+    )?;
+    Ok(Some(
+        control.finish(selected, control.combine(memory, additional))?,
+    ))
 }
 
 impl RoutineCallDescriptor<'_> {
@@ -499,6 +518,9 @@ pub(in crate::type_resolution) struct BorrowedMatch<'a> {
 }
 
 impl RankedFunctionMatch for BorrowedMatch<'_> {
+    fn is_variadic_expansion(&self) -> bool {
+        self.builtin.variadic && !self.explicit_variadic
+    }
     fn argument_types(&self) -> &[String] {
         &self.signature.argument_types
     }
@@ -518,7 +540,23 @@ fn resolved(
     argument_types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+    use crate::ast::ExpressionPseudoType as P;
+    if matched
+        .builtin
+        .argument_types
+        .iter()
+        .any(|ty| matches!(ty, ColumnType::Pseudo(P::AnyRange | P::AnyMultiRange)))
+        && argument_types.iter().all(Option::is_none)
+    {
+        return Err(crate::type_resolution::polymorphic_unknown());
+    }
+    let returns_operand = matches!(matched.builtin.dispatch, Some(crate::ast::FunctionDispatch::OperatorProcedure(oid))
+        if crate::catalog::operators::procedure(oid).is_some_and(crate::catalog::operators::Procedure::returns_operand_type));
     let value_binding = match matched.builtin.dispatch {
+        _ if returns_operand => {
+            super::super::text_output::argument_types(argument_types, false, control)?
+        }
+
         Some(crate::ast::FunctionDispatch::TextOutput(_)) => {
             super::super::text_output::argument_types(
                 argument_types,
@@ -532,7 +570,28 @@ fn resolved(
     let invocation = variadic::invocation(&matched, argument_types, control)?;
     let (invocation, invocation_memory) = invocation.into_parts();
     let name = control.copy_text(&matched.builtin.name)?;
-    let return_type = matched.builtin.return_type.clone_with_control(control)?;
+    let output = if returns_operand {
+        let mut types = argument_types
+            .iter()
+            .flatten()
+            .map(crate::type_resolution::base_type);
+        let first = types
+            .next()
+            .ok_or_else(crate::type_resolution::polymorphic_unknown)?;
+        if types.any(|ty| ty != first) {
+            return Err(function_resolution_error(
+                "42883",
+                &matched.builtin.name,
+                &[],
+                argument_types,
+                "does not exist",
+            ));
+        }
+        first
+    } else {
+        &matched.builtin.return_type
+    };
+    let return_type = output.clone_with_control(control)?;
     let types = super::declared_argument_type_names(&matched.builtin.argument_types, control)?;
     let builtin_oid = match matched.builtin.oid {
         Some(oid) => Some(oid),

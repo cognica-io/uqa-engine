@@ -6,6 +6,12 @@ For an ordinary scalar procedure, a range entry has arity one and cardinality on
 
 On demand the range scan evaluates that binding through the scalar evaluator against the current outer row. The produced datum and its memory reservation move into one physical row. Exhaustion follows that row even for a NULL datum. This distinguishes a single NULL result from the empty stream. The existing range executor adds ordinality and pads exhausted members of `ROWS FROM`. No new persistent representation is needed because stored calls use the same binding as other expressions.
 
+## Range and multirange endpoints
+
+The procedure declaration associates each overload with its range operation. Predicate procedures use the same catalog family lookup as polymorphic routines, so either a range or a multirange supplies its sibling type and the endpoint type. The signature assigns one member of this family to each unknown argument. A string literal passes through that member’s input function before predicate evaluation. Signature matching distinguishes a range from its associated multirange and discards a variadic expansion when a fixed declaration has the same input signature. After overload selection, the binding carries the operation and the concrete family. A built-in family supplies the subtype directly. A declared family supplies its catalog type identifier so the endpoint, range and multirange share the stored type descriptor.
+
+For each invocation, the scan uses this binding for both the column descriptor and the value. A NULL argument, empty range or infinite endpoint changes only the value. It cannot change the column type or the one-row cardinality. An alias affects only the output name, and ordinality adds a separate bigint column. A stored view resolves the same type identifier after either a full or an incremental restore.
+
 ## Result identity
 
 Let T be the result type of a call or the element type of an array. Removing the domain wrappers from T gives the type that supplies the tuple descriptor. The ordered live attributes of that descriptor define the range columns. Binding preserves T for references to the complete value. A one-field composite therefore has one output slot and a distinct whole-row type. Aliases replace the labels on these slots without changing the descriptor.

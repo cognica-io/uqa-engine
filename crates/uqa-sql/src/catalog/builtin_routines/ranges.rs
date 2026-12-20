@@ -481,29 +481,58 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         [20, 20, 25],
         "range_constructor3"
     ),
-    range_routine!(3848, "lower", true, 2283, [3831], "range_lower"),
-    range_routine!(3849, "upper", true, 2283, [3831], "range_upper"),
-    range_routine!(3850, "isempty", true, 16, [3831], "range_empty"),
-    range_routine!(3851, "lower_inc", true, 16, [3831], "range_lower_inc"),
-    range_routine!(3852, "upper_inc", true, 16, [3831], "range_upper_inc"),
-    range_routine!(3853, "lower_inf", true, 16, [3831], "range_lower_inf"),
-    range_routine!(3854, "upper_inf", true, 16, [3831], "range_upper_inf"),
-    range_routine!(4057, "range_merge", true, 3831, [3831, 3831], "range_merge"),
-    range_routine!(
-        4228,
-        "range_merge",
-        true,
-        3831,
-        [4537],
-        "range_merge_from_multirange"
-    ),
-    range_routine!(4235, "lower", true, 2283, [4537], "multirange_lower"),
-    range_routine!(4236, "upper", true, 2283, [4537], "multirange_upper"),
-    range_routine!(4237, "isempty", true, 16, [4537], "multirange_empty"),
-    range_routine!(4238, "lower_inc", true, 16, [4537], "multirange_lower_inc"),
-    range_routine!(4239, "upper_inc", true, 16, [4537], "multirange_upper_inc"),
-    range_routine!(4240, "lower_inf", true, 16, [4537], "multirange_lower_inf"),
-    range_routine!(4241, "upper_inf", true, 16, [4537], "multirange_upper_inf"),
+];
+
+use super::{bootstrap_routines_named, lookup_catalog_name};
+use crate::ast::RangeFunctionOperation;
+
+macro_rules! range_functions {
+    ($($operation:ident => ($oid:literal, $name:literal, $strict:literal, $result:literal, $inputs:tt, $source:literal)),+ $(,)?) => {
+        pub(super) const FUNCTIONS: &[BuiltinRoutineCatalogEntry] = &[
+            $(range_routine!($oid, $name, $strict, $result, $inputs, $source),)+
+        ];
+
+        impl BuiltinRoutineCatalogEntry {
+            pub(crate) const fn range_operation(&self) -> Option<RangeFunctionOperation> {
+                match self.oid {
+                    $($oid=>Some(RangeFunctionOperation::$operation),)+
+                    _=>None
+                }
+            }
+        }
+    }
+}
+
+range_functions! {
+    Lower => (3848, "lower", true, 2283, [3831], "range_lower"),
+    Upper => (3849, "upper", true, 2283, [3831], "range_upper"),
+    IsEmpty => (3850, "isempty", true, 16, [3831], "range_empty"),
+    LowerInclusive => (3851, "lower_inc", true, 16, [3831], "range_lower_inc"),
+    UpperInclusive => (3852, "upper_inc", true, 16, [3831], "range_upper_inc"),
+    LowerInfinite => (3853, "lower_inf", true, 16, [3831], "range_lower_inf"),
+    UpperInfinite => (3854, "upper_inf", true, 16, [3831], "range_upper_inf"),
+    Merge => (4057, "range_merge", true, 3831, [3831, 3831], "range_merge"),
+    Merge => (4228, "range_merge", true, 3831, [4537], "range_merge_from_multirange"),
+    Lower => (4235, "lower", true, 2283, [4537], "multirange_lower"),
+    Upper => (4236, "upper", true, 2283, [4537], "multirange_upper"),
+    IsEmpty => (4237, "isempty", true, 16, [4537], "multirange_empty"),
+    LowerInclusive => (4238, "lower_inc", true, 16, [4537], "multirange_lower_inc"),
+    UpperInclusive => (4239, "upper_inc", true, 16, [4537], "multirange_upper_inc"),
+    LowerInfinite => (4240, "lower_inf", true, 16, [4537], "multirange_lower_inf"),
+    UpperInfinite => (4241, "upper_inf", true, 16, [4537], "multirange_upper_inf"),
+    Multirange => (4298, "multirange", true, 4537, [3831], "multirange_constructor1"),
+}
+
+/// Resolve an unbound call at the catalog boundary. Both range shapes use the same operation.
+pub(crate) fn range_operation(name: &str) -> Option<RangeFunctionOperation> {
+    lookup_catalog_name(name, |local| {
+        bootstrap_routines_named(local)
+            .iter()
+            .find_map(|entry| entry.range_operation())
+    })
+}
+
+pub(super) const CONSTRUCTORS: &[BuiltinRoutineCatalogEntry] = &[
     range_routine!(
         4280,
         "int4multirange",
@@ -647,13 +676,5 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         4536,
         [3927],
         "multirange_constructor2"
-    ),
-    range_routine!(
-        4298,
-        "multirange",
-        true,
-        4537,
-        [3831],
-        "multirange_constructor1"
     ),
 ];

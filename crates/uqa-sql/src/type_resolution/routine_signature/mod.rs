@@ -366,6 +366,7 @@ mod matching;
     reason = "owned diagnostics stay inline so failure propagation does not allocate another box after admission fails"
 )]
 mod production;
+pub(in crate::type_resolution) use production::range_actual;
 pub(crate) use production::{
     match_routine_candidate_in_catalog, match_routine_candidate_with_control,
     RoutineInvocationParts, RoutineSignatureProductionError,

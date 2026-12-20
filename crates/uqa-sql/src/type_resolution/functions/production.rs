@@ -685,8 +685,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
             FunctionDispatch::OperatorProcedure(oid) => {
                 let selected = crate::catalog::operators::procedure(oid)
                     .ok_or_else(|| SQLError::Internal("missing operator procedure".into()))?;
-                return crate::catalog::type_metadata::builtin_routine_type_with_control(
-                    u32::try_from(selected.entry().return_type).expect("bootstrap type OID"),
+                return selected.result_type(
+                    binding.expect("procedure dispatch"),
+                    resolver.and_then(|resolver| resolver.enum_labels()),
                     control,
                 );
             }

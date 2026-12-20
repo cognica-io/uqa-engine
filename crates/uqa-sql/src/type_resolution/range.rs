@@ -172,7 +172,7 @@ fn select_binding(
     )?))
 }
 
-pub(super) fn typed_dispatch(
+pub(crate) fn typed_dispatch(
     operation: RangeFunctionOperation,
     left: &ColumnType,
     right: Option<&ColumnType>,
@@ -245,23 +245,13 @@ pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
     if let Some(op) = crate::catalog::operators::CollectionOperator::from_label(local) {
         return Some(op.range());
     }
-    [
-        ("lower", RangeFunctionOperation::Lower),
-        ("upper", RangeFunctionOperation::Upper),
-        ("isempty", RangeFunctionOperation::IsEmpty),
-        ("lower_inc", RangeFunctionOperation::LowerInclusive),
-        ("upper_inc", RangeFunctionOperation::UpperInclusive),
-        ("lower_inf", RangeFunctionOperation::LowerInfinite),
-        ("upper_inf", RangeFunctionOperation::UpperInfinite),
-        ("range_merge", RangeFunctionOperation::Merge),
-        ("multirange", RangeFunctionOperation::Multirange),
-        (
-            crate::catalog::operators::ScalarOperator::Adjacent.label(),
-            RangeFunctionOperation::Adjacent,
-        ),
-    ]
-    .into_iter()
-    .find_map(|(candidate, operation)| local.eq_ignore_ascii_case(candidate).then_some(operation))
+    if crate::catalog::operators::ScalarOperator::Adjacent
+        .label()
+        .eq_ignore_ascii_case(local)
+    {
+        return Some(RangeFunctionOperation::Adjacent);
+    }
+    crate::catalog::builtin_routines::range_operation(name)
 }
 
 pub(super) fn function_type(
@@ -273,26 +263,7 @@ pub(super) fn function_type(
         operation, subtype, ..
     }) = binding.and_then(|binding| binding.dispatch)
     {
-        return Some(match operation {
-            RangeFunctionOperation::Lower | RangeFunctionOperation::Upper => subtype.scalar_type(),
-            RangeFunctionOperation::Merge => ColumnType::Range(subtype),
-            RangeFunctionOperation::Multirange => ColumnType::Multirange(subtype),
-            RangeFunctionOperation::IsEmpty
-            | RangeFunctionOperation::LowerInclusive
-            | RangeFunctionOperation::UpperInclusive
-            | RangeFunctionOperation::LowerInfinite
-            | RangeFunctionOperation::UpperInfinite
-            | RangeFunctionOperation::Overlap
-            | RangeFunctionOperation::Contains
-            | RangeFunctionOperation::ContainedBy
-            | RangeFunctionOperation::ContainsElement
-            | RangeFunctionOperation::ElementContainedBy
-            | RangeFunctionOperation::Adjacent
-            | RangeFunctionOperation::StrictlyLeft
-            | RangeFunctionOperation::StrictlyRight
-            | RangeFunctionOperation::DoesNotExtendRight
-            | RangeFunctionOperation::DoesNotExtendLeft => ColumnType::Boolean,
-        });
+        return Some(result_type(operation, subtype));
     }
     let local = crate::semantics::native_routine_candidate(name);
     if let Some(subtype) = subtype_for_constructor(local) {
@@ -308,16 +279,20 @@ pub(super) fn function_type(
     if !operation.accepts_input(first, argument_types.len()) {
         return None;
     }
-    Some(match operation {
+    Some(result_type(operation, subtype))
+}
+
+fn result_type(operation: RangeFunctionOperation, subtype: RangeSubtype) -> ColumnType {
+    match operation {
         RangeFunctionOperation::Lower | RangeFunctionOperation::Upper => subtype.scalar_type(),
         RangeFunctionOperation::Merge => ColumnType::Range(subtype),
         RangeFunctionOperation::Multirange => ColumnType::Multirange(subtype),
         _ => ColumnType::Boolean,
-    })
+    }
 }
 
 fn range_identity(ty: &ColumnType) -> Option<(RangeSubtype, &'static str, bool)> {
-    match ty {
+    match super::base_type(ty) {
         ColumnType::Range(subtype) => Some((*subtype, subtype.range_name(), false)),
         ColumnType::Multirange(subtype) => Some((*subtype, subtype.multirange_name(), true)),
         ColumnType::Domain { base, .. } => range_identity(base),
@@ -339,4 +314,114 @@ fn subtype_for_constructor(name: &str) -> Option<RangeSubtype> {
         name.eq_ignore_ascii_case(subtype.range_name())
             || name.eq_ignore_ascii_case(subtype.multirange_name())
     })
+}
+
+/// Resolve a bound range call without reconstructing the operation from the source spelling.
+pub(crate) fn range_source_result(
+    binding: &FunctionBinding,
+    inputs: &[Option<ColumnType>],
+    resolver: &dyn FunctionTypeResolver,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    match binding.dispatch {
+        Some(FunctionDispatch::Range {
+            operation, subtype, ..
+        }) => Ok(Some(control.finish(
+            result_type(operation, subtype),
+            control.empty_reservation(),
+        )?)),
+        Some(FunctionDispatch::DeclaredRange { .. }) => declared_result(
+            &binding.name,
+            Some(binding),
+            inputs,
+            Some(resolver),
+            control,
+        ),
+        _ => Err(SQLError::Internal("range call lost its input type".into())),
+    }
+}
+
+/// Resolve procedure arguments from the selected signature. A known range
+/// determines its sibling type and endpoint, but an endpoint alone cannot
+/// identify a range declaration.
+pub(super) fn bind_predicate(
+    name: &str,
+    binding: &mut FunctionBinding,
+    entry: &crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry,
+    operation: RangeFunctionOperation,
+    call: super::RoutineCallDescriptor<'_>,
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<MemoryReservation>, SQLError> {
+    use crate::catalog::operators::OperandType as T;
+    use crate::catalog::type_metadata::pg_type_oid;
+    let mismatch = || {
+        super::function_resolution_error(
+            "42883",
+            name,
+            call.argument_names,
+            call.argument_types,
+            "does not exist",
+        )
+    };
+    let [left, right] = entry.argument_types else {
+        return Err(mismatch());
+    };
+    let parameters = [*left, *right].map(|oid| u32::try_from(oid).ok().and_then(T::from_oid));
+    let (input, multirange) = parameters
+        .iter()
+        .zip(call.argument_types)
+        .find_map(|(parameter, ty)| match parameter {
+            Some(T::AnyRange) => Some((ty.as_ref()?, false)),
+            Some(T::AnyMultirange) => Some((ty.as_ref()?, true)),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            let unknown = parameters
+                .into_iter()
+                .flatten()
+                .find(|p| matches!(p, T::AnyRange | T::AnyMultirange))
+                .filter(|_| call.argument_types.iter().any(Option::is_some));
+            unknown.map_or_else(super::polymorphic_unknown, |p| {
+                super::common::unknown_polymorphic_argument(p.catalog_name())
+            })
+        })?;
+    let family = super::routine_signature::range_actual(
+        Some(input),
+        multirange,
+        resolver.and_then(|r| r.enum_labels()),
+        control,
+    )?
+    .ok_or_else(mismatch)?;
+    let target = |parameter| match parameter {
+        Some(T::AnyRange) => Ok(&*family.range),
+        Some(T::AnyMultirange) => Ok(&*family.multi),
+        Some(T::AnyElement) => Ok(&*family.endpoint),
+        _ => Err(mismatch()),
+    };
+    let targets = [target(parameters[0])?, target(parameters[1])?];
+    for ((parameter, actual), expected) in parameters.iter().zip(call.argument_types).zip(targets) {
+        if let Some(actual) = actual {
+            let actual = if *parameter == Some(T::AnyElement) {
+                actual
+            } else {
+                super::base_type(actual)
+            };
+            if pg_type_oid(actual) != pg_type_oid(expected) {
+                return Err(mismatch());
+            }
+        }
+    }
+    let primary = usize::from(operation == RangeFunctionOperation::ElementContainedBy);
+    binding.dispatch = Some(
+        typed_dispatch(operation, targets[primary], None, resolver, control)?
+            .ok_or_else(mismatch)?,
+    );
+    if call.argument_types.iter().all(Option::is_some) {
+        return Ok(control.empty_reservation());
+    }
+    let types = super::text_output::input_types(targets.into_iter().map(Some), control)?;
+    let (types, memory) = types.into_parts();
+    binding.value_binding = types;
+    Ok(memory)
 }
