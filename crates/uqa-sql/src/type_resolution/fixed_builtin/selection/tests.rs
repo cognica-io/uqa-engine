@@ -20,12 +20,12 @@ fn borrowed_fixed_declarations_preserve_legacy_candidate_selection() {
         (
             "jsonb_strip_nulls",
             vec![None],
-            vec![Some(ColumnType::JsonB)],
+            vec![Some(ColumnType::JSONB)],
         ),
         (
             "jsonb_strip_nulls",
             vec![Some("strip_in_arrays".into()), Some("target".into())],
-            vec![Some(ColumnType::Boolean), Some(ColumnType::JsonB)],
+            vec![Some(ColumnType::Boolean), Some(ColumnType::JSONB)],
         ),
     ] {
         let declared = overloads(name).unwrap();

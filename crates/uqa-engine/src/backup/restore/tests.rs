@@ -418,6 +418,7 @@ mod function_statistics;
 mod graph_path_indexes;
 mod index_bindings;
 mod json_members;
+mod json_path;
 mod large_objects;
 mod legacy_graph_path_indexes;
 mod lock_status;

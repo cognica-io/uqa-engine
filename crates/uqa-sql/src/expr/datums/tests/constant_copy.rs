@@ -12,7 +12,7 @@ fn admitted_constant_field_copy_preserves_physical_bytes_without_scalar_interpre
     let cases = [
         (
             Value::Datum(DatumValue::new(3802, 0, vec![11, 42, 0, 0, 0])),
-            ColumnType::JsonB,
+            ColumnType::JSONB,
             0,
             vec![32, 0, 0, 0, 42, 0, 0, 0],
         ),
@@ -40,7 +40,7 @@ fn admitted_constant_field_copy_preserves_physical_bytes_without_scalar_interpre
         assert_eq!(datum.bytes(), expected);
         assert_eq!(datum.offset(), offset);
         assert_eq!(output.reserved_bytes(), budget.used());
-        if ty == ColumnType::JsonB {
+        if ty == ColumnType::JSONB {
             assert_eq!(
                 read(datum).unwrap_err().to_string(),
                 "unknown type of jsonb container"

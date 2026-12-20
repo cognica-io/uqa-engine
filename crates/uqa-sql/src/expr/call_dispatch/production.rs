@@ -239,6 +239,9 @@ fn selected_scalar(
             return Some(result.and_then(|value| Ok(control.retain_external_value(value)?)));
         }
     }
+    if let Some(path) = super::super::json::path_scalar(name, binding, arguments, control) {
+        return Some(path);
+    }
     if let [(None, value)] = arguments {
         if let Some(ty) = BuiltinRoutineCatalogEntry::type_output_for_call(name, binding) {
             return Some(type_output(ty, value, context, control));

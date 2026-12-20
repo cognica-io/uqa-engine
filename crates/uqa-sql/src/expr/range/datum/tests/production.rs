@@ -37,7 +37,7 @@ fn declared_range_fixed_and_variable_bounds_match_postgresql_physical_alignment(
             "text" => ColumnType::Text,
             "uuid" => ColumnType::Uuid,
             "timetz" => ColumnType::TimeTz,
-            "jsonb" => ColumnType::JsonB,
+            "jsonb" => ColumnType::JSONB,
             "smallint" => ColumnType::SmallInteger,
             _ => unreachable!(),
         };

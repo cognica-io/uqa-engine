@@ -41,13 +41,13 @@ fn result_metadata_and_rows_keep_their_allowance_until_release() {
     assert_eq!(budget.used(), 0);
     let output = SQLResult::from_column_with_control(
         "QUERY PLAN",
-        &ColumnType::Json,
+        &ColumnType::JSON,
         cells(0, &control),
         &control,
     )
     .unwrap();
     assert_eq!(output.kind, SQLResultKind::Rows);
-    assert_eq!(output.column_types, [Some(ColumnType::Json)]);
+    assert_eq!(output.column_types, [Some(ColumnType::JSON)]);
     assert!(output.rows.is_empty());
     assert!(budget.used() > 0);
     drop(output);

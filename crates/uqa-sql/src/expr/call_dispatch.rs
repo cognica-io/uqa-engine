@@ -14,7 +14,6 @@ use crate::error::{Result, SQLError};
 
 use super::context::EvalContext;
 use super::diagnostics::{unknown_function_error, value_type_name};
-use super::json::{jsonpath_candidate, jsonpath_match};
 use super::scalar_dispatch::{eval_scalar_function_with_context, eval_sequence_function};
 use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
@@ -23,6 +22,7 @@ type EvaluatedArguments = Vec<(Option<String>, Value)>;
 mod arguments;
 use arguments::MovedArguments;
 mod named;
+pub(super) use named::select_slots;
 mod production;
 mod temporal;
 pub use named::builtin_named_args;
@@ -108,6 +108,11 @@ fn eval_function_call_inner(
     }
     let named = call_args.iter().any(|(name, _)| name.is_some());
     let control = uqa_core::memory::ProductionControl::uncontrolled();
+    if let Some(value) = super::json::path_scalar(name, binding, &call_args, &control) {
+        return Ok(value?
+            .into_uncontrolled()
+            .expect("ordinary JSON path result"));
+    }
     let moved = MovedArguments::new(
         control.finish(call_args, control.empty_reservation())?,
         &control,
@@ -192,11 +197,8 @@ fn eval_function_call_inner(
 
     // Functions registered in the operator registry (text_match,
     // knn_match, ...) are dispatched by the relational/access-path
-    // executor. JSONPath fts_match is the scalar exception.
+    // executor.
     if crate::registry::is_registered(lower) {
-        if lower == "fts_match" && jsonpath_candidate(evaluated) {
-            return jsonpath_match(evaluated);
-        }
         return Err(SQLError::Unsupported(format!(
             "scalar evaluation of `{name}` is not supported (use the function registry)"
         )));

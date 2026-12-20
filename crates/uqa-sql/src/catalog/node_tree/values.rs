@@ -166,7 +166,8 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::RefCursor
             | ColumnType::Xml,
         ) => varlena(value.as_bytes())?,
-        (Value::Bytes(_), ColumnType::Bytea)
+        (Value::Str(_), ColumnType::JSONPath)
+        | (Value::Bytes(_), ColumnType::Bytea)
         | (Value::BitString(_) | Value::Datum(_), ColumnType::Bit(_) | ColumnType::VarBit(_)) => {
             encoded_varlena(value, representation)?
         }
@@ -177,8 +178,8 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             let control = uqa_core::memory::ProductionControl::uncontrolled();
             crate::expr::datums::encoding::encode(value, representation, None, &control)?.to_vec()
         }
-        (Value::Json(value), ColumnType::Json) => varlena(value.as_bytes())?,
-        (Value::JsonB(value), ColumnType::JsonB) => {
+        (Value::Json(value), ColumnType::JSON) => varlena(value.as_bytes())?,
+        (Value::JsonB(value), ColumnType::JSONB) => {
             varlena(&crate::expr::encode_jsonb_datum(value)?)?
         }
         (Value::Array(array), ColumnType::Array(element)) => {
@@ -303,10 +304,12 @@ pub(super) fn scalar_text(node: &Node) -> Result<String, SQLError> {
     match ty {
         ColumnType::Bytea => crate::expr::bytea_to_string_with_control(payload, &control)
             .map(|text| text.into_uncontrolled().expect("ordinary bytea text")),
-        ColumnType::Json => std::str::from_utf8(payload)
+        ColumnType::JSON => std::str::from_utf8(payload)
             .map(str::to_owned)
             .map_err(|_| invalid("invalid JSON Datum encoding")),
-        ColumnType::JsonB => crate::expr::decode_jsonb_datum_with_control(payload, &control)
+        ColumnType::JSONPath => crate::expr::decode_jsonpath_datum(payload, &control)
+            .map(|text| text.into_uncontrolled().expect("ordinary jsonpath text")),
+        ColumnType::JSONB => crate::expr::decode_jsonb_datum_with_control(payload, &control)
             .map(|text| text.into_uncontrolled().expect("ordinary JSONB text")),
         _ => Err(invalid("unsupported scalar constant type")),
     }

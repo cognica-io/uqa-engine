@@ -79,7 +79,7 @@ fn json_path_normalization_admits_packed_arrays_and_releases_every_partial_owner
                 };
                 assert_eq!(
                     binding.dispatch,
-                    Some(FunctionDispatch::JsonPath {
+                    Some(FunctionDispatch::JSONExtractPath {
                         as_text: false,
                         jsonb: false
                     })

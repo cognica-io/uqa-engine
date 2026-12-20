@@ -32,7 +32,7 @@ mod floating;
 mod in_range;
 pub(crate) mod integer_input;
 mod json;
-pub use json::json_member_rows;
+pub use json::{json_function_rows, json_member_rows};
 mod json_strip;
 mod log_sequence_number;
 pub(crate) mod observations;
@@ -53,7 +53,7 @@ pub use array_transform::{
     argument_positions as array_transform_argument_positions,
     argument_positions_with_control as array_transform_argument_positions_with_control,
 };
-pub(crate) use json::{decode_jsonb_datum_with_control, encode_jsonb_datum};
+pub(crate) use json::{decode_jsonb_datum_with_control, decode_jsonpath_datum, encode_jsonb_datum};
 pub use json::{
     quote_json_string_with_control, validate_json_object_key_type,
     validate_json_object_key_type_with_catalog, value_to_json_text,

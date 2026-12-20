@@ -224,3 +224,27 @@ fn jsonpath_fts_match_needs_no_text_index() {
         .unwrap();
     assert_eq!(result.rows.len(), 1);
 }
+
+#[test]
+fn jsonpath_syntax_does_not_override_text_search_types() {
+    let eng = engine_with_pages(false);
+    expect_text_index_required(
+        eng.sql("SELECT id FROM pages WHERE body @@ '$.a == 2'", &[]),
+        "fts_match",
+        "public.pages",
+        "body",
+    );
+}
+
+#[test]
+fn jsonpath_match_uses_a_typed_path_parameter() {
+    let eng = Engine::new();
+    let result = eng
+        .sql(
+            "SELECT '{\"k\":1}'::jsonb @@ $1::jsonpath AS matched",
+            &[SQLParam::scalar(Value::Str("strict $.k == 1".into()))],
+        )
+        .unwrap();
+    assert_eq!(result.rows[0]["matched"], Value::Bool(true));
+    assert_eq!(result.column_types[0], Some(uqa_sql::ColumnType::Boolean));
+}

@@ -328,7 +328,7 @@ fn retained_index_cache_keeps_identity_order_for_fallible_typed_comparison() {
         )
     };
     let first = typed(uqa_sql::ColumnType::Xid, Value::Int(1));
-    let second = typed(uqa_sql::ColumnType::Json, Value::Null);
+    let second = typed(uqa_sql::ColumnType::JSON, Value::Null);
     let values = [(9, second), (1, first.clone())];
     let control = StorageReadControl::with_limit(64 * 1024);
     for allowance in [0, 64 * 1024] {

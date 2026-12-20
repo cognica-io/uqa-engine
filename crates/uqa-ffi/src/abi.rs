@@ -162,6 +162,7 @@ pub const UQA_TYPE_EXTENSION: u32 = 59;
 pub const UQA_TYPE_REGOPER: u32 = 60;
 pub const UQA_TYPE_REGOPERATOR: u32 = 61;
 pub const UQA_TYPE_POINT: u32 = 62;
+pub const UQA_TYPE_JSONPATH: u32 = 63;
 
 pub const UQA_CAP_NORI: u64 = 1 << 0;
 pub const UQA_CAP_KUROMOJI: u64 = 1 << 1;

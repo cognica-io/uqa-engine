@@ -40,8 +40,8 @@ fn json_operand_analysis_matches_postgresql() {
 fn fixed_parameter_metadata_preserves_contextual_input_types() {
     let context = crate::binding::fixture::empty_binding_context();
     for (function, expected) in [
-        ("json_strip_nulls", ColumnType::Json),
-        ("jsonb_strip_nulls", ColumnType::JsonB),
+        ("json_strip_nulls", ColumnType::JSON),
+        ("jsonb_strip_nulls", ColumnType::JSONB),
     ] {
         for call in [
             format!("{function}($1, $2)"),

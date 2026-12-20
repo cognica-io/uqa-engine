@@ -20,10 +20,10 @@ type Input = ImageDecoder<OwnedScalarExpr, SQLError>;
 
 fn source(kind: usize) -> (ScalarExpr, Vec<Option<ColumnType>>, bool) {
     let (sql, types, explicit) = match kind {
-        0 => ("SELECT json_extract_path('{}', 'a', 'b')", vec![ColumnType::Json, ColumnType::Text, ColumnType::Text], false),
-        1 => ("SELECT jsonb_extract_path_text('{}', 'a')", vec![ColumnType::JsonB, ColumnType::Text], false),
-        2 => ("SELECT json_extract_path('{}', VARIADIC ARRAY['a', 'b'])", vec![ColumnType::Json, ColumnType::Array(Box::new(ColumnType::Text))], true),
-        _ => ("SELECT json_extract_path(from_json => '{}', VARIADIC path_elems => ARRAY['a']::varchar[])", vec![ColumnType::Json, ColumnType::Array(Box::new(ColumnType::Varchar(None)))], true),
+        0 => ("SELECT json_extract_path('{}', 'a', 'b')", vec![ColumnType::JSON, ColumnType::Text, ColumnType::Text], false),
+        1 => ("SELECT jsonb_extract_path_text('{}', 'a')", vec![ColumnType::JSONB, ColumnType::Text], false),
+        2 => ("SELECT json_extract_path('{}', VARIADIC ARRAY['a', 'b'])", vec![ColumnType::JSON, ColumnType::Array(Box::new(ColumnType::Text))], true),
+        _ => ("SELECT json_extract_path(from_json => '{}', VARIADIC path_elems => ARRAY['a']::varchar[])", vec![ColumnType::JSON, ColumnType::Array(Box::new(ColumnType::Varchar(None)))], true),
     };
     let crate::Statement::Select(query) = crate::compile(sql).unwrap().remove(0) else {
         panic!()

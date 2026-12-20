@@ -50,12 +50,12 @@ text_constructor!(
 text_constructor!(
     uqa_value_create_json,
     uqa_value_create_json_n,
-    ColumnType::Json
+    ColumnType::JSON
 );
 text_constructor!(
     uqa_value_create_jsonb,
     uqa_value_create_jsonb_n,
-    ColumnType::JsonB
+    ColumnType::JSONB
 );
 text_constructor!(
     uqa_value_create_uuid,

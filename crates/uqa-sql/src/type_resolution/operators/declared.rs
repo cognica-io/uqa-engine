@@ -299,8 +299,7 @@ impl<'a> BinaryOperatorInput<'a> {
             let identity = catalog.value_operator_procedure(signature.function.get(), control)?;
             (row.oid, identity, arguments.finish()?, output)
         } else if self.schema().is_some()
-            || matches!(self, Self::Named { name, .. } if crate::catalog::operators::ScalarOperator::from_symbol(name)
-                .is_some_and(crate::catalog::operators::ScalarOperator::uses_catalog_procedure))
+            || matches!(self, Self::Named { name, .. } if catalog_scalar(name, inputs))
         {
             let op = self.select_builtin(inputs, resolver, control)?;
             let entry = builtin_operator(
@@ -353,6 +352,21 @@ impl super::reference::OperatorSignature {
         let identity = catalog.value_operator_procedure(procedure.get(), control)?;
         bind_operator(oid, identity, &self.types[..2], resolver, control).map(Some)
     }
+}
+
+// The match token is shared with text retrieval. The types of the operands decide which operation owns it, including when the path comes from a column or parameter.
+fn catalog_scalar(name: &str, inputs: &[Option<&ColumnType>]) -> bool {
+    use crate::{catalog::operators::ScalarOperator, type_resolution::common::base_type};
+    let Some(op) = ScalarOperator::from_symbol(name) else {
+        return false;
+    };
+    if let (ScalarOperator::Match, [left, right]) = (op, inputs) {
+        return matches!(
+            left.map(base_type),
+            Some(ColumnType::JSONB | ColumnType::JSON)
+        ) || matches!(right.map(base_type), Some(ColumnType::JSONPath));
+    }
+    op.uses_catalog_procedure()
 }
 
 fn bind_operator(

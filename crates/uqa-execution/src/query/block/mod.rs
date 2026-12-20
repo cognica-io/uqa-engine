@@ -83,17 +83,3 @@ fn run_select_without_from_output<'a, S: Clone + 'static>(
         output,
     )
 }
-
-fn expr_contains_jsonpath_fts_match(expr: &ScalarExpr) -> bool {
-    let mut found = false;
-    expr.visit(&mut |part| {
-        if expr_is_jsonpath_fts_match(part) {
-            found = true;
-        }
-    });
-    found
-}
-fn expr_is_jsonpath_fts_match(expr: &ScalarExpr) -> bool {
-    matches!(expr, ScalarExpr::Func { name, args, .. } if name.eq_ignore_ascii_case("fts_match")
-        && matches!(args.get(1), Some(ScalarExpr::Literal(Value::Str(path))) if path.trim_start().starts_with('$')))
-}

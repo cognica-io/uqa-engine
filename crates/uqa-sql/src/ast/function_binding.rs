@@ -74,8 +74,10 @@ impl FunctionBinding {
     /// A selected JSON path call has a document and one path array once its variadic invocation has been consumed.
     #[must_use]
     pub fn has_packed_json_path(&self) -> bool {
-        matches!(self.dispatch, Some(FunctionDispatch::JsonPath { .. }))
-            && self.invocation.is_none()
+        matches!(
+            self.dispatch,
+            Some(FunctionDispatch::JSONExtractPath { .. })
+        ) && self.invocation.is_none()
     }
 
     pub(crate) fn bootstrap_operator_namespace() -> std::num::NonZeroU32 {
@@ -106,6 +108,15 @@ impl FunctionBinding {
             Some(FunctionValueBinding::ModelScan(scan)) if self.builtin => Some(scan),
             _ => None,
         }
+    }
+
+    /// Catalog syntax and overloaded match syntax need operand selection even with no local operator declarations.
+    pub(crate) fn needs_operator_selection(&self) -> bool {
+        self.dispatch == Some(FunctionDispatch::CatalogBinary)
+            || self.scalar_operator().is_some_and(|op| {
+                op.uses_catalog_procedure()
+                    || op == crate::catalog::operators::ScalarOperator::Match
+            })
     }
 
     pub fn scalar_operator(&self) -> Option<crate::catalog::operators::ScalarOperator> {
@@ -321,7 +332,8 @@ pub enum FunctionDispatch {
     RegexSubstring,
     /// `substring(text, text, text)`: SQL regular-expression extraction, which applies `similar_to_escape` before the POSIX extraction.
     SimilarSubstring,
-    ArraySortJson,
+    #[serde(rename = "ArraySortJson")]
+    ArraySortJSON,
     /// SQL concatenation syntax, with its selected catalog overload after operand analysis.
     Concat {
         oid: Option<u32>,
@@ -331,11 +343,13 @@ pub enum FunctionDispatch {
     ArrayAppend,
     ArrayPrepend,
     /// A resolved JSON path function whose final argument is the declared text array.
-    JsonPath {
+    #[serde(rename = "JsonPath")]
+    JSONExtractPath {
         as_text: bool,
         jsonb: bool,
     },
-    JsonExtract {
+    #[serde(rename = "JsonExtract")]
+    JSONExtract {
         as_text: bool,
         path: bool,
     },
@@ -580,8 +594,8 @@ impl FunctionDispatch {
                 | Self::RandomNumericRange
                 | Self::RegexSubstring
                 | Self::SimilarSubstring
-                | Self::ArraySortJson
-                | Self::JsonPath { .. }
+                | Self::ArraySortJSON
+                | Self::JSONExtractPath { .. }
                 | Self::Range { .. }
                 | Self::DeclaredRange { .. }
                 | Self::Enum { .. }
@@ -644,29 +658,29 @@ impl FunctionDispatch {
                 "pg_catalog.random"
             }
             Self::RegexSubstring | Self::SimilarSubstring => "pg_catalog.substring",
-            Self::ArraySortJson => "pg_catalog.array_sort",
+            Self::ArraySortJSON => "pg_catalog.array_sort",
             Self::Concat { .. } => "||",
             Self::ArrayConcat => "pg_catalog.array_cat",
             Self::ArrayAppend => "pg_catalog.array_append",
             Self::ArrayPrepend => "pg_catalog.array_prepend",
-            Self::JsonPath {
+            Self::JSONExtractPath {
                 as_text: false,
                 jsonb: false,
             } => "pg_catalog.json_extract_path",
-            Self::JsonPath {
+            Self::JSONExtractPath {
                 as_text: true,
                 jsonb: false,
             } => "pg_catalog.json_extract_path_text",
-            Self::JsonPath {
+            Self::JSONExtractPath {
                 as_text: false,
                 jsonb: true,
             } => "pg_catalog.jsonb_extract_path",
-            Self::JsonPath {
+            Self::JSONExtractPath {
                 as_text: true,
                 jsonb: true,
             } => "pg_catalog.jsonb_extract_path_text",
-            Self::JsonExtract { as_text: false, .. } => "JSON extraction operator",
-            Self::JsonExtract { as_text: true, .. } => "JSON text extraction operator",
+            Self::JSONExtract { as_text: false, .. } => "JSON extraction operator",
+            Self::JSONExtract { as_text: true, .. } => "JSON text extraction operator",
             Self::Range { operation, .. } | Self::DeclaredRange { operation, .. } => {
                 operation.label()
             }
@@ -693,19 +707,19 @@ impl FunctionDispatch {
     #[must_use]
     pub const fn json_extraction_symbol(self) -> Option<&'static str> {
         match self {
-            Self::JsonExtract {
+            Self::JSONExtract {
                 as_text: false,
                 path: false,
             } => Some("->"),
-            Self::JsonExtract {
+            Self::JSONExtract {
                 as_text: true,
                 path: false,
             } => Some("->>"),
-            Self::JsonExtract {
+            Self::JSONExtract {
                 as_text: false,
                 path: true,
             } => Some("#>"),
-            Self::JsonExtract {
+            Self::JSONExtract {
                 as_text: true,
                 path: true,
             } => Some("#>>"),

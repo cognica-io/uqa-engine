@@ -20,6 +20,9 @@ pub use receive::{read_postgres_binary_with_control, select_postgres_binary_inpu
 mod tests;
 mod traversal;
 
+/// `PostgreSQL` sends `jsonb` and `jsonpath` as one format byte followed by text.
+const JSON_WIRE_VERSION: u8 = 1;
+
 /// Encode one non-NULL result field using its declared type and the invoking catalog. The caller owns the field length and SQL NULL framing.
 pub fn format_postgres_binary_with_catalog_and_control(
     value: &Value,
@@ -155,8 +158,8 @@ impl Encoder<'_, '_> {
                     crate::expr::internal_char::value_byte(value).ok_or_else(carrier_error)?;
                 self.write(&[byte])
             }
-            (ColumnType::JsonB, Value::JsonB(text)) => {
-                self.write(&[1])?;
+            (ColumnType::JSONB, Value::JsonB(text)) | (ColumnType::JSONPath, Value::Str(text)) => {
+                self.write(&[JSON_WIRE_VERSION])?;
                 self.write(text.as_bytes())
             }
             (
@@ -167,7 +170,7 @@ impl Encoder<'_, '_> {
                 | ColumnType::Varchar(_)
                 | ColumnType::Bpchar
                 | ColumnType::Character(_)
-                | ColumnType::Json
+                | ColumnType::JSON
                 | ColumnType::Xml
                 | ColumnType::PgNodeTree
                 | ColumnType::Enum(_),

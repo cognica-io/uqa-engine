@@ -87,7 +87,7 @@ pub(super) fn render_expr_in(
         Expr::Func {
             binding:
                 Some(crate::ast::FunctionBinding {
-                    dispatch: Some(dispatch @ crate::ast::FunctionDispatch::JsonExtract { .. }),
+                    dispatch: Some(dispatch @ crate::ast::FunctionDispatch::JSONExtract { .. }),
                     ..
                 }),
             args,

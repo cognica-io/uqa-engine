@@ -515,7 +515,7 @@ fn partition_operator_class(strategy: PartitionStrategy, ty: &ColumnType) -> i64
         ColumnType::TimestampTz | ColumnType::TimestampTzPrecision(_) => 10_040,
         ColumnType::Interval | ColumnType::IntervalWithFields { .. } => 10_023,
         ColumnType::Uuid => 10_066,
-        ColumnType::JsonB => 10_089,
+        ColumnType::JSONB => 10_089,
         ColumnType::Enum(_) => 10_070,
         _ => 0,
     }

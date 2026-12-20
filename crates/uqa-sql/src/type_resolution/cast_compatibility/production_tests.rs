@@ -107,7 +107,7 @@ fn assignment_coercion_reuses_catalog_selection_and_releases_type_scratch() {
     for (source, target, expected) in [
         (ColumnType::Integer, ColumnType::SmallInteger, true),
         (ColumnType::TimestampTz, ColumnType::Time, true),
-        (ColumnType::JsonB, ColumnType::Json, true),
+        (ColumnType::JSONB, ColumnType::JSON, true),
         (ColumnType::Regprocedure, ColumnType::Integer, true),
         (ColumnType::Boolean, ColumnType::Integer, false),
         (ColumnType::Date, ColumnType::Integer, false),

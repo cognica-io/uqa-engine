@@ -21,7 +21,7 @@ fn nested_domains_retain_their_array_or_scalar_base_classification() {
         Box::new(ColumnType::Integer)
     )))));
     assert!(!column_type_is_array(&domain(domain(ColumnType::Integer))));
-    assert!(!column_type_is_array(&ColumnType::JsonB));
+    assert!(!column_type_is_array(&ColumnType::JSONB));
 }
 
 #[test]

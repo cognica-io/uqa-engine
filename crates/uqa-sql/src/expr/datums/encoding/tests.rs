@@ -95,7 +95,7 @@ fn physical_array_encoding_bounds_workspace_and_releases_nested_failures() {
     let control = ProductionControl::new(&memory, &token, &token);
     let error = encode(
         &malformed,
-        &ColumnType::Array(Box::new(ColumnType::JsonB)),
+        &ColumnType::Array(Box::new(ColumnType::JSONB)),
         None,
         &control,
     )

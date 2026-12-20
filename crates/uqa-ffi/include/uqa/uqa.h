@@ -235,6 +235,7 @@ typedef struct uqa_container_anchor {
 #define UQA_TYPE_REGOPER UINT32_C(60)
 #define UQA_TYPE_REGOPERATOR UINT32_C(61)
 #define UQA_TYPE_POINT UINT32_C(62)
+#define UQA_TYPE_JSONPATH UINT32_C(63)
 
 #define UQA_CAP_NORI (UINT64_C(1) << 0)
 #define UQA_CAP_KUROMOJI (UINT64_C(1) << 1)

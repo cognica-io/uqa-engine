@@ -246,12 +246,12 @@ impl<'a> Input<'a, '_> {
             Ok(())
         })?;
         Ok(if tag == "JsonPath" {
-            FunctionDispatch::JsonPath {
+            FunctionDispatch::JSONExtractPath {
                 as_text: flags[0],
                 jsonb: flags[1],
             }
         } else {
-            FunctionDispatch::JsonExtract {
+            FunctionDispatch::JSONExtract {
                 as_text: flags[0],
                 path: flags[1],
             }

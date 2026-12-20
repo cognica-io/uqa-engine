@@ -70,7 +70,7 @@ fn embedding_comparisons_share_operand_and_result_types() {
             let error = binary_operator_types_with_control(
                 op,
                 Some(&ty),
-                Some(&ColumnType::Json),
+                Some(&ColumnType::JSON),
                 &control,
             )
             .unwrap_err();

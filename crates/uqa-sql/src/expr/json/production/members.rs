@@ -20,7 +20,7 @@ use uqa_core::{
     Value,
 };
 
-type Rows = Values<Produced<Vec<Value>>>;
+pub(super) type Rows = Values<Produced<Vec<Value>>>;
 
 pub(in crate::expr) fn inspect(
     function: JSONFunction,
@@ -84,7 +84,9 @@ fn shape_error(function: JSONFunction, scalar: bool) -> SQLError {
             "cannot call {name} on {}",
             if scalar { "a scalar" } else { "an array" }
         ),
-        TypeOf => unreachable!("all JSON shapes have a type"),
+        TypeOf | crate::catalog::builtin_routines::JSONOperation::Path(_) => {
+            unreachable!("invalid shape diagnostic")
+        }
     };
     SQLError::Routine {
         sqlstate: "22023".into(),
@@ -99,6 +101,14 @@ pub fn json_member_rows(
     control: &ProductionControl<'_>,
 ) -> Result<impl Iterator<Item = Produced<Vec<Value>>> + Send + 'static> {
     control.check()?;
+    Ok(member_rows(function, value, control)?.into_owned_iter())
+}
+
+pub(super) fn member_rows(
+    function: JSONFunction,
+    value: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<Rows> {
     let mut rows = Rows::new(control);
     if !matches!(value, Value::Null) {
         if function.binary() {
@@ -119,10 +129,10 @@ pub fn json_member_rows(
             lexical_rows(&mut rows, function, source, control)?;
         }
     }
-    Ok(rows.into_owned_iter())
+    Ok(rows)
 }
 
-fn push(
+pub(super) fn push(
     rows: &mut Rows,
     key: Option<Produced<String>>,
     member: Option<Produced<Value>>,

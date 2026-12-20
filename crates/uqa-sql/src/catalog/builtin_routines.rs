@@ -31,7 +31,7 @@ pub use identities::{
 
 use crate::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
-    json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
+    json_path::{JSONExtractPathFunction, JSON_PATH_FUNCTIONS},
     languages::{C_LANGUAGE, INTERNAL_LANGUAGE, SQL_LANGUAGE},
     record_function::CatalogRecord,
     security::privilege_inquiries::ObjectPrivilegeFunction::{LargeObject, Parameter},
@@ -186,7 +186,7 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(record) = CatalogRecord::by_oid(self.oid) {
             return record.variadic_type();
         }
-        if JsonPathFunction::by_oid(self.oid).is_some() {
+        if JSONExtractPathFunction::by_oid(self.oid).is_some() {
             return super::operators::OperandType::Text as i64;
         }
         if self.has_variadic_any() {
@@ -214,7 +214,7 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.all_argument_types;
         }
-        if let Some(entry) = JsonPathFunction::by_oid(self.oid) {
+        if let Some(entry) = JSONExtractPathFunction::by_oid(self.oid) {
             return Some(entry.argument_oids);
         }
         if self.has_variadic_any() {
@@ -247,7 +247,7 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.argument_modes;
         }
-        if JsonPathFunction::by_oid(self.oid).is_some() {
+        if JSONExtractPathFunction::by_oid(self.oid).is_some() {
             return Some(&["i", "v"]);
         }
         if self.has_variadic_any() {
@@ -390,6 +390,7 @@ const BIT_LENGTH_SQL_BODY_SUFFIX: &str = concat!(
 macro_rules! false_constant {
     () => {"{CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 0 0 0 0 0 0 0 0 ]}"};
 }
+const PATH_DEFAULTS:&str=concat!("({CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} ",false_constant!(),")");
 const FALSE_NODE: &str = concat!("(", false_constant!(), ")");
 pub(super) const FALSE_PAIR: (usize, Option<&str>) = (
     2,
@@ -454,7 +455,7 @@ pub use text::TextOutputFunction;
 pub(crate) mod datetime;
 pub(crate) mod exact;
 pub(crate) mod json;
-pub use json::{JSONFunction, JSONOperation};
+pub use json::{JSONFunction, JSONOperation, JSONPathOperation};
 mod text_search;
 mod type_io;
 mod unary;
@@ -544,7 +545,7 @@ const fn subscript_handler(oid: i64, name: &'static str) -> BuiltinRoutineCatalo
     }
 }
 
-const fn json_path_entry(entry: JsonPathFunction) -> BuiltinRoutineCatalogEntry {
+const fn json_path_entry(entry: JSONExtractPathFunction) -> BuiltinRoutineCatalogEntry {
     BuiltinRoutineCatalogEntry {
         oid: entry.oid,
         name: entry.name,
@@ -603,6 +604,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     datetime::ROUTINES,
     exact::ROUTINES,
     json::ROUTINES,
+    json::PATH_ROUTINES,
     unary::ROUTINES,
     &routine_entries!(
         super::aggregates::signatures::PROCEDURES,

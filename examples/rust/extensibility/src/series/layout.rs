@@ -36,7 +36,7 @@ fn command(operation: OperationID, name: &str) -> ModelOperation {
     ModelOperation {
         id: operation,
         name: name.into(),
-        arguments: vec![field("batch", &ColumnType::JsonB)],
+        arguments: vec![field("batch", &ColumnType::JSONB)],
         effect: OperationEffect::Command {
             result: integer("changed"),
         },

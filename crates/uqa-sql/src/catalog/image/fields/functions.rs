@@ -59,11 +59,11 @@ impl<'a> Fields<'a> {
             D::TypeOf { type_oid } => self.scalar(type_oid.to_le_bytes()),
             D::ArraySlicesWithBounds(bounds) => self.scalar(bounds.stored_masks()),
             D::ValueNullTest { negated } => self.flag(negated),
-            D::JsonPath { as_text, jsonb } => {
+            D::JSONExtractPath { as_text, jsonb } => {
                 self.flag(as_text);
                 self.flag(jsonb);
             }
-            D::JsonExtract { as_text, path } => {
+            D::JSONExtract { as_text, path } => {
                 self.flag(as_text);
                 self.flag(path);
             }
@@ -119,7 +119,7 @@ impl<'a> Fields<'a> {
             | D::RandomNumericRange
             | D::RegexSubstring
             | D::SimilarSubstring
-            | D::ArraySortJson
+            | D::ArraySortJSON
             | D::ArrayConcat
             | D::ArrayAppend
             | D::ArrayPrepend

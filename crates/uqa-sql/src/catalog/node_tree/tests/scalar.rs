@@ -59,8 +59,8 @@ fn scalar_datums_reject_truncated_overlong_and_inconsistent_layouts() {
             ColumnType::Uuid,
             Value::Str("00112233-4455-6677-8899-aabbccddeeff".into()),
         ),
-        (ColumnType::Json, Value::Json(r#"{"x":1}"#.into())),
-        (ColumnType::JsonB, Value::JsonB(r#"{"x":1}"#.into())),
+        (ColumnType::JSON, Value::Json(r#"{"x":1}"#.into())),
+        (ColumnType::JSONB, Value::JsonB(r#"{"x":1}"#.into())),
     ] {
         let valid = values::constant(&value, &ty).unwrap();
         let Field::Datum { length, bytes } = valid.field("constvalue").unwrap() else {
@@ -110,8 +110,8 @@ fn scalar_datums_reject_truncated_overlong_and_inconsistent_layouts() {
 #[test]
 fn malformed_json_payloads_fail_and_null_constants_never_read_payloads() {
     for (ty, payload) in [
-        (ColumnType::Json, vec![20, 0, 0, 0, 255]),
-        (ColumnType::JsonB, vec![16, 0, 0, 0]),
+        (ColumnType::JSON, vec![20, 0, 0, 0, 255]),
+        (ColumnType::JSONB, vec![16, 0, 0, 0]),
     ] {
         let mut node = values::constant(&Value::Null, &ty).unwrap();
         replace(&mut node, "constisnull", false.into());
@@ -128,8 +128,8 @@ fn malformed_json_payloads_fail_and_null_constants_never_read_payloads() {
     for ty in [
         ColumnType::Bytea,
         ColumnType::Uuid,
-        ColumnType::Json,
-        ColumnType::JsonB,
+        ColumnType::JSON,
+        ColumnType::JSONB,
     ] {
         let mut node = values::constant(&Value::Null, &ty).unwrap();
         replace(

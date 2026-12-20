@@ -30,7 +30,7 @@ fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
         None,
         crate::type_resolution::RoutineCallDescriptor {
             argument_names: &[None, None],
-            argument_types: &[Some(ColumnType::Json), Some(ColumnType::Text)],
+            argument_types: &[Some(ColumnType::JSON), Some(ColumnType::Text)],
             explicit_variadic: false,
         },
         None,
@@ -106,7 +106,7 @@ fn observe_nested(output: &ScalarExpr) {
     };
     assert_eq!(
         binding.dispatch,
-        Some(FunctionDispatch::JsonPath {
+        Some(FunctionDispatch::JSONExtractPath {
             as_text: false,
             jsonb: false
         })

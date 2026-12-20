@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT oid,typname,typlen,typbyval,typtype,typcategory,typalign,typstorage,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid,typarray,typelem FROM pg_type WHERE typname IN ('jsonpath','_jsonpath') ORDER BY oid"
+    },
+    {
+      "id": "routines",
+      "sql": "SELECT oid,proname,proisstrict,provolatile,proretset,prorettype,proargtypes,proargnames,pronargdefaults,prosrc FROM pg_catalog.pg_proc WHERE proname IN ('jsonb_path_exists','jsonb_path_match','jsonb_path_query','jsonb_path_query_array','jsonb_path_query_first','jsonb_path_exists_tz','jsonb_path_match_tz','jsonb_path_query_tz','jsonb_path_query_array_tz','jsonb_path_query_first_tz','jsonpath_out','jsonpath_in','jsonpath_recv','jsonpath_send') ORDER BY oid"
+    },
+    {
+      "id": "exists",
+      "sql": "SELECT pg_catalog.jsonb_path_exists('[1,2]'::jsonb,'$[1]'), a FROM pg_catalog.jsonb_path_exists('[1,2]'::jsonb,'$[1]') AS t(a)"
+    },
+    {
+      "id": "matches",
+      "sql": "SELECT pg_catalog.jsonb_path_match('[1,2]'::jsonb,'$[0] == 1'), a FROM pg_catalog.jsonb_path_match('[1,2]'::jsonb,'$[0] == 1') AS t(a)"
+    },
+    {
+      "id": "modes",
+      "sql": "SELECT 'lax $.a.b'::jsonpath,'strict $.a[1 to last]'::jsonpath,'$[*] ? (@ > 1)'::jsonpath,'$[0] == 1'::jsonpath"
+    },
+    {
+      "id": "nullable",
+      "sql": "SELECT * FROM ROWS FROM (jsonb_path_match(NULL,'$'), jsonb_path_exists('{}', NULL)) WITH ORDINALITY"
+    },
+    {
+      "id": "keys",
+      "sql": "SELECT * FROM jsonb_path_query('{\"a\":[1,2.0,\"s\",[2],true]}', '$.a[*]') WITH ORDINALITY"
+    },
+    {
+      "id": "vars",
+      "sql": "SELECT * FROM jsonb_path_query('[1,2,3,4]', '$[*] ? (@ >= $n)', '{\"n\":3}')"
+    },
+    {
+      "id": "var_named",
+      "sql": "SELECT * FROM jsonb_path_query_array(path=>'$.items[*] ? (@ < $x)',vars=>'{\"x\":2}',target=>'{\"items\":[1,2]}')"
+    },
+    {
+      "id": "op",
+      "sql": "SELECT '{\"a\":[3]}'::jsonb @? '$.a[0]', '{\"a\":1}'::jsonb @@ '$.a == 1'"
+    },
+    {
+      "id": "wildcard",
+      "sql": "SELECT jsonb_path_query_array('{\"a\":[{\"k\":\"one\"},{\"k\":true}]}','$.a[*].k'), jsonb_path_query_first('[2,3]','$[*]'),jsonb_path_query_first('[]','$[*]')"
+    },
+    {
+      "id": "predicate",
+      "sql": "SELECT jsonb_path_exists('[]','$[1]'),jsonb_path_match('{\"a\":true}','$.a'),jsonb_path_match('[1]','$[0] == 2')"
+    },
+    {
+      "id": "predicate_exists",
+      "sql": "SELECT jsonb_path_exists('{\"a\":1}','$.a == 2'),jsonb_path_query_array('[]','$[*] == 1')"
+    },
+    {
+      "id": "filter",
+      "sql": "SELECT * FROM jsonb_path_query('{\"items\":[{\"v\":1},{\"v\":3}]}','$.items[*] ? (@.v > 1).v')"
+    },
+    {
+      "id": "silent",
+      "sql": "SELECT jsonb_path_exists('[]','strict $[1]',silent=>true),jsonb_path_match('1','$',silent=>true)"
+    },
+    {
+      "id": "strict",
+      "sql": "SELECT jsonb_path_exists('[]','strict $[1]')"
+    },
+    {
+      "id": "strict_key",
+      "sql": "SELECT jsonb_path_query_array('{}','strict $.k')"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT 'not a path'::jsonpath"
+    },
+    {
+      "id": "bad_index",
+      "sql": "SELECT '$['::jsonpath"
+    },
+    {
+      "id": "invalid_vars",
+      "sql": "SELECT * FROM jsonb_path_query('[1,2]','$[*]', '[]')"
+    },
+    {
+      "id": "no_var",
+      "sql": "SELECT * FROM jsonb_path_query('[1]','$n')"
+    },
+    {
+      "id": "no_bool",
+      "sql": "SELECT jsonb_path_match('1','$')"
+    },
+    {
+      "id": "quoted",
+      "sql": "SELECT * FROM jsonb_path_query('{\"k.2\": [4,5]}', '$.\"k.2\"[0]')"
+    },
+    {
+      "id": "arr",
+      "sql": "SELECT ARRAY['$.a'::jsonpath,'strict $[0]'::jsonpath],pg_typeof('$.a'::jsonpath)"
+    },
+    {
+      "id": "sort",
+      "sql": "SELECT v,count(*) FROM jsonb_path_query('[1,1.0,\"1\",true,[],null]', '$[*]') f(v) GROUP BY v ORDER BY v"
+    },
+    {
+      "id": "join",
+      "sql": "SELECT v FROM jsonb_path_query('[1,1.0,\"1\",true,null]', '$[*]') f(v) JOIN (VALUES ('1.0'::jsonb)) t(k) ON v=k "
+    },
+    {
+      "id": "group",
+      "sql": "SELECT * FROM ROWS FROM(jsonb_path_query('[1,2]', '$[*]'), jsonb_path_match('true','$'), jsonb_path_query_first_tz('[3]','$[0]')) WITH ORDINALITY"
+    },
+    {
+      "id": "lateral",
+      "sql": "SELECT id,v FROM (VALUES(1,'[1,2]'),(2,'[3]')) t(id,d) CROSS JOIN LATERAL jsonb_path_query(t.d::jsonb,'$[*]') x(v) ORDER BY id,v"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE path_samples(id integer primary key,doc jsonb, p jsonpath)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO path_samples VALUES(1,'{\"a\":[1,2]}','$.a[*]'),(2,'{\"b\":\"foo\"}','$.b')"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW results AS SELECT id, p, v FROM path_samples CROSS JOIN LATERAL jsonb_path_query(doc, p) f(v)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT id,p,v,pg_typeof(p),pg_typeof(v) FROM results ORDER BY id,v"
+    }
+  ]
+}

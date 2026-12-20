@@ -1078,8 +1078,6 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "element_index"], ..routine(3949, "json_array_element", &[114, 23], 114, "i", false) },
     BuiltinRoutineCatalogEntry { argument_names: &["from_json", "element_index"], ..routine(3950, "json_array_element_text", &[114, 23], 25, "i", false) },
     routine(3998, "gist_box_distance", &[2281, 603, 21, 26, 2281], 701, "i", false),
-    routine(4010, "jsonb_path_exists_opr", &[3802, 4072], 16, "i", false),
-    routine(4011, "jsonb_path_match_opr", &[3802, 4072], 16, "i", false),
     routine(4018, "spg_quad_config", &[2281, 2281], 2278, "i", false),
     routine(4019, "spg_quad_choose", &[2281, 2281], 2278, "i", false),
     routine(4020, "spg_quad_picksplit", &[2281, 2281], 2278, "i", false),

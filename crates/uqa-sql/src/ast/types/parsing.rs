@@ -235,6 +235,7 @@ impl ColumnType {
             "uuid" => Ok(Self::Uuid),
             "inet" => Ok(Self::Inet),
             "point" => Ok(Self::Point),
+            "jsonpath" => Ok(Self::JSONPath),
             "varchar" | "character varying" => {
                 numbers::character_type(Self::Varchar(None), modifier, control, work).await
             }
@@ -248,10 +249,10 @@ impl ColumnType {
                 let (precision, scale) = numbers::numeric(modifier, control, work).await?;
                 Ok(Self::Numeric { precision, scale })
             }
-            "json" => Ok(Self::Json),
+            "json" => Ok(Self::JSON),
             "xml" => Ok(Self::Xml),
             "tsvector" => Ok(Self::TsVector),
-            "jsonb" => Ok(Self::JsonB),
+            "jsonb" => Ok(Self::JSONB),
             "bytea" => Ok(Self::Bytea),
             "bit" | "bit varying" | "varbit" => {
                 use crate::expr::bit_string::BitStringKind;

@@ -74,8 +74,8 @@ fn function_results_retain_nested_type_payloads_and_release_inference_scratch() 
         (
             "PG_CATALOG.ARRAY_REVERSE",
             1,
-            ColumnType::Array(Box::new(ColumnType::Json)),
-            ColumnType::Array(Box::new(ColumnType::Json)),
+            ColumnType::Array(Box::new(ColumnType::JSON)),
+            ColumnType::Array(Box::new(ColumnType::JSON)),
         ),
     ] {
         let args = vec![field.clone(); argument_count];

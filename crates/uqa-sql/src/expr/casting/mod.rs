@@ -369,6 +369,7 @@ pub fn cast_value_from_with_control(
         "uuid" => return cast_uuid(v, control),
         "inet" => return inet::cast(v, control),
         "point" => return point::cast(v, control),
+        "jsonpath" => return super::json::cast_path(v, control),
         // Every row is a record; `record_in` cannot read text without a composite type to read it as.
         "record" => {
             return match v {

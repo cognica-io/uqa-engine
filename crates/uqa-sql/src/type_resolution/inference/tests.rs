@@ -210,7 +210,7 @@ fn scalar_inference_preserves_cast_and_comparison_error_states() {
                 composite_source: None,
                 value: Value::Str("{}".into()),
                 ty: "json".into(),
-                bound_type: Some(ColumnType::Json),
+                bound_type: Some(ColumnType::JSON),
                 parameter_index: None,
             }),
             rhs: Box::new(ScalarExpr::TypedLiteral {
@@ -218,7 +218,7 @@ fn scalar_inference_preserves_cast_and_comparison_error_states() {
                 composite_source: None,
                 value: Value::Str("{}".into()),
                 ty: "json".into(),
-                bound_type: Some(ColumnType::Json),
+                bound_type: Some(ColumnType::JSON),
                 parameter_index: None,
             }),
         },

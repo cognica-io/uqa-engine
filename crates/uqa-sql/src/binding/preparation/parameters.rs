@@ -752,7 +752,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
                 selected.dispatch,
                 Some(
                     crate::ast::FunctionDispatch::ArraySlicesWithBounds(_)
-                        | crate::ast::FunctionDispatch::JsonPath { .. }
+                        | crate::ast::FunctionDispatch::JSONExtractPath { .. }
                         | crate::ast::FunctionDispatch::TextOutput(_)
                 )
             )

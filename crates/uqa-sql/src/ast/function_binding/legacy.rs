@@ -155,7 +155,7 @@ impl FunctionDispatch {
             "__random_int4_range" => Self::RandomInt4Range,
             "__random_int8_range" => Self::RandomInt8Range,
             "__random_numeric_range" => Self::RandomNumericRange,
-            "__array_sort_json" => Self::ArraySortJson,
+            "__array_sort_json" => Self::ArraySortJSON,
             _ => return None,
         };
         Some(fixed)

@@ -376,7 +376,7 @@ impl BinderContext<'_> {
         let Some(resolver) = self.resolver else {
             return Ok(None);
         };
-        let catalog_call = matches!(expression, ScalarExpr::Func { binding: Some(binding), .. } if binding.dispatch == Some(crate::ast::FunctionDispatch::CatalogBinary));
+        let catalog_call = matches!(expression, ScalarExpr::Func { binding: Some(binding), .. } if binding.needs_operator_selection());
         if !catalog_call
             && !resolver
                 .enum_labels()

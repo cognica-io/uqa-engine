@@ -61,7 +61,7 @@ fn descriptor() -> ModelExport {
     let edit = ModelOperation {
         id: EDIT,
         name: "edit".into(),
-        arguments: vec![field("edit", &ColumnType::JsonB)],
+        arguments: vec![field("edit", &ColumnType::JSONB)],
         documents: None,
         effect: OperationEffect::Command {
             result: integer("changed"),

@@ -192,7 +192,7 @@ pub(super) async fn equality_operator_available_with_work<W: crate::ast::ColumnT
                     scalar,
                     ColumnType::Shell(_)
                         | ColumnType::Void
-                        | ColumnType::Json
+                        | ColumnType::JSON
                         | ColumnType::Xml
                         | ColumnType::RefCursor
                 ))
@@ -208,7 +208,7 @@ fn ordering_operator_available(ty: &ColumnType) -> bool {
         }
         ColumnType::Shell(_)
         | ColumnType::Void
-        | ColumnType::Json
+        | ColumnType::JSON
         | ColumnType::Xml
         | ColumnType::RefCursor
         | ColumnType::Xid
@@ -345,14 +345,14 @@ pub fn binary_result_type_with_control(
             .map(Some)
             .map_err(Into::into);
     }
-    if matches!(left, ColumnType::JsonB)
+    if matches!(left, ColumnType::JSONB)
         && matches!(op, BinaryOp::Subtract)
         && (right.is_character_string()
             || matches!(right, ColumnType::SmallInteger | ColumnType::Integer)
             || matches!(right, ColumnType::Array(element) if element.is_character_string()))
     {
         return control
-            .finish(ColumnType::JsonB, control.empty_reservation())
+            .finish(ColumnType::JSONB, control.empty_reservation())
             .map(Some)
             .map_err(Into::into);
     }

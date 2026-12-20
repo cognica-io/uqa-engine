@@ -1,0 +1,1075 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT oid,typname,typlen,typbyval,typtype,typcategory,typalign,typstorage,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid,typarray,typelem FROM pg_type WHERE typname IN ('jsonpath','_jsonpath') ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "typname",
+            "typlen",
+            "typbyval",
+            "typtype",
+            "typcategory",
+            "typalign",
+            "typstorage",
+            "typinput",
+            "typoutput",
+            "typreceive",
+            "typsend",
+            "typarray",
+            "typelem"
+          ],
+          "type_oids": [
+            26,
+            19,
+            21,
+            16,
+            18,
+            18,
+            18,
+            18,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "4072",
+              "jsonpath",
+              "-1",
+              "f",
+              "b",
+              "U",
+              "i",
+              "x",
+              "4001",
+              "4003",
+              "4002",
+              "4004",
+              "4073",
+              "0"
+            ],
+            [
+              "4073",
+              "_jsonpath",
+              "-1",
+              "f",
+              "b",
+              "A",
+              "i",
+              "x",
+              "750",
+              "751",
+              "2400",
+              "2401",
+              "0",
+              "4072"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog"
+    },
+    {
+      "sql": "SELECT oid,proname,proisstrict,provolatile,proretset,prorettype,proargtypes,proargnames,pronargdefaults,prosrc FROM pg_catalog.pg_proc WHERE proname IN ('jsonb_path_exists','jsonb_path_match','jsonb_path_query','jsonb_path_query_array','jsonb_path_query_first','jsonb_path_exists_tz','jsonb_path_match_tz','jsonb_path_query_tz','jsonb_path_query_array_tz','jsonb_path_query_first_tz','jsonpath_out','jsonpath_in','jsonpath_recv','jsonpath_send') ORDER BY oid",
+      "command_tags": [
+        "SELECT 14"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proisstrict",
+            "provolatile",
+            "proretset",
+            "prorettype",
+            "proargtypes",
+            "proargnames",
+            "pronargdefaults",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            16,
+            18,
+            16,
+            26,
+            30,
+            1009,
+            21,
+            25
+          ],
+          "rows": [
+            [
+              "1177",
+              "jsonb_path_exists_tz",
+              "t",
+              "s",
+              "f",
+              "16",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_exists_tz"
+            ],
+            [
+              "1179",
+              "jsonb_path_query_tz",
+              "t",
+              "s",
+              "t",
+              "3802",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_query_tz"
+            ],
+            [
+              "1180",
+              "jsonb_path_query_array_tz",
+              "t",
+              "s",
+              "f",
+              "3802",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_query_array_tz"
+            ],
+            [
+              "2023",
+              "jsonb_path_query_first_tz",
+              "t",
+              "s",
+              "f",
+              "3802",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_query_first_tz"
+            ],
+            [
+              "2030",
+              "jsonb_path_match_tz",
+              "t",
+              "s",
+              "f",
+              "16",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_match_tz"
+            ],
+            [
+              "4001",
+              "jsonpath_in",
+              "t",
+              "i",
+              "f",
+              "4072",
+              "2275",
+              null,
+              "0",
+              "jsonpath_in"
+            ],
+            [
+              "4002",
+              "jsonpath_recv",
+              "t",
+              "i",
+              "f",
+              "4072",
+              "2281",
+              null,
+              "0",
+              "jsonpath_recv"
+            ],
+            [
+              "4003",
+              "jsonpath_out",
+              "t",
+              "i",
+              "f",
+              "2275",
+              "4072",
+              null,
+              "0",
+              "jsonpath_out"
+            ],
+            [
+              "4004",
+              "jsonpath_send",
+              "t",
+              "i",
+              "f",
+              "17",
+              "4072",
+              null,
+              "0",
+              "jsonpath_send"
+            ],
+            [
+              "4005",
+              "jsonb_path_exists",
+              "t",
+              "i",
+              "f",
+              "16",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_exists"
+            ],
+            [
+              "4006",
+              "jsonb_path_query",
+              "t",
+              "i",
+              "t",
+              "3802",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_query"
+            ],
+            [
+              "4007",
+              "jsonb_path_query_array",
+              "t",
+              "i",
+              "f",
+              "3802",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_query_array"
+            ],
+            [
+              "4008",
+              "jsonb_path_query_first",
+              "t",
+              "i",
+              "f",
+              "3802",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_query_first"
+            ],
+            [
+              "4009",
+              "jsonb_path_match",
+              "t",
+              "i",
+              "f",
+              "16",
+              "3802 4072 3802 16",
+              "{target,path,vars,silent}",
+              "2",
+              "jsonb_path_match"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "routines"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_path_exists('[1,2]'::jsonb,'$[1]'), a FROM pg_catalog.jsonb_path_exists('[1,2]'::jsonb,'$[1]') AS t(a)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_exists",
+            "a"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "exists"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_path_match('[1,2]'::jsonb,'$[0] == 1'), a FROM pg_catalog.jsonb_path_match('[1,2]'::jsonb,'$[0] == 1') AS t(a)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_match",
+            "a"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "matches"
+    },
+    {
+      "sql": "SELECT 'lax $.a.b'::jsonpath,'strict $.a[1 to last]'::jsonpath,'$[*] ? (@ > 1)'::jsonpath,'$[0] == 1'::jsonpath",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonpath",
+            "jsonpath",
+            "jsonpath",
+            "jsonpath"
+          ],
+          "type_oids": [
+            4072,
+            4072,
+            4072,
+            4072
+          ],
+          "rows": [
+            [
+              "$.\"a\".\"b\"",
+              "strict $.\"a\"[1 to last]",
+              "$[*]?(@ > 1)",
+              "($[0] == 1)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "modes"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (jsonb_path_match(NULL,'$'), jsonb_path_exists('{}', NULL)) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_match",
+            "jsonb_path_exists",
+            "ordinality"
+          ],
+          "type_oids": [
+            16,
+            16,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nullable"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query('{\"a\":[1,2.0,\"s\",[2],true]}', '$.a[*]') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query",
+            "ordinality"
+          ],
+          "type_oids": [
+            3802,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2.0",
+              "2"
+            ],
+            [
+              "\"s\"",
+              "3"
+            ],
+            [
+              "[2]",
+              "4"
+            ],
+            [
+              "true",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "keys"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query('[1,2,3,4]', '$[*] ? (@ >= $n)', '{\"n\":3}')",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "3"
+            ],
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vars"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query_array(path=>'$.items[*] ? (@ < $x)',vars=>'{\"x\":2}',target=>'{\"items\":[1,2]}')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query_array"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "[1]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "var_named"
+    },
+    {
+      "sql": "SELECT '{\"a\":[3]}'::jsonb @? '$.a[0]', '{\"a\":1}'::jsonb @@ '$.a == 1'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "op"
+    },
+    {
+      "sql": "SELECT jsonb_path_query_array('{\"a\":[{\"k\":\"one\"},{\"k\":true}]}','$.a[*].k'), jsonb_path_query_first('[2,3]','$[*]'),jsonb_path_query_first('[]','$[*]')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query_array",
+            "jsonb_path_query_first",
+            "jsonb_path_query_first"
+          ],
+          "type_oids": [
+            3802,
+            3802,
+            3802
+          ],
+          "rows": [
+            [
+              "[\"one\", true]",
+              "2",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "wildcard"
+    },
+    {
+      "sql": "SELECT jsonb_path_exists('[]','$[1]'),jsonb_path_match('{\"a\":true}','$.a'),jsonb_path_match('[1]','$[0] == 2')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_exists",
+            "jsonb_path_match",
+            "jsonb_path_match"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "predicate"
+    },
+    {
+      "sql": "SELECT jsonb_path_exists('{\"a\":1}','$.a == 2'),jsonb_path_query_array('[]','$[*] == 1')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_exists",
+            "jsonb_path_query_array"
+          ],
+          "type_oids": [
+            16,
+            3802
+          ],
+          "rows": [
+            [
+              "t",
+              "[false]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "predicate_exists"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query('{\"items\":[{\"v\":1},{\"v\":3}]}','$.items[*] ? (@.v > 1).v')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "filter"
+    },
+    {
+      "sql": "SELECT jsonb_path_exists('[]','strict $[1]',silent=>true),jsonb_path_match('1','$',silent=>true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_exists",
+            "jsonb_path_match"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "silent"
+    },
+    {
+      "sql": "SELECT jsonb_path_exists('[]','strict $[1]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22033",
+        "message": "jsonpath array subscript is out of bounds",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "strict"
+    },
+    {
+      "sql": "SELECT jsonb_path_query_array('{}','strict $.k')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2203A",
+        "message": "JSON object does not contain key \"k\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "strict_key"
+    },
+    {
+      "sql": "SELECT 'not a path'::jsonpath",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error at or near \" \" of jsonpath input",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad"
+    },
+    {
+      "sql": "SELECT '$['::jsonpath",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error at end of jsonpath input",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_index"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query('[1,2]','$[*]', '[]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "\"vars\" argument is not an object",
+        "detail": "Jsonpath parameters should be encoded as key-value pairs of \"vars\" object.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_vars"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query('[1]','$n')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "could not find jsonpath variable \"n\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_var"
+    },
+    {
+      "sql": "SELECT jsonb_path_match('1','$')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22038",
+        "message": "single boolean result is expected",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_bool"
+    },
+    {
+      "sql": "SELECT * FROM jsonb_path_query('{\"k.2\": [4,5]}', '$.\"k.2\"[0]')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "quoted"
+    },
+    {
+      "sql": "SELECT ARRAY['$.a'::jsonpath,'strict $[0]'::jsonpath],pg_typeof('$.a'::jsonpath)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            4073,
+            2206
+          ],
+          "rows": [
+            [
+              "{\"$.\\\"a\\\"\",\"strict $[0]\"}",
+              "jsonpath"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "arr"
+    },
+    {
+      "sql": "SELECT v,count(*) FROM jsonb_path_query('[1,1.0,\"1\",true,[],null]', '$[*]') f(v) GROUP BY v ORDER BY v",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "count"
+          ],
+          "type_oids": [
+            3802,
+            20
+          ],
+          "rows": [
+            [
+              "[]",
+              "1"
+            ],
+            [
+              "null",
+              "1"
+            ],
+            [
+              "\"1\"",
+              "1"
+            ],
+            [
+              "1",
+              "2"
+            ],
+            [
+              "true",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort"
+    },
+    {
+      "sql": "SELECT v FROM jsonb_path_query('[1,1.0,\"1\",true,null]', '$[*]') f(v) JOIN (VALUES ('1.0'::jsonb)) t(k) ON v=k ",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1.0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "join"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM(jsonb_path_query('[1,2]', '$[*]'), jsonb_path_match('true','$'), jsonb_path_query_first_tz('[3]','$[0]')) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_path_query",
+            "jsonb_path_match",
+            "jsonb_path_query_first_tz",
+            "ordinality"
+          ],
+          "type_oids": [
+            3802,
+            16,
+            3802,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "t",
+              "3",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "group"
+    },
+    {
+      "sql": "SELECT id,v FROM (VALUES(1,'[1,2]'),(2,'[3]')) t(id,d) CROSS JOIN LATERAL jsonb_path_query(t.d::jsonb,'$[*]') x(v) ORDER BY id,v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "v"
+          ],
+          "type_oids": [
+            23,
+            3802
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "1",
+              "2"
+            ],
+            [
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lateral"
+    },
+    {
+      "sql": "CREATE TABLE path_samples(id integer primary key,doc jsonb, p jsonpath)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO path_samples VALUES(1,'{\"a\":[1,2]}','$.a[*]'),(2,'{\"b\":\"foo\"}','$.b')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE VIEW results AS SELECT id, p, v FROM path_samples CROSS JOIN LATERAL jsonb_path_query(doc, p) f(v)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT id,p,v,pg_typeof(p),pg_typeof(v) FROM results ORDER BY id,v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "p",
+            "v",
+            "pg_typeof",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            23,
+            4072,
+            3802,
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "1",
+              "$.\"a\"[*]",
+              "1",
+              "jsonpath",
+              "jsonb"
+            ],
+            [
+              "1",
+              "$.\"a\"[*]",
+              "2",
+              "jsonpath",
+              "jsonb"
+            ],
+            [
+              "2",
+              "$.\"b\"",
+              "\"foo\"",
+              "jsonpath",
+              "jsonb"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

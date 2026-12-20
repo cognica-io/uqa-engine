@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     ast::{FunctionBinding, FunctionDispatch},
-    catalog::json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
+    catalog::json_path::{JSONExtractPathFunction, JSON_PATH_FUNCTIONS},
     ColumnType, SQLError,
 };
 use uqa_core::memory::{Produced, ProductionControl};
@@ -48,9 +48,12 @@ static DECLARATIONS: std::sync::LazyLock<[BuiltinFunctionOverload; 4]> =
 pub(super) fn is_candidate(name: &str, binding: Option<&FunctionBinding>) -> bool {
     match binding {
         Some(binding) if binding.dispatch.is_some() || !binding.builtin => {
-            matches!(binding.dispatch, Some(FunctionDispatch::JsonPath { .. }))
+            matches!(
+                binding.dispatch,
+                Some(FunctionDispatch::JSONExtractPath { .. })
+            )
         }
-        _ => JsonPathFunction::lookup(name).is_some(),
+        _ => JSONExtractPathFunction::lookup(name).is_some(),
     }
 }
 
@@ -158,13 +161,13 @@ pub(super) fn dispatch_type(
             "JSON extraction requires two operands".into(),
         ));
     };
-    if let FunctionDispatch::JsonPath { as_text, jsonb } = dispatch {
+    if let FunctionDispatch::JSONExtractPath { as_text, jsonb } = dispatch {
         let ty = if as_text {
             ColumnType::Text
         } else if jsonb {
-            ColumnType::JsonB
+            ColumnType::JSONB
         } else {
-            ColumnType::Json
+            ColumnType::JSON
         };
         return Ok(Some(control.finish(ty, control.empty_reservation())?));
     }

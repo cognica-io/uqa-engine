@@ -164,7 +164,7 @@ fn empty_named_composite_queries_require_equality_from_every_live_field() {
         "SELECT NULL::pair WHERE false INTERSECT SELECT NULL::pair WHERE false",
         "SELECT NULL::pair WHERE false EXCEPT SELECT NULL::pair WHERE false",
     ] {
-        let error = analyze(sql, &Types::pair(ColumnType::Json)).unwrap_err();
+        let error = analyze(sql, &Types::pair(ColumnType::JSON)).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42883"), "{sql}: {error}");
         assert_eq!(
             error.to_string(),
@@ -178,7 +178,7 @@ fn empty_named_composite_queries_require_equality_from_every_live_field() {
     }
     analyze(
         "SELECT NULL::pair WHERE false UNION ALL SELECT NULL::pair WHERE false",
-        &Types::pair(ColumnType::Json),
+        &Types::pair(ColumnType::JSON),
     )
     .unwrap();
 }
@@ -212,7 +212,7 @@ fn ordering_preserves_catalog_name_and_hint_for_nested_declared_types() {
             "hidden.pair",
         ),
     ] {
-        let error = analyze(sql, &Types::pair(ColumnType::Json)).unwrap_err();
+        let error = analyze(sql, &Types::pair(ColumnType::JSON)).unwrap_err();
         assert!(
             matches!(error, SQLError::Diagnostic { ref sqlstate, ref message, detail: None, ref hint }
             if sqlstate == "42883" && message == &format!("could not identify an ordering operator for type {name}")
@@ -230,7 +230,7 @@ fn anonymous_record_capabilities_do_not_inspect_unreached_field_types() {
         "SELECT ROW(1, '{}'::json) AS v WHERE false ORDER BY v",
         "SELECT count(DISTINCT ROW(1, '{}'::json)) WHERE false",
     ] {
-        analyze(sql, &Types::pair(ColumnType::Json))
+        analyze(sql, &Types::pair(ColumnType::JSON))
             .unwrap_or_else(|error| panic!("{sql}: {error}"));
     }
 }
@@ -249,7 +249,7 @@ fn hashing_and_ordering_require_independent_declared_field_support() {
     }
     assert!(type_supports_hashing(&pair(), &Types::pair(ColumnType::Xid)).unwrap());
     assert!(!type_supports_ordering(&pair(), &Types::pair(ColumnType::Xid)).unwrap());
-    assert!(!type_supports_hashing(&pair(), &Types::pair(ColumnType::Json)).unwrap());
+    assert!(!type_supports_hashing(&pair(), &Types::pair(ColumnType::JSON)).unwrap());
     let mut support = ComparisonKeySupport::default();
     support
         .include(&ColumnType::Record, &Types::pair(ColumnType::Xid))
@@ -264,7 +264,7 @@ fn hashing_and_ordering_require_independent_declared_field_support() {
 
 #[test]
 fn row_distinct_binds_each_field_before_reading_rows() {
-    let catalog = Types::pair(ColumnType::Json);
+    let catalog = Types::pair(ColumnType::JSON);
     let analyze = |sql: &str| {
         let mut plan = UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0));
         crate::binding::composite_inputs::retain_composite_inputs(

@@ -111,7 +111,7 @@ fn runtime_group_width_defers_alias_validation_and_positional_types() {
     .unwrap();
     assert!(schema.columns_are_open(None));
     assert_eq!(schema.column_type(0), Some(&ColumnType::Text));
-    assert_eq!(schema.column_type(1), Some(&ColumnType::Json));
+    assert_eq!(schema.column_type(1), Some(&ColumnType::JSON));
     assert!(schema.column_types()[2..].iter().all(Option::is_none));
     let error = bind("SELECT * FROM ROWS FROM(host_declared(2)) h(a,b,c)").unwrap_err();
     assert_eq!(error.sqlstate(), Some("42P10"));

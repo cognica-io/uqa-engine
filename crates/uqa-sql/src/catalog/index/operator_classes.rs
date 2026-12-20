@@ -105,13 +105,13 @@ mod tests {
         .unwrap();
         let _scope = crate::ast::TypeDisplayScope::enter(&["opclass299".into()]);
         for (id, ty) in [
-            ("json_unique", ColumnType::Json),
-            ("domain_unique", domain(ColumnType::Json)),
+            ("json_unique", ColumnType::JSON),
+            ("domain_unique", domain(ColumnType::JSON)),
             ("xid_table", ColumnType::Xid),
             ("refcursor_table", ColumnType::RefCursor),
             ("aclitem_table", ColumnType::ACLItem),
-            ("jsonb_index", ColumnType::JsonB),
-            ("array_index", ColumnType::Array(Box::new(ColumnType::Json))),
+            ("jsonb_index", ColumnType::JSONB),
+            ("array_index", ColumnType::Array(Box::new(ColumnType::JSON))),
             ("composite_index", ColumnType::Record),
             ("int2vector_table", ColumnType::Int2Vector),
             ("oidvector_table", ColumnType::OidVector),
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn missing_base_class_keeps_the_visible_domain_identity() {
-        let ty = domain(domain(ColumnType::Json));
+        let ty = domain(domain(ColumnType::JSON));
         let _scope = crate::ast::TypeDisplayScope::enter(&["public".into()]);
         assert_eq!(
             require_default_btree_operator_class(&ty).unwrap_err().to_string(),

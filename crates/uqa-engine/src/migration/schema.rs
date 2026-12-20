@@ -243,7 +243,7 @@ pub(super) fn rust_scalar_column_type(
         return Ok(ColumnType::Vector(dim));
     }
     if raw == "point" {
-        return Ok(ColumnType::Json);
+        return Ok(ColumnType::JSON);
     }
     if let Some(ty) = python_temporal_type(raw) {
         return Ok(ty);
@@ -288,8 +288,8 @@ pub(super) fn rust_scalar_column_type(
                 scale,
             })
         }
-        "json" => Ok(ColumnType::Json),
-        "jsonb" => Ok(ColumnType::JsonB),
+        "json" => Ok(ColumnType::JSON),
+        "jsonb" => Ok(ColumnType::JSONB),
         "bytea" => Ok(ColumnType::Bytea),
         "interval" => Ok(ColumnType::Interval),
         _ => Err(PythonMigrationError::Invalid(format!(
