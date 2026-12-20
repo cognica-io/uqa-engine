@@ -1,0 +1,491 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE vals (k integer PRIMARY KEY, CONSTRAINT c00 CHECK (CURRENT_DATE IS NOT NULL), CONSTRAINT c01 CHECK (CURRENT_TIME IS NOT NULL), CONSTRAINT c02 CHECK (CURRENT_TIME(2) IS NOT NULL), CONSTRAINT c03 CHECK (CURRENT_TIMESTAMP IS NOT NULL), CONSTRAINT c04 CHECK (CURRENT_TIMESTAMP(3) IS NOT NULL), CONSTRAINT c05 CHECK (LOCALTIME IS NOT NULL), CONSTRAINT c06 CHECK (LOCALTIME(4) IS NOT NULL), CONSTRAINT c07 CHECK (LOCALTIMESTAMP IS NOT NULL), CONSTRAINT c08 CHECK (LOCALTIMESTAMP(5) IS NOT NULL), CONSTRAINT c09 CHECK (CURRENT_ROLE IS NOT NULL), CONSTRAINT c10 CHECK (CURRENT_USER IS NOT NULL), CONSTRAINT c11 CHECK (USER IS NOT NULL), CONSTRAINT c12 CHECK (SESSION_USER IS NOT NULL), CONSTRAINT c13 CHECK (CURRENT_CATALOG IS NOT NULL), CONSTRAINT c14 CHECK (CURRENT_SCHEMA IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_vals"
+    },
+    {
+      "sql": "SELECT conname,pg_get_expr(conbin,conrelid),conbin::text FROM pg_constraint WHERE conrelid='vals'::regclass AND contype='c' ORDER BY conname",
+      "command_tags": [
+        "SELECT 15"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "pg_get_expr",
+            "conbin"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "c00",
+              "(CURRENT_DATE IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 0 :type 1082 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c01",
+              "(CURRENT_TIME IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 1 :type 1266 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c02",
+              "(CURRENT_TIME(2) IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 2 :type 1266 :typmod 2 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c03",
+              "(CURRENT_TIMESTAMP IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 3 :type 1184 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c04",
+              "(CURRENT_TIMESTAMP(3) IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 4 :type 1184 :typmod 3 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c05",
+              "(LOCALTIME IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 5 :type 1083 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c06",
+              "(LOCALTIME(4) IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 6 :type 1083 :typmod 4 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c07",
+              "(LOCALTIMESTAMP IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 7 :type 1114 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c08",
+              "(LOCALTIMESTAMP(5) IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 8 :type 1114 :typmod 5 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c09",
+              "(CURRENT_ROLE IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 9 :type 19 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c10",
+              "(CURRENT_USER IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 10 :type 19 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c11",
+              "(USER IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 11 :type 19 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c12",
+              "(SESSION_USER IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 12 :type 19 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c13",
+              "(CURRENT_CATALOG IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 13 :type 19 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ],
+            [
+              "c14",
+              "(CURRENT_SCHEMA IS NOT NULL)",
+              "{NULLTEST :arg {SQLVALUEFUNCTION :op 14 :type 19 :typmod -1 :location -1} :nulltesttype 1 :argisrow false :location -1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "expressions"
+    },
+    {
+      "sql": "INSERT INTO vals VALUES (1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "values"
+    },
+    {
+      "sql": "SELECT pg_typeof(CURRENT_DATE)::text AS t0,pg_typeof(CURRENT_TIME)::text AS t1,pg_typeof(CURRENT_TIME(2))::text AS t2,pg_typeof(CURRENT_TIMESTAMP)::text AS t3,pg_typeof(CURRENT_TIMESTAMP(3))::text AS t4,pg_typeof(LOCALTIME)::text AS t5,pg_typeof(LOCALTIME(4))::text AS t6,pg_typeof(LOCALTIMESTAMP)::text AS t7,pg_typeof(LOCALTIMESTAMP(5))::text AS t8,pg_typeof(CURRENT_ROLE)::text AS t9,pg_typeof(CURRENT_USER)::text AS t10,pg_typeof(USER)::text AS t11,pg_typeof(SESSION_USER)::text AS t12,pg_typeof(CURRENT_CATALOG)::text AS t13,pg_typeof(CURRENT_SCHEMA)::text AS t14",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "t0",
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6",
+            "t7",
+            "t8",
+            "t9",
+            "t10",
+            "t11",
+            "t12",
+            "t13",
+            "t14"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "date",
+              "time with time zone",
+              "time with time zone",
+              "timestamp with time zone",
+              "timestamp with time zone",
+              "time without time zone",
+              "time without time zone",
+              "timestamp without time zone",
+              "timestamp without time zone",
+              "name",
+              "name",
+              "name",
+              "name",
+              "name",
+              "name"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "types"
+    },
+    {
+      "sql": "CREATE DOMAIN not_future AS date CHECK (VALUE <= CURRENT_DATE)",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "domain"
+    },
+    {
+      "sql": "CREATE TABLE dates (k int, stamp not_future, CHECK (stamp <= CURRENT_TIMESTAMP::date))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dates"
+    },
+    {
+      "sql": "INSERT INTO dates VALUES (1, CURRENT_DATE)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "today"
+    },
+    {
+      "sql": "INSERT INTO dates VALUES (2, CURRENT_DATE + 1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "value for domain not_future violates check constraint \"not_future_check\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "tomorrow"
+    },
+    {
+      "sql": "SELECT k, stamp = CURRENT_DATE AS today FROM dates",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "today"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "query"
+    },
+    {
+      "sql": "CREATE FUNCTION public.\"current_date\"() RETURNS date AS $$ SELECT DATE '1900-01-01' $$ LANGUAGE SQL IMMUTABLE",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SET search_path=public,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "namespace"
+    },
+    {
+      "sql": "SELECT CURRENT_DATE > DATE '1900-01-01' AS ok, public.\"current_date\"() AS custom",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ok",
+            "custom"
+          ],
+          "type_oids": [
+            16,
+            1082
+          ],
+          "rows": [
+            [
+              "t",
+              "1900-01-01"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected"
+    },
+    {
+      "sql": "CREATE TABLE t (a date CHECK (a BETWEEN public.\"current_date\"() AND CURRENT_DATE))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_constraint"
+    },
+    {
+      "sql": "INSERT INTO t VALUES ('1920-05-26')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_name"
+    },
+    {
+      "sql": "INSERT INTO t VALUES ('1800-11-04')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"t\" violates check constraint \"t_a_check\"",
+        "detail": "Failing row contains (1800-11-04).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "shadow_fail"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "SELECT * FROM t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a"
+          ],
+          "type_oids": [
+            1082
+          ],
+          "rows": [
+            [
+              "1920-05-26"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "return"
+    },
+    {
+      "sql": "DROP TABLE t,dates,vals",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP DOMAIN not_future",
+      "command_tags": [
+        "DROP DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "domain_drop"
+    }
+  ]
+}

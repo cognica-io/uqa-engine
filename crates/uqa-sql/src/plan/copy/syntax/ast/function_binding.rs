@@ -210,6 +210,20 @@ syntax_enum!(crate::ast::FunctionResolutionError {
     Operator(value0)
 });
 
+syntax_enum!(crate::ast::SQLValueExpression {
+    CurrentDate,
+    CurrentTime(value0),
+    CurrentTimestamp(value0),
+    LocalTime(value0),
+    LocalTimestamp(value0),
+    CurrentRole,
+    CurrentUser,
+    User,
+    SessionUser,
+    CurrentCatalog,
+    CurrentSchema
+});
+
 syntax_enum!(crate::ast::FunctionValueBinding {
     CompositeField(value0),
     Assignment(value0),
@@ -218,6 +232,7 @@ syntax_enum!(crate::ast::FunctionValueBinding {
     OperatorSyntax(value0),
     ModelScan(value0),
     OperatorNamespace(value0),
+    SQLValue(value0),
     CompositeElement(value0)
 });
 

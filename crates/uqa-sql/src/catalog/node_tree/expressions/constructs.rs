@@ -41,6 +41,9 @@ impl Encoder<'_> {
         binding: Option<&FunctionBinding>,
         args: &[Expr],
     ) -> Result<Option<TypedNode>, SQLError> {
+        if let Some(value) = binding.and_then(FunctionBinding::sql_value) {
+            return Ok(Some(sql_value(value)));
+        }
         if let Some(value) = self.array_construct(binding, args)? {
             return Ok(Some(value));
         }
@@ -348,5 +351,22 @@ impl TypedNode {
             ],
         );
         Self { node, ty: Some(ty) }
+    }
+}
+
+fn sql_value(value: crate::ast::SQLValueExpression) -> TypedNode {
+    let (op, modifier) = value.catalog();
+    let ty = value.ty();
+    TypedNode {
+        node: Node::new(
+            "SQLVALUEFUNCTION",
+            [
+                ("op", i64::from(op).into()),
+                ("type", pg_type_oid(&ty).into()),
+                ("typmod", i64::from(modifier).into()),
+                ("location", (-1).into()),
+            ],
+        ),
+        ty: Some(ty),
     }
 }

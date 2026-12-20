@@ -227,8 +227,14 @@ fn builtin_result_class(
         return Ok(ResultClass::Scalar);
     }
     Ok(match builtin.as_str() {
-        "generate_series"
-        | "pg_listening_channels"
+        _ if crate::catalog::builtin_routines::SeriesFunction::recognizes(
+            request.name,
+            request.binding,
+        ) =>
+        {
+            ResultClass::Scalar
+        }
+        "pg_listening_channels"
         | "regexp_matches"
         | "regexp_split_to_table"
         | "string_to_table" => ResultClass::Scalar,

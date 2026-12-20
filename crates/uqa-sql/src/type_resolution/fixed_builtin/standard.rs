@@ -8,7 +8,7 @@
 
 use super::registry::{
     declarations, numeric_type, Signature, NUMERIC_BINARY_ARGUMENTS, NUMERIC_SCALE_ARGUMENTS,
-    NUMERIC_TERNARY_ARGUMENTS, NUMERIC_UNARY_ARGUMENTS,
+    NUMERIC_UNARY_ARGUMENTS,
 };
 use crate::ast::ColumnType as T;
 
@@ -125,16 +125,5 @@ declarations! { pub(super) static DECLARATIONS;
             Signature::new(const { &[T::Interval, T::TimestampTz] }, T::Timestamp),
             Signature::new(const { &[T::Timestamp] }, T::TimestampTz),
             Signature::new(const { &[T::TimestampTz] }, T::Timestamp),
-        ],
-        "generate_series" => &[
-            Signature::new(const { &[T::Integer, T::Integer] }, T::Integer),
-            Signature::new(const { &[T::Integer, T::Integer, T::Integer] }, T::Integer),
-            Signature::new(const { &[T::BigInteger, T::BigInteger] }, T::BigInteger),
-            Signature::new(const { &[T::BigInteger, T::BigInteger, T::BigInteger] }, T::BigInteger),
-            Signature::new(&NUMERIC_BINARY_ARGUMENTS, numeric_type()),
-            Signature::new(&NUMERIC_TERNARY_ARGUMENTS, numeric_type()),
-            Signature::new(const { &[T::Timestamp, T::Timestamp, T::Interval] }, T::Timestamp),
-            Signature::new(const { &[T::TimestampTz, T::TimestampTz, T::Interval] }, T::TimestampTz),
-            Signature::new(const { &[T::TimestampTz, T::TimestampTz, T::Interval, T::Text] }, T::TimestampTz),
         ],
 }

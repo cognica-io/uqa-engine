@@ -10,6 +10,18 @@ use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
 use crate::catalog::operators::OperandType;
 
+pub(super) const JSONB_DELETE_ARRAY: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
+    source: "jsonb_delete_array",
+    argument_names: &["from_json", "path_elems"],
+    ..routine(3343, "jsonb_delete", &[3802, 1009], 3802, "i", false)
+};
+
+pub(super) const MATCH_TEXT_TEXT: BuiltinRoutineCatalogEntry =
+    routine(3760, "ts_match_tt", &[25, 25], 16, "s", false);
+
+pub(super) const MATCH_TEXT_QUERY: BuiltinRoutineCatalogEntry =
+    routine(3761, "ts_match_tq", &[25, 3615], 16, "s", false);
+
 pub(crate) const JSONB_EXISTS: BuiltinRoutineCatalogEntry =
     routine(4047, "jsonb_exists", &[3802, 25], 16, "i", false);
 
@@ -977,7 +989,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3331, "bytea_sortsupport", &[2281], 2278, "i", false),
     routine(3332, "bttext_pattern_sortsupport", &[2281], 2278, "i", false),
     routine(3333, "btbpchar_pattern_sortsupport", &[2281], 2278, "i", false),
-    BuiltinRoutineCatalogEntry { source: "jsonb_delete_array", argument_names: &["from_json", "path_elems"], ..routine(3343, "jsonb_delete", &[3802, 1009], 3802, "i", false) },
+    JSONB_DELETE_ARRAY,
     routine(3344, "cash_mul_int8", &[790, 20], 790, "i", false),
     routine(3345, "cash_div_int8", &[790, 20], 790, "i", false),
     routine(3359, "macaddr_sortsupport", &[2281], 2278, "i", false),
@@ -1064,8 +1076,8 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3700, "gtsquery_penalty", &[2281, 2281, 2281], 2281, "i", false),
     routine(3701, "gtsquery_consistent", &[2281, 3615, 21, 26, 2281], 16, "i", false),
     routine(3724, "gin_cmp_tslexeme", &[25, 25], 23, "i", false),
-    routine(3760, "ts_match_tt", &[25, 25], 16, "s", false),
-    routine(3761, "ts_match_tq", &[25, 3615], 16, "s", false),
+    MATCH_TEXT_TEXT,
+    MATCH_TEXT_QUERY,
     BuiltinRoutineCatalogEntry { source: "gtsvector_consistent_oldsig", ..routine(3790, "gtsvector_consistent", &[2281, 3642, 23, 26, 2281], 16, "i", false) },
     BuiltinRoutineCatalogEntry { source: "gin_extract_tsquery_oldsig", ..routine(3791, "gin_extract_tsquery", &[3615, 2281, 21, 2281, 2281, 2281, 2281], 2281, "i", false) },
     BuiltinRoutineCatalogEntry { source: "gin_tsquery_consistent_oldsig", ..routine(3792, "gin_tsquery_consistent", &[2281, 21, 3615, 23, 2281, 2281, 2281, 2281], 16, "i", false) },

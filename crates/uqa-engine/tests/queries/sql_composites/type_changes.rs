@@ -753,26 +753,5 @@ fn physical_record_descriptors_match_postgresql(#[case] provider: usize) {
 }
 
 fn verify_reopened_oracle(provider: usize, reference: &str) {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("enum-reads.db");
-    let engine = super::addition::open(provider, &path);
-    let reference: serde_json::Value = serde_json::from_str(reference).unwrap();
-    let mut initial = reference.clone();
-    initial["cases"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|case| case["reopen"] != true);
-    crate::pg18_oracle::verify(&engine, &initial.to_string());
-    let engine = if provider == 0 {
-        engine
-    } else {
-        drop(engine);
-        super::addition::open(provider, &path)
-    };
-    let mut durable = reference;
-    durable["cases"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|case| case["reopen"] == true);
-    crate::pg18_oracle::verify(&engine, &durable.to_string());
+    crate::verify_with_reopen(provider, reference, |case| case["reopen"] == true);
 }

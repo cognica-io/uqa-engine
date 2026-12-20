@@ -107,6 +107,24 @@ pub struct RangeConstructor {
 }
 
 impl RangeConstructor {
+    pub(crate) const EMPTY_MULTIRANGE: Self = Self {
+        symbol: "multirange_constructor0",
+        multirange: true,
+        arguments: &[],
+    };
+
+    pub(crate) const SINGLE_RANGE: Self = Self {
+        symbol: "multirange_constructor1",
+        multirange: true,
+        arguments: &[Range],
+    };
+
+    pub(crate) const VARIADIC_RANGES: Self = Self {
+        symbol: "multirange_constructor2",
+        multirange: true,
+        arguments: &[VariadicRanges],
+    };
+
     fn result_oid(&self, range: &StoredRange) -> u32 {
         if self.multirange {
             range.multirange.oid
@@ -161,21 +179,9 @@ pub static RANGE_CONSTRUCTORS: [RangeConstructor; 5] = [
         multirange: false,
         arguments: &[Endpoint, Endpoint, Flags],
     },
-    RangeConstructor {
-        symbol: "multirange_constructor0",
-        multirange: true,
-        arguments: &[],
-    },
-    RangeConstructor {
-        symbol: "multirange_constructor1",
-        multirange: true,
-        arguments: &[Range],
-    },
-    RangeConstructor {
-        symbol: "multirange_constructor2",
-        multirange: true,
-        arguments: &[VariadicRanges],
-    },
+    RangeConstructor::EMPTY_MULTIRANGE,
+    RangeConstructor::SINGLE_RANGE,
+    RangeConstructor::VARIADIC_RANGES,
 ];
 
 pub(crate) struct CapturedRangeConstructor {

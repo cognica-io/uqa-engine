@@ -28,13 +28,10 @@ fn local_name(name: &str) -> std::borrow::Cow<'_, str> {
 /// The number of fixed parameters before the `VARIADIC "any"` parameter, or `None` for any other routine.
 fn fixed_parameters(name: &str) -> Option<usize> {
     let local = local_name(name);
-    if let Some(entry) = crate::catalog::builtin_routines::bootstrap_routines_named(&local)
+    crate::catalog::builtin_routines::bootstrap_routines_named(&local)
         .iter()
         .find(|entry| entry.variadic_type() == crate::ast::ExpressionPseudoType::Any as i64)
-    {
-        return entry.argument_types.len().checked_sub(1);
-    }
-    matches!(local.as_ref(), "num_nulls" | "num_nonnulls").then_some(0)
+        .and_then(|entry| entry.argument_types.len().checked_sub(1))
 }
 
 /// A variadic "any" signature requires an argument. An additional fixed

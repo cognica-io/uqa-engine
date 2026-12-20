@@ -635,8 +635,6 @@ declarations! { static LOCAL;
 
 pub(super) static NUMERIC_UNARY_ARGUMENTS: [ColumnType; 1] = [numeric_type()];
 pub(super) static NUMERIC_BINARY_ARGUMENTS: [ColumnType; 2] = [numeric_type(), numeric_type()];
-pub(super) static NUMERIC_TERNARY_ARGUMENTS: [ColumnType; 3] =
-    [numeric_type(), numeric_type(), numeric_type()];
 pub(super) static NUMERIC_SCALE_ARGUMENTS: [ColumnType; 2] = [numeric_type(), ColumnType::Integer];
 
 pub(super) const fn numeric_type() -> ColumnType {

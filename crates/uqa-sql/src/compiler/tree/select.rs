@@ -710,7 +710,9 @@ fn figure_colname(node: &Node) -> Option<(String, NameStrength)> {
             _ => None,
         },
         NodeEnum::SqlvalueFunction(function) => {
-            sql_value_projection_name(function.op()).and_then(strong)
+            crate::ast::SQLValueExpression::from_parser(function.op(), function.typmod)
+                .map(crate::ast::SQLValueExpression::name)
+                .and_then(strong)
         }
         NodeEnum::XmlExpr(expression) => match XmlExprOp::try_from(expression.op) {
             Ok(XmlExprOp::IsXmlconcat) => strong("xmlconcat"),
@@ -764,24 +766,6 @@ fn subquery_target_name(node: &Node) -> Option<String> {
             .and_then(implicit_projection_name)
             .unwrap_or_else(|| "?column?".into()),
     )
-}
-
-fn sql_value_projection_name(op: pg_query::protobuf::SqlValueFunctionOp) -> Option<&'static str> {
-    use pg_query::protobuf::SqlValueFunctionOp as Op;
-    Some(match op {
-        Op::SvfopCurrentDate => "current_date",
-        Op::SvfopCurrentTime | Op::SvfopCurrentTimeN => "current_time",
-        Op::SvfopCurrentTimestamp | Op::SvfopCurrentTimestampN => "current_timestamp",
-        Op::SvfopLocaltime | Op::SvfopLocaltimeN => "localtime",
-        Op::SvfopLocaltimestamp | Op::SvfopLocaltimestampN => "localtimestamp",
-        Op::SvfopCurrentRole => "current_role",
-        Op::SvfopCurrentUser => "current_user",
-        Op::SvfopUser => "user",
-        Op::SvfopSessionUser => "session_user",
-        Op::SvfopCurrentCatalog => "current_catalog",
-        Op::SvfopCurrentSchema => "current_schema",
-        _ => return None,
-    })
 }
 
 pub(in crate::compiler) fn compile_order_by(

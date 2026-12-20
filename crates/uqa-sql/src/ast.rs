@@ -28,6 +28,8 @@ mod expressions;
 mod foreign_wrappers;
 mod from;
 mod function_binding;
+mod sql_value;
+pub use sql_value::SQLValueExpression;
 mod identity_sequence;
 mod indexes;
 mod interval;

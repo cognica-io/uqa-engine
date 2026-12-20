@@ -75,6 +75,12 @@ impl<'a> Binding<'a> {
                 fields.scalar(scan.operation.get().to_le_bytes());
                 BindingStep::Dispatch
             }
+            Some(FunctionValueBinding::SQLValue(value)) => {
+                let (op, typmod) = value.catalog();
+                fields.scalar([crate::catalog::image::SQL_VALUE_TAG, op]);
+                fields.scalar(typmod.to_le_bytes());
+                BindingStep::Dispatch
+            }
             Some(FunctionValueBinding::CompositeElement(oid)) => {
                 fields.scalar([crate::catalog::image::COMPOSITE_ELEMENT_TAG]);
                 fields.scalar(oid.get().to_le_bytes());

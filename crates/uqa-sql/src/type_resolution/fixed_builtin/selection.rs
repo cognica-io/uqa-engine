@@ -53,6 +53,8 @@ pub(super) fn resolve_overload_with_control(
         argument_types,
         control,
     )?;
+    let (value_binding, value_memory) =
+        FunctionBinding::selected_keyword(binding, builtin_oid, control)?.into_parts();
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (invocation, invocation_memory) = invocation.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
@@ -69,7 +71,7 @@ pub(super) fn resolve_overload_with_control(
                     builtin: true,
                     dispatch: None,
                     invocation,
-                    value_binding: None,
+                    value_binding,
                     resolution_error: None,
                     input_collation: None,
                 },
@@ -80,7 +82,7 @@ pub(super) fn resolve_overload_with_control(
                 precedes_pg_catalog: false,
             },
             control.combine(
-                invocation_memory,
+                control.combine(invocation_memory, value_memory),
                 control.combine(name_memory, control.combine(return_memory, types_memory)),
             ),
         )

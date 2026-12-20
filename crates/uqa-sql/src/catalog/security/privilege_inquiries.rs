@@ -34,6 +34,17 @@ impl ObjectPrivilegeFunction {
             .find(|function| function.name() == name)
     }
 
+    pub(crate) const fn has_overload(self, oid: i64) -> bool {
+        let mut overloads = self.overloads();
+        while let [overload, rest @ ..] = overloads {
+            if overload.oid == oid {
+                return true;
+            }
+            overloads = rest;
+        }
+        false
+    }
+
     pub const fn overloads(self) -> &'static [InquiryOverload] {
         match self {
             Self::LargeObject => &[

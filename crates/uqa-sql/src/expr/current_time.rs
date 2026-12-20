@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use super::{age_between, coerce_temporal, EvalContext, Result, SQLError, TemporalValue, Value};
+use super::{coerce_temporal, EvalContext, Result, SQLError, TemporalValue, Value};
 
 thread_local! {
     /// The start of the transaction whose statement the current thread executes, in Unix microseconds, while a [`TransactionClockScope`] is entered.
@@ -102,56 +102,103 @@ pub(super) fn eval_current_time(
     args: &[Value],
     context: Option<&EvalContext<'_>>,
 ) -> Option<Result<Value>> {
-    if !(matches!(
-        name,
-        "current_timestamp" | "current_date" | "current_time" | "localtime" | "localtimestamp"
-    ) || name == "age" && args.len() == 1)
-    {
+    if let ("age", [argument]) = (name, args) {
+        return Some((|| {
+            if matches!(argument, Value::Null) {
+                return Ok(Value::Null);
+            }
+            let (_, local, _) = clock_parts(context)?;
+            super::time::age_at_midnight(
+                local.div_euclid(MICROS_PER_DAY) * MICROS_PER_DAY - uqa_core::POSTGRES_EPOCH_MICROS,
+                &coerce_temporal(argument)?,
+            )
+        })());
+    }
+    let operation = crate::ast::SQLValueExpression::keyword(name)?;
+    let result = clock_value(operation, context)?;
+    if args.is_empty() {
+        Some(result)
+    } else {
+        Some(Err(SQLError::BadArity {
+            name: name.to_owned(),
+            expected: "0".into(),
+            actual: args.len(),
+        }))
+    }
+}
+
+const MICROS_PER_DAY: i64 = 86_400_000_000;
+
+fn clock_parts(context: Option<&EvalContext<'_>>) -> Result<(i64, i64, i32)> {
+    let utc = timestamp_micros(context, false);
+    let offset = super::temporal_input::temporal_time_zone()
+        .offset_at_micros(utc)
+        .ok_or_else(|| SQLError::Internal("unavailable transaction time zone offset".into()))?;
+    let local = utc
+        .checked_add(i64::from(offset) * 1_000_000)
+        .ok_or_else(|| SQLError::Internal("local transaction time out of range".into()))?;
+    Ok((utc, local, offset))
+}
+
+pub(super) fn clock_value(
+    operation: crate::ast::SQLValueExpression,
+    context: Option<&EvalContext<'_>>,
+) -> Option<Result<Value>> {
+    use crate::ast::SQLValueExpression as F;
+    if matches!(
+        operation,
+        F::CurrentCatalog
+            | F::CurrentSchema
+            | F::CurrentRole
+            | F::User
+            | F::SessionUser
+            | F::CurrentUser
+    ) {
         return None;
     }
     Some((|| {
-        if name == "age" && matches!(args, [Value::Null]) {
-            return Ok(Value::Null);
-        }
-        if name != "age" && !args.is_empty() {
-            return Err(SQLError::BadArity {
-                name: name.into(),
-                expected: "0".into(),
-                actual: args.len(),
-            });
-        }
-        let micros = timestamp_micros(context, false);
-        const MICROS_PER_DAY: i64 = 86_400_000_000;
-        let value = match name {
-            "current_date" => TemporalValue::Date {
-                days: i32::try_from(micros.div_euclid(MICROS_PER_DAY)).map_err(|_| {
-                    SQLError::Internal("current date exceeds its day carrier".into())
-                })?,
-            },
-            "current_time" => TemporalValue::TimeTz {
-                micros: micros.rem_euclid(MICROS_PER_DAY),
-                offset_seconds: 0,
-            },
-            "localtime" => TemporalValue::Time {
-                micros: micros.rem_euclid(MICROS_PER_DAY),
-            },
-            "localtimestamp" => TemporalValue::Timestamp {
-                postgres_micros: (micros) - uqa_core::POSTGRES_EPOCH_MICROS,
-            },
-            "age" => {
-                return age_between(
-                    &TemporalValue::Timestamp {
-                        postgres_micros: (micros.div_euclid(MICROS_PER_DAY) * MICROS_PER_DAY)
-                            - uqa_core::POSTGRES_EPOCH_MICROS,
-                    },
-                    &coerce_temporal(&args[0])?,
-                );
-            }
-            _ => TemporalValue::TimestampTz {
-                postgres_micros: (micros) - uqa_core::POSTGRES_EPOCH_MICROS,
-            },
+        let (utc, local, offset) = clock_parts(context)?;
+        let (time, precision) = match operation {
+            F::CurrentDate => (
+                TemporalValue::Date {
+                    days: i32::try_from(local.div_euclid(MICROS_PER_DAY)).map_err(|_| {
+                        SQLError::Internal("current date exceeds its day carrier".into())
+                    })?,
+                },
+                None,
+            ),
+            F::CurrentTime(n) => (
+                TemporalValue::TimeTz {
+                    micros: local.rem_euclid(MICROS_PER_DAY),
+                    offset_seconds: offset,
+                },
+                n,
+            ),
+            F::CurrentTimestamp(n) => (
+                TemporalValue::TimestampTz {
+                    postgres_micros: utc - uqa_core::POSTGRES_EPOCH_MICROS,
+                },
+                n,
+            ),
+            F::LocalTime(n) => (
+                TemporalValue::Time {
+                    micros: local.rem_euclid(MICROS_PER_DAY),
+                },
+                n,
+            ),
+            F::LocalTimestamp(n) => (
+                TemporalValue::Timestamp {
+                    postgres_micros: local - uqa_core::POSTGRES_EPOCH_MICROS,
+                },
+                n,
+            ),
+            _ => unreachable!("session value"),
         };
-        Ok(Value::Temporal(value))
+        let mut value = Value::Temporal(time);
+        if let Some(n) = precision {
+            super::casting::round_temporal_precision(&mut value, n)?;
+        }
+        Ok(value)
     })())
 }
 

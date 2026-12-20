@@ -79,6 +79,7 @@ fn scalar_target(node: &Node) -> Result<Option<&Node>, SQLError> {
 
 pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
     let field = match node.kind.as_str() {
+        "SQLVALUEFUNCTION" => "type",
         "VAR" => "vartype",
         "PARAM" => "paramtype",
         "SUBLINK" => {
@@ -120,6 +121,7 @@ pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
 /// Type modifier of a stored expression, including the argument of a length coercion.
 pub(super) fn result_modifier(node: &Node) -> Result<i64, SQLError> {
     match node.kind.as_str() {
+        "SQLVALUEFUNCTION" => node.integer("typmod"),
         "VAR" => node.integer("vartypmod"),
         "CONST" => node.integer("consttypmod"),
         "PARAM" => node.integer("paramtypmod"),
@@ -228,4 +230,15 @@ pub(super) fn implicit_argument(node: &Node) -> Result<Option<&Field>, SQLError>
     } else {
         node.field("arg").map(Some)
     }
+}
+
+pub(super) fn sql_value(node: &Node) -> Result<crate::ast::SQLValueExpression, SQLError> {
+    let corrupt = || invalid("invalid SQL value function");
+    let code = u8::try_from(node.integer("op")?).map_err(|_| corrupt())?;
+    let modifier = i32::try_from(node.integer("typmod")?).map_err(|_| corrupt())?;
+    let value = crate::ast::SQLValueExpression::from_catalog(code, modifier).ok_or_else(corrupt)?;
+    if node.integer("type")? != crate::catalog::type_metadata::pg_type_oid(&value.ty()) {
+        return Err(corrupt());
+    }
+    Ok(value)
 }

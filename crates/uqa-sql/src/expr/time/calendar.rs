@@ -40,7 +40,11 @@ pub(in crate::expr) fn timestamp_tz_plus_interval(
     advance(ts, span, Some(zone))
 }
 
-fn advance(mut ts: i64, span: IntervalFields, zone: Option<TemporalTimeZone>) -> Result<i64> {
+pub(in crate::expr) fn advance(
+    mut ts: i64,
+    span: IntervalFields,
+    zone: Option<TemporalTimeZone>,
+) -> Result<i64> {
     let timestamp = TemporalValue::Timestamp {
         postgres_micros: ts,
     };
@@ -77,7 +81,7 @@ fn advance(mut ts: i64, span: IntervalFields, zone: Option<TemporalTimeZone>) ->
         .ok_or_else(|| datetime_out_of_range("timestamp"))
 }
 
-fn local_time(ts: i64, zone: Option<TemporalTimeZone>) -> Result<i64> {
+pub(super) fn local_time(ts: i64, zone: Option<TemporalTimeZone>) -> Result<i64> {
     let offset = match zone {
         Some(zone) => zone
             .offset_at_postgres_micros(ts)

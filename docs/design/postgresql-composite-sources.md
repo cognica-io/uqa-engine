@@ -36,6 +36,20 @@ The point constructor returns a single base type. The value carrier stores one c
 
 The catalog image encodes the point type independently of the row payload. Restoring the image selects the same descriptor, and each coordinate is retained by the ordinary value codec. An unchanged row supplies both coordinates from the parent snapshot. In a changed row the replacement supplies the complete pair. Removing a row removes both coordinates. These cases exhaust the transitions between a full snapshot and its successor, which gives the same projection and formatted output after either restore path.
 
+## SQL value expressions and variadic null counts
+
+A SQL value expression has an operation and a type modifier. The operation selects a result type and a clock or session value. The catalog encodes the operation and modifier together, so distinct expressions that read the same session value remain distinct on deparse. The stored expression reads the current transaction when evaluated. Restoring its declaration cannot freeze the clock at backup time.
+
+For the two variadic null counts, each positional argument or element of a supplied array contributes one exactly when its nullness matches the selected operation. Induction on the number of arguments gives the count for the entire input. An explicit NULL variadic array has no argument sequence and returns NULL. The selected procedure identity determines the same operation after replay of a full image or application of its incremental delta.
+
+## Numeric and temporal series
+
+The selected PostgreSQL procedure fixes the input types and the output type. The first state holds the coerced start, stop and step. Strict evaluation returns no rows if any argument is null. A finite nonzero step fixes the ordering used for the stop test. In a time zone aware series the captured zone is either the fourth argument or the session zone at initialization.
+
+For each request, the stream first compares its current value with the inclusive stop in that ordering. If the value is in bounds, it computes the next state and transfers the current value to one output row. Induction on the number of rows gives the same prefix as successive additions in the selected type. An integer addition outside the carrier ends the stream because all legal bounds are inside that carrier. Numeric addition uses the two operand scales on each request, so the first term retains its initial scale and each successor has the scale of the sum. Calendar addition applies months, days and elapsed microseconds in order and resolves the local offset at each calendar boundary. The prefix property also holds for early termination by a consumer.
+
+A view persists the selected procedure and argument expressions. Restoration reads the same declarations and reconstructs the stream for each invocation. At a common snapshot the restored source rows and view definitions are identical for a full image and an incremental chain. With the same session settings both therefore produce the same prefixes, including after changes to lateral bounds.
+
 ## SQL/JSON path results
 
 A selected JSON path procedure owns its arity, result type and set property. Its invocation maps written arguments to declared slots, so a supplied `silent` flag leaves the default `vars` object intact. A member step emits the matching field of each input object. An array step emits the indicated elements in subscript order. A filter retains exactly the elements for which its predicate yields true. Starting from the document, a variable or a literal, induction over the steps gives the same ordered sequence for all consumers. A comparison uses exact decimal values for numbers. A predicate produces one logical value even when that value is false or unknown.

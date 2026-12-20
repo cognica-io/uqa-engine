@@ -35,10 +35,11 @@ pub(super) use overlaps::overlaps;
 mod timezone;
 mod units;
 
-pub(super) use calendar::timestamp_tz_plus_interval;
+pub(super) use calendar::{advance, timestamp_tz_plus_interval};
 pub(super) use date_trunc::zone::{truncate_explicit_zone, truncate_session_zone};
 pub(super) use extract::{extract_from_value, extract_from_value_with_offset};
 pub use interval::IntervalFields;
+pub(super) use timezone::argument_zone;
 pub(super) use timezone::{cast_session_zone, eval_timezone, session_zone};
 
 const MICROS_PER_SECOND: i64 = 1_000_000;
@@ -435,6 +436,20 @@ fn temporal_fields(t: &TemporalValue) -> Result<TemporalDateTime> {
     Ok(timestamp_fields(temporal_timestamp_micros(t)?))
 }
 
+/// The one-argument overload compares against midnight in the operand's calendar.
+pub(super) fn age_at_midnight(midnight: i64, value: &TemporalValue) -> Result<Value> {
+    let today = if matches!(value, TemporalValue::TimestampTz { .. }) {
+        TemporalValue::TimestampTz {
+            postgres_micros: timezone::local_to_utc(super::temporal_time_zone(), midnight)?,
+        }
+    } else {
+        TemporalValue::Timestamp {
+            postgres_micros: midnight,
+        }
+    };
+    age_between(&today, value)
+}
+
 /// `age(a, b)`: symbolic year/month/day decomposition of `a - b`,
 /// borrowing across fields exactly like `PostgreSQL`'s
 /// `timestamp_age`.
@@ -445,9 +460,15 @@ pub(super) fn age_between(a: &TemporalValue, b: &TemporalValue) -> Result<Value>
         return Ok(Value::Temporal(infinity.interval()));
     }
     let sign: i64 = if am >= bm { 1 } else { -1 };
-    let (hi, lo) = if am >= bm { (am, bm) } else { (bm, am) };
-    let hi_dt = timestamp_fields(hi);
-    let lo_dt = timestamp_fields(lo);
+    // Order by instant, but subtract civil fields using each instant's own offset.
+    let civil = |value: &TemporalValue, micros| {
+        let zone =
+            matches!(value, TemporalValue::TimestampTz { .. }).then(super::temporal_time_zone);
+        calendar::local_time(micros, zone).map(timestamp_fields)
+    };
+    let a_dt = civil(a, am)?;
+    let b_dt = civil(b, bm)?;
+    let (hi_dt, lo_dt) = if am >= bm { (a_dt, b_dt) } else { (b_dt, a_dt) };
     let mut years = i64::from(hi_dt.year()) - i64::from(lo_dt.year());
     let mut months = i64::from(hi_dt.month()) - i64::from(lo_dt.month());
     let mut days = i64::from(hi_dt.day()) - i64::from(lo_dt.day());

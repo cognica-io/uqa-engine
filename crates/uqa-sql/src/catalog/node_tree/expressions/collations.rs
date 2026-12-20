@@ -56,6 +56,7 @@ pub(super) fn initial(node: &Node) -> Result<u32, SQLError> {
         | "COERCETODOMAINVALUE"
         | "CASETESTEXPR"
         | "FIELDSELECT"
+        | "SQLVALUEFUNCTION"
         | "SUBLINK" => result_oid(node)?,
         _ => {
             result_field(&node.kind)?;
@@ -68,6 +69,12 @@ pub(super) fn initial(node: &Node) -> Result<u32, SQLError> {
 pub(super) fn result_oid(node: &Node) -> Result<i64, SQLError> {
     use super::super::select::{target_entries, SubLinkType};
 
+    if node.kind == "SQLVALUEFUNCTION" {
+        let value = super::super::types::sql_value(node)?;
+        return Ok(crate::catalog::type_metadata::pg_type_collation_oid(
+            &value.ty(),
+        ));
+    }
     if node.kind == "SUBLINK" {
         let (kind, query) = SubLinkType::read(node)?;
         if kind != SubLinkType::Scalar {
@@ -131,6 +138,7 @@ fn visit(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLErro
         return Ok(Derivation::implicit(node.integer(field)?));
     }
     match node.kind.as_str() {
+        "SQLVALUEFUNCTION" => Ok(Derivation::implicit(result_oid(node)?)),
         "SUBLINK" => {
             visit_field(field_mut(node, "testexpr")?, case_value)?;
             Ok(Derivation::implicit(result_oid(node)?))

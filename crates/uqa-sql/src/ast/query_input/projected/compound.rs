@@ -48,7 +48,7 @@ async fn read_cte_body<'a>(
     finish(parts, value)
 }
 
-const BINDING_KEYS: &[&str; 8] = &[
+const BINDING_KEYS: &[&str; 9] = &[
     "composite_field",
     "assignment",
     "output_types",
@@ -57,6 +57,7 @@ const BINDING_KEYS: &[&str; 8] = &[
     "operator_namespace",
     "model_scan",
     "composite_element",
+    "sql_value",
 ];
 projected_struct!(FunctionBinding {
     object_id: default(None), builtin_oid: default(None), name: required, argument_types: required,
@@ -77,6 +78,7 @@ async fn read_value_binding<'a>(
         let value = match index {
             0 => FunctionValueBinding::CompositeField(parts.take(child.read(work).await?)),
             1 => FunctionValueBinding::Assignment(parts.take(child.read(work).await?)),
+            8 => FunctionValueBinding::SQLValue(parts.take(child.read(work).await?)),
             7 => FunctionValueBinding::CompositeElement(parts.take(child.read(work).await?)),
             6 => FunctionValueBinding::ModelScan(parts.take(child.read(work).await?)),
             5 => FunctionValueBinding::OperatorNamespace(parts.take(child.read(work).await?)),

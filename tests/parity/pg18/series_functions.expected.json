@@ -1,0 +1,1808 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1.5, 3.5, 1.0)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1.5"
+            ],
+            [
+              "2.5"
+            ],
+            [
+              "3.5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue1"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1.0, 2.0, 0.3)",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1.0"
+            ],
+            [
+              "1.3"
+            ],
+            [
+              "1.6"
+            ],
+            [
+              "1.9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue2"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1, 2, 0.50)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1.50"
+            ],
+            [
+              "2.00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue3"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1.5, 3)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1.5"
+            ],
+            [
+              "2.5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue4"
+    },
+    {
+      "sql": "SELECT generate_series(1.5, 3.5, 1.0)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1.5"
+            ],
+            [
+              "2.5"
+            ],
+            [
+              "3.5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue5"
+    },
+    {
+      "sql": "SELECT * FROM generate_series('2024-01-01'::timestamp, '2024-01-03'::timestamp, '1 day')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1114
+          ],
+          "rows": [
+            [
+              "2024-01-01 00:00:00"
+            ],
+            [
+              "2024-01-02 00:00:00"
+            ],
+            [
+              "2024-01-03 00:00:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue6"
+    },
+    {
+      "sql": "SELECT * FROM generate_series('2024-03-09 12:00+00'::timestamptz, '2024-03-12 12:00+00'::timestamptz, '1 day', 'America/New_York')",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 12:00:00+00"
+            ],
+            [
+              "2024-03-10 11:00:00+00"
+            ],
+            [
+              "2024-03-11 11:00:00+00"
+            ],
+            [
+              "2024-03-12 11:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue7"
+    },
+    {
+      "sql": "SELECT pg_typeof(g) FROM generate_series('2024-01-01'::date, '2024-01-02'::date, '1 day') g LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof"
+          ],
+          "type_oids": [
+            2206
+          ],
+          "rows": [
+            [
+              "timestamp with time zone"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue8"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1.0, 2.0, 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot equal zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "issue9"
+    },
+    {
+      "sql": "SELECT * FROM generate_series('NaN'::numeric, 2.0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "start value cannot be NaN",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "issue10"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1::numeric, 'Infinity'::numeric)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "stop value cannot be infinity",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "issue11"
+    },
+    {
+      "sql": "SELECT * FROM generate_series('2024-01-01'::timestamp, '2024-01-03'::timestamp, '0 days')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot equal zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "issue12"
+    },
+    {
+      "sql": "SELECT * FROM generate_series('2024-01-01'::timestamp, '2024-01-03'::timestamp, 'infinity')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot be infinite",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "issue13"
+    },
+    {
+      "sql": "SELECT oid::regprocedure FROM pg_proc WHERE proname = 'generate_series' ORDER BY oid",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid"
+          ],
+          "type_oids": [
+            2202
+          ],
+          "rows": [
+            [
+              "generate_series(timestamp without time zone,timestamp without time zone,interval)"
+            ],
+            [
+              "generate_series(timestamp with time zone,timestamp with time zone,interval)"
+            ],
+            [
+              "generate_series(integer,integer,integer)"
+            ],
+            [
+              "generate_series(integer,integer)"
+            ],
+            [
+              "generate_series(bigint,bigint,bigint)"
+            ],
+            [
+              "generate_series(bigint,bigint)"
+            ],
+            [
+              "generate_series(numeric,numeric,numeric)"
+            ],
+            [
+              "generate_series(numeric,numeric)"
+            ],
+            [
+              "generate_series(timestamp with time zone,timestamp with time zone,interval,text)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "issue14"
+    },
+    {
+      "sql": "SET TIME ZONE 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_utc"
+    },
+    {
+      "sql": "SELECT oid,prosrc,proargtypes::text,prorettype,provolatile,proretset,prosupport::oid,prorows FROM pg_catalog.pg_proc WHERE proname LIKE 'generate_series%' ORDER BY oid",
+      "command_tags": [
+        "SELECT 13"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "prosrc",
+            "proargtypes",
+            "prorettype",
+            "provolatile",
+            "proretset",
+            "prosupport",
+            "prorows"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25,
+            26,
+            18,
+            16,
+            26,
+            700
+          ],
+          "rows": [
+            [
+              "938",
+              "generate_series_timestamp",
+              "1114 1114 1186",
+              "1114",
+              "i",
+              "t",
+              "6354",
+              "1000"
+            ],
+            [
+              "939",
+              "generate_series_timestamptz",
+              "1184 1184 1186",
+              "1184",
+              "s",
+              "t",
+              "6354",
+              "1000"
+            ],
+            [
+              "1066",
+              "generate_series_step_int4",
+              "23 23 23",
+              "23",
+              "i",
+              "t",
+              "3994",
+              "1000"
+            ],
+            [
+              "1067",
+              "generate_series_int4",
+              "23 23",
+              "23",
+              "i",
+              "t",
+              "3994",
+              "1000"
+            ],
+            [
+              "1068",
+              "generate_series_step_int8",
+              "20 20 20",
+              "20",
+              "i",
+              "t",
+              "3995",
+              "1000"
+            ],
+            [
+              "1069",
+              "generate_series_int8",
+              "20 20",
+              "20",
+              "i",
+              "t",
+              "3995",
+              "1000"
+            ],
+            [
+              "3259",
+              "generate_series_step_numeric",
+              "1700 1700 1700",
+              "1700",
+              "i",
+              "t",
+              "6357",
+              "1000"
+            ],
+            [
+              "3260",
+              "generate_series_numeric",
+              "1700 1700",
+              "1700",
+              "i",
+              "t",
+              "6357",
+              "1000"
+            ],
+            [
+              "3994",
+              "generate_series_int4_support",
+              "2281",
+              "2281",
+              "i",
+              "f",
+              "0",
+              "0"
+            ],
+            [
+              "3995",
+              "generate_series_int8_support",
+              "2281",
+              "2281",
+              "i",
+              "f",
+              "0",
+              "0"
+            ],
+            [
+              "6274",
+              "generate_series_timestamptz_at_zone",
+              "1184 1184 1186 25",
+              "1184",
+              "i",
+              "t",
+              "6354",
+              "1000"
+            ],
+            [
+              "6354",
+              "generate_series_timestamp_support",
+              "2281",
+              "2281",
+              "i",
+              "f",
+              "0",
+              "0"
+            ],
+            [
+              "6357",
+              "generate_series_numeric_support",
+              "2281",
+              "2281",
+              "i",
+              "f",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "all_signatures"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.generate_series(.00000000000000000000000001,.00000000000000000000000003,.00000000000000000000000001)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "0.00000000000000000000000001"
+            ],
+            [
+              "0.00000000000000000000000002"
+            ],
+            [
+              "0.00000000000000000000000003"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decimal_tiny"
+    },
+    {
+      "sql": "SELECT i,pg_typeof(i) FROM generate_series(2, 1, -0.50) AS g(i)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            1700,
+            2206
+          ],
+          "rows": [
+            [
+              "2",
+              "numeric"
+            ],
+            [
+              "1.50",
+              "numeric"
+            ],
+            [
+              "1.00",
+              "numeric"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "descending"
+    },
+    {
+      "sql": "SELECT generate_series(timestamp '2023-03-31',timestamp '2022-12-26',interval '-1 month')",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1114
+          ],
+          "rows": [
+            [
+              "2023-03-31 00:00:00"
+            ],
+            [
+              "2023-02-28 00:00:00"
+            ],
+            [
+              "2023-01-28 00:00:00"
+            ],
+            [
+              "2022-12-28 00:00:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "descending_time"
+    },
+    {
+      "sql": "SELECT generate_series(timestamp '2024-01-31',timestamp '2024-04-30', interval '1 month')",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1114
+          ],
+          "rows": [
+            [
+              "2024-01-31 00:00:00"
+            ],
+            [
+              "2024-02-29 00:00:00"
+            ],
+            [
+              "2024-03-29 00:00:00"
+            ],
+            [
+              "2024-04-29 00:00:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "month_end"
+    },
+    {
+      "sql": "SELECT generate_series(timestamptz '2024-03-09 12:00+00',timestamptz '2024-03-12 12:00+00',interval '1 day','America/New_York')",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 12:00:00+00"
+            ],
+            [
+              "2024-03-10 11:00:00+00"
+            ],
+            [
+              "2024-03-11 11:00:00+00"
+            ],
+            [
+              "2024-03-12 11:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "spring"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-11-02 12:00+00',timestamptz '2024-11-05 12:00+00',interval '1 day','America/New_York')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-11-02 12:00:00+00"
+            ],
+            [
+              "2024-11-03 13:00:00+00"
+            ],
+            [
+              "2024-11-04 13:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fall"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(now(),now(),'1 day','Invalid/Zone')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "time zone \"Invalid/Zone\" not recognized",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_zone"
+    },
+    {
+      "sql": "SELECT generate_series(3.50,4.00,2.00000)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "3.50"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "constant"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(timestamp '2024-02-01',timestamp '2024-02-02','1 day -24 hours')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot equal zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "zero_over_days"
+    },
+    {
+      "sql": "SELECT generate_series(999999999999999999999999998.91,999999999999999999999999999.91,0.50)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "999999999999999999999999998.91"
+            ],
+            [
+              "999999999999999999999999999.41"
+            ],
+            [
+              "999999999999999999999999999.91"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "magnitude"
+    },
+    {
+      "sql": "SELECT generate_series('-infinity'::numeric,2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "start value cannot be infinity",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "infinite_start"
+    },
+    {
+      "sql": "SELECT generate_series(1, 2, 'NaN'::numeric)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot be NaN",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "nan_step"
+    },
+    {
+      "sql": "SELECT generate_series(1, 2, 'Infinity'::numeric)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot be infinity",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "infinite_step"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(NULL::numeric, 2, 0)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "strict"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(now(),now(),interval '1 hour',NULL)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "strict_zone"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (generate_series(1,2,0.5), generate_series(date '2024-03-01',date '2024-03-02','1 day')) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series",
+            "generate_series",
+            "ordinality"
+          ],
+          "type_oids": [
+            1700,
+            1184,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "2024-03-01 00:00:00+00",
+              "1"
+            ],
+            [
+              "1.5",
+              "2024-03-02 00:00:00+00",
+              "2"
+            ],
+            [
+              "2.0",
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zipped"
+    },
+    {
+      "sql": "SELECT d, n FROM (VALUES (1),(2)) AS x(d) CROSS JOIN LATERAL generate_series(1,d,0.5) AS g(n) ORDER BY d,n",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "d",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            1700
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              "1.5"
+            ],
+            [
+              "2",
+              "2.0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lateral"
+    },
+    {
+      "sql": "SELECT d, n FROM (VALUES (date '2024-03-30'),(date '2024-04-01')) AS x(d) CROSS JOIN LATERAL generate_series(d, d + 1,'1 day') AS g(n) ORDER BY d,n",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "d",
+            "n"
+          ],
+          "type_oids": [
+            1082,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-30",
+              "2024-03-30 00:00:00+00"
+            ],
+            [
+              "2024-03-30",
+              "2024-03-31 00:00:00+00"
+            ],
+            [
+              "2024-04-01",
+              "2024-04-01 00:00:00+00"
+            ],
+            [
+              "2024-04-01",
+              "2024-04-02 00:00:00+00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lateraltime"
+    },
+    {
+      "sql": "SET TIME ZONE 'America/New_York'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "wallclock"
+    },
+    {
+      "sql": "SELECT g FROM generate_series(date '2024-03-09',date '2024-03-11','1 day') g",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-11 00:00:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "session_dst"
+    },
+    {
+      "sql": "select date '2024-03-09'::timestamptz, timestamp '2024-03-10'::timestamptz",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "timestamptz",
+            "timestamptz"
+          ],
+          "type_oids": [
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05",
+              "2024-03-10 00:00:00-05"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit"
+    },
+    {
+      "sql": "select generate_series(date '2024-03-09', date '2024-03-11','1 day')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-11 00:00:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "direct"
+    },
+    {
+      "sql": "select g from (values(date '2024-03-09')) f(d) cross join lateral generate_series(d,d+2,'1 day') g",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-11 00:00:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "session_lateral"
+    },
+    {
+      "sql": "select * from generate_series(timestamp '2024-03-09', timestamptz '2024-03-11','1 day')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-11 00:00:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "timestamp"
+    },
+    {
+      "sql": "create view ss as select generate_series(1,2,0.50) n,a from generate_series(1,2,0.50) a",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "numeric"
+    },
+    {
+      "sql": "select pg_get_viewdef('ss'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT generate_series(1::numeric, 2::numeric, 0.50) AS n,\n    a\n   FROM generate_series(1::numeric, 2::numeric, 0.50) a(a);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "deparse"
+    },
+    {
+      "sql": "create view tt as select generate_series(date '2024-03-09',date '2024-03-11','1 day') n,g from generate_series(date '2024-03-09',date '2024-03-11','1 day') g",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temporal"
+    },
+    {
+      "sql": "select pg_get_viewdef('tt'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT generate_series('2024-03-09'::date::timestamp with time zone, '2024-03-11'::date::timestamp with time zone, '1 day'::interval) AS n,\n    g\n   FROM generate_series('2024-03-09'::date::timestamp with time zone, '2024-03-11'::date::timestamp with time zone, '1 day'::interval) g(g);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def"
+    },
+    {
+      "sql": "select * from tt",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "g"
+          ],
+          "type_oids": [
+            1184,
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05",
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05",
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-11 00:00:00-04",
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-09 00:00:00-05",
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05",
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-11 00:00:00-04",
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-09 00:00:00-05",
+              "2024-03-11 00:00:00-04"
+            ],
+            [
+              "2024-03-10 00:00:00-05",
+              "2024-03-11 00:00:00-04"
+            ],
+            [
+              "2024-03-11 00:00:00-04",
+              "2024-03-11 00:00:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT generate_series(2147483646,2147483647)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2147483646"
+            ],
+            [
+              "2147483647"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "int4_edge"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(9223372036854775806,9223372036854775807)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "9223372036854775806"
+            ],
+            [
+              "9223372036854775807"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "int8_edge"
+    },
+    {
+      "sql": "SELECT * FROM generate_series('-9223372036854775807'::bigint,'-9223372036854775808'::bigint,-1)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "-9223372036854775807"
+            ],
+            [
+              "-9223372036854775808"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "int8_neg"
+    },
+    {
+      "sql": "SELECT generate_series(5.4,4.3,0.2)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_rows"
+    },
+    {
+      "sql": "SELECT g FROM generate_series(1.5, 1.51, '0.0050') AS t(g)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "g"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1.5"
+            ],
+            [
+              "1.5050"
+            ],
+            [
+              "1.5100"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "precision"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(NULL::timestamp,now(),'0 days')",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "null_date"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(NULL::timestamptz,now(),'0 days','No/Zone')",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "strict_bad"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(timestamp '2023-01-01',timestamp '2023-01-02','1 month -30 days')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "step size cannot equal zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_annual"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-03-09 00:00-05',timestamptz '2024-03-11 02:00-04','24 hours')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 00:00:00-05"
+            ],
+            [
+              "2024-03-10 00:00:00-05"
+            ],
+            [
+              "2024-03-11 01:00:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "elapsed"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-11-02 01:30-04',timestamptz '2024-11-04 02:00-05','1 day')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-11-02 01:30:00-04"
+            ],
+            [
+              "2024-11-03 01:30:00-05"
+            ],
+            [
+              "2024-11-04 01:30:00-05"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overlap"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-03-09 02:30-05',timestamptz '2024-03-11 04:00-04','1 day')",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1184
+          ],
+          "rows": [
+            [
+              "2024-03-09 02:30:00-05"
+            ],
+            [
+              "2024-03-10 03:30:00-04"
+            ],
+            [
+              "2024-03-11 03:30:00-04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "gap"
+    },
+    {
+      "sql": "SET TIME ZONE 'UTC'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "CREATE VIEW public.series_ranges AS SELECT n, g FROM ROWS FROM (generate_series(1, 2, 0.50),generate_series(timestamp '2024-01-01',timestamp '2024-01-02', interval '1 day')) AS s(n,g)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_view"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('public.series_ranges'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT n,\n    g\n   FROM ROWS FROM(generate_series(1::numeric, 2::numeric, 0.50), generate_series('2024-01-01 00:00:00'::timestamp without time zone, '2024-01-02 00:00:00'::timestamp without time zone, '1 day'::interval)) s(n, g);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    },
+    {
+      "sql": "SELECT * FROM public.series_ranges",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "g"
+          ],
+          "type_oids": [
+            1700,
+            1114
+          ],
+          "rows": [
+            [
+              "1",
+              "2024-01-01 00:00:00"
+            ],
+            [
+              "1.50",
+              "2024-01-02 00:00:00"
+            ],
+            [
+              "2.00",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "result"
+    },
+    {
+      "sql": "CREATE FUNCTION public.generate_series(integer,integer,numeric) RETURNS SETOF numeric LANGUAGE SQL AS $$ SELECT $3 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT * FROM public.generate_series(1, 2, 0.2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "0.2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_call"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.generate_series(1, 2, 0.5)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "1.5"
+            ],
+            [
+              "2.0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SET search_path = public, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "own_schema"
+    },
+    {
+      "sql": "SELECT * FROM generate_series(1, 2, 0.5)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "generate_series"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "0.5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_selected"
+    }
+  ]
+}

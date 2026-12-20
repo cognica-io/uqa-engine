@@ -51,15 +51,7 @@ pub(in crate::expr) fn eval_timezone(
         directional_offset(zone, micros, to_utc)?
     } else {
         match &args[0] {
-            Value::Str(name) => {
-                let name = zone_name(name);
-                let zone = crate::expr::temporal_input::with_abbreviations(|definitions| {
-                    definitions.abbreviation(name)
-                })
-                .or_else(|| TemporalTimeZone::named(name))
-                .ok_or_else(|| unknown_zone(name))?;
-                directional_offset(zone, micros, to_utc)?
-            }
+            Value::Str(name) => directional_offset(argument_zone(name)?, micros, to_utc)?,
             Value::Temporal(zone @ TemporalValue::Interval { .. }) => {
                 interval_offset(zone, to_utc, control)?
             }
@@ -76,6 +68,13 @@ pub(in crate::expr) fn eval_timezone(
             postgres_micros: micros,
         }
     }))
+}
+
+pub(in crate::expr) fn argument_zone(name: &str) -> Result<TemporalTimeZone> {
+    let name = zone_name(name);
+    crate::expr::temporal_input::with_abbreviations(|definitions| definitions.abbreviation(name))
+        .or_else(|| TemporalTimeZone::named(name))
+        .ok_or_else(|| unknown_zone(name))
 }
 
 /// Resolve a live `TimeZone` setting or inherit the calling statement's captured zone.

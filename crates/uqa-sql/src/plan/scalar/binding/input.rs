@@ -95,6 +95,7 @@ impl Lowering<'_> {
         Ok(match binding {
             FunctionValueBinding::ModelScan(scan) => FunctionValueBinding::ModelScan(scan.clone()),
             FunctionValueBinding::OperatorSyntax(op) => FunctionValueBinding::OperatorSyntax(*op),
+            FunctionValueBinding::SQLValue(value) => FunctionValueBinding::SQLValue(*value),
             FunctionValueBinding::OperatorNamespace(oid) => {
                 FunctionValueBinding::OperatorNamespace(*oid)
             }

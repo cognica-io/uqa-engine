@@ -82,6 +82,42 @@ const GROUPS: &[&[(i64, CatalogScalar)]] = &[
     super::sequences::OPERATIONS,
 ];
 
+// Bootstrap OIDs are fixed by the imported declarations. Project the same
+// operations in const metadata (including procedure cost) and at bind time.
+const INDEX_LEN: usize = {
+    let mut end = 0;
+    let mut group = 0;
+    while group < GROUPS.len() {
+        let mut row = 0;
+        while row < GROUPS[group].len() {
+            let oid = GROUPS[group][row].0;
+            assert!(oid > 0 && oid < u32::MAX as i64);
+            if oid >= end {
+                end = oid + 1;
+            }
+            row += 1;
+        }
+        group += 1;
+    }
+    end as usize
+};
+
+static OPERATIONS: [Option<CatalogScalar>; INDEX_LEN] = {
+    let mut index = [None; INDEX_LEN];
+    let mut group = 0;
+    while group < GROUPS.len() {
+        let mut row = 0;
+        while row < GROUPS[group].len() {
+            let (oid, operation) = GROUPS[group][row];
+            assert!(index[oid as usize].is_none());
+            index[oid as usize] = Some(operation);
+            row += 1;
+        }
+        group += 1;
+    }
+    index
+};
+
 impl CatalogScalar {
     pub const fn regobject_type(self) -> Option<crate::ColumnType> {
         use crate::ColumnType;
@@ -99,20 +135,11 @@ impl CatalogScalar {
         })
     }
 
-    pub fn by_oid(oid: i64) -> Option<Self> {
-        static OPERATIONS: std::sync::LazyLock<
-            [(i64, CatalogScalar); super::declaration_count(GROUPS)],
-        > = std::sync::LazyLock::new(|| {
-            let mut operations = GROUPS.iter().copied().flatten().copied();
-            let mut index =
-                std::array::from_fn(|_| operations.next().expect("catalog operation count"));
-            index.sort_unstable_by_key(|row| row.0);
-            index
-        });
-        OPERATIONS
-            .binary_search_by_key(&oid, |row| row.0)
-            .ok()
-            .map(|index| OPERATIONS[index].1)
+    pub const fn by_oid(oid: i64) -> Option<Self> {
+        if oid < 0 || oid >= OPERATIONS.len() as i64 {
+            return None;
+        }
+        OPERATIONS[oid as usize]
     }
 
     pub fn lookup(name: &str) -> Option<Self> {

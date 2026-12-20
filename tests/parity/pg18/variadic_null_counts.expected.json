@@ -1,0 +1,586 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT oid,proname,proargtypes::text,proallargtypes::text,proargmodes::text,provariadic,proretset,prorettype,proisstrict,provolatile,proparallel,prosrc FROM pg_proc WHERE proname IN ('num_nulls','num_nonnulls') ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proargtypes",
+            "proallargtypes",
+            "proargmodes",
+            "provariadic",
+            "proretset",
+            "prorettype",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            25,
+            25,
+            26,
+            16,
+            26,
+            16,
+            18,
+            18,
+            25
+          ],
+          "rows": [
+            [
+              "438",
+              "num_nulls",
+              "2276",
+              "{2276}",
+              "{v}",
+              "2276",
+              "f",
+              "23",
+              "f",
+              "i",
+              "s",
+              "pg_num_nulls"
+            ],
+            [
+              "440",
+              "num_nonnulls",
+              "2276",
+              "{2276}",
+              "{v}",
+              "2276",
+              "f",
+              "23",
+              "f",
+              "i",
+              "s",
+              "pg_num_nonnulls"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "signatures"
+    },
+    {
+      "sql": "SELECT 'pg_catalog.num_nulls(\"any\")'::regprocedure::oid AS null_oid,'num_nonnulls(\"any\")'::regprocedure::oid AS nonnull_oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "null_oid",
+            "nonnull_oid"
+          ],
+          "type_oids": [
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "438",
+              "440"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    },
+    {
+      "sql": "SELECT has_function_privilege('pg_catalog.num_nulls(\"any\")','execute') AS a,has_function_privilege('num_nonnulls(\"any\")','execute') AS b",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "acl"
+    },
+    {
+      "sql": "SELECT num_nulls(NULL,1,'abc',NULL,now()),pg_catalog.num_nonnulls(NULL::int,'foo'::text,TRUE,NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "num_nulls",
+            "num_nonnulls"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "calls"
+    },
+    {
+      "sql": "SELECT num_nulls(VARIADIC ARRAY[1,NULL,2]),num_nonnulls(VARIADIC NULL::text[])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "num_nulls",
+            "num_nonnulls"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "variadic"
+    },
+    {
+      "sql": "SELECT num_nulls()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function num_nulls() does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT * FROM num_nonnulls(NULL,1,'a') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "num_nonnulls",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "source"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM(num_nulls(NULL,1),num_nonnulls(NULL,TRUE,'x'),generate_series(1,2)) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "num_nulls",
+            "num_nonnulls",
+            "generate_series",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "2",
+              "1",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zip"
+    },
+    {
+      "sql": "CREATE TABLE check_args (k integer PRIMARY KEY, a text, b int, CONSTRAINT one CHECK (num_nonnulls(a,b) = 1))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "ALTER TABLE check_args ADD CONSTRAINT nonempty CHECK (num_nulls(VARIADIC ARRAY[k,b]) <= 1)",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "alter"
+    },
+    {
+      "sql": "CREATE DOMAIN required_text AS text CHECK (num_nulls(VALUE) = 0)",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "domain"
+    },
+    {
+      "sql": "SELECT NULL::required_text",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "value for domain required_text violates check constraint \"required_text_check\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cast"
+    },
+    {
+      "sql": "INSERT INTO check_args VALUES (1,NULL,2), (2,'x',NULL)",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "one"
+    },
+    {
+      "sql": "INSERT INTO check_args VALUES (3,NULL,NULL)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"check_args\" violates check constraint \"one\"",
+        "detail": "Failing row contains (3, null, null).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "neither"
+    },
+    {
+      "sql": "UPDATE check_args SET a='bad' WHERE k=1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"check_args\" violates check constraint \"one\"",
+        "detail": "Failing row contains (1, bad, 2).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "both"
+    },
+    {
+      "sql": "SELECT * FROM check_args ORDER BY k",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              null,
+              "2"
+            ],
+            [
+              "2",
+              "x",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "query"
+    },
+    {
+      "sql": "SELECT conname, pg_get_expr(conbin,conrelid), conbin::text FROM pg_constraint WHERE conrelid='check_args'::regclass AND contype='c' ORDER BY conname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "pg_get_expr",
+            "conbin"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "nonempty",
+              "(num_nulls(VARIADIC ARRAY[k, b]) <= 1)",
+              "{OPEXPR :opno 523 :opfuncid 149 :opresulttype 16 :opretset false :opcollid 0 :inputcollid 0 :args ({FUNCEXPR :funcid 438 :funcresulttype 23 :funcretset false :funcvariadic true :funcformat 0 :funccollid 0 :inputcollid 0 :args ({ARRAYEXPR :array_typeid 1007 :array_collid 0 :element_typeid 23 :elements ({VAR :varno 1 :varattno 1 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 1 :location -1} {VAR :varno 1 :varattno 3 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 3 :location -1}) :multidims false :list_start -1 :list_end -1 :location -1}) :location -1} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 1 0 0 0 0 0 0 0 ]}) :location -1}"
+            ],
+            [
+              "one",
+              "(num_nonnulls(a, b) = 1)",
+              "{OPEXPR :opno 96 :opfuncid 65 :opresulttype 16 :opretset false :opcollid 0 :inputcollid 0 :args ({FUNCEXPR :funcid 440 :funcresulttype 23 :funcretset false :funcvariadic false :funcformat 0 :funccollid 0 :inputcollid 100 :args ({VAR :varno 1 :varattno 2 :vartype 25 :vartypmod -1 :varcollid 100 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 2 :location -1} {VAR :varno 1 :varattno 3 :vartype 23 :vartypmod -1 :varcollid 0 :varnullingrels (b) :varlevelsup 0 :varreturningtype 0 :varnosyn 1 :varattnosyn 3 :location -1}) :location -1} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 1 0 0 0 0 0 0 0 ]}) :location -1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "expr"
+    },
+    {
+      "sql": "CREATE FUNCTION public.num_nulls(integer) RETURNS integer AS $$ SELECT $1 $$ LANGUAGE SQL IMMUTABLE",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mask"
+    },
+    {
+      "sql": "SET search_path = public,pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before"
+    },
+    {
+      "sql": "SELECT num_nulls(4) AS custom, pg_catalog.num_nulls(4) AS native, num_nulls(1,NULL) AS expanded",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "custom",
+            "native",
+            "expanded"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "4",
+              "0",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    },
+    {
+      "sql": "DROP FUNCTION public.num_nulls(integer)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dropmask"
+    },
+    {
+      "sql": "DROP TABLE check_args",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "DROP DOMAIN required_text",
+      "command_tags": [
+        "DROP DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "domain_drop"
+    }
+  ]
+}

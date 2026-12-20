@@ -351,7 +351,18 @@ fn convert_value(
         | ColumnType::Interval
         | ColumnType::IntervalWithFields { .. } => {
             let name = ty.sql_name_with_control(control)?;
-            cast_value_from_with_control(&value, &name, None, control)
+            match destination {
+                Destination::Argument(catalog) => {
+                    crate::expr::cast_value_with_type_resolution_with_control(
+                        &value,
+                        None,
+                        &name,
+                        Some(catalog),
+                        control,
+                    )
+                }
+                Destination::Column => cast_value_from_with_control(&value, &name, None, control),
+            }
         }
         ColumnType::Range(subtype) => {
             cast_value_from_with_control(&value, subtype.range_name(), None, control)
