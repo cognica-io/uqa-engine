@@ -14,7 +14,7 @@ use super::{
 use crate::{RowSchema, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
-use crate::expr::composites::OwnedCompositeTypeDescriptor;
+use super::production::FunctionTuple;
 
 type Types<'a> = ProductionVec<'a, Option<ColumnType>>;
 
@@ -82,7 +82,7 @@ pub fn table_function_column_types_with_control(
 
 pub(crate) struct FunctionColumns {
     pub types: Produced<Vec<Option<ColumnType>>>,
-    pub tuple: Option<OwnedCompositeTypeDescriptor>,
+    pub tuple: Option<FunctionTuple>,
 }
 
 /// Preserve the selected tuple descriptor together with its result types so a range entry can use its declared attribute collations.
@@ -309,22 +309,22 @@ fn user_function_types<'a>(
     function: &SQLUserFunction,
     invocation: Option<&RoutineInvocationBinding>,
     control: &ProductionControl<'a>,
-) -> Result<(Types<'a>, Option<OwnedCompositeTypeDescriptor>), SQLError> {
+) -> Result<(Types<'a>, Option<FunctionTuple>), SQLError> {
     let mut output = ProductionVec::new(*control);
-    if let Some(descriptor) = probe(
-        super::user_function_composite_result_with_control(routines, function, invocation, control),
+    if let Some(tuple) = probe(
+        super::production::function_tuple(routines, function, invocation, control),
         control,
     )?
     .flatten()
     {
-        for attribute in &descriptor.attributes {
+        for attribute in &tuple.descriptor.attributes {
             push_type(
                 &mut output,
                 Some(attribute.ty.clone_with_control(control)?),
                 control,
             )?;
         }
-        return Ok((output, Some(descriptor)));
+        return Ok((output, Some(tuple)));
     }
     let outputs = function
         .def

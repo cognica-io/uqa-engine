@@ -98,13 +98,18 @@ pub fn user_function_composite_result(
     function: &SQLUserFunction,
     invocation: Option<&RoutineInvocationBinding>,
 ) -> Result<Option<Arc<crate::expr::composites::CompositeTypeDescriptor>>, SQLError> {
-    production::composite_result_oid_with_control(
+    production::composite_result_type_with_control(
         routines,
         function,
         invocation,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
-    .map(|oid| crate::expr::composites::descriptor(routines.composite_types(), oid))
+    .map(|ty| {
+        let ColumnType::Composite(reference) = &*ty else {
+            unreachable!("selected composite result")
+        };
+        crate::expr::composites::descriptor(routines.composite_types(), reference.oid)
+    })
     .transpose()
 }
 

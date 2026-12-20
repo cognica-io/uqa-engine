@@ -14,6 +14,12 @@ After consuming the opening token of a JSON array or object, the reader is at th
 
 JSONB input uses the same normalized field sequence and key ordering as the JSONB writer. For each retained member, extraction and expansion share the typed renderer. Consequently equality, ordering, grouping, hashing and index lookup receive the same JSONB carrier as a scalar field access. A JSON null remains a non-NULL value. Text output alone decodes strings and maps JSON null to SQL NULL. Each row carries the reservation for its values into physical projection. A failed conversion or cancellation releases unpublished rows and scratch space. A consumer that stops early releases the unconsumed rows.
 
+## Range variables
+
+The range entry keeps the declared result type of a single function without ordinality. A scalar return denotes the value at the function's single output position, so renaming that position changes neither its type nor its collation. Selecting the range name or using it in a comparison therefore reads the same value as selecting the renamed attribute. An input column of the same name still wins ordinary column lookup. A named composite carries its own descriptor even if it has just one attribute. Ordinality and multiple members instead describe a new record whose positions come from the concatenated output.
+
+The same source descriptor accompanies the scan through qualification and joins. A missing outer-join row contributes SQL NULL before any field access. Thus a JSONB element, including the JSONB null value, remains distinguishable from an absent row. Rebinding a stored view after restore uses the same descriptor and the restored function identity.
+
 ## Persistence
 
 The operations have no write effects. A stored view reads the restored source bytes, the selected function identity and the result descriptor. Applying the same expansion to these three inputs after a full or incremental restore gives the same ordered sequence. The restoration tests compare unchanged, updated, added and deleted rows, including duplicate keys, nested spacing, escaped strings, binary nulls and an expression index.

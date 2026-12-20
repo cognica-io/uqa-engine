@@ -13,12 +13,12 @@ use super::{
 use crate::expr::composites::{descriptor_with_control, OwnedCompositeTypeDescriptor};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
-pub(super) fn composite_result_oid_with_control(
+pub(super) fn composite_result_type_with_control(
     routines: &dyn RoutineResolution,
     function: &SQLUserFunction,
     invocation: Option<&RoutineInvocationBinding>,
     control: &ProductionControl<'_>,
-) -> Result<Option<u32>, SQLError> {
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
     control.check()?;
     let mut outputs = function.def.output_params();
     if outputs.clone().nth(1).is_some() {
@@ -41,10 +41,29 @@ pub(super) fn composite_result_oid_with_control(
         return Ok(None);
     }
     let ty = routines.resolve_type_name_with_control(name, control)?;
-    Ok(match ty.as_deref() {
-        Some(ColumnType::Composite(reference)) => Some(reference.oid),
-        _ => None,
-    })
+    Ok(ty.filter(|ty| matches!(**ty, ColumnType::Composite(_))))
+}
+
+pub(crate) struct FunctionTuple {
+    pub ty: Produced<ColumnType>,
+    pub descriptor: OwnedCompositeTypeDescriptor,
+}
+
+pub(super) fn function_tuple(
+    routines: &dyn RoutineResolution,
+    function: &SQLUserFunction,
+    invocation: Option<&RoutineInvocationBinding>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<FunctionTuple>, SQLError> {
+    let Some(ty) = composite_result_type_with_control(routines, function, invocation, control)?
+    else {
+        return Ok(None);
+    };
+    let ColumnType::Composite(reference) = &*ty else {
+        unreachable!("selected composite result")
+    };
+    let descriptor = descriptor_with_control(routines.composite_types(), reference.oid, control)?;
+    Ok(Some(FunctionTuple { ty, descriptor }))
 }
 
 pub fn user_function_composite_result_with_control(
@@ -53,9 +72,7 @@ pub fn user_function_composite_result_with_control(
     invocation: Option<&RoutineInvocationBinding>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<OwnedCompositeTypeDescriptor>, SQLError> {
-    composite_result_oid_with_control(routines, function, invocation, control)?
-        .map(|oid| descriptor_with_control(routines.composite_types(), oid, control))
-        .transpose()
+    Ok(function_tuple(routines, function, invocation, control)?.map(|tuple| tuple.descriptor))
 }
 
 pub fn user_function_output_columns_with_control(

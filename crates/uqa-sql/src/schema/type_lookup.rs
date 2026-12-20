@@ -22,9 +22,14 @@ pub trait ScalarTypeSchema {
     fn column_type(&self, position: usize) -> Option<&ColumnType>;
     fn internal_type(&self, column: InternalColumnRef) -> Option<&ColumnType>;
     fn has_qualifier(&self, qualifier: &str) -> bool;
-    /// The named composite identity of a relation's whole row, when the caller retains it. Query-only scopes may expose an anonymous record instead.
+    /// The declared type of the range entry, including scalar function results.
+    /// An anonymous row has no declared identity.
     fn whole_row_type(&self, _qualifier: &str) -> Option<&ColumnType> {
         None
+    }
+    fn scalar_function_source(&self, qualifier: &str) -> bool {
+        self.whole_row_type(qualifier)
+            .is_some_and(|ty| !matches!(ty, ColumnType::Composite(_) | ColumnType::Record))
     }
     fn has_qualified_column(&self, qualifier: &str, name: &str) -> bool;
     fn qualified_column_is_ambiguous(&self, qualifier: &str, name: &str) -> bool;
@@ -44,6 +49,22 @@ pub trait ScalarTypeSchema {
                 Some(crate::ast::FunctionDispatch::Collate { oid }) => oid,
                 _ => None,
             },
+            crate::ScalarExpr::Column(name)
+                if self.has_unqualified_column(name) || self.column_is_ambiguous(name) =>
+            {
+                self.collation_of(name)
+            }
+            crate::ScalarExpr::QualifiedStar(name) | crate::ScalarExpr::Column(name)
+                if self.scalar_function_source(name) =>
+            {
+                let schema = self.physical_schema()?;
+                let field = schema
+                    .identities()
+                    .iter()
+                    .chain(schema.index.aliases.keys())
+                    .find(|field| field.qualifier() == Some(name.as_str()))?;
+                self.qualified_collation(name, field.column())
+            }
             crate::ScalarExpr::Column(name) => self.collation_of(name),
             crate::ScalarExpr::QualifiedColumn { qualifier, column } => {
                 self.qualified_collation(qualifier, column)

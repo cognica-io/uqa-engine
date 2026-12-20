@@ -12,10 +12,10 @@ mod aggregate_monoid;
 mod catalog_cast_qualification;
 #[path = "correlated_outer_qualifier.rs"]
 mod correlated_outer_qualifier;
+#[path = "queries/function_sources.rs"]
+mod function_sources;
 #[path = "join_correctness.rs"]
 mod join_correctness;
-#[path = "queries/json_members.rs"]
-mod json_members;
 #[path = "queries/key_identity_reads.rs"]
 mod key_identity_reads;
 #[path = "manual_sql_examples.rs"]

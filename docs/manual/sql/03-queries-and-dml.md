@@ -136,6 +136,12 @@ JOIN (VALUES (1), (3)) AS b(m) ON r.n = b.m
 ORDER BY 1;
 ```
 
+For a single function with a scalar result, `FROM function(arguments) AS g(v)` exposes each value as `g.v`. An expression can also use `g` itself when no input column has that name. Both references preserve the result type, collation and NULLs. The alias of a function that returns a named composite keeps the composite type even when it has only one field. Multiple functions in `ROWS FROM` and sources with `WITH ORDINALITY` expose an anonymous record. A parenthesized field selection such as `(g).v` requires a composite value and reports `42809` for a scalar.
+
+```sql execute
+SELECT g, pg_typeof(g), g.v FROM generate_series(1, 2) AS g(v) ORDER BY g;
+```
+
 A table function followed by `WITH ORDINALITY` appends a one-based `BIGINT` column after the function's ordinary output columns; its default name is `ordinality`, a positional column-alias list may rename it, and a correlated invocation restarts it at one for each left row.
 
 ```sql execute

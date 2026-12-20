@@ -251,3 +251,43 @@ fn admitted_named_row_types_preserve_namespace_replacement_and_last_reader() {
     assert!(allocation.bytes_total < 128 << 10, "{allocation:?}");
     assert_eq!(memory.used(), occupied.bytes());
 }
+
+#[test]
+fn scalar_source_types_follow_namespaces_without_flattening_single_column_rows() {
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let memory = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let single =
+        RowSchema::with_qualified_types("g", vec!["v".into()], vec![Some(ColumnType::Integer)]);
+    let function = single
+        .clone()
+        .with_source_type_with_control("g", &ColumnType::Integer, &control)
+        .unwrap();
+    for expr in [
+        ScalarExpr::Column("g".into()),
+        ScalarExpr::QualifiedStar("g".into()),
+    ] {
+        assert_eq!(
+            crate::scalar_type(&expr, &function, &[]).unwrap(),
+            Some(ColumnType::Integer)
+        );
+        assert_eq!(
+            crate::scalar_type(&expr, &single, &[]).unwrap(),
+            Some(ColumnType::Record)
+        );
+    }
+    let row = source("t", 20_000, &["n"]);
+    let joined = RowSchema::join(&function, &row, []);
+    assert!(joined.scalar_function_source("g"));
+    assert!(!joined.scalar_function_source("t"));
+    assert_eq!(joined.whole_row_type("t"), row.whole_row_type("t"));
+    let scope = RowSchema::with_outer_schema(&single, &function);
+    assert!(!scope.scalar_function_source("g"));
+    assert!(
+        RowSchema::with_outer_schema(&RowSchema::default(), &function).scalar_function_source("g")
+    );
+}

@@ -94,10 +94,9 @@ fn evaluate_expression(
             "DEFAULT reached scalar expression evaluation without a mutation target".into(),
         )),
         ScalarExpr::Star => Err(SQLError::Internal("`*` cannot be evaluated".into())),
-        ScalarExpr::QualifiedStar(qualifier) => ordinary_output(
-            evaluate_qualified_whole_row(qualifier, context, control),
-            control,
-        ),
+        ScalarExpr::QualifiedStar(qualifier) => {
+            evaluate_qualified_whole_row(qualifier, context, control)
+        }
         ScalarExpr::Column(name) => column(expression, name, context, control),
         ScalarExpr::Position(position) => context
             .row_lookup()
@@ -191,7 +190,7 @@ fn evaluate_qualified_whole_row(
     qualifier: &str,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
-) -> Result<Value, SQLError> {
+) -> Result<Produced<Value>, SQLError> {
     if let Some(schema) = context
         .row_schema()
         .filter(|schema| schema.has_qualifier(qualifier))
@@ -229,10 +228,10 @@ fn materialize_qualified_whole_row(
     qualifier: &str,
     engine: Option<&dyn uqa_sql::expr::EngineHook>,
     control: &ProductionControl<'_>,
-) -> Result<Value, SQLError> {
+) -> Result<Produced<Value>, SQLError> {
     if let Some(marker) = schema.whole_row_presence(qualifier) {
         match row.internal_column(marker) {
-            Some(Value::Null) => return Ok(Value::Null),
+            Some(Value::Null) => return ordinary_output(Ok(Value::Null), control),
             Some(Value::Bool(true)) => {}
             _ => {
                 return Err(SQLError::Internal(format!(
@@ -247,25 +246,31 @@ fn materialize_qualified_whole_row(
         .and_then(uqa_sql::expr::EngineHook::composite_types)
         .and_then(uqa_sql::expr::composites::CompositeTypeCatalog::anonymous_record_types);
     let layout = schema.whole_row_fields_with_control(qualifier, control)?;
+    let read = |field: &uqa_sql::schema::WholeRowField<'_>| {
+        row.qualified_column(qualifier, field.name)
+            .or_else(|| {
+                field
+                    .position
+                    .and_then(|position| row.positional_column(position))
+            })
+            .ok_or_else(|| {
+                SQLError::Internal(format!(
+                    "whole-row attribute {qualifier}.{} is unavailable",
+                    field.name
+                ))
+            })
+    };
+    if schema.scalar_function_source(qualifier) {
+        let [field] = layout.as_slice() else {
+            return Err(SQLError::Internal(
+                "invalid scalar function source layout".into(),
+            ));
+        };
+        return Ok(control.copy_value(read(field)?)?);
+    }
     let fields = layout
         .iter()
-        .map(|field| {
-            let value = row
-                .qualified_column(qualifier, field.name)
-                .or_else(|| {
-                    field
-                        .position
-                        .and_then(|position| row.positional_column(position))
-                })
-                .cloned()
-                .ok_or_else(|| {
-                    SQLError::Internal(format!(
-                        "whole-row attribute {qualifier}.{} is unavailable",
-                        field.name
-                    ))
-                })?;
-            Ok((field.name.to_owned(), value))
-        })
+        .map(|field| Ok((field.name.to_owned(), read(field)?.clone())))
         .collect::<Result<Vec<_>, SQLError>>()?;
     if let (Some(ColumnType::Composite(reference)), Some(engine)) = (declared, engine) {
         let catalog = engine.composite_types();
@@ -276,21 +281,18 @@ fn materialize_qualified_whole_row(
             ));
         }
         // Relation aliases name lookup slots; the tuple retains its catalog's attribute names and physical layout.
-        let control = ProductionControl::uncontrolled();
         let mut fields = fields.into_iter();
         return uqa_sql::expr::composites::constructor::construct_current_with_control(
             &descriptor,
             catalog,
-            &control,
+            control,
             |_| Ok(control.finish(fields.next().expect("validated whole-row width").1, None)?),
-        )?
-        .into_uncontrolled()
-        .map_err(|_| SQLError::Internal("ordinary whole-row retention".into()));
+        );
     }
     if let Some(registry) = registry {
         registry.assign_whole_row(&layout, control)?;
     }
-    Ok(Value::Record(fields.into()))
+    ordinary_output(Ok(Value::Record(fields.into())), control)
 }
 
 fn eval_parameter(
