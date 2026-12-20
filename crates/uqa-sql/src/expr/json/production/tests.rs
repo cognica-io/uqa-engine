@@ -262,7 +262,7 @@ fn admitted_json_keeps_existing_invalid_input_and_nesting_boundaries() {
     let memory = MemoryBudget::new(1024 * 1024);
     let cancellation = CancellationToken::new();
     let control = ProductionControl::new(&memory, &cancellation, &cancellation);
-    for text in ["[1,]", r#""\uD800""#] {
+    for text in ["[1,]", r#""\u12x0""#] {
         let input = Value::Str(text.into());
         let actual = cast_json_value_with_control(&input, false, &control).unwrap_err();
         assert_eq!(
@@ -271,7 +271,8 @@ fn admitted_json_keeps_existing_invalid_input_and_nesting_boundaries() {
         );
         assert_eq!(memory.used(), 0);
     }
-    for depth in [126, 127, 128] {
+    let limit = uqa_core::json::SERDE_CONTAINER_LIMIT;
+    for depth in [limit - 1, limit, limit + 1] {
         let input = Value::Str(format!("{}0{}", "[".repeat(depth), "]".repeat(depth)));
         assert_eq!(
             cast_json_value_with_control(&input, false, &control).is_ok(),

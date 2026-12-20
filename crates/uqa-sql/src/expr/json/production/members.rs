@@ -6,7 +6,7 @@
 
 //! Preserve source spans for JSON and use the canonical object order and member renderer for JSONB.
 
-use super::{access, functions, inline, input, lexical_access, text_value, writer, Node, Values};
+use super::{access, inline, input, lexical_access, text_value, writer, Node, Values};
 use crate::{
     catalog::builtin_routines::{
         JSONFunction,
@@ -15,7 +15,7 @@ use crate::{
     error::{Result, SQLError},
 };
 use uqa_core::{
-    json::{decode_json_string_with_control, JsonReader, JsonToken},
+    json::{decode_json_string_with_control, JSONStringPolicy, JsonReader, JsonToken},
     memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
@@ -31,20 +31,38 @@ pub(in crate::expr) fn inspect(
     if matches!(value, Value::Null) {
         return inline(Value::Null, control);
     }
-    let node = input(value, control)?;
+    let converted;
+    let text = match value {
+        Value::Json(text) | Value::JsonB(text) | Value::Str(text) => text,
+        _ => {
+            converted = crate::expr::conversion::value_to_string_with_control(value, control)?;
+            &*converted
+        }
+    };
+    let strings = if function.binary() {
+        JSONStringPolicy::NulFreeText
+    } else {
+        JSONStringPolicy::PreserveEscapes
+    };
+    let (root, length) = lexical_access::inspect_document(text, strings, control)?;
     match function.operation {
-        TypeOf => text_value(
-            control.copy_text(functions::type_name(&node))?,
-            None,
+        TypeOf => {
+            let name = match root {
+                JsonToken::Null => "null",
+                JsonToken::Bool(_) => "boolean",
+                JsonToken::Number(_) => "number",
+                JsonToken::String(_) => "string",
+                JsonToken::StartArray => "array",
+                JsonToken::StartObject => "object",
+                _ => return Err(SQLError::Internal("invalid JSON root token".into())),
+            };
+            text_value(control.copy_text(name)?, None, control)
+        }
+        ArrayLength if root == JsonToken::StartArray => inline(
+            Value::Int(i64::try_from(length).expect("JSON array length fits i64")),
             control,
         ),
-        ArrayLength => match node {
-            Node::Array(items) => inline(
-                Value::Int(i64::try_from(items.len()).expect("JSON array length fits i64")),
-                control,
-            ),
-            _ => Err(shape_error(function, !matches!(node, Node::Object(_)))),
-        },
+        ArrayLength => Err(shape_error(function, root != JsonToken::StartObject)),
         _ => Err(SQLError::Internal("JSON set used as a scalar".into())),
     }
 }
@@ -167,7 +185,13 @@ fn lexical_rows(
     source: &str,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
+    let strings = if matches!(function.operation, Elements { text: false }) {
+        JSONStringPolicy::PreserveEscapes
+    } else {
+        JSONStringPolicy::NulFreeText
+    };
     let mut reader = JsonReader::with_control(source, control)
+        .with_string_policy(strings)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
     let root = lexical_access::next(&mut reader, source, control)?;
     let end = match (function.operation, root.token) {
@@ -202,14 +226,7 @@ fn lexical_rows(
         };
         push(rows, key, member, control)?;
     }
-    if reader
-        .next_event()
-        .map_err(|e| lexical_access::read_error(e, source))?
-        .is_some()
-    {
-        return Err(crate::expr::json_strip::invalid_json_input(source));
-    }
-    Ok(())
+    lexical_access::finish(&mut reader, source, control)
 }
 
 #[cfg(test)]

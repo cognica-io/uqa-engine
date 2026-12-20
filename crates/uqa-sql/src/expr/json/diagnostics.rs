@@ -8,7 +8,9 @@
 
 use crate::error::{Result, SQLError};
 use uqa_core::{
-    json::{JsonExpected, JsonPosition, JsonReadError, JsonReader, JsonSyntaxKind},
+    json::{
+        JSONStringError, JsonExpected, JsonPosition, JsonReadError, JsonReader, JsonSyntaxKind,
+    },
     memory::ProductionControl,
 };
 
@@ -18,10 +20,7 @@ pub(super) fn invalid_input(
     control: &ProductionControl<'_>,
 ) -> SQLError {
     let position = reader.token_start();
-    let (offset, expected) = reader.syntax_position();
-    let kind = reader.syntax_error().map(|error| error.kind);
-    let (end, detail) = match describe(input, position.byte_offset, offset, expected, kind, control)
-    {
+    let (end, detail) = match describe(input, reader, control) {
         Err(error) => return error,
         Ok(description) => description,
     };
@@ -40,10 +39,8 @@ fn context(input: &str, position: JsonPosition, end: usize) -> String {
     const EXCERPT_LIMIT: usize = 50;
     const ELLIPSIS: &str = "...";
     let line = position.byte_offset - position.column;
-    let mut clipped = end.saturating_sub(EXCERPT_LIMIT - 1).max(line);
-    while !input.is_char_boundary(clipped) {
-        clipped += 1;
-    }
+    let end = char_boundary(input, end);
+    let clipped = char_boundary(input, end.saturating_sub(EXCERPT_LIMIT - 1).max(line));
     let (prefix, start) = if clipped - line > ELLIPSIS.len() {
         (ELLIPSIS, clipped)
     } else {
@@ -66,12 +63,12 @@ fn word(byte: u8) -> bool {
 
 fn describe(
     input: &str,
-    mut start: usize,
-    mut end: usize,
-    expected: JsonExpected,
-    mut kind: Option<JsonSyntaxKind>,
+    reader: &JsonReader<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> Result<(usize, String)> {
+    let position = reader.token_start();
+    let mut start = position.byte_offset;
+    let (mut end, expected) = reader.syntax_position();
     let bytes = input.as_bytes();
     let Some(&first) = bytes.get(start) else {
         return Ok((start, "The input string ended unexpectedly.".into()));
@@ -82,7 +79,8 @@ fn describe(
     // A structural rejection (such as a missing colon) precedes lexical
     // consumption. Ask the same reader for just the unexpected token.
     if start == end && matches!(first, b'"' | b'-' | b'0'..=b'9') {
-        let mut token = JsonReader::with_control(&input[start..], control);
+        let mut token = JsonReader::with_control(&input[start..], control)
+            .with_string_policy(reader.string_policy());
         match token.next_event() {
             Ok(Some(event)) => {
                 end = start + event.range.end;
@@ -94,12 +92,14 @@ fn describe(
             Err(JsonReadError::Memory(error)) => return Err(error.into()),
             _ => {
                 end = start + token.position().byte_offset;
-                kind = token.syntax_error().map(|error| error.kind);
+                if let Some(description) = string_error(input, position, &token, start)? {
+                    return Ok(description);
+                }
             }
         }
     }
     if first == b'"' {
-        if let Some(description) = string_error(input, start, end, kind) {
+        if let Some(description) = string_error(input, position, reader, 0)? {
             return Ok(description);
         }
     } else if word(first) || first == b'-' {
@@ -120,63 +120,84 @@ fn describe(
     } else {
         end = start + 1;
     }
+    let end = char_boundary(input, end);
     let token = &input[start..end];
     Ok((end, format!("Token \"{token}\" is invalid.")))
 }
 
+fn char_boundary(input: &str, end: usize) -> usize {
+    let mut end = end.min(input.len());
+    while !input.is_char_boundary(end) {
+        end += 1;
+    }
+    end
+}
+
+// The token reader used for a structural rejection works on a suffix.
+// Translate its byte offsets exactly once, before computing character boundaries.
 fn string_error(
     input: &str,
-    start: usize,
-    end: usize,
-    kind: Option<JsonSyntaxKind>,
-) -> Option<(usize, String)> {
-    match kind? {
-        JsonSyntaxKind::ControlCharacter => {
-            let byte = input.as_bytes()[end - 1];
-            Some((
-                end - 1,
-                format!("Character with value 0x{byte:02x} must be escaped."),
-            ))
-        }
-        JsonSyntaxKind::InvalidEscape | JsonSyntaxKind::EndOfString => {
-            // A JSON Unicode escape occupies six ASCII bytes. The reader
-            // may stop in the middle of a multibyte invalid hex digit.
-            let from = end.saturating_sub(br"\u0000".len()).max(start);
-            let escape = from
-                + input.as_bytes()[from..end]
-                    .iter()
-                    .rposition(|&byte| byte == b'\\')?;
-            if input[escape..].starts_with("\\u") {
-                let mut stop = escape + 2;
-                for ch in input[stop..].chars().take(4) {
-                    stop += ch.len_utf8();
-                    if !ch.is_ascii_hexdigit() {
-                        break;
-                    }
-                }
-                if input[escape..stop].len() == br"\u0000".len()
-                    && input[escape + 2..stop]
-                        .bytes()
-                        .all(|byte| byte.is_ascii_hexdigit())
-                {
-                    return None;
-                }
-                Some((
-                    stop,
-                    "\"\\u\" must be followed by four hexadecimal digits.".into(),
-                ))
-            } else if kind == Some(JsonSyntaxKind::InvalidEscape) {
-                let stop = end + input.get(end..)?.chars().next()?.len_utf8();
-                Some((
-                    stop,
-                    format!("Escape sequence \"{}\" is invalid.", &input[escape..stop]),
-                ))
-            } else {
-                None
+    position: JsonPosition,
+    reader: &JsonReader<'_, '_>,
+    origin: usize,
+) -> Result<Option<(usize, String)>> {
+    use JSONStringError as E;
+    let end = origin + reader.position().byte_offset;
+    let kind = reader.syntax_error().map(|error| error.kind);
+    let description = match reader.string_error() {
+        Some(E::Nul) => {
+            return Err(SQLError::Diagnostic {
+                sqlstate: "22P05".into(),
+                message: "unsupported Unicode escape sequence".into(),
+                detail: Some("\\u0000 cannot be converted to text.".into()),
+                hint: None,
             }
+            .with_context(context(input, position, end)));
         }
-        _ => None,
-    }
+        Some(E::Control(at)) => {
+            let at = origin + at;
+            (
+                at,
+                format!(
+                    "Character with value 0x{:02x} must be escaped.",
+                    input.as_bytes()[at]
+                ),
+            )
+        }
+        Some(E::HexDigit(at)) => (
+            char_boundary(input, origin + at + 1),
+            "\"\\u\" must be followed by four hexadecimal digits.".into(),
+        ),
+        Some(E::Escape(at)) => {
+            let at = origin + at;
+            let stop = char_boundary(input, at + 1);
+            (
+                stop,
+                format!("Escape sequence \"{}\" is invalid.", &input[at - 1..stop]),
+            )
+        }
+        Some(E::RepeatedHighSurrogate) => (
+            end,
+            "Unicode high surrogate must not follow a high surrogate.".into(),
+        ),
+        None if matches!(
+            kind,
+            Some(JsonSyntaxKind::InvalidSurrogate | JsonSyntaxKind::IncompleteSurrogate)
+        ) =>
+        {
+            let stop = reader
+                .syntax_error()
+                .expect("surrogate diagnostic")
+                .position
+                .byte_offset;
+            (
+                char_boundary(input, origin + stop),
+                "Unicode low surrogate must follow a high surrogate.".into(),
+            )
+        }
+        None => return Ok(None),
+    };
+    Ok(Some(description))
 }
 
 fn unexpected_token(expected: JsonExpected, token: &str) -> String {

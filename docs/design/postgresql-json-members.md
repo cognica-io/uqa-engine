@@ -6,9 +6,11 @@ A call has one input, one selected procedure and a result descriptor. The catalo
 
 ## Input errors
 
-The reader saves the byte offset, line and column at each token boundary after skipping whitespace. A failed partial read retains the same start as a complete token. The diagnostic can therefore show the token and its original line, including indentation and multibyte characters. If a separator is missing, the structural reader rejects the following token before reading it. The same lexer then reads just that token for the diagnostic. Cancellation and memory errors remain distinct from invalid syntax. The context excerpt starts and ends at character boundaries.
+The reader saves the byte offset, line and column at each token boundary after skipping whitespace. A failed partial read retains the same start as a complete token. The diagnostic can therefore show the token and its original line, including indentation and multibyte characters. If a separator is missing, the structural reader rejects the following token before reading it. The same lexer then reads just that token for the diagnostic. Cancellation and memory errors remain distinct from invalid syntax. The reader records the first invalid digit of a Unicode escape separately from the byte count it consumes. Even if a second backslash or part of a multibyte character lies within the attempted escape, the error ends at the first offending character. Both ends of the context excerpt are character boundaries.
 
 ## Text and binary values
+
+Input validation for textual JSON checks escape syntax while preserving the original bytes. Type inspection, array length and raw array expansion share this policy. None needs the decoded contents of a string. A reader that produces text rejects a zero code point and requires paired surrogates, including inside nested values. The token reader applies one policy throughout each traversal, so an additional level of nesting cannot change which escapes it accepts.
 
 After consuming the opening token of a JSON array or object, the reader is at the beginning of the next element or key, or at the closing token. Each step consumes exactly one complete child with the same range operation as field extraction. Nested delimiters count toward the child's depth. Its span therefore preserves its original number, escapes, string delimiters and internal whitespace. The reader advances to the next sibling without inserting a key into a map. By induction the output retains the order and multiplicity of every top-level member. Object keys are decoded into text.
 

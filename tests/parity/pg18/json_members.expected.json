@@ -2444,6 +2444,715 @@
       "results": [],
       "notices": [],
       "id": "non_hex"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[\"\\u0000\"]'::json)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "\"\\u0000\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "simple_raw"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\u0000\"]'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "simple_text"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[{\"\\u0000\":\"abc\"}, [1, \"\\u0000\"],\"\\\\u0000\"]'::json)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "{\"\\u0000\":\"abc\"}"
+            ],
+            [
+              "[1, \"\\u0000\"]"
+            ],
+            [
+              "\"\\\\u0000\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[{\"\\u0000\":\"abc\"}, [1, \"\\u0000\"],\"\\\\u0000\"]'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: [{\"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested_text"
+    },
+    {
+      "sql": "SELECT * FROM json_each('{\"a\":\"\\u0000\"}'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"a\":\"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "pairs"
+    },
+    {
+      "sql": "SELECT * FROM json_object_keys('{\"k\":[\"\\u0000\"]}'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"k\":[\"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "keys_nul"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[\"\\ud800\",\"\\udc00\",\"\\ud800\\u1234\"]'::json)",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "\"\\ud800\""
+            ],
+            [
+              "\"\\udc00\""
+            ],
+            [
+              "\"\\ud800\\u1234\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lone"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\ud800\"]'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\ud800\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "lone_text"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\udc00\"]'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\udc00..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "low_text"
+    },
+    {
+      "sql": "SELECT '[\"\\ud800\"]'::json",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "[\"\\ud800\"]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lone_json"
+    },
+    {
+      "sql": "SELECT '[\"\\ud800\"]'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\ud800\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "lone_b"
+    },
+    {
+      "sql": "SELECT '\"\\u\\xxé\"'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\u\\..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_two"
+    },
+    {
+      "sql": "SELECT '\"\\ué01\"'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\ué..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_1"
+    },
+    {
+      "sql": "SELECT '\"\\\\u\\é\"'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Escape sequence \"\\é\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\\\u\\é..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_backslash"
+    },
+    {
+      "sql": "SELECT json_each('{\"x\":\"\\u0\\🦀\"}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"x\":\"\\u0\\..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_hidden"
+    },
+    {
+      "sql": "SELECT '\"\\u0\\x1\"'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\u0\\..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_ascii"
+    },
+    {
+      "sql": "SELECT '\"\\u000\\aa\"'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\u000\\..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_first"
+    },
+    {
+      "sql": "SELECT '\"\\u0'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"\"\\u0\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\u0"
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_incomplete"
+    },
+    {
+      "sql": "SELECT '\"\\u0000'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Token \"\"\\u0000\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\u0000"
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_end"
+    },
+    {
+      "sql": "SELECT '[\"xx\", \"x\" \"\\u\\xxé\"]'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"xx\", \"x\" \"\\u\\..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "diag_num"
+    },
+    {
+      "sql": "SELECT json_array_elements('[\"\\u0000\",{\"n\":[\"\\u1234\"]}]')",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_array_elements"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "\"\\u0000\""
+            ],
+            [
+              "{\"n\":[\"\\u1234\"]}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "raw_col"
+    },
+    {
+      "sql": "SELECT '\"\\ud800\\ud800\"'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode high surrogate must not follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\ud800\\ud800..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "hi_hi"
+    },
+    {
+      "sql": "SELECT '\"\\ud800A\"'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\ud800A..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "hi_letter"
+    },
+    {
+      "sql": "SELECT '\"\\ud800\\udc00\"'::jsonb",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "\"𐀀\""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "hi_ok"
+    },
+    {
+      "sql": "SELECT '\"\\u0000\"'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "nul_b"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\\\u0000\"]')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "\\u0000"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nul_escaped"
+    },
+    {
+      "sql": "SELECT json_typeof('\"\\ud800\"'), json_typeof('\"\\u0000\"')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_typeof",
+            "json_typeof"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "string",
+              "string"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "type_raw"
+    },
+    {
+      "sql": "SELECT json_array_length('[\"\\ud800\", \"\\u0000\"]')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_array_length"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "len_raw"
+    },
+    {
+      "sql": "SELECT * FROM json_each('{\"k\":\"\\ud800\"}'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"k\":\"\\ud800\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "object_lone"
+    },
+    {
+      "sql": "SELECT * FROM json_each_text('{\"k\":\"\\ud800\"}'::json)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"k\":\"\\ud800\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "object_lone_text"
+    },
+    {
+      "sql": "SELECT '[\"\\u0000\"]'::json -> 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "nul_path"
+    },
+    {
+      "sql": "SELECT json_array_elements('[null,{\"key\":\"\\u0000\"}]')",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "json_array_elements"
+          ],
+          "type_oids": [
+            114
+          ],
+          "rows": [
+            [
+              "null"
+            ],
+            [
+              "{\"key\":\"\\u0000\"}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_outer"
+    },
+    {
+      "sql": "SELECT json_each('{\"k\":\"\\u0000\"}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"k\":\"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "nul_json_visible"
+    },
+    {
+      "sql": "SELECT '[1 \"\\猫\"]'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Escape sequence \"\\猫\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: [1 \"\\猫..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "structural_escape"
+    },
+    {
+      "sql": "SELECT '[1 \"\\ud800\"]'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Expected \",\" or \"]\", but found \"\"\\ud800\"\".",
+        "hint": null,
+        "context": "JSON data, line 1: [1 \"\\ud800\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "structural_literal"
+    },
+    {
+      "sql": "SELECT '[1 \"\\u0000\"]'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P05",
+        "message": "unsupported Unicode escape sequence",
+        "detail": "\\u0000 cannot be converted to text.",
+        "hint": null,
+        "context": "JSON data, line 1: [1 \"\\u0000..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "structural_nul"
+    },
+    {
+      "sql": "SELECT '[1 \"\\ud800\"]'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: [1 \"\\ud800\"..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "structural_hi"
+    },
+    {
+      "sql": "SELECT '\"\\ud800é\"'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\ud800é..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "uncoupled"
+    },
+    {
+      "sql": "SELECT '\"\\ud800\\n\"'::jsonb",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Unicode low surrogate must follow a high surrogate.",
+        "hint": null,
+        "context": "JSON data, line 1: \"\\ud800\\n..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "high_esc"
+    },
+    {
+      "sql": "SELECT '{\"ß\" \"\\u12𝄞\"}'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: {\"ß\" \"\\u12𝄞..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "structural_digit"
+    },
+    {
+      "sql": "SELECT '\"Hello\\\\u0120\\!\"'::json",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "Escape sequence \"\\!\" is invalid.",
+        "hint": null,
+        "context": "JSON data, line 1: \"Hello\\\\u0120\\!..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "double_escape"
+    },
+    {
+      "sql": "SELECT json_array_elements('[\"\\ud800\", \"\\u9\\中\"]')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type json",
+        "detail": "\"\\u\" must be followed by four hexadecimal digits.",
+        "hint": null,
+        "context": "JSON data, line 1: [\"\\ud800\", \"\\u9\\..."
+      },
+      "results": [],
+      "notices": [],
+      "id": "nested_error"
     }
   ]
 }

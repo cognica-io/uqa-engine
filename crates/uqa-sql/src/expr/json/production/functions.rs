@@ -6,7 +6,7 @@
 
 //! Immutable JSON scalar dispatch preserves the ordinary arity, NULL and error order.
 
-use super::{access, inline, input, jsonpath, mutation, parsed, pretty, text_value, typed, Node};
+use super::{access, inline, input, jsonpath, mutation, parsed, pretty, text_value, typed};
 use crate::catalog::operators::ScalarOperator;
 use crate::error::{Result, SQLError};
 use crate::expr::{
@@ -54,17 +54,6 @@ pub(in crate::expr) fn evaluate(
         "json_strip_nulls" | "jsonb_strip_nulls" => strip(args, name.starts_with("jsonb"), control),
         _ => return None,
     })
-}
-
-pub(super) fn type_name(node: &Node) -> &'static str {
-    match node {
-        Node::Null => "null",
-        Node::Bool(_) => "boolean",
-        Node::Number(_) => "number",
-        Node::String(_) => "string",
-        Node::Array(_) => "array",
-        Node::Object(_) => "object",
-    }
 }
 
 pub(in crate::expr) fn exists(

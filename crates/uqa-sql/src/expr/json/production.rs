@@ -63,12 +63,16 @@ pub(in crate::expr) fn cast_json_value_with_control(
     }
     let node = match value {
         Value::Str(text) | Value::FixedChar(text) => {
-            let parsed = parsed::parse(text, control)?;
             if !jsonb {
+                lexical_access::inspect_document(
+                    text,
+                    uqa_core::json::JSONStringPolicy::PreserveEscapes,
+                    control,
+                )?;
                 let (text, memory) = control.copy_text(text)?.into_parts();
                 return Ok(control.finish(Value::Json(text), memory)?);
             }
-            parsed
+            parsed::parse(text, control)?
         }
         Value::Json(text) if jsonb => parsed::parse(text, control)?,
         other => from_value(other, false, control)?,

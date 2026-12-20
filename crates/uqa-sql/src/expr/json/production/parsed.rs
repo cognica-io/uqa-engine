@@ -14,14 +14,24 @@ use uqa_core::memory::ProductionControl;
 
 pub(super) fn parse(text: &str, control: &ProductionControl<'_>) -> Result<Node> {
     let mut reader = JsonReader::with_control(text, control)
+        .with_string_policy(uqa_core::json::JSONStringPolicy::NulFreeText)
         .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
-    parse_node(&mut reader, control).map_err(|error| match error {
+    parse_node(&mut reader, control).map_err(|error| read_error(error, text, &reader, control))
+}
+
+pub(super) fn read_error(
+    error: JsonReadError,
+    text: &str,
+    reader: &JsonReader<'_, '_>,
+    control: &ProductionControl<'_>,
+) -> crate::SQLError {
+    match error {
         JsonReadError::InvalidJson | JsonReadError::Malformed { .. } => {
-            super::super::diagnostics::invalid_input(text, &reader, control)
+            super::super::diagnostics::invalid_input(text, reader, control)
         }
         JsonReadError::Memory(error) => error.into(),
         JsonReadError::Cancelled(error) => error.into(),
-    })
+    }
 }
 
 pub(in crate::expr::json) fn parse_json_value(text: &str) -> Result<serde_json::Value> {

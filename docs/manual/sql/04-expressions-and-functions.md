@@ -367,15 +367,15 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
 
-Supply one `json` value to a `json_` function or one `jsonb` value to its `jsonb_` counterpart. The argument is a document value. Its object keys need no SQL identifier quoting.
+The inspection functions are `json_typeof(document)`, `jsonb_typeof(document)`, `json_array_length(document)` and `jsonb_array_length(document)`. The expansion functions in the table take the same single argument, as in `json_each(document)` and `jsonb_array_elements_text(document)`.
 
-`json_typeof(document)` and `jsonb_typeof(document)` return the top-level kind as text. `json_array_length(document)` and `jsonb_array_length(document)` return the number of elements as an integer.
+Supply a `json` value to a `json_` function or a `jsonb` value to its `jsonb_` counterpart. The argument is a document value. Its object keys need no SQL identifier quoting.
 
-`json_each(document)` and `jsonb_each(document)` return a text key and a value of the input type. `json_object_keys(document)` and `jsonb_object_keys(document)` return just the keys. `json_array_elements(document)` and `jsonb_array_elements(document)` return one value of the input type per element. Textual JSON retains source order, repeated keys and each member's original spelling. JSONB uses its canonical object order and retains the last value for a repeated key.
+The `typeof` functions return the top-level kind as text. The `array_length` functions return the number of elements as an integer. The `each` functions return a text key and a value of the input type. The `object_keys` functions return just the keys. The `array_elements` functions return one value of the input type per element. Textual JSON retains source order, repeated keys and each member's original spelling. JSONB uses its canonical object order and retains the last value for a repeated key.
 
 JSON null is a value in these results. The `each_text` and `array_elements_text` variants return text, decode string contents and turn JSON null into SQL NULL. A SQL NULL input yields SQL NULL for inspection or an empty set for expansion. These functions leave session and transaction state unchanged.
 
-Invalid JSON syntax raises `22P02`. The detail describes the invalid token or unexpected end of input. The context identifies the line and shows the input up to the error. Applying an array function to an object or scalar, or an object function to an array or scalar, raises `22023`.
+Textual JSON input, inspection and `json_array_elements` preserve Unicode escapes without decoding them. Operations that decode a string reject `\u0000` with `22P05` and unpaired surrogates with `22P02`. Invalid JSON syntax raises `22P02`. The detail describes the invalid token or unexpected end of input. The context identifies the line and shows the input up to the error. Applying an array function to an object or scalar, or an object function to an array or scalar, raises `22023`.
 
 ```sql execute
 SELECT key, value, json_typeof(value) AS kind

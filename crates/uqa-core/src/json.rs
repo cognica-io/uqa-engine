@@ -148,6 +148,24 @@ impl Stack {
     }
 }
 
+/// How the consumer will use string tokens. A preserved token still has to obey the escape grammar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JSONStringPolicy {
+    Unicode,
+    PreserveEscapes,
+    NulFreeText,
+}
+
+/// Additional string diagnostic information. Offsets refer to the offending byte in the original input, independently of the decoder's consumption position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JSONStringError {
+    Control(usize),
+    Escape(usize),
+    HexDigit(usize),
+    RepeatedHighSurrogate,
+    Nul,
+}
+
 /// Iterative structural decoding charges its nesting stack before allocation. Event payloads borrow the input; consumers own and charge their chosen value representation separately.
 pub struct JsonReader<'a, 'c> {
     input: &'a [u8],
@@ -162,7 +180,8 @@ pub struct JsonReader<'a, 'c> {
     root_started: bool,
     expected: JsonExpected,
     depth_limit: Option<usize>,
-    ignored_string_escapes: bool,
+    string_policy: JSONStringPolicy,
+    string_error: Option<JSONStringError>,
     /// The input came from a `str`, so every token between ASCII delimiters is already valid UTF-8.
     validated_utf8: bool,
 }
@@ -193,7 +212,8 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             root_started: false,
             expected: JsonExpected::Value,
             depth_limit: None,
-            ignored_string_escapes: false,
+            string_policy: JSONStringPolicy::Unicode,
+            string_error: None,
             validated_utf8: false,
         }
     }
@@ -212,7 +232,8 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             root_started: false,
             expected: JsonExpected::Value,
             depth_limit: None,
-            ignored_string_escapes: false,
+            string_policy: JSONStringPolicy::Unicode,
+            string_error: None,
             validated_utf8: true,
         }
     }
@@ -243,7 +264,8 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             root_started: false,
             expected: JsonExpected::Value,
             depth_limit: None,
-            ignored_string_escapes: false,
+            string_policy: JSONStringPolicy::Unicode,
+            string_error: None,
             validated_utf8: false,
         }
     }
@@ -257,9 +279,22 @@ impl<'a, 'c> JsonReader<'a, 'c> {
 
     /// Match serde's ignored-value byte validation when locating fields in a durable envelope: require four hexadecimal digits after each Unicode escape, without decoding UTF-8 or requiring surrogate pairs in discarded strings. Consumers must decode retained keys and string values with their ordinary strict decoder.
     #[must_use]
-    pub fn with_ignored_string_escapes(mut self) -> Self {
-        self.ignored_string_escapes = true;
+    pub fn with_ignored_string_escapes(self) -> Self {
+        self.with_string_policy(JSONStringPolicy::PreserveEscapes)
+    }
+
+    #[must_use]
+    pub fn with_string_policy(mut self, policy: JSONStringPolicy) -> Self {
+        self.string_policy = policy;
         self
+    }
+
+    pub const fn string_policy(&self) -> JSONStringPolicy {
+        self.string_policy
+    }
+
+    pub const fn string_error(&self) -> Option<JSONStringError> {
+        self.string_error
     }
 
     /// Start of the current token, before the scanner consumes a partial
@@ -416,7 +451,10 @@ impl<'a, 'c> JsonReader<'a, 'c> {
         }
         let start = self.position;
         let key = self
-            .string(work, raw || self.ignored_string_escapes)
+            .string(
+                work,
+                raw || self.string_policy == JSONStringPolicy::PreserveEscapes,
+            )
             .await?;
         self.replace(Frame::ObjectValue);
         Ok(self.event(start, JsonToken::Key(key)))
@@ -445,8 +483,11 @@ impl<'a, 'c> JsonReader<'a, 'c> {
                 JsonToken::Bool(false)
             }
             b'"' => JsonToken::String(
-                self.string(work, raw || self.ignored_string_escapes)
-                    .await?,
+                self.string(
+                    work,
+                    raw || self.string_policy == JSONStringPolicy::PreserveEscapes,
+                )
+                .await?,
             ),
             b'-' | b'0'..=b'9' => JsonToken::Number(self.number_with_policy(work, raw).await?),
             b'[' | b'{' => {

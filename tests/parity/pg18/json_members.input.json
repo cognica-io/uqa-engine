@@ -415,6 +415,174 @@
     {
       "id": "non_hex",
       "sql": "SELECT json_typeof('[\"\\u123k\"]')"
+    },
+    {
+      "id": "simple_raw",
+      "sql": "SELECT * FROM json_array_elements('[\"\\u0000\"]'::json)"
+    },
+    {
+      "id": "simple_text",
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\u0000\"]'::json)"
+    },
+    {
+      "id": "nested",
+      "sql": "SELECT * FROM json_array_elements('[{\"\\u0000\":\"abc\"}, [1, \"\\u0000\"],\"\\\\u0000\"]'::json)"
+    },
+    {
+      "id": "nested_text",
+      "sql": "SELECT * FROM json_array_elements_text('[{\"\\u0000\":\"abc\"}, [1, \"\\u0000\"],\"\\\\u0000\"]'::json)"
+    },
+    {
+      "id": "pairs",
+      "sql": "SELECT * FROM json_each('{\"a\":\"\\u0000\"}'::json)"
+    },
+    {
+      "id": "keys_nul",
+      "sql": "SELECT * FROM json_object_keys('{\"k\":[\"\\u0000\"]}'::json)"
+    },
+    {
+      "id": "lone",
+      "sql": "SELECT * FROM json_array_elements('[\"\\ud800\",\"\\udc00\",\"\\ud800\\u1234\"]'::json)"
+    },
+    {
+      "id": "lone_text",
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\ud800\"]'::json)"
+    },
+    {
+      "id": "low_text",
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\udc00\"]'::json)"
+    },
+    {
+      "id": "lone_json",
+      "sql": "SELECT '[\"\\ud800\"]'::json"
+    },
+    {
+      "id": "lone_b",
+      "sql": "SELECT '[\"\\ud800\"]'::jsonb"
+    },
+    {
+      "id": "diag_two",
+      "sql": "SELECT '\"\\u\\xxé\"'::json"
+    },
+    {
+      "id": "diag_1",
+      "sql": "SELECT '\"\\ué01\"'::jsonb"
+    },
+    {
+      "id": "diag_backslash",
+      "sql": "SELECT '\"\\\\u\\é\"'::json"
+    },
+    {
+      "id": "diag_hidden",
+      "sql": "SELECT json_each('{\"x\":\"\\u0\\🦀\"}')"
+    },
+    {
+      "id": "diag_ascii",
+      "sql": "SELECT '\"\\u0\\x1\"'::json"
+    },
+    {
+      "id": "diag_first",
+      "sql": "SELECT '\"\\u000\\aa\"'::json"
+    },
+    {
+      "id": "diag_incomplete",
+      "sql": "SELECT '\"\\u0'::json"
+    },
+    {
+      "id": "diag_end",
+      "sql": "SELECT '\"\\u0000'::json"
+    },
+    {
+      "id": "diag_num",
+      "sql": "SELECT '[\"xx\", \"x\" \"\\u\\xxé\"]'::json"
+    },
+    {
+      "id": "raw_col",
+      "sql": "SELECT json_array_elements('[\"\\u0000\",{\"n\":[\"\\u1234\"]}]')"
+    },
+    {
+      "id": "hi_hi",
+      "sql": "SELECT '\"\\ud800\\ud800\"'::jsonb"
+    },
+    {
+      "id": "hi_letter",
+      "sql": "SELECT '\"\\ud800A\"'::jsonb"
+    },
+    {
+      "id": "hi_ok",
+      "sql": "SELECT '\"\\ud800\\udc00\"'::jsonb"
+    },
+    {
+      "id": "nul_b",
+      "sql": "SELECT '\"\\u0000\"'::jsonb"
+    },
+    {
+      "id": "nul_escaped",
+      "sql": "SELECT * FROM json_array_elements_text('[\"\\\\u0000\"]')"
+    },
+    {
+      "id": "type_raw",
+      "sql": "SELECT json_typeof('\"\\ud800\"'), json_typeof('\"\\u0000\"')"
+    },
+    {
+      "id": "len_raw",
+      "sql": "SELECT json_array_length('[\"\\ud800\", \"\\u0000\"]')"
+    },
+    {
+      "id": "object_lone",
+      "sql": "SELECT * FROM json_each('{\"k\":\"\\ud800\"}'::json)"
+    },
+    {
+      "id": "object_lone_text",
+      "sql": "SELECT * FROM json_each_text('{\"k\":\"\\ud800\"}'::json)"
+    },
+    {
+      "id": "nul_path",
+      "sql": "SELECT '[\"\\u0000\"]'::json -> 0"
+    },
+    {
+      "id": "null_outer",
+      "sql": "SELECT json_array_elements('[null,{\"key\":\"\\u0000\"}]')"
+    },
+    {
+      "id": "nul_json_visible",
+      "sql": "SELECT json_each('{\"k\":\"\\u0000\"}')"
+    },
+    {
+      "id": "structural_escape",
+      "sql": "SELECT '[1 \"\\猫\"]'::json"
+    },
+    {
+      "id": "structural_literal",
+      "sql": "SELECT '[1 \"\\ud800\"]'::json"
+    },
+    {
+      "id": "structural_nul",
+      "sql": "SELECT '[1 \"\\u0000\"]'::jsonb"
+    },
+    {
+      "id": "structural_hi",
+      "sql": "SELECT '[1 \"\\ud800\"]'::jsonb"
+    },
+    {
+      "id": "uncoupled",
+      "sql": "SELECT '\"\\ud800é\"'::jsonb"
+    },
+    {
+      "id": "high_esc",
+      "sql": "SELECT '\"\\ud800\\n\"'::jsonb"
+    },
+    {
+      "id": "structural_digit",
+      "sql": "SELECT '{\"ß\" \"\\u12𝄞\"}'::json"
+    },
+    {
+      "id": "double_escape",
+      "sql": "SELECT '\"Hello\\\\u0120\\!\"'::json"
+    },
+    {
+      "id": "nested_error",
+      "sql": "SELECT json_array_elements('[\"\\ud800\", \"\\u9\\中\"]')"
     }
   ]
 }

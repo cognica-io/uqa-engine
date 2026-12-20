@@ -173,3 +173,49 @@ fn native_json_resource_failures_do_not_become_syntax_diagnostics() {
     ));
     assert!(reader.syntax_error().is_none());
 }
+
+#[test]
+fn unicode_escape_diagnostics_preserve_byte_consumption_and_the_first_invalid_digit() {
+    let control = ProductionControl::uncontrolled();
+    for policy in [
+        JSONStringPolicy::Unicode,
+        JSONStringPolicy::PreserveEscapes,
+        JSONStringPolicy::NulFreeText,
+    ] {
+        for text in [r#""\u\xxé""#, r#""\u0\🦀""#, r#""\u12ø""#, r#""\u120q""#] {
+            let mut reader = JsonReader::with_control(text, &control).with_string_policy(policy);
+            assert!(reader.next_event().is_err());
+            let prefix = r#""\u"#;
+            let at = text[prefix.len()..]
+                .find(|ch: char| !ch.is_ascii_hexdigit())
+                .unwrap();
+            assert_eq!(
+                reader.string_error(),
+                Some(JSONStringError::HexDigit(prefix.len() + at))
+            );
+            assert_eq!(reader.syntax_position().0, prefix.len() + 4);
+        }
+    }
+}
+
+#[test]
+fn string_policy_controls_only_decoding_and_nul_acceptance() {
+    let control = ProductionControl::uncontrolled();
+    for (input, unicode, raw, text) in [
+        (r#""\u0000""#, true, true, false),
+        (r#""\\u0000""#, true, true, true),
+        (r#""\uD800""#, false, true, false),
+        (r#""\uDC00""#, false, true, false),
+        (r#""\uD800\uDC00""#, true, true, true),
+        (r#""\u123x""#, false, false, false),
+    ] {
+        for (policy, accepted) in [
+            (JSONStringPolicy::Unicode, unicode),
+            (JSONStringPolicy::PreserveEscapes, raw),
+            (JSONStringPolicy::NulFreeText, text),
+        ] {
+            let mut reader = JsonReader::with_control(input, &control).with_string_policy(policy);
+            assert_eq!(reader.next_event().is_ok(), accepted, "{input} {policy:?}");
+        }
+    }
+}
