@@ -173,9 +173,9 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
         (Value::Str(text), ColumnType::Range(_) | ColumnType::Multirange(_)) => {
             varlena(&crate::expr::range_datum::encode(text, representation)?)?
         }
-        (Value::Str(value), ColumnType::Uuid) => crate::expr::parse_uuid_bytes(value)?.to_vec(),
-        (Value::TupleIdentifier(value), ColumnType::TupleIdentifier) => {
-            crate::expr::tuple_identifier::datum_bytes(*value).to_vec()
+        (_, ColumnType::Point | ColumnType::Uuid | ColumnType::TupleIdentifier) => {
+            let control = uqa_core::memory::ProductionControl::uncontrolled();
+            crate::expr::datums::encoding::encode(value, representation, None, &control)?.to_vec()
         }
         (Value::Json(value), ColumnType::Json) => varlena(value.as_bytes())?,
         (Value::JsonB(value), ColumnType::JsonB) => {
@@ -272,6 +272,21 @@ pub(super) fn scalar_text(node: &Node) -> Result<String, SQLError> {
             .try_into()
             .map_err(|_| invalid("invalid tid Datum length"))?;
         return Ok(crate::expr::tuple_identifier::from_datum_bytes(bytes).to_string());
+    }
+    if *ty == ColumnType::Point {
+        if *length != bytes.len() {
+            return Err(invalid("invalid point Datum length"));
+        }
+        let bytes = bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| invalid("invalid point Datum length"))?;
+        return Ok(crate::expr::point_from_datum_bytes(
+            bytes,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?
+        .into_parts()
+        .0);
     }
     if *ty == ColumnType::Uuid {
         if *length != 16 {

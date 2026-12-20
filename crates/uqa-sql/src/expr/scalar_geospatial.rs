@@ -7,11 +7,11 @@
 //! Point, distance, containment, and temporal-overlap built-ins.
 
 use super::conversion::to_f64_with_control;
+use super::{point_xy, Result, SQLError, Value};
 use crate::catalog::builtin_routines::POINT;
+use uqa_core::memory::{Produced, ProductionControl};
 
 const POINT_NAME: &str = POINT.name;
-use super::{point_xy, Result, SQLError, Value};
-use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 pub(super) fn eval_geospatial_functions_with_control(
     name: &str,
@@ -80,13 +80,21 @@ pub(super) fn eval_geospatial_functions_with_control(
     })())
 }
 
-fn make_point(x: f64, y: f64, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
-    let mut values = ProductionVec::new(*control);
-    for value in [x, y] {
-        values.push_produced(control.finish(Value::Float(value), control.empty_reservation())?)?;
-    }
-    let (values, memory) = values.finish()?.into_parts();
-    Ok(control.finish(Value::List(values), memory)?)
+pub(crate) fn make_point(
+    x: f64,
+    y: f64,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    // The SQL array owner treats a list as another dimension. Keep both
+    // coordinates in one scalar using the round-trippable float8 format.
+    let (text, memory) = pair_text(x, y, control)?.into_parts();
+    Ok(control.finish(Value::Str(text), memory)?)
+}
+
+fn pair_text(x: f64, y: f64, control: &ProductionControl<'_>) -> Result<Produced<String>> {
+    let x = uqa_core::format_float_pg_with_control(x, control)?;
+    let y = uqa_core::format_float_pg_with_control(y, control)?;
+    Ok(control.format(format_args!("({},{})", &*x, &*y))?)
 }
 
 pub(super) fn coordinates(input: &str, control: &ProductionControl<'_>) -> Result<(f64, f64)> {
@@ -123,10 +131,33 @@ pub(super) fn cast(value: &Value, control: &ProductionControl<'_>) -> Result<Pro
 }
 
 pub(crate) fn output(value: &Value, control: &ProductionControl<'_>) -> Result<Produced<String>> {
+    if let Value::Str(text) = value {
+        return Ok(control.copy_text(text)?);
+    }
     let (x, y) = point_xy(value, control)?;
-    let x = uqa_core::format_float_pg_with_control(x, control)?;
-    let y = uqa_core::format_float_pg_with_control(y, control)?;
-    Ok(control.format(format_args!("({},{})", &*x, &*y))?)
+    pair_text(x, y, control)
+}
+
+pub(crate) fn datum_bytes(
+    value: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<[u8; 2 * size_of::<f64>()]> {
+    let (x, y) = point_xy(value, control)?;
+    let mut bytes = [0; 2 * size_of::<f64>()];
+    let (first, second) = bytes.split_at_mut(size_of::<f64>());
+    first.copy_from_slice(&x.to_le_bytes());
+    second.copy_from_slice(&y.to_le_bytes());
+    Ok(bytes)
+}
+
+pub(crate) fn from_datum_bytes(
+    bytes: &[u8; 2 * size_of::<f64>()],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>> {
+    let [x, y] = bytes.as_chunks::<{ size_of::<f64>() }>().0 else {
+        unreachable!("two double precision coordinates")
+    };
+    pair_text(f64::from_le_bytes(*x), f64::from_le_bytes(*y), control)
 }
 
 #[cfg(test)]

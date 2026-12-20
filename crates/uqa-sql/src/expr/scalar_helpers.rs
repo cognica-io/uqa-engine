@@ -59,7 +59,7 @@ pub(super) fn typeof_value(v: &Value) -> String {
     }
 }
 
-pub(super) fn point_xy(v: &Value, control: &ProductionControl<'_>) -> Result<(f64, f64)> {
+pub(crate) fn point_xy(v: &Value, control: &ProductionControl<'_>) -> Result<(f64, f64)> {
     control.check()?;
     match v {
         Value::List(items) if items.len() == 2 => Ok((

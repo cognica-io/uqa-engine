@@ -21,6 +21,7 @@ CASES = [
     ("numeric", "123456789012345678901234567890.0000000001"), ("numeric", "0.0000000123"),
     ("numeric", "100000000000000000"), ("numeric", "NaN"), ("numeric", "Infinity"),
     ("numeric", "-Infinity"), ("text", "한글\t\nabc"), ("char(4)", "a"), ("name", "한글"),
+    ("point", "(1.25,-2)"), ("point", "(-0,Infinity)"),
     ("uuid", "01234567-89ab-cdef-0123-456789abcdef"), ("bytea", r"\x00ff01"),
     ("bit(11)", "10101010101"), ("varbit", ""), ("varbit", "101"),
     ("date", "2000-01-01"), ("date", "1969-12-31"), ("date", "infinity"),

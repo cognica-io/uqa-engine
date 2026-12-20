@@ -128,6 +128,11 @@ impl Encoder<'_, '_> {
             (ColumnType::Void, Value::Void) => Ok(()),
             (ColumnType::Real, Value::Float(value)) => self.write(&(*value as f32).to_be_bytes()),
             (ColumnType::DoublePrecision, Value::Float(value)) => self.write(&value.to_be_bytes()),
+            (ColumnType::Point, value) => {
+                let (x, y) = crate::expr::point_xy(value, &self.control)?;
+                self.write(&x.to_be_bytes())?;
+                self.write(&y.to_be_bytes())
+            }
             (ColumnType::Numeric { .. }, Value::Decimal(value)) => self.numeric(value),
             (ColumnType::Bytea | ColumnType::Statistics(_), Value::Bytes(value)) => {
                 self.write(value)

@@ -19,11 +19,12 @@ fn point_output_retains_its_buffer_and_scalar_predicates_release_workspace() {
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     let point = evaluate("point", &[Value::Int(3), Value::Float(4.0)], &control);
-    assert_eq!(
-        *point,
-        Value::List(vec![Value::Float(3.0), Value::Float(4.0)])
-    );
-    assert!(point.reserved_bytes() >= 2 * size_of::<Value>());
+    let Value::Str(pair) = &*point else {
+        panic!("a point must be one scalar")
+    };
+    assert_eq!(pair, "(3,4)");
+    assert_eq!(point_xy(&point, &control).unwrap(), (3.0, 4.0));
+    assert!(point.reserved_bytes() >= pair.capacity());
     assert_eq!(budget.used(), point.reserved_bytes());
     let retained = budget.used();
     let origin = Value::Str("(0, 0)".into());

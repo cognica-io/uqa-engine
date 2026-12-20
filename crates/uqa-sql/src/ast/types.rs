@@ -214,7 +214,7 @@ pub enum ColumnType {
     TupleIdentifier,
     /// A `PostgreSQL` write-ahead log sequence number.
     LogSequenceNumber,
-    /// A PostgreSQL geometric point with two double precision coordinates.
+    /// A `PostgreSQL` geometric point with two double precision coordinates.
     Point,
 }
 

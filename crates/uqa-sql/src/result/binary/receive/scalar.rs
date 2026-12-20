@@ -39,6 +39,15 @@ impl Reader<'_, '_> {
         crate::assignment::conversion::convert_value_to_column_type_with_control(value, ty, control)
     }
 
+    fn point(&self, bytes: &[u8]) -> Result<Produced<Value>> {
+        let (x, y) = bytes.split_at_checked(size_of::<f64>()).ok_or_else(short)?;
+        crate::expr::make_point(
+            f64::from_be_bytes(fixed(x)?),
+            f64::from_be_bytes(fixed(y)?),
+            &self.control,
+        )
+    }
+
     pub(super) fn scalar(&self, bytes: &[u8], ty: &ColumnType) -> Result<Produced<Value>> {
         let control = &self.control;
         let value = match ty {
@@ -70,6 +79,7 @@ impl Reader<'_, '_> {
             ColumnType::Void if bytes.is_empty() => Value::Void,
             ColumnType::Real => Value::Float(f32::from_be_bytes(fixed(bytes)?).into()),
             ColumnType::DoublePrecision => Value::Float(f64::from_be_bytes(fixed(bytes)?)),
+            ColumnType::Point => return self.point(bytes),
             ColumnType::LogSequenceNumber => {
                 Value::LogSequenceNumber(LogSequenceNumber(u64::from_be_bytes(fixed(bytes)?)))
             }
