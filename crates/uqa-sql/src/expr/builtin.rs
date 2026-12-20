@@ -406,13 +406,6 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::ArrayPrepend => {
             scalar_array::extend_array(scalar_array::ArrayEnd::Front, evaluated, control)
         }
-        FunctionDispatch::Range {
-            operation,
-            subtype,
-            multirange,
-        } => scalar_range::eval_dispatched_range_function_with_control(
-            operation, subtype, multirange, evaluated, control,
-        ),
         // Catalog-free evaluation: comparisons use label keys; label lookups report the missing catalog.
         FunctionDispatch::Enum {
             operation,
@@ -439,17 +432,16 @@ fn eval_bound_value_operation(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>>> {
     match dispatch {
-        FunctionDispatch::DeclaredRange {
-            operation,
-            type_oid,
-        } => Some(scalar_range::eval_declared_range_operation(
-            operation,
-            type_oid,
-            evaluated,
-            catalog,
-            context.engine,
-            control,
-        )),
+        FunctionDispatch::Range { .. } | FunctionDispatch::DeclaredRange { .. } => {
+            Some(scalar_range::selected(
+                binding,
+                dispatch,
+                evaluated,
+                context.engine,
+                catalog,
+                control,
+            ))
+        }
         FunctionDispatch::Conditional(kind) => Some(super::scalar_core::selection_with_context(
             kind,
             evaluated,

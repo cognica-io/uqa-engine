@@ -690,8 +690,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             let (mut selected, memory) = selected.into_parts();
             selected.binding.input_collation = input_collation;
             arguments.observe_argument(&mut selected.binding, selection.observation);
-            if binding.is_none() && crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(name,Some(&selected.binding)).is_some() {
-                self.parameters.retain_builtin_selection(expression,selected.binding.clone_with_control(&control)?)?;
+            // Runtime values cannot recover a selected procedure's polymorphic inputs.
+            if binding.is_none()
+                && (selected.binding.is_range_predicate_call()
+                    || crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(
+                        name, Some(&selected.binding),
+                    ).is_some())
+            {
+                self.parameters.retain_builtin_selection(
+                    expression,
+                    selected.binding.clone_with_control(&control)?,
+                )?;
             }
             Some(control.finish(selected, memory)?)
         } else {
@@ -728,6 +737,25 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     .map(|ty| ty.clone_with_control(&control))
                     .transpose()?;
                 output.push_produced(optional_type(ty, &control)?)?;
+            }
+            return Ok(output.finish()?);
+        }
+        if let Some(inputs) = selection
+            .overload
+            .as_ref()
+            .map(|selected| &selected.binding)
+            .or(binding)
+            .filter(|selected| selected.is_range_predicate_call())
+            .and_then(FunctionBinding::output_types)
+        {
+            output.reserve(inputs.len())?;
+            for &oid in inputs {
+                let ty = crate::expr::type_by_oid_with_control(
+                    oid,
+                    self.routines.enum_labels(),
+                    &control,
+                )?;
+                output.push_produced(optional_type(Some(ty), &control)?)?;
             }
             return Ok(output.finish()?);
         }

@@ -29,6 +29,9 @@ impl CollectionOperator {
         if let Some(syntax) = binding.scalar_operator() {
             return syntax.collection();
         }
+        if binding.is_range_predicate_call() {
+            return None;
+        }
         match binding.dispatch? {
             FunctionDispatch::Range { operation, .. }
             | FunctionDispatch::DeclaredRange { operation, .. } => match operation {

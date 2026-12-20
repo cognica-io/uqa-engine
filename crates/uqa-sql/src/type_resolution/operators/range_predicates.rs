@@ -99,3 +99,16 @@ impl RangeFunctionOperation {
         })
     }
 }
+
+impl crate::ast::FunctionBinding {
+    /// A named predicate has a procedure identity but no operator syntax site.
+    /// Only the latter uses the operator's unknown-input matching rules.
+    pub(crate) fn is_range_predicate_call(&self) -> bool {
+        matches!(
+            self.dispatch,
+            Some(FunctionDispatch::Range { .. } | FunctionDispatch::DeclaredRange { .. })
+        ) && self.builtin_oid.is_some()
+            && self.operator_oid().is_none()
+            && self.scalar_operator().is_none()
+    }
+}

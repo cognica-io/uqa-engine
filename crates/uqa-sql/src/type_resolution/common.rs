@@ -96,6 +96,15 @@ pub(super) fn numeric_type() -> ColumnType {
     }
 }
 
+pub(super) fn unknown_polymorphic_argument(declared: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "42804".into(),
+        message: format!(
+            "could not determine polymorphic type {declared} because input has type unknown"
+        ),
+    }
+}
+
 pub(crate) fn polymorphic_unknown() -> SQLError {
     SQLError::Routine {
         sqlstate: "42804".into(),
