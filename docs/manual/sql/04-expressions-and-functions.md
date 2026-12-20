@@ -92,7 +92,7 @@ SELECT (ROW(1, 'a'::text)).f2 AS second_field,
 
 For the implemented fixed-signature built-ins documented below, ordinary expressions and generated expressions use one PostgreSQL 18-style candidate-selection contract. Unqualified calls combine visible SQL user functions with `pg_catalog` candidates according to `search_path`; qualified names, exact and implicit matches, preferred types, unknown-category selection, domain base types, named arguments, defaults, and stored bindings use the same resolver. This contract is limited to the listed implemented signatures and does not imply support for PostgreSQL's complete built-in, polymorphic, operator, cast, or `pg_proc` matrix.
 
-The shared fixed-signature registry covers `abs`, `mod`, `power`, `pow`, `sqrt`, `cbrt`, `casefold`, `reverse`, `md5`, `crc32`, `crc32c`, the documented one-argument length family, `extract`, `date_part`, `date_trunc`, `justify_days`, `justify_hours`, `justify_interval`, `gamma`, `lgamma`, `json_strip_nulls`, `jsonb_strip_nulls`, `to_bin`, `to_hex`, `to_oct`, `to_regproc`, `to_regprocedure`, `to_regclass`, `to_regcollation`, `to_regnamespace`, `to_regrole`, `to_regtype`, `pg_collation_for`, `format_type`, the unit and range `random` functions, and the documented UUID generation and extraction functions. Polymorphic array transformations retain their specialized type-substitution path.
+The shared fixed-signature registry covers `abs`, `mod`, `power`, `pow`, `sqrt`, `cbrt`, `casefold`, `reverse`, `substring`, `md5`, `crc32`, `crc32c`, `sha224`, `sha256`, `sha384`, `sha512`, `scale`, `min_scale`, `trim_scale`, `div`, `gcd`, `lcm`, the documented one-argument length family, `extract`, `date_part`, `date_trunc`, `justify_days`, `justify_hours`, `justify_interval`, `gamma`, `lgamma`, `json_strip_nulls`, `jsonb_strip_nulls`, `to_bin`, `to_hex`, `to_oct`, `to_regproc`, `to_regprocedure`, `to_regclass`, `to_regcollation`, `to_regnamespace`, `to_regrole`, `to_regtype`, `pg_collation_for`, `format_type`, the unit and range `random` functions, and the documented UUID generation and extraction functions. Polymorphic array transformations retain their specialized type-substitution path.
 
 Numeric operator syntax (`%`, `^`, unary `+`, `@`, `|/`, and `||/`) selects an operator independently of ordinary function names and `search_path`. Modulo preserves its selected integer or numeric type, power selects numeric or double precision, unary plus and absolute value preserve the selected numeric width, and the square-root and cube-root operators return double precision. Ordinary numeric functions participate in the fixed-signature lookup above; for example, a visible user `mod(integer, integer)` can change `mod(7, 3)` while `7 % 3` still returns `1`. Prepared parameters and stored definitions retain the selected operand types. Undefined operand combinations report `42883`, ambiguous combinations report `42725`, integer result overflow reports `22003`, and invalid floating power or square-root inputs report `2201F`.
 
@@ -180,7 +180,7 @@ Text and bytea results use PostgreSQL’s 1 GB allocation limit (1,073,741,823 b
 | Quoting | `quote_ident`, `quote_literal`, `quote_nullable` |
 | Character conversion | `ascii`, `chr` |
 | Arrays and tables | `string_to_array`, `array_to_string`, `string_to_table`, `regexp_split_to_array`, `regexp_split_to_table` |
-| Hash and encoding | `md5`, `crc32`, `crc32c`, `encode`, `decode` |
+| Hash and encoding | `md5`, `sha224`, `sha256`, `sha384`, `sha512`, `crc32`, `crc32c`, `encode`, `decode` |
 
 `format`, `concat` and `concat_ws` use each argument’s declared SQL output function. For example, `format('%s', pg_typeof(1))` produces `integer`. An explicit `VARIADIC` array supplies its elements in row-major order. A NULL variadic array supplies zero arguments to `format` and yields NULL in `concat` and `concat_ws`.
 
@@ -209,6 +209,13 @@ SELECT md5('abc') AS text_hash,
        md5(decode('00ff10', 'hex')) AS bytea_hash;
 ```
 
+`sha224`, `sha256`, `sha384` and `sha512` take a `bytea` value and return the raw SHA-2 digest as `bytea`. An untyped string literal binds to `bytea`. A typed `text` argument raises `42883`. Use `encode` to display the digest as hexadecimal text.
+
+```sql execute
+SELECT encode(sha256('abc'::bytea), 'hex') AS digest,
+       octet_length(sha512(decode('00ff10', 'hex'))) AS digest_bytes;
+```
+
 `crc32(bytea)` and `crc32c(bytea)` compute PostgreSQL's CRC-32 and CRC-32C checksums over the raw byte payload and return nonnegative `bigint` values in the unsigned 32-bit range. Because each function has only a `bytea` overload, an unknown literal, NULL, or untyped parameter binds as `bytea`; explicit text, character, numeric, array, named-argument, and non-one-argument calls report SQLSTATE `42883`. User-defined overloads participate in PostgreSQL's string-category, preferred-type, and search-path ranking, and an unresolved unknown call reports SQLSTATE `42725` instead of silently selecting the built-in. Both functions are strict, immutable, parallel-safe, leakproof, available through `pg_catalog` as OIDs 6364 and 6365, and generated expressions retain the selected binding across reopen.
 
 ```sql execute
@@ -219,6 +226,13 @@ SELECT crc32(decode('00ff10', 'hex')) AS crc32,
 `get_byte(bytea, integer)` returns the unsigned byte at a zero-based position as `integer`. A negative index or an index at or beyond the byte length raises `2202E` with the valid range; either NULL argument returns NULL. The strict, immutable, parallel-safe function is available through `pg_catalog` and accepts the same implicit argument conversions as PostgreSQL.
 
 `substr(bytea, start[, count])` and `substring(bytea FROM start [FOR count])` return raw bytes using one-based positions. A start before one reduces the available count; a start past the end or a zero count returns empty bytea. Negative counts raise `22011`, and NULL arguments return NULL. Binary substring, reverse, length, encoding, hashing, concatenation and position operate on the byte payload, including retained composite fields interpreted as bytea after an attribute type change.
+
+`substring(bits FROM start [FOR count])` counts bits from one and returns `bit` for both `bit` and `bit varying` inputs. The comma form accepts the same arguments. The requested interval is clipped to the input. A negative count raises `22011`. A NULL argument yields NULL.
+
+```sql execute
+SELECT substring(B'10101' FROM 0 FOR 3) AS first_two,
+       substring(B'10101'::varbit, 2) AS last_four;
+```
 
 `substring(text FROM pattern)` and `substring(text, pattern)` take a POSIX regular expression and return the text matched by its first parenthesized subexpression, or by the whole pattern when it has none; no match, or a first subexpression that does not participate in the match, returns NULL. `substring(text SIMILAR pattern ESCAPE escape)`, `substring(text FROM pattern FOR escape)` with text arguments, and `substring(text, pattern, escape)` translate the SQL regular expression with `similar_to_escape(pattern, escape)`, require the whole string to match, and return the part between its two escape-double-quote separators, the part after a single separator, or the whole match when the pattern has none. The resolved signature selects the form, not the argument values: unknown literals and untyped parameters select the text pattern overloads, so `substring('Thomas' FROM '2')` searches for `2` and returns NULL, while an integer argument selects the positional form. Both pattern forms are immutable and return `text`. The POSIX form is strict. The SQL form follows PostgreSQL's SQL-language definition `substring($1, similar_to_escape($2, $3))`: a NULL pattern or escape returns NULL, a NULL string returns NULL only after the pattern has been translated, a constant NULL argument folds the whole call to NULL, and constant pattern and escape arguments are translated while the statement is planned, so their errors appear even when no row is read, but not when a view or CHECK constraint is created. An invalid POSIX pattern reports `2201B`, a SQL pattern with more than two separators `2200C`, and an escape longer than one character `22025` with PostgreSQL's hint. The text and bytea overloads of `substring` and `substr` are available through `pg_catalog` with PostgreSQL's OIDs, so CHECK constraints, defaults, `regprocedure` input and routine privileges accept them. Matching uses PostgreSQL's engine as described under [Regular expressions](#regular-expressions), including PostgreSQL's shortest match before the first separator when several splits exist. Its remaining differences from PostgreSQL are open compatibility bugs tracked in the [compatibility ledger](09-compatibility.md): error context, SQL-syntax printing in stored definitions, and the bit-string overloads.
 
@@ -270,6 +284,7 @@ The query returns `{abc,0,""}`, `2`, `a12bc3` and `{one,two,three}`: the non-gre
 | --- | --- |
 | Basic | `abs`, `sign`, `round`, `trunc`, `ceil`, `ceiling`, `floor` |
 | Powers and roots | `power`, `pow`, `sqrt`, `cbrt`, `gamma`, `lgamma`, `exp`, `ln`, `log`, `log10`, `log2` |
+| Decimal scale | `scale`, `min_scale`, `trim_scale` |
 | Division and number theory | `mod`, `div`, `gcd`, `lcm`, `factorial` |
 | Trigonometric | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` |
 | Hyperbolic | `sinh`, `cosh`, `tanh` |
@@ -277,6 +292,16 @@ The query returns `{abc,0,""}`, `2`, `a12bc3` and `{one,two,three}`: the non-gre
 | Bucketing | `width_bucket` |
 | Random | `random`, `setseed` |
 | Formatting | `to_bin`, `to_oct`, `to_hex`, `to_number` |
+
+`scale(numeric)` returns the number of displayed fractional digits as an integer. `min_scale(numeric)` returns the smallest number needed to represent the value exactly. `trim_scale(numeric)` removes trailing fractional zeros. For NaN and both infinities the scale queries return NULL and `trim_scale` preserves the input.
+
+`div(x, y)` returns the exact numeric quotient truncated toward zero. `gcd` and `lcm` return nonnegative results for finite inputs. Their numeric overloads preserve the larger input scale and return NaN for nonfinite operands. Their `integer` and `bigint` overloads report `22003` if the result exceeds the selected type. All six functions return NULL for a NULL argument.
+
+```sql execute
+SELECT scale(1.500) AS displayed, min_scale(1.500) AS required,
+       trim_scale(1.500) AS trimmed, div(9.99, 0.3) AS quotient,
+       gcd(7.50, 2.5) AS divisor, lcm(1.5, 2.5) AS multiple;
+```
 
 `factorial(bigint)` returns an exact `numeric`. Smallint and integer arguments widen to bigint; untyped text and NULL resolve through that signature. Typed numeric, floating-point, text and Boolean arguments and unsupported arities report SQLSTATE `42883`. The function is strict and immutable and does not change database state. It returns 1 for 0 and 1, accepts integer inputs through 32177, and reports `22003` for negative inputs or larger arguments. Invalid untyped integer text reports `22P02`. Numeric construction preserves the caller's memory allowance and cancellation scope.
 
@@ -336,11 +361,19 @@ The six dimension, bound and element-count routines expose PostgreSQL builtin id
 | Construction | `json_build_object`, `jsonb_build_object`, `json_build_array`, `jsonb_build_array`, `to_json`, `to_jsonb`, `array_to_json`, `row_to_json` |
 | Type and size | `json_typeof`, `jsonb_typeof`, `json_array_length`, `jsonb_array_length` |
 | Extraction | `json_extract_path`, `jsonb_extract_path`, `json_extract_path_text`, `jsonb_extract_path_text` |
-| Containment and keys | `json_contains`, `json_contained_by`, `json_has_key`, `json_has_any_key`, `json_has_all_keys` |
+| Containment and keys | `json_contains`, `json_contained_by`, `jsonb_exists`, `jsonb_exists_any`, `jsonb_exists_all` |
 | SQL/JSON path | `jsonb_path_exists`, `jsonpath_exists`, `jsonb_path_match`, `jsonpath_match` |
 | Mutation | `jsonb_set`, `jsonb_insert`, `json_delete_path` |
 | Formatting | `jsonb_pretty`, `json_strip_nulls`, `jsonb_strip_nulls` |
 | Expansion | `json_each`, `jsonb_each`, `json_each_text`, `jsonb_each_text`, `json_array_elements`, `jsonb_array_elements`, `json_array_elements_text`, `jsonb_array_elements_text`, `json_object_keys`, `jsonb_object_keys` |
+
+`jsonb_exists(document, key)` and `?` look for an object key, a string element of an array or a matching string scalar at the top level. `jsonb_exists_any` (`?|`) and `jsonb_exists_all` (`?&`) take a `text[]` and ignore NULL elements. With no keys to check, the first returns false and the second returns true. A NULL document or a NULL second argument yields NULL.
+
+```sql execute
+SELECT jsonb_exists('{"a":1}', 'a') AS object_key,
+       jsonb_exists_all('["a","b"]', ARRAY['a',NULL,'b']) AS array_members,
+       '{"outer":{"a":1}}'::jsonb ? 'a' AS nested_key;
+```
 
 `array_to_json(array [, pretty_bool])` and `row_to_json(record [, pretty_bool])` return JSON. A true second argument inserts a newline and a space between top-level elements or fields. A null argument returns SQL NULL. An argument of the wrong type fails during function resolution. Extension values use their registered text output as JSON strings.
 

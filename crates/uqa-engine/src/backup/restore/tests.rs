@@ -442,6 +442,7 @@ mod routine_declarations;
 mod routine_types;
 mod row_security;
 mod rule_bindings;
+mod scalar_overloads;
 mod security_labels;
 mod sequence_catalog;
 mod server_configuration;

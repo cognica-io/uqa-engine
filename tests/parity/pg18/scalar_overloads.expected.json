@@ -1,0 +1,914 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT substring(B'10101' from 2 for 3) AS part, substring(B'10101' from 2) AS rest, substring(B'10101'::varbit,2,3) AS varying",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "part",
+            "rest",
+            "varying"
+          ],
+          "type_oids": [
+            1560,
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              "010",
+              "0101",
+              "010"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bit"
+    },
+    {
+      "sql": "SELECT substring(B'10101' from 0 for 3) AS early,substring(B'10101' from 6) AS late,substring(B'10101' from 2 for 0) AS empty,substring(B'10101' from -1 for 4) AS clipped",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "early",
+            "late",
+            "empty",
+            "clipped"
+          ],
+          "type_oids": [
+            1560,
+            1560,
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              "10",
+              "",
+              "",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bit_position"
+    },
+    {
+      "sql": "SELECT substring(B'101100011100010101010101'::varbit from 6 for 13) AS part, pg_catalog.substring(B'1011000111000101'::varbit,5) AS rest",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "part",
+            "rest"
+          ],
+          "type_oids": [
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              "0011100010101",
+              "000111000101"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bit_unaligned"
+    },
+    {
+      "sql": "SELECT substring(B'10101' from 2 for -1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22011",
+        "message": "negative substring length not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bit_negative"
+    },
+    {
+      "sql": "SELECT substring(B'10101' from -2147483648) AS first,substring(B'10101' from 2 for 2147483647) AS last, substring(B'' from 1) AS empty",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first",
+            "last",
+            "empty"
+          ],
+          "type_oids": [
+            1560,
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              "10101",
+              "0101",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bit_extremes"
+    },
+    {
+      "sql": "SELECT substring(NULL::varbit from 2) AS arg,substring(B'10' from NULL for -1) AS start_null, substring(B'101' from 1 for NULL) AS end_null",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "arg",
+            "start_null",
+            "end_null"
+          ],
+          "type_oids": [
+            1560,
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bit_null"
+    },
+    {
+      "sql": "SELECT pg_typeof(substring(B'10101' from 2)) AS fixed, pg_typeof(substring(B'10101'::varbit from 2)) AS varying",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "fixed",
+            "varying"
+          ],
+          "type_oids": [
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "bit",
+              "bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bit_type"
+    },
+    {
+      "sql": "SELECT sha224('abc'::bytea),sha256('abc'::bytea),sha384('abc'::bytea),sha512('abc'::bytea)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sha224",
+            "sha256",
+            "sha384",
+            "sha512"
+          ],
+          "type_oids": [
+            17,
+            17,
+            17,
+            17
+          ],
+          "rows": [
+            [
+              "\\x23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7",
+              "\\xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+              "\\xcb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+              "\\xddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sha"
+    },
+    {
+      "sql": "SELECT pg_catalog.sha224('') AS empty,sha256(decode('00ff8081','hex')) AS binary_digest,sha384('abc') = sha384('abc'::bytea) AS literal, pg_typeof(sha512('abc')) AS type",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "empty",
+            "binary_digest",
+            "literal",
+            "type"
+          ],
+          "type_oids": [
+            17,
+            17,
+            16,
+            2206
+          ],
+          "rows": [
+            [
+              "\\xd14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f",
+              "\\xe45376c6bc25ac592267ea96ec66b48d331c3a69527ab22957b52be0b81a3b41",
+              "t",
+              "bytea"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sha_bytes"
+    },
+    {
+      "sql": "SELECT sha224(NULL),sha256(NULL::bytea),sha384(NULL),sha512(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sha224",
+            "sha256",
+            "sha384",
+            "sha512"
+          ],
+          "type_oids": [
+            17,
+            17,
+            17,
+            17
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sha_null"
+    },
+    {
+      "sql": "SELECT sha256(t) FROM (VALUES ('abc'::text)) v(t)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function sha256(text) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "sha_text"
+    },
+    {
+      "sql": "SELECT x,scale(x),min_scale(x),trim_scale(x) FROM (VALUES (1,1.50),(2,1e2),(3,100.00),(4,-0.00000),(5,-1.005000),(6,-1234567890123456789012345678901234567890.00100),(7,'NaN'::numeric),(8,'Infinity'::numeric),(9,'-Infinity'::numeric),(10,NULL::numeric)) AS v(k,x) ORDER BY k",
+      "command_tags": [
+        "SELECT 10"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "scale",
+            "min_scale",
+            "trim_scale"
+          ],
+          "type_oids": [
+            1700,
+            23,
+            23,
+            1700
+          ],
+          "rows": [
+            [
+              "1.50",
+              "2",
+              "1",
+              "1.5"
+            ],
+            [
+              "100",
+              "0",
+              "0",
+              "100"
+            ],
+            [
+              "100.00",
+              "2",
+              "0",
+              "100"
+            ],
+            [
+              "0.00000",
+              "5",
+              "0",
+              "0"
+            ],
+            [
+              "-1.005000",
+              "6",
+              "3",
+              "-1.005"
+            ],
+            [
+              "-1234567890123456789012345678901234567890.00100",
+              "5",
+              "3",
+              "-1234567890123456789012345678901234567890.001"
+            ],
+            [
+              "NaN",
+              null,
+              null,
+              "NaN"
+            ],
+            [
+              "Infinity",
+              null,
+              null,
+              "Infinity"
+            ],
+            [
+              "-Infinity",
+              null,
+              null,
+              "-Infinity"
+            ],
+            [
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scale"
+    },
+    {
+      "sql": "SELECT pg_typeof(scale(1.5)) AS display_type,pg_typeof(min_scale(1.5)) AS min_type,pg_typeof(trim_scale(1.5)) AS trimmed_type",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "display_type",
+            "min_type",
+            "trimmed_type"
+          ],
+          "type_oids": [
+            2206,
+            2206,
+            2206
+          ],
+          "rows": [
+            [
+              "integer",
+              "integer",
+              "numeric"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scale_types"
+    },
+    {
+      "sql": "SELECT scale(4) AS integral, pg_catalog.min_scale('20.00') AS literal, trim_scale('0.0123000') AS trimmed",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "integral",
+            "literal",
+            "trimmed"
+          ],
+          "type_oids": [
+            23,
+            23,
+            1700
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0.0123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scale_cast"
+    },
+    {
+      "sql": "SELECT oid,proname,proargtypes::text,prorettype,proisstrict,provolatile,proparallel,proleakproof,prosrc FROM pg_catalog.pg_proc WHERE proname IN ('sha224','sha256','sha384','sha512','scale','min_scale','trim_scale','crc32','crc32c') OR (proname='substring' AND prorettype='bit'::regtype) ORDER BY oid",
+      "command_tags": [
+        "SELECT 11"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proargtypes",
+            "prorettype",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "proleakproof",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            26,
+            16,
+            18,
+            18,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "1680",
+              "substring",
+              "1560 23 23",
+              "1560",
+              "t",
+              "i",
+              "s",
+              "f",
+              "bitsubstr"
+            ],
+            [
+              "1699",
+              "substring",
+              "1560 23",
+              "1560",
+              "t",
+              "i",
+              "s",
+              "f",
+              "bitsubstr_no_len"
+            ],
+            [
+              "3281",
+              "scale",
+              "1700",
+              "23",
+              "t",
+              "i",
+              "s",
+              "f",
+              "numeric_scale"
+            ],
+            [
+              "3419",
+              "sha224",
+              "17",
+              "17",
+              "t",
+              "i",
+              "s",
+              "t",
+              "sha224_bytea"
+            ],
+            [
+              "3420",
+              "sha256",
+              "17",
+              "17",
+              "t",
+              "i",
+              "s",
+              "t",
+              "sha256_bytea"
+            ],
+            [
+              "3421",
+              "sha384",
+              "17",
+              "17",
+              "t",
+              "i",
+              "s",
+              "t",
+              "sha384_bytea"
+            ],
+            [
+              "3422",
+              "sha512",
+              "17",
+              "17",
+              "t",
+              "i",
+              "s",
+              "t",
+              "sha512_bytea"
+            ],
+            [
+              "5042",
+              "min_scale",
+              "1700",
+              "23",
+              "t",
+              "i",
+              "s",
+              "f",
+              "numeric_min_scale"
+            ],
+            [
+              "5043",
+              "trim_scale",
+              "1700",
+              "1700",
+              "t",
+              "i",
+              "s",
+              "f",
+              "numeric_trim_scale"
+            ],
+            [
+              "6364",
+              "crc32",
+              "17",
+              "20",
+              "t",
+              "i",
+              "s",
+              "t",
+              "crc32_bytea"
+            ],
+            [
+              "6365",
+              "crc32c",
+              "17",
+              "20",
+              "t",
+              "i",
+              "s",
+              "t",
+              "crc32c_bytea"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog"
+    },
+    {
+      "sql": "CREATE SCHEMA scalar_shadow",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION scalar_shadow.sha256(bytea) RETURNS bytea IMMUTABLE LANGUAGE SQL RETURN $1",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_digest"
+    },
+    {
+      "sql": "CREATE FUNCTION scalar_shadow.scale(numeric) RETURNS integer IMMUTABLE LANGUAGE SQL RETURN -1",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_scale"
+    },
+    {
+      "sql": "SET search_path = scalar_shadow,pg_catalog,public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_path"
+    },
+    {
+      "sql": "SELECT sha256('a'::bytea) AS local_digest,pg_catalog.sha256('a'::bytea) AS digest,scale(4.00) AS local_scale,pg_catalog.scale(4.00) AS display",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_digest",
+            "digest",
+            "local_scale",
+            "display"
+          ],
+          "type_oids": [
+            17,
+            17,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "\\x61",
+              "\\xca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+              "-1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_path"
+    },
+    {
+      "sql": "CREATE TABLE scalar_sample (id integer PRIMARY KEY, payload bytea, amount numeric, mask varbit)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO scalar_sample VALUES(1,decode('0080fe','hex'),3.1400,B'1010101011100'),(2,'abc',-7.000,B'01'),(3,NULL,NULL,NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE VIEW scalar_summary AS SELECT id,sha256(payload) AS digest,scale(amount) AS display,min_scale(amount) AS minimum,trim_scale(amount) AS trimmed,substring(mask from 3 for 9) AS part FROM scalar_sample",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT * FROM scalar_summary ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "digest",
+            "display",
+            "minimum",
+            "trimmed",
+            "part"
+          ],
+          "type_oids": [
+            23,
+            17,
+            23,
+            23,
+            1700,
+            1560
+          ],
+          "rows": [
+            [
+              "1",
+              "\\x482abcf527c81659a332d14e2ddccaa6faff9d25624fa55ead23e9d9e8a0c03b",
+              "4",
+              "2",
+              "3.14",
+              "101010111"
+            ],
+            [
+              "2",
+              "\\xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+              "3",
+              "0",
+              "-7",
+              ""
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read"
+    },
+    {
+      "sql": "ALTER TABLE scalar_sample ADD CONSTRAINT scalar_check CHECK (octet_length(sha384(payload)) = 48 AND scale(trim_scale(amount)) = min_scale(amount) AND substring(mask from 1 for 1) <> B'')",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "check"
+    },
+    {
+      "sql": "CREATE FUNCTION scalar_digest(bytea) RETURNS bytea LANGUAGE SQL IMMUTABLE RETURN pg_catalog.sha512($1)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "function"
+    },
+    {
+      "sql": "SELECT scalar_digest(payload) AS result FROM scalar_sample ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            17
+          ],
+          "rows": [
+            [
+              "\\x784eb6b8cd0957303ae30703d53cf335d168f1bca86d035baafd96de328113447102f3dc41b9732628ad8fda8d8d2132f4f9396293bbe6b0c9fe3ccde5b65be6"
+            ],
+            [
+              "\\xddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "execute"
+    }
+  ]
+}

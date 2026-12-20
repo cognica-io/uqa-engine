@@ -32,6 +32,8 @@ mod projection_demand;
 mod retrieval_mutations;
 #[path = "queries/row_metadata_filters.rs"]
 mod row_metadata_filters;
+#[path = "queries/scalar_overloads.rs"]
+mod scalar_overloads;
 #[path = "queries/sql_aggregate_nulls.rs"]
 mod sql_aggregate_nulls;
 #[path = "sql_aggregates.rs"]
