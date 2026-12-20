@@ -33,6 +33,7 @@ impl<'a> JsonReader<'a, '_> {
         {
             self.advance(work).await?;
         }
+        self.token_start = self.position();
         Ok(())
     }
 

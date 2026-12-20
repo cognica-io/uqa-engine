@@ -146,6 +146,7 @@ pub struct JsonReader<'a, 'c> {
     position: usize,
     line: usize,
     line_start: usize,
+    token_start: JsonPosition,
     syntax_error: Option<JsonSyntaxError>,
     stack: Stack,
     cancellation: Option<&'c CancellationToken>,
@@ -176,6 +177,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             position: 0,
             line: 1,
             line_start: 0,
+            token_start: JsonPosition::unlocated(),
             syntax_error: None,
             stack: Stack::Bounded(BudgetedSmallVec::new(memory)),
             cancellation: Some(cancellation),
@@ -194,6 +196,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             position: 0,
             line: 1,
             line_start: 0,
+            token_start: JsonPosition::unlocated(),
             syntax_error: None,
             stack: Stack::Unbounded(Vec::new()),
             cancellation: None,
@@ -221,6 +224,7 @@ impl<'a, 'c> JsonReader<'a, 'c> {
             position: 0,
             line: 1,
             line_start: 0,
+            token_start: JsonPosition::unlocated(),
             syntax_error: None,
             stack: control.budget().map_or_else(
                 || Stack::Unbounded(Vec::new()),
@@ -248,6 +252,12 @@ impl<'a, 'c> JsonReader<'a, 'c> {
     pub fn with_ignored_string_escapes(mut self) -> Self {
         self.ignored_string_escapes = true;
         self
+    }
+
+    /// Start of the current token, before the scanner consumes a partial
+    /// string, number or keyword. At end of input this points past any whitespace.
+    pub const fn token_start(&self) -> JsonPosition {
+        self.token_start
     }
 
     /// Borrow the failure position and expected structural token after `next_event` returns `InvalidJson`. No additional traversal or allocation is required.
