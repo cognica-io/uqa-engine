@@ -515,9 +515,15 @@ SELECT json_strip_nulls(strip_in_arrays => true, target => '{"keep":1,"drop":nul
 
 Table and domain `CHECK` constraints retain the SQL value expression and its specified precision. For example, `CHECK (created_on <= CURRENT_DATE)` compares a new or changed row with the date at the start of the transaction. A later transaction evaluates the expression using its own start time.
 
-`age(later, earlier)` returns the difference in calendar years, months, days and time. For `timestamp with time zone`, each input uses its own offset in the session time zone. The one-argument form `age(earlier)` uses midnight on `CURRENT_DATE` as the later argument. Either form returns NULL for a NULL input.
+`age(later, earlier)` returns an `interval` in calendar years, months, days and time. For `timestamp with time zone`, each input uses its own offset in the session time zone. The one-argument form `age(earlier)` uses midnight on `CURRENT_DATE` as the later argument. Either form returns NULL for a NULL input.
 
-`now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state. One-argument `age(timestamp)` subtracts its argument from midnight on the transaction's current date, while `age(a, b)` computes `a - b`.
+```sql execute
+SELECT age(TIMESTAMP '2025-03-15 10:30:00', TIMESTAMP '2024-01-10 09:00:00') AS elapsed;
+```
+
+The result is `1 year 2 mons 5 days 01:30:00`.
+
+`now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state.
 
 ```sql execute
 SET TIME ZONE 'UTC';
