@@ -15,11 +15,53 @@ pub use volatility::{
 };
 
 use crate::ast::ColumnType;
+use crate::catalog::type_metadata;
 use crate::SQLError;
 use uqa_core::memory::ProductionControl;
 
 use super::common::base_type;
 use super::overload_resolution::canonical_column_type_name_with_control;
+
+/// Match a declared input by type identity, polymorphic family or an implicit binary cast.
+/// Only the source can be reduced to its domain base.
+pub(crate) fn binary_coercible_to_oid(
+    input_oid: u32,
+    mut source: &ColumnType,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    control.check()?;
+    while let ColumnType::Domain { base, .. } = source {
+        control.check()?;
+        if type_metadata::pg_type_oid(source) == i64::from(input_oid) {
+            return Ok(true);
+        }
+        source = base;
+    }
+    if matches!(source, ColumnType::Named(_)) {
+        return Err(SQLError::Internal(
+            "unresolved type reached binary coercion".into(),
+        ));
+    }
+    if type_metadata::pg_type_oid(source) == i64::from(input_oid) {
+        return Ok(true);
+    }
+    if type_metadata::routine_pseudo_type_name(i64::from(input_oid)).is_some() {
+        if i64::from(input_oid) == type_metadata::pg_type_oid(&ColumnType::Record) {
+            return Ok(matches!(source, ColumnType::Composite(_)));
+        }
+        return Ok(type_metadata::polymorphic_operator_input(source)
+            .is_some_and(|family| type_metadata::pg_type_oid(&family) == i64::from(input_oid)));
+    }
+    let Some(target) = type_metadata::builtin_scalar_type(input_oid) else {
+        return Ok(false);
+    };
+    Ok(
+        cast_catalog_entry_with_control(source, target, control)?.is_some_and(|cast| {
+            cast.context == crate::ast::CastContext::Implicit.code()
+                && cast.method == CastMethod::Binary
+        }),
+    )
+}
 
 pub(super) fn implicit_catalog_cast(actual: &str, declared: &str) -> bool {
     catalog::context(actual, declared) == Some(b'i')

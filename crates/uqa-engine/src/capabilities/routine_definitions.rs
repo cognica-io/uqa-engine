@@ -27,6 +27,10 @@ impl Engine {
     }
 }
 impl RoutineTypeCatalog for Engine {
+    fn routine_cast_catalog(&self) -> Option<&dyn uqa_sql::expr::SQLValueCatalog> {
+        Some(self)
+    }
+
     fn transform_oid(
         &self,
         key: uqa_sql::catalog::transforms::TransformKey,
