@@ -13,10 +13,8 @@ use crate::catalog::builtin_routines::SequenceFunction;
 use crate::error::{Result, SQLError};
 
 use super::context::EvalContext;
-use super::conversion::to_f64;
 use super::diagnostics::{unknown_function_error, value_type_name};
 use super::json::{jsonpath_candidate, jsonpath_match};
-use super::random;
 use super::scalar_dispatch::{eval_scalar_function_with_context, eval_sequence_function};
 use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
@@ -95,8 +93,18 @@ fn eval_function_call_inner(
     } else {
         call_args
     };
-    if let Some(result) = random::eval_random_function(lower, &call_args, ctx) {
-        return result;
+    if let Some(op) = crate::catalog::builtin_routines::SessionValue::for_call(name, binding) {
+        if call_args.is_empty() {
+            if let Some(result) = super::current_time::session_value(op, Some(ctx)) {
+                return result;
+            }
+        } else if op != crate::catalog::builtin_routines::SessionValue::Random {
+            return Err(SQLError::BadArity {
+                name: lower.into(),
+                expected: "0".into(),
+                actual: call_args.len(),
+            });
+        }
     }
     let named = call_args.iter().any(|(name, _)| name.is_some());
     let control = uqa_core::memory::ProductionControl::uncontrolled();
@@ -105,6 +113,17 @@ fn eval_function_call_inner(
         &control,
     )?;
     let evaluated = &*moved.values;
+    if let (false, [value]) = (named, evaluated) {
+        if let Some(ty) =
+            crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(
+                name, binding,
+            )
+        {
+            return Ok(production::type_output(ty, value, ctx, &control)?
+                .into_uncontrolled()
+                .expect("ordinary type output"));
+        }
+    }
 
     if !named {
         if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(lower) {
@@ -123,11 +142,8 @@ fn eval_function_call_inner(
         return result;
     }
 
-    if lower == "current_setting" {
-        return super::session_settings::current_setting(evaluated, ctx);
-    }
-    if lower == "set_config" {
-        return super::session_settings::set_config(evaluated, ctx);
+    if let Some(result) = session_function(name, binding, evaluated, ctx) {
+        return result;
     }
     if let Some(result) = super::session_sleep::eval_session_sleep(lower, evaluated, ctx) {
         return result;
@@ -136,28 +152,6 @@ fn eval_function_call_inner(
     if lower == "random" && !evaluated.is_empty() {
         return Err(SQLError::TypeMismatch("random takes no arguments".into()));
     }
-    if lower == "setseed" {
-        let [value] = evaluated else {
-            return Err(SQLError::TypeMismatch("setseed takes 1 arg".into()));
-        };
-        let seed = to_f64(value)?;
-        if !seed.is_finite() || !(-1.0..=1.0).contains(&seed) {
-            return Err(SQLError::Routine {
-                sqlstate: "22023".into(),
-                message: format!("setseed parameter {seed} is out of allowed range [-1,1]"),
-            });
-        }
-        let engine = ctx.engine.ok_or_else(|| {
-            SQLError::Unsupported("setseed requires a logical engine session".into())
-        })?;
-        if !engine.set_random_seed(seed).map_err(SQLError::Internal)? {
-            return Err(SQLError::Unsupported(
-                "engine hook does not provide a session random stream".into(),
-            ));
-        }
-        return Ok(Value::Str(String::new()));
-    }
-
     let catalog_op = CatalogScalar::for_call(name, binding);
     if let Some(operation @ (CatalogScalar::CurrentSchema | CatalogScalar::CurrentSchemas)) =
         catalog_op
@@ -185,26 +179,6 @@ fn eval_function_call_inner(
             path.push(crate::catalog::PUBLIC_SCHEMA.to_owned());
             Ok(path)
         });
-    }
-    if matches!(lower, "current_user" | "session_user") {
-        if !evaluated.is_empty() {
-            return Err(SQLError::TypeMismatch(format!(
-                "{lower} takes no arguments"
-            )));
-        }
-        let user = ctx
-            .engine
-            .map(|engine| {
-                if lower == "current_user" {
-                    engine.current_user()
-                } else {
-                    engine.session_user()
-                }
-            })
-            .transpose()?
-            .flatten()
-            .unwrap_or_else(|| "uqa".to_string());
-        return Ok(Value::Str(user));
     }
     if let Some(ty) = catalog_op.and_then(CatalogScalar::regobject_type) {
         return resolve_oid_alias(&ty, lower, evaluated, |ty, input| {
@@ -354,4 +328,37 @@ pub fn resolve_oid_alias(
     };
 
     Ok(lookup(ty, name)?.map_or(Value::Null, Value::Int))
+}
+
+pub(super) fn session_function(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+    values: &[Value],
+    ctx: &EvalContext<'_>,
+) -> Option<Result<Value>> {
+    use crate::catalog::builtin_routines::SessionFunction;
+    let (op, entry) = SessionFunction::signature(name, binding, values.len())?;
+    if entry.strict && values.iter().any(|v| matches!(v, Value::Null)) {
+        return Some(Ok(Value::Null));
+    }
+    Some(match op {
+        SessionFunction::CurrentUser | SessionFunction::SessionUser => ctx
+            .engine
+            .map(|engine| match op {
+                SessionFunction::CurrentUser => engine.current_user(),
+                _ => engine.session_user(),
+            })
+            .transpose()
+            .map(|role| {
+                Value::Str(
+                    role.flatten()
+                        .unwrap_or_else(|| uqa_core::catalog_role::INITIAL_ROLE_NAME.to_owned()),
+                )
+            }),
+        SessionFunction::ReadSetting => super::session_settings::current_setting(values, ctx),
+        SessionFunction::WriteSetting => super::session_settings::set_config(values, ctx),
+        SessionFunction::Version => super::scalar_postgres::version(values),
+        SessionFunction::Database => Ok(super::scalar_postgres::database_name()),
+        SessionFunction::Seed => super::random::set_seed(values, ctx),
+    })
 }

@@ -53,6 +53,10 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::Real, "float4"),
     (ColumnType::DoublePrecision, "float8"),
     (
+        ColumnType::Point,
+        crate::catalog::operators::OperandType::Point.catalog_name(),
+    ),
+    (
         ColumnType::Inet,
         crate::catalog::operators::OperandType::Inet.catalog_name(),
     ),

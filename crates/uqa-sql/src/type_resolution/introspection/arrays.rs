@@ -7,36 +7,21 @@
 //! `anycompatiblearray` and `anycompatible` arguments of the built-in array functions: `unknown` literals and parameters take the element type selected by the known arguments, or its array type.
 
 use super::{Binder, BindingCall, ColumnType, SQLError};
-use crate::type_resolution::functions::{compatible_array_argument, compatible_array_result_type};
-
-/// The `anycompatible` family layout of a built-in array function, named by the function whose argument roles it shares.
-pub(super) fn layout(name: &str) -> Option<(&'static str, usize)> {
-    Some(match name {
-        "array_append" => ("array_append", 2),
-        "array_prepend" => ("array_prepend", 2),
-        "array_cat" => ("array_cat", 2),
-        "array_remove" | "array_position" | "array_positions" => ("array_remove", 2),
-        "array_replace" => ("array_replace", 3),
-        _ => return None,
-    })
-}
+use crate::type_resolution::functions::compatible_array_result_type;
 
 impl Binder<'_, '_> {
     pub(super) fn coerce_compatible_array_call(
         &mut self,
         call: &mut BindingCall,
     ) -> Result<(), SQLError> {
-        if call
-            .binding
-            .as_ref()
-            .is_some_and(|binding| !binding.builtin)
-        {
-            return Ok(());
-        }
-        let name = crate::type_resolution::common::local_routine_name(&call.name);
-        let Some((family, width)) = layout(&name) else {
+        let Some(family) = crate::catalog::builtin_routines::CompatibleArrayCall::for_call(
+            &call.name,
+            call.binding.as_ref(),
+            call.arguments.len(),
+        ) else {
             return Ok(());
         };
+        let width = family.width();
         if call.arguments.len() < width {
             return Ok(());
         }
@@ -68,7 +53,7 @@ impl Binder<'_, '_> {
         let array = (*array).clone();
         for (position, ty) in known.iter().enumerate() {
             if ty.is_none() {
-                let target = if compatible_array_argument(family, position) {
+                let target = if family.is_array(position) {
                     &array
                 } else {
                     &element
@@ -76,15 +61,14 @@ impl Binder<'_, '_> {
                 self.common_cast(&mut call.arguments[position], target)?;
             }
         }
-        // `array_position(array, element, start)` takes an `integer` start position.
-        if name == "array_position" {
-            if let Some(start) = call.arguments.get_mut(2) {
+        for (position, ty) in family.fixed_parameters() {
+            if let Some(argument) = call.arguments.get_mut(position) {
                 if self
-                    .semantic(self.common_context(start))?
+                    .semantic(self.common_context(argument))?
                     .flatten()
                     .is_none()
                 {
-                    self.common_cast(start, &ColumnType::Integer)?;
+                    self.common_cast(argument, ty)?;
                 }
             }
         }

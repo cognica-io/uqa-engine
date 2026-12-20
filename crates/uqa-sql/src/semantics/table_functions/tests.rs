@@ -542,3 +542,49 @@ fn controlled_empty_function_columns_admit_only_final_names() {
     );
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn range_scalars_keep_the_selected_procedure_across_aliases() {
+    use crate::catalog::builtin_routines::bootstrap_routines_named;
+    let input =
+        RowSchema::with_qualified_types("src", vec!["txt".into()], vec![Some(ColumnType::Text)]);
+    let select = |name| {
+        super::resolve_table_function_binding(
+            &BuiltinRoutines,
+            name,
+            None,
+            &[ScalarExpr::qualified_column("src", "txt")],
+            &input,
+            &[],
+            &BuiltinRoutines,
+        )
+    };
+    let mut selected = select("pg_catalog.lower").unwrap().unwrap();
+    let text = crate::catalog::type_metadata::pg_type_oid(&ColumnType::Text);
+    let expected = bootstrap_routines_named("lower")
+        .iter()
+        .find(|decl| decl.argument_types == [text])
+        .unwrap();
+    assert_eq!(
+        selected.builtin_oid,
+        Some(expected.identity().nonzero_oid())
+    );
+    selected.name = "other.unnest".into();
+    assert_eq!(selected.scalar_source_entry().unwrap().oid, expected.oid);
+    assert!(select("other.lower").unwrap().is_none());
+    assert_eq!(
+        super::bound_table_function_empty_schema_with_control(
+            "other.unnest",
+            Some(&selected),
+            "renamed",
+            Some("src"),
+            &[],
+            1,
+            true,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .as_slice(),
+        ["src", "ordinality"]
+    );
+}

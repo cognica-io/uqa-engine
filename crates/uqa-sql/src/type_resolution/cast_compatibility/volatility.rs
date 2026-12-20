@@ -58,6 +58,7 @@ pub fn immutable_cast_type(ty: &ColumnType) -> bool {
         | ColumnType::Name
         | ColumnType::Uuid
         | ColumnType::Inet
+        | ColumnType::Point
         | ColumnType::Varchar(_)
         | ColumnType::Bpchar
         | ColumnType::Character(_)

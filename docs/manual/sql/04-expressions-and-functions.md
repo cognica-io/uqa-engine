@@ -337,6 +337,20 @@ The extraction functions are strict and immutable. Version 1 timestamps use the 
 
 `gen_random_uuid()` and `uuidv4()` accept no arguments. `uuidv7()` also accepts one `interval` argument whose declared name is `shift`; unsupported argument types, names, and arities report SQLSTATE `42883`. The three generator functions are volatile and therefore unavailable in generated expressions. UUIDv7 shifts apply interval months and days through the invoking session's `TimeZone`, followed by elapsed microseconds. PostgreSQL retains only the low 48 bits of the shifted Unix millisecond timestamp: accepted pre-1970 or distant-future shifts wrap in that field, and infinite shifts use PostgreSQL's raw timestamp conversion. These shifts need not preserve timestamp ordering. A NULL shift returns NULL; an interval operation outside the valid timestamp domain reports `22008`. Random UUID bits are not reproducible across calls.
 
+## Points
+
+Use `point(x, y)` to construct a point or cast a pair such as `'(1.25,-2)'::point`. Both coordinates use `double precision`. The first coordinate is x and the second is y.
+
+The result has type `point` and displays as `(x,y)`. A NULL coordinate makes the result NULL. A call in `FROM` contributes one column and one row even when the value is NULL.
+
+A stored point retains both coordinates. Updates and rollbacks follow the containing row. Restoring the table and its views preserves their point types.
+
+Text input accepts two comma-separated coordinates with optional surrounding parentheses. An invalid pair raises `22P02`. A coordinate outside the range of `double precision` raises `22003`.
+
+```sql execute
+SELECT p, pg_typeof(p) FROM point(1.25, -2) AS f(p);
+```
+
 ## Array functions
 
 | Functions | Purpose |

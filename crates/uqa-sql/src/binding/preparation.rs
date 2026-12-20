@@ -653,6 +653,19 @@ pub(super) fn call_input_collation(
     subqueries: &[QueryPlan],
     params: &[crate::SQLParam],
 ) -> Result<Option<crate::catalog::collations::CollationSelection>, SQLError> {
+    let arguments = source_arguments(scope, routines, name, args, input, subqueries, params)?;
+    arguments.input_collation(args.len(), None, false)
+}
+
+pub(super) fn source_arguments(
+    scope: &mut SchemaScope,
+    routines: &dyn RoutineResolution,
+    name: &str,
+    args: &[ScalarExpr],
+    input: &RowSchema,
+    subqueries: &[QueryPlan],
+    params: &[crate::SQLParam],
+) -> Result<function_calls::ObservedFunctionArguments, SQLError> {
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
@@ -660,8 +673,7 @@ pub(super) fn call_input_collation(
         scope,
         schema_expression: (),
     };
-    let arguments = analysis.observe_function_arguments(name, args, &[], input, subqueries)?;
-    arguments.input_collation(args.len(), None, false)
+    analysis.observe_function_arguments(name, args, &[], input, subqueries)
 }
 
 pub(super) fn condition_metadata(

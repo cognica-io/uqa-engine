@@ -126,6 +126,7 @@ impl ColumnType {
             Self::Name => Self::Name,
             Self::Uuid => Self::Uuid,
             Self::Inet => Self::Inet,
+            Self::Point => Self::Point,
             Self::Bpchar => Self::Bpchar,
             Self::Real => Self::Real,
             Self::DoublePrecision => Self::DoublePrecision,

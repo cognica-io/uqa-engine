@@ -53,7 +53,11 @@ fn narrow_real(value: f64) -> Result<f32> {
     Ok(narrowed)
 }
 
-fn parse_float(input: &str, width: FloatWidth, control: &ProductionControl<'_>) -> Result<f64> {
+pub(super) fn parse_float(
+    input: &str,
+    width: FloatWidth,
+    control: &ProductionControl<'_>,
+) -> Result<f64> {
     for _ in input.as_bytes().chunks(4096) {
         control.check()?;
     }

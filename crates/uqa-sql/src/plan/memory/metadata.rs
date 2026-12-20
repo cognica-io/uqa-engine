@@ -215,7 +215,7 @@ impl ObserveAllocations for ColumnType {
             Self::CommandId | Self::TupleIdentifier | Self::LogSequenceNumber => {}
             Self::Boolean | Self::Void => {}
             Self::Text | Self::RefCursor | Self::Name => {}
-            Self::Uuid | Self::Inet => {}
+            Self::Uuid | Self::Inet | Self::Point => {}
             Self::Varchar(_) => {}
             Self::Bpchar => {}
             Self::Character(_) => {}

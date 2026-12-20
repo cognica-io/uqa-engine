@@ -144,6 +144,9 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::RefCursor => f.write_str("refcursor"),
             ColumnType::Name => f.write_str("name"),
             ColumnType::Uuid => f.write_str("uuid"),
+            ColumnType::Point => {
+                f.write_str(crate::catalog::operators::OperandType::Point.catalog_name())
+            }
             ColumnType::Inet => {
                 f.write_str(crate::catalog::operators::OperandType::Inet.catalog_name())
             }

@@ -326,6 +326,7 @@ impl UQAValue {
                     | ColumnType::Xml
                     | ColumnType::TsVector
                     | ColumnType::Inet
+                    | ColumnType::Point
                     | ColumnType::PgNodeTree
                     | ColumnType::ACLItem
             ),

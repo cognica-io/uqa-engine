@@ -22,15 +22,12 @@ pub(super) fn validate_variadic_prefix(
 }
 
 pub(super) fn validate_array_call(
+    family: crate::catalog::builtin_routines::CompatibleArrayCall,
     name: &str,
     arguments: &[ScalarExpr],
     types: &[Option<&ColumnType>],
 ) -> Result<(), SQLError> {
-    let arity = match name {
-        "array_cat" | "array_append" | "array_prepend" | "array_remove" => 2,
-        "array_replace" => 3,
-        _ => return Ok(()),
-    };
+    let arity = family.arity();
     let has_argument_markers = arguments.iter().any(|argument| {
         crate::scalar_call_argument(argument)
             .is_ok_and(|argument| argument.name.is_some() || argument.explicit_variadic)

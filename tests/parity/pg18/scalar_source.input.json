@@ -1,0 +1,628 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "i1007_1",
+      "sql": "SELECT * FROM lower('A');"
+    },
+    {
+      "id": "i1007_2",
+      "sql": "SELECT * FROM lower('A') AS l(v);"
+    },
+    {
+      "id": "i1007_3",
+      "sql": "SELECT count(*) FROM now();"
+    },
+    {
+      "id": "i1007_4",
+      "sql": "SELECT * FROM regexp_split_to_array('a,b', ',');"
+    },
+    {
+      "id": "i1007_5",
+      "sql": "SELECT * FROM upper('a') WITH ORDINALITY;"
+    },
+    {
+      "id": "i1007_6",
+      "sql": "SELECT * FROM ROWS FROM (lower('A'), generate_series(1, 2));"
+    },
+    {
+      "id": "bare",
+      "sql": "SELECT * FROM pg_catalog.lower('A') l"
+    },
+    {
+      "id": "alias",
+      "sql": "SELECT g, g.v, pg_typeof(g) FROM upper('a') g(v)"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT * FROM lower(NULL) WITH ORDINALITY AS s"
+    },
+    {
+      "id": "lateral",
+      "sql": "SELECT i,g,n FROM (VALUES (1,'AB'),(2,'Cd'),(3,NULL)) AS t(i,name) CROSS JOIN LATERAL lower(name) WITH ORDINALITY AS v(g,n) ORDER BY i"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT * FROM ROWS FROM (upper('a'),lower(NULL),generate_series(2,3)) WITH ORDINALITY AS s(a,b,c,n)"
+    },
+    {
+      "id": "group",
+      "sql": "SELECT s,pg_typeof(s),s.a FROM ROWS FROM (upper('ab')) AS s(a)"
+    },
+    {
+      "id": "null_count",
+      "sql": "SELECT count(*),count(a) FROM lower(NULL) s(a)"
+    },
+    {
+      "id": "aliases",
+      "sql": "SELECT * FROM lower('ABC') AS c(a,b)"
+    },
+    {
+      "id": "definitions",
+      "sql": "SELECT * FROM lower('ABC') AS c(a text)"
+    },
+    {
+      "id": "ordinal_aliases",
+      "sql": "SELECT * FROM lower('ABC') WITH ORDINALITY AS c(a,b,c)"
+    },
+    {
+      "id": "named_args",
+      "sql": "SELECT * FROM lower(arg => 'ABC')"
+    },
+    {
+      "id": "bad_overload",
+      "sql": "SELECT * FROM lower(4)"
+    },
+    {
+      "id": "no_arguments",
+      "sql": "SELECT * FROM lower()"
+    },
+    {
+      "id": "collation",
+      "sql": "SELECT pg_collation_for(g),pg_collation_for(g.x) FROM lower('A' COLLATE \"C\") AS g(x)"
+    },
+    {
+      "id": "length",
+      "sql": "SELECT * FROM length('abc')"
+    },
+    {
+      "id": "count",
+      "sql": "SELECT * FROM count(1)"
+    },
+    {
+      "id": "abs",
+      "sql": "SELECT * FROM abs(-17)"
+    },
+    {
+      "id": "array",
+      "sql": "SELECT * FROM array_length(ARRAY[1,2,3], 1)"
+    },
+    {
+      "id": "json_scalar",
+      "sql": "SELECT * FROM jsonb_typeof('null'::jsonb)"
+    },
+    {
+      "id": "json_array_length",
+      "sql": "SELECT * FROM json_array_length('[1,2,3]') AS f"
+    },
+    {
+      "id": "numeric",
+      "sql": "SELECT * FROM scale(2.30)"
+    },
+    {
+      "id": "symbol",
+      "sql": "SELECT * FROM reverse('hello') AS r"
+    },
+    {
+      "id": "text_concat",
+      "sql": "SELECT * FROM concat('a','B')"
+    },
+    {
+      "id": "regex",
+      "sql": "SELECT * FROM regexp_replace('foo', 'o', 'A','g')"
+    },
+    {
+      "id": "skip",
+      "sql": "SELECT * FROM lower((1/0)::text) LIMIT 0"
+    },
+    {
+      "id": "error",
+      "sql": "SELECT * FROM lower((1/0)::text)"
+    },
+    {
+      "id": "ord",
+      "sql": "SELECT t,pg_typeof(t), pg_typeof(n),n FROM lower('X') WITH ORDINALITY AS v(t,n)"
+    },
+    {
+      "id": "rows2",
+      "sql": "SELECT a,b,pg_typeof(a),pg_typeof(b) FROM ROWS FROM (lower('A'), abs(4)) AS z(a,b)"
+    },
+    {
+      "id": "rows3",
+      "sql": "SELECT * FROM ROWS FROM (pg_catalog.reverse('xyz'),pg_catalog.generate_series(1,3),pg_catalog.upper(NULL::text)) WITH ORDINALITY"
+    },
+    {
+      "id": "mixed",
+      "sql": "SELECT i,x FROM generate_series(1,3) s(i), LATERAL abs(i-2) a(x) ORDER BY i"
+    },
+    {
+      "id": "count_null",
+      "sql": "SELECT count(*),count(s) FROM lower(NULL::text) s"
+    },
+    {
+      "id": "lateral_2",
+      "sql": "SELECT i,x FROM (VALUES(1),(2)) t(i) CROSS JOIN LATERAL pg_catalog.abs(t.i-2) a(x) ORDER BY i"
+    },
+    {
+      "id": "overload_float",
+      "sql": "SELECT a,pg_typeof(a) FROM abs(-1.5::float8) a"
+    },
+    {
+      "id": "overload_numeric",
+      "sql": "SELECT a,pg_typeof(a) FROM abs(-12.30::numeric) a"
+    },
+    {
+      "id": "overload_bytes",
+      "sql": "SELECT t,pg_typeof(t) FROM length('AB'::bytea) t"
+    },
+    {
+      "id": "overload_time",
+      "sql": "SELECT pg_typeof(n),n = now() FROM pg_catalog.now() n"
+    },
+    {
+      "id": "vol",
+      "sql": "SELECT count(*) FROM random()"
+    },
+    {
+      "id": "casefold",
+      "sql": "SELECT * FROM initcap('hello world')"
+    },
+    {
+      "id": "substr",
+      "sql": "SELECT * FROM pg_catalog.substr('hello',2,3)"
+    },
+    {
+      "id": "replace",
+      "sql": "SELECT * FROM replace('a', 'a', 'b')"
+    },
+    {
+      "id": "rep",
+      "sql": "SELECT * FROM repeat('xy', 2)"
+    },
+    {
+      "id": "str_arr",
+      "sql": "SELECT * FROM string_to_array('x:y',':')"
+    },
+    {
+      "id": "md5",
+      "sql": "SELECT * FROM md5('abc'::text)"
+    },
+    {
+      "id": "var",
+      "sql": "SELECT * FROM concat_ws('#','x',NULL,'y')"
+    },
+    {
+      "id": "json",
+      "sql": "SELECT x, pg_typeof(x) FROM to_jsonb(2) AS t(x)"
+    },
+    {
+      "id": "array_lower",
+      "sql": "SELECT * FROM array_lower(ARRAY[10,20],1)"
+    },
+    {
+      "id": "card",
+      "sql": "SELECT * FROM cardinality(ARRAY[10,20])"
+    },
+    {
+      "id": "anyarray",
+      "sql": "SELECT * FROM array_append(ARRAY[1,2],3)"
+    },
+    {
+      "id": "array_type",
+      "sql": "SELECT pg_typeof(v), v FROM array_cat(ARRAY[1,2],ARRAY[3]) v"
+    },
+    {
+      "id": "type",
+      "sql": "SELECT * FROM pg_typeof(42)"
+    },
+    {
+      "id": "type_text",
+      "sql": "SELECT t::text FROM pg_typeof(NULL::text) AS t"
+    },
+    {
+      "id": "date",
+      "sql": "SELECT * FROM date_bin('30 min',timestamp '2020-01-01 12:37',timestamp '2020-01-01')"
+    },
+    {
+      "id": "textout",
+      "sql": "SELECT * FROM int4out(5)"
+    },
+    {
+      "id": "out",
+      "sql": "SELECT * FROM lower(pg_catalog.upper('x'))"
+    },
+    {
+      "id": "ns_missing",
+      "sql": "SELECT * FROM unknown_schema.lower('A')"
+    },
+    {
+      "id": "denied_nested",
+      "sql": "SELECT * FROM lower(unnest(ARRAY['X']))"
+    },
+    {
+      "id": "collation_source",
+      "sql": "SELECT * FROM pg_catalog.pg_collation_for('a'::text COLLATE \"C\")"
+    },
+    {
+      "id": "collation_unknown",
+      "sql": "SELECT * FROM pg_collation_for('X')"
+    },
+    {
+      "id": "collation_int",
+      "sql": "SELECT * FROM pg_collation_for(2)"
+    },
+    {
+      "id": "col_unknown",
+      "sql": "SELECT * FROM pg_typeof('abc')"
+    },
+    {
+      "id": "row_ordinality",
+      "sql": "SELECT t,pg_typeof(t) FROM ROWS FROM (pg_typeof(1),lower('xyz')) WITH ORDINALITY AS s(t,b,n)"
+    },
+    {
+      "id": "stmt",
+      "sql": "SELECT pg_typeof(t), t = statement_timestamp() FROM pg_catalog.statement_timestamp() t"
+    },
+    {
+      "id": "txn",
+      "sql": "SELECT pg_typeof(t), t = now() FROM transaction_timestamp() t"
+    },
+    {
+      "id": "wall",
+      "sql": "SELECT pg_typeof(t), t IS NOT NULL FROM clock_timestamp() t"
+    },
+    {
+      "id": "wall_text",
+      "sql": "SELECT pg_typeof(t), t IS NOT NULL FROM timeofday() t"
+    },
+    {
+      "id": "random_value",
+      "sql": "SELECT pg_typeof(t), t >= 0.0 AND t < 1.0 FROM random() t"
+    },
+    {
+      "id": "random_range",
+      "sql": "SELECT pg_typeof(t),t FROM random(3,3) t"
+    },
+    {
+      "id": "random_null",
+      "sql": "SELECT pg_typeof(t),t IS NULL FROM random(NULL::int,3) t"
+    },
+    {
+      "id": "source_abs_range",
+      "sql": "SELECT * FROM abs(-20::bigint)"
+    },
+    {
+      "id": "regtype",
+      "sql": "SELECT * FROM pg_typeof(pg_catalog.int4out(10))"
+    },
+    {
+      "id": "out_type",
+      "sql": "SELECT pg_typeof(x),x FROM pg_catalog.int4out(10) x"
+    },
+    {
+      "id": "out_null",
+      "sql": "SELECT pg_typeof(x),x FROM int8out(NULL) x"
+    },
+    {
+      "id": "boolout",
+      "sql": "SELECT * FROM boolout(true)"
+    },
+    {
+      "id": "out_text",
+      "sql": "SELECT * FROM textout('hello')"
+    },
+    {
+      "id": "num",
+      "sql": "SELECT * FROM numeric_out(1.234::numeric)"
+    },
+    {
+      "id": "json_string",
+      "sql": "SELECT * FROM to_jsonb('x'::text)"
+    },
+    {
+      "id": "json_array",
+      "sql": "SELECT * FROM json_build_array(1,2,NULL)"
+    },
+    {
+      "id": "json_obj",
+      "sql": "SELECT * FROM jsonb_build_object('a',1)"
+    },
+    {
+      "id": "tojsonnull",
+      "sql": "SELECT * FROM to_json(null::integer)"
+    },
+    {
+      "id": "concat",
+      "sql": "SELECT * FROM concat_ws(',',1,'a')"
+    },
+    {
+      "id": "overload_array",
+      "sql": "SELECT pg_typeof(a),a FROM array_append(ARRAY[1],2147483648::bigint) a"
+    },
+    {
+      "id": "nularray",
+      "sql": "SELECT * FROM array_append(NULL, 5)"
+    },
+    {
+      "id": "textarray",
+      "sql": "SELECT * FROM array_prepend('xy',ARRAY['ab','cd'])"
+    },
+    {
+      "id": "emptyarray",
+      "sql": "SELECT * FROM array_cat(ARRAY[]::int[], ARRAY[2])"
+    },
+    {
+      "id": "repeat_null",
+      "sql": "SELECT * FROM repeat(NULL, 0)"
+    },
+    {
+      "id": "string_null",
+      "sql": "SELECT * FROM string_to_array('a,zz,,',',','zz')"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT * FROM pg_catalog.random(min=>1,max=>1)"
+    },
+    {
+      "id": "intdiv",
+      "sql": "SELECT * FROM int4div(8,2)"
+    },
+    {
+      "id": "op",
+      "sql": "SELECT * FROM int4eq(4,4)"
+    },
+    {
+      "id": "character_length",
+      "sql": "SELECT * FROM char_length('abcd')"
+    },
+    {
+      "id": "setting",
+      "sql": "SELECT pg_typeof(x), x = current_setting('server_version_num') FROM current_setting('server_version_num') x"
+    },
+    {
+      "id": "schema_source",
+      "sql": "SELECT * FROM current_schema()"
+    },
+    {
+      "id": "version_fn",
+      "sql": "SELECT pg_typeof(v),v IS NOT NULL FROM version() v"
+    },
+    {
+      "id": "regexp",
+      "sql": "SELECT * FROM regexp_match('foo','(.)')"
+    },
+    {
+      "id": "format",
+      "sql": "SELECT * FROM format('foo %s','bar')"
+    },
+    {
+      "id": "simple",
+      "sql": "SELECT * FROM sqrt(4::float8)"
+    },
+    {
+      "id": "btrim",
+      "sql": "SELECT * FROM btrim('a b ',' ')"
+    },
+    {
+      "id": "nested_0",
+      "sql": "SELECT int4out(42)"
+    },
+    {
+      "id": "nested_1",
+      "sql": "SELECT pg_catalog.int4out(42)"
+    },
+    {
+      "id": "nested_2",
+      "sql": "SELECT pg_typeof(int4out(42))"
+    },
+    {
+      "id": "nested_3",
+      "sql": "SELECT pg_typeof(pg_catalog.int4out(42))"
+    },
+    {
+      "id": "nested_4",
+      "sql": "SELECT * FROM pg_typeof(int4out(42))"
+    },
+    {
+      "id": "nested_5",
+      "sql": "SELECT * FROM pg_catalog.int4out(42)"
+    },
+    {
+      "id": "nested_6",
+      "sql": "SELECT * FROM lower(current_setting('server_encoding'))"
+    },
+    {
+      "id": "nested_7",
+      "sql": "SELECT pg_typeof(x), x = current_database() FROM current_database() x"
+    },
+    {
+      "id": "nested_9",
+      "sql": "SELECT * FROM set_config('application_name','range-test',false)"
+    },
+    {
+      "id": "nested_10",
+      "sql": "SELECT * FROM current_setting('application_name')"
+    },
+    {
+      "id": "nested_11",
+      "sql": "SELECT * FROM current_setting('uqa.test_nonexistent',true)"
+    },
+    {
+      "id": "nested_12",
+      "sql": "SELECT * FROM pg_catalog.btrim('!ABC!','!')"
+    },
+    {
+      "id": "nested_13",
+      "sql": "SELECT * FROM ltrim('!!Hi','!')"
+    },
+    {
+      "id": "nested_14",
+      "sql": "SELECT * FROM rtrim('!Hi!!','!')"
+    },
+    {
+      "id": "nested_15",
+      "sql": "SELECT * FROM array_remove(ARRAY[1,2,1],1)"
+    },
+    {
+      "id": "nested_16",
+      "sql": "SELECT * FROM array_replace(ARRAY[1,2],2,3)"
+    },
+    {
+      "id": "nested_17",
+      "sql": "SELECT * FROM array_position(ARRAY[1,2,2],2,3)"
+    },
+    {
+      "id": "nested_18",
+      "sql": "SELECT * FROM array_positions(ARRAY[1,2,2],2)"
+    },
+    {
+      "id": "nested_19",
+      "sql": "SELECT * FROM ROWS FROM (lower('A'),current_setting('server_encoding'))"
+    },
+    {
+      "id": "nested_21",
+      "sql": "SELECT * FROM pg_typeof(NULL)"
+    },
+    {
+      "id": "nested_22",
+      "sql": "SELECT * FROM pg_collation_for('a'::text)"
+    },
+    {
+      "id": "nested_23",
+      "sql": "SELECT * FROM int4out(1) AS g, LATERAL pg_typeof(g) AS x"
+    },
+    {
+      "id": "nested_24",
+      "sql": "SELECT * FROM width_bucket(5,0,10,5)"
+    },
+    {
+      "id": "nested_25",
+      "sql": "SELECT * FROM pi()"
+    },
+    {
+      "id": "nested_26",
+      "sql": "SELECT * FROM generate_series(1,2) g(i),LATERAL lower(sum(i)::text)"
+    },
+    {
+      "id": "nested_27",
+      "sql": "SELECT * FROM current_schemas(true)"
+    },
+    {
+      "id": "nested_28",
+      "sql": "SELECT * FROM pg_catalog.pg_backend_pid() t WHERE t IS NULL"
+    },
+    {
+      "id": "nested_29",
+      "sql": "SELECT * FROM setseed(0)"
+    },
+    {
+      "id": "nested_30",
+      "sql": "SELECT * FROM abs(count(*))"
+    },
+    {
+      "id": "nested_31",
+      "sql": "SELECT pg_typeof(x), x = current_database() FROM pg_catalog.current_database() x"
+    },
+    {
+      "id": "ddl",
+      "sql": "CREATE FUNCTION my_lower(text) RETURNS text AS $$ SELECT lower($1) $$ LANGUAGE SQL"
+    },
+    {
+      "id": "sr",
+      "sql": "SELECT * FROM my_lower('ABC') s"
+    },
+    {
+      "id": "sr_null",
+      "sql": "SELECT * FROM my_lower(NULL) WITH ORDINALITY AS s(a,b)"
+    },
+    {
+      "id": "privdrop",
+      "sql": "DROP FUNCTION my_lower(text)"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA app"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION app.lower(text) RETURNS text LANGUAGE SQL AS $$ SELECT 'app'::text $$"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = app, pg_catalog, public"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.lower('A')"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT * FROM lower('A')"
+    },
+    {
+      "id": "user_composite",
+      "sql": "CREATE TYPE app.pair AS (a int,b int)"
+    },
+    {
+      "id": "composite_function",
+      "sql": "CREATE FUNCTION app.val() RETURNS app.pair LANGUAGE SQL AS $$ SELECT ROW(1,2)::app.pair $$"
+    },
+    {
+      "id": "expanded",
+      "sql": "SELECT * FROM app.val() AS p(a,b)"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.lower(text) FROM PUBLIC"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE from_reader"
+    },
+    {
+      "id": "no_rights",
+      "sql": "SET ROLE from_reader"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT * FROM pg_catalog.lower('a')"
+    },
+    {
+      "id": "denied_lazy",
+      "sql": "SELECT * FROM pg_catalog.lower('a') LIMIT 0"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "restore",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.lower(text) TO PUBLIC"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP ROLE from_reader"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW app.transformed AS SELECT s FROM pg_catalog.lower('ABCDEFG'::text) AS s(item)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT s,pg_typeof(s) FROM app.transformed"
+    }
+  ]
+}

@@ -94,6 +94,9 @@ pub fn format_postgres_text_with_catalog_and_control(
     if let ColumnType::Domain { base, .. } = ty {
         return format_postgres_text_with_catalog_and_control(value, base, catalog, control);
     }
+    if matches!(ty, ColumnType::Point) {
+        return crate::expr::point_output(value, control);
+    }
     if let ColumnType::Statistics(kind) = ty {
         return crate::catalog::statistics::data::output(*kind, value, control);
     }

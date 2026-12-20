@@ -166,7 +166,12 @@ pub(super) fn validate_scalar_function(
     } = validation;
     let identity = name.to_ascii_lowercase();
     let lower = crate::semantics::builtin_function_dispatch_name(&identity);
-    if binding.and_then(|binding| binding.dispatch).is_some() {
+    if binding.and_then(|binding| binding.dispatch).is_some()
+        || crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(
+            name, binding,
+        )
+        .is_some()
+    {
         crate::scalar_type_with_resolver(expression, schema, params, resolver)?;
         return Ok(());
     }
@@ -198,7 +203,7 @@ pub(super) fn validate_scalar_function(
     ) {
         return validate_uuid_extraction_function(name, args, schema, params, resolver);
     }
-    if binding.is_none() && matches!(lower.as_ref(), "array_sort" | "array_reverse") {
+    if crate::catalog::builtin_routines::ArrayTransform::for_call(name, binding).is_some() {
         crate::scalar_type_with_resolver(expression, schema, params, resolver)?;
         return Ok(());
     }
@@ -533,7 +538,7 @@ pub(super) fn validate_table_function(
         control,
     )?;
     if let Some(crate::semantics::SelectedTableFunction::Builtin(binding)) = &selected {
-        if binding.model_scan().is_some() {
+        if binding.model_scan().is_some() || binding.scalar_source_entry().is_some() {
             return Ok(selected);
         }
         if crate::catalog::extensions::ModelReport::for_call(name, Some(binding)).is_some() {
@@ -595,36 +600,31 @@ fn builtin_scalar_function(name: &str, argument_count: usize) -> bool {
     {
         return false;
     }
-    if crate::expr::builtin_scalar_function_strictness(name, argument_count).is_some() {
+    if crate::expr::builtin_scalar_function_strictness(name, argument_count).is_some()
+        || crate::catalog::builtin_routines::SessionFunction::signature(name, None, argument_count)
+            .is_some()
+        || argument_count == 0
+            && crate::catalog::builtin_routines::SessionValue::signature(name, None).is_some()
+    {
         return true;
     }
     matches!(
         (name, argument_count),
-        (
-            "pi" | "random" | "now" | "current_timestamp" | "current_date",
-            0
-        ) | (
-            "clock_timestamp"
-                | "statement_timestamp"
-                | "transaction_timestamp"
-                | "current_time"
-                | "localtime"
-                | "localtimestamp"
-                | "timeofday"
-                | "current_database"
-                | "current_catalog"
-                | "current_user"
-                | "session_user"
-                | "gen_random_uuid"
-                | "uuidv4"
-                | "merge_action",
-            0
-        ) | ("uuidv7", 0..=1)
-            | ("setseed", 1)
+        ("pi" | "current_timestamp" | "current_date", 0)
+            | (
+                "current_time"
+                    | "localtime"
+                    | "localtimestamp"
+                    | "current_catalog"
+                    | "gen_random_uuid"
+                    | "uuidv4"
+                    | "merge_action",
+                0
+            )
+            | ("uuidv7", 0..=1)
             | ("get_byte", 2)
             | ("generate_series", 2..=3)
             | ("unnest", 1..)
-            | ("array_sample", 2)
     )
 }
 

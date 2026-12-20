@@ -12,20 +12,13 @@ use super::{
 };
 use crate::ast::FunctionDispatch;
 
-pub(super) fn eval_random_function(
-    name: &str,
-    call_args: &[(Option<String>, Value)],
-    ctx: &EvalContext<'_>,
-) -> Option<Result<Value>> {
-    if name == "random" && call_args.is_empty() {
-        let engine = ctx.engine?;
-        return match engine.random_value().map_err(SQLError::Internal) {
-            Ok(Some(value)) => Some(Ok(Value::Float(value))),
-            Ok(None) => None,
-            Err(error) => Some(Err(error)),
-        };
-    }
-    None
+pub(super) fn session_random(ctx: &EvalContext<'_>) -> Option<Result<Value>> {
+    let engine = ctx.engine?;
+    engine
+        .random_value()
+        .map_err(SQLError::Internal)
+        .transpose()
+        .map(|v| v.map(Value::Float))
 }
 
 pub(super) fn eval_dispatched_random_function(
@@ -121,6 +114,16 @@ fn ordered_bounds(call_args: &[(Option<String>, Value)]) -> Result<[&Value; 2]> 
 }
 
 fn uniform_i64(lower: i64, upper: i64, ctx: &EvalContext<'_>) -> Result<i64> {
+    uniform_range(lower, upper, || draw_u64(ctx))
+}
+
+/// Array sampling has a separate random stream from the one controlled by `setseed`.
+pub(super) fn sample_index(length: usize) -> Result<usize> {
+    let end = i64::try_from(length).map_err(|_| invalid_bounds())?;
+    usize::try_from(uniform_range(0, end - 1, independent_draw)?).map_err(|_| invalid_bounds())
+}
+
+fn uniform_range(lower: i64, upper: i64, mut draw: impl FnMut() -> Result<u64>) -> Result<i64> {
     if lower > upper {
         return Err(invalid_bounds());
     }
@@ -130,7 +133,7 @@ fn uniform_i64(lower: i64, upper: i64, ctx: &EvalContext<'_>) -> Result<i64> {
     let range = (upper as u64).wrapping_sub(lower as u64);
     let shift = range.leading_zeros();
     let offset = loop {
-        let candidate = draw_u64(ctx)? >> shift;
+        let candidate = draw()? >> shift;
         if candidate <= range {
             break candidate;
         }
@@ -144,6 +147,10 @@ fn draw_u64(ctx: &EvalContext<'_>) -> Result<u64> {
             return Ok(value);
         }
     }
+    independent_draw()
+}
+
+fn independent_draw() -> Result<u64> {
     let mut bytes = [0_u8; 8];
     getrandom::fill(&mut bytes)
         .map_err(|error| SQLError::Internal(format!("failed to obtain random bytes: {error}")))?;
@@ -171,4 +178,26 @@ fn invalid_bounds() -> SQLError {
         sqlstate: "22023".into(),
         message: "lower bound must be less than or equal to upper bound".into(),
     }
+}
+
+pub(super) fn set_seed(evaluated: &[Value], ctx: &EvalContext<'_>) -> Result<Value> {
+    let [value] = evaluated else {
+        return Err(SQLError::TypeMismatch("setseed takes 1 arg".into()));
+    };
+    let seed = super::conversion::to_f64(value)?;
+    if !seed.is_finite() || !(-1.0..=1.0).contains(&seed) {
+        return Err(SQLError::Routine {
+            sqlstate: "22023".into(),
+            message: format!("setseed parameter {seed} is out of allowed range [-1,1]"),
+        });
+    }
+    let engine = ctx
+        .engine
+        .ok_or_else(|| SQLError::Unsupported("setseed requires a logical engine session".into()))?;
+    if !engine.set_random_seed(seed).map_err(SQLError::Internal)? {
+        return Err(SQLError::Unsupported(
+            "engine hook does not provide a session random stream".into(),
+        ));
+    }
+    Ok(Value::Void)
 }

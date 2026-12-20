@@ -1,0 +1,78 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::providers::compare_full_and_incremental_restores;
+use crate::tests::providers::Provider;
+use uqa_core::Value;
+use uqa_sql::{result::format_postgres_text, ColumnType};
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn scalar_sources_keep_their_stored_calls_and_null_rows(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE names(id int PRIMARY KEY, label text);
+                 INSERT INTO names VALUES (1,'OLD'), (2,'REMOVED'), (3,'FIXED');
+                 CREATE VIEW folded AS SELECT id, t AS folded_text FROM names
+                      CROSS JOIN LATERAL pg_catalog.lower(label) AS t(value);",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE names SET label='NEW' WHERE id=1;
+                 DELETE FROM names WHERE id=2;
+                 INSERT INTO names VALUES (4,NULL);
+                 CREATE VIEW expanded AS
+                 SELECT * FROM ROWS FROM (upper('a'), generate_series(1,2))
+                      WITH ORDINALITY AS t(label, n, ord);",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql(
+                    "SELECT id,folded_text, pg_typeof(folded_text)::text AS result_type
+                   FROM folded ORDER BY id",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            let present = db
+                .sql("SELECT to_regclass('expanded') IS NOT NULL AS present", &[])
+                .unwrap()
+                .rows;
+            let expanded = (present[0]["present"] == Value::Bool(true)).then(|| {
+                db.sql("SELECT * FROM expanded ORDER BY ord", &[])
+                    .unwrap()
+                    .rows
+            });
+            (rows, expanded)
+        },
+    );
+    let text = |value: &Value| format_postgres_text(value, &ColumnType::Text, None).unwrap();
+    assert_eq!(before.0.len(), 3);
+    assert_eq!(after.0.len(), 3);
+    assert_eq!(text(&before.0[0]["folded_text"]), "old");
+    assert_eq!(text(&before.0[1]["folded_text"]), "removed");
+    assert_eq!(text(&after.0[0]["folded_text"]), "new");
+    assert_eq!(before.0[2], after.0[1]);
+    assert_eq!(after.0[2]["folded_text"], Value::Null);
+    assert_eq!(text(&after.0[2]["result_type"]), "text");
+    assert!(before.1.is_none());
+    let expanded = after.1.unwrap();
+    assert_eq!(expanded.len(), 2);
+    assert_eq!(text(&expanded[0]["label"]), "A");
+    assert_eq!(expanded[1]["label"], Value::Null);
+    assert_eq!(expanded[1]["ord"], Value::Int(2));
+}

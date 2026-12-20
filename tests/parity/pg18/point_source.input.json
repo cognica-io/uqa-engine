@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ctor",
+      "sql": "SELECT pg_catalog.point(1.0::float8,2.0::float8),point(3,4),point(NULL,2),pg_typeof(point(3,4))"
+    },
+    {
+      "id": "ctor_text",
+      "sql": "SELECT point(1.25,-2.5)::text,point(0.0,0.0)::text,point('NaN'::float8,'Infinity'::float8)"
+    },
+    {
+      "id": "typed",
+      "sql": "SELECT '( 2, 3 )'::point,'4,-5'::point,point_out(point(1,2)),ARRAY[point(1,2),NULL::point]"
+    },
+    {
+      "id": "metadata",
+      "sql": "SELECT oid,typname,typlen,typbyval,typcategory,typalign,typstorage,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid,typarray,typelem FROM pg_type WHERE oid = 'point'::regtype"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT '[1,2]'::point"
+    },
+    {
+      "id": "bad_x",
+      "sql": "SELECT '(abc,2)'::point"
+    },
+    {
+      "id": "bad_y",
+      "sql": "SELECT '(1,2,3)'::point"
+    },
+    {
+      "id": "open_end",
+      "sql": "SELECT '(1,2'::point"
+    },
+    {
+      "id": "overflow",
+      "sql": "SELECT '(1e420,2)'::point"
+    },
+    {
+      "id": "from",
+      "sql": "SELECT * FROM pg_catalog.point(2.0::double precision,3.5::double precision) WITH ORDINALITY"
+    },
+    {
+      "id": "alias",
+      "sql": "SELECT p,pg_typeof(p) FROM point(3,4) AS p(loc)"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT * FROM ROWS FROM (point(NULL,3),generate_series(1,2)) WITH ORDINALITY"
+    },
+    {
+      "id": "qualified",
+      "sql": "CREATE FUNCTION public.point(text) RETURNS text LANGUAGE sql AS $$ SELECT 'shadow'::text $$"
+    },
+    {
+      "id": "overload",
+      "sql": "SELECT * FROM ROWS FROM(public.point('abc'),pg_catalog.point(1,2),point(3,4))"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE positions(id int PRIMARY KEY, p point)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO positions VALUES(1,point(1.0,2.0)),(2,'(3.5,-1)'),(3,NULL)"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE positions SET p = point(-1,8) WHERE id=1"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW located AS SELECT t.id, t.p, r.v FROM positions t CROSS JOIN LATERAL point(t.id, 2) AS r(v)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT id,p,p::text,v,pg_typeof(p),pg_typeof(v) FROM located ORDER BY id"
+    },
+    {
+      "id": "point_precision",
+      "sql": "SELECT point(-0.0::float8,'-0'::float8),point('1.2345678901234567'::float8,'-1.2345678901234567'::float8)::text,ARRAY[point(1,2), point(3,4)]"
+    },
+    {
+      "id": "point_record",
+      "sql": "SELECT ROW(point(3.25, 7))::text,pg_typeof(a),a::text FROM unnest(ARRAY[point(1,2),NULL::point]) t(a)"
+    }
+  ]
+}

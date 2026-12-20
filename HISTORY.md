@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL preserves the `point` type of a coordinate pair in query results, function sources, tables and views. The C API exposes `UQA_TYPE_POINT` and formats the coordinates as SQL text.
 - SQL supports `date_bin` for both timestamp types and `to_timestamp(text, text)` for formatted input with time zones and fractional seconds.
 - SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
 - SQL exposes `jsonb_exists`, `jsonb_exists_any` and `jsonb_exists_all`. The corresponding operators use the same PostgreSQL procedures in queries and stored expressions.
@@ -18,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Scalar built-ins in `FROM`, `LATERAL` and `ROWS FROM` produce one row per call, including NULL results. The selected overload determines the output type, and `WITH ORDINALITY` counts that row.
 - SQL expands functions that return domains over composite types and `unnest` over composite and record arrays into fields in `FROM`. Whole-row references retain the declared type, and anonymous records require matching column definitions.
 - The Node.js in-memory `Engine` constructor rejects file paths and excess arguments before loading the native addon. It still accepts an optional extension registry.
 - `unnest(tsvector)` uses its declared OUT columns and rejects a redundant column definition list.

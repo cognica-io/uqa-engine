@@ -118,7 +118,10 @@ fn function_type_dispatch_preserves_unknown_common_types_fixed_overloads_and_bin
         ),
         (
             "array_positions",
-            vec![ScalarExpr::Literal(Value::Null)],
+            vec![
+                ScalarExpr::Literal(Value::Null),
+                ScalarExpr::Literal(Value::Null),
+            ],
             ColumnType::Array(Box::new(ColumnType::Integer)),
         ),
         (
@@ -151,19 +154,35 @@ fn function_type_dispatch_preserves_unknown_common_types_fixed_overloads_and_bin
         input_collation: None,
     };
     let args = [ScalarExpr::Literal(Value::Null)];
-    let error = resolve(
+    // A retained user procedure owns its result. The built-in resolver
+    // must leave it to the procedure catalog even when the names coincide.
+    assert!(resolve(
         "array_sort",
         Some(&binding),
         &args,
         &ColumnType::Integer,
-        &control,
+        &control
     )
-    .unwrap_err();
+    .unwrap()
+    .is_none());
+    assert!(super::super::builtin_function_type_inner(
+        "array_sort",
+        Some(&binding),
+        &args,
+        &[],
+        &crate::RowSchema::default(),
+        &[],
+        None
+    )
+    .unwrap()
+    .is_none());
+    assert_eq!(budget.used(), 0);
+    let error = resolve("array_sort", None, &args, &ColumnType::Integer, &control).unwrap_err();
     assert_eq!(error.sqlstate(), Some("42804"));
     assert_eq!(budget.used(), 0);
     let ordinary = super::super::builtin_function_type_inner(
         "array_sort",
-        Some(&binding),
+        None,
         &args,
         &[],
         &crate::RowSchema::default(),
@@ -359,7 +378,13 @@ fn legacy_vector_compatible_array_functions_return_and_bind_true_arrays() {
                 ],
             ),
         ] {
-            let result = super::super::compatible_array_result_type(name, &types, &control)
+            let family = crate::catalog::builtin_routines::CompatibleArrayCall::for_call(
+                name,
+                None,
+                types.len(),
+            )
+            .unwrap();
+            let result = super::super::compatible_array_result_type(family, &types, &control)
                 .unwrap()
                 .unwrap();
             assert_eq!(*result, array, "{name}");
@@ -373,8 +398,11 @@ fn legacy_vector_compatible_array_functions_return_and_bind_true_arrays() {
             element
         );
     }
+    let family =
+        crate::catalog::builtin_routines::CompatibleArrayCall::for_call("array_append", None, 2)
+            .unwrap();
     let result = super::super::compatible_array_result_type(
-        "array_append",
+        family,
         &[Some(ColumnType::Int2Vector), Some(ColumnType::Integer)],
         &control,
     )
@@ -446,4 +474,18 @@ fn nullif_dynamic_inputs_keep_the_original_left_result_type() {
         drop(result);
         assert_eq!(budget.used(), 0);
     }
+}
+
+#[test]
+fn array_positions_requires_both_declared_arguments() {
+    let control = ProductionControl::uncontrolled();
+    let error = resolve(
+        "array_positions",
+        None,
+        &[ScalarExpr::Literal(Value::Null)],
+        &ColumnType::Integer,
+        &control,
+    )
+    .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42883"));
 }

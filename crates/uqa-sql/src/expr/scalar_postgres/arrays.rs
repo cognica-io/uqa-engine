@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Immutable array transforms retain their output and traverse borrowed input under the invoking allowance.
+//! Array transforms retain their output and traverse borrowed input under the invoking allowance.
 
 use super::super::{
     binary::{
@@ -326,6 +326,54 @@ fn filled_elements(
         }
     }
     Ok(output.finish()?)
+}
+
+/// Draw first-dimension slices without replacement. Only indices and selected
+/// values are retained, even when array elements contain large payloads.
+pub(in crate::expr) fn sample(
+    input: &Value,
+    count: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    if matches!(input, Value::Null) || matches!(count, Value::Null) {
+        return inline(Value::Null, control);
+    }
+    let array = input
+        .array_view()
+        .ok_or_else(|| SQLError::TypeMismatch("array_sample: not an array".into()))?;
+    let length = array.elements().len();
+    let count = usize::try_from(to_i64_with_control(count, control)?)
+        .ok()
+        .filter(|count| *count <= length)
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "22023".into(),
+            message: format!("sample size must be between 0 and {length}"),
+        })?;
+    let mut elements = ProductionVec::new(*control);
+    if count != 0 {
+        let mut indices = ProductionVec::new(*control);
+        indices.reserve(length)?;
+        for index in 0..length {
+            indices.push_copy(index)?;
+        }
+        elements.reserve(count)?;
+        for offset in 0..count {
+            let chosen = offset + crate::expr::random::sample_index(length - offset)?;
+            indices.as_mut_slice().swap(offset, chosen);
+            elements.push_produced(control.copy_value(&array.elements()[indices[offset]])?)?;
+        }
+    }
+    let mut lower_bounds = ProductionVec::new(*control);
+    for (index, &bound) in array.lower_bounds().iter().enumerate() {
+        lower_bounds.push_copy(if index == 0 { 1 } else { bound })?;
+    }
+    let result = build(
+        elements.finish()?,
+        Some(lower_bounds.finish()?),
+        control,
+        "array dimensions do not match",
+    )?;
+    crate::expr::scalar_array::preserve_polymorphic_array_type(input, result, control)
 }
 
 fn trim(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {

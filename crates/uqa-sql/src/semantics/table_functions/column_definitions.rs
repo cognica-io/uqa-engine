@@ -196,6 +196,13 @@ fn builtin_result_class(
     resolver: &dyn FunctionTypeResolver,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<ResultClass, SQLError> {
+    if request
+        .binding
+        .and_then(FunctionBinding::scalar_source_entry)
+        .is_some()
+    {
+        return Ok(ResultClass::Scalar);
+    }
     let builtin =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
     if super::FixedRecordOutput::for_call(builtin.as_str(), request.binding).is_some() {

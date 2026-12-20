@@ -79,6 +79,7 @@ pub(super) enum TypeTag {
     Base = 67,
     Regoper = 68,
     Regoperator = 69,
+    Point = 70,
 }
 impl TypeTag {
     pub(super) fn decode(tag: u8) -> Result<Self, crate::SQLError> {
@@ -153,6 +154,7 @@ impl TypeTag {
             67 => Self::Base,
             68 => Self::Regoper,
             69 => Self::Regoperator,
+            70 => Self::Point,
             _ => return Err(super::invalid("column type tag")),
         })
     }

@@ -109,6 +109,10 @@ mod scalar_core;
 pub(crate) use scalar_core::binds_input_collation_by_name;
 mod scalar_dispatch;
 mod scalar_geospatial;
+pub(crate) use scalar_geospatial::{
+    datum_bytes as point_datum_bytes, from_datum_bytes as point_from_datum_bytes, make_point,
+    output as point_output,
+};
 mod scalar_helpers;
 mod scalar_json;
 mod scalar_math;
@@ -187,7 +191,8 @@ pub use in_range::{in_range, in_range_with_engine};
 #[cfg(test)]
 use scalar_dispatch::eval_scalar_function;
 pub(crate) use scalar_helpers::append_sql_literal;
-use scalar_helpers::{point_xy, typeof_value};
+pub(crate) use scalar_helpers::point_xy;
+use scalar_helpers::typeof_value;
 pub use scalar_helpers::{quote_ident, quote_ident_with_control, quote_literal_with_control};
 pub use statement_cancellation::{
     check_statement_cancellation, statement_cancellation, StatementCancellationScope,

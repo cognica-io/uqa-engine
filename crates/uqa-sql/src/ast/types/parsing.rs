@@ -234,6 +234,7 @@ impl ColumnType {
             "name" => Ok(Self::Name),
             "uuid" => Ok(Self::Uuid),
             "inet" => Ok(Self::Inet),
+            "point" => Ok(Self::Point),
             "varchar" | "character varying" => {
                 numbers::character_type(Self::Varchar(None), modifier, control, work).await
             }

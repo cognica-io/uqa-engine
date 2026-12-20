@@ -23,6 +23,7 @@ pub(super) fn read(
                         | ColumnType::Name
                         | ColumnType::Interval
                         | ColumnType::TimeTz
+                        | ColumnType::Point
                         | ColumnType::Uuid
                 )
         })
@@ -96,6 +97,10 @@ pub(super) fn read_bytes(
         .get(..16)
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or_else(|| corrupt("invalid datum length"))?;
+    if ty == Some(&ColumnType::Point) {
+        let (text, memory) = crate::expr::point_from_datum_bytes(&bytes, control)?.into_parts();
+        return Ok(control.finish(Value::Str(text), memory)?);
+    }
     if ty == Some(&ColumnType::Uuid) {
         let (text, memory) =
             crate::expr::uuid::format_uuid_with_control(bytes, control)?.into_parts();

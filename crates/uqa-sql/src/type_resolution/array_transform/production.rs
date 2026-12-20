@@ -9,8 +9,8 @@
 use super::{
     ambiguous_function, named_argument_name, named_argument_value,
     resolve_builtin_type_with_control, undefined_function, user_argument_types, ColumnType,
-    FunctionBinding, FunctionDispatch, FunctionTypeResolver, Produced, ProductionControl,
-    ProductionVec, ResolvedFunctionOverload, SQLError, ScalarExpr, Value,
+    FunctionBinding, FunctionTypeResolver, Produced, ProductionControl, ProductionVec,
+    ResolvedFunctionOverload, SQLError, ScalarExpr, Value,
 };
 
 pub(super) enum OwnedSelection {
@@ -55,7 +55,9 @@ pub(super) fn select_overload_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<OwnedSelection, SQLError> {
     control.check()?;
-    if binding.and_then(|binding| binding.dispatch) == Some(FunctionDispatch::ArraySortJson) {
+    if binding.is_some()
+        && crate::catalog::builtin_routines::ArrayTransform::for_call(name, binding).is_some()
+    {
         return resolve_builtin_type_with_control(name, args, argument_types, control)
             .map(OwnedSelection::Builtin);
     }

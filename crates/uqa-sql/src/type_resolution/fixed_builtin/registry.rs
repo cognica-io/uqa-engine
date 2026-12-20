@@ -16,6 +16,14 @@ pub(crate) enum ArgumentObservation {
 }
 
 impl ArgumentObservation {
+    pub(crate) fn selected(dispatch: Option<FunctionDispatch>) -> Option<Self> {
+        match dispatch? {
+            FunctionDispatch::TypeOf { .. } => Some(Self::Type),
+            FunctionDispatch::CollationFor { .. } => Some(Self::Collation),
+            _ => None,
+        }
+    }
+
     fn type_of(ty: Option<&ColumnType>) -> FunctionDispatch {
         FunctionDispatch::TypeOf {
             type_oid: ty.map_or(ExpressionPseudoType::Unknown as u32, Self::type_oid),
@@ -213,6 +221,24 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
 }
 
 static DYNAMIC_SIGNATURES: &[Declaration] = &[
+    Declaration {
+        names: &[crate::catalog::builtin_routines::POINT.name],
+        overloads: || {
+            static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
+                std::sync::LazyLock::new(|| {
+                    [Signature::new(
+                        const { &[ColumnType::DoublePrecision, ColumnType::DoublePrecision] },
+                        ColumnType::Point,
+                    )
+                    .with_catalog_oid(
+                        crate::catalog::builtin_routines::POINT
+                            .identity()
+                            .nonzero_oid(),
+                    )]
+                });
+            overloads!(&*SIGNATURES, 1)
+        },
+    },
     Declaration {
         names: &["pg_collation_for"],
         overloads: || {

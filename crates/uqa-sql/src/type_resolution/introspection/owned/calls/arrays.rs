@@ -8,9 +8,7 @@
 
 use super::{ColumnType, FunctionDispatch, OwnedBinder, OwnedBindingCall, SQLError};
 use crate::type_resolution::{
-    common::unknown_input,
-    concatenation,
-    functions::{compatible_array_argument, compatible_array_result_type},
+    common::unknown_input, concatenation, functions::compatible_array_result_type,
 };
 
 impl OwnedBinder<'_> {
@@ -18,13 +16,14 @@ impl OwnedBinder<'_> {
         &self,
         mut call: OwnedBindingCall,
     ) -> Result<OwnedBindingCall, SQLError> {
-        if call.binding().is_some_and(|binding| !binding.builtin) {
-            return Ok(call);
-        }
-        let name = self.local_name(call.name())?;
-        let Some((family, width)) = super::super::super::arrays::layout(&name) else {
+        let Some(family) = crate::catalog::builtin_routines::CompatibleArrayCall::for_call(
+            call.name(),
+            call.binding(),
+            call.arguments().len(),
+        ) else {
             return Ok(call);
         };
+        let width = family.width();
         if call.arguments().len() < width {
             return Ok(call);
         }
@@ -50,7 +49,7 @@ impl OwnedBinder<'_> {
         };
         for (position, ty) in known.iter().enumerate() {
             if ty.is_none() {
-                let target = if compatible_array_argument(family, position) {
+                let target = if family.is_array(position) {
                     &*array
                 } else {
                     element
@@ -60,16 +59,16 @@ impl OwnedBinder<'_> {
                 })?;
             }
         }
-        if &*name == "array_position" {
-            if let Some(start) = call.arguments().get(2) {
+        for (position, ty) in family.fixed_parameters() {
+            if let Some(argument) = call.arguments().get(position) {
                 if self
                     .context
-                    .semantic(self.context.common_context(start))?
+                    .semantic(self.context.common_context(argument))?
                     .flatten()
                     .is_none()
                 {
-                    call = call.map_argument(2, &self.context.control, |argument| {
-                        self.common_cast(argument, &ColumnType::Integer)
+                    call = call.map_argument(position, &self.context.control, |argument| {
+                        self.common_cast(argument, ty)
                     })?;
                 }
             }

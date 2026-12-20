@@ -160,6 +160,47 @@ pub(crate) fn table_function_columns(
     })
 }
 
+fn scalar_types<'a>(
+    entry: &'static crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry,
+    request: TableFunctionTypeRequest<'_>,
+    input: &RowSchema,
+    params: &[SQLParam],
+    resolver: &dyn FunctionTypeResolver,
+    control: &ProductionControl<'a>,
+) -> Result<Types<'a>, SQLError> {
+    let mut output = ProductionVec::new(*control);
+    let inputs = || {
+        crate::function_call_argument_signature_with_control(
+            request.args,
+            input,
+            params,
+            Some(resolver),
+            control,
+        )
+    };
+    let ty = if let Some(direct) = crate::catalog::builtin_routines::ArrayResult::selected(entry) {
+        let argument = request
+            .binding
+            .and_then(|binding| binding.invocation.as_deref())
+            .map_or(Some(0), |call| {
+                call.argument_positions.iter().position(|&slot| slot == 0)
+            })
+            .ok_or_else(|| SQLError::Internal("missing polymorphic array input".into()))?;
+        direct.resolve(inputs()?.1.get(argument).and_then(Option::as_ref), control)?
+    } else if let Some(family) =
+        crate::catalog::builtin_routines::CompatibleArrayCall::selected(entry)
+            .filter(|f| f.returns_array())
+    {
+        crate::type_resolution::compatible_array_result_type(family, &inputs()?.1, control)?
+    } else {
+        let oid = u32::try_from(entry.return_type)
+            .map_err(|_| SQLError::Internal("invalid procedure result OID".into()))?;
+        crate::catalog::type_metadata::builtin_routine_type_with_control(oid, control)?
+    };
+    push_type(&mut output, ty, control)?;
+    Ok(output)
+}
+
 fn builtin_types<'a>(
     routines: &dyn RoutineResolution,
     request: TableFunctionTypeRequest<'_>,
@@ -168,6 +209,12 @@ fn builtin_types<'a>(
     resolver: &dyn FunctionTypeResolver,
     control: &ProductionControl<'a>,
 ) -> Result<Types<'a>, SQLError> {
+    if let Some(entry) = request
+        .binding
+        .and_then(crate::ast::FunctionBinding::scalar_source_entry)
+    {
+        return scalar_types(entry, request, input, params, resolver, control);
+    }
     let name =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
     if let Some(bound) = request

@@ -21,6 +21,7 @@ pub use columns::{
 mod production;
 mod record;
 pub(crate) use record::FixedRecordOutput;
+mod scalar;
 mod selection;
 mod types;
 pub use production::{

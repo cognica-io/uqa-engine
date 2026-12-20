@@ -8,7 +8,10 @@
 
 use super::conversion::to_f64_with_control;
 use super::{point_xy, Result, SQLError, Value};
-use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use crate::catalog::builtin_routines::POINT;
+use uqa_core::memory::{Produced, ProductionControl};
+
+const POINT_NAME: &str = POINT.name;
 
 pub(super) fn eval_geospatial_functions_with_control(
     name: &str,
@@ -16,7 +19,7 @@ pub(super) fn eval_geospatial_functions_with_control(
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
     const NAMES: &[&str] = &[
-        "point",
+        POINT_NAME,
         "st_distance",
         "st_within",
         "st_dwithin",
@@ -31,20 +34,19 @@ pub(super) fn eval_geospatial_functions_with_control(
             // -------------------------------------------------------------
             // Geospatial primitives (point, distance, within, dwithin)
             // -------------------------------------------------------------
-            "point" => {
-                if args.len() != 2 {
-                    return Err(SQLError::TypeMismatch("point takes 2 args".into()));
-                }
-                let x = to_f64_with_control(&args[0], control)?;
-                let y = to_f64_with_control(&args[1], control)?;
-                let mut values = ProductionVec::new(*control);
-                for value in [x, y] {
-                    values.push_produced(
-                        control.finish(Value::Float(value), control.empty_reservation())?,
-                    )?;
-                }
-                let (values, memory) = values.finish()?.into_parts();
-                return Ok(control.finish(Value::List(values), memory)?);
+            POINT_NAME => {
+                let [x, y] = args else {
+                    return Err(SQLError::BadArity {
+                        name: POINT.name.into(),
+                        expected: POINT.argument_types.len().to_string(),
+                        actual: args.len(),
+                    });
+                };
+                return make_point(
+                    to_f64_with_control(x, control)?,
+                    to_f64_with_control(y, control)?,
+                    control,
+                );
             }
             "st_distance" => {
                 if args.len() != 2 {
@@ -76,6 +78,86 @@ pub(super) fn eval_geospatial_functions_with_control(
         };
         Ok(control.finish(value, control.empty_reservation())?)
     })())
+}
+
+pub(crate) fn make_point(
+    x: f64,
+    y: f64,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    // The SQL array owner treats a list as another dimension. Keep both
+    // coordinates in one scalar using the round-trippable float8 format.
+    let (text, memory) = pair_text(x, y, control)?.into_parts();
+    Ok(control.finish(Value::Str(text), memory)?)
+}
+
+fn pair_text(x: f64, y: f64, control: &ProductionControl<'_>) -> Result<Produced<String>> {
+    let x = uqa_core::format_float_pg_with_control(x, control)?;
+    let y = uqa_core::format_float_pg_with_control(y, control)?;
+    Ok(control.format(format_args!("({},{})", &*x, &*y))?)
+}
+
+pub(super) fn coordinates(input: &str, control: &ProductionControl<'_>) -> Result<(f64, f64)> {
+    use super::floating::{parse_float, FloatWidth};
+    let invalid = || SQLError::Routine {
+        sqlstate: "22P02".into(),
+        message: format!("invalid input syntax for type {}: \"{input}\"", POINT.name),
+    };
+    control.check()?;
+    let pair = input.trim_ascii();
+    let pair = match pair.strip_prefix('(') {
+        Some(inner) => inner.strip_suffix(')').ok_or_else(invalid)?,
+        None => pair,
+    };
+    let (x, y) = pair.split_once(',').ok_or_else(invalid)?;
+    let coordinate = |s: &str| {
+        parse_float(s, FloatWidth::DoublePrecision, control).map_err(|error| {
+            if error.sqlstate() == Some("22P02") {
+                invalid()
+            } else {
+                error
+            }
+        })
+    };
+    Ok((coordinate(x)?, coordinate(y)?))
+}
+
+pub(super) fn cast(value: &Value, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+    let (x, y) = match value {
+        Value::Str(input) | Value::FixedChar(input) => coordinates(input, control)?,
+        _ => point_xy(value, control)?,
+    };
+    make_point(x, y, control)
+}
+
+pub(crate) fn output(value: &Value, control: &ProductionControl<'_>) -> Result<Produced<String>> {
+    if let Value::Str(text) = value {
+        return Ok(control.copy_text(text)?);
+    }
+    let (x, y) = point_xy(value, control)?;
+    pair_text(x, y, control)
+}
+
+pub(crate) fn datum_bytes(
+    value: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<[u8; 2 * size_of::<f64>()]> {
+    let (x, y) = point_xy(value, control)?;
+    let mut bytes = [0; 2 * size_of::<f64>()];
+    let (first, second) = bytes.split_at_mut(size_of::<f64>());
+    first.copy_from_slice(&x.to_le_bytes());
+    second.copy_from_slice(&y.to_le_bytes());
+    Ok(bytes)
+}
+
+pub(crate) fn from_datum_bytes(
+    bytes: &[u8; 2 * size_of::<f64>()],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<String>> {
+    let [x, y] = bytes.as_chunks::<{ size_of::<f64>() }>().0 else {
+        unreachable!("two double precision coordinates")
+    };
+    pair_text(f64::from_le_bytes(*x), f64::from_le_bytes(*y), control)
 }
 
 #[cfg(test)]

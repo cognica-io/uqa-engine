@@ -17,7 +17,7 @@ use crate::semantics::sets::placement::SetPlacement;
 use crate::type_resolution::ResolvedFunctionOverload;
 use uqa_core::memory::{OwnedProductionControl, Produced, ProductionVec};
 
-pub(super) struct ObservedFunctionArguments {
+pub(in crate::binding) struct ObservedFunctionArguments {
     pub(super) values: AnalysisVec<ExpressionType>,
     pub(super) names: Produced<Vec<Option<String>>>,
     pub(super) variadic: bool,
@@ -30,6 +30,17 @@ pub(super) struct ObservedFunctionModifiers {
 }
 
 impl ObservedFunctionArguments {
+    pub(in crate::binding) fn observe_argument(
+        &self,
+        binding: &mut FunctionBinding,
+        observation: Option<crate::type_resolution::ArgumentObservation>,
+    ) {
+        if let (Some(observer), [argument]) = (observation, &self.values[..]) {
+            let collation = u32::try_from(argument.derivation.oid()).expect("collation identity");
+            binding.dispatch = Some(observer.bind(argument.ty.as_deref(), collation));
+        }
+    }
+
     pub(super) fn types(&self) -> Result<Produced<Vec<Option<ColumnType>>>, SQLError> {
         let control = self.control.control();
         let mut output = ProductionVec::new(control);
@@ -48,7 +59,7 @@ impl ObservedFunctionArguments {
     }
 
     /// `PostgreSQL`'s `inputcollid` for these coerced arguments, as `assign_collations_walker` merges the call's children: an explicit collation wins, a non-default implicit collation beats the default, and conflicting implicit collations leave zero. A collatable argument without a collation also leaves zero. A WITHIN GROUP call merges its direct arguments, and its aggregated argument only when it is the only one; a hypothetical-set call merges none of its paired arguments. `None` records that no argument is collatable.
-    pub(super) fn input_collation(
+    pub(in crate::binding) fn input_collation(
         &self,
         direct: usize,
         kind: Option<Kind>,
@@ -99,7 +110,7 @@ enum FunctionSource {
 
 pub(super) struct SelectedFunctionArguments {
     fixed_parameters: Option<&'static [ColumnType]>,
-    observation: Option<crate::type_resolution::ArgumentObservation>,
+    pub(super) observation: Option<crate::type_resolution::ArgumentObservation>,
     pub(super) overload: Option<Produced<ResolvedFunctionOverload>>,
     positions: Option<Produced<Vec<usize>>>,
     source: FunctionSource,
@@ -678,10 +689,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let selected = if let Some(selected) = selection.overload {
             let (mut selected, memory) = selected.into_parts();
             selected.binding.input_collation = input_collation;
-            if let (Some(observer), [argument]) = (selection.observation, &arguments.values[..]) {
-                let collation =
-                    u32::try_from(argument.derivation.oid()).expect("collation identity");
-                selected.binding.dispatch = Some(observer.bind(argument.ty.as_deref(), collation));
+            arguments.observe_argument(&mut selected.binding, selection.observation);
+            if binding.is_none() && crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry::type_output_for_call(name,Some(&selected.binding)).is_some() {
+                self.parameters.retain_builtin_selection(expression,selected.binding.clone_with_control(&control)?)?;
             }
             Some(control.finish(selected, memory)?)
         } else {

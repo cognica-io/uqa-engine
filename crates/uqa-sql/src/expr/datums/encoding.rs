@@ -76,6 +76,9 @@ pub(crate) fn encode<'a>(
                 length: bytes.len(),
             })
         }
+        (value, ColumnType::Point) => Ok(EncodedDatum::inline(&crate::expr::point_datum_bytes(
+            value, control,
+        )?)),
         (Value::Str(text), ColumnType::Uuid) => Ok(EncodedDatum::inline(
             &crate::expr::uuid::parse_uuid_bytes(text)?,
         )),

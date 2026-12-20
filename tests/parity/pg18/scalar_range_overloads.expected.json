@@ -1,0 +1,2005 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT pg_catalog.acos(0.0::float8) AS expression, src.value FROM pg_catalog.acos(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "1.5707963267948966",
+              "1.5707963267948966"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "acos"
+    },
+    {
+      "sql": "SELECT pg_catalog.age(timestamp '2024-01-02', timestamp '2024-01-01') AS expression, src.value FROM pg_catalog.age(timestamp '2024-01-02', timestamp '2024-01-01') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1186,
+            1186
+          ],
+          "rows": [
+            [
+              "1 day",
+              "1 day"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "age"
+    },
+    {
+      "sql": "SELECT pg_catalog.array_fill(2, ARRAY[2]) AS expression, src.value FROM pg_catalog.array_fill(2, ARRAY[2]) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "{2,2}",
+              "{2,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_fill"
+    },
+    {
+      "sql": "SELECT pg_catalog.ascii('F') AS expression, src.value FROM pg_catalog.ascii('F') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "70",
+              "70"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ascii"
+    },
+    {
+      "sql": "SELECT pg_catalog.asin(0.0::float8) AS expression, src.value FROM pg_catalog.asin(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "asin"
+    },
+    {
+      "sql": "SELECT pg_catalog.atan(0.0::float8) AS expression, src.value FROM pg_catalog.atan(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "atan"
+    },
+    {
+      "sql": "SELECT pg_catalog.atan2(0.0::float8, 1.0::float8) AS expression, src.value FROM pg_catalog.atan2(0.0::float8, 1.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "atan2"
+    },
+    {
+      "sql": "SELECT pg_catalog.ceil(2.34::numeric) AS expression, src.value FROM pg_catalog.ceil(2.34::numeric) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1700,
+            1700
+          ],
+          "rows": [
+            [
+              "3",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ceil"
+    },
+    {
+      "sql": "SELECT pg_catalog.ceiling(0.6::float8) AS expression, src.value FROM pg_catalog.ceiling(0.6::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ceiling"
+    },
+    {
+      "sql": "SELECT pg_catalog.chr(65) AS expression, src.value FROM pg_catalog.chr(65) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "A",
+              "A"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "chr"
+    },
+    {
+      "sql": "SELECT pg_catalog.cos(0::float8) AS expression, src.value FROM pg_catalog.cos(0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cos"
+    },
+    {
+      "sql": "SELECT pg_catalog.cosh(0::float8) AS expression, src.value FROM pg_catalog.cosh(0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cosh"
+    },
+    {
+      "sql": "SELECT pg_catalog.decode('7f', 'hex') AS expression, src.value FROM pg_catalog.decode('7f', 'hex') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            17,
+            17
+          ],
+          "rows": [
+            [
+              "\\x7f",
+              "\\x7f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "decode"
+    },
+    {
+      "sql": "SELECT pg_catalog.degrees(0.0::float8) AS expression, src.value FROM pg_catalog.degrees(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "degrees"
+    },
+    {
+      "sql": "SELECT pg_catalog.encode('abc'::bytea, 'hex') AS expression, src.value FROM pg_catalog.encode('abc'::bytea, 'hex') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "616263",
+              "616263"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "encode"
+    },
+    {
+      "sql": "SELECT pg_catalog.exp(0.0::float8) AS expression, src.value FROM pg_catalog.exp(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "exp"
+    },
+    {
+      "sql": "SELECT pg_catalog.factorial(5::bigint) AS expression, src.value FROM pg_catalog.factorial(5::bigint) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1700,
+            1700
+          ],
+          "rows": [
+            [
+              "120",
+              "120"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "factorial"
+    },
+    {
+      "sql": "SELECT pg_catalog.floor(4.6::numeric) AS expression, src.value FROM pg_catalog.floor(4.6::numeric) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1700,
+            1700
+          ],
+          "rows": [
+            [
+              "4",
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "floor"
+    },
+    {
+      "sql": "SELECT pg_catalog.isfinite(date 'infinity') AS expression, src.value FROM pg_catalog.isfinite(date 'infinity') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "isfinite"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_insert('[1,3]'::jsonb, ARRAY['1'], '2'::jsonb) AS expression, src.value FROM pg_catalog.jsonb_insert('[1,3]'::jsonb, ARRAY['1'], '2'::jsonb) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            3802,
+            3802
+          ],
+          "rows": [
+            [
+              "[1, 2, 3]",
+              "[1, 2, 3]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_insert"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_pretty('[1,2]'::jsonb) AS expression, src.value FROM pg_catalog.jsonb_pretty('[1,2]'::jsonb) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "[\n    1,\n    2\n]",
+              "[\n    1,\n    2\n]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_pretty"
+    },
+    {
+      "sql": "SELECT pg_catalog.jsonb_set('{}'::jsonb, ARRAY['foo'], '1'::jsonb) AS expression, src.value FROM pg_catalog.jsonb_set('{}'::jsonb, ARRAY['foo'], '1'::jsonb) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            3802,
+            3802
+          ],
+          "rows": [
+            [
+              "{\"foo\": 1}",
+              "{\"foo\": 1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_set"
+    },
+    {
+      "sql": "SELECT pg_catalog.left('abc',2) AS expression, src.value FROM pg_catalog.left('abc',2) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "ab",
+              "ab"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "left"
+    },
+    {
+      "sql": "SELECT pg_catalog.ln(1.0::float8) AS expression, src.value FROM pg_catalog.ln(1.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ln"
+    },
+    {
+      "sql": "SELECT pg_catalog.log(100.0::float8) AS expression, src.value FROM pg_catalog.log(100.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "log"
+    },
+    {
+      "sql": "SELECT pg_catalog.log10(100.0::float8) AS expression, src.value FROM pg_catalog.log10(100.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "log10"
+    },
+    {
+      "sql": "SELECT pg_catalog.lpad('a',3,'b') AS expression, src.value FROM pg_catalog.lpad('a',3,'b') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "bba",
+              "bba"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lpad"
+    },
+    {
+      "sql": "SELECT pg_catalog.make_date(2026,7,11) AS expression, src.value FROM pg_catalog.make_date(2026,7,11) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1082,
+            1082
+          ],
+          "rows": [
+            [
+              "2026-07-11",
+              "2026-07-11"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_date"
+    },
+    {
+      "sql": "SELECT pg_catalog.make_interval(0,0,0,1,2,3,4) AS expression, src.value FROM pg_catalog.make_interval(0,0,0,1,2,3,4) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1186,
+            1186
+          ],
+          "rows": [
+            [
+              "1 day 02:03:04",
+              "1 day 02:03:04"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_interval"
+    },
+    {
+      "sql": "SELECT pg_catalog.make_timestamp(2026,7,11,12,15,0) AS expression, src.value FROM pg_catalog.make_timestamp(2026,7,11,12,15,0) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1114,
+            1114
+          ],
+          "rows": [
+            [
+              "2026-07-11 12:15:00",
+              "2026-07-11 12:15:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_timestamp"
+    },
+    {
+      "sql": "SELECT pg_catalog.overlaps(timestamp '2024-01-01',timestamp '2024-01-03',timestamp '2024-01-02', timestamp '2024-01-04') AS expression, src.value FROM pg_catalog.overlaps(timestamp '2024-01-01',timestamp '2024-01-03',timestamp '2024-01-02', timestamp '2024-01-04') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overlaps"
+    },
+    {
+      "sql": "SELECT pg_catalog.overlay('abc','!',2,1) AS expression, src.value FROM pg_catalog.overlay('abc','!',2,1) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "a!c",
+              "a!c"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overlay"
+    },
+    {
+      "sql": "SELECT pg_catalog.position('a','bca') AS expression, src.value FROM pg_catalog.position('a','bca') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "position"
+    },
+    {
+      "sql": "SELECT pg_catalog.radians(0.0::float8) AS expression, src.value FROM pg_catalog.radians(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "radians"
+    },
+    {
+      "sql": "SELECT pg_catalog.right('abc',2) AS expression, src.value FROM pg_catalog.right('abc',2) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "bc",
+              "bc"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "right"
+    },
+    {
+      "sql": "SELECT pg_catalog.round(1.5::float8) AS expression, src.value FROM pg_catalog.round(1.5::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "round"
+    },
+    {
+      "sql": "SELECT pg_catalog.rpad('a',3,'b') AS expression, src.value FROM pg_catalog.rpad('a',3,'b') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "abb",
+              "abb"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rpad"
+    },
+    {
+      "sql": "SELECT pg_catalog.sign(-4::float8) AS expression, src.value FROM pg_catalog.sign(-4::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "-1",
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sign"
+    },
+    {
+      "sql": "SELECT pg_catalog.sin(0.0::float8) AS expression, src.value FROM pg_catalog.sin(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sin"
+    },
+    {
+      "sql": "SELECT pg_catalog.sinh(0.0::float8) AS expression, src.value FROM pg_catalog.sinh(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sinh"
+    },
+    {
+      "sql": "SELECT pg_catalog.split_part('a:b',':',2) AS expression, src.value FROM pg_catalog.split_part('a:b',':',2) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "b",
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "split_part"
+    },
+    {
+      "sql": "SELECT pg_catalog.strpos('abc','b') AS expression, src.value FROM pg_catalog.strpos('abc','b') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "strpos"
+    },
+    {
+      "sql": "SELECT pg_catalog.tan(0.0::float8) AS expression, src.value FROM pg_catalog.tan(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "tan"
+    },
+    {
+      "sql": "SELECT pg_catalog.tanh(0.0::float8) AS expression, src.value FROM pg_catalog.tanh(0.0::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "tanh"
+    },
+    {
+      "sql": "SELECT pg_catalog.to_char(timestamp '2001-02-03','YYYY-MM-DD') AS expression, src.value FROM pg_catalog.to_char(timestamp '2001-02-03','YYYY-MM-DD') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "2001-02-03",
+              "2001-02-03"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "to_char"
+    },
+    {
+      "sql": "SELECT pg_catalog.to_number('42','99') AS expression, src.value FROM pg_catalog.to_number('42','99') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1700,
+            1700
+          ],
+          "rows": [
+            [
+              "42",
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "to_number"
+    },
+    {
+      "sql": "SELECT pg_catalog.translate('abcdef','ace','XYZ') AS expression, src.value FROM pg_catalog.translate('abcdef','ace','XYZ') AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "XbYdZf",
+              "XbYdZf"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "translate"
+    },
+    {
+      "sql": "SELECT pg_catalog.trim_array(ARRAY[1,2,3],1) AS expression, src.value FROM pg_catalog.trim_array(ARRAY[1,2,3],1) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "{1,2}",
+              "{1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "trim_array"
+    },
+    {
+      "sql": "SELECT pg_catalog.trunc(2.2::float8) AS expression, src.value FROM pg_catalog.trunc(2.2::float8) AS src(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "expression",
+            "value"
+          ],
+          "type_oids": [
+            701,
+            701
+          ],
+          "rows": [
+            [
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "trunc"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.array_sample(ARRAY[1],1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sample"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_sample"
+    },
+    {
+      "sql": "SELECT * FROM array_fill(NULL::text, ARRAY[2])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_fill"
+          ],
+          "type_oids": [
+            1009
+          ],
+          "rows": [
+            [
+              "{NULL,NULL}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_fill"
+    },
+    {
+      "sql": "SELECT * FROM trim_array(NULL::integer[], 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "trim_array"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_trim"
+    },
+    {
+      "sql": "SELECT * FROM make_interval()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "make_interval"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "00:00:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_interval_defaults"
+    },
+    {
+      "sql": "SELECT * FROM make_interval(days => 3)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "make_interval"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "3 days"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_interval_named"
+    },
+    {
+      "sql": "SELECT * FROM make_interval(mins => 8, months => 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "make_interval"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              "1 mon 00:08:00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "make_interval_named_other"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (chr(NULL::integer),lpad('a',2),rpad('a',2),log(NULL::numeric)) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "chr",
+            "lpad",
+            "rpad",
+            "log",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            1700,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              " a",
+              "a ",
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_nested"
+    },
+    {
+      "sql": "CREATE ROLE range_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "roles"
+    },
+    {
+      "sql": "SET ROLE range_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "use_role"
+    },
+    {
+      "sql": "SELECT current_user,session_user, v.* FROM ROWS FROM (pg_catalog.current_user(),pg_catalog.session_user(),pg_catalog.getpgusername()) AS v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "current_user",
+            "session_user",
+            "current_user",
+            "session_user",
+            "getpgusername"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "range_reader",
+              "uqa",
+              "range_reader",
+              "uqa",
+              "range_reader"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_roles"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "DROP ROLE range_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "CREATE FUNCTION public.chr(text) RETURNS text LANGUAGE SQL AS $$ SELECT 'shadow'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (public.chr('test'),pg_catalog.chr(66),chr(67))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "chr",
+            "chr",
+            "chr"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "shadow",
+              "B",
+              "C"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_call"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.to_number(NULL::text, '99')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_number"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "typed_null"
+    },
+    {
+      "sql": "CREATE FUNCTION public.getpgusername() RETURNS name LANGUAGE SQL AS $$ SELECT 'local'::name $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_local"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (public.getpgusername(), pg_catalog.getpgusername())",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "getpgusername",
+            "getpgusername"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "local",
+              "uqa"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "role_namespace"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (array_sample(ARRAY[4,3],0), trim_array(ARRAY['a','b'],1))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sample",
+            "trim_array"
+          ],
+          "type_oids": [
+            1007,
+            1009
+          ],
+          "rows": [
+            [
+              "{}",
+              "{a}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "analytic"
+    },
+    {
+      "sql": "SELECT * FROM to_number('XV', 'RN')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "to_number"
+          ],
+          "type_oids": [
+            1700
+          ],
+          "rows": [
+            [
+              "15"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "number_roman"
+    },
+    {
+      "sql": "SELECT * FROM array_fill(NULL, ARRAY[1])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "could not determine polymorphic type because input has type unknown",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown_array"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.array_sample(NULL::text[], 1) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sample",
+            "ordinality"
+          ],
+          "type_oids": [
+            1009,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_alias"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.make_interval(days => NULL::int)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "make_interval"
+          ],
+          "type_oids": [
+            1186
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty_variance"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.jsonb_set('[]', ARRAY['0'], '4')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "jsonb_set"
+          ],
+          "type_oids": [
+            3802
+          ],
+          "rows": [
+            [
+              "[4]"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_default"
+    },
+    {
+      "sql": "SELECT pg_catalog.array_sort(descending=>true, \"array\"=>ARRAY[1,2]) AS x, f.v FROM pg_catalog.array_sort(descending=>true, \"array\"=>ARRAY[1,2]) AS f(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "v"
+          ],
+          "type_oids": [
+            1007,
+            1007
+          ],
+          "rows": [
+            [
+              "{2,1}",
+              "{2,1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort_named"
+    },
+    {
+      "sql": "SELECT * FROM array_sort(nulls_first=>true, \"array\"=>ARRAY[2,NULL,3,1], descending=>false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sort"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{NULL,1,2,3}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sort_3"
+    },
+    {
+      "sql": "SELECT * FROM array_reverse(ARRAY[1,2])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_reverse"
+          ],
+          "type_oids": [
+            1007
+          ],
+          "rows": [
+            [
+              "{2,1}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reverse_arg"
+    },
+    {
+      "sql": "CREATE FUNCTION public.array_sort(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT $1 + 1 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_sort"
+    },
+    {
+      "sql": "SELECT public.array_sort(1),a,b FROM ROWS FROM (public.array_sort(2), pg_catalog.array_sort(ARRAY[2,1])) t(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "array_sort",
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23,
+            1007
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "{1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_sort_result"
+    }
+  ]
+}

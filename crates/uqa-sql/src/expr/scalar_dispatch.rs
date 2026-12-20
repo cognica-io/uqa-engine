@@ -165,6 +165,7 @@ fn eval_array_comparison_with_context(
     }
 }
 
+#[cfg(test)]
 pub(super) fn eval_generated_scalar_function_with_context(
     name: &str,
     args: &[Value],
@@ -175,7 +176,7 @@ pub(super) fn eval_generated_scalar_function_with_context(
     evaluate_with_context(name, args, control, context, collation, false)
 }
 
-fn evaluate_with_context(
+pub(super) fn evaluate_with_context(
     name: &str,
     args: &[Value],
     control: &ProductionControl<'_>,
@@ -189,8 +190,15 @@ fn evaluate_with_context(
         return value;
     }
     let name = crate::semantics::native_routine_candidate(name);
+    if session_functions {
+        if let [array, count] = args {
+            if name == crate::catalog::builtin_routines::ARRAY_SAMPLE.name {
+                return super::scalar_postgres::sample(array, count, control);
+            }
+        }
+    }
     if session_functions && name == "uuidv7" {
-        return Ok(control.finish(super::uuid::eval_uuid_v7(args, Some(context))?, None)?);
+        return Ok(control.retain_external_value(super::uuid::eval_uuid_v7(args, Some(context))?)?);
     }
     if let Some(result) = session_temporal(name, args, context, control) {
         return result;
@@ -254,14 +262,15 @@ fn evaluate_families(
             return result;
         }
     }
-    if session.is_some() {
+    if let Some(context) = session {
         let catalog = collation.catalog;
         let value = super::scalar_math::random_value(name)
             .or_else(|| super::scalar_temporal::eval_session_temporal(name, args))
             .or_else(|| super::scalar_json::eval_session_json(name, args, catalog))
+            .or_else(|| super::call_dispatch::session_function(name, None, args, context))
             .or_else(|| super::scalar_postgres::eval_session_postgres(name, args));
         if let Some(value) = value {
-            return Ok(control.finish(value?, control.empty_reservation())?);
+            return Ok(control.retain_external_value(value?)?);
         }
     }
     Err(SQLError::UnknownFunction(name.to_string()))

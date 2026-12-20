@@ -203,6 +203,12 @@ fn convert_value(
             None,
             control,
         ),
+        ColumnType::Point => cast_value_from_with_control(
+            &value,
+            crate::catalog::operators::OperandType::Point.catalog_name(),
+            None,
+            control,
+        ),
         ColumnType::Varchar(Some(length)) => character_value(&value, *length, false, control),
         ColumnType::Bpchar => {
             text_value(value_to_text_with_control(&value, control)?, true, control)

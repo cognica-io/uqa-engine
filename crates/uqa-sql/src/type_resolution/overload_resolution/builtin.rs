@@ -296,6 +296,7 @@ fn resolve_bootstrap_scalar(
     let entries = crate::catalog::builtin_routines::bootstrap_candidates(name, binding, control)?;
     if !entries.iter().any(|entry| {
         crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
+            || entry.output_type().is_some()
             || crate::catalog::operators::procedure_oid(entry.oid).is_some()
     }) || binding.is_none()
         && resolver

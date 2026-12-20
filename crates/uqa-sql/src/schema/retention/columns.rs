@@ -153,6 +153,7 @@ impl<'a> Walker<'a> {
             | ColumnType::Name
             | ColumnType::Uuid
             | ColumnType::Inet
+            | ColumnType::Point
             | ColumnType::Varchar(_)
             | ColumnType::Bpchar
             | ColumnType::Character(_)

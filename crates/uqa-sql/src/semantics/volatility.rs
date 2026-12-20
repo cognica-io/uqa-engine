@@ -178,6 +178,14 @@ fn normalized_builtin_volatility(
     {
         return operation.volatility();
     }
+    use crate::catalog::builtin_routines::{SessionFunction, SessionValue};
+    if let Some(entry) = SessionFunction::signature(identity, binding, argument_count)
+        .map(|(_, entry)| entry)
+        .or_else(|| SessionValue::signature(identity, binding).map(|(_, entry)| entry))
+    {
+        return FunctionVolatility::from_catalog_code(entry.volatility)
+            .expect("session procedure volatility");
+    }
     if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
         identity,
         binding,
@@ -261,21 +269,13 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "typeof"
                 | "to_char"
                 | "to_number"
-                | "now"
                 | "current_date"
                 | "current_time"
                 | "current_timestamp"
                 | "localtime"
                 | "localtimestamp"
-                | "statement_timestamp"
-                | "transaction_timestamp"
-                | "current_setting"
-                | "version"
                 | "pg_listening_channels"
-                | "current_database"
                 | "current_catalog"
-                | "current_user"
-                | "session_user"
                 | "list_analyzers"
                 | "fts_index_stats"
                 | "pg_char_to_encoding"
@@ -315,12 +315,15 @@ fn builtin_overload_is_stable(
 fn builtin_is_volatile(name: &str, binding: Option<&FunctionBinding>) -> bool {
     super::functions::NativeFunctionEffect::resolve(name, binding).is_some()
         || matches!(
+            crate::catalog::builtin_routines::ArrayResult::for_call(name, binding),
+            Some(crate::catalog::builtin_routines::ArrayResult::Sample)
+        )
+        || matches!(
             name,
             "set_config"
             | "pg_sleep"
             | "pg_sleep_for"
             | "pg_sleep_until"
-            | "array_sample"
             | "clock_timestamp"
             | "timeofday"
             | "gen_random_uuid"

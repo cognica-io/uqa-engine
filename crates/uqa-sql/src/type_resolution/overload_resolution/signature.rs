@@ -235,7 +235,7 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
         if parameters.accepts_polymorphic_types() {
             let compatible = match declared.as_str() {
                 "any" | "anyelement" | "anycompatible" => Some(true),
-                "anyarray" => Some(matches!(
+                "anyarray" | "anycompatiblearray" => Some(matches!(
                     base_type(actual_type),
                     ColumnType::Array(_)
                         | ColumnType::AnyArray

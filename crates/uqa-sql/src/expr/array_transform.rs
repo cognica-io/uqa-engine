@@ -32,24 +32,12 @@ pub fn argument_positions_with_control(
 ) -> Result<Option<Produced<Vec<usize>>>> {
     control.check()?;
     validate_named_argument_order_with_control(argument_names.iter().copied(), control)?;
-    let function = name
-        .get(..11)
-        .filter(|prefix| prefix.eq_ignore_ascii_case("pg_catalog."))
-        .map_or(name, |_| &name[11..]);
-    let parameter_names: &[Option<&str>] = if argument_names.len() == 1
-        && (function.eq_ignore_ascii_case("array_reverse")
-            || function.eq_ignore_ascii_case("array_sort"))
-    {
-        &[None]
-    } else if function.eq_ignore_ascii_case("array_sort") {
-        match argument_names.len() {
-            2 => &[Some("array"), Some("descending")],
-            3 => &[Some("array"), Some("descending"), Some("nulls_first")],
-            _ => return Ok(None),
-        }
-    } else {
+    let Some(signature) = crate::catalog::builtin_routines::ArrayTransform::for_call(name, None)
+        .and_then(|kind| kind.signature(argument_names.len()))
+    else {
         return Ok(None);
     };
+    let parameter_names = signature.argument_names;
     let mut occupied = [false; 3];
     let mut positions = ProductionVec::new(*control);
     positions.reserve(argument_names.len())?;
@@ -58,13 +46,14 @@ pub fn argument_positions_with_control(
         let position = if let Some(argument_name) = argument_name {
             parameter_names
                 .iter()
-                .position(|candidate| *candidate == Some(*argument_name))
+                .position(|candidate| *candidate == *argument_name)
         } else {
             let position = positional;
             positional += 1;
             Some(position)
         };
-        let Some(position) = position.filter(|position| *position < parameter_names.len()) else {
+        let Some(position) = position.filter(|position| *position < signature.argument_types.len())
+        else {
             return Ok(None);
         };
         if occupied[position] {
@@ -73,7 +62,7 @@ pub fn argument_positions_with_control(
         occupied[position] = true;
         positions.push_copy(position)?;
     }
-    Ok(occupied[..parameter_names.len()]
+    Ok(occupied[..signature.argument_types.len()]
         .iter()
         .all(|slot| *slot)
         .then(|| positions.finish())

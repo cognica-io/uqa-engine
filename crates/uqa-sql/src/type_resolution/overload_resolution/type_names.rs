@@ -103,6 +103,7 @@ pub(in crate::type_resolution) const fn builtin_canonical_type_name(
         ColumnType::Bytea => "bytea",
         ColumnType::Uuid => "uuid",
         ColumnType::Inet => crate::catalog::operators::OperandType::Inet.catalog_name(),
+        ColumnType::Point => crate::catalog::operators::OperandType::Point.catalog_name(),
         ColumnType::Json => "json",
         ColumnType::Xml => "xml",
         ColumnType::JsonB => "jsonb",

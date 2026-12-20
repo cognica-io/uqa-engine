@@ -249,8 +249,7 @@ fn user_argument_types(
 }
 
 pub(crate) fn is_function(name: &str) -> bool {
-    let local = local_name(name);
-    local.eq_ignore_ascii_case("array_sort") || local.eq_ignore_ascii_case("array_reverse")
+    crate::catalog::builtin_routines::ArrayTransform::for_call(name, None).is_some()
 }
 
 pub(super) fn bind_call(
@@ -392,12 +391,6 @@ pub(super) fn bind_call_in_place_with_control(
     }
     control.check()?;
     Ok(())
-}
-
-fn local_name(name: &str) -> &str {
-    name.get(..11)
-        .filter(|prefix| prefix.eq_ignore_ascii_case("pg_catalog."))
-        .map_or(name, |_| &name[11..])
 }
 
 fn named_argument_name(expression: &ScalarExpr) -> Option<&str> {

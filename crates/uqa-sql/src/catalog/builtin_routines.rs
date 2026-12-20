@@ -76,6 +76,36 @@ pub fn native_foreign_handlers() -> impl Iterator<Item = BuiltinRoutineCatalogEn
 }
 
 impl BuiltinRoutineCatalogEntry {
+    pub(crate) fn type_output_for_call(
+        name: &str,
+        binding: Option<&crate::ast::FunctionBinding>,
+    ) -> Option<&'static crate::ColumnType> {
+        operation_for_call(
+            name,
+            binding,
+            |oid| bootstrap_routine_by_oid(oid)?.output_type(),
+            |name| {
+                lookup_catalog_name(name, |local| {
+                    bootstrap_routines_named(local)
+                        .iter()
+                        .find_map(|entry| entry.output_type())
+                })
+            },
+        )
+    }
+
+    /// The output function is a property of the input type in `pg_type`.
+    pub(crate) fn output_type(self) -> Option<&'static crate::ColumnType> {
+        let [argument] = self.argument_types else {
+            return None;
+        };
+        if self.return_type != crate::ast::ExpressionPseudoType::CString as i64 {
+            return None;
+        }
+        let ty = super::type_metadata::builtin_scalar_type(u32::try_from(*argument).ok()?)?;
+        (super::type_metadata::pg_type_routine_oids(ty).output == self.oid).then_some(ty)
+    }
+
     const fn aggregate(self) -> Option<&'static super::aggregates::signatures::Procedure> {
         if matches!(self.kind.as_bytes(), b"a") {
             super::aggregates::signatures::by_oid(self.oid)
@@ -100,12 +130,21 @@ impl BuiltinRoutineCatalogEntry {
         {
             return SQL_LANGUAGE as i64;
         }
-        match self.oid {
-            1215 | 1348 | 1384 | 1810 | 1811 | 1993 | 2074 | 3935 | 3936 | 1296 | 1298 | 1426
-            | 1848 | 2003 | 2004 | 2546 | 2547 | 2548 | 2549 | 2550 | 2631 | 5023 => {
-                SQL_LANGUAGE as i64
-            }
-            _ => INTERNAL_LANGUAGE as i64,
+        if matches!(
+            self.oid,
+            1215 | 1348 | 1384 | 1810 | 1811 | 1993 | 2003 | 2004 | 2074 | 3935 | 3936
+        ) || self.declared_sql_body().is_some()
+        {
+            SQL_LANGUAGE as i64
+        } else {
+            INTERNAL_LANGUAGE as i64
+        }
+    }
+
+    const fn declared_sql_body(self) -> Option<&'static str> {
+        match operator_support::sql_body(self.oid) {
+            Some(body) => Some(body),
+            None => scalar_signatures::sql_body(self.oid),
         }
     }
 
@@ -120,7 +159,7 @@ impl BuiltinRoutineCatalogEntry {
             1811 => (1374, 25, 100),
             3935 => return Some(sleep_bodies::PG_SLEEP_FOR_SQL_BODY.into()),
             3936 => return Some(sleep_bodies::PG_SLEEP_UNTIL_SQL_BODY.into()),
-            _ => return operator_support::sql_body(self.oid).map(str::to_owned),
+            _ => return self.declared_sql_body().map(str::to_owned),
         };
         let mut body = String::from(BIT_LENGTH_SQL_BODY_PREFIX);
         body.push_str(&function_oid.to_string());
@@ -370,7 +409,11 @@ pub(super) const FALSE_TRIPLE: (usize, Option<&str>) = (
 );
 
 mod arrays;
+pub(crate) use arrays::{ArrayResult, ArrayTransform, CompatibleArrayCall, SAMPLE as ARRAY_SAMPLE};
+mod session;
+pub(crate) use session::SessionFunction;
 mod clock_and_case;
+pub(crate) use clock_and_case::SessionValue;
 mod conversions;
 pub(crate) mod definitions;
 mod enums;
@@ -390,6 +433,8 @@ mod ranges;
 mod records;
 mod regular_expressions;
 mod scalar;
+pub(crate) use scalar::POINT;
+mod scalar_signatures;
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
@@ -549,6 +594,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     ],
     &ACCESS_METHOD_HANDLERS,
     operator_support::ROUTINES,
+    scalar_signatures::ROUTINES,
     conversions::ROUTINES,
     text_search::ROUTINES,
     substrings::ROUTINES,
@@ -562,6 +608,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
         super::aggregates::signatures::Procedure::entry
     ),
     windows::ROUTINES,
+    session::ROUTINES,
     clock_and_case::ROUTINES,
     numeric::ROUTINES,
     temporal::ROUTINES,
