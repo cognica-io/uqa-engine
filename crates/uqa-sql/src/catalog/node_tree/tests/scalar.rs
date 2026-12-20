@@ -18,10 +18,36 @@ fn replace(node: &mut Node, name: &str, value: Field) {
         .1 = value;
 }
 
+fn bit_string(text: &str) -> Value {
+    use crate::expr::bit_string::{input_with_control, BitStringKind};
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    Value::BitString(
+        input_with_control(text, BitStringKind::Varying, -1, &control)
+            .unwrap()
+            .into_uncontrolled()
+            .unwrap(),
+    )
+}
+
+#[test]
+fn bit_constant_payload_preserves_logical_length_and_packed_bytes() {
+    for ty in [ColumnType::Bit(None), ColumnType::VarBit(None)] {
+        for input in ["", "10100", "001100110001"] {
+            let node = values::constant(&bit_string(input), &ty).unwrap();
+            assert_eq!(
+                values::catalog_text(&node, None).unwrap().as_deref(),
+                Some(input)
+            );
+        }
+    }
+}
+
 #[test]
 fn scalar_datums_reject_truncated_overlong_and_inconsistent_layouts() {
     for (ty, value) in [
         (ColumnType::Bytea, Value::Bytes(vec![0, 255])),
+        (ColumnType::Bit(None), bit_string("")),
+        (ColumnType::VarBit(None), bit_string("010100011")),
         (
             ColumnType::TupleIdentifier,
             Value::TupleIdentifier(uqa_core::TupleIdentifier {

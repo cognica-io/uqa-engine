@@ -47,21 +47,7 @@ pub(in crate::expr) fn evaluate(
             } else {
                 -*count
             };
-            let start = offset.div_euclid(8);
-            let remainder = offset.rem_euclid(8) as u32;
-            let bytes = left.as_bytes();
-            let read = |index: i64| {
-                usize::try_from(index)
-                    .ok()
-                    .and_then(|i| bytes.get(i))
-                    .copied()
-                    .unwrap_or(0)
-            };
-            map_bytes(left, control, |index, _| {
-                let from = start + index as i64;
-                let pair = u16::from_be_bytes([read(from), read(from + 1)]);
-                (pair >> (8 - remainder)) as u8
-            })?
+            shifted(left, offset, left.bit_len(), control)?
         }
         _ => {
             return Err(SQLError::Internal(
@@ -78,11 +64,46 @@ fn map_bytes(
     control: &ProductionControl<'_>,
     mut transform: impl FnMut(usize, u8) -> u8,
 ) -> Result<Produced<BitStringValue>> {
+    build_bytes(input.bit_len(), control, |index| {
+        transform(index, input.as_bytes()[index])
+    })
+}
+
+fn build_bytes(
+    length: u32,
+    control: &ProductionControl<'_>,
+    mut byte: impl FnMut(usize) -> u8,
+) -> Result<Produced<BitStringValue>> {
     let mut bytes = ProductionVec::new(*control);
-    bytes.reserve(input.as_bytes().len())?;
-    for (index, byte) in input.as_bytes().iter().copied().enumerate() {
-        bytes.push_copy(transform(index, byte))?;
+    let count = length.div_ceil(u8::BITS) as usize;
+    bytes.reserve(count)?;
+    for index in 0..count {
+        bytes.push_copy(byte(index))?;
     }
-    clear_padding(bytes.as_mut_slice(), input.bit_len());
-    finish_bits(bytes, input.bit_len(), control)
+    clear_padding(bytes.as_mut_slice(), length);
+    finish_bits(bytes, length, control)
+}
+
+/// Copy a packed window starting at a signed bit offset. Shifts retain the original
+/// length and zero-fill outside the source. Substrings pass the clipped length.
+pub(in crate::expr) fn shifted(
+    input: &BitStringValue,
+    offset: i64,
+    length: u32,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<BitStringValue>> {
+    let start = offset.div_euclid(8);
+    let remainder = offset.rem_euclid(8) as u32;
+    let read = |index: i64| {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| input.as_bytes().get(i))
+            .copied()
+            .unwrap_or(0)
+    };
+    build_bytes(length, control, |index| {
+        let from = start + index as i64;
+        let pair = u16::from_be_bytes([read(from), read(from + 1)]);
+        (pair >> (8 - remainder)) as u8
+    })
 }

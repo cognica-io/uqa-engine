@@ -374,6 +374,28 @@ fn substring(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
     } else {
         i64::MAX
     };
+    let bounds = |count: i64| (start.clamp(1, count + 1) - 1, end.clamp(1, count + 1) - 1);
+    let decoded;
+    let source = match &args[0] {
+        Value::Datum(datum)
+            if matches!(
+                crate::catalog::type_metadata::builtin_scalar_type(datum.type_oid()),
+                Some(crate::ColumnType::Bit(_) | crate::ColumnType::VarBit(_))
+            ) =>
+        {
+            decoded = crate::expr::datums::read_with_control(datum, control)?;
+            &*decoded
+        }
+        value => value,
+    };
+    if let Value::BitString(source) = source {
+        let (first, last) = bounds(i64::from(source.bit_len()));
+        let length = u32::try_from(last - first).expect("substring clipped to the source");
+        let (bits, memory) =
+            crate::expr::bit_string::operators::shifted(source, first, length, control)?
+                .into_parts();
+        return Ok(control.finish(Value::BitString(bits), memory)?);
+    }
     if end < 1 {
         return if crate::expr::datums::is_bytea(&args[0]) {
             plain(Value::Bytes(Vec::new()), control)
@@ -391,12 +413,11 @@ fn substring(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
         Some(payload) => payload.bytes().len(),
         None => character_count(source.as_ref().expect("text substring"), control)?,
     } as i64;
-    let first = start.max(1).min(count + 1);
-    let last = end.clamp(1, count + 1);
+    let (first, last) = bounds(count);
     if let Some(payload) = binary {
         let mut output = ProductionVec::new(*control);
         if last > first {
-            for byte in &payload.bytes()[(first - 1) as usize..(last - 1) as usize] {
+            for byte in &payload.bytes()[first as usize..last as usize] {
                 output.push_copy(*byte)?;
             }
         }
@@ -407,7 +428,7 @@ fn substring(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
     if last <= first {
         return string(control.copy_text("")?, control);
     }
-    slice(&source, (first - 1) as usize, (last - 1) as usize, control)
+    slice(&source, first as usize, last as usize, control)
 }
 
 fn left_or_right(

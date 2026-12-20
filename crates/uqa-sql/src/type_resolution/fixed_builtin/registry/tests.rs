@@ -15,7 +15,22 @@ fn descriptors_keep_overloaded_aliases_named_defaults_and_signature_order() {
     assert_eq!(lookup("PG_CATALOG.ABS").unwrap().1.len(), 6);
     assert_eq!(lookup("generate_series").unwrap().1.len(), 9);
     assert_eq!(lookup("substr").unwrap().1.len(), 4);
-    assert_eq!(lookup("substring").unwrap().1.len(), 6);
+    let (_, substring) = lookup("substring").unwrap();
+    let declared = crate::catalog::builtin_routines::bootstrap_routines_named("substring");
+    assert_eq!(substring.len(), declared.len());
+    for arity in [2, 3] {
+        let fixed = substring
+            .iter()
+            .find(|signature| {
+                signature.argument_types.len() == arity
+                    && signature.argument_types[0] == ColumnType::Bit(None)
+            })
+            .expect("bit substring");
+        assert_eq!(fixed.return_type, ColumnType::Bit(None));
+        assert!(fixed.argument_types[1..]
+            .iter()
+            .all(|ty| ty == &ColumnType::Integer));
+    }
     assert_eq!(lookup("pow").unwrap().0, "pow");
     assert_eq!(lookup("power").unwrap().0, "power");
     assert!(lookup("public.abs").is_none());

@@ -209,3 +209,45 @@ fn bit_string_failures_release_partial_input_and_preserve_cancellation_owners() 
         assert_eq!(budget.used(), 0);
     }
 }
+
+#[test]
+fn packed_windows_retain_only_the_selected_bits() {
+    let text = "001101001100011110101";
+    let unlimited = ProductionControl::uncontrolled();
+    let source = input_with_control(text, BitStringKind::Varying, -1, &unlimited).unwrap();
+    let header = BitStringValue::retained_header_bytes();
+    let token = CancellationToken::new();
+    for start in 0..=text.len() {
+        for end in start..=text.len() {
+            let length = end - start;
+            let required = header + length.div_ceil(8);
+            let budget = MemoryBudget::new(required);
+            let control = ProductionControl::new(&budget, &token, &token);
+            let window =
+                operators::shifted(&source, start as i64, length as u32, &control).unwrap();
+            assert_eq!(window.reserved_bytes(), required);
+            assert_eq!(
+                &**output_with_control(&window, &unlimited).unwrap(),
+                &text[start..end]
+            );
+            drop(window);
+            assert_eq!(budget.used(), 0);
+        }
+    }
+    let budget = MemoryBudget::new(header + 1);
+    let control = ProductionControl::new(&budget, &token, &token);
+    assert_eq!(
+        operators::shifted(&source, 5, 9, &control)
+            .unwrap_err()
+            .sqlstate(),
+        Some("53200")
+    );
+    token.cancel();
+    assert_eq!(
+        operators::shifted(&source, 5, 1, &control)
+            .unwrap_err()
+            .sqlstate(),
+        Some("57014")
+    );
+    assert_eq!(budget.used(), 0);
+}
