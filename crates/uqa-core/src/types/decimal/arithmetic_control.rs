@@ -40,6 +40,12 @@ pub(super) fn checked<T>(result: Calculation<T>) -> Result<Option<T>, ValueReten
     }
 }
 
+#[derive(Clone, Copy)]
+enum Division {
+    Rounded(Option<u32>),
+    Truncated,
+}
+
 impl DecimalValue {
     pub fn checked_add_with_control(
         &self,
@@ -191,7 +197,7 @@ impl DecimalValue {
         result_scale: u32,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
-        checked(self.divide_controlled(rhs, Some(result_scale), control))
+        checked(self.divide_controlled(rhs, Division::Rounded(Some(result_scale)), control))
     }
 
     pub fn checked_div_postgres_with_control(
@@ -199,21 +205,33 @@ impl DecimalValue {
         rhs: &Self,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
-        checked(self.divide_controlled(rhs, None, control))
+        checked(self.divide_controlled(rhs, Division::Rounded(None), control))
+    }
+
+    /// The integral quotient, with truncation toward zero at the exact coefficient boundary.
+    pub fn checked_div_trunc_with_control(
+        &self,
+        rhs: &Self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
+        checked(self.divide_controlled(rhs, Division::Truncated, control))
     }
 
     fn divide_controlled(
         &self,
         rhs: &Self,
-        result_scale: Option<u32>,
+        mode: Division,
         control: &ProductionControl<'_>,
     ) -> Calculation<Produced<Self>> {
         control.check()?;
-        if result_scale.is_some_and(|scale| scale > MAX_FRACTIONAL_DIGITS) || rhs.is_zero() {
+        if matches!(mode, Division::Rounded(Some(scale)) if scale > MAX_FRACTIONAL_DIGITS) {
             return Err(Failure::Invalid);
         }
         if self.is_nan() || rhs.is_nan() || (self.is_infinite() && rhs.is_infinite()) {
             return special(DecimalRepr::NaN, control);
+        }
+        if rhs.is_zero() {
+            return Err(Failure::Invalid);
         }
         if self.is_infinite() {
             return infinity(self.sign() * rhs.sign(), control);
@@ -234,9 +252,12 @@ impl DecimalValue {
         else {
             unreachable!("special numeric handled above")
         };
-        let result_scale = match result_scale {
-            Some(scale) => scale,
-            None => postgres_div_scale(self, rhs, control)?.min(MAX_FRACTIONAL_DIGITS),
+        let result_scale = match mode {
+            Division::Rounded(Some(scale)) => scale,
+            Division::Rounded(None) => {
+                postgres_div_scale(self, rhs, control)?.min(MAX_FRACTIONAL_DIGITS)
+            }
+            Division::Truncated => 0,
         };
         let shift =
             i64::from(*divisor_scale) + i64::from(result_scale) - i64::from(*dividend_scale);
@@ -261,11 +282,11 @@ impl DecimalValue {
                 coefficient::multiply(&divisor, &power, control)?,
             )
         };
-        finite_big(
-            divide_rounded(&numerator, &denominator, control)?,
-            result_scale,
-            control,
-        )
+        let quotient = match mode {
+            Division::Rounded(_) => divide_rounded(&numerator, &denominator, control)?,
+            Division::Truncated => coefficient::divide(&numerator, &denominator, control)?,
+        };
+        finite_big(quotient, result_scale, control)
     }
 
     pub fn checked_rem_with_control(
@@ -291,6 +312,47 @@ impl DecimalValue {
         if rhs.is_infinite() {
             return Ok(self.clone_with_control(control)?);
         }
+        self.aligned_integers(rhs, control, |left, right, control| {
+            Ok(coefficient::remainder(left, right, control)?)
+        })
+    }
+
+    pub fn checked_gcd_with_control(
+        &self,
+        rhs: &Self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
+        checked(self.aligned_integers(rhs, control, greatest_common_divisor))
+    }
+
+    pub fn checked_lcm_with_control(
+        &self,
+        rhs: &Self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, ValueRetentionError> {
+        checked(self.aligned_integers(rhs, control, |left, right, control| {
+            if left.is_zero() || right.is_zero() {
+                return Ok(coefficient::from_i64(0, control)?);
+            }
+            let gcd = greatest_common_divisor(left, right, control)?;
+            let reduced = coefficient::divide(left, &gcd, control)?;
+            let multiple = coefficient::multiply(&reduced, right, control)?;
+            Ok(coefficient::absolute(&multiple, control)?)
+        }))
+    }
+
+    // Each unit of either aligned integer is 10^(-scale). Remainder, GCD and LCM retain this unit.
+    fn aligned_integers(
+        &self,
+        rhs: &Self,
+        control: &ProductionControl<'_>,
+        operation: impl FnOnce(
+            &BigInt,
+            &BigInt,
+            &ProductionControl<'_>,
+        ) -> Calculation<Produced<BigInt>>,
+    ) -> Calculation<Produced<Self>> {
+        control.check()?;
         let (
             DecimalRepr::Finite {
                 coefficient: left,
@@ -302,14 +364,14 @@ impl DecimalValue {
             },
         ) = (self.repr(), rhs.repr())
         else {
-            unreachable!("special numeric handled above")
+            return special(DecimalRepr::NaN, control);
         };
         let scale = (*left_scale).max(*right_scale);
         let (left, right) = (left.big(), right.big());
         let left_aligned = aligned(&left, *left_scale, scale, control)?;
         let right_aligned = aligned(&right, *right_scale, scale, control)?;
         finite_big(
-            coefficient::remainder(
+            operation(
                 left_aligned.as_deref().unwrap_or(&left),
                 right_aligned.as_deref().unwrap_or(&right),
                 control,
@@ -318,6 +380,21 @@ impl DecimalValue {
             control,
         )
     }
+}
+
+fn greatest_common_divisor(
+    left: &BigInt,
+    right: &BigInt,
+    control: &ProductionControl<'_>,
+) -> Calculation<Produced<BigInt>> {
+    let mut a = coefficient::absolute(left, control)?;
+    let mut b = coefficient::absolute(right, control)?;
+    while !b.is_zero() {
+        let remainder = coefficient::remainder(&a, &b, control)?;
+        a = b;
+        b = remainder;
+    }
+    Ok(a)
 }
 
 /// A finite value from a kernel's arbitrary-precision result; a result that fits a word retains no limb allocation.

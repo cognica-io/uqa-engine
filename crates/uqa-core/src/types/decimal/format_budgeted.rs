@@ -71,16 +71,11 @@ impl DecimalValue {
             }
         };
         let digits = coefficient_digits_with_control(coefficient, control)?;
-        let mut removed = 0;
-        if canonical {
-            for digit in digits.iter().take(scale) {
-                control.check()?;
-                if *digit != 0 {
-                    break;
-                }
-                removed += 1;
-            }
-        }
+        let removed = if canonical {
+            fractional_zeros(&digits, scale, control)?
+        } else {
+            0
+        };
         let scale = scale - removed;
         let digits = &digits[removed..];
         let length = digits
@@ -123,6 +118,21 @@ fn push_digits(
         output.push(char::from(b'0' + digit))?;
     }
     Ok(())
+}
+
+/// Count removable fractional zeros in least-significant-first digits of a nonzero value.
+pub(super) fn fractional_zeros(
+    digits: &[u8],
+    scale: usize,
+    control: &ProductionControl<'_>,
+) -> Result<usize, ValueRetentionError> {
+    for (index, digit) in digits.iter().take(scale).enumerate() {
+        control.check()?;
+        if *digit != 0 {
+            return Ok(index);
+        }
+    }
+    Ok(scale.min(digits.len()))
 }
 
 /// The decimal digits of the coefficient's magnitude, least significant first; zero has one digit.

@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::{canonical_finite_parts, DecimalRepr, DecimalValue};
+use super::{DecimalRepr, DecimalValue};
 
 impl DecimalValue {
     pub fn to_sql_string(&self) -> String {
@@ -27,11 +27,11 @@ impl DecimalValue {
 
     /// Normalized base-10 coefficient and scale. The coefficient is returned as text because `PostgreSQL` numeric coefficients exceed primitive integer widths.
     pub fn canonical_parts(&self) -> (String, u32) {
-        match self.repr() {
-            DecimalRepr::Finite { coefficient, scale } => {
-                let (coefficient, scale) = canonical_finite_parts(coefficient, *scale);
-                (coefficient.to_string(), scale)
-            }
+        let normalized = self
+            .trim_scale_with_control(&crate::memory::ProductionControl::uncontrolled())
+            .expect("ordinary decimal normalization");
+        match normalized.repr() {
+            DecimalRepr::Finite { coefficient, scale } => (coefficient.to_string(), *scale),
             _ => (self.to_sql_string(), 0),
         }
     }

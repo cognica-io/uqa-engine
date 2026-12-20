@@ -36,6 +36,16 @@ fn controlled_arithmetic_preserves_scale_alignment_signed_results_and_specials()
         ('*', "-12.50", "0.20", "-2.5000"),
         ('/', "1", "3", "0.33333333333333333333"),
         ('%', "-12.50", "0.30", "-0.20"),
+        ('d', "9.99", "0.3", "33"),
+        ('d', "-7.5", "2", "-3"),
+        ('d', "NaN", "0", "NaN"),
+        ('d', "1e30", "7", "142857142857142857142857142857"),
+        ('g', "-7.500", "2.5", "2.500"),
+        ('g', "1e50", "10", "10"),
+        ('g', "0.00", "0", "0.00"),
+        ('l', "1.00000", "2.1234567", "21234567.0000000"),
+        ('l', "-Infinity", "0", "NaN"),
+        ('l', "-1.5", "2.50", "7.50"),
         ('+', "Infinity", "-Infinity", "NaN"),
         ('*', "0", "Infinity", "NaN"),
         ('/', "-1", "Infinity", "0"),
@@ -49,6 +59,9 @@ fn controlled_arithmetic_preserves_scale_alignment_signed_results_and_specials()
             '*' => left.checked_mul_with_control(&right, &control),
             '/' => left.checked_div_postgres_with_control(&right, &control),
             '%' => left.checked_rem_with_control(&right, &control),
+            'd' => left.checked_div_trunc_with_control(&right, &control),
+            'g' => left.checked_gcd_with_control(&right, &control),
+            'l' => left.checked_lcm_with_control(&right, &control),
             _ => unreachable!(),
         }
         .unwrap()
@@ -136,6 +149,9 @@ fn arithmetic_quota_and_cancellation_release_all_native_and_power_intermediates(
             left.checked_mul_with_control(&right, &control),
             left.checked_div_postgres_with_control(&right, &control),
             left.checked_rem_with_control(&right, &control),
+            left.checked_div_trunc_with_control(&right, &control),
+            left.checked_gcd_with_control(&right, &control),
+            left.checked_lcm_with_control(&right, &control),
             left.checked_pow_postgres_with_control(&right, &control),
         ] {
             assert!(matches!(output, Err(ValueRetentionError::Memory(_))));
@@ -200,6 +216,9 @@ fn arithmetic_quota_and_cancellation_release_all_native_and_power_intermediates(
             left.checked_mul_with_control(&right, &control),
             left.checked_div_postgres_with_control(&right, &control),
             left.checked_rem_with_control(&right, &control),
+            left.checked_div_trunc_with_control(&right, &control),
+            left.checked_gcd_with_control(&right, &control),
+            left.checked_lcm_with_control(&right, &control),
             left.checked_pow_postgres_with_control(&right, &control),
         ] {
             assert!(matches!(output, Err(ValueRetentionError::Cancelled(_))));
