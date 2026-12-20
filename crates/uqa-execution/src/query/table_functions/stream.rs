@@ -17,7 +17,7 @@ use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
-use uqa_sql::catalog::builtin_routines::JSONFunction;
+use uqa_sql::catalog::builtin_routines::{JSONFunction, UnnestFunction};
 use uqa_sql::catalog::extensions::ModelReport;
 use uqa_sql::catalog::record_function::CatalogRecord;
 use uqa_sql::SQLError;
@@ -126,6 +126,11 @@ fn streaming_builtin<'a>(
     if ModelReport::for_call(call.name, call.binding).is_some() {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(call.name)));
     }
+    if UnnestFunction::for_call(call.name, call.binding).is_some() {
+        return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
+            UnnestFunction::NAME,
+        )));
+    }
     if let Some(function) = JSONFunction::table(call.name, call.binding) {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             function.entry.name,
@@ -143,7 +148,6 @@ fn streaming_builtin<'a>(
         "generate_series"
             | "pg_listening_channels"
             | "ts_token_type"
-            | "unnest"
             | "regexp_matches"
             | "regexp_split_to_table"
             | "string_to_table"
@@ -164,13 +168,13 @@ fn builtin_columns(
     ) {
         (Some(operation), _) => Some(operation.output_names().len()),
         (_, Some(report)) => Some(report.columns().0.len()),
-        _ => match lower {
-            "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
-            "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
-                Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
+        _ => match UnnestFunction::for_call(call.name, call.binding) {
+            Some(UnnestFunction::Lexemes) => Some(UnnestFunction::LEXEME_COLUMNS.len()),
+            Some(_) => Some(call.args.len()),
+            None if lower == "ts_token_type" => {
+                Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len())
             }
-            "unnest" => Some(call.args.len()),
-            _ => None,
+            None => None,
         },
     };
     if let Some(width) = width {
@@ -368,15 +372,17 @@ fn stream_catalog_overload(
             record_function_rows(context, operation, invocation, &call_args, &names.control)?;
         return Ok(TableFunctionRows::new(columns, rows));
     }
-    let evaluated = if uqa_sql::semantics::is_tsvector_unnest(binding) {
+    let unnest = UnnestFunction::for_call(call.name, binding);
+    let evaluated = if unnest == Some(UnnestFunction::Lexemes) {
         call_args.into_iter().map(|(_, value)| value).collect()
     } else {
         builtin_arguments(name, call_args)?
     };
     // The regular-expression functions read the call's input collation, `PostgreSQL`'s `inputcollid`.
     let collation = uqa_sql::ast::FunctionBinding::selected_input_collation(binding);
-    let rows = if name == "unnest" {
+    let rows = if let Some(function) = unnest {
         super::unnest::rows(
+            function,
             context,
             &call,
             row.map_or(&empty, |row| &row.schema),

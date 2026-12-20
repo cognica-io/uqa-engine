@@ -605,6 +605,7 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
     }
 }
 
+pub(crate) const SMALL_INTEGER_ARRAY_OID: i64 = 1005;
 pub(crate) const INTEGER_ARRAY_OID: i64 = 1007;
 
 pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
@@ -612,7 +613,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Named(name) => {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
-        ColumnType::SmallInteger => 1005,
+        ColumnType::SmallInteger => SMALL_INTEGER_ARRAY_OID,
         ColumnType::Integer => INTEGER_ARRAY_OID,
         ColumnType::BigInteger => 1016,
         ColumnType::Oid => 1028,

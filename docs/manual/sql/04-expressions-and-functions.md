@@ -758,12 +758,14 @@ The window functions are `row_number`, `rank`, `dense_rank`, `percent_rank`, `cu
 | `generate_series(start, stop [, step])` | Integer series with two or three arguments |
 | `unnest(array)` | One row per array element, in storage order |
 | `unnest(multirange)` | One row per range, in ascending order |
-| `unnest(tsvector)` | One row per lexeme, with its positions and weights |
+| `unnest(tsvector)` | One row per lexeme with `lexeme text`, `positions smallint[]` and `weights text[]` |
 | `regexp_matches(string, pattern [, flags])` | One `text[]` row per match |
 | `regexp_split_to_table(string, pattern [, flags])` | One row per split value |
 | `string_to_table(text, delimiter)` | One row per split value |
 | JSON expansion functions | Key/value or element rows |
 | Registered table callbacks | Schema returned by the callback |
+
+A column alias list can rename the output columns of `unnest(tsvector)`. The function already declares their types as OUT parameters, so supplying types in the alias list raises `42601`.
 
 `generate_series` has separate two- and three-argument overloads for `integer` and `bigint`; the two-argument form is a distinct function rather than a default argument on the three-argument form. The selected overload determines the output type, so `generate_series(1, 3::bigint)` returns `bigint`. SQL routine bodies, stored views and `ROWS FROM` retain that selected identity across reopening and later search-path shadowing. The corresponding `pg_proc` rows expose the set-returning flag, argument types, result type, row estimate and planner support identity. A zero step reports `22023` `step size cannot equal zero`.
 

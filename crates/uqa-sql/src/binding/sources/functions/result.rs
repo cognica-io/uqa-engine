@@ -125,9 +125,11 @@ fn result_schema(
             collations.push_copy(selected.map(CollationSelection::oid))?;
         } else if request.user_function.is_none()
             && width == request.args.len()
-            && crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?
-                .as_str()
-                == "unnest"
+            && crate::catalog::builtin_routines::UnnestFunction::for_call(
+                request.name,
+                request.binding,
+            )
+            .is_some()
         {
             for argument in request.args {
                 collations.push_copy(

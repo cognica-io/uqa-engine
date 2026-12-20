@@ -213,19 +213,26 @@ fn builtin_result_class(
         | "regexp_split_to_table"
         | "string_to_table" => ResultClass::Scalar,
         // `unnest` returns its array's element type; an array of anonymous records produces one record column, which this check leaves unclassified.
-        "unnest" => match request.args {
-            [argument] => {
-                super::types::element_type(argument, input_schema, params, resolver, control)?
-                    .map_or(
-                        ResultClass::Unclassified,
-                        |element| match type_result_class(&element) {
-                            ResultClass::Record => ResultClass::Unclassified,
-                            class => class,
-                        },
-                    )
+        _ if crate::catalog::builtin_routines::UnnestFunction::for_call(
+            request.name,
+            request.binding,
+        )
+        .is_some() =>
+        {
+            match request.args {
+                [argument] => {
+                    super::types::element_type(argument, input_schema, params, resolver, control)?
+                        .map_or(
+                            ResultClass::Unclassified,
+                            |element| match type_result_class(&element) {
+                                ResultClass::Record => ResultClass::Unclassified,
+                                class => class,
+                            },
+                        )
+                }
+                _ => ResultClass::Unclassified,
             }
-            _ => ResultClass::Unclassified,
-        },
+        }
         _ => ResultClass::Unclassified,
     })
 }

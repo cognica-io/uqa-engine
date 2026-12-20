@@ -10,22 +10,18 @@ use super::{context::TableFunctionContext, values::unnest_rows, TableFunctionCal
 use crate::{PhysicalProjectRows, PhysicalRow, SQLRowStream};
 use uqa_core::memory::ProductionVec;
 use uqa_core::{ArrayValue, Value};
+use uqa_sql::catalog::builtin_routines::UnnestFunction;
 use uqa_sql::expr::{EngineValueCatalog, RangeComparisonValue};
 use uqa_sql::{RowSchema, SQLError};
 
 pub(super) fn rows(
+    function: UnnestFunction,
     context: &TableFunctionContext<'_>,
     call: &TableFunctionCall<'_>,
     schema: &RowSchema,
     mut values: Vec<Value>,
 ) -> Result<PhysicalProjectRows, SQLError> {
-    let signature = call
-        .binding
-        .map(|binding| binding.argument_types.as_slice());
-    let Some([declared]) = signature else {
-        return unnest_rows(values);
-    };
-    if !matches!(declared.as_str(), "tsvector" | "anymultirange") {
+    if function == UnnestFunction::Array {
         return unnest_rows(values);
     }
     let Some(value) = values.pop() else {
@@ -36,7 +32,7 @@ pub(super) fn rows(
     }
     let resources = context.routines.runtime.planning_resources()?;
     let control = resources.control();
-    if declared == "tsvector" {
+    if function == UnnestFunction::Lexemes {
         let Value::Str(text) = value else {
             return Err(SQLError::Internal("expected admitted tsvector".into()));
         };
@@ -56,7 +52,13 @@ pub(super) fn rows(
                         )
                     })
                     .unzip();
-                (array(positions, 21), array(weights, 25))
+                {
+                    use uqa_sql::catalog::operators::OperandType;
+                    (
+                        array(positions, OperandType::Int2 as u32),
+                        array(weights, OperandType::Text as u32),
+                    )
+                }
             };
             Ok(PhysicalRow::from_values(vec![
                 Value::Str(entry.text),

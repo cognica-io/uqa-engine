@@ -97,6 +97,11 @@ impl JSONFunction {
         Self::for_call(name, binding).filter(|f| f.returns_set())
     }
 
+    pub(crate) fn element_column(self) -> Option<&'static str> {
+        matches!(self.operation, Elements { .. })
+            .then(|| self.entry.argument_names[self.entry.argument_types.len()])
+    }
+
     pub(crate) fn binary(self) -> bool {
         self.entry.argument_types[0] == Type::JsonB as i64
     }

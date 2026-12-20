@@ -289,13 +289,13 @@ pub struct TableFunctionAnalysis<'a> {
 }
 
 /// OUT columns of the catalog declaration unnest(tsvector).
-pub const TSVECTOR_UNNEST_COLUMNS: [&str; 3] = ["lexeme", "positions", "weights"];
+pub const TSVECTOR_UNNEST_COLUMNS: [&str; 3] =
+    crate::catalog::builtin_routines::UnnestFunction::LEXEME_COLUMNS;
 
 pub fn is_tsvector_unnest(binding: Option<&FunctionBinding>) -> bool {
-    binding.is_some_and(|b| {
-        b.builtin
-            && b.name.rsplit('.').next() == Some("unnest")
-            && matches!(b.argument_types.as_slice(), [ty] if ty == "tsvector")
+    use crate::catalog::builtin_routines::UnnestFunction;
+    binding.is_some_and(|binding| {
+        UnnestFunction::for_call(&binding.name, Some(binding)) == Some(UnnestFunction::Lexemes)
     })
 }
 
@@ -569,10 +569,9 @@ pub fn table_function_column_types(
 }
 
 pub fn is_json_array_table_function(name: &str) -> bool {
-    matches!(
-        crate::catalog::builtin_routines::JSONFunction::lookup(name).map(|f| f.operation),
-        Some(crate::catalog::builtin_routines::JSONOperation::Elements { .. })
-    )
+    crate::catalog::builtin_routines::JSONFunction::lookup(name)
+        .and_then(|f| f.element_column())
+        .is_some()
 }
 
 pub fn scalar_table_function_default_column(
@@ -582,11 +581,11 @@ pub fn scalar_table_function_default_column(
     column_aliases: &[String],
 ) -> String {
     column_aliases.first().cloned().unwrap_or_else(|| {
-        if is_json_array_table_function(normalized_name) {
-            "value".into()
-        } else {
-            alias.unwrap_or(output_name).to_string()
-        }
+        crate::catalog::builtin_routines::JSONFunction::lookup(normalized_name)
+            .and_then(|f| f.element_column())
+            .or(alias)
+            .unwrap_or(output_name)
+            .to_owned()
     })
 }
 pub fn join_alias_columns(

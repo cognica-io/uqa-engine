@@ -771,7 +771,7 @@
           ],
           "type_oids": [
             2206,
-            16881,
+            16907,
             23
           ],
           "rows": [
@@ -878,6 +878,405 @@
       ],
       "notices": [],
       "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.unnest('cat:1A dog'::tsvector) AS u",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lexeme",
+            "positions",
+            "weights"
+          ],
+          "type_oids": [
+            25,
+            1005,
+            1009
+          ],
+          "rows": [
+            [
+              "cat",
+              "{1}",
+              "{A}"
+            ],
+            [
+              "dog",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lexemes"
+    },
+    {
+      "sql": "SELECT pg_typeof(u), u.k, u.positions, u.weights FROM unnest(tsvector => 'rat:2'::tsvector) AS u(k)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_typeof",
+            "k",
+            "positions",
+            "weights"
+          ],
+          "type_oids": [
+            2206,
+            25,
+            1005,
+            1009
+          ],
+          "rows": [
+            [
+              "record",
+              "rat",
+              "{2}",
+              "{D}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lexeme_alias"
+    },
+    {
+      "sql": "SELECT * FROM unnest('cat:1'::tsvector) AS u(k text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is redundant for a function with OUT parameters",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "lexeme_record"
+    },
+    {
+      "sql": "SELECT v,pg_typeof(v),v.r FROM unnest('{[2,5),[7,8)}'::int4multirange) AS v(r)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "pg_typeof",
+            "r"
+          ],
+          "type_oids": [
+            3904,
+            2206,
+            3904
+          ],
+          "rows": [
+            [
+              "[2,5)",
+              "int4range",
+              "[2,5)"
+            ],
+            [
+              "[7,8)",
+              "int4range",
+              "[7,8)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_elements"
+    },
+    {
+      "sql": "SELECT * FROM unnest(ARRAY[1,2],ARRAY['x']) AS x(a,b)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "x"
+            ],
+            [
+              "2",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "multicolumn"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (unnest(ARRAY[1,2]), unnest('cat:4'::tsvector)) WITH ORDINALITY AS g",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unnest",
+            "lexeme",
+            "positions",
+            "weights",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            1005,
+            1009,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "cat",
+              "{4}",
+              "{D}",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              null,
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "paired"
+    },
+    {
+      "sql": "CREATE SCHEMA funcs",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION funcs.unnest(tsvector) RETURNS SETOF text LANGUAGE SQL AS $$ SELECT 'local'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "user_unnest"
+    },
+    {
+      "sql": "SELECT u,pg_typeof(u) FROM funcs.unnest('cat'::tsvector) AS u(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "u",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            25,
+            2206
+          ],
+          "rows": [
+            [
+              "local",
+              "text"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_same_name"
+    },
+    {
+      "sql": "CREATE FUNCTION funcs.json_array_elements(json) RETURNS SETOF integer LANGUAGE SQL AS $$ SELECT 5 $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualify_json"
+    },
+    {
+      "sql": "SELECT * FROM funcs.json_array_elements('[]') AS u",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "u"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "user_elements"
+    },
+    {
+      "sql": "SET search_path = funcs, pg_catalog, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path"
+    },
+    {
+      "sql": "SELECT * FROM unnest('cat'::tsvector) AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "local"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_unnest"
+    },
+    {
+      "sql": "SELECT * FROM json_array_elements('[]'::json) AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "s"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_element"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.unnest('cat'::tsvector) AS s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lexeme",
+            "positions",
+            "weights"
+          ],
+          "type_oids": [
+            25,
+            1005,
+            1009
+          ],
+          "rows": [
+            [
+              "cat",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "selected"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_path"
     }
   ]
 }

@@ -19,6 +19,13 @@ pub(crate) struct FixedRecordOutput {
 
 impl FixedRecordOutput {
     pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        use crate::catalog::builtin_routines::UnnestFunction;
+        if UnnestFunction::for_call(name, binding) == Some(UnnestFunction::Lexemes) {
+            return Some(Self {
+                names: &UnnestFunction::LEXEME_COLUMNS,
+                types: UnnestFunction::lexeme_types(),
+            });
+        }
         if let Some(function) = crate::catalog::builtin_routines::JSONFunction::table(name, binding)
         {
             return (function.columns().len() > 1).then(|| Self {

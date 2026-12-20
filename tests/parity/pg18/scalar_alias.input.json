@@ -127,6 +127,70 @@
     {
       "id": "reopen",
       "sql": "SELECT pg_typeof(n), n FROM series_value ORDER BY n"
+    },
+    {
+      "id": "lexemes",
+      "sql": "SELECT * FROM pg_catalog.unnest('cat:1A dog'::tsvector) AS u"
+    },
+    {
+      "id": "lexeme_alias",
+      "sql": "SELECT pg_typeof(u), u.k, u.positions, u.weights FROM unnest(tsvector => 'rat:2'::tsvector) AS u(k)"
+    },
+    {
+      "id": "lexeme_record",
+      "sql": "SELECT * FROM unnest('cat:1'::tsvector) AS u(k text)"
+    },
+    {
+      "id": "range_elements",
+      "sql": "SELECT v,pg_typeof(v),v.r FROM unnest('{[2,5),[7,8)}'::int4multirange) AS v(r)"
+    },
+    {
+      "id": "multicolumn",
+      "sql": "SELECT * FROM unnest(ARRAY[1,2],ARRAY['x']) AS x(a,b)"
+    },
+    {
+      "id": "paired",
+      "sql": "SELECT * FROM ROWS FROM (unnest(ARRAY[1,2]), unnest('cat:4'::tsvector)) WITH ORDINALITY AS g"
+    },
+    {
+      "id": "overload_schema",
+      "sql": "CREATE SCHEMA funcs"
+    },
+    {
+      "id": "user_unnest",
+      "sql": "CREATE FUNCTION funcs.unnest(tsvector) RETURNS SETOF text LANGUAGE SQL AS $$ SELECT 'local'::text $$"
+    },
+    {
+      "id": "user_same_name",
+      "sql": "SELECT u,pg_typeof(u) FROM funcs.unnest('cat'::tsvector) AS u(v)"
+    },
+    {
+      "id": "qualify_json",
+      "sql": "CREATE FUNCTION funcs.json_array_elements(json) RETURNS SETOF integer LANGUAGE SQL AS $$ SELECT 5 $$"
+    },
+    {
+      "id": "user_elements",
+      "sql": "SELECT * FROM funcs.json_array_elements('[]') AS u"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = funcs, pg_catalog, public"
+    },
+    {
+      "id": "shadow_unnest",
+      "sql": "SELECT * FROM unnest('cat'::tsvector) AS s"
+    },
+    {
+      "id": "shadow_element",
+      "sql": "SELECT * FROM json_array_elements('[]'::json) AS s"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT * FROM pg_catalog.unnest('cat'::tsvector) AS s"
+    },
+    {
+      "id": "reset_path",
+      "sql": "RESET search_path"
     }
   ]
 }

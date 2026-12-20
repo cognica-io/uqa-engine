@@ -171,15 +171,12 @@ fn builtin_types<'a>(
     }
     match name.as_str() {
         "generate_series" => series_types(routines, request, input, params, resolver, control),
-        "unnest" if super::is_tsvector_unnest(request.binding) => fixed(
-            &[
-                ColumnType::Text,
-                ColumnType::Array(Box::new(ColumnType::SmallInteger)),
-                ColumnType::Array(Box::new(ColumnType::Text)),
-            ],
-            control,
-        ),
-        "unnest" => {
+        _ if crate::catalog::builtin_routines::UnnestFunction::for_call(
+            request.name,
+            request.binding,
+        )
+        .is_some() =>
+        {
             let mut output = ProductionVec::new(*control);
             for argument in request.args {
                 push_type(
