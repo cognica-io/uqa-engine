@@ -182,6 +182,25 @@ ORDER BY sequence;
 
 `ROWS FROM` groups one or more table functions into one implicitly lateral source, concatenates their columns in declaration order, and zips their rows to the longest member with NULL padding; group-wide aliases and `WITH ORDINALITY` apply after that combined output is formed. See [General table functions](04-expressions-and-functions.md#general-table-functions) for member resolution, multi-array `unnest`, errors, and a runnable example.
 
+### Generating a series
+
+Use `generate_series(start, stop [, step])` with `integer`, `bigint` or `numeric` bounds. The default step is one. Timestamp bounds require an `interval` step. The `timestamp with time zone` form also accepts a fourth argument with a time zone name. A pair of `date` bounds and an interval selects the time zone aware form.
+
+The result contains one column of the selected type. The series includes the stop value if a step reaches it exactly. A positive step with descending bounds, a negative step with ascending bounds or any null argument produces no rows. A numeric series preserves the starting scale and adds each step at the greater of the two scales.
+
+For timestamps with time zones, a calendar day advances the local date in the specified zone or in the session time zone when omitted. A step of 24 hours advances by elapsed time. These steps can yield different instants across a daylight saving transition. The function only reads its arguments and session settings.
+
+A zero step, a nonfinite numeric argument, an infinite interval step or an unknown time zone raises `22023`.
+
+```sql execute
+SELECT n FROM generate_series(1, 2, 0.50) AS s(n);
+SELECT instant FROM generate_series(
+    timestamptz '2024-03-09 12:00+00',
+    timestamptz '2024-03-11 12:00+00',
+    interval '1 day', 'America/New_York'
+) AS s(instant);
+```
+
 ## Subqueries
 
 Supported expression and relation subqueries include scalar subqueries, correlated subqueries, `EXISTS`, `IN`, and derived tables.

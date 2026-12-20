@@ -261,7 +261,13 @@ fn builtin_types<'a>(
         return fixed(outputs.types, control);
     }
     match name.as_str() {
-        "generate_series" => series_types(routines, request, input, params, resolver, control),
+        _ if crate::catalog::builtin_routines::SeriesFunction::recognizes(
+            request.name,
+            request.binding,
+        ) =>
+        {
+            series_types(routines, request, input, params, resolver, control)
+        }
         _ if crate::catalog::builtin_routines::UnnestFunction::for_call(
             request.name,
             request.binding,

@@ -173,9 +173,10 @@ impl BuiltinRoutineCatalogEntry {
         Some(body)
     }
 
-    const fn has_variadic_any(self) -> bool {
+    pub(crate) const fn has_variadic_any(self) -> bool {
         matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
-            && (TextOutputFunction::by_oid(self.oid).is_some()
+            && (NullCount::by_oid(self.oid).is_some()
+                || TextOutputFunction::by_oid(self.oid).is_some()
                 || matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::JSON(_))))
     }
 
@@ -192,15 +193,12 @@ impl BuiltinRoutineCatalogEntry {
         if self.has_variadic_any() {
             return crate::ast::ExpressionPseudoType::Any as i64;
         }
-        match self.oid {
-            3343 => 25,
-            4282 => 3904,
-            4285 => 3906,
-            4288 => 3908,
-            4291 => 3910,
-            4294 => 3912,
-            4297 => 3926,
-            _ => 0,
+        if self.oid == operator_support::JSONB_DELETE_ARRAY.oid {
+            return super::operators::OperandType::Text as i64;
+        }
+        match ranges::variadic_type(self.oid) {
+            Some(oid) => oid,
+            None => 0,
         }
     }
 
@@ -214,16 +212,12 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.all_argument_types;
         }
-        if let Some(entry) = JSONExtractPathFunction::by_oid(self.oid) {
-            return Some(entry.argument_oids);
-        }
-        if self.has_variadic_any() {
+        if self.variadic_type() != 0 {
             return Some(self.argument_types);
         }
         match self.oid {
-            3713 => Some(&[26, 23, 25, 25]),
-            3714 => Some(&[25, 23, 25, 25]),
-            3343 => Some(self.argument_types),
+            text_search::TOKEN_TYPES_BY_OID => Some(&[26, 23, 25, 25]),
+            text_search::TOKEN_TYPES_BY_NAME => Some(&[25, 23, 25, 25]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&[
                 super::operators::OperandType::TsVector as i64,
                 super::operators::OperandType::Text as i64,
@@ -247,10 +241,7 @@ impl BuiltinRoutineCatalogEntry {
         if let Some(aggregate) = self.aggregate() {
             return aggregate.argument_modes;
         }
-        if JSONExtractPathFunction::by_oid(self.oid).is_some() {
-            return Some(&["i", "v"]);
-        }
-        if self.has_variadic_any() {
+        if self.variadic_type() != 0 {
             return Some(if self.argument_types.len() == 1 {
                 &["v"]
             } else {
@@ -258,9 +249,8 @@ impl BuiltinRoutineCatalogEntry {
             });
         }
         match self.oid {
-            3713 | 3714 => Some(&["i", "o", "o", "o"]),
+            oid if text_search::token_types(oid) => Some(&["i", "o", "o", "o"]),
             oid if oid == UnnestFunction::Lexemes.entry().oid => Some(&["i", "o", "o", "o"]),
-            3343 => Some(&["i", "v"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
             6427 => Some(&["i", "o", "o"]),
             1689 => Some(&["i", "o", "o", "o", "o"]),
@@ -276,10 +266,16 @@ impl BuiltinRoutineCatalogEntry {
             return record.returns_set();
         }
         UnnestFunction::by_oid(self.oid).is_some()
-            || matches!(self.oid, 1066..=1069 | 3035 | 1689 | 2763..=2766 | 3713 | 3714)
+            || series::support(self.oid).is_some()
+            || matches!(self.oid, 3035 | 1689)
+            || regular_expressions::estimated_rows(self.oid).is_some()
+            || text_search::token_types(self.oid)
     }
 
     pub const fn support_oid(self) -> i64 {
+        if let Some(oid) = series::support(self.oid) {
+            return oid;
+        }
         match self.oid {
             79 | 1254 | 1658 => 1364,
             378 => 6378,
@@ -292,8 +288,6 @@ impl BuiltinRoutineCatalogEntry {
             3858 => 6345,
             3860 => 6346,
             oid if oid == UnnestFunction::Array.entry().oid => 3996,
-            1066 | 1067 => 3994,
-            1068 | 1069 => 3995,
             3100 => 6233,
             3101 => 6234,
             3102 => 6235,
@@ -306,11 +300,27 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
+        use CatalogScalar as Op;
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             return observation.cost();
         }
-        match self.oid {
-            3448 | 3760 | 3761 => 100.0,
+        match CatalogScalar::by_oid(self.oid) {
+            Some(
+                Op::ObjectDescription | Op::SharedObjectDescription | Op::CollationActualVersion,
+            ) => 100.0,
+            Some(
+                Op::OperatorVisible
+                | Op::OperatorClassVisible
+                | Op::OperatorFamilyVisible
+                | Op::StatisticsVisible
+                | Op::AnyColumnPrivilege,
+            ) => 10.0,
+            _ if self.oid == operator_support::MATCH_TEXT_TEXT.oid
+                || self.oid == operator_support::MATCH_TEXT_QUERY.oid =>
+            {
+                100.0
+            }
+            _ if LargeObject.has_overload(self.oid) => 10.0,
             _ => 1.0,
         }
     }
@@ -318,18 +328,19 @@ impl BuiltinRoutineCatalogEntry {
     pub const fn estimated_rows(self) -> f64 {
         if let Some(observation) = CatalogRecord::by_oid(self.oid) {
             observation.rows()
-        } else if matches!(self.oid, 1066..=1069 | 2765 | 2766) {
+        } else if let Some(function) = JSONFunction::by_oid(self.oid) {
+            function.estimated_rows()
+        } else if let Some(rows) = regular_expressions::estimated_rows(self.oid) {
+            rows
+        } else if series::support(self.oid).is_some() {
             1000.0
-        } else if matches!(self.oid, 3713 | 3714) {
+        } else if text_search::token_types(self.oid) {
             16.0
         } else if matches!(
             UnnestFunction::by_oid(self.oid),
             Some(UnnestFunction::Array | UnnestFunction::Multirange)
-        ) || matches!(JSONFunction::by_oid(self.oid), Some(function) if function.returns_set())
-        {
+        ) {
             100.0
-        } else if self.oid == 2763 {
-            1.0
         } else if self.returns_set() {
             10.0
         } else {
@@ -339,7 +350,7 @@ impl BuiltinRoutineCatalogEntry {
 }
 
 macro_rules! range_routine {
-    ($oid:literal, $name:literal, $strict:literal, $return_type:literal, [$($argument_type:literal),*], $source:literal) => {
+    ($oid:literal, $name:literal, $strict:literal, $return_type:literal, [$($argument_type:literal),*], $source:expr) => {
         BuiltinRoutineCatalogEntry {
             oid: $oid,
             name: $name,
@@ -442,7 +453,7 @@ pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
 mod output;
 mod series;
-pub use series::UnnestFunction;
+pub use series::{SeriesFunction, UnnestFunction};
 mod shells;
 mod sleep_bodies;
 mod statistics_io;
@@ -450,6 +461,8 @@ mod substrings;
 mod support;
 mod temporal;
 pub(crate) use output::{JSONOutput, Quoting, ValueOutput};
+mod null_count;
+pub(crate) use null_count::NullCount;
 mod text;
 pub use text::TextOutputFunction;
 pub(crate) mod datetime;
@@ -582,6 +595,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     support::ROUTINES,
     pattern::ROUTINES,
     regular_expressions::ROUTINES,
+    null_count::ROUTINES,
     text::ROUTINES,
     output::ROUTINES,
     type_io::ROUTINES,

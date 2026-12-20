@@ -699,16 +699,18 @@ fn fraction_micros(digits: &str) -> Input<i64> {
         return Err(TemporalInputError::InvalidSyntax);
     }
     let mut micros = 0_i64;
+    let precision = TemporalValue::FRACTIONAL_DIGITS;
     for (index, digit) in digits.bytes().enumerate() {
         let digit = i64::from(digit - b'0');
-        if index < 6 {
+        if index < precision as usize {
             micros = micros * 10 + digit;
-        } else if index == 6 {
+        } else {
             micros += i64::from(digit >= 5);
             break;
         }
     }
-    let scale = 10_i64.pow(6_u32.saturating_sub(u32::try_from(digits.len()).unwrap_or(6)));
+    let scale =
+        10_i64.pow(precision.saturating_sub(u32::try_from(digits.len()).unwrap_or(precision)));
     Ok(micros * scale)
 }
 

@@ -321,33 +321,11 @@ pub(in crate::compiler) fn compile_indirection(
 pub(in crate::compiler) fn compile_sql_value_function(
     svf: &pg_query::protobuf::SqlValueFunction,
 ) -> Result<Expr> {
-    use pg_query::protobuf::SqlValueFunctionOp;
-    let name = match svf.op() {
-        SqlValueFunctionOp::SvfopCurrentDate => "current_date",
-        SqlValueFunctionOp::SvfopCurrentTimestamp | SqlValueFunctionOp::SvfopCurrentTimestampN => {
-            "current_timestamp"
-        }
-        SqlValueFunctionOp::SvfopLocaltimestamp | SqlValueFunctionOp::SvfopLocaltimestampN => {
-            "localtimestamp"
-        }
-        SqlValueFunctionOp::SvfopCurrentTime | SqlValueFunctionOp::SvfopCurrentTimeN => {
-            "current_time"
-        }
-        SqlValueFunctionOp::SvfopLocaltime | SqlValueFunctionOp::SvfopLocaltimeN => "localtime",
-        SqlValueFunctionOp::SvfopCurrentSchema => "current_schema",
-        SqlValueFunctionOp::SvfopCurrentCatalog => "current_database",
-        SqlValueFunctionOp::SvfopCurrentUser
-        | SqlValueFunctionOp::SvfopCurrentRole
-        | SqlValueFunctionOp::SvfopUser => "current_user",
-        SqlValueFunctionOp::SvfopSessionUser => "session_user",
-        other => {
-            return Err(SQLError::Unsupported(format!(
-                "SQL value function {other:?}"
-            )));
-        }
-    };
+    let value = crate::ast::SQLValueExpression::from_parser(svf.op(), svf.typmod)
+        .ok_or_else(|| SQLError::Unsupported(format!("SQL value function {:?}", svf.op())))?;
+    let name = value.implementation();
     // SQL value syntax cannot select a user overload, but fixed built-ins must retain the registry's canonical identity.
-    let binding = crate::type_resolution::resolve_fixed_syntax_binding_with_control(
+    let mut binding = crate::type_resolution::resolve_fixed_syntax_binding_with_control(
         name,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
@@ -370,7 +348,8 @@ pub(in crate::compiler) fn compile_sql_value_function(
                 .expect("ordinary SQL value binding")
         },
     );
-    let call = Expr::Func {
+    binding.value_binding = Some(Box::new(crate::ast::FunctionValueBinding::SQLValue(value)));
+    Ok(Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
         binding: Some(binding),
         name: name.into(),
@@ -378,27 +357,6 @@ pub(in crate::compiler) fn compile_sql_value_function(
         distinct: false,
         order_by: Vec::new(),
         filter: None,
-    };
-    let precision = u32::try_from(svf.typmod)
-        .ok()
-        .map(|precision| precision.min(6));
-    let target = precision.and_then(|precision| {
-        use crate::ast::ColumnType;
-        Some(match name {
-            "current_time" => ColumnType::TimeTzPrecision(precision),
-            "current_timestamp" => ColumnType::TimestampTzPrecision(precision),
-            "localtime" => ColumnType::TimePrecision(precision),
-            "localtimestamp" => ColumnType::TimestampPrecision(precision),
-            _ => return None,
-        })
-    });
-    Ok(match target {
-        Some(target) => Expr::Cast {
-            implicit: false,
-            expr: Box::new(call),
-            ty: target.catalog_name(),
-        },
-        None => call,
     })
 }
 

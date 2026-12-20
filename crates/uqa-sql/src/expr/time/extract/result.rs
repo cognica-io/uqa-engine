@@ -85,7 +85,11 @@ impl Part {
 fn timestamp_epoch(micros: i64, control: &ProductionControl<'_>) -> Result<Produced<DecimalValue>> {
     let epoch = uqa_core::POSTGRES_EPOCH_MICROS;
     if micros < i64::MAX - epoch {
-        return scaled(i128::from(micros + epoch), 6, control);
+        return scaled(
+            i128::from(micros + epoch),
+            uqa_core::TemporalValue::FRACTIONAL_DIGITS,
+            control,
+        );
     }
     // PostgreSQL's overflowing integer subtraction takes the numeric division path, including its selected division scale before rounding to six places.
     let stamp = DecimalValue::from_i64_with_control(micros, control)?;
@@ -98,7 +102,11 @@ fn timestamp_epoch(micros: i64, control: &ProductionControl<'_>) -> Result<Produ
         .checked_div_postgres_with_control(&denominator, control)?
         .ok_or_else(|| SQLError::Internal("timestamp epoch division failed".into()))?;
     quotient
-        .round_to_scale_with_control(6, control)?
+        .round_to_scale_with_control(
+            i32::try_from(uqa_core::TemporalValue::FRACTIONAL_DIGITS)
+                .expect("timestamp precision fits a decimal scale"),
+            control,
+        )?
         .ok_or_else(|| SQLError::Internal("timestamp epoch rounding failed".into()))
 }
 

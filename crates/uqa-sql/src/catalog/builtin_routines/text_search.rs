@@ -11,16 +11,30 @@ use super::{strict_scalar, BuiltinRoutineCatalogEntry};
 const INIT: &[i64] = &[2281];
 const LEXIZE: &[i64] = &[2281, 2281, 2281, 2281];
 
+pub(super) const TOKEN_TYPES_BY_OID: i64 = 3713;
+pub(super) const TOKEN_TYPES_BY_NAME: i64 = 3714;
+
+pub(super) const fn token_types(oid: i64) -> bool {
+    matches!(oid, TOKEN_TYPES_BY_OID | TOKEN_TYPES_BY_NAME)
+}
+
 pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry {
         argument_names: &["parser_oid", "tokid", "alias", "description"],
         source: "ts_token_type_byid",
-        ..strict_scalar(3713, "ts_token_type", &[26], 2249, "i", false)
+        ..strict_scalar(TOKEN_TYPES_BY_OID, "ts_token_type", &[26], 2249, "i", false)
     },
     BuiltinRoutineCatalogEntry {
         argument_names: &["parser_name", "tokid", "alias", "description"],
         source: "ts_token_type_byname",
-        ..strict_scalar(3714, "ts_token_type", &[25], 2249, "s", false)
+        ..strict_scalar(
+            TOKEN_TYPES_BY_NAME,
+            "ts_token_type",
+            &[25],
+            2249,
+            "s",
+            false,
+        )
     },
     strict_scalar(3717, "prsd_start", &[2281, 23], 2281, "i", false),
     strict_scalar(

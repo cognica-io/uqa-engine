@@ -298,6 +298,7 @@ fn resolve_bootstrap_scalar(
         crate::catalog::builtin_routines::JSONFunction::by_oid(entry.oid)
             .is_some_and(|function| !function.returns_set())
             || crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
+            || entry.has_variadic_any()
             || entry.output_type().is_some()
             || crate::catalog::operators::procedure_oid(entry.oid).is_some()
             || crate::ast::RangeFunctionOperation::for_procedure(entry.oid).is_some()
@@ -396,7 +397,7 @@ pub(crate) fn resolve_local_builtin_call_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
     let selected = select_call_with_control(name, binding, call, builtins, None, control)?;
-    resolved(selected, call.argument_types, control)
+    resolved(selected, binding, call.argument_types, control)
 }
 
 pub(in crate::type_resolution) fn select_local_builtin_with_control<'a>(
@@ -539,6 +540,7 @@ impl RankedFunctionMatch for BorrowedMatch<'_> {
 
 fn resolved(
     matched: BorrowedMatch<'_>,
+    binding: Option<&FunctionBinding>,
     argument_types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
@@ -554,6 +556,15 @@ fn resolved(
     }
     let returns_operand = matches!(matched.builtin.dispatch, Some(crate::ast::FunctionDispatch::OperatorProcedure(oid))
         if crate::catalog::operators::procedure(oid).is_some_and(crate::catalog::operators::Procedure::returns_operand_type));
+    let types = super::declared_argument_type_names(&matched.builtin.argument_types, control)?;
+    let builtin_oid = match matched.builtin.oid {
+        Some(oid) => Some(oid),
+        None => crate::catalog::builtin_routines::declaration_oid(
+            &matched.builtin.name,
+            &types,
+            control,
+        )?,
+    };
     let value_binding = match matched.builtin.dispatch {
         _ if returns_operand => {
             super::super::text_output::argument_types(argument_types, false, control)?
@@ -566,7 +577,7 @@ fn resolved(
                 control,
             )?
         }
-        _ => control.finish(None, control.empty_reservation())?,
+        _ => FunctionBinding::selected_keyword(binding, builtin_oid, control)?,
     };
     let (value_binding, value_memory) = value_binding.into_parts();
     let invocation = variadic::invocation(&matched, argument_types, control)?;
@@ -594,15 +605,6 @@ fn resolved(
         &matched.builtin.return_type
     };
     let return_type = output.clone_with_control(control)?;
-    let types = super::declared_argument_type_names(&matched.builtin.argument_types, control)?;
-    let builtin_oid = match matched.builtin.oid {
-        Some(oid) => Some(oid),
-        None => crate::catalog::builtin_routines::declaration_oid(
-            &matched.builtin.name,
-            &types,
-            control,
-        )?,
-    };
     let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();

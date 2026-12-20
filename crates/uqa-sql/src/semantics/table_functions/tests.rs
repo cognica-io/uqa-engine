@@ -31,7 +31,29 @@ fn legacy_binding(kind: &str) -> FunctionBinding {
 #[test]
 fn integer_series_keeps_distinct_two_and_three_argument_identities() {
     let overloads = builtin_table_function_overloads("generate_series", &[]);
-    assert_eq!(overloads.len(), 4);
+    assert_eq!(overloads.len(), 9);
+    for candidate in &overloads {
+        use crate::catalog::builtin_routines::SeriesFunction;
+        let oid = candidate.oid.expect("catalog series identity");
+        let operation = SeriesFunction::by_oid(i64::from(oid.get())).unwrap();
+        assert_eq!(
+            operation.entry.argument_types.len(),
+            candidate.argument_types.len()
+        );
+        assert!(operation.entry.returns_set());
+        assert_eq!(
+            operation.entry.return_type,
+            crate::catalog::type_metadata::pg_type_oid(&candidate.return_type)
+        );
+        let mut selected = legacy_binding("integer");
+        selected.name = "public.other".into();
+        selected.builtin_oid = Some(oid);
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let retained = SeriesFunction::selected(Some(&selected), &control)
+            .unwrap()
+            .unwrap();
+        assert_eq!(retained.entry.oid, operation.entry.oid);
+    }
     for kind in [ColumnType::Integer, ColumnType::BigInteger] {
         for count in [2, 3] {
             let overload = overloads

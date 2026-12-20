@@ -266,3 +266,36 @@ fn stored_call_input_preserves_all_native_dispatch_shapes() {
         ))));
     }
 }
+
+#[test]
+fn stored_sql_value_calls_keep_operation_and_precision() {
+    use crate::ast::SQLValueExpression as F;
+    for operation in [
+        F::CurrentDate,
+        F::CurrentTime(None),
+        F::CurrentTime(Some(3)),
+        F::CurrentTimestamp(None),
+        F::CurrentTimestamp(Some(6)),
+        F::LocalTime(None),
+        F::LocalTime(Some(1)),
+        F::LocalTimestamp(None),
+        F::LocalTimestamp(Some(0)),
+        F::CurrentRole,
+        F::CurrentUser,
+        F::User,
+        F::SessionUser,
+        F::CurrentCatalog,
+        F::CurrentSchema,
+    ] {
+        let (code, modifier) = operation.catalog();
+        assert_eq!(F::from_catalog(code, modifier), Some(operation));
+        let spelling = serde_json::to_string(&operation).unwrap();
+        assert!(compare(&binding(&format!(r#""sql_value":{spelling}"#))));
+    }
+    let (code, _) = F::CurrentDate.catalog();
+    assert!(F::from_catalog(code, 0).is_none());
+    let (code, _) = F::LocalTimestamp(Some(0)).catalog();
+    assert!(F::from_catalog(code, -1).is_none());
+    assert!(F::from_catalog(code, i32::MAX).is_none());
+    assert!(F::from_catalog(u8::MAX, -1).is_none());
+}

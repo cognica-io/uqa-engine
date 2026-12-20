@@ -6,27 +6,11 @@
 
 //! Selected series signatures in retained SQL bodies and views.
 
-use std::{path::Path, sync::Arc};
+use crate::open_test_provider as open;
 use uqa_engine::Engine;
 
 const ORACLE: &str =
     include_str!("../../../../tests/parity/pg18/series_binding_oracle.expected.json");
-
-fn open(provider: usize, path: &Path) -> Engine {
-    match provider {
-        0 => Engine::new(),
-        1 => Engine::open(path).unwrap(),
-        2 => Engine::from_persistent_provider(Arc::new(
-            uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        3 => Engine::from_persistent_provider(Arc::new(
-            uqa_storage_redb::RedbStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        _ => unreachable!(),
-    }
-}
 
 fn verify_reopened(engine: &Engine) {
     let mut oracle: serde_json::Value = serde_json::from_str(ORACLE).unwrap();
@@ -148,4 +132,21 @@ fn assert_correct_bindings(value: &serde_json::Value) -> usize {
         }
         _ => 0,
     }
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn generate_series_expressions_and_sources_match_postgresql(#[case] provider: usize) {
+    let mut reopen = false;
+    crate::verify_with_reopen(
+        provider,
+        include_str!("../../../../tests/parity/pg18/series_functions.expected.json"),
+        |case| {
+            reopen |= case["id"] == "definition";
+            reopen
+        },
+    );
 }

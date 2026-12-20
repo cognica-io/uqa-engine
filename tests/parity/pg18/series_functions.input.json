@@ -1,0 +1,268 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "issue1",
+      "sql": "SELECT * FROM generate_series(1.5, 3.5, 1.0)"
+    },
+    {
+      "id": "issue2",
+      "sql": "SELECT * FROM generate_series(1.0, 2.0, 0.3)"
+    },
+    {
+      "id": "issue3",
+      "sql": "SELECT * FROM generate_series(1, 2, 0.50)"
+    },
+    {
+      "id": "issue4",
+      "sql": "SELECT * FROM generate_series(1.5, 3)"
+    },
+    {
+      "id": "issue5",
+      "sql": "SELECT generate_series(1.5, 3.5, 1.0)"
+    },
+    {
+      "id": "issue6",
+      "sql": "SELECT * FROM generate_series('2024-01-01'::timestamp, '2024-01-03'::timestamp, '1 day')"
+    },
+    {
+      "id": "issue7",
+      "sql": "SELECT * FROM generate_series('2024-03-09 12:00+00'::timestamptz, '2024-03-12 12:00+00'::timestamptz, '1 day', 'America/New_York')"
+    },
+    {
+      "id": "issue8",
+      "sql": "SELECT pg_typeof(g) FROM generate_series('2024-01-01'::date, '2024-01-02'::date, '1 day') g LIMIT 1"
+    },
+    {
+      "id": "issue9",
+      "sql": "SELECT * FROM generate_series(1.0, 2.0, 0)"
+    },
+    {
+      "id": "issue10",
+      "sql": "SELECT * FROM generate_series('NaN'::numeric, 2.0)"
+    },
+    {
+      "id": "issue11",
+      "sql": "SELECT * FROM generate_series(1::numeric, 'Infinity'::numeric)"
+    },
+    {
+      "id": "issue12",
+      "sql": "SELECT * FROM generate_series('2024-01-01'::timestamp, '2024-01-03'::timestamp, '0 days')"
+    },
+    {
+      "id": "issue13",
+      "sql": "SELECT * FROM generate_series('2024-01-01'::timestamp, '2024-01-03'::timestamp, 'infinity')"
+    },
+    {
+      "id": "issue14",
+      "sql": "SELECT oid::regprocedure FROM pg_proc WHERE proname = 'generate_series' ORDER BY oid"
+    },
+    {
+      "id": "set_utc",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "all_signatures",
+      "sql": "SELECT oid,prosrc,proargtypes::text,prorettype,provolatile,proretset,prosupport::oid,prorows FROM pg_catalog.pg_proc WHERE proname LIKE 'generate_series%' ORDER BY oid"
+    },
+    {
+      "id": "decimal_tiny",
+      "sql": "SELECT * FROM pg_catalog.generate_series(.00000000000000000000000001,.00000000000000000000000003,.00000000000000000000000001)"
+    },
+    {
+      "id": "descending",
+      "sql": "SELECT i,pg_typeof(i) FROM generate_series(2, 1, -0.50) AS g(i)"
+    },
+    {
+      "id": "descending_time",
+      "sql": "SELECT generate_series(timestamp '2023-03-31',timestamp '2022-12-26',interval '-1 month')"
+    },
+    {
+      "id": "month_end",
+      "sql": "SELECT generate_series(timestamp '2024-01-31',timestamp '2024-04-30', interval '1 month')"
+    },
+    {
+      "id": "spring",
+      "sql": "SELECT generate_series(timestamptz '2024-03-09 12:00+00',timestamptz '2024-03-12 12:00+00',interval '1 day','America/New_York')"
+    },
+    {
+      "id": "fall",
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-11-02 12:00+00',timestamptz '2024-11-05 12:00+00',interval '1 day','America/New_York')"
+    },
+    {
+      "id": "bad_zone",
+      "sql": "SELECT * FROM generate_series(now(),now(),'1 day','Invalid/Zone')"
+    },
+    {
+      "id": "constant",
+      "sql": "SELECT generate_series(3.50,4.00,2.00000)"
+    },
+    {
+      "id": "zero_over_days",
+      "sql": "SELECT * FROM generate_series(timestamp '2024-02-01',timestamp '2024-02-02','1 day -24 hours')"
+    },
+    {
+      "id": "magnitude",
+      "sql": "SELECT generate_series(999999999999999999999999998.91,999999999999999999999999999.91,0.50)"
+    },
+    {
+      "id": "infinite_start",
+      "sql": "SELECT generate_series('-infinity'::numeric,2)"
+    },
+    {
+      "id": "nan_step",
+      "sql": "SELECT generate_series(1, 2, 'NaN'::numeric)"
+    },
+    {
+      "id": "infinite_step",
+      "sql": "SELECT generate_series(1, 2, 'Infinity'::numeric)"
+    },
+    {
+      "id": "strict",
+      "sql": "SELECT * FROM generate_series(NULL::numeric, 2, 0)"
+    },
+    {
+      "id": "strict_zone",
+      "sql": "SELECT * FROM generate_series(now(),now(),interval '1 hour',NULL)"
+    },
+    {
+      "id": "zipped",
+      "sql": "SELECT * FROM ROWS FROM (generate_series(1,2,0.5), generate_series(date '2024-03-01',date '2024-03-02','1 day')) WITH ORDINALITY"
+    },
+    {
+      "id": "lateral",
+      "sql": "SELECT d, n FROM (VALUES (1),(2)) AS x(d) CROSS JOIN LATERAL generate_series(1,d,0.5) AS g(n) ORDER BY d,n"
+    },
+    {
+      "id": "lateraltime",
+      "sql": "SELECT d, n FROM (VALUES (date '2024-03-30'),(date '2024-04-01')) AS x(d) CROSS JOIN LATERAL generate_series(d, d + 1,'1 day') AS g(n) ORDER BY d,n"
+    },
+    {
+      "id": "wallclock",
+      "sql": "SET TIME ZONE 'America/New_York'"
+    },
+    {
+      "id": "session_dst",
+      "sql": "SELECT g FROM generate_series(date '2024-03-09',date '2024-03-11','1 day') g"
+    },
+    {
+      "id": "explicit",
+      "sql": "select date '2024-03-09'::timestamptz, timestamp '2024-03-10'::timestamptz"
+    },
+    {
+      "id": "direct",
+      "sql": "select generate_series(date '2024-03-09', date '2024-03-11','1 day')"
+    },
+    {
+      "id": "session_lateral",
+      "sql": "select g from (values(date '2024-03-09')) f(d) cross join lateral generate_series(d,d+2,'1 day') g"
+    },
+    {
+      "id": "timestamp",
+      "sql": "select * from generate_series(timestamp '2024-03-09', timestamptz '2024-03-11','1 day')"
+    },
+    {
+      "id": "numeric",
+      "sql": "create view ss as select generate_series(1,2,0.50) n,a from generate_series(1,2,0.50) a"
+    },
+    {
+      "id": "deparse",
+      "sql": "select pg_get_viewdef('ss'::regclass,true)"
+    },
+    {
+      "id": "temporal",
+      "sql": "create view tt as select generate_series(date '2024-03-09',date '2024-03-11','1 day') n,g from generate_series(date '2024-03-09',date '2024-03-11','1 day') g"
+    },
+    {
+      "id": "def",
+      "sql": "select pg_get_viewdef('tt'::regclass,true)"
+    },
+    {
+      "id": "rows",
+      "sql": "select * from tt"
+    },
+    {
+      "id": "int4_edge",
+      "sql": "SELECT generate_series(2147483646,2147483647)"
+    },
+    {
+      "id": "int8_edge",
+      "sql": "SELECT * FROM generate_series(9223372036854775806,9223372036854775807)"
+    },
+    {
+      "id": "int8_neg",
+      "sql": "SELECT * FROM generate_series('-9223372036854775807'::bigint,'-9223372036854775808'::bigint,-1)"
+    },
+    {
+      "id": "no_rows",
+      "sql": "SELECT generate_series(5.4,4.3,0.2)"
+    },
+    {
+      "id": "precision",
+      "sql": "SELECT g FROM generate_series(1.5, 1.51, '0.0050') AS t(g)"
+    },
+    {
+      "id": "null_date",
+      "sql": "SELECT * FROM generate_series(NULL::timestamp,now(),'0 days')"
+    },
+    {
+      "id": "strict_bad",
+      "sql": "SELECT * FROM generate_series(NULL::timestamptz,now(),'0 days','No/Zone')"
+    },
+    {
+      "id": "bad_annual",
+      "sql": "SELECT * FROM generate_series(timestamp '2023-01-01',timestamp '2023-01-02','1 month -30 days')"
+    },
+    {
+      "id": "elapsed",
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-03-09 00:00-05',timestamptz '2024-03-11 02:00-04','24 hours')"
+    },
+    {
+      "id": "overlap",
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-11-02 01:30-04',timestamptz '2024-11-04 02:00-05','1 day')"
+    },
+    {
+      "id": "gap",
+      "sql": "SELECT * FROM generate_series(timestamptz '2024-03-09 02:30-05',timestamptz '2024-03-11 04:00-04','1 day')"
+    },
+    {
+      "id": "reset",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "create_view",
+      "sql": "CREATE VIEW public.series_ranges AS SELECT n, g FROM ROWS FROM (generate_series(1, 2, 0.50),generate_series(timestamp '2024-01-01',timestamp '2024-01-02', interval '1 day')) AS s(n,g)"
+    },
+    {
+      "id": "definition",
+      "sql": "SELECT pg_get_viewdef('public.series_ranges'::regclass,true)"
+    },
+    {
+      "id": "result",
+      "sql": "SELECT * FROM public.series_ranges"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION public.generate_series(integer,integer,numeric) RETURNS SETOF numeric LANGUAGE SQL AS $$ SELECT $3 $$"
+    },
+    {
+      "id": "shadow_call",
+      "sql": "SELECT * FROM public.generate_series(1, 2, 0.2)"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.generate_series(1, 2, 0.5)"
+    },
+    {
+      "id": "own_schema",
+      "sql": "SET search_path = public, pg_catalog"
+    },
+    {
+      "id": "user_selected",
+      "sql": "SELECT * FROM generate_series(1, 2, 0.5)"
+    }
+  ]
+}

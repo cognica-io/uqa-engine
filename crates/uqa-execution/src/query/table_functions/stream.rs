@@ -7,17 +7,15 @@
 //! Lazy table-function evaluation, host callback streams, cancellation, and ordinality.
 
 use super::{
-    context::TableFunctionContext,
-    dispatch::build_table_function_rows_with_row,
-    returned_table_function_rows, returned_table_function_stream,
-    values::{generate_series_values, string_to_table_values},
+    context::TableFunctionContext, dispatch::build_table_function_rows_with_row,
+    returned_table_function_rows, returned_table_function_stream, values::string_to_table_values,
     ResultColumns, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
-use uqa_sql::catalog::builtin_routines::{JSONFunction, UnnestFunction};
+use uqa_sql::catalog::builtin_routines::{JSONFunction, SeriesFunction, UnnestFunction};
 use uqa_sql::catalog::extensions::ModelReport;
 use uqa_sql::catalog::record_function::CatalogRecord;
 use uqa_sql::SQLError;
@@ -158,6 +156,11 @@ fn streaming_builtin<'a>(
     if ModelReport::for_call(call.name, call.binding).is_some() {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(call.name)));
     }
+    if SeriesFunction::recognizes(call.name, call.binding) {
+        return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
+            SeriesFunction::NAME,
+        )));
+    }
     if UnnestFunction::for_call(call.name, call.binding).is_some() {
         return Ok(Some(uqa_sql::semantics::FunctionName::Borrowed(
             UnnestFunction::NAME,
@@ -177,8 +180,7 @@ fn streaming_builtin<'a>(
         uqa_sql::semantics::builtin_function_dispatch_name_with_control(call.name, control)?;
     Ok(matches!(
         lower.as_str(),
-        "generate_series"
-            | "pg_listening_channels"
+        "pg_listening_channels"
             | "ts_token_type"
             | "regexp_matches"
             | "regexp_split_to_table"
@@ -441,7 +443,10 @@ fn stream_catalog_overload(
     };
     // The regular-expression functions read the call's input collation, `PostgreSQL`'s `inputcollid`.
     let collation = uqa_sql::ast::FunctionBinding::selected_input_collation(binding);
-    let rows = if let Some(function) = unnest {
+    let rows = if let Some(series) = SeriesFunction::selected(binding, &names.control)? {
+        let rows = series.rows(evaluated, context.eval_hook, &names.control)?;
+        crate::SQLRowStream::new(rows.map(|row| row.map(crate::PhysicalRow::from_produced_values)))
+    } else if let Some(function) = unnest {
         super::unnest::rows(
             function,
             context,
@@ -797,7 +802,6 @@ fn builtin_value_rows(
                     .map(Value::Str),
             )
         }
-        "generate_series" => generate_series_values(evaluated)?,
         "regexp_matches" => {
             return super::regular_expressions::regexp_matches_row_stream(&evaluated, collation);
         }

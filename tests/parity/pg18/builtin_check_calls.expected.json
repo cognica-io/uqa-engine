@@ -1,0 +1,1459 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t1 (a text CHECK (a <> chr(65)))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_0"
+    },
+    {
+      "sql": "CREATE TABLE t2 (a text CHECK (repeat(a, 2) <> ''))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_1"
+    },
+    {
+      "sql": "CREATE TABLE t3 (n numeric CHECK (round(n, 2) > 0))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_2"
+    },
+    {
+      "sql": "CREATE TABLE t4 (a text CHECK (trim(a) <> ''))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_3"
+    },
+    {
+      "sql": "CREATE TABLE t5 (d date CHECK (current_date >= d))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_4"
+    },
+    {
+      "sql": "CREATE TABLE t6 (j jsonb CHECK (j ? 'a'))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_5"
+    },
+    {
+      "sql": "CREATE DOMAIN d1 AS text CHECK (ascii(VALUE) > 0)",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_6"
+    },
+    {
+      "sql": "CREATE TABLE t7 (a text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_7"
+    },
+    {
+      "sql": "ALTER TABLE t7 ADD CONSTRAINT c1 CHECK (ascii(a) > 0)",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original_8"
+    },
+    {
+      "sql": "SELECT 'chr(integer)'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regprocedure"
+          ],
+          "type_oids": [
+            2202
+          ],
+          "rows": [
+            [
+              "chr(integer)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "original_9"
+    },
+    {
+      "sql": "CREATE TABLE chk_btrim (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((btrim(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "btrim"
+    },
+    {
+      "sql": "CREATE TABLE chk_ltrim (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((ltrim(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ltrim"
+    },
+    {
+      "sql": "CREATE TABLE chk_rtrim (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((rtrim(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rtrim"
+    },
+    {
+      "sql": "CREATE TABLE chk_trim (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((trim(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trim"
+    },
+    {
+      "sql": "CREATE TABLE chk_position (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((position('x' in a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "position"
+    },
+    {
+      "sql": "CREATE TABLE chk_strpos (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((strpos(a,'x')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "strpos"
+    },
+    {
+      "sql": "CREATE TABLE chk_translate (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((translate(a,'x','z')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "translate"
+    },
+    {
+      "sql": "CREATE TABLE chk_left (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((left(a,2)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "left"
+    },
+    {
+      "sql": "CREATE TABLE chk_right (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((right(a,2)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "right"
+    },
+    {
+      "sql": "CREATE TABLE chk_split_part (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((split_part(a,'x',1)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "split_part"
+    },
+    {
+      "sql": "CREATE TABLE chk_format (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((format('%s',a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format"
+    },
+    {
+      "sql": "CREATE TABLE chk_quote_ident (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((quote_ident(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quote_ident"
+    },
+    {
+      "sql": "CREATE TABLE chk_quote_literal (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((quote_literal(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quote_literal"
+    },
+    {
+      "sql": "CREATE TABLE chk_quote_nullable (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((quote_nullable(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quote_nullable"
+    },
+    {
+      "sql": "CREATE TABLE chk_lpad (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((lpad(a,4)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "lpad"
+    },
+    {
+      "sql": "CREATE TABLE chk_rpad (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((rpad(a,4)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rpad"
+    },
+    {
+      "sql": "CREATE TABLE chk_chr (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((chr(i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "chr"
+    },
+    {
+      "sql": "CREATE TABLE chk_ascii (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((ascii(a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ascii"
+    },
+    {
+      "sql": "CREATE TABLE chk_encode (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((encode(b,'hex')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "encode"
+    },
+    {
+      "sql": "CREATE TABLE chk_decode (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((decode(a,'hex')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "decode"
+    },
+    {
+      "sql": "CREATE TABLE chk_starts_with (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((starts_with(a,'x')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "starts_with"
+    },
+    {
+      "sql": "CREATE TABLE chk_string_to_array (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((string_to_array(a,'x')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "string_to_array"
+    },
+    {
+      "sql": "CREATE TABLE chk_array_to_string (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((array_to_string(xs,'x')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "array_to_string"
+    },
+    {
+      "sql": "CREATE TABLE chk_overlay (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((overlay(a placing 'y' from 1)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overlay"
+    },
+    {
+      "sql": "CREATE TABLE chk_to_char (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((to_char(n,'999')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_char"
+    },
+    {
+      "sql": "CREATE TABLE chk_to_number (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((to_number(a,'999')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_number"
+    },
+    {
+      "sql": "CREATE TABLE chk_to_date (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((to_date(a,'YYYYMMDD')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_date"
+    },
+    {
+      "sql": "CREATE TABLE chk_repeat (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((repeat(a,2)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeat"
+    },
+    {
+      "sql": "CREATE TABLE chk_ceil (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((ceil(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ceil"
+    },
+    {
+      "sql": "CREATE TABLE chk_ceiling (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((ceiling(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ceiling"
+    },
+    {
+      "sql": "CREATE TABLE chk_floor (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((floor(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "floor"
+    },
+    {
+      "sql": "CREATE TABLE chk_sign (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((sign(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sign"
+    },
+    {
+      "sql": "CREATE TABLE chk_exp (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((exp(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "exp"
+    },
+    {
+      "sql": "CREATE TABLE chk_ln (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((ln(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ln"
+    },
+    {
+      "sql": "CREATE TABLE chk_log (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((log(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "log"
+    },
+    {
+      "sql": "CREATE TABLE chk_log10 (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((log10(n)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "log10"
+    },
+    {
+      "sql": "CREATE TABLE chk_div (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((div(n,2)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "div"
+    },
+    {
+      "sql": "CREATE TABLE chk_gcd (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((gcd(i,6)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "gcd"
+    },
+    {
+      "sql": "CREATE TABLE chk_lcm (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((lcm(i,6)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "lcm"
+    },
+    {
+      "sql": "CREATE TABLE chk_width_bucket (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((width_bucket(n,1,9,3)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "width_bucket"
+    },
+    {
+      "sql": "CREATE TABLE chk_pi (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((pi()) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pi"
+    },
+    {
+      "sql": "CREATE TABLE chk_degrees (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((degrees(z)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "degrees"
+    },
+    {
+      "sql": "CREATE TABLE chk_sin (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((sin(z)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sin"
+    },
+    {
+      "sql": "CREATE TABLE chk_round (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((round(n,2)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "round"
+    },
+    {
+      "sql": "CREATE TABLE chk_trunc (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((trunc(n,2)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trunc"
+    },
+    {
+      "sql": "CREATE TABLE chk_age (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((age(stamp,stamp)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "age"
+    },
+    {
+      "sql": "CREATE TABLE chk_make_date (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((make_date(i,1,1)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_date"
+    },
+    {
+      "sql": "CREATE TABLE chk_make_interval (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((make_interval(days=>i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_interval"
+    },
+    {
+      "sql": "CREATE TABLE chk_format_date (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((to_char(d,'YYYY')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "format_date"
+    },
+    {
+      "sql": "CREATE TABLE chk_isfinite (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((isfinite(d)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "isfinite"
+    },
+    {
+      "sql": "CREATE TABLE chk_current_date (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((CURRENT_DATE) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "current_date"
+    },
+    {
+      "sql": "CREATE TABLE chk_make_timestamp (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((make_timestamp(i,1,1,1,1,0)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_timestamp"
+    },
+    {
+      "sql": "CREATE TABLE chk_has_key (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((j ? 'a') IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "has_key"
+    },
+    {
+      "sql": "CREATE TABLE chk_path_key (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((j @? '$.a') IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path_key"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_typeof (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_typeof(j)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_typeof"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_array_length (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_array_length(j)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_array_length"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_build_object (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_build_object('i',i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_build_object"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_build_array (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_build_array(i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_build_array"
+    },
+    {
+      "sql": "CREATE TABLE chk_to_jsonb (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((to_jsonb(i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_jsonb"
+    },
+    {
+      "sql": "CREATE TABLE chk_to_json (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((to_json(i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "to_json"
+    },
+    {
+      "sql": "CREATE TABLE chk_json_typeof (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((json_typeof(doc)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "json_typeof"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_path_exists (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_path_exists(j,'$.a')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_path_exists"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_set (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_set(j,'{x}','1')) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_set"
+    },
+    {
+      "sql": "CREATE TABLE chk_jsonb_pretty (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((jsonb_pretty(j)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "jsonb_pretty"
+    },
+    {
+      "sql": "CREATE TABLE chk_json_build_object (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((json_build_object('i',i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "json_build_object"
+    },
+    {
+      "sql": "CREATE TABLE chk_array_position (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((array_position(xs,i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "array_position"
+    },
+    {
+      "sql": "CREATE TABLE chk_array_cat (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((array_cat(xs,xs)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "array_cat"
+    },
+    {
+      "sql": "CREATE TABLE chk_array_remove (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((array_remove(xs,i)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "array_remove"
+    },
+    {
+      "sql": "CREATE TABLE chk_num_nonnulls (a text,i integer,n numeric,z float8,b bytea,d date,stamp timestamp,j jsonb,doc json,xs integer[],CHECK ((num_nonnulls(i,a)) IS NOT NULL))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "num_nonnulls"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_constraint WHERE contype='c' AND conname LIKE 'chk_%'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "69"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "INSERT INTO t1 VALUES ('A')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"t1\" violates check constraint \"t1_a_check\"",
+        "detail": "Failing row contains (A).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "chr_bad"
+    },
+    {
+      "sql": "INSERT INTO t3 VALUES (0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"t3\" violates check constraint \"t3_n_check\"",
+        "detail": "Failing row contains (0).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "round_bad"
+    },
+    {
+      "sql": "INSERT INTO t6 VALUES ('{}')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23514",
+        "message": "new row for relation \"t6\" violates check constraint \"t6_j_check\"",
+        "detail": "Failing row contains ({}).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "json_bad"
+    },
+    {
+      "sql": "SELECT 'A'::d1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "d1"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "A"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ascii_pass"
+    },
+    {
+      "sql": "SELECT 'ascii(text)'::regprocedure, 'pg_catalog.repeat(text,integer)'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "regprocedure",
+            "regprocedure"
+          ],
+          "type_oids": [
+            2202,
+            2202
+          ],
+          "rows": [
+            [
+              "ascii(text)",
+              "repeat(text,integer)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ascii_reg"
+    },
+    {
+      "sql": "SELECT p.oid, p.oid::regprocedure::text AS signature FROM pg_catalog.pg_proc p WHERE p.pronamespace=11 AND (p.oid::regprocedure::text::regprocedure::oid IS DISTINCT FROM p.oid) ORDER BY p.oid",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "signature"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cast"
+    },
+    {
+      "sql": "SELECT p.oid, p.oid::regprocedure::text AS signature FROM pg_catalog.pg_proc p WHERE p.pronamespace=11 AND (to_regprocedure(p.oid::regprocedure::text)::oid IS DISTINCT FROM p.oid) ORDER BY p.oid",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "signature"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    }
+  ]
+}

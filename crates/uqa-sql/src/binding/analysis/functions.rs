@@ -600,7 +600,9 @@ fn builtin_scalar_function(name: &str, argument_count: usize) -> bool {
     {
         return false;
     }
-    if crate::expr::builtin_scalar_function_strictness(name, argument_count).is_some()
+    use crate::catalog::builtin_routines::SeriesFunction;
+    if SeriesFunction::recognizes(name, None) && SeriesFunction::accepts_arity(argument_count)
+        || crate::expr::builtin_scalar_function_strictness(name, argument_count).is_some()
         || crate::catalog::builtin_routines::SessionFunction::signature(name, None, argument_count)
             .is_some()
         || argument_count == 0
@@ -623,7 +625,6 @@ fn builtin_scalar_function(name: &str, argument_count: usize) -> bool {
             )
             | ("uuidv7", 0..=1)
             | ("get_byte", 2)
-            | ("generate_series", 2..=3)
             | ("unnest", 1..)
     )
 }

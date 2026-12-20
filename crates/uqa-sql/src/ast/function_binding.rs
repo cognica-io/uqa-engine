@@ -62,6 +62,9 @@ pub enum FunctionValueBinding {
     Operator(std::num::NonZeroU32),
     /// Parser operation retained until the operand types select a particular operator.
     OperatorSyntax(crate::catalog::operators::ScalarOperator),
+    /// SQL value syntax is independent of the session's routine namespace.
+    #[serde(rename = "sql_value")]
+    SQLValue(super::SQLValueExpression),
     /// Explicit namespace for operator syntax with a native dispatch.
     OperatorNamespace(std::num::NonZeroU32),
     ModelScan(crate::catalog::extensions::ModelScanBinding),
@@ -106,6 +109,36 @@ impl FunctionBinding {
     pub fn model_binding(&self) -> Option<&crate::catalog::extensions::ModelScanBinding> {
         match self.value_binding.as_deref() {
             Some(FunctionValueBinding::ModelScan(scan)) if self.builtin => Some(scan),
+            _ => None,
+        }
+    }
+
+    /// A keyword and an ordinary invocation can share a procedure. Preserve the
+    /// parser's choice whenever overload selection rebuilds that same binding.
+    pub(crate) fn selected_keyword(
+        previous: Option<&Self>,
+        oid: Option<std::num::NonZeroU32>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        uqa_core::memory::Produced<Option<Box<FunctionValueBinding>>>,
+        uqa_core::ValueRetentionError,
+    > {
+        let Some(value) = previous
+            .filter(|b| oid.is_some() && b.builtin_oid == oid)
+            .and_then(Self::sql_value)
+        else {
+            return control.finish(None, control.empty_reservation());
+        };
+        let memory = control.reserve(size_of::<FunctionValueBinding>())?;
+        control.finish(
+            Some(Box::new(FunctionValueBinding::SQLValue(value))),
+            memory,
+        )
+    }
+
+    pub(crate) fn sql_value(&self) -> Option<super::SQLValueExpression> {
+        match self.value_binding.as_deref() {
+            Some(FunctionValueBinding::SQLValue(value)) => Some(*value),
             _ => None,
         }
     }
@@ -1008,7 +1041,7 @@ impl FunctionBinding {
         }
         // Resolving the procedure's invocation contract must keep the operator that selected it.
         if let Some(previous) = binding {
-            if previous.operator_oid().is_some()
+            if (previous.operator_oid().is_some() || previous.sql_value().is_some())
                 && selected.value_binding.is_none()
                 && ((previous.object_id.is_some() && previous.object_id == selected.object_id)
                     || (previous.builtin_oid.is_some()

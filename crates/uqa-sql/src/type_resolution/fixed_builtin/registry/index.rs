@@ -182,6 +182,47 @@ mod tests {
     use crate::type_resolution::overload_resolution::canonical_column_type_name;
 
     #[test]
+    fn every_fixed_signature_resolves_to_its_catalog_declaration() {
+        use crate::catalog::builtin_routines::bootstrap_routine_by_oid;
+        use uqa_core::memory::ProductionControl;
+        let control = ProductionControl::uncontrolled();
+        let mut problems = Vec::new();
+        for declaration in GROUPS.iter().copied().flatten() {
+            for &name in declaration.names {
+                for signature in (declaration.overloads)().signatures {
+                    let arguments: Vec<_> = signature
+                        .argument_types
+                        .iter()
+                        .map(canonical_column_type_name)
+                        .collect();
+                    let entry = signature
+                        .selected_oid(name, &arguments, &control)
+                        .unwrap()
+                        .and_then(|oid| bootstrap_routine_by_oid(i64::from(oid.get())));
+                    let Some(entry) = entry else {
+                        problems.push(format!("{name}({}) has no identity", arguments.join(", ")));
+                        continue;
+                    };
+                    if entry.name != name
+                        || entry.argument_types.len() != arguments.len()
+                        || entry.default_arguments != signature.defaults.len()
+                    {
+                        problems.push(format!(
+                            "{name}({}) selects {} ({}) with {} defaults, expected {}",
+                            arguments.join(", "),
+                            entry.name,
+                            entry.oid,
+                            entry.default_arguments,
+                            signature.defaults.len()
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
     fn indexed_signatures_match_the_first_declared_overload_for_every_name_and_type_tuple() {
         for declaration in GROUPS.iter().flat_map(|group| group.iter()) {
             let signatures = (declaration.overloads)().signatures;

@@ -109,7 +109,7 @@ macro_rules! backend_routines {
             DatabaseParallelWorkersToLaunch => backend_entry(6355, "pg_stat_get_db_parallel_workers_to_launch", true, "s", "r", 20, &[26]),
             DatabaseParallelWorkersLaunched => backend_entry(6356, "pg_stat_get_db_parallel_workers_launched", true, "s", "r", 20, &[26]),
             ResetDatabaseCounters => backend_entry(2274, "pg_stat_reset", false, "v", "s", 2278, &[]),
-            ResetSLRU => BuiltinRoutineCatalogEntry { argument_names: &["target"], ..backend_entry(2307, "pg_stat_reset_slru", false, "v", "s", 2278, &[25]) },
+            ResetSLRU => statistics_reset(2307, "pg_stat_reset_slru"),
             CheckpointerCountTimed => backend_entry(2769, "pg_stat_get_checkpointer_num_timed", true, "s", "r", 20, &[]),
             CheckpointerCountRequested => backend_entry(2770, "pg_stat_get_checkpointer_num_requested", true, "s", "r", 20, &[]),
             CheckpointerBuffersWritten => backend_entry(2771, "pg_stat_get_checkpointer_buffers_written", true, "s", "r", 20, &[]),
@@ -119,7 +119,7 @@ macro_rules! backend_routines {
             BackgroundWriterStatisticsResetTime => backend_entry(3075, "pg_stat_get_bgwriter_stat_reset_time", true, "s", "r", 1184, &[]),
             CheckpointerWriteTime => backend_entry(3160, "pg_stat_get_checkpointer_write_time", true, "s", "r", 701, &[]),
             CheckpointerSyncTime => backend_entry(3161, "pg_stat_get_checkpointer_sync_time", true, "s", "r", 701, &[]),
-            ResetShared => BuiltinRoutineCatalogEntry { argument_names: &["target"], ..backend_entry(3775, "pg_stat_reset_shared", false, "v", "s", 2278, &[25]) },
+            ResetShared => statistics_reset(3775, "pg_stat_reset_shared"),
             CheckpointerStatisticsResetTime => backend_entry(6314, "pg_stat_get_checkpointer_stat_reset_time", true, "s", "r", 1184, &[]),
             CheckpointerRestartPointsTimed => backend_entry(6327, "pg_stat_get_checkpointer_restartpoints_timed", true, "s", "r", 20, &[]),
             CheckpointerRestartPointsRequested => backend_entry(6328, "pg_stat_get_checkpointer_restartpoints_requested", true, "s", "r", 20, &[]),
@@ -157,6 +157,13 @@ macro_rules! declare_backend {
 backend_routines!(declare_backend);
 
 impl BackendFunction {
+    pub(crate) fn default_arguments(self) -> &'static [crate::ScalarExpr] {
+        match self {
+            Self::ResetSLRU | Self::ResetShared => &RESET_TARGET,
+            _ => &[],
+        }
+    }
+
     pub fn for_call(name: &str, binding: Option<&crate::ast::FunctionBinding>) -> Option<Self> {
         match binding {
             Some(binding) => match binding.dispatch {
@@ -235,6 +242,21 @@ const NUMA_AVAILABLE: BuiltinRoutineCatalogEntry = BuiltinRoutineCatalogEntry {
 };
 const CLEAR_STATISTICS_SNAPSHOT: BuiltinRoutineCatalogEntry =
     backend_entry(2230, "pg_stat_clear_snapshot", false, "v", "r", 2278, &[]);
+
+// Both PostgreSQL statistics resets default to a typed NULL text target.
+static RESET_TARGET: [crate::ScalarExpr; 1] = [crate::ScalarExpr::Literal(uqa_core::Value::Null)];
+
+const fn statistics_reset(oid: i64, name: &'static str) -> BuiltinRoutineCatalogEntry {
+    BuiltinRoutineCatalogEntry {
+        argument_names: &["target"],
+        default_arguments: RESET_TARGET.len(),
+        argument_defaults: Some(concat!(
+            "({CONST :consttype 25 :consttypmod -1 :constcollid 100 :constlen -1 ",
+            ":constbyval false :constisnull true :location -1 :constvalue <>})"
+        )),
+        ..backend_entry(oid, name, false, "v", "s", 2278, &[25])
+    }
+}
 
 const fn backend_entry(
     oid: i64,

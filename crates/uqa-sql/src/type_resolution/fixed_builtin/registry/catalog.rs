@@ -8,7 +8,9 @@ use super::{overloads, Declaration, Signature};
 use crate::{
     ast::FunctionDispatch,
     catalog::{
-        builtin_routines::{BackendFunction, BuiltinRoutineCatalogEntry, UnaryFunction},
+        builtin_routines::{
+            BackendFunction, BuiltinRoutineCatalogEntry, SeriesFunction, UnaryFunction,
+        },
         record_function::CatalogRecord,
         type_metadata::builtin_routine_type_with_control,
     },
@@ -41,11 +43,14 @@ macro_rules! declaration {
         .with_catalog_oid(ENTRY.identity().nonzero_oid())
     }};
     (@entry $entry:expr $(, $dispatch:expr)?) => {
+        declaration!(@single $entry, &[] $(, $dispatch)?)
+    };
+    (@single $entry:expr, $defaults:expr $(, $dispatch:expr)?) => {
         Declaration {
             names: &[$entry.name],
             overloads: || {
                 static SIGNATURES: LazyLock<[Signature; 1]> = LazyLock::new(|| {
-                    [declaration!(@signature $entry, &[] $(, $dispatch)?)]
+                    [declaration!(@signature $entry, $defaults $(, $dispatch)?)]
                 });
                 overloads!(&*SIGNATURES, 1)
             },
@@ -64,7 +69,7 @@ macro_rules! declaration {
         }
     };
     (Backend, $operation:expr) => {
-        declaration!(@entry $operation.entry(), FunctionDispatch::Backend($operation))
+        declaration!(@single $operation.entry(), $operation.default_arguments(), FunctionDispatch::Backend($operation))
     };
     (CatalogRecord, $first:expr $(, $other:expr)*) => {
         Declaration {
@@ -85,6 +90,25 @@ macro_rules! declaration {
 use crate::catalog::builtin_routines::{datetime, definitions, exact, json, namespaces};
 
 pub(super) const DECLARATIONS: &[Declaration] = &[
+    declaration!(
+        Signatures,
+        SeriesFunction::INTEGER_STEP,
+        SeriesFunction::INTEGER,
+        SeriesFunction::BIGINT_STEP,
+        SeriesFunction::BIGINT,
+        SeriesFunction::NUMERIC_STEP,
+        SeriesFunction::NUMERIC,
+        SeriesFunction::TIMESTAMP,
+        SeriesFunction::TIMESTAMPTZ,
+        SeriesFunction::TIMESTAMPTZ_ZONE
+    ),
+    declaration!(
+        Signatures,
+        datetime::AGE,
+        datetime::AGE_ZONED,
+        datetime::AGE_TODAY,
+        datetime::AGE_TODAY_ZONED
+    ),
     declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
     declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),
     declaration!(@entry datetime::PARSE_DATE.entry),

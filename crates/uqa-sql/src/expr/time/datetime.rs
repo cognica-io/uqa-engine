@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Fixed-duration timestamp bins and the two forms of `to_timestamp`.
+//! Calendar differences, fixed-duration timestamp bins and timestamp conversions.
 
 use super::{
     datetime_out_of_range, float_to_i64_rounded, TemporalValue, MICROS_PER_DAY, MICROS_PER_SECOND,
@@ -31,6 +31,14 @@ pub(in crate::expr) fn datetime(
         Value::Null
     } else {
         match (operation, args) {
+            (Op::AgeBetween, [later, earlier]) => super::age_between(
+                &super::coerce_temporal_with_control(later, control)?,
+                &super::coerce_temporal_with_control(earlier, control)?,
+            )?,
+            (Op::AgeSinceMidnight, [earlier]) => super::age_at_midnight(
+                crate::expr::current_time::transaction_midnight(engine)?,
+                &super::coerce_temporal_with_control(earlier, control)?,
+            )?,
             (
                 Op::Bin,
                 [Value::Temporal(stride), Value::Temporal(source), Value::Temporal(origin)],

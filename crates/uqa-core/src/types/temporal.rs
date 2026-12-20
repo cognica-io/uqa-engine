@@ -77,6 +77,9 @@ pub enum TemporalValue {
 }
 
 impl TemporalValue {
+    /// Fractional second digits retained by the microsecond representation.
+    pub const FRACTIONAL_DIGITS: u32 = MICROS_PER_SECOND.ilog10();
+
     /// Test a finite Unix-day date against `PostgreSQL`'s Julian range, excluding infinity sentinels.
     #[must_use]
     pub fn date_days_in_range(days: i32) -> bool {

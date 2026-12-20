@@ -5,6 +5,7 @@
 //
 
 use super::BuiltinRoutineCatalogEntry;
+use crate::catalog::range_type::constructors::RangeConstructor;
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry {
@@ -532,149 +533,30 @@ pub(crate) fn range_operation(name: &str) -> Option<RangeFunctionOperation> {
     })
 }
 
-pub(super) const CONSTRUCTORS: &[BuiltinRoutineCatalogEntry] = &[
-    range_routine!(
-        4280,
-        "int4multirange",
-        true,
-        4451,
-        [],
-        "multirange_constructor0"
-    ),
-    range_routine!(
-        4281,
-        "int4multirange",
-        true,
-        4451,
-        [3904],
-        "multirange_constructor1"
-    ),
-    range_routine!(
-        4282,
-        "int4multirange",
-        true,
-        4451,
-        [3905],
-        "multirange_constructor2"
-    ),
-    range_routine!(
-        4283,
-        "nummultirange",
-        true,
-        4532,
-        [],
-        "multirange_constructor0"
-    ),
-    range_routine!(
-        4284,
-        "nummultirange",
-        true,
-        4532,
-        [3906],
-        "multirange_constructor1"
-    ),
-    range_routine!(
-        4285,
-        "nummultirange",
-        true,
-        4532,
-        [3907],
-        "multirange_constructor2"
-    ),
-    range_routine!(
-        4286,
-        "tsmultirange",
-        true,
-        4533,
-        [],
-        "multirange_constructor0"
-    ),
-    range_routine!(
-        4287,
-        "tsmultirange",
-        true,
-        4533,
-        [3908],
-        "multirange_constructor1"
-    ),
-    range_routine!(
-        4288,
-        "tsmultirange",
-        true,
-        4533,
-        [3909],
-        "multirange_constructor2"
-    ),
-    range_routine!(
-        4289,
-        "tstzmultirange",
-        true,
-        4534,
-        [],
-        "multirange_constructor0"
-    ),
-    range_routine!(
-        4290,
-        "tstzmultirange",
-        true,
-        4534,
-        [3910],
-        "multirange_constructor1"
-    ),
-    range_routine!(
-        4291,
-        "tstzmultirange",
-        true,
-        4534,
-        [3911],
-        "multirange_constructor2"
-    ),
-    range_routine!(
-        4292,
-        "datemultirange",
-        true,
-        4535,
-        [],
-        "multirange_constructor0"
-    ),
-    range_routine!(
-        4293,
-        "datemultirange",
-        true,
-        4535,
-        [3912],
-        "multirange_constructor1"
-    ),
-    range_routine!(
-        4294,
-        "datemultirange",
-        true,
-        4535,
-        [3913],
-        "multirange_constructor2"
-    ),
-    range_routine!(
-        4295,
-        "int8multirange",
-        true,
-        4536,
-        [],
-        "multirange_constructor0"
-    ),
-    range_routine!(
-        4296,
-        "int8multirange",
-        true,
-        4536,
-        [3926],
-        "multirange_constructor1"
-    ),
-    range_routine!(
-        4297,
-        "int8multirange",
-        true,
-        4536,
-        [3927],
-        "multirange_constructor2"
-    ),
-];
+// A family declares its result, range and range-array types and the OIDs of
+// its three constructors together. Only the array input expands variadically.
+macro_rules! multirange_constructors {
+    ($($name:literal => ($result:literal, $range:literal, $array:literal), ($empty:literal, $single:literal, $variadic:literal)),* $(,)?) => {
+        pub(super) const CONSTRUCTORS: &[BuiltinRoutineCatalogEntry] = &[$(
+            range_routine!($empty, $name, true, $result, [], RangeConstructor::EMPTY_MULTIRANGE.symbol),
+            range_routine!($single, $name, true, $result, [$range], RangeConstructor::SINGLE_RANGE.symbol),
+            range_routine!($variadic, $name, true, $result, [$array], RangeConstructor::VARIADIC_RANGES.symbol),
+        )*];
+
+        pub(super) const fn variadic_type(oid: i64) -> Option<i64> {
+            match oid {
+                $($variadic => Some($range),)*
+                _ => None,
+            }
+        }
+    };
+}
+
+multirange_constructors! {
+    "int4multirange" => (4451, 3904, 3905), (4280, 4281, 4282),
+    "nummultirange" => (4532, 3906, 3907), (4283, 4284, 4285),
+    "tsmultirange" => (4533, 3908, 3909), (4286, 4287, 4288),
+    "tstzmultirange" => (4534, 3910, 3911), (4289, 4290, 4291),
+    "datemultirange" => (4535, 3912, 3913), (4292, 4293, 4294),
+    "int8multirange" => (4536, 3926, 3927), (4295, 4296, 4297),
+}

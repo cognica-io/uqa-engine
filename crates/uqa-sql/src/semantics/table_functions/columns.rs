@@ -88,10 +88,10 @@ pub fn bound_table_function_empty_schema_with_control(
     } else if unnest.is_some() {
         output_width.max(1)
     } else if json.is_some()
+        || crate::catalog::builtin_routines::SeriesFunction::recognizes(name, binding)
         || matches!(
             lower.as_str(),
-            "generate_series"
-                | "pg_listening_channels"
+            "pg_listening_channels"
                 | "regexp_matches"
                 | "regexp_split_to_table"
                 | "string_to_table"

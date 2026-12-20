@@ -11,6 +11,8 @@ use crate::ast::FunctionBinding;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DateTimeOperation {
+    AgeBetween,
+    AgeSinceMidnight,
     Bin,
     Epoch,
     ParseTimestamp,
@@ -38,6 +40,10 @@ macro_rules! datetime_routines {
 }
 
 datetime_routines! {
+    AGE => (AgeBetween, 2058, "age", &[1114,1114], 1186, "i", "timestamp_age"),
+    AGE_ZONED => (AgeBetween, 1199, "age", &[1184,1184], 1186, "i", "timestamptz_age"),
+    AGE_TODAY => (AgeSinceMidnight, 2059, "age", &[1114], 1186, "s", ""),
+    AGE_TODAY_ZONED => (AgeSinceMidnight, 1386, "age", &[1184], 1186, "s", ""),
     BIN => (Bin, 6177, "date_bin", &[1186,1114,1114], 1114, "i", "timestamp_bin"),
     BIN_ZONED => (Bin, 6178, "date_bin", &[1186,1184,1184], 1184, "i", "timestamptz_bin"),
     EPOCH => (Epoch, 1158, "to_timestamp", &[701], 1184, "i", "float8_timestamptz"),

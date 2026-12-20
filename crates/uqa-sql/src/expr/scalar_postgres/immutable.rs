@@ -23,19 +23,15 @@ pub(in crate::expr) fn eval_postgres_immutable_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(operation) = crate::catalog::builtin_routines::NullCount::for_call(name, None) {
+        return Some(count_nulls(operation, args, control));
+    }
     if let Some(ValueOutput::Quote(quoting)) = ValueOutput::native(name) {
         return Some(quote(quoting, args, control));
     }
     if !matches!(
         name,
-        "factorial"
-            | "bit_length"
-            | "to_bin"
-            | "to_hex"
-            | "to_oct"
-            | "string_to_array"
-            | "num_nulls"
-            | "num_nonnulls"
+        "factorial" | "bit_length" | "to_bin" | "to_hex" | "to_oct" | "string_to_array"
     ) {
         return None;
     }
@@ -52,18 +48,23 @@ pub(in crate::expr) fn eval_postgres_immutable_with_control(
                 crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
                 control,
             ),
-            "num_nulls" | "num_nonnulls" => {
-                let count_null = name == "num_nulls";
-                let mut count = 0;
-                for value in args {
-                    control.check()?;
-                    count += i64::from(matches!(value, Value::Null) == count_null);
-                }
-                inline(Value::Int(count), control)
-            }
             _ => unreachable!("immutable family checked before dispatch"),
         }
     })())
+}
+
+pub(in crate::expr) fn count_nulls<'a>(
+    operation: crate::catalog::builtin_routines::NullCount,
+    values: impl IntoIterator<Item = &'a Value>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let count_null = operation == crate::catalog::builtin_routines::NullCount::Nulls;
+    let mut count = 0;
+    for value in values {
+        control.check()?;
+        count += i64::from(matches!(value, Value::Null) == count_null);
+    }
+    inline(Value::Int(count), control)
 }
 
 fn inline(value: Value, control: &ProductionControl<'_>) -> Result<Produced<Value>> {

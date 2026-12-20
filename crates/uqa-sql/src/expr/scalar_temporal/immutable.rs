@@ -7,12 +7,9 @@
 //! Temporal functions accepted by generated expressions share admitted scalar producers with ordinary evaluation.
 
 use super::super::{
-    age_between,
     conversion::{to_f64_with_control, to_i64_with_control, value_to_string_with_control},
     datetime_out_of_range, float_to_i64_rounded, make_timestamp,
-    time::{
-        coerce_temporal_with_control, date_trunc_value, extract_from_value, truncate_explicit_zone,
-    },
+    time::{date_trunc_value, extract_from_value, truncate_explicit_zone},
     uuid::{extract_uuid_timestamp, extract_uuid_version},
     IntervalFields, Result, SQLError, TemporalValue, Value,
 };
@@ -62,7 +59,6 @@ pub(in crate::expr) fn eval_temporal_functions_with_control(
         name,
         "extract"
             | "date_part"
-            | "age"
             | "date_trunc"
             | "make_timestamp"
             | "make_date"
@@ -95,16 +91,6 @@ pub(in crate::expr) fn eval_temporal_functions_with_control(
                 }
                 let field = value_to_string_with_control(&args[0], control)?;
                 extract_from_value(&field, &args[1], name == "extract", control)
-            }
-            "age" => {
-                let (a, b) = match args.len() {
-                    2 => (
-                        coerce_temporal_with_control(&args[0], control)?,
-                        coerce_temporal_with_control(&args[1], control)?,
-                    ),
-                    _ => return Err(SQLError::TypeMismatch("age takes 1-2 args".into())),
-                };
-                inline(age_between(&a, &b)?)
             }
             "date_trunc" => {
                 if !matches!(args.len(), 2 | 3) {

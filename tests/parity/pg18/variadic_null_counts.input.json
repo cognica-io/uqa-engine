@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "signatures",
+      "sql": "SELECT oid,proname,proargtypes::text,proallargtypes::text,proargmodes::text,provariadic,proretset,prorettype,proisstrict,provolatile,proparallel,prosrc FROM pg_proc WHERE proname IN ('num_nulls','num_nonnulls') ORDER BY oid"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT 'pg_catalog.num_nulls(\"any\")'::regprocedure::oid AS null_oid,'num_nonnulls(\"any\")'::regprocedure::oid AS nonnull_oid"
+    },
+    {
+      "id": "acl",
+      "sql": "SELECT has_function_privilege('pg_catalog.num_nulls(\"any\")','execute') AS a,has_function_privilege('num_nonnulls(\"any\")','execute') AS b"
+    },
+    {
+      "id": "calls",
+      "sql": "SELECT num_nulls(NULL,1,'abc',NULL,now()),pg_catalog.num_nonnulls(NULL::int,'foo'::text,TRUE,NULL)"
+    },
+    {
+      "id": "variadic",
+      "sql": "SELECT num_nulls(VARIADIC ARRAY[1,NULL,2]),num_nonnulls(VARIADIC NULL::text[])"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT num_nulls()"
+    },
+    {
+      "id": "source",
+      "sql": "SELECT * FROM num_nonnulls(NULL,1,'a') WITH ORDINALITY"
+    },
+    {
+      "id": "zip",
+      "sql": "SELECT * FROM ROWS FROM(num_nulls(NULL,1),num_nonnulls(NULL,TRUE,'x'),generate_series(1,2)) WITH ORDINALITY"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE TABLE check_args (k integer PRIMARY KEY, a text, b int, CONSTRAINT one CHECK (num_nonnulls(a,b) = 1))"
+    },
+    {
+      "id": "alter",
+      "sql": "ALTER TABLE check_args ADD CONSTRAINT nonempty CHECK (num_nulls(VARIADIC ARRAY[k,b]) <= 1)"
+    },
+    {
+      "id": "domain",
+      "sql": "CREATE DOMAIN required_text AS text CHECK (num_nulls(VALUE) = 0)"
+    },
+    {
+      "id": "cast",
+      "sql": "SELECT NULL::required_text"
+    },
+    {
+      "id": "one",
+      "sql": "INSERT INTO check_args VALUES (1,NULL,2), (2,'x',NULL)"
+    },
+    {
+      "id": "neither",
+      "sql": "INSERT INTO check_args VALUES (3,NULL,NULL)"
+    },
+    {
+      "id": "both",
+      "sql": "UPDATE check_args SET a='bad' WHERE k=1"
+    },
+    {
+      "id": "query",
+      "sql": "SELECT * FROM check_args ORDER BY k"
+    },
+    {
+      "id": "expr",
+      "sql": "SELECT conname, pg_get_expr(conbin,conrelid), conbin::text FROM pg_constraint WHERE conrelid='check_args'::regclass AND contype='c' ORDER BY conname"
+    },
+    {
+      "id": "mask",
+      "sql": "CREATE FUNCTION public.num_nulls(integer) RETURNS integer AS $$ SELECT $1 $$ LANGUAGE SQL IMMUTABLE"
+    },
+    {
+      "id": "before",
+      "sql": "SET search_path = public,pg_catalog"
+    },
+    {
+      "id": "selected",
+      "sql": "SELECT num_nulls(4) AS custom, pg_catalog.num_nulls(4) AS native, num_nulls(1,NULL) AS expanded"
+    },
+    {
+      "id": "after",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "dropmask",
+      "sql": "DROP FUNCTION public.num_nulls(integer)"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE check_args"
+    },
+    {
+      "id": "domain_drop",
+      "sql": "DROP DOMAIN required_text"
+    }
+  ]
+}

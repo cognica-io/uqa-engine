@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "fractional",
+      "sql": "SELECT * FROM generate_series(1.5, 3.0)"
+    },
+    {
+      "id": "explicit",
+      "sql": "SELECT * FROM generate_series(1.5::real,3.0::real)"
+    },
+    {
+      "id": "real_nan",
+      "sql": "SELECT * FROM generate_series('NaN'::REAL, 3.0)"
+    },
+    {
+      "id": "real_inf",
+      "sql": "SELECT * FROM generate_series(1.0, 'Infinity'::REAL)"
+    },
+    {
+      "id": "double",
+      "sql": "SELECT * FROM generate_series(1.5::double precision,3.0)"
+    }
+  ]
+}

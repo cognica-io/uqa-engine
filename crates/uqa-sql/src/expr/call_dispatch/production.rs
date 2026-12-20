@@ -232,6 +232,19 @@ fn selected_scalar(
     context: &super::EvalContext<'_>,
 ) -> Option<Result<Produced<Value>>> {
     use crate::catalog::builtin_routines::{BuiltinRoutineCatalogEntry, SessionValue};
+    if let Some(result) = binding
+        .and_then(FunctionBinding::sql_value)
+        .and_then(|operation| super::super::current_time::clock_value(operation, Some(context)))
+    {
+        return Some(result.and_then(|value| Ok(control.retain_external_value(value)?)));
+    }
+    if let Some(operation) = crate::catalog::builtin_routines::NullCount::for_call(name, binding) {
+        return Some(super::super::scalar_postgres::count_nulls(
+            operation,
+            arguments.iter().map(|(_, value)| value),
+            control,
+        ));
+    }
     if context.engine.is_some() && arguments.is_empty() {
         if let Some(result) = SessionValue::for_call(name, binding)
             .and_then(|op| super::super::current_time::session_value(op, Some(context)))
