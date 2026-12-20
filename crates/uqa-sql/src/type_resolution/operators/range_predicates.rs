@@ -74,6 +74,19 @@ impl super::BinaryOperatorCatalogEntry {
 }
 
 impl RangeFunctionOperation {
+    pub(crate) fn for_procedure(oid: i64) -> Option<Self> {
+        static PROCEDURES: LazyLock<BTreeMap<i64, RangeFunctionOperation>> = LazyLock::new(|| {
+            PREDICATES
+                .iter()
+                .map(|(&id, &operation)| {
+                    let row = builtin_operator(id).expect("range operator");
+                    (i64::from(row.function), operation)
+                })
+                .collect()
+        });
+        PROCEDURES.get(&oid).copied()
+    }
+
     pub(crate) fn catalog_token(token: &str) -> Option<&'static str> {
         super::binary_overloads(token)
             .find(|operator| PREDICATES.contains_key(&operator.oid))

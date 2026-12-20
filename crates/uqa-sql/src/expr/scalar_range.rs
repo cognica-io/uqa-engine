@@ -141,6 +141,17 @@ pub(super) fn eval_declared_range_operation(
             RangeComparisonValue::declared_physical_oid(value, Some(catalog))?
                 .ok_or_else(|| SQLError::Internal("missing range operand".into()))?
         };
+        // An untyped literal acquires the selected operand's input procedure,
+        // including any canonical function on the declared range.
+        let parsed;
+        let value = if let Value::Str(text) = value {
+            parsed = engine
+                .ok_or_else(super::missing_type_output)?
+                .read_range_input(oid, text, control)?;
+            &*parsed
+        } else {
+            value
+        };
         match RangeComparisonValue::from_declared_with_control(value, oid, Some(catalog), control)?
         {
             Some(RangeComparisonValue::DeclaredRange(range))
@@ -166,7 +177,8 @@ pub(super) fn eval_declared_range_operation(
             }
             [first, last] if descriptor.range_oid == type_oid => {
                 let first = read(first, true)?;
-                let last = read(last, false)?;
+                // Both operands of the binary merge have the same declared range type.
+                let last = read(last, true)?;
                 super::range::cover_bounds(
                     first.ranges().iter().chain(last.ranges()),
                     &compare,

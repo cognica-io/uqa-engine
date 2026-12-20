@@ -521,6 +521,16 @@ fn resolved(
     argument_types: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+    use crate::ast::ExpressionPseudoType as P;
+    if matched
+        .builtin
+        .argument_types
+        .iter()
+        .any(|ty| matches!(ty, ColumnType::Pseudo(P::AnyRange | P::AnyMultiRange)))
+        && argument_types.iter().all(Option::is_none)
+    {
+        return Err(crate::type_resolution::polymorphic_unknown());
+    }
     let returns_operand = matches!(matched.builtin.dispatch, Some(crate::ast::FunctionDispatch::OperatorProcedure(oid))
         if crate::catalog::operators::procedure(oid).is_some_and(crate::catalog::operators::Procedure::returns_operand_type));
     let value_binding = match matched.builtin.dispatch {

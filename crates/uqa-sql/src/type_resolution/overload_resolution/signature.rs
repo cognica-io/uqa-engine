@@ -58,6 +58,13 @@ impl SignatureParameters for [FunctionParameterDescriptor] {
     }
 }
 
+// Each repeated simple polymorphic range parameter denotes the same
+// concrete type, even when the procedure returns a non-polymorphic result.
+fn same_range_type(selected: &mut Option<i64>, actual: &ColumnType) -> bool {
+    let oid = crate::catalog::type_metadata::pg_type_oid(actual);
+    *selected.get_or_insert(oid) == oid
+}
+
 /// Match a call against one declared signature, including named arguments, omitted defaults, domain exactness, implicit casts, and preferred types.
 #[must_use]
 pub fn match_function_signature(
@@ -178,6 +185,8 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
             return Ok(None);
         }
     }
+    let mut range = None;
+    let mut multirange = None;
     let mut raw_exact_matches = 0_usize;
     let mut exact_matches = 0_usize;
     let mut preferred_matches = 0_usize;
@@ -254,11 +263,16 @@ pub(in crate::type_resolution) fn match_signature_in_catalog<
                         P::AnyNonArray | P::AnyCompatibleNonArray => !array,
                         P::AnyRange | P::AnyCompatibleRange => {
                             matches!(base, ColumnType::Range(_) | ColumnType::DeclaredRange(_))
+                                && (input == P::AnyCompatibleRange
+                                    || same_range_type(&mut range, base))
                         }
-                        P::AnyMultirange | P::AnyCompatibleMultirange => matches!(
-                            base,
-                            ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
-                        ),
+                        P::AnyMultirange | P::AnyCompatibleMultirange => {
+                            matches!(
+                                base,
+                                ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
+                            ) && (input == P::AnyCompatibleMultirange
+                                || same_range_type(&mut multirange, base))
+                        }
                         P::AnyEnum => matches!(base, ColumnType::Enum(_)),
                     }
                 })
