@@ -22,3 +22,20 @@ fn check_expression_identities_match_postgresql(
     let db = crate::open_test_provider(provider, &directory.path().join("functions"));
     crate::pg18_oracle::verify(&db, transcript);
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn builtin_checks_resolve_after_reopen(#[case] provider: usize) {
+    let mut reopen = false;
+    crate::verify_with_reopen(
+        provider,
+        include_str!("../../../../../tests/parity/pg18/builtin_check_calls.expected.json"),
+        |case| {
+            reopen |= case["id"] == "reopen";
+            reopen
+        },
+    );
+}
