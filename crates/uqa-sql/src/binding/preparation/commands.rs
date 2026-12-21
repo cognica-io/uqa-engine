@@ -321,7 +321,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<(), SQLError> {
         targets::validate_repeated_targets(&insert.columns, true)?;
         validate_target_columns(&insert.table, insert.columns.iter(), target)?;
-        let values_input = outer.cloned().unwrap_or_default();
+        let values_input = insert.value_scope(target, outer, &self.scope.control())?;
         // A single VALUES row is processed like a target list, so its set-returning calls expand rows; a multiple-row list admits none.
         let placement = if insert.rows.len() > 1 {
             SetPlacement::Values
@@ -339,7 +339,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             )?;
         }
         if let Some(source) = &insert.source {
-            let mut output = self.query_output(source, outer, true)?;
+            let mut output = self.query_output(source, Some(&values_input), true)?;
             if let Some(values) = &insert.rule_values_input {
                 let width = values.value_width(output.types.len())?;
                 output.types.truncate(width);

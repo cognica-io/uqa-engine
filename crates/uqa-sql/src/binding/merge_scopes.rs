@@ -4,11 +4,31 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Relation visibility in MERGE actions whose candidate row has only one side.
+//! Visibility of a mutation target in INSERT inputs and unmatched MERGE actions.
 
 use super::{overlay_outer_schema_with_control, RowSchema};
-use crate::{plan::MergePlan, SQLError};
+use crate::{
+    plan::{InsertPlan, MergePlan, SourcePlan},
+    SQLError,
+};
 use uqa_core::memory::ProductionControl;
+
+impl InsertPlan {
+    pub(super) fn value_scope(
+        &self,
+        target: &RowSchema,
+        outer: Option<&RowSchema>,
+        control: &ProductionControl<'_>,
+    ) -> Result<RowSchema, SQLError> {
+        RowSchema::with_unavailable_relation(
+            outer.unwrap_or(&RowSchema::default()),
+            target,
+            &self.target_qualifier,
+            self.target_alias.as_ref().map(|_| self.table.as_str()),
+            control,
+        )
+    }
+}
 
 impl MergePlan {
     pub(crate) fn has_target_only_action(&self) -> bool {
@@ -41,17 +61,39 @@ impl MergePlan {
             .as_deref()
             .unwrap_or(&self.target_qualifier);
         let target = RowSchema::with_relation_qualifier_with_control(target, qualifier, control)?;
-        let scope = |input: &RowSchema, unavailable: &RowSchema, selected: bool| {
-            if !selected {
-                return Ok(input.clone());
-            }
-            let visible =
-                RowSchema::with_unavailable_names_with_control(input, unavailable, false, control)?;
-            overlay_outer_schema_with_control(&visible, outer, control)
+        let target_input = if target_only {
+            let visible = match self.source.as_ref() {
+                SourcePlan::Table {
+                    name,
+                    alias: Some(alias),
+                    ..
+                } => RowSchema::with_unavailable_relation(
+                    &target,
+                    source,
+                    alias,
+                    Some(name),
+                    control,
+                )?,
+                _ => {
+                    RowSchema::with_unavailable_names_with_control(&target, source, false, control)?
+                }
+            };
+            overlay_outer_schema_with_control(&visible, outer, control)?
+        } else {
+            target.clone()
         };
-        Ok((
-            scope(&target, source, target_only)?,
-            scope(source, &target, source_only)?,
-        ))
+        let source_input = if source_only {
+            let visible = RowSchema::with_unavailable_relation(
+                source,
+                &target,
+                qualifier,
+                self.target_alias.as_ref().map(|_| self.target.as_str()),
+                control,
+            )?;
+            overlay_outer_schema_with_control(&visible, outer, control)?
+        } else {
+            source.clone()
+        };
+        Ok((target_input, source_input))
     }
 }

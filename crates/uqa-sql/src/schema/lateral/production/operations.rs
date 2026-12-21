@@ -6,10 +6,65 @@
 
 use super::{
     boxed_text, inline, namespaces, Arc, Denial, LateralRestrictions, ProductionControl,
-    ProductionMap, ProductionVec, RowSchema, SQLError, Selection,
+    ProductionMap, ProductionVec, RowSchema, SQLError, Selection, UnavailableQualifier,
 };
 
+impl<'a, 'c> Selection<'a, 'c> {
+    fn hide_columns(
+        &mut self,
+        namespace: &'a str,
+        columns: impl Iterator<Item = &'a str>,
+        hint: bool,
+        control: &ProductionControl<'c>,
+    ) -> Result<(), SQLError> {
+        let mut seen = ProductionMap::new(*control);
+        for column in columns {
+            if seen.insert_copy(column, ())?.is_some() {
+                self.unavailable_ambiguous_columns.insert_copy(column, ())?;
+            } else {
+                self.append_unavailable(column, namespace, hint)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl RowSchema {
+    /// Preserve a hidden relation's names without adding value slots, including
+    /// its original name when a diagnostic must point to its range alias.
+    pub(crate) fn with_unavailable_relation(
+        input: &Self,
+        relation: &Self,
+        qualifier: &str,
+        aliased_table: Option<&str>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let original = aliased_table
+            .and_then(crate::RelationIdentity::borrowed_reference)
+            .filter(|reference| reference.name != uqa_core::RelationName::decoded(qualifier))
+            .map(|reference| control.format(format_args!("{}", reference.name)))
+            .transpose()?;
+        let mut selected = Selection::new(input, control)?;
+        selected
+            .unavailable_qualifiers
+            .insert_copy(qualifier, UnavailableQualifier::Range { lateral: false })?;
+        if let Some(name) = &original {
+            selected
+                .unavailable_qualifiers
+                .insert_copy(name.as_str(), UnavailableQualifier::Aliased(qualifier))?;
+        }
+        selected.hide_columns(
+            qualifier,
+            relation
+                .identities()
+                .iter()
+                .map(|identity| identity.column()),
+            false,
+            control,
+        )?;
+        input.with_restrictions_with_control(selected.finish(control)?, control)
+    }
+
     pub(in crate::schema) fn joined_diagnostic_names_with_control(
         left: &Self,
         right: &Self,
@@ -123,28 +178,23 @@ impl RowSchema {
             let target = denied.is_some_and(|denied| {
                 denied.qualifiers.get(qualifier) == Some(&Denial::MutationTarget)
             });
-            selected
-                .unavailable_qualifiers
-                .insert_copy(qualifier, lateral_hint && !target)?;
+            selected.unavailable_qualifiers.insert_copy(
+                qualifier,
+                UnavailableQualifier::Range {
+                    lateral: lateral_hint && !target,
+                },
+            )?;
         }
         if let Some(denied) = denied {
             for namespace in &denied.namespaces {
                 let target =
                     denied.qualifiers.get(&namespace.name) == Some(&Denial::MutationTarget);
-                let mut seen = ProductionMap::new(*control);
-                for column in &namespace.columns {
-                    if seen.insert_copy(column.as_ref(), ())?.is_some() {
-                        selected
-                            .unavailable_ambiguous_columns
-                            .insert_copy(column.as_ref(), ())?;
-                    } else {
-                        selected.append_unavailable(
-                            column,
-                            &namespace.name,
-                            lateral_hint && !target,
-                        )?;
-                    }
-                }
+                selected.hide_columns(
+                    &namespace.name,
+                    namespace.columns.iter().map(AsRef::as_ref),
+                    lateral_hint && !target,
+                    control,
+                )?;
             }
         }
         input.with_restrictions_with_control(selected.finish(control)?, control)

@@ -192,3 +192,35 @@ fn body_merge_sources_and_unmatched_actions_keep_the_routine_parameter_scope() {
         analyze_with_named_parameter(sql).unwrap_or_else(|error| panic!("{sql}: {error}"));
     }
 }
+
+#[test]
+fn unavailable_target_diagnostics_keep_the_alias_and_the_written_reference() {
+    for sql in [
+        "INSERT INTO assignment_target AS dst (id) VALUES (assignment_target.id)",
+        "INSERT INTO assignment_target AS dst (id) SELECT assignment_target.id",
+        "MERGE INTO assignment_target AS dst USING (SELECT 99 AS k) s ON dst.id=s.k WHEN NOT MATCHED THEN INSERT (id) VALUES (assignment_target.id)",
+    ] {
+        let error = analyze_with_named_parameter(sql).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42P01"), "{sql}");
+        assert_eq!(error.to_string(), "invalid reference to FROM-clause entry for table \"assignment_target\"", "{sql}");
+        assert_eq!(
+            error.detail(),
+            Some("There is an entry for table \"dst\", but it cannot be referenced from this part of the query."),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn unavailable_target_columns_do_not_shadow_routine_arguments() {
+    analyze_with_named_parameter("INSERT INTO assignment_target (id) VALUES (id)").unwrap();
+    for sql in [
+        "INSERT INTO assignment_target AS dst (legacy) VALUES (legacy)",
+        "INSERT INTO assignment_target AS dst (legacy) SELECT legacy",
+        "MERGE INTO assignment_target AS dst USING (SELECT 99 AS k) s ON dst.id=s.k WHEN NOT MATCHED THEN INSERT (legacy) VALUES (legacy)",
+    ] {
+        let error = analyze_with_named_parameter(sql).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42703"), "{sql}");
+        assert_eq!(error.detail(), Some("There is a column named \"legacy\" in table \"dst\", but it cannot be referenced from this part of the query."), "{sql}");
+    }
+}

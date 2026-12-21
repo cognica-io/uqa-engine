@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Arc, Denial, DiagnosticNamespace, LateralRestrictions};
+use super::{Arc, Denial, DiagnosticNamespace, LateralRestrictions, UnavailableQualifier};
 use crate::{
     ir::ownership::Retirement,
     plan::retirement::{scalar_fields, Pending, Retire},
@@ -16,6 +16,15 @@ use crate::{
         },
     },
 };
+
+impl Retire for UnavailableQualifier<Box<str>> {
+    fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
+        match self {
+            Self::Range { .. } => true,
+            Self::Aliased(alias) => alias.retire_step(positions, scalar),
+        }
+    }
+}
 
 impl Retire for Denial {
     fn retire_step(&mut self, _: &mut [usize], _: &mut Option<Retirement>) -> bool {
@@ -61,7 +70,7 @@ pub(in crate::schema) struct Fields {
     namespaces: Sequence<std::vec::IntoIter<Arc<DiagnosticNamespace>>>,
     column_namespaces: Sequence<std::vec::IntoIter<Arc<DiagnosticNamespace>>>,
     unavailable_ambiguous_columns: Map<Box<str>, ()>,
-    unavailable_qualifiers: Map<Box<str>, bool>,
+    unavailable_qualifiers: Map<Box<str>, UnavailableQualifier<Box<str>>>,
     unavailable_columns: Map<Box<str>, Vec<(Box<str>, bool)>>,
     _memory: SchemaMemory,
 }

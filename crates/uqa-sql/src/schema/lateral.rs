@@ -20,6 +20,35 @@ enum Denial {
     MutationTarget,
 }
 
+/// A hidden range can also be found by its original relation name. The
+/// diagnostic still identifies the entry by the alias in the query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UnavailableQualifier<T> {
+    Range { lateral: bool },
+    Aliased(T),
+}
+
+impl UnavailableQualifier<Box<str>> {
+    fn borrowed(&self) -> UnavailableQualifier<&str> {
+        match self {
+            Self::Range { lateral } => UnavailableQualifier::Range { lateral: *lateral },
+            Self::Aliased(alias) => UnavailableQualifier::Aliased(alias),
+        }
+    }
+}
+
+impl uqa_core::memory::ObserveAllocations for UnavailableQualifier<Box<str>> {
+    fn observe_allocations<'a>(
+        &'a self,
+        observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
+    ) -> Result<(), uqa_core::ValueRetentionError> {
+        match self {
+            Self::Range { .. } => Ok(()),
+            Self::Aliased(alias) => alias.observe_allocations(observer),
+        }
+    }
+}
+
 impl uqa_core::memory::ObserveAllocations for Denial {
     fn observe_allocations<'a>(
         &'a self,
@@ -61,7 +90,7 @@ pub(super) struct LateralRestrictions {
     namespaces: Vec<Arc<DiagnosticNamespace>>,
     column_namespaces: Vec<Arc<DiagnosticNamespace>>,
     unavailable_ambiguous_columns: SchemaSet<Box<str>>,
-    unavailable_qualifiers: SchemaMap<Box<str>, bool>,
+    unavailable_qualifiers: SchemaMap<Box<str>, UnavailableQualifier<Box<str>>>,
     unavailable_columns: SchemaMap<Box<str>, Vec<(Box<str>, bool)>>,
     memory: super::production::lease::SchemaMemory,
 }
@@ -194,9 +223,12 @@ impl RowSchema {
         for qualifier in unavailable.relation_qualifiers() {
             let target = denied
                 .is_some_and(|r| r.qualifiers.get(qualifier) == Some(&Denial::MutationTarget));
-            restrictions
-                .unavailable_qualifiers
-                .insert(qualifier.into(), lateral_hint && !target);
+            restrictions.unavailable_qualifiers.insert(
+                qualifier.into(),
+                UnavailableQualifier::Range {
+                    lateral: lateral_hint && !target,
+                },
+            );
         }
         if let Some(denied) = denied {
             for namespace in &denied.namespaces {
@@ -249,21 +281,29 @@ impl RowSchema {
     }
 
     pub(crate) fn unavailable_qualifier_error(&self, qualifier: &str) -> Option<SQLError> {
-        let lateral = *self
+        let entry = self
             .index
             .cold
             .lateral_restrictions
             .as_ref()?
             .unavailable_qualifiers
             .get(qualifier)?;
-        Some(Self::inaccessible_qualifier(qualifier, lateral))
+        let (display, lateral) = match entry {
+            UnavailableQualifier::Range { lateral } => (qualifier, *lateral),
+            UnavailableQualifier::Aliased(alias) => (alias.as_ref(), false),
+        };
+        Some(Self::inaccessible_reference(qualifier, display, lateral))
     }
 
     pub(crate) fn inaccessible_qualifier(qualifier: &str, lateral: bool) -> SQLError {
+        Self::inaccessible_reference(qualifier, qualifier, lateral)
+    }
+
+    fn inaccessible_reference(qualifier: &str, display: &str, lateral: bool) -> SQLError {
         SQLError::Diagnostic {
             sqlstate: "42P01".into(),
             message: format!("invalid reference to FROM-clause entry for table \"{qualifier}\""),
-            detail: Some(unavailable_entry(qualifier)),
+            detail: Some(unavailable_entry(display)),
             hint: lateral.then(|| {
                 "To reference that table, you must mark this subquery with LATERAL.".into()
             }),
@@ -366,11 +406,11 @@ impl RowSchema {
             restrictions
                 .unavailable_ambiguous_columns
                 .extend(outer.unavailable_ambiguous_columns.iter().cloned());
-            for (name, lateral) in &outer.unavailable_qualifiers {
+            for (name, entry) in &outer.unavailable_qualifiers {
                 restrictions
                     .unavailable_qualifiers
                     .entry(name.clone())
-                    .or_insert(*lateral);
+                    .or_insert_with(|| entry.clone());
             }
             for (name, values) in &outer.unavailable_columns {
                 restrictions
