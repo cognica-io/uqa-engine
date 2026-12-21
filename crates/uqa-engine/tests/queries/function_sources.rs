@@ -56,9 +56,5 @@ fn json_record_sources_match_postgresql_across_reopen(
     )]
     transcript: &str,
 ) {
-    let mut reopen = false;
-    crate::verify_with_reopen(provider, transcript, |case| {
-        reopen |= case["id"] == "reopen";
-        reopen
-    });
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }

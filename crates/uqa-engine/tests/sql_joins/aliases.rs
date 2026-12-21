@@ -345,13 +345,9 @@ fn row_locking_distinguishes_a_join_alias_from_its_inputs() {
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
 fn range_alias_visibility_matches_postgresql(#[case] provider: usize) {
-    let mut reopened = false;
     crate::verify_with_reopen(
         provider,
         include_str!("../../../../tests/parity/pg18/range_alias_visibility.expected.json"),
-        |case| {
-            reopened |= case["id"] == "reopen";
-            reopened
-        },
+        crate::reopen_at_marker(),
     );
 }
