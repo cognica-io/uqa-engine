@@ -92,6 +92,12 @@ fn registry_positions_round_trip_across_old_and_extended_image_headers() {
             restored.allocate_vertex_id("next", "g").unwrap(),
             store.allocate_vertex_id("next", "g").unwrap()
         );
+        let allocated = store.label_registry("g");
+        assert!(!allocated.label_positions.is_empty());
+        let bytes = encode(&store);
+        let reopened = decode(&bytes, &control);
+        assert_eq!(reopened.label_registry("g"), allocated);
+        assert_eq!(encode(&reopened), bytes);
     }
 }
 

@@ -70,7 +70,7 @@ impl NativeLabels {
                 2 => source.kinds(token, &mut result.kinds, &mut work).await?,
                 3 => {
                     source
-                        .sequences(token, &mut result.sequences, &mut work)
+                        .counters(token, &mut result.sequences, &mut work)
                         .await?;
                 }
                 4 => {
@@ -79,6 +79,11 @@ impl NativeLabels {
                         .await?;
                 }
                 5 => result.next_label_id = unsigned(token)?,
+                6 => {
+                    source
+                        .counters(token, &mut result.label_positions, &mut work)
+                        .await?;
+                }
                 _ => unreachable!("known graph registry field"),
             }
         }
@@ -234,7 +239,7 @@ impl<'a, 'c> Input<'a, 'c> {
         }
     }
 
-    async fn sequences(
+    async fn counters(
         &mut self,
         first: Token<'a>,
         result: &mut super::super::NativeMap<u32, u64>,

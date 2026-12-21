@@ -21,6 +21,8 @@ pub(crate) trait Registry {
     fn set_allocation_id(&mut self, identity: [u8; 16]);
     fn label(&self, name: &str) -> Option<u32>;
     fn kind(&self, name: &str) -> Option<LabelKind>;
+    fn label_position(&self, id: u32) -> Option<u64>;
+    fn put_position(&mut self, id: u32, position: u64) -> Result<(), Self::Error>;
     fn sequence(&self, id: u32) -> Option<u64>;
     fn dropped(&self, id: u32) -> bool;
     fn next_label(&self) -> u64;
@@ -264,6 +266,11 @@ pub(in crate::memory_store) fn merge<R: Registry>(
     for (name, kind) in &other.kinds {
         if registry.kind(name).is_none() {
             registry.put_kind(name, *kind)?;
+        }
+    }
+    for (id, position) in &other.label_positions {
+        if registry.label_position(*id).is_none() {
+            registry.put_position(*id, *position)?;
         }
     }
     for (id, sequence) in &other.sequences {

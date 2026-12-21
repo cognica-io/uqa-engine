@@ -8,7 +8,8 @@
 
 use std::num::NonZeroU64;
 
-use uqa_storage::catalog::graph_identifiers::GraphIdentifierNamespace;
+use crate::memory_store::Registry;
+use uqa_storage::catalog::graph_identifiers::{GraphIdentifierNamespace, GraphSequenceKey};
 use uqa_storage::mvcc::{IdentifierAllocator, IdentifierRequest};
 use uqa_storage::{GraphEntityFilter, GraphEntityKind};
 
@@ -105,8 +106,12 @@ impl<'a> GraphIdentifierScope<'a> {
         self.namespace.hint_key(kind)
     }
 
-    fn sequence_key(&self, graph: [u8; 16], prefix: u32) -> [u8; 78] {
-        self.namespace.sequence_key(graph, prefix)
+    fn sequence_key(&self, registry: &impl Registry, label: u32) -> GraphSequenceKey {
+        self.namespace.entry_key(
+            registry.allocation_id(),
+            label,
+            registry.label_position(label),
+        )
     }
 
     fn label_key(&self, graph: [u8; 16]) -> [u8; 78] {
@@ -262,10 +267,7 @@ impl PersistentGraphStore {
         let sequence =
             identifiers.reserve(&identifiers.entity_key(kind, label), minimum, MAX_SEQUENCE)?;
         let id = crate::make_graphid(label, sequence)?;
-        identifiers.observe(
-            &identifiers.sequence_key(registry.allocation_id, label),
-            sequence,
-        )?;
+        identifiers.observe(identifiers.sequence_key(registry, label).as_ref(), sequence)?;
         identifiers.observe(&identifiers.hint_key(kind), id)?;
         Ok(id)
     }
@@ -300,7 +302,7 @@ impl PersistentGraphStore {
                 if label.last_sequence != 0 {
                     let kind = entity_kind(label.kind);
                     identifiers.observe(
-                        &identifiers.sequence_key(registry.allocation_id, label.id),
+                        identifiers.sequence_key(registry, label.id).as_ref(),
                         label.last_sequence,
                     )?;
                     let id = crate::make_graphid(label.id, label.last_sequence)?;
@@ -319,6 +321,7 @@ impl PersistentGraphStore {
             };
             if previous_identity == registry.allocation_id
                 && previous.labels == registry.labels
+                && previous.label_positions == registry.label_positions
                 && previous.kinds == registry.kinds
                 && previous.dropped_label_ids == registry.dropped_label_ids
             {

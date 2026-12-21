@@ -94,6 +94,7 @@ fn stored_graph_labels_match_original_defaults_fields_and_positional_input() {
         r#"{"8":99}"#,
         "[1,3]",
         "4294967295",
+        r#"{"8":65543}"#,
     ];
     for count in 0..=fields.len() {
         compare(&format!("[{}]", fields[..count].join(",")));
@@ -106,6 +107,7 @@ fn stored_graph_labels_match_original_defaults_fields_and_positional_input() {
         "sequences",
         "dropped_label_ids",
         "next_label_id",
+        "label_positions",
     ] {
         compare(&format!(r#"{{"{field}":null}}"#));
     }

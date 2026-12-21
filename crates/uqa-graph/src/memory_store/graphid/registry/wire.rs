@@ -29,6 +29,9 @@ impl Registry for GraphLabelRegistry {
     fn kind(&self, name: &str) -> Option<LabelKind> {
         self.kinds.get(name).copied()
     }
+    fn label_position(&self, id: u32) -> Option<u64> {
+        self.label_positions.get(&id).copied()
+    }
     fn sequence(&self, id: u32) -> Option<u64> {
         self.sequences.get(&id).copied()
     }
@@ -52,6 +55,10 @@ impl Registry for GraphLabelRegistry {
         self.kinds.insert(name.into(), kind);
         Ok(())
     }
+    fn put_position(&mut self, id: u32, value: u64) -> Result<(), Infallible> {
+        self.label_positions.insert(id, value);
+        Ok(())
+    }
     fn put_sequence(&mut self, id: u32, value: u64) -> Result<(), Infallible> {
         self.sequences.insert(id, value);
         Ok(())
@@ -65,6 +72,7 @@ impl Registry for GraphLabelRegistry {
     }
     fn erase_sequence(&mut self, id: u32) -> Result<(), Infallible> {
         self.sequences.remove(&id);
+        self.label_positions.remove(&id);
         Ok(())
     }
     fn put_dropped(&mut self, id: u32) -> Result<bool, Infallible> {

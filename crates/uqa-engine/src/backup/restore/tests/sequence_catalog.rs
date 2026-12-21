@@ -314,14 +314,7 @@ fn reused_vertex_label_ids_preserve_edges_in_full_and_incremental_backups(
             engine
                 .sql("SELECT ag_catalog.drop_label('reuse_edges','Old')", &[])
                 .unwrap();
-            engine
-                .graph_with_mut("reuse_edges", |store| {
-                    let mut registry = store.label_registry("reuse_edges")?;
-                    registry.next_label_id = 65_536;
-                    store.import_label_registry("reuse_edges", &registry)
-                })
-                .unwrap()
-                .unwrap();
+            advance_to_next_label_cycle(engine, "reuse_edges");
             engine
                 .sql("SELECT ag_catalog.create_vlabel('reuse_edges','New')", &[])
                 .unwrap();
@@ -341,4 +334,56 @@ fn reused_vertex_label_ids_preserve_edges_in_full_and_incremental_backups(
     assert_eq!(after[0]["edge"], Value::Str("1125899906842625".into()));
     assert_eq!(after[0]["source"], Value::Str("844424930131969".into()));
     assert_eq!(after[0]["target"], Value::Str("844424930131970".into()));
+}
+
+fn advance_to_next_label_cycle(engine: &crate::Engine, graph: &str) {
+    engine
+        .graph_with_mut(graph, |store| {
+            let mut registry = store.label_registry(graph)?;
+            registry.next_label_id = u64::from(uqa_graph::MAX_GRAPHID_LABEL_ID) + 1;
+            store.import_label_registry(graph, &registry)
+        })
+        .unwrap()
+        .unwrap();
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn recreated_label_starts_with_an_uncalled_sequence_on_every_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("SELECT ag_catalog.create_graph('renew'); SELECT ag_catalog.create_vlabel('renew','Item')",&[]).unwrap();
+            engine.sql("SELECT * FROM ag_catalog.cypher('renew',$$CREATE (n:Item) RETURN id(n)$$) AS (v ag_catalog.agtype)",&[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT ag_catalog.drop_label('renew','Item')", &[])
+                .unwrap();
+            advance_to_next_label_cycle(engine, "renew");
+            engine
+                .sql("SELECT ag_catalog.create_vlabel('renew','Item')", &[])
+                .unwrap();
+        },
+        |engine| {
+            let label = engine
+                .sql("SELECT id FROM ag_catalog.ag_label WHERE name='Item'", &[])
+                .unwrap()
+                .rows;
+            let counter=engine.sql("SELECT last_value FROM pg_sequences WHERE schemaname='renew' AND sequencename='Item_id_seq'",&[]).unwrap().rows;
+            assert_eq!((label.len(), counter.len()), (1, 1));
+            (label[0]["id"].clone(), counter[0]["last_value"].clone())
+        },
+    );
+    assert_eq!(
+        before,
+        (
+            Value::Int(i64::from(uqa_graph::FIRST_USER_LABEL_ID)),
+            Value::Int(1)
+        )
+    );
+    assert_eq!(after, (before.0, Value::Null));
 }

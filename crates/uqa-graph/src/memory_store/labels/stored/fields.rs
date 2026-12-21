@@ -8,19 +8,20 @@
 
 use super::{invalid, Input, JSONToken, StorageBackendResult, Token, Work};
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "allocation_id",
     "labels",
     "kinds",
     "sequences",
     "dropped_label_ids",
     "next_label_id",
+    "label_positions",
 ];
 
 pub(super) struct Fields {
     object: bool,
     position: usize,
-    seen: [bool; 6],
+    seen: [bool; NAMES.len()],
 }
 
 impl Fields {
@@ -33,7 +34,7 @@ impl Fields {
         Ok(Self {
             object,
             position: 0,
-            seen: [false; 6],
+            seen: [false; NAMES.len()],
         })
     }
 

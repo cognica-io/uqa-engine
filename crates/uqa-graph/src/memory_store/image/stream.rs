@@ -55,6 +55,12 @@ impl Piece<'_> {
 }
 
 #[derive(Clone, Copy)]
+enum Counters {
+    Positions,
+    Sequences,
+}
+
+#[derive(Clone, Copy)]
 enum Stage {
     VertexCount,
     Vertices,
@@ -81,8 +87,9 @@ enum Stage {
     Kinds,
     KindName(LabelKind),
     Kind(LabelKind),
-    SequenceCount,
-    Sequences,
+    LabelPositions,
+    CounterCount(Counters),
+    Counters(Counters),
     DroppedCount,
     Dropped,
     Complete,
@@ -104,7 +111,7 @@ pub(super) struct Encoder<'a> {
     registry: Option<&'a NativeLabels>,
     labels: Option<NativeMapIter<'a, String, u32>>,
     kinds: Option<NativeMapIter<'a, String, LabelKind>>,
-    sequences: Option<NativeMapIter<'a, u32, u64>>,
+    counters: Option<NativeMapIter<'a, u32, u64>>,
     dropped: Option<NativeSetIter<'a, u32>>,
     pending: Option<Piece<'a>>,
     position: usize,
@@ -132,7 +139,7 @@ impl<'a> Encoder<'a> {
             registry: None,
             labels: None,
             kinds: None,
-            sequences: None,
+            counters: None,
             dropped: None,
             pending: Some(Piece::fixed(&header)),
             position: 0,
@@ -168,8 +175,9 @@ impl<'a> Encoder<'a> {
                 | Stage::Kinds
                 | Stage::KindName(_)
                 | Stage::Kind(_)
-                | Stage::SequenceCount
-                | Stage::Sequences
+                | Stage::LabelPositions
+                | Stage::CounterCount(_)
+                | Stage::Counters(_)
                 | Stage::DroppedCount
                 | Stage::Dropped => self.registry_values_piece()?,
                 Stage::Complete => return Ok(None),
@@ -375,7 +383,7 @@ impl<'a> Encoder<'a> {
             Stage::Kinds => {
                 let Some((name, kind)) = self.kinds.as_mut().and_then(Iterator::next) else {
                     self.kinds = None;
-                    self.stage = Stage::SequenceCount;
+                    self.stage = Stage::LabelPositions;
                     return Ok(None);
                 };
                 self.name = name;
@@ -393,16 +401,32 @@ impl<'a> Encoder<'a> {
                     LabelKind::Edge => 1,
                 }])
             }
-            Stage::SequenceCount => {
+            Stage::LabelPositions => {
                 let registry = self.registry.ok_or_else(invalid)?;
-                self.sequences = Some(registry.sequences.iter());
-                self.stage = Stage::Sequences;
-                Piece::count(registry.sequences.len())?
+                if registry.label_positions.is_empty() {
+                    self.stage = Stage::CounterCount(Counters::Sequences);
+                    return Ok(None);
+                }
+                self.stage = Stage::CounterCount(Counters::Positions);
+                Piece::fixed(&super::LABEL_POSITIONS.to_le_bytes())
             }
-            Stage::Sequences => {
-                let Some((id, sequence)) = self.sequences.as_mut().and_then(Iterator::next) else {
-                    self.sequences = None;
-                    self.stage = Stage::DroppedCount;
+            Stage::CounterCount(kind) => {
+                let registry = self.registry.ok_or_else(invalid)?;
+                let source = match kind {
+                    Counters::Sequences => &registry.sequences,
+                    Counters::Positions => &registry.label_positions,
+                };
+                self.counters = Some(source.iter());
+                self.stage = Stage::Counters(kind);
+                Piece::count(source.len())?
+            }
+            Stage::Counters(kind) => {
+                let Some((id, sequence)) = self.counters.as_mut().and_then(Iterator::next) else {
+                    self.counters = None;
+                    self.stage = match kind {
+                        Counters::Positions => Stage::CounterCount(Counters::Sequences),
+                        Counters::Sequences => Stage::DroppedCount,
+                    };
                     return Ok(None);
                 };
                 let mut bytes = [0; 12];

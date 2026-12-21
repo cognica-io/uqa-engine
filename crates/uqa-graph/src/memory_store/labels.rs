@@ -24,6 +24,7 @@ pub(crate) struct NativeLabels {
     pub(super) labels: NativeMap<String, u32>,
     pub(super) kinds: NativeMap<String, LabelKind>,
     pub(super) sequences: NativeMap<u32, u64>,
+    pub(super) label_positions: NativeMap<u32, u64>,
     pub(super) dropped_label_ids: NativeSet<u32>,
     pub(super) next_label_id: u64,
 }
@@ -34,6 +35,7 @@ impl NativeLabels {
             labels: self.labels.into_mutation_budget(memory),
             kinds: self.kinds.into_mutation_budget(memory),
             sequences: self.sequences.into_mutation_budget(memory),
+            label_positions: self.label_positions.into_mutation_budget(memory),
             dropped_label_ids: self.dropped_label_ids.into_mutation_budget(memory),
             ..self
         }
@@ -45,6 +47,7 @@ impl NativeLabels {
             labels: NativeMap::new(memory),
             kinds: NativeMap::new(memory),
             sequences: NativeMap::new(memory),
+            label_positions: NativeMap::new(memory),
             dropped_label_ids: NativeSet::new(memory),
             next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
@@ -55,6 +58,7 @@ impl NativeLabels {
             self.labels.retained_bytes()?,
             self.kinds.retained_bytes()?,
             self.sequences.retained_bytes()?,
+            self.label_positions.retained_bytes()?,
             self.dropped_label_ids.retained_bytes()?,
         ]
         .into_iter()
@@ -78,6 +82,11 @@ impl NativeLabels {
                 .collect(),
             sequences: self
                 .sequences
+                .iter()
+                .map(|(key, value)| (*key, *value))
+                .collect(),
+            label_positions: self
+                .label_positions
                 .iter()
                 .map(|(key, value)| (*key, *value))
                 .collect(),
@@ -149,6 +158,9 @@ impl Registry for NativeLabels {
     fn kind(&self, name: &str) -> Option<LabelKind> {
         self.kinds.get(name).copied()
     }
+    fn label_position(&self, id: u32) -> Option<u64> {
+        self.label_positions.get(&id).copied()
+    }
     fn sequence(&self, id: u32) -> Option<u64> {
         self.sequences.get(&id).copied()
     }
@@ -170,6 +182,9 @@ impl Registry for NativeLabels {
     fn put_kind(&mut self, name: &str, kind: LabelKind) -> Result<(), MemoryError> {
         self.kinds.insert_named(name, kind, 0, 0)
     }
+    fn put_position(&mut self, id: u32, value: u64) -> Result<(), MemoryError> {
+        self.label_positions.insert(id, value, 0, 0)
+    }
     fn put_sequence(&mut self, id: u32, value: u64) -> Result<(), MemoryError> {
         self.sequences.insert(id, value, 0, 0)
     }
@@ -184,6 +199,7 @@ impl Registry for NativeLabels {
     }
     fn erase_sequence(&mut self, id: u32) -> Result<(), MemoryError> {
         self.sequences.remove(&id)?;
+        self.label_positions.remove(&id)?;
         Ok(())
     }
     fn put_dropped(&mut self, id: u32) -> Result<bool, MemoryError> {

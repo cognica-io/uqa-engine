@@ -243,7 +243,35 @@ async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Nativ
         let (label, memory) = label.into_parts();
         registry.kinds.insert_admitted(label, kind, memory, bytes)?;
     }
-    let count = item_count::<(u32, u64)>(input).await?;
+    let mut count = u64::from_le_bytes(input.array().await?);
+    if count == super::LABEL_POSITIONS {
+        let positions = item_count::<(u32, u64)>(input).await?;
+        if positions == 0 {
+            return Err(invalid());
+        }
+        for _ in 0..positions {
+            let id = u32::from_le_bytes(input.array().await?);
+            ordered(
+                registry
+                    .label_positions
+                    .last_key_value()
+                    .map(|(key, _)| key),
+                &id,
+            )?;
+            let position = u64::from_le_bytes(input.array().await?);
+            if position <= u64::from(crate::MAX_GRAPHID_LABEL_ID)
+                || position >= registry.next_label_id
+                || crate::label_sequence_value(position) != id
+            {
+                return Err(invalid());
+            }
+            registry.label_positions.insert(id, position, 0, 0)?;
+        }
+        count = u64::from_le_bytes(input.array().await?);
+    }
+    let count = checked_item_count::<(u32, u64)>(
+        usize::try_from(count).map_err(|_| MemoryError::SizeOverflow)?,
+    )?;
     for _ in 0..count {
         let id = u32::from_le_bytes(input.array().await?);
         ordered(registry.sequences.last_key_value().map(|(key, _)| key), &id)?;

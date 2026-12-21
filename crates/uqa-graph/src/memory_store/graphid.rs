@@ -165,6 +165,10 @@ pub struct GraphLabelRegistry {
     pub dropped_label_ids: BTreeSet<u32>,
     /// Next reservation position in the cycling label sequence. Positions increase across wraps so durable reservations survive rollback, reopen and restore.
     pub next_label_id: u64,
+    /// Reservation positions for labels allocated after the first cycle.
+    /// Older registries identify the original relation by its label ID.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub label_positions: BTreeMap<u32, u64>,
 }
 
 impl Default for GraphLabelRegistry {
@@ -174,6 +178,7 @@ impl Default for GraphLabelRegistry {
             labels: BTreeMap::new(),
             kinds: BTreeMap::new(),
             sequences: BTreeMap::new(),
+            label_positions: BTreeMap::new(),
             dropped_label_ids: BTreeSet::new(),
             next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }

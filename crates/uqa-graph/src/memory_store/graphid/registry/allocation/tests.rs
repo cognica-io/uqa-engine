@@ -115,3 +115,25 @@ fn free_slot_at_the_last_representable_reservation_can_be_allocated() {
         Err(GraphStoreError::IdExhausted(_))
     ));
 }
+
+#[test]
+fn successive_relations_with_the_same_label_id_keep_separate_positions() {
+    let mut registry = GraphLabelRegistry::default();
+    let id = registry
+        .register_label("entry", LabelKind::Vertex)
+        .unwrap()
+        .unwrap();
+    assert!(registry.label_positions.is_empty());
+    for cycle in [1, 2, u64::from(u32::MAX) + 1] {
+        let position = cycle * u64::from(crate::MAX_GRAPHID_LABEL_ID) + u64::from(id);
+        registry.next_label_id = position;
+        assert_eq!(registry.remove_label("entry"), Some(id));
+        assert!(!registry.label_positions.contains_key(&id));
+        assert_eq!(
+            registry.register_label("entry", LabelKind::Vertex).unwrap(),
+            Some(id)
+        );
+        assert_eq!(registry.label_positions[&id], position);
+        assert_eq!(registry.next_sequence(id).unwrap(), 1);
+    }
+}
