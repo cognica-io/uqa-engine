@@ -340,22 +340,29 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
             }
             Node::CTEs(items) => push_cte(&mut tasks, items, cte_command)?,
             Node::Queries(items) => push_queries(&mut tasks, items, cte_command)?,
-            Node::Expressions(mut items) => {
-                if let Some((expression, memory)) = items.next() {
-                    resume(&mut tasks, Node::Expressions(items), cte_command)?;
-                    push(
-                        &mut tasks,
-                        Node::Queries(Elements::new(
-                            &mut expression.subqueries,
-                            field(memory, "subqueries"),
-                        )),
-                        cte_command,
-                    )?;
-                }
-            }
+            Node::Expressions(items) => push_expressions(&mut tasks, items, cte_command)?,
         }
     }
     control.check().map_err(Into::into)
+}
+
+fn push_expressions<'a>(
+    tasks: &mut Tasks<'a>,
+    mut items: Elements<'a, ExpressionPlan>,
+    cte_command: bool,
+) -> Result<()> {
+    if let Some((expression, memory)) = items.next() {
+        resume(tasks, Node::Expressions(items), cte_command)?;
+        push(
+            tasks,
+            Node::Queries(Elements::new(
+                &mut expression.subqueries,
+                field(memory, "subqueries"),
+            )),
+            cte_command,
+        )?;
+    }
+    Ok(())
 }
 
 fn push_queries<'a>(

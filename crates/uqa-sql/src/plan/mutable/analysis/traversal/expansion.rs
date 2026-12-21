@@ -54,7 +54,7 @@ pub(super) fn command<W: Work>(
     let mut body = field(memory, "value0");
     match command {
         CommandPlan::Insert(plan) => {
-            values(&mut plan.rows, body.as_deref_mut(), observer, control)?
+            values(&mut plan.rows, body.as_deref_mut(), observer, control)?;
         }
         CommandPlan::Merge(plan) => {
             for (index, clause) in plan.when_clauses.iter_mut().enumerate() {

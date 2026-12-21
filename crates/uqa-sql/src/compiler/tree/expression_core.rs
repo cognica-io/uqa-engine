@@ -199,11 +199,6 @@ fn compile_boolean_test(test: &pg_query::protobuf::BooleanTest) -> Result<Expr> 
     ))
 }
 
-/// `expr[i]`, `expr[lo:hi]`, and chains thereof. The complete array-indirection group is lowered as one operation because `PostgreSQL` resolves all dimensions together and treats every dimension as a slice when any dimension contains a colon.
-#[expect(
-    clippy::too_many_lines,
-    reason = "ordered PostgreSQL lowering preserves syntax and error precedence"
-)]
 /// Only an entire target or list element can contribute multiple fields.
 pub(in crate::compiler) fn compile_list_item(node: &Node) -> Result<Expr> {
     if let Some(NodeEnum::AIndirection(ind)) = node.node.as_ref() {
@@ -243,63 +238,7 @@ fn compile_indirection(ind: &pg_query::protobuf::AIndirection, list_item: bool) 
                     position += 1;
                 }
                 let indices = &ind.indirection[start..position];
-                let has_slice = indices.iter().any(|step| {
-                    matches!(
-                        step.node.as_ref(),
-                        Some(NodeEnum::AIndices(index)) if index.is_slice
-                    )
-                });
-                let mut args = vec![current];
-                let mut omitted = crate::ast::ArraySliceBounds::default();
-                for (dimension, step) in indices.iter().enumerate() {
-                    let Some(NodeEnum::AIndices(index)) = step.node.as_ref() else {
-                        return Err(SQLError::Internal("invalid array indirection group".into()));
-                    };
-                    if has_slice {
-                        omitted.omit(
-                            dimension,
-                            index.is_slice && index.lidx.is_none(),
-                            index.uidx.is_none(),
-                        );
-                        let lower = if index.is_slice {
-                            index
-                                .lidx
-                                .as_deref()
-                                .map(compile_expr)
-                                .transpose()?
-                                .unwrap_or(Expr::Literal(Value::Null))
-                        } else {
-                            Expr::Literal(Value::Int(1))
-                        };
-                        let upper = index
-                            .uidx
-                            .as_deref()
-                            .map(compile_expr)
-                            .transpose()?
-                            .unwrap_or(Expr::Literal(Value::Null));
-                        args.push(lower);
-                        args.push(upper);
-                    } else {
-                        args.push(
-                            index
-                                .uidx
-                                .as_deref()
-                                .map(compile_expr)
-                                .transpose()?
-                                .ok_or_else(|| {
-                                    SQLError::Internal("subscript without index".into())
-                                })?,
-                        );
-                    }
-                }
-                current = dispatched_call(
-                    if has_slice {
-                        FunctionDispatch::ArraySlicesWithBounds(omitted)
-                    } else {
-                        FunctionDispatch::ArraySubscripts
-                    },
-                    args,
-                );
+                current = compile_indices(current, indices)?;
                 continue;
             }
             NodeEnum::AStar(_) => {
@@ -331,6 +270,65 @@ fn compile_indirection(ind: &pg_query::protobuf::AIndirection, list_item: bool) 
         position += 1;
     }
     Ok(current)
+}
+
+/// `expr[i]`, `expr[lo:hi]`, and chains thereof. The complete array-indirection group is lowered as one operation because `PostgreSQL` resolves all dimensions together and treats every dimension as a slice when any dimension contains a colon.
+fn compile_indices(current: Expr, indices: &[Node]) -> Result<Expr> {
+    let has_slice = indices.iter().any(|step| {
+        matches!(
+            step.node.as_ref(),
+            Some(NodeEnum::AIndices(index)) if index.is_slice
+        )
+    });
+    let mut args = vec![current];
+    let mut omitted = crate::ast::ArraySliceBounds::default();
+    for (dimension, step) in indices.iter().enumerate() {
+        let Some(NodeEnum::AIndices(index)) = step.node.as_ref() else {
+            return Err(SQLError::Internal("invalid array indirection group".into()));
+        };
+        if has_slice {
+            omitted.omit(
+                dimension,
+                index.is_slice && index.lidx.is_none(),
+                index.uidx.is_none(),
+            );
+            let lower = if index.is_slice {
+                index
+                    .lidx
+                    .as_deref()
+                    .map(compile_expr)
+                    .transpose()?
+                    .unwrap_or(Expr::Literal(Value::Null))
+            } else {
+                Expr::Literal(Value::Int(1))
+            };
+            let upper = index
+                .uidx
+                .as_deref()
+                .map(compile_expr)
+                .transpose()?
+                .unwrap_or(Expr::Literal(Value::Null));
+            args.push(lower);
+            args.push(upper);
+        } else {
+            args.push(
+                index
+                    .uidx
+                    .as_deref()
+                    .map(compile_expr)
+                    .transpose()?
+                    .ok_or_else(|| SQLError::Internal("subscript without index".into()))?,
+            );
+        }
+    }
+    Ok(dispatched_call(
+        if has_slice {
+            FunctionDispatch::ArraySlicesWithBounds(omitted)
+        } else {
+            FunctionDispatch::ArraySubscripts
+        },
+        args,
+    ))
 }
 
 pub(in crate::compiler) fn compile_sql_value_function(
