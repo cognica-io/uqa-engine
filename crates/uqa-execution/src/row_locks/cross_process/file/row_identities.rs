@@ -6,11 +6,9 @@
 
 //! Relation-scoped pins for exact row addresses; key reservations already carry their complete fixed identity.
 
-use super::super::{row_byte_claims, ClaimIdentity};
+use super::super::{row_byte_claims, ClaimIdentity, RowRelation};
 use super::{FileLockCoordinator, RelationIdentityLease};
-use crate::row_locks::{
-    identity_registry::IdentityRegistry, LockRelationIdentity, LockStrength, RowLockKey,
-};
+use crate::row_locks::{identity_registry::IdentityRegistry, LockStrength, RowLockKey};
 use uqa_core::CancellationToken;
 use uqa_sql::SQLError;
 
@@ -26,6 +24,28 @@ impl RowIdentityLease<'_> {
     pub(in crate::row_locks) fn retain(&mut self) {
         if let Some(relation) = &mut self.relation {
             relation.retain();
+        }
+    }
+}
+
+impl RowRelation {
+    pub(super) fn pinned(
+        &self,
+        state: &super::CoordinatorState,
+        doc_id: u64,
+    ) -> Option<ClaimIdentity> {
+        match self {
+            Self::Reservation(digest) => Some(ClaimIdentity::Key {
+                digest: *digest,
+                doc_id,
+            }),
+            Self::Named(name) => {
+                let slot = state.relation_identities.pinned_slot(name)?;
+                Some(ClaimIdentity::Relation {
+                    generation: state.relation_identities.pinned_generation(slot),
+                    doc_id,
+                })
+            }
         }
     }
 }
@@ -46,23 +66,14 @@ impl FileLockCoordinator {
         let mut pins = Vec::new();
         for group in rows.chunk_by(|left, right| left.0 == right.0) {
             let RowLockKey { table, doc_id } = group[0].0;
-            let relation = registry
-                .identity(table)
-                .expect("retained row lock identity");
-            let identity = match relation {
-                LockRelationIdentity::KeyReservation(digest) => {
-                    ClaimIdentity::Key { digest, doc_id }
-                }
-                relation => {
-                    let name = relation.stable_bytes();
-                    let slot = state
-                        .relation_identities
-                        .pinned_slot(&name)
-                        .expect("held relation pin");
-                    let generation = state.relation_identities.pinned_generation(slot);
-                    pins.push((name, group.len()));
-                    ClaimIdentity::Relation { generation, doc_id }
-                }
+            let relation = RowRelation::from(
+                registry
+                    .identity(table)
+                    .expect("retained row lock identity"),
+            );
+            let identity = relation.pinned(&state, doc_id).expect("held row identity");
+            if let RowRelation::Named(name) = relation {
+                pins.push((name, group.len()));
             };
             for (_, strength) in group {
                 claims.extend(row_byte_claims(identity, *strength));
@@ -78,18 +89,23 @@ impl FileLockCoordinator {
 
     pub(in crate::row_locks) fn pin_row<'a>(
         &'a self,
-        relation: &'a [u8],
+        relation: &'a RowRelation,
         doc_id: u64,
         cancel: &CancellationToken,
     ) -> Result<RowIdentityLease<'a>, SQLError> {
         cancel.check()?;
-        if let Some(identity) = ClaimIdentity::key(relation, doc_id) {
-            return Ok(RowIdentityLease {
-                identity,
-                relation: None,
-            });
-        }
-        let relation = self.pin_relation(relation, cancel)?;
+        let relation = match relation {
+            RowRelation::Reservation(digest) => {
+                return Ok(RowIdentityLease {
+                    identity: ClaimIdentity::Key {
+                        digest: *digest,
+                        doc_id,
+                    },
+                    relation: None,
+                })
+            }
+            RowRelation::Named(name) => self.pin_relation(name, cancel)?,
+        };
         let identity = ClaimIdentity::Relation {
             generation: relation.generation(),
             doc_id,
