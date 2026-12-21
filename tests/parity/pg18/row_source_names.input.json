@@ -1,0 +1,156 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE vals(x int, y int)"
+    },
+    {
+      "id": "f0",
+      "sql": "CREATE FUNCTION vf0() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s FROM (VALUES (1,2)) s(x,x); END"
+    },
+    {
+      "id": "d0",
+      "sql": "SELECT pg_get_functiondef('vf0()'::regprocedure)"
+    },
+    {
+      "id": "f1",
+      "sql": "CREATE FUNCTION vf1() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s AS pair FROM (SELECT 1 AS x, 2 AS x_1, 3 AS x) s; END"
+    },
+    {
+      "id": "d1",
+      "sql": "SELECT pg_get_functiondef('vf1()'::regprocedure)"
+    },
+    {
+      "id": "f2",
+      "sql": "CREATE FUNCTION vf2() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT (s).* FROM (SELECT 1 AS x,2 AS x) s; END"
+    },
+    {
+      "id": "d2",
+      "sql": "SELECT pg_get_functiondef('vf2()'::regprocedure)"
+    },
+    {
+      "id": "f3",
+      "sql": "CREATE FUNCTION vf3() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(t.*) FROM (SELECT 1 AS x, 2 AS x, 3 AS x_1) t; END"
+    },
+    {
+      "id": "d3",
+      "sql": "SELECT pg_get_functiondef('vf3()'::regprocedure)"
+    },
+    {
+      "id": "f4",
+      "sql": "CREATE FUNCTION vf4() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT (q.r).* FROM (SELECT s AS r FROM (VALUES(1,2)) s(x,x)) q; END"
+    },
+    {
+      "id": "d4",
+      "sql": "SELECT pg_get_functiondef('vf4()'::regprocedure)"
+    },
+    {
+      "id": "f5",
+      "sql": "CREATE FUNCTION vf5() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT r FROM vals r; END"
+    },
+    {
+      "id": "d5",
+      "sql": "SELECT pg_get_functiondef('vf5()'::regprocedure)"
+    },
+    {
+      "id": "f6",
+      "sql": "CREATE FUNCTION vf6() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT q FROM (SELECT 1 AS q,2 AS a) q; END"
+    },
+    {
+      "id": "d6",
+      "sql": "SELECT pg_get_functiondef('vf6()'::regprocedure)"
+    },
+    {
+      "id": "f7",
+      "sql": "CREATE FUNCTION vf7() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s AS r FROM (SELECT 1 AS a,2 AS b) s; END"
+    },
+    {
+      "id": "d7",
+      "sql": "SELECT pg_get_functiondef('vf7()'::regprocedure)"
+    },
+    {
+      "id": "f8",
+      "sql": "CREATE FUNCTION vf8() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT x_1,ROW(s.*) FROM (SELECT 1 AS x,2 AS x,3 AS x_1) s; END"
+    },
+    {
+      "id": "d8",
+      "sql": "SELECT pg_get_functiondef('vf8()'::regprocedure)"
+    },
+    {
+      "id": "f9",
+      "sql": "CREATE FUNCTION vf9() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(v.*) FROM (VALUES (1,2,3)) AS v(x,x); END"
+    },
+    {
+      "id": "d9",
+      "sql": "SELECT pg_get_functiondef('vf9()'::regprocedure)"
+    },
+    {
+      "id": "f10",
+      "sql": "CREATE FUNCTION vf10() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(t.*) FROM (SELECT 1 AS x,2 AS x); END"
+    },
+    {
+      "id": "d10",
+      "sql": "SELECT pg_get_functiondef('vf10()'::regprocedure)"
+    },
+    {
+      "id": "f11",
+      "sql": "CREATE FUNCTION vf11() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(x.*) FROM vals x(a,a); END"
+    },
+    {
+      "id": "d11",
+      "sql": "SELECT pg_get_functiondef('vf11()'::regprocedure)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_functiondef('vf0()'::regprocedure)"
+    },
+    {
+      "id": "stored_d1",
+      "sql": "SELECT pg_get_functiondef('vf1()'::regprocedure)"
+    },
+    {
+      "id": "stored_d2",
+      "sql": "SELECT pg_get_functiondef('vf2()'::regprocedure)"
+    },
+    {
+      "id": "stored_d3",
+      "sql": "SELECT pg_get_functiondef('vf3()'::regprocedure)"
+    },
+    {
+      "id": "stored_d4",
+      "sql": "SELECT pg_get_functiondef('vf4()'::regprocedure)"
+    },
+    {
+      "id": "stored_d5",
+      "sql": "SELECT pg_get_functiondef('vf5()'::regprocedure)"
+    },
+    {
+      "id": "stored_d6",
+      "sql": "SELECT pg_get_functiondef('vf6()'::regprocedure)"
+    },
+    {
+      "id": "stored_d7",
+      "sql": "SELECT pg_get_functiondef('vf7()'::regprocedure)"
+    },
+    {
+      "id": "stored_d8",
+      "sql": "SELECT pg_get_functiondef('vf8()'::regprocedure)"
+    },
+    {
+      "id": "stored_d9",
+      "sql": "SELECT pg_get_functiondef('vf9()'::regprocedure)"
+    },
+    {
+      "id": "stored_d10",
+      "sql": "SELECT pg_get_functiondef('vf10()'::regprocedure)"
+    },
+    {
+      "id": "stored_d11",
+      "sql": "SELECT pg_get_functiondef('vf11()'::regprocedure)"
+    }
+  ]
+}

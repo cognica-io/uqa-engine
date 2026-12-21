@@ -97,7 +97,7 @@ pub fn expand_from_star_columns(
                     .map(|(column, _, _, _)| column)
                     .collect::<Vec<_>>();
                 if qualified_columns.is_empty() && !source_schema.has_qualifier(qualifier) {
-                    return Err(SQLError::UnknownTable(qualifier.to_string()));
+                    return Err(source_schema.unknown_qualifier(qualifier, None));
                 }
                 output.extend(qualified_columns);
             }

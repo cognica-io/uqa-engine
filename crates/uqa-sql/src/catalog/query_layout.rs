@@ -164,3 +164,21 @@ pub fn relation_alias(rendered: &mut String, alias: Option<&str>, columns: &[Str
         rendered.push(')');
     }
 }
+
+/// Choose a distinct range or attribute name using SQL identifier byte limits.
+pub fn unique_name(base: &str, used: &mut std::collections::HashSet<String>) -> String {
+    if used.insert(base.to_owned()) {
+        return base.to_owned();
+    }
+    for index in 1_u64.. {
+        let suffix = format!("_{index}");
+        let name = format!(
+            "{}{suffix}",
+            crate::catalog::name::prefix(base, suffix.len())
+        );
+        if used.insert(name.clone()) {
+            return name;
+        }
+    }
+    unreachable!("the number of range names is bounded by addressable memory")
+}

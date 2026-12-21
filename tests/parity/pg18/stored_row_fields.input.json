@@ -1,0 +1,256 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "duo",
+      "sql": "CREATE TYPE duo AS (a integer,b integer)"
+    },
+    {
+      "id": "trio",
+      "sql": "CREATE TYPE triple AS (a integer,b integer,c integer)"
+    },
+    {
+      "id": "quad",
+      "sql": "CREATE TYPE quad AS (a integer,b integer,c integer,d integer)"
+    },
+    {
+      "id": "nested",
+      "sql": "CREATE TYPE wrapper AS (x duo, y integer)"
+    },
+    {
+      "id": "define_0",
+      "sql": "CREATE FUNCTION fields_0() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*)::duo FROM (SELECT 3 AS a,4 AS b) s; END"
+    },
+    {
+      "id": "invoke_0",
+      "sql": "SELECT fields_0()"
+    },
+    {
+      "id": "define_1",
+      "sql": "CREATE FUNCTION fields_1() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW((s).*)::duo FROM (SELECT 3 AS a,4 AS b) s; END"
+    },
+    {
+      "id": "invoke_1",
+      "sql": "SELECT fields_1()"
+    },
+    {
+      "id": "define_2",
+      "sql": "CREATE FUNCTION fields_2() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.a,s.b)::duo FROM (SELECT 3 AS a,4 AS b) s; END"
+    },
+    {
+      "id": "invoke_2",
+      "sql": "SELECT fields_2()"
+    },
+    {
+      "id": "dup_0",
+      "sql": "CREATE FUNCTION dup_0() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*)::duo FROM (SELECT 5 AS a,6 AS a) s; END"
+    },
+    {
+      "id": "dup_read_0",
+      "sql": "SELECT dup_0()"
+    },
+    {
+      "id": "dup_1",
+      "sql": "CREATE FUNCTION dup_1() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW((s).*)::duo FROM (SELECT 5 AS a,6 AS a) s; END"
+    },
+    {
+      "id": "dup_read_1",
+      "sql": "SELECT dup_1()"
+    },
+    {
+      "id": "tail",
+      "sql": "CREATE FUNCTION tail_duo() RETURNS triple LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*, b + 10)::triple FROM (SELECT 7 AS a,8 AS b) s; END"
+    },
+    {
+      "id": "tail_read",
+      "sql": "SELECT tail_duo()"
+    },
+    {
+      "id": "head",
+      "sql": "CREATE FUNCTION head_duo() RETURNS triple LANGUAGE SQL BEGIN ATOMIC SELECT ROW(9,(s).*)::triple FROM (VALUES (10,11)) s(x,x); END"
+    },
+    {
+      "id": "head_read",
+      "sql": "SELECT head_duo()"
+    },
+    {
+      "id": "multiple",
+      "sql": "CREATE FUNCTION both_duos() RETURNS quad LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*,(v).*)::quad FROM (SELECT 12 AS x,13 AS x) s CROSS JOIN (VALUES(14,15)) v(x,x); END"
+    },
+    {
+      "id": "both_read",
+      "sql": "SELECT both_duos()"
+    },
+    {
+      "id": "repeat",
+      "sql": "CREATE FUNCTION repeats() RETURNS quad LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*,(s).*)::quad FROM (SELECT 16 AS x,17 AS x) s; END"
+    },
+    {
+      "id": "repeat_read",
+      "sql": "SELECT repeats()"
+    },
+    {
+      "id": "inside",
+      "sql": "CREATE FUNCTION inside_duo() RETURNS wrapper LANGUAGE SQL BEGIN ATOMIC SELECT ROW(ROW(s.*)::duo,20)::wrapper FROM (SELECT 18 AS x,19 AS x) s; END"
+    },
+    {
+      "id": "inside_read",
+      "sql": "SELECT inside_duo()"
+    },
+    {
+      "id": "param",
+      "sql": "CREATE FUNCTION copy_duo(p duo) RETURNS duo LANGUAGE SQL RETURN ROW((p).*)::duo"
+    },
+    {
+      "id": "param_read",
+      "sql": "SELECT copy_duo(ROW(21,22)::duo)"
+    },
+    {
+      "id": "param_star",
+      "sql": "CREATE FUNCTION copy_star(p duo) RETURNS duo LANGUAGE SQL RETURN ROW(p.*)::duo"
+    },
+    {
+      "id": "param_star_read",
+      "sql": "SELECT copy_star(ROW(23,24)::duo)"
+    },
+    {
+      "id": "tbl",
+      "sql": "CREATE TABLE vals(a int,b int)"
+    },
+    {
+      "id": "populate",
+      "sql": "INSERT INTO vals VALUES(25,26)"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE FUNCTION base_duo() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(v.*)::duo FROM vals v; END"
+    },
+    {
+      "id": "base_read",
+      "sql": "SELECT base_duo()"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE vals RENAME COLUMN a TO col"
+    },
+    {
+      "id": "add",
+      "sql": "ALTER TABLE vals ADD COLUMN c int DEFAULT 10"
+    },
+    {
+      "id": "post",
+      "sql": "SELECT base_duo()"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW row_star_view AS SELECT ROW(t.*)::duo AS d FROM (SELECT 27 AS x,28 AS x) t"
+    },
+    {
+      "id": "view_read",
+      "sql": "SELECT d FROM row_star_view"
+    },
+    {
+      "id": "record_inner",
+      "sql": "SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 2 AS x) s) q"
+    },
+    {
+      "id": "record_r",
+      "sql": "SELECT (r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 2 AS x) s) q"
+    },
+    {
+      "id": "record_sub",
+      "sql": "SELECT ((SELECT s FROM (SELECT 1 AS x,2 AS x) s)).*"
+    },
+    {
+      "id": "record_cte",
+      "sql": "WITH q AS (SELECT s AS r FROM (SELECT 1 AS x, 2 AS x) s) SELECT (r).* FROM q"
+    },
+    {
+      "id": "record_wholecast",
+      "sql": "SELECT (s::record).* FROM (SELECT 1 AS x,2 AS x) s"
+    },
+    {
+      "id": "record_direct",
+      "sql": "SELECT ROW((s).*) FROM (SELECT 1 AS x, 2 AS x) s"
+    },
+    {
+      "id": "record_hetero",
+      "sql": "SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 'b'::text AS x) s) q"
+    },
+    {
+      "id": "record_anonymous",
+      "sql": "SELECT (ROW(s)).f1.* FROM (SELECT 1 AS x, 2 AS x) s"
+    },
+    {
+      "id": "hetero_view",
+      "sql": "CREATE VIEW record_fields(a,b) AS SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 41 AS x,'blue'::text AS x) s) q"
+    },
+    {
+      "id": "indirect",
+      "sql": "CREATE FUNCTION indirect() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 31 AS x,32 AS x) s) q; END"
+    },
+    {
+      "id": "indirect_row",
+      "sql": "CREATE FUNCTION indirect_row() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW((q.r).*)::duo FROM (SELECT s AS r FROM (SELECT 33 AS x,34 AS x) s) q; END"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM record_fields"
+    },
+    {
+      "id": "stored_both",
+      "sql": "SELECT both_duos()"
+    },
+    {
+      "id": "stored_dup",
+      "sql": "SELECT dup_1()"
+    },
+    {
+      "id": "stored_desc",
+      "sql": "SELECT indirect()"
+    },
+    {
+      "id": "stored_row",
+      "sql": "SELECT indirect_row()"
+    },
+    {
+      "id": "stored_view",
+      "sql": "SELECT d FROM row_star_view"
+    },
+    {
+      "id": "def_fields_0",
+      "sql": "SELECT pg_get_functiondef('fields_0()'::regprocedure)"
+    },
+    {
+      "id": "def_dup_0",
+      "sql": "SELECT pg_get_functiondef('dup_0()'::regprocedure)"
+    },
+    {
+      "id": "def_both_duos",
+      "sql": "SELECT pg_get_functiondef('both_duos()'::regprocedure)"
+    },
+    {
+      "id": "def_indirect",
+      "sql": "SELECT pg_get_functiondef('indirect()'::regprocedure)"
+    },
+    {
+      "id": "def_indirect_row",
+      "sql": "SELECT pg_get_functiondef('indirect_row()'::regprocedure)"
+    },
+    {
+      "id": "def_base_duo",
+      "sql": "SELECT pg_get_functiondef('base_duo()'::regprocedure)"
+    },
+    {
+      "id": "def_row_star_view",
+      "sql": "SELECT pg_get_viewdef('row_star_view'::regclass)"
+    },
+    {
+      "id": "def_record_fields",
+      "sql": "SELECT pg_get_viewdef('record_fields'::regclass)"
+    }
+  ]
+}

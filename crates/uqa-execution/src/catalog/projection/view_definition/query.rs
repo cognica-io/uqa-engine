@@ -286,11 +286,26 @@ impl Deparser<'_> {
         subqueries: &[QueryPlan],
     ) -> Result<(), SQLError> {
         for (index, projection) in projections.iter().enumerate() {
-            let mut expression = match &projection.expr {
-                ScalarExpr::Literal(Value::Str(text)) if scope.unknown_outputs => {
+            let whole_row = match &projection.expr {
+                ScalarExpr::Column(name) if !scope.resolves(None, name) => scope
+                    .columns
+                    .iter()
+                    .chain(&scope.outer)
+                    .find(|column| column.qualifier == name.as_str()),
+                _ => None,
+            };
+            let mut expression = match (whole_row, &projection.expr) {
+                (Some(column), _) => {
+                    let ty = match &column.base {
+                        Some((name, _)) => self.relation_name(name, scope)?,
+                        None => uqa_sql::ColumnType::Record.display_name(),
+                    };
+                    format!("{}.*::{ty}", quote_ident(&column.rendered_qualifier))
+                }
+                (_, ScalarExpr::Literal(Value::Str(text))) if scope.unknown_outputs => {
                     format!("'{}'", text.replace('\'', "''"))
                 }
-                expression => self.expression(expression, scope, subqueries)?,
+                (_, expression) => self.expression(expression, scope, subqueries)?,
             };
             let name = names
                 .and_then(|names| names.get(index))
@@ -301,18 +316,27 @@ impl Deparser<'_> {
             while let ScalarExpr::Collated { expr, .. } = target {
                 target = expr;
             }
+            let output_name = |qualifier: Option<&str>, name: &str| {
+                scope
+                    .lookup(qualifier, name)
+                    .map(super::Column::output_name)
+            };
             let own_name = match target {
+                _ if whole_row.is_some() => None,
+                ScalarExpr::Position(index) => {
+                    scope.columns.get(*index).map(super::Column::output_name)
+                }
                 ScalarExpr::Column(column)
                     if self.parameter_reference(None, column, scope).is_none() =>
                 {
-                    Some(column.as_str())
+                    output_name(None, column).or(Some(column.as_str()))
                 }
                 ScalarExpr::QualifiedColumn { qualifier, column }
                     if self
                         .parameter_reference(Some(qualifier), column, scope)
                         .is_none() =>
                 {
-                    Some(column.as_str())
+                    output_name(Some(qualifier), column).or(Some(column.as_str()))
                 }
                 _ if scope.column_names_visible => None,
                 _ => Some("?column?"),

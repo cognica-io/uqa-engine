@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Grouping sets distinguish equal-valued output positions, including the fields of an expanded row. An omitted grouping key becomes NULL while independent constants keep their values.
+- SQL preserves duplicate field positions when expanding a record from a subquery or storing a row constructor in a view or SQL function. Catalog definitions use distinct range aliases for repeated column names.
 - SQL routine bodies resolve fields of composite parameters after visible columns. Function qualification disambiguates shadowed arguments, and row constructors can supply named composite arguments.
 - SQL expands `(expression).*` in `SELECT`, `RETURNING`, `VALUES` and row constructors with the field types, collations and evaluation order of PostgreSQL 18.
 - Stored SQL definitions preserve keyword and ordinary function syntax. Pretty-printed views retain PostgreSQL grouping for comparisons, concatenation, arithmetic and nested Boolean expressions.

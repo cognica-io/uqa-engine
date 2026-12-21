@@ -22,7 +22,10 @@ pub(super) fn resolve_with_control(
         return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
     }
     if !schema.has_qualifier(qualifier) {
-        return Err(SQLError::UnknownTable(qualifier.to_string()));
+        return Err(schema.physical_schema().map_or_else(
+            || SQLError::missing_from_entry(qualifier),
+            |schema| schema.unknown_qualifier(qualifier, None),
+        ));
     }
     if !schema.has_qualified_column(qualifier, column) && !schema.columns_are_open(Some(qualifier))
     {

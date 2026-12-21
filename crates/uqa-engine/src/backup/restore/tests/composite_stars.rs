@@ -171,20 +171,27 @@ fn stored_row_fields_keep_selected_positions_across_restore(#[case] provider: Pr
             assert_eq!(views.rows.len(), 1);
             let view = text(&views.rows[0]["relname"]);
             let fields = db.sql(&format!("SELECT (p).* FROM {view}"), &[]).unwrap();
-            (row.rows, nested.rows, view, fields.rows)
+            let integers = |result: &uqa_sql::SQLResult| {
+                assert_eq!(
+                    result.column_types,
+                    [Some(ColumnType::Integer), Some(ColumnType::Integer)]
+                );
+                assert_eq!(result.rows.len(), 1);
+                ["a", "b"].map(|label| {
+                    format_postgres_text(&result.rows[0][label], &ColumnType::Integer, None)
+                        .unwrap()
+                })
+            };
+            (integers(&row), nested.rows, view, integers(&fields))
         },
     );
     assert_eq!(before.1, after.1);
     assert_eq!(before.1[0]["a"], Value::Int(3));
     assert_eq!(text(&before.1[0]["b"]), "four");
-    for (state, name, a, b, c, d) in [
-        (&before, "old_fields", 1, 2, 7, 8),
-        (&after, "new_fields", 5, 6, 9, 10),
-    ] {
-        assert_eq!(state.2, name);
-        assert_eq!(state.0[0]["a"], Value::Int(a));
-        assert_eq!(state.0[0]["b"], Value::Int(b));
-        assert_eq!(state.3[0]["a"], Value::Int(c));
-        assert_eq!(state.3[0]["b"], Value::Int(d));
-    }
+    assert_eq!(before.0, ["1", "2"]);
+    assert_eq!(before.2, "old_fields");
+    assert_eq!(before.3, ["7", "8"]);
+    assert_eq!(after.0, ["5", "6"]);
+    assert_eq!(after.2, "new_fields");
+    assert_eq!(after.3, ["9", "10"]);
 }

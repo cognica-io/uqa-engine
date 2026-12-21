@@ -265,7 +265,11 @@ impl Deparser<'_> {
         if ordinality {
             rendered.push_str(" WITH ORDINALITY");
         }
-        relation_alias(&mut rendered, Some(qualifier), &columns);
+        relation_alias(
+            &mut rendered,
+            Some(qualifier),
+            &super::output_aliases(scope, Some(qualifier), &columns),
+        );
         Ok(rendered)
     }
     fn column_definitions(

@@ -176,6 +176,7 @@ impl Deparser<'_> {
                     column.name.clone_from(name);
                 }
             }
+            assign_output_names(&mut columns);
         }
         Ok(columns)
     }
@@ -201,7 +202,11 @@ impl Deparser<'_> {
                 if !include_descendants {
                     rendered = format!("ONLY {rendered}");
                 }
-                relation_alias(&mut rendered, alias.as_deref(), column_aliases);
+                relation_alias(
+                    &mut rendered,
+                    alias.as_deref(),
+                    &output_aliases(scope, alias.as_deref(), column_aliases),
+                );
                 Ok(rendered)
             }
             SourcePlan::Subquery {
@@ -216,7 +221,11 @@ impl Deparser<'_> {
                     if *lateral { "LATERAL " } else { "" },
                     self.query(body, &scope.named_child(), None)?
                 );
-                relation_alias(&mut rendered, alias.as_deref(), column_aliases);
+                relation_alias(
+                    &mut rendered,
+                    alias.as_deref(),
+                    &output_aliases(scope, alias.as_deref(), column_aliases),
+                );
                 Ok(rendered)
             }
             SourcePlan::Values {
@@ -232,7 +241,11 @@ impl Deparser<'_> {
                     if self.indent { " " } else { "" },
                     self.values(rows, scope, subqueries)?
                 );
-                relation_alias(&mut rendered, alias.as_deref(), column_aliases);
+                relation_alias(
+                    &mut rendered,
+                    alias.as_deref(),
+                    &output_aliases(scope, alias.as_deref(), column_aliases),
+                );
                 Ok(rendered)
             }
             SourcePlan::Join { .. } => self.join(source, scope, subqueries, false),
@@ -313,7 +326,7 @@ impl Deparser<'_> {
                 lateral,
                 qualification,
                 alias: alias.as_deref(),
-                column_aliases,
+                column_aliases: &output_aliases(scope, alias.as_deref(), column_aliases),
             },
             scope.indent,
             self.pretty,
@@ -390,7 +403,7 @@ fn source_scope_columns(
     aliases: &[String],
 ) -> Vec<Column> {
     let base_relation = table_source_relation(source, scope);
-    names
+    let mut columns: Vec<_> = names
         .into_iter()
         .enumerate()
         .map(|(index, name)| Column {
@@ -398,6 +411,7 @@ fn source_scope_columns(
                 .as_ref()
                 .map(|relation| (relation.clone(), name.clone())),
             name: aliases.get(index).cloned().unwrap_or(name),
+            rendered_name: None,
             qualifier: qualifier.clone(),
             rendered_qualifier: rendered.clone(),
             merged: None,
@@ -405,7 +419,37 @@ fn source_scope_columns(
             merged_expression: None,
             hidden: false,
         })
-        .collect()
+        .collect();
+    assign_output_names(&mut columns);
+    columns
+}
+
+fn assign_output_names(columns: &mut [Column]) {
+    let mut used = std::collections::HashSet::with_capacity(columns.len());
+    for column in columns {
+        let label = uqa_sql::catalog::query_layout::unique_name(&column.name, &mut used);
+        column.rendered_name = (label != column.name).then_some(label);
+    }
+}
+
+fn output_aliases<'a>(
+    scope: &Scope,
+    qualifier: Option<&str>,
+    declared: &'a [String],
+) -> std::borrow::Cow<'a, [String]> {
+    let columns = scope
+        .columns
+        .iter()
+        .filter(|column| !column.hidden && Some(column.qualifier.as_str()) == qualifier);
+    if columns.clone().any(|column| column.rendered_name.is_some()) {
+        std::borrow::Cow::Owned(
+            columns
+                .map(|column| column.output_name().to_owned())
+                .collect(),
+        )
+    } else {
+        std::borrow::Cow::Borrowed(declared)
+    }
 }
 
 pub fn source_count(source: &SourcePlan) -> usize {

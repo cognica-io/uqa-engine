@@ -352,6 +352,14 @@ ORDER BY shifted;
 
 HAVING reads the complete computed group value. A grouping-set key omitted from the selected set is NULL as a whole expression, even when that set includes one of the key's input columns; aggregate arguments still evaluate against the original input rows. Ordering by an output position preserves independent columns when output labels repeat.
 
+Numbered grouping keys refer to the output positions after expanding stars. Two targets can evaluate to the same value and belong to different grouping sets. In the following query the subtotal retains the first field and returns NULL for the second. The empty set returns NULL for both fields.
+
+```sql execute
+SELECT (ROW(2, 2)).*, count(*)
+GROUP BY GROUPING SETS ((1, 2), (1), ())
+ORDER BY 1, 2;
+```
+
 `GROUP BY DISTINCT` removes duplicate grouping sets after expanding `GROUPING SETS`, `ROLLUP`, and `CUBE`; `GROUP BY ALL` retains their multiplicity. Grouping-set identity is computed after resolving aliases, column references, and no-op casts, ignores key order and repeated keys, and keeps expressions with different analyzed types or operators distinct.
 
 ```sql execute
