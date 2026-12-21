@@ -259,3 +259,67 @@ fn grouping_set_targets_keep_equal_fields_separate_after_restore(#[case] provide
     assert_eq!(after.1[1]["a"], Value::Int(2));
     assert_eq!(after.1[1]["b"], Value::Null);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn stored_range_definitions_reparse_after_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE left_item(a int);
+                 CREATE TABLE right_item(b int);
+                 INSERT INTO left_item VALUES (7);
+                 INSERT INTO right_item VALUES (8);
+                 CREATE VIEW picked AS SELECT x_1 FROM (SELECT 1 AS x,2 AS x,3 AS x_1);
+                 CREATE FUNCTION joined_pair() RETURNS record LANGUAGE SQL BEGIN ATOMIC
+                    SELECT j FROM (left_item CROSS JOIN right_item) j;
+                 END;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DELETE FROM right_item;
+                 INSERT INTO right_item VALUES (9);
+                 CREATE OR REPLACE VIEW picked AS WITH pairs AS
+                   (SELECT 4 AS x,5 AS x,6 AS x_1) SELECT x_1 FROM pairs;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let definitions = db
+                .sql(
+                    "SELECT pg_get_viewdef('picked'::regclass) AS v,
+                        pg_get_functiondef('joined_pair()'::regprocedure) AS f",
+                    &[],
+                )
+                .unwrap();
+            let row = &definitions.rows[0];
+            let Value::Str(view) = &row["v"] else {
+                panic!("missing view definition")
+            };
+            let Value::Str(function) = &row["f"] else {
+                panic!("missing function definition")
+            };
+            let selected = db.sql(view, &[]).unwrap();
+            assert_eq!(
+                selected.rows,
+                db.sql("SELECT * FROM picked", &[]).unwrap().rows
+            );
+            assert!(function.contains("j.*::record AS j"));
+            let joined = db.sql("SELECT joined_pair()::text AS pair", &[]).unwrap();
+            (definitions.rows, selected.rows, joined.rows)
+        },
+    );
+    assert_eq!(before.1[0]["x_1"], Value::Int(3));
+    assert_eq!(after.1[0]["x_1"], Value::Int(6));
+    assert_eq!(before.2[0]["pair"], Value::Str("(7,8)".into()));
+    assert_eq!(after.2[0]["pair"], Value::Str("(7,9)".into()));
+    assert_eq!(before.0[0]["f"], after.0[0]["f"]);
+}

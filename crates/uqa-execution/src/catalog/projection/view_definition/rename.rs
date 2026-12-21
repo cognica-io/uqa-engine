@@ -237,7 +237,7 @@ impl Deparser<'_> {
                     |using| using.columns.clone(),
                 );
                 let affected = left_columns.iter().chain(&right_columns).any(|column| {
-                    column.relation.as_deref() == Some(rename.table)
+                    column.inherited_relation() == Some(rename.table)
                         && column.name == rename.from
                         && names.contains(&column.name)
                 });
@@ -317,7 +317,7 @@ impl Deparser<'_> {
 }
 
 fn renamed_column(column: &Column, rename: &Rename<'_>) -> ScalarExpr {
-    let name = if column.relation.as_deref() == Some(rename.table) && column.name == rename.from {
+    let name = if column.inherited_relation() == Some(rename.table) && column.name == rename.from {
         rename.referenced.set(true);
         rename.to
     } else {

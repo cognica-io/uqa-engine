@@ -203,12 +203,12 @@ impl Deparser<'_> {
         names: Option<&[String]>,
     ) -> Result<String, SQLError> {
         let mut scope = parent.clone();
-        scope.columns = block
+        scope.columns.clear();
+        let from = block
             .from
             .as_ref()
-            .map(|source| self.source_columns(source, parent))
-            .transpose()?
-            .unwrap_or_default();
+            .map(|source| self.add_source(source, &mut scope))
+            .transpose()?;
         scope.qualify = scope.nested
             || block
                 .from
@@ -234,7 +234,7 @@ impl Deparser<'_> {
             &scope,
             &block.subqueries,
         )?;
-        if let Some(source) = &block.from {
+        if let Some(source) = &from {
             self.clause(
                 &mut rendered,
                 "   FROM ",
@@ -296,8 +296,8 @@ impl Deparser<'_> {
             };
             let mut expression = match (whole_row, &projection.expr) {
                 (Some(column), _) => {
-                    let ty = match &column.base {
-                        Some((name, _)) => self.relation_name(name, scope)?,
+                    let ty = match &column.range_relation {
+                        Some(name) => self.relation_name(name, scope)?,
                         None => uqa_sql::ColumnType::Record.display_name(),
                     };
                     format!("{}.*::{ty}", quote_ident(&column.rendered_qualifier))

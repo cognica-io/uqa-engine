@@ -232,7 +232,10 @@ struct Column {
     qualifier: String,
     rendered_qualifier: String,
     merged: Option<String>,
-    relation: Option<String>,
+    /// Named composite type of the range. A join keeps its field origins
+    /// in base but has its own anonymous row type.
+    range_relation: Option<String>,
+    inherits_name: bool,
     merged_expression: Option<ScalarExpr>,
     /// The relation column this column reads, by relation name and column name, whatever alias names it.
     base: Option<(String, String)>,
@@ -324,6 +327,12 @@ impl Scope {
 }
 
 impl Column {
+    fn inherited_relation(&self) -> Option<&str> {
+        self.range_relation
+            .as_deref()
+            .filter(|_| self.inherits_name)
+    }
+
     fn output_name(&self) -> &str {
         self.rendered_name.as_deref().unwrap_or(&self.name)
     }
@@ -451,7 +460,8 @@ pub fn stored_domain_expression_definition(
             qualifier: String::new(),
             rendered_qualifier: String::new(),
             merged: Some("VALUE".into()),
-            relation: None,
+            range_relation: None,
+            inherits_name: false,
             merged_expression: None,
             base: None,
             hidden: false,

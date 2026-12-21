@@ -74,10 +74,9 @@ impl Context<'_, '_> {
     fn utility(&self, mut command: MutableCommandPlan) -> Result<MutableCommandPlan, SQLError> {
         let control = &self.storage;
         match &*command {
-            CommandPlan::CreateView { .. }
-            | CommandPlan::CreateTableAs { .. }
-            | CommandPlan::CreateMaterializedView { .. }
-            | CommandPlan::DeclareCursor { .. } => {
+            // Stored view definitions retain every target, including those a particular
+            // consumer does not read. Project only the executable instance of a view.
+            CommandPlan::CreateTableAs { .. } | CommandPlan::DeclareCursor { .. } => {
                 command.map_query_body(control, |query| self.query(query))
             }
             CommandPlan::Explain { .. } | CommandPlan::Prepare { .. } => {

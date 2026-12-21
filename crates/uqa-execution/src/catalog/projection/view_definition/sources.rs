@@ -6,7 +6,10 @@
 
 //! Query namespaces and catalog-visible relation names for view SQL.
 
+use std::collections::HashSet;
+
 use uqa_sql::ast::JoinKind;
+use uqa_sql::catalog::query_layout::unique_name;
 use uqa_sql::catalog::query_layout::{relation_alias, JoinQualification, JoinSource};
 use uqa_sql::plan::{QueryPlan, SourcePlan};
 
@@ -15,6 +18,21 @@ use super::{query_columns, quote_ident, Column, Deparser, RelationIdentity, SQLE
 mod functions;
 #[cfg(test)]
 mod tests;
+
+/// Names belong to a particular range entry, even when the input had
+/// no SQL qualifier or an enclosing join hides the entry's columns.
+pub(super) struct FromItem<'a> {
+    source: &'a SourcePlan,
+    alias: Option<String>,
+    column_aliases: Vec<String>,
+    inputs: Option<Box<JoinInputs<'a>>>,
+}
+
+struct JoinInputs<'a> {
+    left: FromItem<'a>,
+    right: FromItem<'a>,
+    common: Vec<String>,
+}
 
 impl Deparser<'_> {
     pub fn relation_name(&self, name: &str, scope: &Scope) -> Result<String, SQLError> {
@@ -72,7 +90,33 @@ impl Deparser<'_> {
         source: &SourcePlan,
         scope: &Scope,
     ) -> Result<Vec<Column>, SQLError> {
-        let (names, qualifier, rendered, aliases) = match source {
+        self.layout_source(source, scope, &mut HashSet::new())
+            .map(|(columns, _)| columns)
+    }
+
+    pub(super) fn add_source<'a>(
+        &self,
+        source: &'a SourcePlan,
+        scope: &mut Scope,
+    ) -> Result<FromItem<'a>, SQLError> {
+        let mut used = scope
+            .columns
+            .iter()
+            .chain(&scope.outer)
+            .map(|column| column.rendered_qualifier.clone())
+            .collect();
+        let (columns, item) = self.layout_source(source, scope, &mut used)?;
+        scope.columns.extend(columns);
+        Ok(item)
+    }
+
+    fn layout_source<'a>(
+        &self,
+        source: &'a SourcePlan,
+        scope: &Scope,
+        used: &mut HashSet<String>,
+    ) -> Result<(Vec<Column>, FromItem<'a>), SQLError> {
+        let (names, declared, unaliased_table) = match source {
             SourcePlan::RetainedRows(_) => {
                 return Err(SQLError::Internal(
                     "retained row source cannot be rendered as a view definition".into(),
@@ -80,64 +124,80 @@ impl Deparser<'_> {
             }
             SourcePlan::Table {
                 name,
-                qualifier,
                 alias,
                 column_aliases,
                 ..
-            } => {
-                let local = RelationIdentity::parse_reference(name)
-                    .map_err(SQLError::Internal)?
-                    .1;
-                (
-                    self.table_columns(name, scope)?,
-                    alias.as_ref().unwrap_or(qualifier).clone(),
-                    alias.clone().unwrap_or(local),
-                    column_aliases,
-                )
-            }
+            } => (
+                self.table_columns(name, scope)?,
+                column_aliases.as_slice(),
+                alias
+                    .is_none()
+                    .then(|| {
+                        RelationIdentity::parse_reference(name)
+                            .map(|(_, local)| local)
+                            .map_err(SQLError::Internal)
+                    })
+                    .transpose()?,
+            ),
             SourcePlan::Subquery {
                 body,
-                alias,
                 column_aliases,
                 ..
-            } => {
-                let alias = alias.clone().unwrap_or_else(|| "unnamed_subquery".into());
-                (query_columns(body), alias.clone(), alias, column_aliases)
-            }
+            } => (query_columns(body), column_aliases.as_slice(), None),
             SourcePlan::Values {
                 rows,
-                alias,
                 column_aliases,
                 ..
             } => {
-                let alias = alias.clone().unwrap_or_else(|| "\"*VALUES*\"".into());
                 let names = (1..=rows.first().map_or(0, Vec::len))
                     .map(|index| format!("column{index}"))
                     .collect();
-                (names, alias.clone(), alias, column_aliases)
+                (names, column_aliases.as_slice(), None)
             }
             SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
-                let (qualifier, names) = self.range_columns(source)?;
-                return Ok(source_scope_columns(
-                    source,
-                    scope,
-                    names,
-                    (qualifier.into(), qualifier.into()),
-                    &[],
-                ));
+                (self.range_columns(source)?.1, &[][..], None)
             }
-            SourcePlan::Join { .. } => return self.join_columns(source, scope),
+            SourcePlan::Join { .. } => return self.layout_join(source, scope, used),
         };
-        Ok(source_scope_columns(
-            source,
-            scope,
+        let rendered = unique_name(
+            unaliased_table
+                .as_deref()
+                .unwrap_or_else(|| source.range_entry_name()),
+            used,
+        );
+        let qualifier = source.visible_qualifier().unwrap_or_default();
+        let columns = source_scope_columns(
+            table_source_relation(source, scope),
             names,
-            (qualifier, rendered),
-            aliases,
+            (qualifier.into(), rendered.clone()),
+            declared,
+        );
+        let column_aliases = match source {
+            SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => columns
+                .iter()
+                .map(|column| column.output_name().to_owned())
+                .collect(),
+            _ => output_aliases(&columns, declared),
+        };
+        let alias = (unaliased_table.as_ref() != Some(&rendered) || !column_aliases.is_empty())
+            .then_some(rendered);
+        Ok((
+            columns,
+            FromItem {
+                source,
+                alias,
+                column_aliases,
+                inputs: None,
+            },
         ))
     }
 
-    fn join_columns(&self, source: &SourcePlan, scope: &Scope) -> Result<Vec<Column>, SQLError> {
+    fn layout_join<'a>(
+        &self,
+        source: &'a SourcePlan,
+        scope: &Scope,
+        used: &mut HashSet<String>,
+    ) -> Result<(Vec<Column>, FromItem<'a>), SQLError> {
         let SourcePlan::Join {
             left,
             right,
@@ -152,137 +212,121 @@ impl Deparser<'_> {
             unreachable!()
         };
 
-        let left = self.source_columns(left, scope)?;
-        let right = self.source_columns(right, scope)?;
-        let using = using.as_ref().map_or_else(
+        let (left_columns, left) = self.layout_source(left, scope, used)?;
+        let (right_columns, right) = self.layout_source(right, scope, used)?;
+        let common = using.as_ref().map_or_else(
             || {
                 if *natural {
-                    natural_columns(&left, &right)
+                    natural_columns(&left_columns, &right_columns)
                 } else {
                     Vec::new()
                 }
             },
             |using| using.columns.clone(),
         );
-        let mut columns = merged_columns(&left, &right, &using, *kind);
+        let mut columns = merged_columns(&left_columns, &right_columns, &common, *kind);
+        let inputs = Some(Box::new(JoinInputs {
+            left,
+            right,
+            common,
+        }));
+        let mut item = FromItem {
+            source,
+            alias: None,
+            column_aliases: Vec::new(),
+            inputs,
+        };
         if let Some(alias) = alias {
+            let rendered = unique_name(alias, used);
+            columns.retain(|column| !column.hidden);
             for (index, column) in columns.iter_mut().enumerate() {
                 column.qualifier.clone_from(alias);
-                column.rendered_qualifier.clone_from(alias);
+                column.rendered_qualifier.clone_from(&rendered);
                 column.merged = None;
-                column.relation = None;
+                column.range_relation = None;
+                column.inherits_name = false;
                 column.merged_expression = None;
                 if let Some(name) = column_aliases.get(index) {
                     column.name.clone_from(name);
                 }
             }
             assign_output_names(&mut columns);
+            item.alias = Some(rendered);
+            item.column_aliases = output_aliases(&columns, column_aliases);
         }
-        Ok(columns)
+        Ok((columns, item))
     }
 
-    pub fn source(
+    pub(super) fn source(
         &self,
-        source: &SourcePlan,
+        item: &FromItem<'_>,
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
-        match source {
-            SourcePlan::RetainedRows(_) => Err(SQLError::Internal(
-                "retained row source cannot be rendered as a view definition".into(),
-            )),
+        let mut rendered = match item.source {
+            SourcePlan::RetainedRows(_) => {
+                return Err(SQLError::Internal(
+                    "retained row source cannot be rendered as a view definition".into(),
+                ))
+            }
             SourcePlan::Table {
                 name,
-                alias,
-                column_aliases,
                 include_descendants,
                 ..
             } => {
-                let mut rendered = self.relation_name(name, scope)?;
-                if !include_descendants {
-                    rendered = format!("ONLY {rendered}");
+                let name = self.relation_name(name, scope)?;
+                if *include_descendants {
+                    name
+                } else {
+                    format!("ONLY {name}")
                 }
-                relation_alias(
-                    &mut rendered,
-                    alias.as_deref(),
-                    &output_aliases(scope, alias.as_deref(), column_aliases),
-                );
-                Ok(rendered)
             }
-            SourcePlan::Subquery {
-                body,
-                alias,
-                column_aliases,
-                lateral,
-                ..
-            } => {
-                let mut rendered = format!(
-                    "{}({})",
-                    if *lateral { "LATERAL " } else { "" },
-                    self.query(body, &scope.named_child(), None)?
-                );
-                relation_alias(
-                    &mut rendered,
-                    alias.as_deref(),
-                    &output_aliases(scope, alias.as_deref(), column_aliases),
-                );
-                Ok(rendered)
-            }
-            SourcePlan::Values {
-                lateral,
-                rows,
-                alias,
-                column_aliases,
-                ..
-            } => {
-                let mut rendered = format!(
-                    "{}({}VALUES {})",
-                    if *lateral { "LATERAL " } else { "" },
-                    if self.indent { " " } else { "" },
-                    self.values(rows, scope, subqueries)?
-                );
-                relation_alias(
-                    &mut rendered,
-                    alias.as_deref(),
-                    &output_aliases(scope, alias.as_deref(), column_aliases),
-                );
-                Ok(rendered)
-            }
-            SourcePlan::Join { .. } => self.join(source, scope, subqueries, false),
+            SourcePlan::Subquery { body, lateral, .. } => format!(
+                "{}({})",
+                if *lateral { "LATERAL " } else { "" },
+                self.query(body, &scope.named_child(), None)?
+            ),
+            SourcePlan::Values { lateral, rows, .. } => format!(
+                "{}({}VALUES {})",
+                if *lateral { "LATERAL " } else { "" },
+                if self.indent { " " } else { "" },
+                self.values(rows, scope, subqueries)?
+            ),
+            SourcePlan::Join { .. } => return self.join(item, scope, subqueries, false),
             SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
-                self.range_source(source, scope, subqueries)
+                return self.range_source(item, scope, subqueries)
             }
-        }
+        };
+        relation_alias(&mut rendered, item.alias.as_deref(), &item.column_aliases);
+        Ok(rendered)
     }
 
     fn join(
         &self,
-        source: &SourcePlan,
+        item: &FromItem<'_>,
         scope: &Scope,
         subqueries: &[QueryPlan],
         right_operand: bool,
     ) -> Result<String, SQLError> {
         let SourcePlan::Join {
             comma,
-            left,
             right,
             kind,
             on,
             using,
-            alias,
-            column_aliases,
             lateral,
             natural,
             ..
-        } = source
+        } = item.source
         else {
             unreachable!()
         };
-        let left_sql = self.source(left, scope, subqueries)?;
+        let inputs = item.inputs.as_ref().expect("a join has two inputs");
+        let left_sql = self.source(&inputs.left, scope, subqueries)?;
         let right_sql = if matches!(right.as_ref(), SourcePlan::Join { comma: false, .. }) {
-            self.join(right, scope, subqueries, !*comma)?
+            self.join(&inputs.right, scope, subqueries, !*comma)?
         } else {
-            self.source(right, scope, subqueries)?
+            self.source(&inputs.right, scope, subqueries)?
         };
         let lateral = *lateral && !right.is_explicitly_lateral();
         if *comma {
@@ -300,21 +344,12 @@ impl Deparser<'_> {
             .as_ref()
             .map(|on| self.expression(on, scope, subqueries))
             .transpose()?;
-        let common;
         let qualification = if let Some(condition) = &condition {
             JoinQualification::On(condition)
         } else if let Some(using) = using {
             JoinQualification::Using(&using.columns, using.alias.as_deref())
-        } else if *natural {
-            common = natural_columns(
-                &self.source_columns(left, scope)?,
-                &self.source_columns(right, scope)?,
-            );
-            if common.is_empty() {
-                JoinQualification::None
-            } else {
-                JoinQualification::Using(&common, None)
-            }
+        } else if *natural && !inputs.common.is_empty() {
+            JoinQualification::Using(&inputs.common, None)
         } else {
             JoinQualification::None
         };
@@ -325,8 +360,8 @@ impl Deparser<'_> {
                 right: &right_sql,
                 lateral,
                 qualification,
-                alias: alias.as_deref(),
-                column_aliases: &output_aliases(scope, alias.as_deref(), column_aliases),
+                alias: item.alias.as_deref(),
+                column_aliases: &item.column_aliases,
             },
             scope.indent,
             self.pretty,
@@ -396,13 +431,11 @@ fn merged_columns(
 
 /// The columns of one `FROM` item under its qualifier, renamed by its column aliases.
 fn source_scope_columns(
-    source: &SourcePlan,
-    scope: &Scope,
+    base_relation: Option<String>,
     names: Vec<String>,
     (qualifier, rendered): (String, String),
     aliases: &[String],
 ) -> Vec<Column> {
-    let base_relation = table_source_relation(source, scope);
     let mut columns: Vec<_> = names
         .into_iter()
         .enumerate()
@@ -415,7 +448,8 @@ fn source_scope_columns(
             qualifier: qualifier.clone(),
             rendered_qualifier: rendered.clone(),
             merged: None,
-            relation: column_relation(source, scope, index, aliases.len()),
+            range_relation: base_relation.clone(),
+            inherits_name: index >= aliases.len(),
             merged_expression: None,
             hidden: false,
         })
@@ -427,28 +461,19 @@ fn source_scope_columns(
 fn assign_output_names(columns: &mut [Column]) {
     let mut used = std::collections::HashSet::with_capacity(columns.len());
     for column in columns {
-        let label = uqa_sql::catalog::query_layout::unique_name(&column.name, &mut used);
+        let label = unique_name(&column.name, &mut used);
         column.rendered_name = (label != column.name).then_some(label);
     }
 }
 
-fn output_aliases<'a>(
-    scope: &Scope,
-    qualifier: Option<&str>,
-    declared: &'a [String],
-) -> std::borrow::Cow<'a, [String]> {
-    let columns = scope
-        .columns
-        .iter()
-        .filter(|column| !column.hidden && Some(column.qualifier.as_str()) == qualifier);
-    if columns.clone().any(|column| column.rendered_name.is_some()) {
-        std::borrow::Cow::Owned(
-            columns
-                .map(|column| column.output_name().to_owned())
-                .collect(),
-        )
+fn output_aliases(columns: &[Column], declared: &[String]) -> Vec<String> {
+    if columns.iter().any(|column| column.rendered_name.is_some()) {
+        columns
+            .iter()
+            .map(|column| column.output_name().to_owned())
+            .collect()
     } else {
-        std::borrow::Cow::Borrowed(declared)
+        declared.to_vec()
     }
 }
 
@@ -456,22 +481,6 @@ pub fn source_count(source: &SourcePlan) -> usize {
     match source {
         SourcePlan::Join { left, right, .. } => source_count(left) + source_count(right),
         _ => 1,
-    }
-}
-
-fn column_relation(
-    source: &SourcePlan,
-    scope: &Scope,
-    index: usize,
-    alias_count: usize,
-) -> Option<String> {
-    match source {
-        SourcePlan::Table { name, .. }
-            if index >= alias_count && cte_source_columns(scope, name).is_none() =>
-        {
-            Some(name.clone())
-        }
-        _ => None,
     }
 }
 
