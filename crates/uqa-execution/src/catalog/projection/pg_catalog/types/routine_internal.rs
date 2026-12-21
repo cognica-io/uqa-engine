@@ -51,7 +51,11 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
                 preferred: false,
                 delimiter: ",",
                 relation_oid: 0,
-                subscript: if element_oid == 0 { 0 } else { 6179 },
+                subscript: if element_oid == 0 {
+                    0
+                } else {
+                    uqa_sql::catalog::type_metadata::ARRAY_SUBSCRIPT_HANDLER
+                },
                 element_oid,
                 array_oid,
                 routines: PgTypeRoutineOids {
