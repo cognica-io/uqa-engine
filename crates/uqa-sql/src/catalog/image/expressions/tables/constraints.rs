@@ -42,7 +42,7 @@ pub fn table_keys_image_reader<'a>(
 ) -> Result<DefinitionImageReader<'a>, SQLError> {
     DefinitionImageReader::start(
         Frame::Table(TablePart::Constraints(Part::Keys(values))),
-        *b"UQATKY01",
+        crate::catalog::image::TABLE_KEYS_MAGIC,
         values.len(),
         memory,
         cancellation,
@@ -57,7 +57,7 @@ pub fn foreign_keys_image_reader<'a>(
 ) -> Result<DefinitionImageReader<'a>, SQLError> {
     DefinitionImageReader::start(
         Frame::Table(TablePart::Constraints(Part::ForeignKeys(values))),
-        *b"UQAFKY01",
+        crate::catalog::image::FOREIGN_KEYS_MAGIC,
         values.len(),
         memory,
         cancellation,
@@ -124,6 +124,7 @@ impl<'a> DefinitionImageReader<'a> {
 
     fn table_key(&mut self, value: &'a TableKeyConstraint) -> Result<(), SQLError> {
         let TableKeyConstraint {
+            partition_copy,
             catalog_identity,
             index_identity,
             name,
@@ -143,6 +144,7 @@ impl<'a> DefinitionImageReader<'a> {
             },
             u8::from(*nulls_not_distinct),
             u8::from(*without_overlaps),
+            u8::from(*partition_copy),
         ]);
         self.fields.count(columns.len());
         self.fields.count(included_columns.len());
@@ -152,6 +154,7 @@ impl<'a> DefinitionImageReader<'a> {
 
     fn table_foreign_key(&mut self, value: &'a ForeignKey) -> Result<(), SQLError> {
         let ForeignKey {
+            partition_copy,
             referenced_index,
             referenced_key,
             name,
@@ -189,6 +192,7 @@ impl<'a> DefinitionImageReader<'a> {
             u8::from(*deferrable),
             u8::from(*initially_deferred),
             u8::from(*period),
+            u8::from(*partition_copy),
         ]);
         self.fields.count(local_columns.len());
         self.fields.count(ref_columns.len());

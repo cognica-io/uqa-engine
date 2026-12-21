@@ -100,6 +100,7 @@ pub fn enforced_keys_for_columns(
                 predicate: definition.predicate,
                 constraint_owned: false,
                 constraint: TableKeyConstraint {
+                    partition_copy: false,
                     catalog_identity: None,
                     index_identity: None,
                     name: Some(index.relation.name.clone()),

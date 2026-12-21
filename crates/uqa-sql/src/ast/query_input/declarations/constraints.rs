@@ -130,6 +130,7 @@ stored_struct!(DetachedPartitionConstraint {
 });
 
 stored_struct!(ForeignKey {
+    partition_copy: defaulted,
     referenced_index: defaulted,
     referenced_key: defaulted,
     name: optional,
@@ -199,6 +200,7 @@ stored_struct!(TableCheck {
 });
 
 stored_struct!(TableKeyConstraint {
+    partition_copy: defaulted,
     catalog_identity: defaulted,
     index_identity: defaulted,
     name: optional,

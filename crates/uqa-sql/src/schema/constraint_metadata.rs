@@ -444,6 +444,7 @@ pub fn materialize_column_key_constraints(
             constraints
                 .key_constraints
                 .push(crate::ast::TableKeyConstraint {
+                    partition_copy: false,
                     catalog_identity: None,
                     index_identity: None,
                     name: None,

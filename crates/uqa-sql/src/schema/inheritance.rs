@@ -205,9 +205,11 @@ pub(super) fn merge_bound_table_hierarchy(
             column.not_null_identity = None;
             // The child stores its own copy of an inherited default.
             column.default_catalog_oid = None;
-            if let Some(reference) = &mut column.references {
-                reference.catalog_identity = None;
-                reference.referenced_partitions.clear();
+            if let Some(reference) = column.references.take() {
+                if is_partition {
+                    let key = super::foreign_keys::column_foreign_key(column, &reference);
+                    inherited_foreign_keys.push(key.into_partition_copy());
+                }
             }
             if column.not_null_no_inherit {
                 column.not_null = false;
@@ -230,7 +232,6 @@ pub(super) fn merge_bound_table_hierarchy(
         if !is_partition {
             // PostgreSQL inherits the NOT NULL property of an identity column, but not its identity generation attribute or owned sequence. SERIAL is different: its nextval default is ordinary inherited metadata and therefore keeps pointing at the parent's sequence. Key constraints, like foreign keys, are not inherited: only their columns' NOT NULL constraints are.
             for column in &mut columns {
-                column.references = None;
                 column.primary_key = false;
                 column.unique = false;
                 if column
@@ -276,16 +277,18 @@ pub(super) fn merge_bound_table_hierarchy(
             )?;
         }
         if is_partition {
-            inherited_foreign_keys.extend(constraints.foreign_keys.into_iter().map(|mut key| {
-                key.catalog_identity = None;
-                key.referenced_partitions.clear();
-                key
-            }));
-            inherited_keys.extend(constraints.key_constraints.into_iter().map(|mut key| {
-                key.name = None;
-                key.catalog_identity = None;
-                key
-            }));
+            inherited_foreign_keys.extend(
+                constraints
+                    .foreign_keys
+                    .into_iter()
+                    .map(|key| key.into_partition_copy()),
+            );
+            inherited_keys.extend(
+                constraints
+                    .key_constraints
+                    .iter()
+                    .map(|key| key.for_partition()),
+            );
         }
     }
     for (position, column) in std::mem::take(&mut table.columns).into_iter().enumerate() {

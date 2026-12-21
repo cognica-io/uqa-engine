@@ -77,6 +77,7 @@ fn selection_preserves_declared_identity_and_standalone_expression_predicate_and
         table(TableHierarchy::default()),
     );
     let declared = TableKeyConstraint {
+        partition_copy: false,
         catalog_identity: Some(ConstraintCatalogIdentity {
             object_id: [2; 16],
             oid: 50001,

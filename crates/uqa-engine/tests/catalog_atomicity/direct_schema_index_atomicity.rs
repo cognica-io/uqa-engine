@@ -42,6 +42,7 @@ fn direct_constraint_replacement_publishes_only_after_catalog_success() {
         .sql("CREATE TABLE constrained (id INTEGER)", &[])
         .unwrap();
     let constraint = uqa_sql::ast::TableKeyConstraint {
+        partition_copy: false,
         catalog_identity: None,
         index_identity: None,
         name: Some("constrained_id_key".to_string()),

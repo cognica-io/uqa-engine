@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE TABLE base_parts (id int NOT NULL, value int) PARTITION BY RANGE (id)"
+    },
+    {
+      "id": "a",
+      "sql": "CREATE TABLE chunk_a PARTITION OF base_parts FOR VALUES FROM (1) TO (10)"
+    },
+    {
+      "id": "b",
+      "sql": "CREATE TABLE chunk_b PARTITION OF base_parts FOR VALUES FROM (10) TO (20)"
+    },
+    {
+      "id": "key",
+      "sql": "ALTER TABLE chunk_a ADD CONSTRAINT local_u UNIQUE (id)"
+    },
+    {
+      "id": "pair",
+      "sql": "INSERT INTO base_parts VALUES (6,1),(10,2)"
+    },
+    {
+      "id": "prior",
+      "sql": "SELECT rel.relname::text AS tbl, c.conname::text AS cname, c.contype::text AS kind, c.conislocal AS local_flag, c.coninhcount AS inherited, c.connoinherit AS noinherit, p.conname::text AS parent_name, i.relname::text AS keyname FROM pg_constraint c JOIN pg_class rel ON rel.oid = c.conrelid LEFT JOIN pg_constraint p ON p.oid=c.conparentid LEFT JOIN pg_class i ON i.oid=c.conindid WHERE rel.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "pk",
+      "sql": "ALTER TABLE base_parts ADD CONSTRAINT parent_pk PRIMARY KEY (id)"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT rel.relname::text AS tbl, c.conname::text AS cname, c.contype::text AS kind, c.conislocal AS local_flag, c.coninhcount AS inherited, c.connoinherit AS noinherit, p.conname::text AS parent_name, i.relname::text AS keyname FROM pg_constraint c JOIN pg_class rel ON rel.oid = c.conrelid LEFT JOIN pg_constraint p ON p.oid=c.conparentid LEFT JOIN pg_class i ON i.oid=c.conindid WHERE rel.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT r.relname::text AS tbl,k.relname::text AS idx, i.indisprimary AS pk,i.indisunique AS uniq,p.relname::text AS parent_name FROM pg_index i JOIN pg_class r ON i.indrelid=r.oid JOIN pg_class k ON k.oid=i.indexrelid LEFT JOIN pg_inherits h ON h.inhrelid=k.oid LEFT JOIN pg_class p ON p.oid=h.inhparent WHERE r.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "clash",
+      "sql": "INSERT INTO base_parts VALUES (6,4)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT rel.relname::text AS tbl, c.conname::text AS cname, c.contype::text AS kind, c.conislocal AS local_flag, c.coninhcount AS inherited, c.connoinherit AS noinherit, p.conname::text AS parent_name, i.relname::text AS keyname FROM pg_constraint c JOIN pg_class rel ON rel.oid = c.conrelid LEFT JOIN pg_constraint p ON p.oid=c.conparentid LEFT JOIN pg_class i ON i.oid=c.conindid WHERE rel.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "indexes2",
+      "sql": "SELECT r.relname::text AS tbl,k.relname::text AS idx, i.indisprimary AS pk,i.indisunique AS uniq,p.relname::text AS parent_name FROM pg_index i JOIN pg_class r ON i.indrelid=r.oid JOIN pg_class k ON k.oid=i.indexrelid LEFT JOIN pg_inherits h ON h.inhrelid=k.oid LEFT JOIN pg_class p ON p.oid=h.inhparent WHERE r.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "remove",
+      "sql": "ALTER TABLE chunk_a DROP CONSTRAINT local_u"
+    },
+    {
+      "id": "drop",
+      "sql": "ALTER TABLE base_parts DROP CONSTRAINT parent_pk"
+    },
+    {
+      "id": "gone",
+      "sql": "SELECT rel.relname::text AS tbl, c.conname::text AS cname, c.contype::text AS kind, c.conislocal AS local_flag, c.coninhcount AS inherited, c.connoinherit AS noinherit, p.conname::text AS parent_name, i.relname::text AS keyname FROM pg_constraint c JOIN pg_class rel ON rel.oid = c.conrelid LEFT JOIN pg_constraint p ON p.oid=c.conparentid LEFT JOIN pg_class i ON i.oid=c.conindid WHERE rel.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "gone2",
+      "sql": "SELECT r.relname::text AS tbl,k.relname::text AS idx, i.indisprimary AS pk,i.indisunique AS uniq,p.relname::text AS parent_name FROM pg_index i JOIN pg_class r ON i.indrelid=r.oid JOIN pg_class k ON k.oid=i.indexrelid LEFT JOIN pg_inherits h ON h.inhrelid=k.oid LEFT JOIN pg_class p ON p.oid=h.inhparent WHERE r.relname IN ('base_parts','chunk_a','chunk_b') ORDER BY 1,2"
+    },
+    {
+      "id": "now",
+      "sql": "INSERT INTO base_parts VALUES (6,4)"
+    }
+  ]
+}

@@ -61,6 +61,7 @@ pub fn append_column_keys(columns: &[ColumnDef], constraints: &mut Vec<TableKeyC
             continue;
         }
         constraints.push(TableKeyConstraint {
+            partition_copy: false,
             catalog_identity: None,
             index_identity: None,
             name: None,

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{IndexKey, TableKeyConstraint, TableKeyConstraintKind},
-    catalog::index::{can_attach_index, IndexAttachmentShape},
+    catalog::index::{can_attach_index, IndexAttachmentShape, PartitionIndexMatch},
     schema::{constraint_metadata::CatalogObjectAllocator, indexes::names::IndexNameCatalog},
     SQLError,
 };
@@ -101,12 +101,37 @@ pub(super) fn take_builds(
     Ok(ordered)
 }
 
+/// PostgreSQL considers parent indexes in OID order. Equivalent keys
+/// consume distinct child indexes, so a rename cannot change their pairing.
+fn partition_parents(
+    catalog: &CatalogReadView,
+    rows: &crate::catalog::index::registry::CatalogIndexes,
+) -> StorageBackendResult<VecDeque<RelationIdentity>> {
+    let mut parents = Vec::new();
+    for (name, row) in rows.iter() {
+        let table = RelationIdentity::from_legacy_name(&row.table_name).map_err(invalid)?;
+        let state = catalog
+            .snapshot()
+            .tables
+            .get(&table)
+            .ok_or_else(|| invalid("partitioned index has no table"))?;
+        if state.hierarchy.partition_spec.is_some() {
+            let address = index_definition(row)?
+                .catalog
+                .ok_or_else(|| invalid("partitioned index has no identity"))?;
+            parents.push((address.identity.oid, name.clone()));
+        }
+    }
+    parents.sort_unstable_by_key(|(oid, _)| *oid);
+    Ok(parents.into_iter().map(|(_, name)| name).collect())
+}
+
 pub(in crate::schema::indexes) fn materialize(
     catalog: &CatalogReadView,
     rows: &mut crate::catalog::index::registry::CatalogIndexes,
     allocator: &mut dyn CatalogObjectAllocator,
 ) -> StorageBackendResult<()> {
-    let mut pending = rows.keys().cloned().collect::<VecDeque<_>>();
+    let mut pending = partition_parents(catalog, rows)?;
     let mut visited = BTreeSet::new();
     while let Some(name) = pending.pop_front() {
         let parent = rows
@@ -121,20 +146,27 @@ pub(in crate::schema::indexes) fn materialize(
         if !visited.insert(identity.identity.object_id) {
             continue;
         }
-        let table = RelationIdentity::from_legacy_name(&parent.table_name).map_err(invalid)?;
-        let state = catalog
-            .snapshot()
-            .tables
-            .get(&table)
-            .ok_or_else(|| invalid("partitioned index has no table"))?;
-        if state.hierarchy.partition_spec.is_none() {
-            continue;
-        }
         let parent_keys =
             IndexKey::read_stored_uncontrolled(&parent.columns_json).map_err(|error| {
                 uqa_storage::StorageBackendError::backend("partition parent index keys", error)
             })?;
         let parent_kind = constraint_kind(catalog, &parent, &parent_definition)?;
+        // A previously published parent makes a new edge while attaching a
+        // table. A new parent defines its index across existing partitions.
+        let operation = if catalog
+            .snapshot()
+            .definitions
+            .catalog_indexes
+            .get(&parent.relation)
+            .map(index_definition)
+            .transpose()?
+            .and_then(|old| old.catalog)
+            .is_some_and(|old| old.identity.object_id == identity.identity.object_id)
+        {
+            PartitionIndexMatch::AttachPartition
+        } else {
+            PartitionIndexMatch::DefineIndex
+        };
         for (child_name, child) in catalog.snapshot().tables.iter().filter(|(_, child)| {
             child.hierarchy.is_partition()
                 && child
@@ -148,6 +180,7 @@ pub(in crate::schema::indexes) fn materialize(
                 rows,
                 child_name,
                 identity.identity.object_id,
+                operation,
                 &IndexAttachmentShape {
                     method: &parent.index_type,
                     keys: &parent_keys,
@@ -192,7 +225,9 @@ pub(in crate::schema::indexes) fn materialize(
             let mut definition = index_definition(&row)?;
             definition.relationships.parent_index = Some(identity.identity.object_id);
             row.definition_json = Some(serde_json::to_string(&definition)?);
-            pending.push_back(row.relation.clone());
+            if child.hierarchy.partition_spec.is_some() {
+                pending.push_back(row.relation.clone());
+            }
             rows.insert(row, child.persistence)?;
         }
     }
@@ -336,6 +371,7 @@ fn matching_child(
     rows: &crate::catalog::index::registry::CatalogIndexes,
     child: &RelationIdentity,
     parent_id: [u8; 16],
+    operation: PartitionIndexMatch,
     parent: &IndexAttachmentShape<'_>,
 ) -> StorageBackendResult<Option<RelationIdentity>> {
     let mut choices = Vec::new();
@@ -351,12 +387,16 @@ fn matching_child(
         if definition.relationships.parent_index.is_some() && !already_attached {
             continue;
         }
+        let child_kind = constraint_kind(catalog, row, &definition)?;
+        if !already_attached && !operation.accepts_owner(parent.constraint_kind, child_kind) {
+            continue;
+        }
         if can_attach_index(
             parent,
             &IndexAttachmentShape {
                 method: &row.index_type,
                 keys: &keys,
-                constraint_kind: constraint_kind(catalog, row, &definition)?,
+                constraint_kind: child_kind,
                 definition: &definition,
             },
         ) {

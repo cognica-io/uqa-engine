@@ -48,7 +48,9 @@ mod reader;
 mod table_security_tests;
 mod triggers;
 
-const TABLE_HIERARCHY_MAGIC: [u8; 8] = *b"UQATHR02";
+const TABLE_HIERARCHY_MAGIC: [u8; 8] = *b"UQATHR03";
+const TABLE_KEYS_MAGIC: [u8; 8] = *b"UQATKY02";
+const FOREIGN_KEYS_MAGIC: [u8; 8] = *b"UQAFKY02";
 const ROW_SECURITY: [u8; 8] = *b"UQARLS01";
 pub use expressions::plans::table_row_security_image_reader;
 pub use expressions::{

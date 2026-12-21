@@ -134,6 +134,7 @@ fn check() -> TableCheck {
 
 fn key() -> TableKeyConstraint {
     TableKeyConstraint {
+        partition_copy: true,
         catalog_identity: None,
         index_identity: None,
         name: None,
@@ -147,6 +148,7 @@ fn key() -> TableKeyConstraint {
 
 fn foreign() -> ForeignKey {
     ForeignKey {
+        partition_copy: true,
         referenced_index: None,
         referenced_key: None,
         name: None,
@@ -204,24 +206,24 @@ fn native_table_metadata_images_match_independent_wire_records() {
     checked.extend(1u64.to_le_bytes());
     checked.extend(1u64.to_le_bytes());
     checked.extend([0, 2]);
-    let mut keyed = header(*b"UQATKY01");
-    keyed.extend([0, 0, 0, 1, 1, 0]);
+    let mut keyed = header(*b"UQATKY02");
+    keyed.extend([0, 0, 0, 1, 1, 0, 1]);
     keyed.extend(1u64.to_le_bytes());
     keyed.extend(2u64.to_le_bytes());
     for name in ["k", "v", "v"] {
         text(&mut keyed, name);
     }
-    let mut referenced = header(*b"UQAFKY01");
+    let mut referenced = header(*b"UQAFKY02");
     referenced.extend([0; 5]);
     text(&mut referenced, "p");
-    referenced.extend([2, 3, 1, 1, 0, 1, 0, 1]);
+    referenced.extend([2, 3, 1, 1, 0, 1, 0, 1, 1]);
     for count in [1u64, 1, 1, 0] {
         referenced.extend(count.to_le_bytes());
     }
     for name in ["k", "v", "k"] {
         text(&mut referenced, name);
     }
-    let mut hierarchy = header(*b"UQATHR02");
+    let mut hierarchy = header(*b"UQATHR03");
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend([1, 1]);

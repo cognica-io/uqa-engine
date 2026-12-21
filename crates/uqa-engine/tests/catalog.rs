@@ -77,6 +77,8 @@ mod text_search;
 #[path = "catalog/wait_events.rs"]
 mod wait_events;
 
+#[path = "catalog/partition_constraints.rs"]
+mod partition_constraints;
 #[path = "catalog/row_security.rs"]
 mod row_security;
 #[path = "catalog/security_labels.rs"]

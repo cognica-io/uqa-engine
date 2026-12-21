@@ -298,6 +298,7 @@ pub fn column_foreign_key(
     reference: &crate::ast::ForeignKeyRef,
 ) -> crate::ast::ForeignKey {
     crate::ast::ForeignKey {
+        partition_copy: false,
         referenced_key: reference.referenced_key.clone(),
         referenced_index: reference.referenced_index,
         name: reference.name.clone(),

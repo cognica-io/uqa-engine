@@ -117,6 +117,7 @@ fn table_metadata_constraints_charge_all_nested_names_and_vector_capacities() {
         ForeignKey, ReferencedPartitionConstraint, TableKeyConstraint, TableKeyConstraintKind,
     };
     let key = TableKeyConstraint {
+        partition_copy: false,
         catalog_identity: None,
         index_identity: None,
         name: Some("key".into()),

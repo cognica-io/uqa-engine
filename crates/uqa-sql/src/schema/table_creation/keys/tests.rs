@@ -10,6 +10,7 @@ use crate::schema::keys::definition::index_order;
 
 fn key(kind: TableKeyConstraintKind, name: Option<&str>, columns: &[&str]) -> TableKeyConstraint {
     TableKeyConstraint {
+        partition_copy: false,
         catalog_identity: None,
         index_identity: None,
         name: name.map(str::to_owned),

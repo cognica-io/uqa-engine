@@ -49,6 +49,7 @@ fn sum(values: &[Option<usize>]) -> Option<usize> {
 impl Payload for TableKeyConstraint {
     fn payload_bytes(&self) -> Option<usize> {
         let Self {
+            partition_copy: _,
             catalog_identity: _,
             index_identity: _,
             name,
@@ -69,6 +70,7 @@ impl Payload for TableKeyConstraint {
 impl Payload for ForeignKey {
     fn payload_bytes(&self) -> Option<usize> {
         let Self {
+            partition_copy: _,
             referenced_index: _,
             referenced_key,
             name,

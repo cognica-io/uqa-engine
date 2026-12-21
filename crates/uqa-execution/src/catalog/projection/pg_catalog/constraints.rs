@@ -195,8 +195,8 @@ fn constraint_tuple(
         }
         None => 0,
     };
-    let parent_index_constraint_oid = constraint_parent_oid(catalog, constraint, indexes);
-    let (inheritance_count, is_local) = if constraint.parent_oid.is_some() {
+    let parent_constraint_oid = constraint_parent_oid(catalog, constraint, indexes);
+    let (inheritance_count, is_local) = if parent_constraint_oid != 0 {
         (1, false)
     } else {
         constraint_inheritance_state(catalog, resolution, constraint, table)?
@@ -222,7 +222,7 @@ fn constraint_tuple(
             "conindid",
             int_value(constraint_index_oid(constraint, indexes)),
         ),
-        ("conparentid", int_value(parent_index_constraint_oid)),
+        ("conparentid", int_value(parent_constraint_oid)),
         ("confrelid", int_value(referenced_relation_oid)),
         (
             "confupdtype",
@@ -690,7 +690,7 @@ pub(crate) fn constraint_index_oid(
         .map_or(0, super::CatalogIndexRelation::oid)
 }
 
-/// `conparentid`: the foreign key that a constraint derived on a referenced partition belongs to, or the constraint of the parent partitioned table whose index is the parent of this key constraint's index; zero otherwise.
+/// The direct parent row on the referenced or referencing side of a foreign key, or the constraint owning the parent index of this partition key.
 pub(crate) fn constraint_parent_oid(
     catalog: &CatalogReadView,
     constraint: &ConstraintCatalogRow,
@@ -698,6 +698,9 @@ pub(crate) fn constraint_parent_oid(
 ) -> i64 {
     if let Some(parent) = constraint.parent_oid {
         return parent;
+    }
+    if let Some(key) = &constraint.foreign_key {
+        return key.partition_parent_oid.unwrap_or_default();
     }
     let Some(owner) = constraint.object_id else {
         return 0;

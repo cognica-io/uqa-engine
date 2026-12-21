@@ -387,6 +387,9 @@ impl TableKeyConstraintKind {
 /// A table key whose columns are compared as one tuple.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableKeyConstraint {
+    /// Created by copying a parent constraint. Its inheritance policy survives detachment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partition_copy: bool,
     /// Independent catalog row lifetime, retained while the owning index changes its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_identity: Option<ConstraintCatalogIdentity>,
@@ -488,6 +491,9 @@ pub struct DetachedPartitionConstraint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct ForeignKey {
+    /// Created by copying a parent constraint. Its inheritance policy survives detachment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partition_copy: bool,
     /// Incarnation of the selected unique index, retained across index and constraint renames.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub referenced_index: Option<[u8; 16]>,

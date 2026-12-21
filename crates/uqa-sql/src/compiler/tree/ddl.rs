@@ -149,6 +149,7 @@ pub(in crate::compiler) fn compile_create_table(
                     foreign_key_order
                         .push(crate::ast::DeclaredForeignKey::Table(foreign_keys.len()));
                     foreign_keys.push(ForeignKey {
+                        partition_copy: false,
                         referenced_key: None,
                         referenced_index: None,
                         name: cname,
@@ -186,6 +187,7 @@ pub(in crate::compiler) fn compile_create_table(
                         });
                     }
                     key_constraints.push(TableKeyConstraint {
+                        partition_copy: false,
                         catalog_identity: None,
                         index_identity: None,
                         name: constraint_name(&cstr.conname),
@@ -270,6 +272,7 @@ pub(in crate::compiler) fn compile_column_key_constraints(
             _ => continue,
         };
         keys.push(TableKeyConstraint {
+            partition_copy: false,
             catalog_identity: None,
             index_identity: None,
             name: constraint_name(&constraint.conname),

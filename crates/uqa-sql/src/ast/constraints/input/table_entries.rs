@@ -94,6 +94,7 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<TableKeyConstraint>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = TableKeyConstraint {
+            partition_copy: false,
             catalog_identity: None,
             index_identity: None,
             name: None,
@@ -114,6 +115,7 @@ impl<'a> Input<'a, '_> {
                 "included_columns",
                 "nulls_not_distinct",
                 "without_overlaps",
+                "partition_copy",
             ],
             24,
             28,
@@ -126,7 +128,8 @@ impl<'a> Input<'a, '_> {
                     4 => value.columns = parts.take(input.texts(token)?),
                     5 => value.included_columns = parts.take(input.texts(token)?),
                     6 => value.nulls_not_distinct = boolean(token)?,
-                    _ => value.without_overlaps = boolean(token)?,
+                    7 => value.without_overlaps = boolean(token)?,
+                    _ => value.partition_copy = boolean(token)?,
                 }
                 Ok(())
             },

@@ -10,6 +10,7 @@ use uqa_core::Value;
 
 fn declared(name: &str) -> EnforcedKey {
     TableKeyConstraint {
+        partition_copy: false,
         catalog_identity: Some(ConstraintCatalogIdentity {
             object_id: [1; 16],
             oid: 50001,

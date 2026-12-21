@@ -589,6 +589,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                         }
                         AlterTableAction::AddKeyConstraint {
                             constraint: TableKeyConstraint {
+                                partition_copy: false,
                                 catalog_identity: None,
                                 index_identity: None,
                                 name,
@@ -649,6 +650,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             &constraint.fk_del_action,
                         )?;
                         let foreign_key = ForeignKey {
+                            partition_copy: false,
                             referenced_key: None,
                             referenced_index: None,
                             name,

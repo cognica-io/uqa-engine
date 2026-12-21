@@ -100,6 +100,7 @@ fn owned_key() -> (Table, CatalogIndexRow) {
     let mut table = table("items", 1);
     let mut row = row(&table, 2);
     table.keys.push(TableKeyConstraint {
+        partition_copy: false,
         catalog_identity: Some(identity(3)),
         index_identity: Some(identity(2)),
         name: Some("constraint".into()),

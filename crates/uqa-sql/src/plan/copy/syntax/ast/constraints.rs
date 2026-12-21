@@ -131,6 +131,7 @@ syntax_struct!(observe crate::ast::DeferredCreateTable {
 syntax_struct!(observe crate::ast::DetachedPartitionConstraint { spec, bound });
 
 syntax_struct!(observe crate::ast::ForeignKey {
+    partition_copy,
     referenced_index,
     referenced_key,
     name,
@@ -200,6 +201,7 @@ syntax_struct!(observe crate::ast::TableCheck {
 });
 
 syntax_struct!(observe crate::ast::TableKeyConstraint {
+    partition_copy,
     catalog_identity,
     index_identity,
     name,
