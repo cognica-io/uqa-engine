@@ -453,6 +453,7 @@ mod sequence_catalog;
 mod server_configuration;
 mod shared_descriptions;
 mod shared_memory;
+mod standard_calls;
 mod statistics_and_catalogs;
 mod subscriptions;
 mod table_placement;

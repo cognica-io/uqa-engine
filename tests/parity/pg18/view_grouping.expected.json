@@ -1,0 +1,392 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE parens(a int,b int,c int,t text,p bool,q bool,r bool,d date)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "input"
+    },
+    {
+      "sql": "INSERT INTO parens VALUES (2,3,4,'x',true,false,true,'2024-01-01')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "data"
+    },
+    {
+      "sql": "CREATE VIEW p_original AS SELECT a*2=3 AS e1, a=b*2 AS e2, t||'x'||t AS e3, -a+1 AS e4 FROM parens",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "original"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_original'::regclass),pg_get_viewdef('p_original'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ((a * 2) = 3) AS e1,\n    (a = (b * 2)) AS e2,\n    ((t || 'x'::text) || t) AS e3,\n    ((- a) + 1) AS e4\n   FROM parens;",
+              " SELECT (a * 2) = 3 AS e1,\n    a = (b * 2) AS e2,\n    (t || 'x'::text) || t AS e3,\n    (- a) + 1 AS e4\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "original_print"
+    },
+    {
+      "sql": "CREATE VIEW p_arithmetic AS SELECT (a+b)*c AS e1, a*(b+c) AS e2, a+b*c AS e3, a*b+c AS e4, (a-b)+c AS e5, a-(b-c) AS e6, (a/b)*c AS e7, a/(b*c) AS e8, (a%b)/c AS e9, a%(b%c) AS e10, a+(b+c) AS e11, (a+b)%c AS e12, a%(b+c) AS e13 FROM parens",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "arithmetic"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_arithmetic'::regclass),pg_get_viewdef('p_arithmetic'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ((a + b) * c) AS e1,\n    (a * (b + c)) AS e2,\n    (a + (b * c)) AS e3,\n    ((a * b) + c) AS e4,\n    ((a - b) + c) AS e5,\n    (a - (b - c)) AS e6,\n    ((a / b) * c) AS e7,\n    (a / (b * c)) AS e8,\n    ((a % b) / c) AS e9,\n    (a % (b % c)) AS e10,\n    (a + (b + c)) AS e11,\n    ((a + b) % c) AS e12,\n    (a % (b + c)) AS e13\n   FROM parens;",
+              " SELECT (a + b) * c AS e1,\n    a * (b + c) AS e2,\n    a + b * c AS e3,\n    a * b + c AS e4,\n    a - b + c AS e5,\n    a - (b - c) AS e6,\n    a / b * c AS e7,\n    a / (b * c) AS e8,\n    a % b / c AS e9,\n    a % (b % c) AS e10,\n    a + (b + c) AS e11,\n    (a + b) % c AS e12,\n    a % (b + c) AS e13\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "arithmetic_print"
+    },
+    {
+      "sql": "CREATE VIEW p_generic AS SELECT (a+b)=(c-a) AS e1, (a*c)>(b+c) AS e2, (a=b)=p AS e3, p=(q=r) AS e4, (a*b)=(c/b) AS e5, (a+b)::text AS e6, t||('x'||t) AS e7, -(a+b) AS e8, -(-a) AS e9, (-a)*b AS e10, a*(-b) AS e11, a % -b AS e12, (a+b)&c AS e13, (a<<1)+1 AS e14 FROM parens",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "generic"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_generic'::regclass),pg_get_viewdef('p_generic'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ((a + b) = (c - a)) AS e1,\n    ((a * c) > (b + c)) AS e2,\n    ((a = b) = p) AS e3,\n    (p = (q = r)) AS e4,\n    ((a * b) = (c / b)) AS e5,\n    ((a + b))::text AS e6,\n    (t || ('x'::text || t)) AS e7,\n    (- (a + b)) AS e8,\n    (- (- a)) AS e9,\n    ((- a) * b) AS e10,\n    (a * (- b)) AS e11,\n    (a % (- b)) AS e12,\n    ((a + b) & c) AS e13,\n    ((a << 1) + 1) AS e14\n   FROM parens;",
+              " SELECT (a + b) = (c - a) AS e1,\n    (a * c) > (b + c) AS e2,\n    (a = b) = p AS e3,\n    p = (q = r) AS e4,\n    (a * b) = (c / b) AS e5,\n    (a + b)::text AS e6,\n    t || ('x'::text || t) AS e7,\n    - (a + b) AS e8,\n    - (- a) AS e9,\n    (- a) * b AS e10,\n    a * (- b) AS e11,\n    a % (- b) AS e12,\n    (a + b) & c AS e13,\n    (a << 1) + 1 AS e14\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "generic_print"
+    },
+    {
+      "sql": "CREATE VIEW p_logic AS SELECT p AND (q OR r) AS e1, p OR q AND r AS e2, NOT (p OR q) AS e3, p AND NOT q AS e4, NOT NOT p AS e5, (a+b) IS NULL AS e6, (a=b) IS TRUE AS e7, NOT(a=b) AS e8, a+b IN (1,2) AS e9, (a=b) IS DISTINCT FROM p AS e10 FROM parens",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "logic"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_logic'::regclass),pg_get_viewdef('p_logic'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT (p AND (q OR r)) AS e1,\n    (p OR (q AND r)) AS e2,\n    (NOT (p OR q)) AS e3,\n    (p AND (NOT q)) AS e4,\n    (NOT (NOT p)) AS e5,\n    ((a + b) IS NULL) AS e6,\n    ((a = b) IS TRUE) AS e7,\n    (NOT (a = b)) AS e8,\n    ((a + b) = ANY (ARRAY[1, 2])) AS e9,\n    ((a = b) IS DISTINCT FROM p) AS e10\n   FROM parens;",
+              " SELECT p AND (q OR r) AS e1,\n    p OR q AND r AS e2,\n    NOT (p OR q) AS e3,\n    p AND NOT q AS e4,\n    NOT (NOT p) AS e5,\n    (a + b) IS NULL AS e6,\n    (a = b) IS TRUE AS e7,\n    NOT a = b AS e8,\n    (a + b) = ANY (ARRAY[1, 2]) AS e9,\n    (a = b) IS DISTINCT FROM p AS e10\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "logic_print"
+    },
+    {
+      "sql": "CREATE VIEW p_functions AS SELECT length(t||t) AS e1, abs(a+b) AS e2, position((t||t) in t) AS e3, substring(t from a+1 for b*2) AS e4, overlay(t placing (t||t) from a+1) AS e5, t||trim(t) AS e6, trim(t||t) AS e7, (t||t) IS NORMALIZED AS e8, (t||t) IS NOT NFC NORMALIZED AS e9, (d+1)::timestamp AT TIME ZONE 'UTC' AS e10 FROM parens",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "functions"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_functions'::regclass),pg_get_viewdef('p_functions'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT length((t || t)) AS e1,\n    abs((a + b)) AS e2,\n    POSITION(((t || t)) IN (t)) AS e3,\n    SUBSTRING(t FROM (a + 1) FOR (b * 2)) AS e4,\n    OVERLAY(t PLACING (t || t) FROM (a + 1)) AS e5,\n    (t || TRIM(BOTH FROM t)) AS e6,\n    TRIM(BOTH FROM (t || t)) AS e7,\n    ((t || t) IS NORMALIZED) AS e8,\n    (NOT ((t || t) IS NFC NORMALIZED)) AS e9,\n    (((d + 1))::timestamp without time zone AT TIME ZONE 'UTC'::text) AS e10\n   FROM parens;",
+              " SELECT length(t || t) AS e1,\n    abs(a + b) AS e2,\n    POSITION((t || t) IN (t)) AS e3,\n    SUBSTRING(t FROM a + 1 FOR b * 2) AS e4,\n    OVERLAY(t PLACING t || t FROM a + 1) AS e5,\n    t || TRIM(BOTH FROM t) AS e6,\n    TRIM(BOTH FROM t || t) AS e7,\n    ((t || t) IS NORMALIZED) AS e8,\n    NOT ((t || t) IS NFC NORMALIZED) AS e9,\n    ((d + 1)::timestamp without time zone AT TIME ZONE 'UTC'::text) AS e10\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "functions_print"
+    },
+    {
+      "sql": "CREATE VIEW p_mixed AS SELECT a + b * c = a - c AS e1, t||t='abc' AS e2, (a=b) AND (b=c) AS e3, (a<b) OR p AS e4, (a <> b) IS NOT FALSE AS e5, ((a+1)*3)::int AS e6, (p AND q) = r AS e7 FROM parens",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_mixed'::regclass),pg_get_viewdef('p_mixed'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef",
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ((a + (b * c)) = (a - c)) AS e1,\n    ((t || t) = 'abc'::text) AS e2,\n    ((a = b) AND (b = c)) AS e3,\n    ((a < b) OR p) AS e4,\n    ((a <> b) IS NOT FALSE) AS e5,\n    ((a + 1) * 3) AS e6,\n    ((p AND q) = r) AS e7\n   FROM parens;",
+              " SELECT (a + b * c) = (a - c) AS e1,\n    (t || t) = 'abc'::text AS e2,\n    a = b AND b = c AS e3,\n    a < b OR p AS e4,\n    (a <> b) IS NOT FALSE AS e5,\n    (a + 1) * 3 AS e6,\n    (p AND q) = r AS e7\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed_print"
+    },
+    {
+      "sql": "ALTER TABLE parens RENAME COLUMN a TO x",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('p_original'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT (x * 2) = 3 AS e1,\n    x = (b * 2) AS e2,\n    (t || 'x'::text) || t AS e3,\n    (- x) + 1 AS e4\n   FROM parens;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT * FROM p_original",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "e1",
+            "e2",
+            "e3",
+            "e4"
+          ],
+          "type_oids": [
+            16,
+            16,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "f",
+              "f",
+              "xxx",
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after"
+    }
+  ]
+}

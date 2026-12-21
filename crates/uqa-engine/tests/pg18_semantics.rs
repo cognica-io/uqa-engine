@@ -238,3 +238,6 @@ mod constraint_expressions;
 
 #[path = "pg18_semantics/unicode_forms.rs"]
 mod unicode_forms;
+
+#[path = "pg18_semantics/standard_calls.rs"]
+mod standard_calls;

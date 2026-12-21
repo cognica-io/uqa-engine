@@ -1,0 +1,240 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "example",
+      "sql": "CREATE TEMP VIEW v_syn AS SELECT position('o' in x) AS p, overlay(x placing 'Z' from 2 for 1) AS o, trim(both 'T' from x) AS t, extract(year from d) AS e, substring(x from 2) AS s FROM (VALUES ('Thomas'::text, date '2020-01-02')) t(x, d)"
+    },
+    {
+      "id": "example_text",
+      "sql": "SELECT pg_get_viewdef('v_syn'::regclass)"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE TABLE syntax_input(x text,d date,t timestamp,z timestamptz,b bytea,r bit(4))"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO syntax_input VALUES('Thomas','2020-01-02','2024-01-01 03:00','2024-01-01 00:00+00','\\x00010200',B'1101')"
+    },
+    {
+      "id": "mix",
+      "sql": "CREATE VIEW syn_mix AS SELECT position('o' in x) AS p,overlay(x placing 'Z' from 2) AS o,trim(both 'T' from x) AS t,extract(year from d) AS e,substring(x from 2) AS s FROM syntax_input"
+    },
+    {
+      "id": "mix_print",
+      "sql": "SELECT pg_get_viewdef('syn_mix'::regclass), pg_get_viewdef('syn_mix'::regclass,true)"
+    },
+    {
+      "id": "mix_eval",
+      "sql": "SELECT * FROM syn_mix"
+    },
+    {
+      "id": "ordinary",
+      "sql": "CREATE VIEW syn_ordinary AS SELECT pg_catalog.position(x,'o') AS p,pg_catalog.overlay(x,'X',2,1) AS o,btrim(x,'T') AS b,pg_catalog.extract('year', d) AS e,substring(x,2,1) AS s FROM syntax_input"
+    },
+    {
+      "id": "ordinary_print",
+      "sql": "SELECT pg_get_viewdef('syn_ordinary'::regclass), pg_get_viewdef('syn_ordinary'::regclass,true)"
+    },
+    {
+      "id": "ordinary_eval",
+      "sql": "SELECT * FROM syn_ordinary"
+    },
+    {
+      "id": "trim",
+      "sql": "CREATE VIEW syn_trim AS SELECT trim(x) AS t,trim(leading from x) AS l,trim(trailing from x) AS r,trim('T' from x) AS b,trim(trailing 's' from x) AS e,trim(leading 'T' from x) AS s,ltrim(x) AS lx,rtrim(x,'s') AS rx FROM syntax_input"
+    },
+    {
+      "id": "trim_print",
+      "sql": "SELECT pg_get_viewdef('syn_trim'::regclass), pg_get_viewdef('syn_trim'::regclass,true)"
+    },
+    {
+      "id": "trim_eval",
+      "sql": "SELECT * FROM syn_trim"
+    },
+    {
+      "id": "subs",
+      "sql": "CREATE VIEW syn_subs AS SELECT substring(x similar 'T%' escape '#') AS sim,substring(x from 'T%' for '#') AS esc,substring(x from 'T.') AS posix,substring(x for 2) AS f,substring(x from 2 for 3) AS s,substring(x,2,3) AS a,pg_catalog.substring(x,'T%','#') AS b FROM syntax_input"
+    },
+    {
+      "id": "subs_print",
+      "sql": "SELECT pg_get_viewdef('syn_subs'::regclass), pg_get_viewdef('syn_subs'::regclass,true)"
+    },
+    {
+      "id": "subs_eval",
+      "sql": "SELECT * FROM syn_subs"
+    },
+    {
+      "id": "binary",
+      "sql": "CREATE VIEW syn_binary AS SELECT trim(both '\\x00'::bytea from b) AS m,trim(leading '\\x00'::bytea from b) AS l,trim(trailing '\\x00'::bytea from b) AS r,btrim(b,'\\x00'::bytea) AS a,position('\\x02'::bytea in b) AS p,overlay(b placing '\\xff'::bytea from 2 for 1) AS o,substring(b from 2 for 2) AS s FROM syntax_input"
+    },
+    {
+      "id": "binary_print",
+      "sql": "SELECT pg_get_viewdef('syn_binary'::regclass), pg_get_viewdef('syn_binary'::regclass,true)"
+    },
+    {
+      "id": "binary_eval",
+      "sql": "SELECT * FROM syn_binary"
+    },
+    {
+      "id": "bits",
+      "sql": "CREATE VIEW syn_bits AS SELECT position(B'1' in r) AS p,overlay(r placing B'0' from 1 for 2) AS o,substring(r from 2 for 2) AS s FROM syntax_input"
+    },
+    {
+      "id": "bits_print",
+      "sql": "SELECT pg_get_viewdef('syn_bits'::regclass), pg_get_viewdef('syn_bits'::regclass,true)"
+    },
+    {
+      "id": "bits_eval",
+      "sql": "SELECT * FROM syn_bits"
+    },
+    {
+      "id": "clock",
+      "sql": "CREATE VIEW syn_clock AS SELECT t AT TIME ZONE 'UTC' AS a,z AT LOCAL AS l,timezone('UTC',t) AS c,(t,t) OVERLAPS (t, t+interval '1 day') AS ov FROM syntax_input"
+    },
+    {
+      "id": "clock_print",
+      "sql": "SELECT pg_get_viewdef('syn_clock'::regclass), pg_get_viewdef('syn_clock'::regclass,true)"
+    },
+    {
+      "id": "clock_eval",
+      "sql": "SELECT * FROM syn_clock"
+    },
+    {
+      "id": "coll",
+      "sql": "CREATE VIEW syn_coll AS SELECT COLLATION FOR (x) AS c, pg_collation_for(x) AS f FROM syntax_input"
+    },
+    {
+      "id": "coll_print",
+      "sql": "SELECT pg_get_viewdef('syn_coll'::regclass), pg_get_viewdef('syn_coll'::regclass,true)"
+    },
+    {
+      "id": "coll_eval",
+      "sql": "SELECT * FROM syn_coll"
+    },
+    {
+      "id": "sys",
+      "sql": "CREATE VIEW syn_sys AS SELECT SYSTEM_USER AS u FROM syntax_input"
+    },
+    {
+      "id": "sys_print",
+      "sql": "SELECT pg_get_viewdef('syn_sys'::regclass), pg_get_viewdef('syn_sys'::regclass,true)"
+    },
+    {
+      "id": "unicode",
+      "sql": "CREATE VIEW syn_unicode AS SELECT normalize(x) AS n,normalize(x,nfkc) AS k,x IS NORMALIZED AS i,x IS NOT NFD NORMALIZED AS d FROM syntax_input"
+    },
+    {
+      "id": "unicode_print",
+      "sql": "SELECT pg_get_viewdef('syn_unicode'::regclass), pg_get_viewdef('syn_unicode'::regclass,true)"
+    },
+    {
+      "id": "default",
+      "sql": "CREATE TABLE syntax_expr (x text DEFAULT trim('a' from 'aaXYZaa'),gen text GENERATED ALWAYS AS (substring(x from 1 for 2)) STORED,CONSTRAINT sx_len CHECK (position('Y' in x)>0))"
+    },
+    {
+      "id": "defs",
+      "sql": "SELECT adnum,pg_get_expr(adbin,adrelid) FROM pg_attrdef WHERE adrelid='syntax_expr'::regclass ORDER BY adnum"
+    },
+    {
+      "id": "check",
+      "sql": "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='syntax_expr'::regclass"
+    },
+    {
+      "id": "rule",
+      "sql": "CREATE RULE syntax_replace AS ON INSERT TO syntax_expr DO ALSO INSERT INTO syntax_input(x) VALUES (overlay(NEW.x placing 'X' from 2 for 1))"
+    },
+    {
+      "id": "rule_def",
+      "sql": "SELECT pg_get_ruledef(oid) FROM pg_rewrite WHERE rulename='syntax_replace'"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION syntax_cut(x text) RETURNS text LANGUAGE SQL IMMUTABLE RETURN substring(trim(trailing from x) from 2)"
+    },
+    {
+      "id": "body",
+      "sql": "SELECT pg_get_functiondef('syntax_cut(text)'::regprocedure)"
+    },
+    {
+      "id": "time_input",
+      "sql": "CREATE VIEW syn_time AS SELECT (TIME WITH TIME ZONE '03:05:06+04' AT LOCAL) AS a,(TIME WITH TIME ZONE '18:10:04-02' AT TIME ZONE 'Asia/Seoul') AS b"
+    },
+    {
+      "id": "time_print",
+      "sql": "SELECT pg_get_viewdef('syn_time'::regclass)"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE SCHEMA usr_syntax"
+    },
+    {
+      "id": "create_shadow",
+      "sql": "CREATE FUNCTION usr_syntax.btrim(text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'shadow'::text $$"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = usr_syntax, pg_catalog, public"
+    },
+    {
+      "id": "shadow_view",
+      "sql": "CREATE VIEW public.syn_selection AS SELECT trim(x) AS builtin,btrim(x) AS local,pg_catalog.btrim(x) AS qualified FROM public.syntax_input"
+    },
+    {
+      "id": "selection",
+      "sql": "SELECT * FROM public.syn_selection"
+    },
+    {
+      "id": "selection_print",
+      "sql": "SELECT pg_get_viewdef('public.syn_selection'::regclass)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "shadow_rename",
+      "sql": "ALTER FUNCTION usr_syntax.btrim(text) RENAME TO cut_name"
+    },
+    {
+      "id": "shadow_print",
+      "sql": "SELECT pg_get_viewdef('public.syn_selection'::regclass)"
+    },
+    {
+      "id": "shadow_eval",
+      "sql": "SELECT * FROM public.syn_selection"
+    },
+    {
+      "id": "clear",
+      "sql": "DROP VIEW public.syn_selection"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TABLE syntax_input RENAME COLUMN x TO label"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_viewdef('syn_mix'::regclass)"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT * FROM syn_mix"
+    },
+    {
+      "id": "binary_again",
+      "sql": "SELECT * FROM syn_binary"
+    },
+    {
+      "id": "pattern_again",
+      "sql": "SELECT pg_get_viewdef('syn_subs'::regclass)"
+    },
+    {
+      "id": "time_again",
+      "sql": "SELECT * FROM syn_time"
+    }
+  ]
+}

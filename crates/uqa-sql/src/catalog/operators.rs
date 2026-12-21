@@ -151,6 +151,8 @@ impl OperatorKind {
     }
 }
 
+mod grouping;
+pub use grouping::OperatorGrouping;
 mod scalar;
 pub use scalar::ScalarOperator;
 mod collection;

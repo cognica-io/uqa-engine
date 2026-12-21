@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "space",
+      "sql": "SELECT trim(E'  a \\t '), trim(E'\\ta\\r'), trim(chr(160)||'a'||chr(160)), trim(trailing 'ab' from 'cabbaba')"
+    },
+    {
+      "id": "neg",
+      "sql": "SELECT overlay('abcdef' placing 'Z' from 4 for -2),overlay('abcdef'::bytea placing 'Z'::bytea from 4 for -2),overlay(B'11011' placing B'000' from 4 for -2)"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT overlay(B'101' placing B'1' from 0)"
+    },
+    {
+      "id": "long",
+      "sql": "SELECT overlay(B'101' placing B'110' from 12),overlay(B'101' placing B'111' from 1 for 99),overlay(B'1' placing B'01' from 1 for 0)"
+    },
+    {
+      "id": "bytea",
+      "sql": "SELECT trim(leading '\\x00ff'::bytea from '\\x00ff0041ff'::bytea), trim(trailing '\\x00ff'::bytea from '\\xff4142ff00'::bytea), trim('\\xff'::bytea from '\\xff41ff'::bytea),overlay('\\xf01080'::bytea placing '\\xff00'::bytea from 2)"
+    },
+    {
+      "id": "badstart",
+      "sql": "SELECT overlay('\\x00'::bytea placing '\\xff'::bytea from -1)"
+    },
+    {
+      "id": "badlen",
+      "sql": "SELECT overlay('\\x00'::bytea placing '\\xff'::bytea from 2147483647)"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT trim(''::bytea from '\\x00'::bytea),overlay(''::bytea placing ''::bytea from 1),overlay(B'' placing B'' from 1)"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT overlay(NULL::bytea placing '\\xff'::bytea from 1),trim(NULL::text),trim(NULL::bytea from '\\x77'::bytea),pg_typeof(overlay(B'0' placing B'1' from 1))"
+    },
+    {
+      "id": "zone",
+      "sql": "SET TIME ZONE 'Asia/Seoul'"
+    },
+    {
+      "id": "offset",
+      "sql": "SELECT timetz '23:55:50-05' AT LOCAL AS a,timetz '03:04:05-02' AT TIME ZONE 'UTC' AS b,timetz '01:20:22+04' AT TIME ZONE interval '03:00' AS c,timezone('Asia/Seoul',timetz '23:59:59-02') AS d"
+    },
+    {
+      "id": "zone_interval",
+      "sql": "SELECT timetz '01:20:22+04' at time zone interval '25:00:00'"
+    },
+    {
+      "id": "zone_bad",
+      "sql": "SELECT timetz '01:20:22+04' at time zone interval '1 day'"
+    },
+    {
+      "id": "zone_invalid",
+      "sql": "SELECT timetz '01:20:22+04' at time zone interval 'infinity'"
+    },
+    {
+      "id": "sys",
+      "sql": "SELECT SYSTEM_USER IS NULL,pg_typeof(SYSTEM_USER),pg_catalog.system_user() IS NULL"
+    },
+    {
+      "id": "bytea_stored",
+      "sql": "CREATE TABLE byte_source(v bytea,b bit(5))"
+    },
+    {
+      "id": "bytea_values",
+      "sql": "INSERT INTO byte_source VALUES ('\\x0010223300',B'01001')"
+    },
+    {
+      "id": "native",
+      "sql": "SELECT trim('\\x00'::bytea from v), overlay(v placing '\\x7788'::bytea from 1 for 2), overlay(b placing B'11' from 2 for 2),substring(b from 3),position(B'10' in b) FROM byte_source"
+    },
+    {
+      "id": "metadata",
+      "sql": "SELECT oid,proname,proargtypes,prorettype,provolatile,proisstrict,prosrc FROM pg_proc WHERE proname IN ('ltrim','btrim','rtrim','overlay','timezone','system_user','position','substring','overlaps','pg_collation_for') ORDER BY oid"
+    }
+  ]
+}

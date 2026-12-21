@@ -1,0 +1,937 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT trim(E'  a \\t '), trim(E'\\ta\\r'), trim(chr(160)||'a'||chr(160)), trim(trailing 'ab' from 'cabbaba')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "btrim",
+            "btrim",
+            "btrim",
+            "rtrim"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "a \t",
+              "\ta\r",
+              " a ",
+              "c"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space"
+    },
+    {
+      "sql": "SELECT overlay('abcdef' placing 'Z' from 4 for -2),overlay('abcdef'::bytea placing 'Z'::bytea from 4 for -2),overlay(B'11011' placing B'000' from 4 for -2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "overlay",
+            "overlay",
+            "overlay"
+          ],
+          "type_oids": [
+            25,
+            17,
+            1560
+          ],
+          "rows": [
+            [
+              "abcZbcdef",
+              "\\x6162635a6263646566",
+              "1100001011"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "neg"
+    },
+    {
+      "sql": "SELECT overlay(B'101' placing B'1' from 0)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22011",
+        "message": "negative substring length not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "zero"
+    },
+    {
+      "sql": "SELECT overlay(B'101' placing B'110' from 12),overlay(B'101' placing B'111' from 1 for 99),overlay(B'1' placing B'01' from 1 for 0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "overlay",
+            "overlay",
+            "overlay"
+          ],
+          "type_oids": [
+            1560,
+            1560,
+            1560
+          ],
+          "rows": [
+            [
+              "101110",
+              "111",
+              "011"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "long"
+    },
+    {
+      "sql": "SELECT trim(leading '\\x00ff'::bytea from '\\x00ff0041ff'::bytea), trim(trailing '\\x00ff'::bytea from '\\xff4142ff00'::bytea), trim('\\xff'::bytea from '\\xff41ff'::bytea),overlay('\\xf01080'::bytea placing '\\xff00'::bytea from 2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ltrim",
+            "rtrim",
+            "btrim",
+            "overlay"
+          ],
+          "type_oids": [
+            17,
+            17,
+            17,
+            17
+          ],
+          "rows": [
+            [
+              "\\x41ff",
+              "\\xff4142",
+              "\\x41",
+              "\\xf0ff00"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "bytea"
+    },
+    {
+      "sql": "SELECT overlay('\\x00'::bytea placing '\\xff'::bytea from -1)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22011",
+        "message": "negative substring length not allowed",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "badstart"
+    },
+    {
+      "sql": "SELECT overlay('\\x00'::bytea placing '\\xff'::bytea from 2147483647)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22003",
+        "message": "integer out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "badlen"
+    },
+    {
+      "sql": "SELECT trim(''::bytea from '\\x00'::bytea),overlay(''::bytea placing ''::bytea from 1),overlay(B'' placing B'' from 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "btrim",
+            "overlay",
+            "overlay"
+          ],
+          "type_oids": [
+            17,
+            17,
+            1560
+          ],
+          "rows": [
+            [
+              "\\x00",
+              "\\x",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT overlay(NULL::bytea placing '\\xff'::bytea from 1),trim(NULL::text),trim(NULL::bytea from '\\x77'::bytea),pg_typeof(overlay(B'0' placing B'1' from 1))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "overlay",
+            "btrim",
+            "btrim",
+            "pg_typeof"
+          ],
+          "type_oids": [
+            17,
+            25,
+            17,
+            2206
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              null,
+              "bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null"
+    },
+    {
+      "sql": "SET TIME ZONE 'Asia/Seoul'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "zone"
+    },
+    {
+      "sql": "SELECT timetz '23:55:50-05' AT LOCAL AS a,timetz '03:04:05-02' AT TIME ZONE 'UTC' AS b,timetz '01:20:22+04' AT TIME ZONE interval '03:00' AS c,timezone('Asia/Seoul',timetz '23:59:59-02') AS d",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "c",
+            "d"
+          ],
+          "type_oids": [
+            1266,
+            1266,
+            1266,
+            1266
+          ],
+          "rows": [
+            [
+              "13:55:50+09",
+              "05:04:05+00",
+              "00:20:22+03",
+              "10:59:59+09"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "offset"
+    },
+    {
+      "sql": "SELECT timetz '01:20:22+04' at time zone interval '25:00:00'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "timezone"
+          ],
+          "type_oids": [
+            1266
+          ],
+          "rows": [
+            [
+              "22:20:22+25"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "zone_interval"
+    },
+    {
+      "sql": "SELECT timetz '01:20:22+04' at time zone interval '1 day'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "interval time zone \"1 day\" must not include months or days",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "zone_bad"
+    },
+    {
+      "sql": "SELECT timetz '01:20:22+04' at time zone interval 'infinity'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "interval time zone \"infinity\" must be finite",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "zone_invalid"
+    },
+    {
+      "sql": "SELECT SYSTEM_USER IS NULL,pg_typeof(SYSTEM_USER),pg_catalog.system_user() IS NULL",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "pg_typeof",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            2206,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "text",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sys"
+    },
+    {
+      "sql": "CREATE TABLE byte_source(v bytea,b bit(5))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bytea_stored"
+    },
+    {
+      "sql": "INSERT INTO byte_source VALUES ('\\x0010223300',B'01001')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bytea_values"
+    },
+    {
+      "sql": "SELECT trim('\\x00'::bytea from v), overlay(v placing '\\x7788'::bytea from 1 for 2), overlay(b placing B'11' from 2 for 2),substring(b from 3),position(B'10' in b) FROM byte_source",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "btrim",
+            "overlay",
+            "overlay",
+            "substring",
+            "position"
+          ],
+          "type_oids": [
+            17,
+            17,
+            1560,
+            1560,
+            23
+          ],
+          "rows": [
+            [
+              "\\x102233",
+              "\\x7788223300",
+              "01101",
+              "001",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "native"
+    },
+    {
+      "sql": "SELECT oid,proname,proargtypes,prorettype,provolatile,proisstrict,prosrc FROM pg_proc WHERE proname IN ('ltrim','btrim','rtrim','overlay','timezone','system_user','position','substring','overlaps','pg_collation_for') ORDER BY oid",
+      "command_tags": [
+        "SELECT 50"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proargtypes",
+            "prorettype",
+            "provolatile",
+            "proisstrict",
+            "prosrc"
+          ],
+          "type_oids": [
+            26,
+            19,
+            30,
+            26,
+            18,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "749",
+              "overlay",
+              "17 17 23 23",
+              "17",
+              "i",
+              "t",
+              "byteaoverlay"
+            ],
+            [
+              "752",
+              "overlay",
+              "17 17 23",
+              "17",
+              "i",
+              "t",
+              "byteaoverlay_no_len"
+            ],
+            [
+              "849",
+              "position",
+              "25 25",
+              "23",
+              "i",
+              "t",
+              "textpos"
+            ],
+            [
+              "875",
+              "ltrim",
+              "25 25",
+              "25",
+              "i",
+              "t",
+              "ltrim"
+            ],
+            [
+              "876",
+              "rtrim",
+              "25 25",
+              "25",
+              "i",
+              "t",
+              "rtrim"
+            ],
+            [
+              "881",
+              "ltrim",
+              "25",
+              "25",
+              "i",
+              "t",
+              "ltrim1"
+            ],
+            [
+              "882",
+              "rtrim",
+              "25",
+              "25",
+              "i",
+              "t",
+              "rtrim1"
+            ],
+            [
+              "884",
+              "btrim",
+              "25 25",
+              "25",
+              "i",
+              "t",
+              "btrim"
+            ],
+            [
+              "885",
+              "btrim",
+              "25",
+              "25",
+              "i",
+              "t",
+              "btrim1"
+            ],
+            [
+              "936",
+              "substring",
+              "25 23 23",
+              "25",
+              "i",
+              "t",
+              "text_substr"
+            ],
+            [
+              "937",
+              "substring",
+              "25 23",
+              "25",
+              "i",
+              "t",
+              "text_substr_no_len"
+            ],
+            [
+              "1026",
+              "timezone",
+              "1186 1184",
+              "1114",
+              "i",
+              "t",
+              "timestamptz_izone"
+            ],
+            [
+              "1159",
+              "timezone",
+              "25 1184",
+              "1114",
+              "i",
+              "t",
+              "timestamptz_zone"
+            ],
+            [
+              "1271",
+              "overlaps",
+              "1266 1266 1266 1266",
+              "16",
+              "i",
+              "f",
+              "overlaps_timetz"
+            ],
+            [
+              "1304",
+              "overlaps",
+              "1184 1184 1184 1184",
+              "16",
+              "i",
+              "f",
+              "overlaps_timestamp"
+            ],
+            [
+              "1305",
+              "overlaps",
+              "1184 1186 1184 1186",
+              "16",
+              "s",
+              "f",
+              ""
+            ],
+            [
+              "1306",
+              "overlaps",
+              "1184 1184 1184 1186",
+              "16",
+              "s",
+              "f",
+              ""
+            ],
+            [
+              "1307",
+              "overlaps",
+              "1184 1186 1184 1184",
+              "16",
+              "s",
+              "f",
+              ""
+            ],
+            [
+              "1308",
+              "overlaps",
+              "1083 1083 1083 1083",
+              "16",
+              "i",
+              "f",
+              "overlaps_time"
+            ],
+            [
+              "1309",
+              "overlaps",
+              "1083 1186 1083 1186",
+              "16",
+              "i",
+              "f",
+              ""
+            ],
+            [
+              "1310",
+              "overlaps",
+              "1083 1083 1083 1186",
+              "16",
+              "i",
+              "f",
+              ""
+            ],
+            [
+              "1311",
+              "overlaps",
+              "1083 1186 1083 1083",
+              "16",
+              "i",
+              "f",
+              ""
+            ],
+            [
+              "1404",
+              "overlay",
+              "25 25 23 23",
+              "25",
+              "i",
+              "t",
+              "textoverlay"
+            ],
+            [
+              "1405",
+              "overlay",
+              "25 25 23",
+              "25",
+              "i",
+              "t",
+              "textoverlay_no_len"
+            ],
+            [
+              "1680",
+              "substring",
+              "1560 23 23",
+              "1560",
+              "i",
+              "t",
+              "bitsubstr"
+            ],
+            [
+              "1698",
+              "position",
+              "1560 1560",
+              "23",
+              "i",
+              "t",
+              "bitposition"
+            ],
+            [
+              "1699",
+              "substring",
+              "1560 23",
+              "1560",
+              "i",
+              "t",
+              "bitsubstr_no_len"
+            ],
+            [
+              "2012",
+              "substring",
+              "17 23 23",
+              "17",
+              "i",
+              "t",
+              "bytea_substr"
+            ],
+            [
+              "2013",
+              "substring",
+              "17 23",
+              "17",
+              "i",
+              "t",
+              "bytea_substr_no_len"
+            ],
+            [
+              "2014",
+              "position",
+              "17 17",
+              "23",
+              "i",
+              "t",
+              "byteapos"
+            ],
+            [
+              "2015",
+              "btrim",
+              "17 17",
+              "17",
+              "i",
+              "t",
+              "byteatrim"
+            ],
+            [
+              "2037",
+              "timezone",
+              "25 1266",
+              "1266",
+              "s",
+              "t",
+              "timetz_zone"
+            ],
+            [
+              "2038",
+              "timezone",
+              "1186 1266",
+              "1266",
+              "i",
+              "t",
+              "timetz_izone"
+            ],
+            [
+              "2041",
+              "overlaps",
+              "1114 1114 1114 1114",
+              "16",
+              "i",
+              "f",
+              "overlaps_timestamp"
+            ],
+            [
+              "2042",
+              "overlaps",
+              "1114 1186 1114 1186",
+              "16",
+              "i",
+              "f",
+              ""
+            ],
+            [
+              "2043",
+              "overlaps",
+              "1114 1114 1114 1186",
+              "16",
+              "i",
+              "f",
+              ""
+            ],
+            [
+              "2044",
+              "overlaps",
+              "1114 1186 1114 1114",
+              "16",
+              "i",
+              "f",
+              ""
+            ],
+            [
+              "2069",
+              "timezone",
+              "25 1114",
+              "1184",
+              "i",
+              "t",
+              "timestamp_zone"
+            ],
+            [
+              "2070",
+              "timezone",
+              "1186 1114",
+              "1184",
+              "i",
+              "t",
+              "timestamp_izone"
+            ],
+            [
+              "2073",
+              "substring",
+              "25 25",
+              "25",
+              "i",
+              "t",
+              "textregexsubstr"
+            ],
+            [
+              "2074",
+              "substring",
+              "25 25 25",
+              "25",
+              "i",
+              "t",
+              ""
+            ],
+            [
+              "3030",
+              "overlay",
+              "1560 1560 23 23",
+              "1560",
+              "i",
+              "t",
+              "bitoverlay"
+            ],
+            [
+              "3031",
+              "overlay",
+              "1560 1560 23",
+              "1560",
+              "i",
+              "t",
+              "bitoverlay_no_len"
+            ],
+            [
+              "3162",
+              "pg_collation_for",
+              "2276",
+              "25",
+              "s",
+              "f",
+              "pg_collation_for"
+            ],
+            [
+              "6195",
+              "ltrim",
+              "17 17",
+              "17",
+              "i",
+              "t",
+              "bytealtrim"
+            ],
+            [
+              "6196",
+              "rtrim",
+              "17 17",
+              "17",
+              "i",
+              "t",
+              "byteartrim"
+            ],
+            [
+              "6311",
+              "system_user",
+              "",
+              "25",
+              "s",
+              "t",
+              "system_user"
+            ],
+            [
+              "6334",
+              "timezone",
+              "1184",
+              "1114",
+              "s",
+              "t",
+              "timestamptz_at_local"
+            ],
+            [
+              "6335",
+              "timezone",
+              "1114",
+              "1184",
+              "s",
+              "t",
+              "timestamp_at_local"
+            ],
+            [
+              "6336",
+              "timezone",
+              "1266",
+              "1266",
+              "s",
+              "t",
+              "timetz_at_local"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "metadata"
+    }
+  ]
+}
