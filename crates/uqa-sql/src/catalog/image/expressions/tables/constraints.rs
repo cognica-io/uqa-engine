@@ -27,7 +27,7 @@ pub fn table_checks_image_reader<'a>(
 ) -> Result<DefinitionImageReader<'a>, SQLError> {
     DefinitionImageReader::start(
         Frame::Table(TablePart::Constraints(Part::Checks(values))),
-        *b"UQATCK01",
+        crate::catalog::image::TABLE_CHECK_MAGIC,
         values.len(),
         memory,
         cancellation,

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Partition keys accept `COLLATE` on columns and expressions. Range comparisons, list membership, hash routing and unique index checks use the selected collation after reopening and restoring a database.
 - `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` can turn an existing unique index into a primary key or unique constraint. The index keeps its OID, storage and foreign key dependencies.
 - `EXPLAIN` identifies sequential, index and index-only scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
 
@@ -28,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust callers constructing a raw `PartitionSpec` initialize `collations` with an empty vector. Analyzed keys retain their collation OIDs in ordinal order. Implementations of `unique_index_keys` return both the key definitions and the index column order for inherited unique indexes.
+
 - Rust callers constructing `TableKeyConstraint` or `ForeignKey` directly set `partition_copy` to false for local declarations. The catalog image records the origin of copied keys across detach and restore.
 
 - Rust `FunctionCallSyntax` adds `Normalize`, `IsNormalized`, `Position`, `Overlay`, `TrimBoth`, `TrimLeading`, `TrimTrailing`, `Substring`, `SimilarSubstring`, `TimeZone`, `Overlaps`, `CollationFor` and `SystemUser`. Exhaustive matches must cover these forms.
@@ -37,6 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Catalog deletions lock parent tables before their descendants in the same order as statistics collection, preventing a deadlock when dropping a collation used by a partition key.
+- Distinct rows, grouped outputs, window peers, set operations and recursive queries use the selected collation. Conflicts identify both collations by their current catalog names.
 - A partition can supply an existing UNIQUE index for a primary key added to its parent. The child keeps its constraint name and kind. `pg_constraint` and `pg_depend` link each partition key and foreign key to its direct parent.
 
 - `ALTER COLUMN TYPE` reports dependent views, rules, triggers, policies, SQL routines and generated columns before rewriting data. Collation changes rebind CHECK constraints and index expressions and reject conflicting existing rows atomically.

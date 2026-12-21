@@ -11,7 +11,8 @@ use super::datum_text::{range_bound_text, stored_datum};
 use super::PartitionContext;
 use crate::ast::{PartitionBound, PartitionRangeDatum};
 use crate::expr::EngineHook;
-use crate::{ColumnType, SQLError};
+use crate::semantics::partition::key::KeyType;
+use crate::SQLError;
 use std::cmp::Ordering;
 
 /// One existing partition of the parent with its stored bound.
@@ -95,7 +96,7 @@ fn list_overlap(
     context: &PartitionContext<'_>,
     values: &[crate::ast::Expr],
     siblings: &[Sibling],
-    ty: &ColumnType,
+    ty: &KeyType,
 ) -> Result<Option<String>, SQLError> {
     for value in values {
         let value = stored_datum(value)?;
@@ -119,7 +120,7 @@ fn range_overlap(
     lower: &[PartitionRangeDatum],
     upper: &[PartitionRangeDatum],
     siblings: &[Sibling],
-    types: &[ColumnType],
+    types: &[KeyType],
 ) -> Result<Option<String>, SQLError> {
     let mut ranges = Vec::new();
     for sibling in siblings {
@@ -151,7 +152,7 @@ pub(super) fn compare_range_points(
     context: &PartitionContext<'_>,
     left: &[PartitionRangeDatum],
     right: &[PartitionRangeDatum],
-    types: &[ColumnType],
+    types: &[KeyType],
 ) -> Result<Ordering, SQLError> {
     super::comparison::range_points(
         left,

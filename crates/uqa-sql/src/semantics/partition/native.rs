@@ -6,12 +6,13 @@
 
 //! Validate captured partition declarations without transforming or evaluating their bounds.
 
+use crate::semantics::partition::key::KeyType;
 use crate::{
     ast::{ColumnDef, PartitionSpec, PartitionStrategy, TableCheck, TableHierarchy},
     catalog::{
         resolution::bound_relation_identity_with_control, scalar_bindings::NativeScalarContext,
     },
-    ColumnType, RowSchema, SQLError,
+    RowSchema, SQLError,
 };
 use uqa_core::{
     memory::{BudgetedMap, MemoryBudget, Produced, ProductionControl, ProductionVec},
@@ -80,7 +81,7 @@ pub async fn validate_with_work<'a, 'v>(
         work.checkpoint().await?;
         control.check()?;
         if let Some(spec) = &table.hierarchy.partition_spec {
-            let types = key_types(table, spec, context, &control, work).await?;
+            let types = key_types(table, spec, context, &values, &control, work).await?;
             let mut siblings: ProductionVec<'_, &crate::ast::PartitionBound> =
                 ProductionVec::new(control);
             for (child, parent) in &children {
@@ -115,7 +116,8 @@ pub async fn validate_with_work<'a, 'v>(
             work.checkpoint().await?;
             control.check()?;
             if let Some(detached) = &check.partition_constraint {
-                let types = key_types(table, &detached.spec, context, &control, work).await?;
+                let types =
+                    key_types(table, &detached.spec, context, &values, &control, work).await?;
                 bounds::validate(
                     &detached.spec,
                     &types,
@@ -145,15 +147,17 @@ pub async fn validate_with_work<'a, 'v>(
     Ok(())
 }
 
-async fn key_types(
+async fn key_types<'v>(
     table: &NativePartitionTable<'_>,
     spec: &PartitionSpec,
     context: &NativeScalarContext<'_, '_>,
+    values: &impl Fn() -> Option<&'v dyn crate::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
     work: &mut (impl crate::catalog::CatalogWork + Send),
-) -> Result<Produced<Vec<ColumnType>>, SQLError> {
+) -> Result<Produced<Vec<KeyType>>, SQLError> {
     control.check()?;
     if spec.keys.is_empty()
+        || (!spec.collations.is_empty() && spec.keys.len() != spec.collations.len())
         || spec.keys.len() > crate::schema::inheritance::PARTITION_MAX_KEYS
         || (spec.strategy == PartitionStrategy::List && spec.keys.len() != 1)
     {
@@ -168,7 +172,7 @@ async fn key_types(
         control,
     )?;
     let mut types = ProductionVec::new(*control);
-    for key in &spec.keys {
+    for (position, key) in spec.keys.iter().enumerate() {
         work.checkpoint().await?;
         control.check()?;
         crate::schema::inheritance::validate_stored_key_references(
@@ -185,7 +189,33 @@ async fn key_types(
         .ok_or_else(|| invalid("unresolved partition key type"))?;
         context.types.column_type_with_work(&ty, work).await?;
         super::validate_partition_key_type(spec.strategy, &ty)?;
-        types.push_produced(ty)?;
+        if let Some(selection) = spec.collations.get(position) {
+            let collatable = crate::schema::composites::type_is_collatable_from(
+                &ty,
+                control,
+                &mut crate::catalog::work::ReferenceWork { control, work },
+            )
+            .await?;
+            if collatable != (selection.oid != 0) {
+                return Err(invalid("partition key collation type"));
+            }
+            if collatable {
+                crate::catalog::collations::InputCollation::new(selection.oid, values())
+                    .with_entry("partitioning", |_| Ok(()))?;
+            }
+            if let crate::ast::Expr::Column(name) = key {
+                let natural = schema.collation_of(name).map_or_else(
+                    || crate::catalog::type_metadata::pg_type_collation_oid(&ty),
+                    i64::from,
+                );
+                if selection.overrides_collation != (i64::from(selection.oid) != natural) {
+                    return Err(invalid("partition key collation override"));
+                }
+            }
+        }
+        let (ty, memory) = ty.into_parts();
+        let key = KeyType::select(spec, position, ty)?;
+        types.push_produced(control.finish(key, memory)?)?;
     }
     Ok(types.finish()?)
 }

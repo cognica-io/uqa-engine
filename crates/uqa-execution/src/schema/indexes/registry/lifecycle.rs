@@ -75,7 +75,7 @@ pub fn register(
 pub fn standalone_unique_index_keys(
     rows: &crate::catalog::index::registry::CatalogIndexes,
     table: &str,
-) -> StorageBackendResult<Vec<Vec<uqa_sql::ast::IndexKey>>> {
+) -> StorageBackendResult<Vec<uqa_sql::schema::indexes::unique::InheritedUniqueIndex>> {
     let mut keys = Vec::new();
     for row in rows.values().filter(|row| row.table_name == table) {
         let definition = index_definition(row)?;
@@ -83,10 +83,11 @@ pub fn standalone_unique_index_keys(
             && definition.unique
             && definition.relationships.owning_constraint.is_none()
         {
-            keys.push(
-                uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json)
+            keys.push(uqa_sql::schema::indexes::unique::InheritedUniqueIndex {
+                keys: uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json)
                     .map_err(|error| StorageBackendError::backend("unique index keys", error))?,
-            );
+                order: definition.column_order,
+            });
         }
     }
     Ok(keys)

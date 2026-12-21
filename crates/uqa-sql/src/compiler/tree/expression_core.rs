@@ -13,6 +13,14 @@ use super::{
 };
 use crate::ast::{ConditionalExpression, FunctionBinding, FunctionDispatch};
 
+pub(in crate::compiler) fn collated_operand(operand: Expr, parts: &[Node]) -> Result<Expr> {
+    let name = compile_collation_name(parts)?;
+    Ok(dispatched_call(
+        FunctionDispatch::Collate { oid: None },
+        vec![operand, Expr::Literal(Value::Str(name))],
+    ))
+}
+
 pub(super) fn compile_collation_name(parts: &[Node]) -> Result<String> {
     Ok(extract_strings(parts)?
         .iter()
@@ -98,11 +106,7 @@ pub(in crate::compiler) fn compile_expr(node: &Node) -> Result<Expr> {
                 .arg
                 .as_deref()
                 .ok_or_else(|| SQLError::Internal("COLLATE without an argument".into()))?;
-            let name = compile_collation_name(&clause.collname)?;
-            Ok(dispatched_call(
-                FunctionDispatch::Collate { oid: None },
-                vec![compile_expr(argument)?, Expr::Literal(Value::Str(name))],
-            ))
+            collated_operand(compile_expr(argument)?, &clause.collname)
         }
         NodeEnum::AExpr(a) => compile_a_expr(a),
         NodeEnum::SqlvalueFunction(svf) => compile_sql_value_function(svf),

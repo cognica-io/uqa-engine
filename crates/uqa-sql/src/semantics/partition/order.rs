@@ -7,9 +7,10 @@
 //! Partitions in the order of `PostgreSQL`'s partition descriptor, which numbers the objects derived on a partitioned table's partitions, such as the constraints a foreign key derives on the partitions it references.
 
 use super::PartitionContext;
+use crate::semantics::partition::key::KeyType;
 use crate::{
     ast::{PartitionBound, PartitionRangeDatum},
-    ColumnType, SQLError,
+    SQLError,
 };
 use uqa_core::Value;
 
@@ -50,7 +51,7 @@ impl Position {
         &self,
         other: &Self,
         context: &PartitionContext<'_>,
-        types: &[ColumnType],
+        types: &[KeyType],
     ) -> Result<std::cmp::Ordering, SQLError> {
         use std::cmp::Ordering;
         match (self, other) {
@@ -85,7 +86,7 @@ impl Position {
 fn position(
     context: &PartitionContext<'_>,
     bound: &PartitionBound,
-    types: &[ColumnType],
+    types: &[KeyType],
 ) -> Result<Position, SQLError> {
     let evaluate = |expression| context.expressions.evaluate_bound(expression, &[]);
     Ok(match bound {
@@ -150,7 +151,7 @@ pub fn partition_bound_order(
 fn order_with_types(
     context: &PartitionContext<'_>,
     partitions: Vec<(String, PartitionBound)>,
-    types: &[ColumnType],
+    types: &[KeyType],
 ) -> Result<Vec<String>, SQLError> {
     let mut positioned = partitions
         .into_iter()

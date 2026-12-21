@@ -306,6 +306,7 @@ fn native_index_references_require_bidirectional_constraint_ownership() {
 fn partition_tables() -> Vec<Table> {
     let mut parent = table("parent", 1);
     parent.hierarchy.partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::List,
         keys: vec![],
     });

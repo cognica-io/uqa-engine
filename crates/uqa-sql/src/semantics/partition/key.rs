@@ -16,7 +16,7 @@ pub(super) struct KeyColumn {
     /// Column name, or the deparsed key expression, as `transformPartitionBound` names it.
     pub(super) name: String,
     pub(super) expression: bool,
-    pub(super) ty: ColumnType,
+    pub(super) ty: KeyType,
 }
 
 pub(super) fn key_columns(
@@ -27,8 +27,9 @@ pub(super) fn key_columns(
 ) -> Result<Vec<KeyColumn>, SQLError> {
     spec.keys
         .iter()
-        .map(|key| {
-            let ty = key_type(resolver, key, columns)?;
+        .enumerate()
+        .map(|(position, key)| {
+            let ty = KeyType::select(spec, position, key_type(resolver, key, columns)?)?;
             Ok(match key {
                 Expr::Column(name) | Expr::QualifiedColumn { column: name, .. } => KeyColumn {
                     name: name.to_string(),
@@ -73,4 +74,50 @@ pub fn key_type(
         Some(resolver),
     )?
     .ok_or_else(|| SQLError::TypeMismatch("cannot determine partition key type".into()))
+}
+
+/// The declaration selects a comparison collation independently of the
+/// operand's type. Every bound and row comparator consumes the same pair.
+#[derive(Clone, Debug)]
+pub(super) struct KeyType {
+    pub(super) ty: ColumnType,
+    pub(super) collation: u32,
+}
+
+impl KeyType {
+    pub(super) fn select(
+        spec: &PartitionSpec,
+        position: usize,
+        ty: ColumnType,
+    ) -> Result<Self, SQLError> {
+        let collation = spec.key_collation(position, &ty)?;
+        Ok(Self { ty, collation })
+    }
+}
+
+impl PartitionSpec {
+    /// Raw specifications and older declarations without a selection used
+    /// the comparison supplied by the type.
+    pub fn key_collation(&self, position: usize, ty: &ColumnType) -> Result<u32, SQLError> {
+        if self.collations.is_empty() {
+            return u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(ty))
+                .map_err(|_| SQLError::Internal("invalid partition type collation".into()));
+        }
+        self.collations
+            .get(position)
+            .map(|selected| selected.oid)
+            .ok_or_else(|| SQLError::Internal("partition key collation width mismatch".into()))
+    }
+}
+
+impl std::ops::Deref for KeyType {
+    type Target = ColumnType;
+    fn deref(&self) -> &ColumnType {
+        &self.ty
+    }
+}
+impl std::borrow::Borrow<ColumnType> for KeyType {
+    fn borrow(&self) -> &ColumnType {
+        &self.ty
+    }
 }

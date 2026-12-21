@@ -38,7 +38,7 @@ pub fn partition_datum_text(
 /// `get_range_partbound_string`: one range bound as `(datum, ...)`, with `MINVALUE` and `MAXVALUE` spelled out.
 pub fn range_bound_text(
     datums: &[PartitionRangeDatum],
-    types: &[ColumnType],
+    types: &[impl std::borrow::Borrow<ColumnType>],
     engine: Option<&dyn EngineHook>,
 ) -> Result<String, SQLError> {
     let mut rendered = Vec::with_capacity(datums.len());
@@ -50,7 +50,7 @@ pub fn range_bound_text(
                 let ty = types.get(position).ok_or_else(|| {
                     SQLError::Internal("partition range bound is wider than its key".into())
                 })?;
-                partition_datum_text(stored_datum(expression)?, ty, engine)?
+                partition_datum_text(stored_datum(expression)?, ty.borrow(), engine)?
             }
         });
     }

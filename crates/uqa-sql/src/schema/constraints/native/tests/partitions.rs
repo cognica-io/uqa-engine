@@ -9,6 +9,7 @@ use super::*;
 fn partitioned() -> (Vec<Table>, Vec<CatalogIndexRow>) {
     let (mut tables, indexes) = fixture();
     let specification = || PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::Range,
         keys: vec![Expr::Column("id".into())],
     };
@@ -71,6 +72,7 @@ fn native_constraints_derive_partition_rows_only_for_the_declaring_foreign_key()
         hierarchy.partition_bound = Some(PartitionBound::Default);
         hierarchy.partition_inherited_foreign_keys.push(copied);
         tables[1].hierarchy.as_mut().unwrap().partition_spec = Some(PartitionSpec {
+            collations: Vec::new(),
             strategy: PartitionStrategy::Range,
             keys: vec![Expr::Column("id".into())],
         });
@@ -109,6 +111,7 @@ fn native_constraints_select_only_the_original_referenced_partition_tree() {
     let (mut tables, indexes) = partitioned();
     let mut parent = table("other_parent", 20);
     parent.hierarchy.as_mut().unwrap().partition_spec = Some(PartitionSpec {
+        collations: Vec::new(),
         strategy: PartitionStrategy::Range,
         keys: vec![Expr::Column("id".into())],
     });

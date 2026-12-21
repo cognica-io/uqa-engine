@@ -10,6 +10,7 @@ use crate::tests::providers::Provider;
 use uqa_core::RelationIdentity;
 use uqa_sql::ast::{Expr, PartitionBound, TableConstraintSet};
 
+mod collations;
 mod constraints;
 mod corruption;
 mod preserved;

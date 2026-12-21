@@ -151,6 +151,14 @@ impl DependencyBuilder<'_> {
         };
         let table = self.relation_object(oid)?.clone();
         let mut expressions = References::default();
+        for selection in &spec.collations {
+            if selection.oid != 0 {
+                expressions.add(ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::COLLATION_CLASS,
+                    selection.oid,
+                ));
+            }
+        }
         let mut key_columns = Vec::new();
         for key in &spec.keys {
             match key {

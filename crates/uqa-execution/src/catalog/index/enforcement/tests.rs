@@ -152,6 +152,7 @@ fn persisted_partition_indexes_bind_local_incarnations_and_leave_ordinary_inheri
                     .map(|parent| format!("public.{parent}"))
                     .collect(),
                 partition_spec: partitioned.then(|| PartitionSpec {
+                    collations: Vec::new(),
                     strategy: PartitionStrategy::Range,
                     keys: vec![Expr::Column("value".into())],
                 }),

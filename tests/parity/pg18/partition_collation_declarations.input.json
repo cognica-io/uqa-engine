@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "pc0",
+      "sql": "CREATE TABLE p(k text) PARTITION BY RANGE(k COLLATE \"POSIX\")"
+    },
+    {
+      "id": "pc1",
+      "sql": "CREATE TABLE lo PARTITION OF p FOR VALUES FROM (MINVALUE) TO ('a')"
+    },
+    {
+      "id": "pc2",
+      "sql": "CREATE TABLE hi PARTITION OF p FOR VALUES FROM ('a') TO (MAXVALUE)"
+    },
+    {
+      "id": "pc3",
+      "sql": "SELECT partattrs::text,partcollation::text,partexprs IS NULL,pg_get_partkeydef(partrelid) FROM pg_partitioned_table WHERE partrelid='p'::regclass"
+    },
+    {
+      "id": "pc4",
+      "sql": "INSERT INTO p VALUES ('b'),('A'),('z'),('\u00e9'),('Z')"
+    },
+    {
+      "id": "pc5",
+      "sql": "SELECT k,tableoid::regclass::text FROM p ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "pc6",
+      "sql": "CREATE TABLE q(a text COLLATE \"C\", b text) PARTITION BY RANGE (a,b COLLATE pg_catalog.\"C\")"
+    },
+    {
+      "id": "pc7",
+      "sql": "SELECT partattrs::text,partcollation::text,partexprs IS NULL,pg_get_partkeydef(partrelid) FROM pg_partitioned_table WHERE partrelid='q'::regclass"
+    },
+    {
+      "id": "pc8",
+      "sql": "CREATE TABLE r(k text COLLATE \"POSIX\") PARTITION BY LIST(k COLLATE \"default\")"
+    },
+    {
+      "id": "pc9",
+      "sql": "SELECT partattrs::text,partcollation::text,partexprs IS NULL,pg_get_partkeydef(partrelid) FROM pg_partitioned_table WHERE partrelid='r'::regclass"
+    },
+    {
+      "id": "pc10",
+      "sql": "CREATE TABLE v(k text) PARTITION BY LIST((lower(k)) COLLATE \"C\")"
+    },
+    {
+      "id": "pc11",
+      "sql": "SELECT partattrs::text,partcollation::text,partexprs IS NULL,pg_get_partkeydef(partrelid) FROM pg_partitioned_table WHERE partrelid='v'::regclass"
+    },
+    {
+      "id": "pc12",
+      "sql": "CREATE TABLE z(k text) PARTITION BY LIST((k COLLATE \"C\"))"
+    },
+    {
+      "id": "pc13",
+      "sql": "SELECT partattrs::text,partcollation::text,partexprs IS NULL,pg_get_partkeydef(partrelid) FROM pg_partitioned_table WHERE partrelid='z'::regclass"
+    },
+    {
+      "id": "pc14",
+      "sql": "CREATE TABLE missing(k text) PARTITION BY HASH(k COLLATE no_such_collation)"
+    },
+    {
+      "id": "pc15",
+      "sql": "CREATE TABLE bad(k integer) PARTITION BY RANGE(k COLLATE \"POSIX\")"
+    },
+    {
+      "id": "pc16",
+      "sql": "CREATE TABLE conflict(k integer) PARTITION BY RANGE(k COLLATE no_such_collation)"
+    },
+    {
+      "id": "pc17",
+      "sql": "CREATE TABLE invalid(k text) PARTITION BY RANGE(absent COLLATE \"POSIX\")"
+    },
+    {
+      "id": "pc18",
+      "sql": "CREATE TABLE h(k text) PARTITION BY HASH(k COLLATE \"C\")"
+    },
+    {
+      "id": "pc19",
+      "sql": "CREATE TABLE h0 PARTITION OF h FOR VALUES WITH (modulus 2,remainder 0)"
+    },
+    {
+      "id": "pc20",
+      "sql": "CREATE TABLE h1 PARTITION OF h FOR VALUES WITH (modulus 2,remainder 1)"
+    },
+    {
+      "id": "pc21",
+      "sql": "INSERT INTO h SELECT k FROM p"
+    },
+    {
+      "id": "pc22",
+      "sql": "SELECT k,tableoid::regclass::text FROM h ORDER BY k COLLATE \"C\""
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_partkeydef('p'::regclass),pg_get_partkeydef('q'::regclass),pg_get_partkeydef('h'::regclass)"
+    }
+  ]
+}
