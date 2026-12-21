@@ -128,7 +128,8 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
                 .collect::<Result<Vec<_>, SQLError>>()?
                 .join(", ");
             crate::render::function_syntax::call_sql(
-                crate::render::function_syntax::ordinary_function_name(name).as_ref(),
+                crate::render::function_syntax::ordinary_function_name(name, binding.as_ref())
+                    .as_ref(),
                 arguments,
                 *distinct,
                 (!order_by.is_empty()).then_some(order.as_str()),
