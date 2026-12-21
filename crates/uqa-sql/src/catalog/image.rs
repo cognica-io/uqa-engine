@@ -42,6 +42,7 @@ mod function_dispatch;
 
 const COMPOSITE_ELEMENT_TAG: u8 = 8;
 const SQL_VALUE_TAG: u8 = 9;
+const ARRAY_OPERATOR_TAG: u8 = 10;
 mod input;
 mod reader;
 #[cfg(test)]

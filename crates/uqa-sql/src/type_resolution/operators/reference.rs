@@ -27,9 +27,8 @@ pub enum BinaryOperatorInput<'a> {
     },
 }
 
-impl<'a> BinaryOperatorInput<'a> {
-    /// Bind the scalar implementation at the same operator lookup that selects its operand types.
-    pub(crate) fn bind_scalar_test(
+impl BinaryOperatorCatalogEntry {
+    fn scalar_test(
         self,
         operands: [&ColumnType; 2],
         collation: Option<crate::catalog::collations::CollationSelection>,
@@ -38,14 +37,13 @@ impl<'a> BinaryOperatorInput<'a> {
         use crate::ast::{FunctionBinding, FunctionDispatch};
         use crate::compiler::OperatorLowering;
         use crate::ir::BoundSubqueryTest;
-        let syntax = OperatorLowering::from_syntax(self.name());
-        let entry = self.catalog_entry(operands, control)?;
+        let entry = self;
         let oid = u32::try_from(entry.oid)
             .map_err(|_| SQLError::Internal("invalid selected operator OID".into()))?;
-        let implementation = match entry.range_dispatch(operands, control)? {
+        let implementation = match entry.predicate_dispatch(operands, control)? {
             Some(dispatch) => OperatorLowering::Dispatched(dispatch),
-            None => syntax
-                .ok_or_else(|| SQLError::Unsupported(format!("operator `{}`", self.name())))?,
+            None => super::catalog::lowering(oid)
+                .ok_or_else(|| SQLError::Unsupported(format!("operator `{}`", self.name)))?,
         };
         let binding = match implementation {
             OperatorLowering::Binary(op) => {
@@ -95,6 +93,63 @@ impl<'a> BinaryOperatorInput<'a> {
             },
             control.combine(memory, type_memory),
         )?)
+    }
+}
+
+impl crate::ast::ArrayOperator {
+    pub(crate) fn select(
+        input: BinaryOperatorInput<'_>,
+        operands: [&ColumnType; 2],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let entry = input.catalog_entry(operands, control)?;
+        let oid = u32::try_from(entry.oid)
+            .ok()
+            .and_then(std::num::NonZeroU32::new)
+            .ok_or_else(|| SQLError::Internal("invalid array operator OID".into()))?;
+        let ty = |operand| {
+            u32::try_from(crate::catalog::type_metadata::pg_type_oid(operand))
+                .map_err(|_| SQLError::Internal("invalid operator input type OID".into()))
+        };
+        Ok(Self {
+            oid,
+            left: ty(operands[0])?,
+            right: ty(operands[1])?,
+        })
+    }
+
+    pub fn comparison(self) -> Option<crate::ast::ComparisonOperator> {
+        match super::catalog::lowering(self.oid.get())? {
+            crate::compiler::OperatorLowering::Binary(op) => op.comparison(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn scalar_test(
+        self,
+        catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ir::BoundSubqueryTest>, SQLError> {
+        let entry = super::binary_operator_by_oid(i64::from(self.oid.get())).ok_or_else(|| {
+            SQLError::Internal(format!("cache lookup failed for operator {}", self.oid))
+        })?;
+        let left = crate::expr::type_by_oid_with_control(self.left, catalog, control)?;
+        let right = crate::expr::type_by_oid_with_control(self.right, catalog, control)?;
+        entry.scalar_test([&left, &right], collation, control)
+    }
+}
+
+impl<'a> BinaryOperatorInput<'a> {
+    /// Bind the scalar implementation at the same operator lookup that selects its operand types.
+    pub(crate) fn bind_scalar_test(
+        self,
+        operands: [&ColumnType; 2],
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ir::BoundSubqueryTest>, SQLError> {
+        self.catalog_entry(operands, control)?
+            .scalar_test(operands, collation, control)
     }
 
     pub fn from_parts(parts: &'a [String]) -> Result<Self, SQLError> {

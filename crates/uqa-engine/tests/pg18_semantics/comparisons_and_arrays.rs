@@ -461,7 +461,7 @@ fn interval_column_round_trip() {
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn array_subquery_constructors_match_postgresql_across_reopen(
+fn array_expressions_match_postgresql_across_reopen(
     #[case] provider: usize,
     #[values(
         include_str!("../../../../tests/parity/pg18/array_subquery_constructors.expected.json"),
@@ -469,6 +469,11 @@ fn array_subquery_constructors_match_postgresql_across_reopen(
         include_str!("../../../../tests/parity/pg18/array_attribute_bounds.expected.json"),
         include_str!("../../../../tests/parity/pg18/array_column_declarations.expected.json"),
         include_str!("../../../../tests/parity/pg18/array_dropped_columns.expected.json"),
+        include_str!("../../../../tests/parity/pg18/quantified_array_subqueries.expected.json"),
+        include_str!("../../../../tests/parity/pg18/quantified_array_namespaces.expected.json"),
+        include_str!("../../../../tests/parity/pg18/quantified_array_signatures.expected.json"),
+        include_str!("../../../../tests/parity/pg18/quantified_array_networks.expected.json"),
+        include_str!("../../../../tests/parity/pg18/quantified_json_paths.expected.json"),
     )]
     transcript: &str,
 ) {

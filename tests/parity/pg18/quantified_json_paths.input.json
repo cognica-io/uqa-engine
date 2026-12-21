@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "json_type",
+      "sql": "SELECT pg_typeof('$.a'::jsonpath)"
+    },
+    {
+      "id": "jsonb_exists",
+      "sql": "SELECT '{\"a\":[1]}'::jsonb @? ANY(SELECT p FROM (VALUES ('$.x'::jsonpath), ('$.a[0]')) t(p))"
+    },
+    {
+      "id": "jsonb_match",
+      "sql": "SELECT '{\"a\":1}'::jsonb @@ ALL (SELECT '$.a == 1'::jsonpath)"
+    },
+    {
+      "id": "jsonb_null",
+      "sql": "SELECT '{\"a\":1}'::jsonb @@ SOME (SELECT '$.a'::jsonpath)"
+    },
+    {
+      "id": "jsonb_empty",
+      "sql": "SELECT '{\"a\":1}'::jsonb @@ ALL (SELECT '$.a'::jsonpath WHERE FALSE)"
+    },
+    {
+      "id": "jsonb_array",
+      "sql": "SELECT '{\"a\":1}'::jsonb @? ANY(ARRAY['$.a'::jsonpath]), '{\"a\":1}'::jsonb @@ ALL(ARRAY['$.a == 1'::jsonpath])"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW matches AS SELECT '{\"a\":1}'::jsonb @? ANY(SELECT '$.a'::jsonpath) AS ok"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION matches(doc jsonb) RETURNS boolean LANGUAGE SQL RETURN doc @@ ALL (SELECT '$.a == 1'::jsonpath)"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT ok, matches('{\"a\":1}') FROM matches"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT ok, matches('{\"a\":2}') FROM matches"
+    }
+  ]
+}

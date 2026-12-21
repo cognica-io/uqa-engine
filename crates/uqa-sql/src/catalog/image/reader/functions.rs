@@ -91,6 +91,13 @@ impl<'a> Binding<'a> {
                 fields.scalar(oid.get().to_le_bytes());
                 BindingStep::Dispatch
             }
+            Some(FunctionValueBinding::ArrayOperator(op)) => {
+                fields.scalar([crate::catalog::image::ARRAY_OPERATOR_TAG]);
+                fields.scalar(op.oid.get().to_le_bytes());
+                fields.scalar(op.left.to_le_bytes());
+                fields.scalar(op.right.to_le_bytes());
+                BindingStep::Dispatch
+            }
             Some(FunctionValueBinding::Operator(oid)) => {
                 fields.scalar([4]);
                 fields.scalar(oid.get().to_le_bytes());

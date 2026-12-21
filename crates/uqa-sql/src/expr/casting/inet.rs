@@ -105,3 +105,32 @@ pub(super) fn cast(value: &Value, control: &ProductionControl<'_>) -> Result<Pro
 pub(super) fn text(value: &Value, control: &ProductionControl<'_>) -> Result<Produced<String>> {
     address(value)?.format(true, control)
 }
+
+/// Compare the shared prefix in network bit order. Host bits beyond the
+/// shorter prefix are immaterial and distinct address families never overlap.
+pub(in crate::expr) fn predicate(
+    operation: crate::catalog::operators::NetworkPredicate,
+    left: &Value,
+    right: &Value,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::catalog::operators::NetworkPredicate as Op;
+    control.check()?;
+    let left = address(left)?;
+    let right = address(right)?;
+    let shared = u32::from(left.bits.min(right.bits));
+    let overlap = match (left.addr, right.addr) {
+        (IpAddr::V4(a), IpAddr::V4(b)) => (a.to_bits() ^ b.to_bits()).leading_zeros() >= shared,
+        (IpAddr::V6(a), IpAddr::V6(b)) => (a.to_bits() ^ b.to_bits()).leading_zeros() >= shared,
+        _ => false,
+    };
+    let matches = overlap
+        && match operation {
+            Op::Subnet => left.bits > right.bits,
+            Op::SubnetOrEqual => left.bits >= right.bits,
+            Op::Supernet => left.bits < right.bits,
+            Op::SupernetOrEqual => left.bits <= right.bits,
+            Op::Overlap => true,
+        };
+    Ok(control.finish(Value::Bool(matches), control.empty_reservation())?)
+}

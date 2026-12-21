@@ -260,3 +260,20 @@ fn native_binding_output_bounds_large_fields_without_allocation() {
     assert_eq!(allocations.count_total, 0);
     assert_restored(&value, &expected);
 }
+
+#[test]
+fn array_operator_image_preserves_both_concrete_inputs() {
+    let ty = crate::ColumnType::Text;
+    let selected = crate::ast::ArrayOperator::select(
+        crate::type_resolution::BinaryOperatorInput::from_token("~~"),
+        [&ty, &ty],
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .unwrap();
+    let value = FunctionBinding {
+        dispatch: Some(FunctionDispatch::AnyOperator),
+        value_binding: Some(Box::new(FunctionValueBinding::ArrayOperator(selected))),
+        ..binding()
+    };
+    assert_restored(&value, &encode(&value));
+}

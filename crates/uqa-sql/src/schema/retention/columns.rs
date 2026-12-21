@@ -254,7 +254,8 @@ impl<'a> Walker<'a> {
                         self.ty(ty)?;
                     }
                 }
-                crate::ast::FunctionValueBinding::Operator(_)
+                crate::ast::FunctionValueBinding::ArrayOperator(_)
+                | crate::ast::FunctionValueBinding::Operator(_)
                 | crate::ast::FunctionValueBinding::OperatorSyntax(_)
                 | crate::ast::FunctionValueBinding::ModelScan(_)
                 | crate::ast::FunctionValueBinding::CompositeElement(_)
