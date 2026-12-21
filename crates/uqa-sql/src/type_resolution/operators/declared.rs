@@ -357,6 +357,15 @@ impl super::reference::OperatorSignature {
 // The match token is shared with text retrieval. The types of the operands decide which operation owns it, including when the path comes from a column or parameter.
 fn catalog_scalar(name: &str, inputs: &[Option<&ColumnType>]) -> bool {
     use crate::{catalog::operators::ScalarOperator, type_resolution::common::base_type};
+    if inputs
+        .iter()
+        .flatten()
+        .any(|ty| matches!(base_type(ty), ColumnType::Inet))
+        && super::binary_overloads(name)
+            .any(|row| crate::catalog::operators::NetworkPredicate::for_operator(row).is_some())
+    {
+        return true;
+    }
     let Some(op) = ScalarOperator::from_symbol(name) else {
         return false;
     };

@@ -90,3 +90,20 @@ pub(super) fn binary_signatures() -> impl Iterator<Item = Signature> {
         .filter(|op| op.operator_kind() == OperatorKind::Binary)
         .map(signature)
 }
+
+/// Decode the bootstrap operator declarations once. A selected overload and a restored expression both address this table by OID.
+pub(super) fn lowering(oid: u32) -> Option<crate::compiler::OperatorLowering> {
+    use crate::compiler::OperatorLowering;
+    static OPERATIONS: LazyLock<Vec<Option<OperatorLowering>>> = LazyLock::new(|| {
+        OPERATORS
+            .iter()
+            .map(|op| {
+                (op.operator_kind() == OperatorKind::Binary)
+                    .then(|| OperatorLowering::from_syntax(op.name))
+                    .flatten()
+            })
+            .collect()
+    });
+    let index = OPERATORS.binary_search_by_key(&oid, |op| op.oid).ok()?;
+    OPERATIONS[index]
+}

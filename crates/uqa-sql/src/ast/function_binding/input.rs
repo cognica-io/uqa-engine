@@ -97,6 +97,7 @@ impl<'a> Input<'a, '_> {
                         "model_scan" => flattened = Some(("model_scan", content)),
                         "operator_namespace" => flattened = Some(("operator_namespace", content)),
                         "operator_syntax" => flattened = Some(("operator_syntax", content)),
+                        "array_operator" => flattened = Some(("array_operator", content)),
                         "operator" => flattened = Some(("operator", content)),
                         "output_types" => flattened = Some(("output_types", content)),
                         "composite_field" => flattened = Some(("composite_field", content)),

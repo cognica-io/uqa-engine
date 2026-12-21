@@ -119,6 +119,12 @@ Index expression and predicate routine matching and identity rewrites belong to 
 
 Cypher default-label requirement traversal and diagnostics belong to graph alongside its AST and executor. Engine retains selected graph handles, statement gates, snapshots, candidate transactions, and publication; its generic Cypher AST walkers are removed. The shared validator is called at the original read and write execution points.
 
+### Quantified array predicates
+
+SQL resolves a Boolean operator against the left operand and the array element type. A builtin selection carries its catalog OID and operand identities through expression copies and stored definitions. Execution uses the same scalar operator implementation as a quantified subquery. The display spelling cannot change that selection. A declared operator retains its catalog procedure and strictness.
+
+After each prefix, a decisive result ends evaluation. Otherwise the accumulator records whether a comparison returned NULL. The empty prefix has the identity result of the quantifier. Extending an undecided prefix by one element therefore yields the same Boolean or NULL as the corresponding ordered disjunction or conjunction, with the same first observable error. A NULL array has no prefix and yields NULL directly. The predicate supplies one scalar per input and preserves row order and multiplicity. A full restore and an incremental restore of the same catalog and rows supply the same bindings and elements.
+
 ## Enforcement
 
 Run `bash scripts/install-git-hooks.sh` in a checkout to install the repository's versioned pre-commit hook. The hook runs `python3 scripts/check-workspace-dependencies.py --staged` on every commit. It builds Cargo metadata from the index's manifests, lockfile, and target paths, so an unstaged manifest or policy edit cannot change what is checked. Runtime, build, and platform-specific dependencies are checked; development-only dependencies are excluded from the runtime graph. The common storage and graph crates additionally forbid provider dependencies in all dependency kinds, including test and benchmark dependencies. SQLite graph conformance tests and the vector persistence benchmark live in `uqa-storage-sqlite`, so provider publication does not introduce a dependency cycle through those consumers.

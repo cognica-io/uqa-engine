@@ -431,10 +431,15 @@ fn function_slots(name: &str, binding: Option<&FunctionBinding>, args: &[ScalarE
             u8::from(args.len() == 2 && operation.uses_comparison_state())
         }
         Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator) => u8::from(
-            args.len() == 3
-                && matches!(args.last(),
-                Some(ScalarExpr::Literal(uqa_core::Value::Str(op)))
-                    if matches!(op.as_str(), "<" | "<=" | ">" | ">=")),
+            binding
+                .and_then(|binding| uqa_sql::ir::ArrayComparison::native(binding, args))
+                .is_some_and(|comparison| {
+                    !matches!(
+                        comparison.operator,
+                        uqa_sql::ast::ComparisonOperator::Equal
+                            | uqa_sql::ast::ComparisonOperator::NotEqual
+                    )
+                }),
         ),
         Some(FunctionDispatch::BetweenSymmetric) if args.len() == 3 => 4,
         _ => 0,

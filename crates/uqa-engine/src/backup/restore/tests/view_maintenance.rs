@@ -388,3 +388,45 @@ fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider:
         assert_eq!(rows[1][name], Value::Int(2));
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_quantified_array_operators_follow_stored_signatures(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE patterns (id integer PRIMARY KEY, terms text[]);
+                    INSERT INTO patterns VALUES (1,ARRAY['A%']),(2,ARRAY['z%']),(3,ARRAY['a%',NULL]);
+                    CREATE FUNCTION matches_word(x text[]) RETURNS boolean LANGUAGE SQL RETURN 'abc' ILIKE SOME(x);
+                    CREATE VIEW checks AS SELECT id, matches_word(terms) AS folded, 'abc' LIKE ANY(terms) AS exact FROM patterns", &[]).unwrap();
+        },
+        |db| {
+            db.sql("UPDATE patterns SET terms=ARRAY['a%','b%'] WHERE id=1;
+                    DELETE FROM patterns WHERE id=2;
+                    INSERT INTO patterns VALUES (4,ARRAY['z%',NULL]);
+                    CREATE OR REPLACE VIEW checks AS SELECT id, matches_word(terms) AS folded, 'abc' LIKE ALL(terms) AS exact FROM patterns", &[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT id, folded, exact FROM checks ORDER BY id", &[])
+                .unwrap()
+                .rows
+        },
+    );
+    let t = Value::Bool(true);
+    let f = Value::Bool(false);
+    let n = Value::Null;
+    for (rows, expected) in [
+        (initial, [(1, &t, &f), (2, &f, &f), (3, &t, &t)]),
+        (changed, [(1, &t, &f), (3, &t, &n), (4, &n, &f)]),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, folded, exact)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(&row["folded"], folded);
+            assert_eq!(&row["exact"], exact);
+        }
+    }
+}

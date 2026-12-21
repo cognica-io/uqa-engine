@@ -68,6 +68,34 @@ impl Fields<'_> {
             memory,
         ))
     }
+    async fn composite_field(&mut self) -> Result<Budgeted<CompositeFieldBinding>, SQLError> {
+        let mut memory = self.binary.memory.empty_reservation();
+        let type_oid = u32::from_le_bytes(self.binary.array().await?);
+        let number = i16::from_le_bytes(self.binary.array().await?);
+        let collation_oid = self.optional_number().await?;
+        let dropped = self.flag().await?;
+        let changed = self.flag().await?;
+        let (result_type, reservation) = self.column_type().await?.into_parts();
+        memory.absorb(reservation);
+        let changed_type = if changed {
+            let (value, reservation) = self.column_type().await?.into_parts();
+            memory.absorb(reservation);
+            Some(value)
+        } else {
+            None
+        };
+        Ok(Budgeted::new(
+            CompositeFieldBinding {
+                type_oid,
+                number,
+                result_type,
+                collation_oid,
+                dropped,
+                changed_type,
+            },
+            memory,
+        ))
+    }
     async fn callback_value(
         &mut self,
     ) -> Result<Budgeted<Option<Box<FunctionValueBinding>>>, SQLError> {
@@ -79,28 +107,9 @@ impl Fields<'_> {
         memory.grow(size_of::<FunctionValueBinding>())?;
         let value = match tag {
             1 => {
-                let type_oid = u32::from_le_bytes(self.binary.array().await?);
-                let number = i16::from_le_bytes(self.binary.array().await?);
-                let collation_oid = self.optional_number().await?;
-                let dropped = self.flag().await?;
-                let changed = self.flag().await?;
-                let (result_type, reservation) = self.column_type().await?.into_parts();
+                let (field, reservation) = self.composite_field().await?.into_parts();
                 memory.absorb(reservation);
-                let changed_type = if changed {
-                    let (value, reservation) = self.column_type().await?.into_parts();
-                    memory.absorb(reservation);
-                    Some(value)
-                } else {
-                    None
-                };
-                FunctionValueBinding::CompositeField(CompositeFieldBinding {
-                    type_oid,
-                    number,
-                    result_type,
-                    collation_oid,
-                    dropped,
-                    changed_type,
-                })
+                FunctionValueBinding::CompositeField(field)
             }
             2 => {
                 let count = self.binary.count().await?;
@@ -152,6 +161,14 @@ impl Fields<'_> {
                 }
                 .into(),
             ),
+            crate::catalog::image::ARRAY_OPERATOR_TAG => {
+                FunctionValueBinding::ArrayOperator(crate::ast::ArrayOperator {
+                    oid: std::num::NonZeroU32::new(u32::from_le_bytes(self.binary.array().await?))
+                        .ok_or_else(|| invalid("array operator OID"))?,
+                    left: u32::from_le_bytes(self.binary.array().await?),
+                    right: u32::from_le_bytes(self.binary.array().await?),
+                })
+            }
             crate::catalog::image::SQL_VALUE_TAG => {
                 let code = self.binary.array::<1>().await?[0];
                 let modifier = i32::from_le_bytes(self.binary.array().await?);

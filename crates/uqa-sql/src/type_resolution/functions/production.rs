@@ -863,7 +863,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                         })
                     }
                 };
-                if binding.and_then(FunctionBinding::operator_oid).is_none() {
+                if binding.and_then(FunctionBinding::operator_oid).is_none()
+                    && binding.and_then(FunctionBinding::array_operator).is_none()
+                {
                     if let Some(ScalarExpr::Literal(Value::Str(token))) = args.get(2) {
                         crate::type_resolution::BinaryOperatorInput::quantified(
                             token,

@@ -70,6 +70,7 @@ pub(super) fn evaluate(
         &EvalContext::new(None, &[]),
         None,
         None,
+        None,
     )
 }
 
@@ -80,6 +81,7 @@ pub(in crate::expr) fn evaluate_with_context(
     context: &EvalContext<'_>,
     operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
+    selected: Option<crate::ast::ArrayOperator>,
 ) -> Option<Result<Produced<Value>>> {
     if let Some(result) =
         eval_distinct_boolean(dispatch, args.len(), |index| Ok(args[index].clone()))
@@ -89,12 +91,24 @@ pub(in crate::expr) fn evaluate_with_context(
         );
     }
     let result = match dispatch {
-        FunctionDispatch::AnyOperator => {
-            any_all(args, Quantifier::Any, control, context, operator, collation)
-        }
-        FunctionDispatch::AllOperator => {
-            any_all(args, Quantifier::All, control, context, operator, collation)
-        }
+        FunctionDispatch::AnyOperator => any_all(
+            args,
+            Quantifier::Any,
+            control,
+            context,
+            operator,
+            collation,
+            selected,
+        ),
+        FunctionDispatch::AllOperator => any_all(
+            args,
+            Quantifier::All,
+            control,
+            context,
+            operator,
+            collation,
+            selected,
+        ),
         FunctionDispatch::IsDistinct | FunctionDispatch::ValueIsDistinct => {
             is_distinct(args, control, context, operator, collation)
         }
@@ -143,6 +157,7 @@ fn any_all(
     context: &EvalContext<'_>,
     operator: Option<std::num::NonZeroU32>,
     collation: Option<CollationSelection>,
+    selected: Option<crate::ast::ArrayOperator>,
 ) -> Result<Value> {
     control.check()?;
     if args.len() != 3 {
@@ -156,10 +171,28 @@ fn any_all(
     };
     enum ElementTest<'a> {
         Native(BinaryOp),
+        Builtin(&'a crate::ast::FunctionBinding),
         Procedure(&'a crate::expr::value_catalog::DeclaredComparison<'a>),
     }
     let procedure;
-    let test = if let Some(oid) = operator {
+    let bound;
+    let test = if let Some(implementation) = selected {
+        if let Some(op) = implementation.comparison() {
+            ElementTest::Native(op.binary().with_input_collation(collation))
+        } else {
+            let catalog = context.engine.map(crate::expr::EngineValueCatalog);
+            let catalog = catalog
+                .as_ref()
+                .map(|catalog| catalog as &dyn crate::expr::SQLValueCatalog);
+            bound = implementation.scalar_test(catalog, collation, control)?;
+            let crate::ir::BoundSubqueryTest::Function { binding, .. } = &*bound else {
+                return Err(SQLError::Internal(
+                    "array predicate has no scalar procedure".into(),
+                ));
+            };
+            ElementTest::Builtin(binding)
+        }
+    } else if let Some(oid) = operator {
         procedure = crate::expr::value_catalog::DeclaredComparison::select(
             oid, context, collation, control,
         )?;
@@ -181,6 +214,13 @@ fn any_all(
         let value = match &test {
             ElementTest::Native(op) => compare_value(*op, &args[0], item, control, context, 0)?,
             ElementTest::Procedure(procedure) => procedure.evaluate(&args[0], item, control)?,
+            ElementTest::Builtin(binding) => crate::expr::invoke_builtin_comparison(
+                binding,
+                control.copy_value(&args[0])?,
+                item,
+                control,
+                context,
+            )?,
         };
         if truth.observe(value).is_break() {
             break;
