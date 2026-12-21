@@ -427,7 +427,7 @@ fn analyze_expression_inputs<'a>(
     analysis
         .parameters
         .collations
-        .validate_expression(&expression.scalar)?;
+        .validate_expression(&expression.scalar, routines)?;
     analysis
         .parameters
         .take_input_constants()
@@ -493,7 +493,7 @@ pub(crate) async fn analyze_stored_scalar_with_work<W: crate::catalog::work::Wor
     analysis
         .parameters
         .collations
-        .validate_expression_with_work(expression, work)
+        .validate_expression_with_work(expression, routines, work)
         .await?;
     control.check()?;
     value.ty.map(|ty| ty.into_produced(control)).transpose()
@@ -552,7 +552,7 @@ pub(crate) async fn validate_stored_rule_condition_with_work<
         analysis
             .parameters
             .collations
-            .validate_expression_with_work(&expression.scalar, work)
+            .validate_expression_with_work(&expression.scalar, routines, work)
             .await?;
         control.check()?;
         drop(analysis);

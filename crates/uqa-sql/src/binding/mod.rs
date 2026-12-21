@@ -271,7 +271,7 @@ impl SchemaScope {
             .await;
         self.restore_cte_schemas(previous);
         let output = result?;
-        self.collations.validate_query(plan)?;
+        self.collations.validate_query(plan, routines)?;
         // Execution can receive a folded ROW value whose selectable descriptor belongs to this statement's analysis. Fresh analysis derives fields from the current scope.
         match &plan.analyzed_output {
             Some(analyzed) if !self.validate_references => {

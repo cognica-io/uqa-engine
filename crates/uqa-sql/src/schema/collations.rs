@@ -358,6 +358,32 @@ impl RowSchema {
         Ok(self)
     }
 
+    /// Derive a set column from two materialized inputs. An analyzed SQL set already owns the result of merging explicit and implicit expressions.
+    pub fn common_column_collation(
+        &self,
+        other: &Self,
+        position: usize,
+        target: Option<&ColumnType>,
+        allow_indeterminate: bool,
+        catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    ) -> Result<Option<u32>, crate::SQLError> {
+        use crate::catalog::collations::derivation::Derivation;
+        let Some(target) = target else {
+            return Ok(None);
+        };
+        let input = |source: &Self| {
+            let ty = source.column_type(position);
+            Derivation::column(source.column_collation(position).unwrap_or_default(), ty)
+                .coerce(ty, target)
+        };
+        let oid = input(self)
+            .combine(input(other))
+            .common_oid(allow_indeterminate, catalog)?;
+        Ok(Some(
+            u32::try_from(oid).expect("selected collation identity"),
+        ))
+    }
+
     pub fn column_collation(&self, position: usize) -> Option<u32> {
         self.index
             .cold

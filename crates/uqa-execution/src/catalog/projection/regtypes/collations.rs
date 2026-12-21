@@ -118,6 +118,20 @@ pub(crate) fn format_expression_collation(
     )
 }
 
+/// Render the selected collation for an index or partition key.
+pub(crate) fn append_key_collation(
+    key: &mut String,
+    catalog: &crate::catalog::CatalogReadView,
+    resolution: &crate::catalog::RelationNameResolution,
+    oid: u32,
+) -> Result<(), uqa_sql::SQLError> {
+    let name = format_expression_collation(catalog, resolution, oid)
+        .ok_or_else(|| uqa_sql::catalog::collations::missing_error(oid))?;
+    key.push_str(" COLLATE ");
+    key.push_str(&name);
+    Ok(())
+}
+
 #[cfg(test)]
 mod namespaces_tests;
 

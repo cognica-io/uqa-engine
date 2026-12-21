@@ -272,13 +272,6 @@ fn encode_catalog_key<'a>(
     encode_typed_catalog_key(values.map(|value| (value, None, None)), enums, sql_hash)
 }
 
-pub(crate) fn encode_sql_key_with_types_and_catalog<'a>(
-    values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
-    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
-) -> ExecResult<Vec<u8>> {
-    encode_sql_key_with_collations(values.map(|(value, ty)| (value, ty, None)), catalog)
-}
-
 pub(crate) fn encode_sql_key_with_collations<'a>(
     values: impl ExactSizeIterator<
         Item = (

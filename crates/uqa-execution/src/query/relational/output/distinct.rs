@@ -126,7 +126,9 @@ pub(super) fn attach<'a, S: Clone + 'static>(
         } else {
             control.finish(None, control.empty_reservation())?
         };
-        types.push_produced(ty)?;
+        let (ty, reservation) = ty.into_parts();
+        let bound = crate::relational::SortKeyType::bound(ty, &expression, operator.row_schema());
+        types.push_produced(control.finish(bound, reservation)?)?;
         keys.reserve(1)?;
         let key = match expression {
             Cow::Owned(inline) => control.finish(inline, control.empty_reservation())?,

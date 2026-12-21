@@ -30,6 +30,16 @@ impl Default for SortKeyType {
 }
 
 impl SortKeyType {
+    /// A comparison may use a default for an untyped value. An internal
+    /// relation can declare a collation only for a collatable SQL type.
+    pub(crate) fn column_metadata(&self) -> (Option<&ColumnType>, Option<u32>) {
+        let ty = self.ty.as_ref();
+        let oid = ty
+            .filter(|ty| uqa_sql::schema::composites::type_is_collatable(ty))
+            .map(|_| self.collation);
+        (ty, oid)
+    }
+
     pub(crate) fn encoding_collation(&self) -> Option<u32> {
         uqa_sql::catalog::collations::comparison_collation(self.ty.as_ref(), self.collation)
             .filter(|oid| i64::from(*oid) != uqa_sql::catalog::collations::DEFAULT_COLLATION_OID)
@@ -105,15 +115,24 @@ impl SortKeyTypes {
         schema: &RowSchema,
         evaluator: &dyn ExpressionEvaluator,
     ) -> Result<(), SQLError> {
+        self.resolve_expressions(keys.iter().map(|key| &key.expr), schema, evaluator)
+    }
+
+    pub(crate) fn resolve_expressions<'a>(
+        &mut self,
+        keys: impl IntoIterator<Item = &'a ScalarExpr>,
+        schema: &RowSchema,
+        evaluator: &dyn ExpressionEvaluator,
+    ) -> Result<(), SQLError> {
         self.clear();
         let control = self.resources.control();
         let mut types = ProductionVec::new(control);
         for key in keys {
             types.reserve(1)?;
             let ty = if control.budget().is_none() {
-                control.finish(evaluator.expression_type(&key.expr, schema)?, None)?
+                control.finish(evaluator.expression_type(key, schema)?, None)?
             } else if let Some(ty) =
-                evaluator.expression_type_with_control(&key.expr, schema, &control)?
+                evaluator.expression_type_with_control(key, schema, &control)?
             {
                 let (ty, memory) = ty.into_parts();
                 control.finish(Some(ty), memory)?
@@ -121,9 +140,7 @@ impl SortKeyTypes {
                 control.finish(None, control.empty_reservation())?
             };
             let (ty, memory) = ty.into_parts();
-            types.push_produced(
-                control.finish(SortKeyType::bound(ty, &key.expr, schema), memory)?,
-            )?;
+            types.push_produced(control.finish(SortKeyType::bound(ty, key, schema), memory)?)?;
         }
         self.values = Some(types.finish()?);
         Ok(())
