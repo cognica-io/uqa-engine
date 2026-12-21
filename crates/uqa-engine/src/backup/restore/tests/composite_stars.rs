@@ -99,7 +99,6 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
             )
         },
     );
-    let text = |v: &Value| format_postgres_text(v, &ColumnType::Text, None).unwrap();
     assert_eq!(before.0.len(), 3);
     assert_eq!(after.0.len(), 3);
     assert_eq!(text(&before.0[0]["city"]), "Paris");
@@ -125,5 +124,67 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
     for column in ["v", "f"] {
         assert!(text(&before.2[0][column]).contains(".city AS city"));
         assert!(text(&after.2[0][column]).contains(".locality AS city"));
+    }
+}
+
+fn text(v: &Value) -> String {
+    format_postgres_text(v, &ColumnType::Text, None).unwrap()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn stored_row_fields_keep_selected_positions_across_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE pair AS (a int, b int);
+                 CREATE FUNCTION field_pair() RETURNS pair LANGUAGE sql BEGIN ATOMIC
+                     SELECT ROW((s).*)::pair FROM (SELECT 1 AS x,2 AS x) s; END;
+                 CREATE VIEW nested_fields(a,b) AS
+                     SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 3 AS x,'four'::text AS x) s) q;
+                 CREATE VIEW old_fields AS SELECT ROW(t.*)::pair AS p FROM (SELECT 7 AS x,8 AS x) t;",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "CREATE OR REPLACE FUNCTION field_pair() RETURNS pair LANGUAGE sql BEGIN ATOMIC
+                     SELECT ROW((q.r).*)::pair FROM (SELECT s AS r FROM (SELECT 5 AS x,6 AS x) s) q; END;
+                 DROP VIEW old_fields;
+                 CREATE VIEW new_fields AS SELECT ROW(t.*)::pair AS p FROM (SELECT 9 AS x,10 AS x) t;",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let row = db.sql("SELECT (field_pair()).*", &[]).unwrap();
+            let nested = db.sql("SELECT * FROM nested_fields", &[]).unwrap();
+            let views = db
+                .sql(
+                    "SELECT relname FROM pg_class WHERE relname IN ('old_fields','new_fields')",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(views.rows.len(), 1);
+            let view = text(&views.rows[0]["relname"]);
+            let fields = db.sql(&format!("SELECT (p).* FROM {view}"), &[]).unwrap();
+            (row.rows, nested.rows, view, fields.rows)
+        },
+    );
+    assert_eq!(before.1, after.1);
+    assert_eq!(before.1[0]["a"], Value::Int(3));
+    assert_eq!(text(&before.1[0]["b"]), "four");
+    for (state, name, a, b, c, d) in [
+        (&before, "old_fields", 1, 2, 7, 8),
+        (&after, "new_fields", 5, 6, 9, 10),
+    ] {
+        assert_eq!(state.2, name);
+        assert_eq!(state.0[0]["a"], Value::Int(a));
+        assert_eq!(state.0[0]["b"], Value::Int(b));
+        assert_eq!(state.3[0]["a"], Value::Int(c));
+        assert_eq!(state.3[0]["b"], Value::Int(d));
     }
 }

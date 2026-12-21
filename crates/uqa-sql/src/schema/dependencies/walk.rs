@@ -113,7 +113,7 @@ macro_rules! schema_expression_walk {
                 | Expr::QualifiedStar(_)
                 | Expr::Column(_)
                 | Expr::QualifiedColumn { .. }
-                | Expr::InternalColumn(_)
+                | Expr::InternalColumn(_) | Expr::Position(_)
                 | Expr::Literal(_)
                 | Expr::TypedLiteral { .. }
                 | Expr::RetainedLiteral(_)

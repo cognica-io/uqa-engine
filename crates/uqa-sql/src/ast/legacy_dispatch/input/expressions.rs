@@ -124,6 +124,7 @@ pub(super) fn expression(value: &Expr, position: usize) -> Child<'_> {
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::RetainedLiteral(_)

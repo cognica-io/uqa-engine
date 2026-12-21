@@ -28,6 +28,7 @@ pub fn eval(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
             | Expr::Column(_)
             | Expr::QualifiedColumn { .. }
             | Expr::InternalColumn(_)
+            | Expr::Position(_)
             | Expr::Func { .. }
     ) {
         if let Some(engine) = ctx.engine {
@@ -95,6 +96,11 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
                 .cloned()
                 .unwrap_or(Value::Null))
         }
+        Expr::Position(index) => ctx
+            .row_lookup()?
+            .positional_column(*index)
+            .cloned()
+            .ok_or_else(|| SQLError::Internal(format!("input column {index} is unavailable"))),
         Expr::InternalColumn(column) => ctx
             .row_lookup()?
             .internal_column(*column)

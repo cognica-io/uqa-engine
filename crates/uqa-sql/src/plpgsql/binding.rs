@@ -213,7 +213,8 @@ pub fn bind_expr(expr: &Expr, r: &mut dyn VariableResolver) -> Result<Expr> {
         Expr::QualifiedStar(qualifier) => r
             .rewrite_qualified_whole_row(qualifier)?
             .unwrap_or_else(|| expr.clone()),
-        Expr::Default
+        Expr::Position(_)
+        | Expr::Default
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::RetainedLiteral(_)

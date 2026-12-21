@@ -252,6 +252,7 @@ fn independent(query: &QueryPlan, control: &ProductionControl<'_>) -> Result<boo
             ScalarExpr::Column(_)
                 | ScalarExpr::QualifiedColumn { .. }
                 | ScalarExpr::QualifiedStar(_)
+                | ScalarExpr::Position(_)
                 | ScalarExpr::InternalColumn(_)
         );
         Ok(())

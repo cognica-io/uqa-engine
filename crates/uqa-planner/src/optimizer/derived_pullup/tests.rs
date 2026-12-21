@@ -691,3 +691,34 @@ fn assert_no_derived_workspace(mut input: QueryPlan) {
     drop((output, sibling));
     assert_eq!(budget.used(), 0);
 }
+
+#[test]
+fn projection_lifting_requires_a_reversible_qualified_name_for_a_position() {
+    let schema = RowSchema::with_qualified_types(
+        "s",
+        vec!["x".into(), "x".into(), "y".into()],
+        vec![Some(ColumnType::Integer); 3],
+    );
+    for (index, reversible) in [false, false, true].into_iter().enumerate() {
+        let mut query = analyzed("SELECT x, x, x AS y FROM v", "true");
+        let RelationalPlan::QueryBlock(block) = &mut query.root else {
+            panic!("query block")
+        };
+        block.projections[0].expr = ScalarExpr::Position(index);
+        let (query, complete) = transforms::qualify(
+            MutableQueryPlan::uncontrolled(query),
+            &schema,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap();
+        assert_eq!(complete, reversible);
+        if complete {
+            let RelationalPlan::QueryBlock(block) = &query.root else {
+                panic!("query block")
+            };
+            assert!(
+                matches!(&block.projections[0].expr,ScalarExpr::QualifiedColumn{qualifier,column} if qualifier=="s" && column.as_str()=="y")
+            );
+        }
+    }
+}

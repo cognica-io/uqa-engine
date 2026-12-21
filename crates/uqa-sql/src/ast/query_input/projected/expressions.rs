@@ -18,6 +18,7 @@ projected_enum!(Expr {
     InternalColumn(value),
     Literal(value),
     TypedLiteral { value: required, ty: required, collation_oid: defaulted, composite_source: defaulted },
+    Position(value),
     Param(value),
     Func { name: required, binding: defaulted, args: required, distinct: required, order_by: required, order_syntax: defaulted, filter: optional },
     Array(value),

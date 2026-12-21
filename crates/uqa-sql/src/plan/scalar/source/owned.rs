@@ -29,6 +29,7 @@ pub(super) fn owned(mut expression: Expr) -> Node<'static> {
             column: Source::Owned(take(column)),
         },
         Expr::InternalColumn(value) => Node::InternalColumn(*value),
+        Expr::Position(value) => Node::Position(*value),
         Expr::Literal(value) => Node::Literal(Source::Owned(replace(value, Value::Null))),
         Expr::RetainedLiteral(value) => Node::RetainedLiteral(value.0.clone()),
         Expr::TypedLiteral {

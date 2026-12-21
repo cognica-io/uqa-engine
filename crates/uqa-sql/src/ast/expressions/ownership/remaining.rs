@@ -79,6 +79,7 @@ pub(super) fn take(value: &mut Expr) -> Option<Expr> {
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::Param(_)

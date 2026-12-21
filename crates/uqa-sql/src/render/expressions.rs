@@ -75,6 +75,11 @@ pub(super) fn render_expr_in(
         Expr::QualifiedColumn { qualifier, column } => {
             format!("{}.{}", ident(qualifier), ident(column))
         }
+        Expr::Position(position) => {
+            return Err(SQLError::Internal(format!(
+                "input column {position} requires its range for SQL rendering"
+            )))
+        }
         Expr::InternalColumn(column) => {
             return Err(SQLError::Internal(format!(
                 "executor-only column {column:?} reached durable SQL rendering"

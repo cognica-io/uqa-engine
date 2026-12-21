@@ -93,6 +93,9 @@ fn scalar_leaf_images_match_literal_tags_and_preserve_original_payloads() {
     expected.extend(42u64.to_le_bytes());
     expected.extend(17u32.to_le_bytes());
     assert_eq!(encode(&value), image(&expected));
+    let mut expected = vec![29];
+    expected.extend((usize::MAX as u64).to_le_bytes());
+    assert_eq!(encode(&Expr::Position(usize::MAX)), image(&expected));
     let mut expected = vec![8];
     expected.extend((usize::MAX as u64).to_le_bytes());
     assert_eq!(encode(&Expr::Param(usize::MAX)), image(&expected));

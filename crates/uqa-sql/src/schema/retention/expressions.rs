@@ -14,7 +14,11 @@ impl<'a> Walker<'a> {
     )]
     pub(super) fn expr(&mut self, expr: &'a Expr) -> Result<()> {
         match expr {
-            Expr::Star | Expr::Default | Expr::InternalColumn(_) | Expr::Param(_) => {}
+            Expr::Star
+            | Expr::Default
+            | Expr::InternalColumn(_)
+            | Expr::Position(_)
+            | Expr::Param(_) => {}
             Expr::QualifiedStar(name) | Expr::Column(name) => self.text(name)?,
             Expr::QualifiedColumn { qualifier, column } => {
                 self.text(qualifier)?;
