@@ -12,23 +12,12 @@ use crate::age_names::{EDGE_DEFAULT_LABEL_NAME, VERTEX_DEFAULT_LABEL_NAME};
 
 pub(super) mod registry;
 
-/// Number of bits reserved for the per-label sequence inside an AGE
-/// `graphid`. The label id occupies the remaining high 16 bits.
-pub const GRAPHID_LABEL_SHIFT: u32 = 48;
-
-/// Reserved AGE label id for unlabeled vertices (`_ag_label_vertex`).
-pub const VERTEX_DEFAULT_LABEL_ID: u32 = 1;
-
-/// Reserved AGE label id for unlabeled edges (`_ag_label_edge`).
-pub const EDGE_DEFAULT_LABEL_ID: u32 = 2;
-
-/// First label id available to user labels.
-pub const FIRST_USER_LABEL_ID: u32 = 3;
-
-/// AGE uses all sixteen upper bits for the label identity.
-pub const MAX_GRAPHID_LABEL_ID: u32 = u16::MAX as u32;
-
-pub const MAX_GRAPHID_SEQUENCE: u64 = (1_u64 << GRAPHID_LABEL_SHIFT) - 1;
+use uqa_core::agtype::graphid::graphid_bits;
+pub(crate) use uqa_core::agtype::graphid::LABEL_IDS;
+pub use uqa_core::agtype::graphid::{
+    graphid_label_id, graphid_sequence, EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID,
+    GRAPHID_LABEL_SHIFT, MAX_GRAPHID_LABEL_ID, MAX_GRAPHID_SEQUENCE, VERTEX_DEFAULT_LABEL_ID,
+};
 
 /// Value of AGE's cycling label sequence after the given number of reservations.
 #[must_use]
@@ -64,20 +53,7 @@ pub fn make_graphid(label_id: u32, sequence: u64) -> GraphStoreResult<u64> {
             "sequence {sequence} is outside 1..={MAX_GRAPHID_SEQUENCE}"
         )));
     }
-    Ok((u64::from(label_id) << GRAPHID_LABEL_SHIFT) | sequence)
-}
-
-/// Label id component of an AGE `graphid`.
-#[must_use]
-pub fn graphid_label_id(id: u64) -> u32 {
-    let bytes = id.to_be_bytes();
-    u32::from(u16::from_be_bytes([bytes[0], bytes[1]]))
-}
-
-/// Sequence component of an AGE `graphid`.
-#[must_use]
-pub fn graphid_sequence(id: u64) -> u64 {
-    id & ((1 << GRAPHID_LABEL_SHIFT) - 1)
+    Ok(graphid_bits(label_id, sequence))
 }
 
 /// AGE label kind: the `ag_label.kind` catalog value.

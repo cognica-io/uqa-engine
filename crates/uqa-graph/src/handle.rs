@@ -32,6 +32,14 @@ impl Default for GraphStoreHandle {
 }
 
 impl GraphStoreHandle {
+    #[must_use]
+    pub fn in_graph(self, name: &str) -> Self {
+        match self {
+            Self::Memory(_) => self,
+            Self::Persistent(store) => Self::Persistent(store.in_graph(name)),
+        }
+    }
+
     /// Record a semantic definition read from a retained catalog cache without loading graph data.
     pub fn observe_definition(
         &self,
@@ -477,6 +485,18 @@ impl GraphStore for GraphStoreHandle {
         match self {
             Self::Memory(store) => GraphStore::allocate_edge_id(store, label, graph),
             Self::Persistent(store) => GraphStore::allocate_edge_id(store, label, graph),
+        }
+    }
+    fn allocate_label_entry<E: From<crate::GraphStoreError> + std::fmt::Display>(
+        &mut self,
+        label: &str,
+        graph: &str,
+        kind: crate::LabelKind,
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E> {
+        match self {
+            Self::Memory(store) => store.allocate_label_entry(label, graph, kind, resolve),
+            Self::Persistent(store) => store.allocate_label_entry(label, graph, kind, resolve),
         }
     }
     fn clear(&mut self) -> GraphStoreResult<()> {

@@ -178,7 +178,16 @@ fn normalized_builtin_volatility(
     {
         return operation.volatility();
     }
-    use crate::catalog::builtin_routines::{JSONFunction, SessionFunction, SessionValue};
+    use crate::catalog::builtin_routines::{
+        AGEFunction, JSONFunction, SessionFunction, SessionValue,
+    };
+    if let Some(function) = binding
+        .filter(|b| b.builtin)
+        .and_then(|b| AGEFunction::bound(b.builtin_oid))
+    {
+        return FunctionVolatility::from_catalog_code(function.entry().volatility)
+            .expect("AGE procedure volatility");
+    }
     if let Some(function) = JSONFunction::for_call(identity, binding) {
         return FunctionVolatility::from_catalog_code(function.entry.volatility)
             .expect("bootstrap JSON procedure volatility");

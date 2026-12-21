@@ -49,6 +49,10 @@ impl AliasConstantOutput {
         })
     }
 
+    pub(crate) fn selected_name_parts(&self, oid: std::num::NonZeroU32) -> Option<Vec<String>> {
+        procedures::selected_name_parts(&self.visibility, &self.catalog, i64::from(oid.get()))
+    }
+
     /// Names a selected catalog signature using the same visibility rule as `regprocedure` output.
     pub(crate) fn routine_name_parts(
         &self,

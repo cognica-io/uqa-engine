@@ -544,8 +544,31 @@ pub fn call_bound_builtin_with_control(
     arguments: &[(Option<String>, Value)],
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<uqa_core::memory::Produced<Value>, SQLError>> {
+    use uqa_sql::catalog::builtin_routines::AGEFunction;
     if !binding.builtin {
         return None;
+    }
+    if AGEFunction::bound(binding.builtin_oid) == Some(AGEFunction::LabelID) {
+        return Some(evaluate_catalog_arguments(
+            arguments,
+            control,
+            |values| match values {
+                [Value::Str(graph), Value::Str(label)] => Ok(Value::Int(
+                    context
+                        .catalog
+                        .catalog_read_view()
+                        .graph_label_identity(graph, label)?
+                        .map_or(0, |(id, _)| i64::from(id)),
+                )),
+                [Value::Null, _] | [_, Value::Null] => Err(SQLError::Routine {
+                    sqlstate: "22004".into(),
+                    message: "graph_name and label_name must not be null".into(),
+                }),
+                _ => Err(SQLError::Internal(
+                    "invalid arguments for graph label lookup".into(),
+                )),
+            },
+        ));
     }
     if let Some(uqa_sql::ast::FunctionDispatch::CatalogRecord(report)) = binding.dispatch {
         if !report.returns_set() {

@@ -250,26 +250,144 @@ impl PersistentGraphStore {
         }
     }
 
-    pub(super) fn allocate_durable_label(
+    fn reserve_physical_entry(
+        &self,
+        identifiers: &GraphIdentifierScope<'_>,
+        kind: GraphEntityKind,
+        label: u32,
+        minimum: u64,
+    ) -> GraphStoreResult<u64> {
+        let floor = self.prefix_floor(identifiers, kind, label)?;
+        let next = floor
+            .checked_add(1)
+            .ok_or_else(|| GraphStoreError::IdExhausted("graph sequence overflow".into()))?;
+        let sequence = identifiers.reserve(
+            &identifiers.entity_key(kind, label),
+            minimum.max(next),
+            MAX_SEQUENCE,
+        )?;
+        let id = crate::make_graphid(label, sequence)?;
+        identifiers.observe(&identifiers.hint_key(kind), id)?;
+        Ok(id)
+    }
+
+    /// The Engine can supply an ID directly or use the label allocator.
+    /// A raw store retains shared memberships. A named handle must distinguish
+    /// an occupied key from the same public ID in its own label relation.
+    pub(super) fn write_address(
+        &self,
+        graph: &str,
+        kind: GraphEntityKind,
+        logical: u64,
+    ) -> GraphStoreResult<u64> {
+        if !crate::memory_store::LABEL_IDS.contains(&graphid_label_id(logical)) {
+            return Ok(logical);
+        }
+        let Some(index) = self.graph_addresses(kind) else {
+            return Ok(logical);
+        };
+        if let Some(physical) = index.physical(logical)? {
+            return Ok(physical);
+        }
+        if index.logical(logical)? == logical {
+            let owners = self.storage.memberships(kind, logical)?;
+            if owners.is_empty() || owners.iter().any(|owner| owner == graph) {
+                return Ok(logical);
+            }
+        }
+        let identifiers = self.storage.identifiers()?.ok_or_else(|| {
+            GraphStoreError::Storage("graph address allocator unavailable".into())
+        })?;
+        self.reserve_address(&identifiers, graph, kind, logical)
+    }
+
+    fn reserve_address(
+        &self,
+        identifiers: &GraphIdentifierScope<'_>,
+        graph: &str,
+        kind: GraphEntityKind,
+        logical: u64,
+    ) -> GraphStoreResult<u64> {
+        let physical = self.reserve_physical_entry(
+            identifiers,
+            kind,
+            graphid_label_id(logical),
+            graphid_sequence(logical),
+        )?;
+        if logical != physical {
+            self.storage
+                .insert_address(graph, kind, logical, physical)?;
+        }
+        Ok(physical)
+    }
+
+    pub(super) fn allocate_durable_label<E: From<GraphStoreError>>(
         &self,
         identifiers: &GraphIdentifierScope<'_>,
         registry: &GraphLabelRegistry,
+        graph: &str,
         label: u32,
         kind: LabelKind,
-    ) -> GraphStoreResult<u64> {
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E> {
         let kind = entity_kind(kind);
-        let floor = self
-            .prefix_floor(identifiers, kind, label)?
-            .max(registry.sequences.get(&label).copied().unwrap_or(0));
-        let minimum = floor
+        let minimum = registry
+            .sequences
+            .get(&label)
+            .copied()
+            .unwrap_or(0)
             .checked_add(1)
             .ok_or_else(|| GraphStoreError::IdExhausted("graph sequence overflow".into()))?;
-        let sequence =
-            identifiers.reserve(&identifiers.entity_key(kind, label), minimum, MAX_SEQUENCE)?;
-        let id = crate::make_graphid(label, sequence)?;
-        identifiers.observe(identifiers.sequence_key(registry, label).as_ref(), sequence)?;
-        identifiers.observe(&identifiers.hint_key(kind), id)?;
-        Ok(id)
+        let entry = identifiers.sequence_key(registry, label);
+        if self.relation.as_deref() == Some(graph) && self.storage.address_catalog(graph).is_some()
+        {
+            let sequence = identifiers.reserve(entry.as_ref(), minimum, MAX_SEQUENCE)?;
+            let logical = resolve(crate::make_graphid(label, sequence)?)?;
+            let prefix = graphid_label_id(logical);
+            if let Some(index) = self.graph_addresses(kind) {
+                if index
+                    .physical(logical)
+                    .map_err(GraphStoreError::from)?
+                    .is_some()
+                {
+                    return Ok(logical);
+                }
+            }
+            // A dropped label can leave incident edges behind. Its successor
+            // reuses the same endpoint when its independent sequence reaches it.
+            if kind == GraphEntityKind::Vertex
+                && registry.dropped_label_ids.contains(&prefix)
+                && self.retained_endpoint(graph, logical)?
+            {
+                return Ok(logical);
+            }
+            self.reserve_address(identifiers, graph, kind, logical)?;
+            Ok(logical)
+        } else {
+            let id = self.reserve_physical_entry(identifiers, kind, label, minimum)?;
+            identifiers.observe(entry.as_ref(), graphid_sequence(id))?;
+            resolve(id)
+        }
+    }
+
+    fn retained_endpoint(&self, graph: &str, id: u64) -> GraphStoreResult<bool> {
+        if let Some(index) = self.graph_addresses(GraphEntityKind::Vertex) {
+            if index.logical(id)? != id {
+                return Ok(false);
+            }
+        }
+        for outgoing in [true, false] {
+            let mut filter = GraphEntityFilter::new(GraphEntityKind::Edge, Some(graph));
+            if outgoing {
+                filter.source = Some(id);
+            } else {
+                filter.target = Some(id);
+            }
+            if !self.storage.ids(filter, None, 1)?.is_empty() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(super) fn label_reservation(

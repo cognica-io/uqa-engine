@@ -16,8 +16,33 @@ pub const FIRST_UNPINNED_OBJECT_ID: u32 = 12_000;
 /// The first OID a user-created object receives (`FirstNormalObjectId`); lower OIDs belong to the system catalogs.
 pub const FIRST_NORMAL_OBJECT_ID: u32 = 16_384;
 
-pub fn stable_oid(kind: &str, name: &str) -> i64 {
-    stable_oid_bytes(kind, name.bytes())
+struct StableOID(u64);
+
+impl StableOID {
+    const fn new(kind: &str) -> Self {
+        Self(14_695_981_039_346_656_037).text(kind).byte(b':')
+    }
+
+    const fn byte(self, byte: u8) -> Self {
+        Self((self.0 ^ byte as u64).wrapping_mul(1_099_511_628_211))
+    }
+
+    const fn text(mut self, text: &str) -> Self {
+        let mut i = 0;
+        while i < text.len() {
+            self = self.byte(text.as_bytes()[i]);
+            i += 1;
+        }
+        self
+    }
+
+    const fn finish(self) -> i64 {
+        FIRST_GENBKI_OBJECT_ID as i64 + (self.0 % 2_000_000_000).cast_signed()
+    }
+}
+
+pub const fn stable_oid(kind: &str, name: &str) -> i64 {
+    StableOID::new(kind).text(name).finish()
 }
 
 /// Decimal OID identities use the same bytes as textual formatting without allocating temporary text.
@@ -39,13 +64,8 @@ pub fn stable_object_oid(kind: &str, object_id: &[u8; 16]) -> i64 {
     stable_oid_bytes(kind, object_id.iter().copied())
 }
 
-fn stable_oid_bytes(kind: &str, name: impl Iterator<Item = u8>) -> i64 {
-    let mut hash = 14_695_981_039_346_656_037_u64;
-    for byte in kind.bytes().chain(*b":").chain(name) {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(1_099_511_628_211);
-    }
-    10_000 + i64::try_from(hash % 2_000_000_000).unwrap_or(0)
+pub(super) fn stable_oid_bytes(kind: &str, name: impl Iterator<Item = u8>) -> i64 {
+    name.fold(StableOID::new(kind), StableOID::byte).finish()
 }
 
 pub fn schema_oid(schema: &str) -> i64 {
@@ -57,8 +77,12 @@ pub fn schema_oid(schema: &str) -> i64 {
     }
 }
 
-pub fn relation_oid(kind: &str, schema: &str, name: &str) -> i64 {
-    stable_oid(kind, &format!("{schema}.{name}"))
+pub const fn relation_oid(kind: &str, schema: &str, name: &str) -> i64 {
+    StableOID::new(kind)
+        .text(schema)
+        .byte(b'.')
+        .text(name)
+        .finish()
 }
 
 pub fn current_user_oid() -> i64 {

@@ -31,6 +31,10 @@ fn json_error(error: &serde_json::Error) -> GraphStoreError {
 }
 
 impl GraphStorage for CatalogGraphStorage {
+    fn address_catalog(&self, _graph: &str) -> Option<&dyn CatalogFacade> {
+        Some(self.catalog.as_ref())
+    }
+
     fn guard_definition(&self, graph: Option<&str>) -> GraphStoreResult<()> {
         if self.backend.identifier_allocator().is_some() {
             self.catalog.guard_graph_definition(graph)?;

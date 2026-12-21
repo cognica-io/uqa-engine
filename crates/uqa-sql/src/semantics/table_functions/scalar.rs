@@ -9,7 +9,7 @@
 use crate::{
     ast::FunctionBinding,
     catalog::builtin_routines::{
-        bootstrap_candidates, bootstrap_routine_by_oid, BuiltinRoutineCatalogEntry,
+        bootstrap_candidates, selected_routine_by_oid, BuiltinRoutineCatalogEntry,
     },
     routines::RoutineResolution,
     type_resolution::{BuiltinFunctionOverload, RoutineCallDescriptor},
@@ -20,7 +20,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 impl FunctionBinding {
     /// A selected ordinary procedure supplies a single value to a range scan.
     pub fn scalar_source_entry(&self) -> Option<&'static BuiltinRoutineCatalogEntry> {
-        let entry = bootstrap_routine_by_oid(self.builtin_oid?.get().into())?;
+        let entry = selected_routine_by_oid(self.builtin_oid?.get().into())?;
         scalar(entry).then_some(entry)
     }
 }

@@ -253,7 +253,7 @@ fn assert_person_graphids_carry_label_id_three(engine: &Engine) {
     // The AGE label id is the high 16 bits of every graphid under the label.
     let ids = exec(
         engine,
-        "SELECT * FROM cypher('catalog_shape', $$ MATCH (n:Person) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('catalog_shape', $$ MATCH (n:Person) RETURN id(n) $$) AS (id graphid)",
     );
     for row in &ids.rows {
         let Some(Value::Int(id)) = row.get("id") else {
@@ -537,7 +537,7 @@ fn created_labels_keep_ids_and_kinds(engine: &Engine) {
     );
     let person_ids = exec(
         engine,
-        "SELECT * FROM cypher('labels', $$ MATCH (n:Person) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('labels', $$ MATCH (n:Person) RETURN id(n) $$) AS (id graphid)",
     );
     assert_eq!(person_ids.rows.len(), 2);
     for row in &person_ids.rows {
@@ -582,7 +582,7 @@ fn created_labels_keep_ids_and_kinds(engine: &Engine) {
     );
     let default_ids = exec(
         engine,
-        "SELECT * FROM cypher('labels', $$ MATCH (n:_ag_label_vertex) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('labels', $$ MATCH (n:_ag_label_vertex) RETURN id(n) $$) AS (id graphid)",
     );
     assert_eq!(default_ids.rows.len(), 1);
     assert_eq!(int(default_ids.rows[0].get("id")) >> 48, 1);
@@ -878,7 +878,7 @@ fn assert_pg_attribute_mirrors_label_columns(engine: &Engine) {
             ("id".into(), "graphid".into(), true),
             ("start_id".into(), "graphid".into(), true),
             ("end_id".into(), "graphid".into(), true),
-            ("properties".into(), "agtype".into(), false),
+            ("properties".into(), "agtype".into(), true),
         ]
     );
 }

@@ -266,6 +266,25 @@ pub trait GraphStore {
         self.next_edge_id()
     }
 
+    /// Resolve an AGE default after its sequence reservation. The label
+    /// owning the sequence and the prefix exposed by the default may differ.
+    fn allocate_label_entry<E: From<crate::GraphStoreError> + std::fmt::Display>(
+        &mut self,
+        label: &str,
+        graph: &str,
+        kind: crate::LabelKind,
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E>
+    where
+        Self: Sized,
+    {
+        let id = match kind {
+            crate::LabelKind::Vertex => self.allocate_vertex_id(label, graph)?,
+            crate::LabelKind::Edge => self.allocate_edge_id(label, graph)?,
+        };
+        resolve(id)
+    }
+
     fn clear(&mut self) -> GraphStoreResult<()>;
 
     // --- Bulk accessors ---

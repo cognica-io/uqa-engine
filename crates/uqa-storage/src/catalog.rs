@@ -20,6 +20,7 @@ mod cache_revisions;
 pub mod capture;
 pub mod foreign_load;
 mod graph_access;
+pub mod graph_addresses;
 pub mod graph_guards;
 pub mod graph_identifiers;
 pub mod graph_observations;

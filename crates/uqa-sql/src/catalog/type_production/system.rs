@@ -12,6 +12,51 @@ use uqa_core::{
     ValueRetentionError,
 };
 
+/// These `PostgreSQL` extension types carry a physical representation in
+/// the SQL type system. They keep their own OIDs on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AGEBaseType {
+    Value,
+    GraphID,
+}
+
+impl AGEBaseType {
+    pub const ALL: [Self; 2] = [Self::Value, Self::GraphID];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::GraphID => uqa_core::agtype::CypherResultType::GraphID.name(),
+            Self::Value => uqa_core::agtype::CypherResultType::AGType.name(),
+        }
+    }
+
+    #[must_use]
+    pub const fn storage_type(self) -> ColumnType {
+        match self {
+            Self::GraphID => ColumnType::BigInteger,
+            Self::Value => ColumnType::JSONB,
+        }
+    }
+    #[must_use]
+    pub fn oid(self) -> u32 {
+        super::super::ag_catalog_type_oid(self.name())
+    }
+    #[must_use]
+    pub fn array_oid(self) -> u32 {
+        super::super::age_array_type_oid(self.name())
+    }
+    #[must_use]
+    pub fn column_type(self) -> ColumnType {
+        super::super::system_catalog_domain(self.oid()).expect("AGE catalog type declaration")
+    }
+
+    #[must_use]
+    pub fn from_oid(oid: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|ty| ty.oid() == oid)
+    }
+}
+
 struct Domain {
     schema: &'static str,
     name: &'static str,
@@ -38,25 +83,25 @@ fn domains() -> impl Iterator<Item = Domain> {
     })
     .chain(
         [
-            ("label_id", "ag_catalog.label_id", ColumnType::Integer),
-            (
-                "label_kind",
-                "ag_catalog.label_kind",
-                ColumnType::InternalChar,
-            ),
-            ("graphid", "ag_catalog.graphid", ColumnType::BigInteger),
-            ("agtype", "ag_catalog.agtype", ColumnType::JSONB),
+            ("label_id", ColumnType::Integer),
+            ("label_kind", ColumnType::InternalChar),
         ]
         .into_iter()
-        .map(|(name, qualified, base)| Domain {
+        .map(|(name, base)| Domain {
             schema: super::super::AG_CATALOG_SCHEMA,
             name,
-            oid: u32::try_from(crate::catalog::oids::stable_oid("type", qualified))
-                .expect("catalog OID"),
+            oid: super::super::ag_catalog_type_oid(name),
             array: None,
             base,
         }),
     )
+    .chain(AGEBaseType::ALL.into_iter().map(|ty| Domain {
+        schema: super::super::AG_CATALOG_SCHEMA,
+        name: ty.name(),
+        oid: ty.oid(),
+        array: Some(ty.array_oid()),
+        base: ty.storage_type(),
+    }))
 }
 
 pub(crate) fn is_system_catalog_type_oid(oid: u32) -> bool {

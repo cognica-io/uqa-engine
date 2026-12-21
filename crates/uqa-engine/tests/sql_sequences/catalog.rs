@@ -7,6 +7,7 @@
 #[rstest::rstest]
 #[case::postgresql(include_str!("../../../../tests/parity/pg18/sequence_catalog_oracle.expected.json"))]
 #[case::apache_age(include_str!("../../../../tests/parity/pg18/age_sequence_catalog_oracle.expected.json"))]
+#[case::relation_sequences(include_str!("../../../../tests/parity/pg18/age_graph_relation_sequences.expected.json"))]
 fn sequence_catalog_matches_postgresql_18(
     #[case] transcript: &str,
     #[values(0, 1, 2, 3)] provider: usize,
@@ -174,4 +175,58 @@ fn age_rolled_back_vertex_consumes_its_label_sequence(#[values(0, 1, 2, 3)] prov
         run(create).rows[0]["v"],
         Value::Str("844424930131970".into())
     );
+}
+
+// Two sessions share the sequence but insert different rows. One writer can
+// commit before the transaction that reserved the preceding entry.
+#[rstest::rstest]
+fn independent_label_entries_can_commit_in_reverse_order(#[values(1, 2, 3)] provider: usize) {
+    use uqa_core::Value;
+    use uqa_engine::Engine;
+    let directory = tempfile::tempdir().unwrap();
+    let first = crate::open_test_provider(provider, &directory.path().join("source"));
+    let second = first.new_session().unwrap();
+    let run = |db: &Engine, sql: &str| {
+        db.sql(sql, &[])
+            .unwrap_or_else(|error| panic!("{sql}: {error:?}"))
+    };
+    for db in [&first, &second] {
+        run(db, "SET search_path=ag_catalog,public");
+    }
+    // The second graph allocates public IDs already occupied in storage.
+    for name in ["first_graph", "second_graph"] {
+        run(
+            &first,
+            &format!("SELECT create_graph('{name}');SELECT create_vlabel('{name}','Item')"),
+        );
+        let insert = |db: &Engine, k: i32, expected| {
+            let row=run(db,&format!("SELECT * FROM cypher('{name}', $$ CREATE (n:Item {{k:{k}}}) RETURN id(n) $$) AS t(v agtype)"));
+            assert_eq!(
+                row.rows[0]["v"],
+                Value::Str(uqa_graph::make_graphid(3, expected).unwrap().to_string())
+            );
+        };
+        insert(&first, 0, 1);
+        for (offset, end) in [(0, "ROLLBACK"), (3, "COMMIT")] {
+            run(&first, "BEGIN");
+            run(&second, "BEGIN");
+            insert(&first, 1, offset + 2);
+            insert(&second, 2, offset + 3);
+            run(&second, "COMMIT");
+            run(&first, end);
+            insert(&first, 3, offset + 4);
+        }
+        let rows = run(
+            &first,
+            &format!(r#"SELECT id,properties FROM {name}."Item" ORDER BY id"#),
+        )
+        .rows;
+        let expected = [(1, 0), (3, 2), (4, 3), (5, 1), (6, 2), (7, 3)];
+        assert_eq!(rows.len(), expected.len());
+        for (row, (entry, k)) in rows.iter().zip(expected) {
+            let id = i64::try_from(uqa_graph::make_graphid(3, entry).unwrap()).unwrap();
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["properties"], Value::Str(format!(r#"{{"k": {k}}}"#)));
+        }
+    }
 }

@@ -7,6 +7,7 @@
 //! Direct, indexed graph execution over durable records. Handles contain no
 //! vertex, edge, membership, or adjacency replicas.
 
+mod addresses;
 mod catalog;
 mod identifiers;
 mod observations;
@@ -32,6 +33,7 @@ const ID_PAGE_SIZE: usize = 256;
 /// atomic rollback is provided by `GraphStore::transaction`, not by Clone.
 pub struct PersistentGraphStore {
     storage: Arc<dyn GraphStorage>,
+    relation: Option<Arc<str>>,
     resource: Option<Arc<dyn Send + Sync>>,
     read: Option<observations::GraphRead>,
     pub(crate) image_memory: Option<uqa_core::memory::MemoryReservation>,
@@ -41,6 +43,7 @@ impl Clone for PersistentGraphStore {
     fn clone(&self) -> Self {
         Self {
             storage: Arc::clone(&self.storage),
+            relation: self.relation.clone(),
             resource: self.resource.clone(),
             read: self.read.clone(),
             image_memory: None,
@@ -69,7 +72,17 @@ impl PersistentGraphStore {
         }))
     }
 
+    /// Select the label relation namespace for graph-local graphids.
+    /// Physical graph handles remain usable independently of the SQL catalog.
+    pub fn in_graph(mut self, name: &str) -> Self {
+        if self.relation.as_deref() != Some(name) {
+            self.relation = Some(Arc::from(name));
+        }
+        self
+    }
+
     pub(crate) fn catalog_image_handle(
+        name: &str,
         catalog: Arc<dyn CatalogFacade>,
         backend: Arc<dyn PersistentStorageBackend>,
         control: &uqa_storage::read_control::StorageReadControl,
@@ -86,14 +99,17 @@ impl PersistentGraphStore {
         store.image_memory = Some(
             control
                 .memory()
-                .reserve(size_of::<crate::GraphStoreHandle>())?,
+                .reserve(size_of::<crate::GraphStoreHandle>().saturating_add(name.len()))?,
         );
-        Ok(Arc::new(crate::GraphStoreHandle::Persistent(store)))
+        Ok(Arc::new(crate::GraphStoreHandle::Persistent(
+            store.in_graph(name),
+        )))
     }
 
     pub fn from_storage(storage: Arc<dyn GraphStorage>) -> Self {
         Self {
             storage,
+            relation: None,
             resource: None,
             read: None,
             image_memory: None,
@@ -114,6 +130,7 @@ impl PersistentGraphStore {
             self.clone(),
             snapshot.clone(),
         )));
+        store.relation.clone_from(&snapshot.relation);
         store.read.clone_from(&snapshot.read);
         store
     }
@@ -126,6 +143,7 @@ impl PersistentGraphStore {
                 .storage
                 .fork_overlay()
                 .unwrap_or_else(|| Arc::clone(&self.storage)),
+            relation: self.relation.clone(),
             resource: self.resource.clone(),
             read: self.read.clone(),
             image_memory: None,
@@ -136,6 +154,7 @@ impl PersistentGraphStore {
     /// changes. A cursor can retain this owner independently of COMMIT.
     pub fn unmodified_read_snapshot(&self) -> Option<Self> {
         self.storage.unmodified_read_snapshot().map(|mut snapshot| {
+            snapshot.relation.clone_from(&self.relation);
             if self.read.is_some() {
                 snapshot.read.clone_from(&self.read);
             }
@@ -203,7 +222,7 @@ impl PersistentGraphStore {
     ) -> GraphStoreResult<()> {
         let mut after = None;
         loop {
-            let ids = self.storage.ids(filter, after, ID_PAGE_SIZE)?;
+            let ids = self.selected_ids(filter, after, ID_PAGE_SIZE)?;
             if ids.is_empty() {
                 return Ok(());
             }
@@ -225,7 +244,7 @@ impl PersistentGraphStore {
     }
 
     fn require_vertex(&self, id: u64) -> GraphStoreResult<Vertex> {
-        self.storage.vertex(id)?.ok_or_else(|| {
+        self.selected_vertex(id)?.ok_or_else(|| {
             GraphStoreError::CorruptGraph(format!(
                 "graph membership references missing vertex {id}"
             ))
@@ -233,15 +252,16 @@ impl PersistentGraphStore {
     }
 
     fn require_edge(&self, id: u64, graph: &str) -> GraphStoreResult<Edge> {
-        let edge = self.storage.edge(id)?.ok_or_else(|| {
+        let edge = self.selected_edge(id)?.ok_or_else(|| {
             GraphStoreError::CorruptGraph(format!("graph {graph:?} references missing edge {id}"))
         })?;
         for endpoint in [edge.source_id, edge.target_id] {
+            let physical = self.physical_id(GraphEntityKind::Vertex, endpoint)?;
             if self
                 .storage
-                .has_membership(GraphEntityKind::Vertex, endpoint, graph)?
+                .has_membership(GraphEntityKind::Vertex, physical, graph)?
             {
-                if self.storage.vertex(endpoint)?.is_some() {
+                if self.storage.vertex(physical)?.is_some() {
                     continue;
                 }
             } else if self
@@ -260,6 +280,9 @@ impl PersistentGraphStore {
     }
 
     fn detach_entity(&self, kind: GraphEntityKind, id: u64, graph: &str) -> GraphStoreResult<()> {
+        let Some(id) = self.member_address(kind, id, graph)? else {
+            return Ok(());
+        };
         self.storage.detach(kind, id, graph)?;
         if self.storage.memberships(kind, id)?.is_empty() {
             match kind {
@@ -304,35 +327,46 @@ impl PersistentGraphStore {
         })
     }
 
-    fn allocate_label_id(
+    fn allocate_label_id<E: From<GraphStoreError> + std::fmt::Display>(
         &mut self,
         label: &str,
         graph: &str,
         kind: LabelKind,
-    ) -> GraphStoreResult<u64> {
-        self.transaction(|store| {
-            store.require_graph(graph)?;
-            store.storage.guard_definition(Some(graph))?;
-            let mut registry = store.restored_registry(graph)?;
-            let selected = if label.is_empty() {
-                kind.default_label_name()
-            } else {
-                label
-            };
-            store.observe_labels(graph, Some(selected))?;
-            if registry.label_kind(selected).is_none() {
-                store.observe_labels(graph, Some(kind.default_label_name()))?;
-            }
-            let label_id = store.resolve_label(&mut registry, label, kind)?;
-            if let Some(identifiers) = store.storage.identifiers()? {
-                let id = store.allocate_durable_label(&identifiers, &registry, label_id, kind)?;
+        resolve: impl FnOnce(u64) -> Result<u64, E>,
+    ) -> Result<u64, E> {
+        self.transaction_mapped(
+            |store| {
+                store.require_graph(graph)?;
+                store.storage.guard_definition(Some(graph))?;
+                let mut registry = store.restored_registry(graph)?;
+                let selected = if label.is_empty() {
+                    kind.default_label_name()
+                } else {
+                    label
+                };
+                store.observe_labels(graph, Some(selected))?;
+                if registry.label_kind(selected).is_none() {
+                    store.observe_labels(graph, Some(kind.default_label_name()))?;
+                }
+                let label_id = store.resolve_label(&mut registry, label, kind)?;
+                if let Some(identifiers) = store.storage.identifiers()? {
+                    let id = store.allocate_durable_label(
+                        &identifiers,
+                        &registry,
+                        graph,
+                        label_id,
+                        kind,
+                        resolve,
+                    )?;
+                    store.save_registry(graph, &registry)?;
+                    return Ok(id);
+                }
+                let id = make_graphid(label_id, registry.next_sequence(label_id)?)?;
                 store.save_registry(graph, &registry)?;
-                return Ok(id);
-            }
-            let id = make_graphid(label_id, registry.next_sequence(label_id)?)?;
-            store.save_registry(graph, &registry)?;
-            Ok(id)
-        })
+                resolve(id)
+            },
+            E::from,
+        )
     }
 
     pub fn label_registry(&self, graph: &str) -> GraphStoreResult<GraphLabelRegistry> {
@@ -513,10 +547,12 @@ impl PersistentGraphStore {
             store.save_registry(to, &registry)?;
             for kind in [GraphEntityKind::Vertex, GraphEntityKind::Edge] {
                 store.for_each_selected_id(GraphEntityFilter::new(kind, Some(from)), |id| {
+                    let id = store.physical_id(kind, id)?;
                     store.storage.attach(kind, id, to)?;
                     store.storage.detach(kind, id, from)
                 })?;
             }
+            store.transfer_addresses(from, Some(to))?;
             store.storage.delete_graph(from)
         })
     }

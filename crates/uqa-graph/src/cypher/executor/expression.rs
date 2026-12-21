@@ -77,10 +77,11 @@ impl<G: GraphStore> StatementReader<'_, G> {
         expr: &BinaryOp,
         row: &BindingRow,
     ) -> Result<Value, CypherError> {
+        use crate::cypher::BinaryOperator as Op;
         let lhs = self.eval(&expr.left, row)?;
         let rhs = self.eval(&expr.right, row)?;
-        match expr.op.as_str() {
-            "AND" => {
+        match expr.op {
+            Op::And => {
                 let left_bool = strict_bool(&lhs)?;
                 let right_bool = strict_bool(&rhs)?;
                 Ok(match (left_bool, right_bool) {
@@ -89,7 +90,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     _ => Value::Null,
                 })
             }
-            "OR" => {
+            Op::Or => {
                 let left_bool = strict_bool(&lhs)?;
                 let right_bool = strict_bool(&rhs)?;
                 Ok(match (left_bool, right_bool) {
@@ -98,7 +99,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     _ => Value::Null,
                 })
             }
-            "XOR" => {
+            Op::Xor => {
                 let left_bool = strict_bool(&lhs)?;
                 let right_bool = strict_bool(&rhs)?;
                 Ok(match (left_bool, right_bool) {
@@ -106,50 +107,50 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     _ => Value::Null,
                 })
             }
-            "=" => Ok(null_or_bool(&lhs, &rhs, agtype::eq(&lhs, &rhs))),
-            "<>" => Ok(null_or_bool(&lhs, &rhs, !agtype::eq(&lhs, &rhs))),
-            "<" => Ok(null_or_bool(
+            Op::Equal => Ok(null_or_bool(&lhs, &rhs, agtype::eq(&lhs, &rhs))),
+            Op::NotEqual => Ok(null_or_bool(&lhs, &rhs, !agtype::eq(&lhs, &rhs))),
+            Op::Less => Ok(null_or_bool(
                 &lhs,
                 &rhs,
                 agtype::cmp(&lhs, &rhs) == std::cmp::Ordering::Less,
             )),
-            ">" => Ok(null_or_bool(
+            Op::Greater => Ok(null_or_bool(
                 &lhs,
                 &rhs,
                 agtype::cmp(&lhs, &rhs) == std::cmp::Ordering::Greater,
             )),
-            "<=" => Ok(null_or_bool(
+            Op::LessEqual => Ok(null_or_bool(
                 &lhs,
                 &rhs,
                 agtype::cmp(&lhs, &rhs) != std::cmp::Ordering::Greater,
             )),
-            ">=" => Ok(null_or_bool(
+            Op::GreaterEqual => Ok(null_or_bool(
                 &lhs,
                 &rhs,
                 agtype::cmp(&lhs, &rhs) != std::cmp::Ordering::Less,
             )),
-            "+" => agtype_add(&lhs, &rhs),
-            "-" => numeric_op(&lhs, &rhs, "agtype_sub", i64::wrapping_sub, |a, b| a - b),
-            "*" => numeric_op(&lhs, &rhs, "agtype_mul", i64::wrapping_mul, |a, b| a * b),
-            "/" => agtype_div(&lhs, &rhs),
-            "%" => agtype_mod(&lhs, &rhs),
-            "^" => agtype_pow(&lhs, &rhs),
-            "STARTS WITH" => Ok(str_predicate(&lhs, &rhs, |a, b| a.starts_with(b))),
-            "ENDS WITH" => Ok(str_predicate(&lhs, &rhs, |a, b| a.ends_with(b))),
-            "CONTAINS" => Ok(str_predicate(&lhs, &rhs, |a, b| a.contains(b))),
-            "=~" => self.patterns.matches(&lhs, &rhs),
-            other => Err(CypherError::Unsupported(format!("binary op {other}"))),
+            Op::Add => agtype_add(&lhs, &rhs),
+            Op::Subtract => numeric_op(&lhs, &rhs, "agtype_sub", i64::wrapping_sub, |a, b| a - b),
+            Op::Multiply => numeric_op(&lhs, &rhs, "agtype_mul", i64::wrapping_mul, |a, b| a * b),
+            Op::Divide => agtype_div(&lhs, &rhs),
+            Op::Remainder => agtype_mod(&lhs, &rhs),
+            Op::Power => agtype_pow(&lhs, &rhs),
+            Op::StartsWith => Ok(str_predicate(&lhs, &rhs, |a, b| a.starts_with(b))),
+            Op::EndsWith => Ok(str_predicate(&lhs, &rhs, |a, b| a.ends_with(b))),
+            Op::Contains => Ok(str_predicate(&lhs, &rhs, |a, b| a.contains(b))),
+            Op::Regex => self.patterns.matches(&lhs, &rhs),
         }
     }
 
     pub(super) fn eval_unary(&self, u: &UnaryOp, row: &BindingRow) -> Result<Value, CypherError> {
+        use crate::cypher::UnaryOperator as Op;
         let operand = self.eval(&u.operand, row)?;
-        match u.op.as_str() {
-            "NOT" => Ok(match strict_bool(&operand)? {
+        match u.op {
+            Op::Not => Ok(match strict_bool(&operand)? {
                 Some(b) => Value::Bool(!b),
                 None => Value::Null,
             }),
-            "-" => match operand {
+            Op::Negate => match operand {
                 Value::Int(n) => Ok(Value::Int(n.wrapping_neg())),
                 Value::Float(f) => Ok(Value::Float(-f)),
                 Value::Null => Ok(Value::Null),
@@ -157,7 +158,6 @@ impl<G: GraphStore> StatementReader<'_, G> {
                     "Invalid input parameter type for agtype_neg".into(),
                 )),
             },
-            other => Err(CypherError::Unsupported(format!("unary op {other}"))),
         }
     }
 

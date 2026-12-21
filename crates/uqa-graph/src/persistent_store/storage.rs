@@ -82,6 +82,28 @@ pub trait GraphWriteTransaction {
 /// No entity, membership, or adjacency collection is retained by a handle.
 /// Multi-read operations run in the caller's pinned storage transaction.
 pub trait GraphStorage: Send + Sync {
+    /// The catalog snapshot owning the relation's address map. Standalone
+    /// graph stores expose a single shared physical entity namespace.
+    fn address_catalog(&self, _graph: &str) -> Option<&dyn uqa_storage::CatalogFacade> {
+        None
+    }
+
+    /// The write view owns address changes until commit or savepoint rollback.
+    fn insert_address(
+        &self,
+        graph: &str,
+        kind: GraphEntityKind,
+        logical: u64,
+        physical: u64,
+    ) -> GraphStoreResult<()> {
+        let catalog = self.address_catalog(graph).ok_or_else(|| {
+            crate::GraphStoreError::Storage("graph address catalog unavailable".into())
+        })?;
+        uqa_storage::catalog::graph_addresses::GraphAddresses::new(catalog, graph, kind)
+            .insert(logical, physical)?;
+        Ok(())
+    }
+
     /// A selection can combine an original snapshot with private entities from another clear generation. Visit each physical namespace supplying that view without observing provider validation reads.
     fn visit_selection_namespaces(
         &self,

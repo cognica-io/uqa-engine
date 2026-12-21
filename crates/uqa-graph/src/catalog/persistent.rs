@@ -47,6 +47,7 @@ impl GraphCatalogInput {
                         input.checkpoint().await?;
                         retained.check()?;
                         let graph = PersistentGraphStore::catalog_image_handle(
+                            &name,
                             Arc::clone(&catalog),
                             Arc::clone(&backend),
                             &retained,

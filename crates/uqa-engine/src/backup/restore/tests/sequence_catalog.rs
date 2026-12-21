@@ -318,7 +318,9 @@ fn reused_vertex_label_ids_preserve_edges_in_full_and_incremental_backups(
             engine
                 .sql("SELECT ag_catalog.create_vlabel('reuse_edges','New')", &[])
                 .unwrap();
-            engine.sql("SELECT * FROM ag_catalog.cypher('reuse_edges',$$ CREATE (n:New) RETURN id(n) $$) AS (v ag_catalog.agtype)", &[]).unwrap();
+            let ids=engine.sql("SELECT * FROM ag_catalog.cypher('reuse_edges',$$ CREATE (n:New), (m:New) RETURN id(n),id(m) $$) AS (a ag_catalog.agtype,b ag_catalog.agtype)", &[]).unwrap().rows;
+            assert_eq!(ids[0]["a"], Value::Str("844424930131969".into()));
+            assert_eq!(ids[0]["b"], Value::Str("844424930131970".into()));
             let rows = engine
                 .sql("SELECT id FROM ag_catalog.ag_label WHERE name='New'", &[])
                 .unwrap()
@@ -326,7 +328,19 @@ fn reused_vertex_label_ids_preserve_edges_in_full_and_incremental_backups(
             assert_eq!(rows[0]["id"], Value::Int(3));
         },
         |engine| {
-            engine.sql("SELECT id::text AS edge, start_id::text AS source, end_id::text AS target FROM reuse_edges.\"KEPT\"", &[]).unwrap().rows
+            let edges=engine.sql("SELECT id::text AS edge, start_id::text AS source, end_id::text AS target FROM reuse_edges.\"KEPT\"", &[]).unwrap().rows;
+            let label=engine.sql("SELECT name::text AS label FROM ag_catalog.ag_label WHERE id = 3 AND name IN ('Old','New')",&[]).unwrap().rows;
+            let [row] = label.as_slice() else {
+                panic!("expected one live vertex label {label:?}")
+            };
+            let Value::Str(name) = &row["label"] else {
+                panic!("unexpected label name")
+            };
+            let joined=engine.sql(&format!(r#"SELECT r.id::text AS edge, a.id::text AS source, b.id::text AS target FROM reuse_edges."KEPT" r JOIN reuse_edges."{name}" a ON r.start_id=a.id JOIN reuse_edges."{name}" b ON r.end_id=b.id"#),&[]).unwrap().rows;
+            let paths=engine.sql(&format!("SELECT * FROM ag_catalog.cypher('reuse_edges',$$ MATCH (n:{name})-[r:KEPT]->(m:{name}) RETURN id(r),id(n),id(m) $$) AS (edge ag_catalog.agtype,source ag_catalog.agtype,target ag_catalog.agtype)"),&[]).unwrap().rows;
+            assert_eq!(edges, joined);
+            assert_eq!(edges, paths);
+            edges
         },
     );
     assert_eq!(before, after);
@@ -424,4 +438,155 @@ fn restored_label_defaults_preserve_the_declared_graph(#[case] provider: Provide
         assert_eq!(after[&name], origin);
     }
     assert_eq!(after["Kept"], "moved");
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn equal_graphids_keep_their_label_payloads_and_endpoints(#[case] provider: Provider) {
+    fn create(db: &crate::Engine, name: &str, first: i32) {
+        db.sql(&format!("SELECT ag_catalog.create_graph('{name}')"), &[])
+            .unwrap();
+        db.sql(&format!("SELECT * FROM ag_catalog.cypher('{name}', $$ CREATE (n:Item {{k:{first}}}), (m:Item {{k:{}}}), (n)-[r:KEPT {{k:{}}}]->(m) RETURN id(n),id(m),id(r) $$) AS (a ag_catalog.agtype,b ag_catalog.agtype,e ag_catalog.agtype)",first+1,first+2),&[]).unwrap();
+        db.sql(&format!("SELECT * FROM ag_catalog.cypher('{name}', $$ CREATE (n) RETURN id(n) $$) AS (v ag_catalog.agtype)"),&[]).unwrap();
+    }
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            create(db, "separate_a", 1);
+            create(db, "separate_b", 2);
+        },
+        |db| {
+            db.sql("SELECT ag_catalog.drop_graph('separate_a',true)", &[])
+                .unwrap();
+            create(db, "separate_a", 7);
+        },
+        |db| {
+            ["separate_a","separate_b"].map(|name|{
+            db.graph_with(name, |store|{
+                use uqa_graph::GraphStore as _;
+                let vertex = |entry| uqa_graph::make_graphid(3,entry).unwrap();
+                let edge = |entry| uqa_graph::make_graphid(4,entry).unwrap();
+                let owners = [name.to_owned()].into_iter().collect::<std::collections::BTreeSet<_>>();
+                assert_eq!(store.vertex_graphs(vertex(1)).unwrap(),owners);
+                assert_eq!(store.edge_graphs(edge(1)).unwrap(),owners);
+                assert_eq!(store.vertices().unwrap().len(),3);
+                assert_eq!(store.edges().unwrap().len(),1);
+                assert_eq!(store.get_vertex(vertex(1)).unwrap().unwrap().vertex_id,vertex(1));
+                let rel=store.get_edge(edge(1)).unwrap().unwrap();
+                assert_eq!((rel.edge_id,rel.source_id,rel.target_id),(edge(1),vertex(1),vertex(2)));
+                for entry in 3..=6 {
+                    assert!(store.get_vertex(vertex(entry)).unwrap().is_none());
+                    assert!(store.vertex_graphs(vertex(entry)).unwrap().is_empty());
+                }
+                for entry in 2..=3 {
+                    assert!(store.get_edge(edge(entry)).unwrap().is_none());
+                    assert!(store.edge_graphs(edge(entry)).unwrap().is_empty());
+                }
+            }).unwrap().unwrap();
+            let data=db.sql(&format!("SELECT * FROM ag_catalog.cypher('{name}', $$ MATCH (n:Item)-[r:KEPT]->(m:Item) RETURN id(n),id(m),id(r),n.k,r.k,m.k $$) AS (a ag_catalog.agtype,b ag_catalog.agtype,c ag_catalog.agtype,s ag_catalog.agtype,r ag_catalog.agtype,t ag_catalog.agtype)"),&[]).unwrap();
+            assert_eq!(data.rows.len(),1,"{name}");
+            let first=db.sql(&format!("SELECT id::text AS id FROM {name}._ag_label_vertex ORDER BY id LIMIT 1"),&[]).unwrap();
+            assert_eq!(first.rows[0]["id"],Value::Str("281474976710657".into()));
+            ["a","b","c","s","r","t"].map(|key|data.rows[0][key].clone())
+        })
+        },
+    );
+    let expected = |from, edge, to| {
+        [
+            "844424930131969",
+            "844424930131970",
+            "1125899906842625",
+            from,
+            edge,
+            to,
+        ]
+        .map(|value| Value::Str(value.into()))
+    };
+    assert_eq!(before, [expected("1", "3", "2"), expected("2", "4", "3")]);
+    assert_eq!(after, [expected("7", "9", "8"), before[1].clone()]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn direct_graph_writes_resolve_both_endpoints_in_the_selected_graph(#[case] provider: Provider) {
+    use uqa_core::{Edge, Vertex};
+    use uqa_graph::GraphStore as _;
+
+    let vertex = |entry| uqa_graph::make_graphid(3, entry).unwrap();
+    let edge = |entry| uqa_graph::make_graphid(4, entry).unwrap();
+    let connect = || Edge::new(edge(2), vertex(1), vertex(3), "KEPT");
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            for (name, pattern) in [
+                (
+                    "first_graph",
+                    "CREATE (n:Item {k:1}), (m:Item {k:2}), (n)-[r:KEPT]->(m)",
+                ),
+                ("second_graph", "CREATE (n:Item {k:3}), (n)-[r:KEPT]->(n)"),
+            ] {
+                db.sql(&format!("SELECT ag_catalog.create_graph('{name}')"), &[])
+                    .unwrap();
+                db.sql(&format!("SELECT * FROM ag_catalog.cypher('{name}', $$ {pattern} RETURN id(n) $$) AS (v ag_catalog.agtype)"),&[]).unwrap();
+            }
+        },
+        |db| {
+            let graph = "second_graph";
+            assert!(db.add_graph_edge(connect(), graph).is_err());
+            db.sql("BEGIN", &[]).unwrap();
+            for (entry, k) in [(3, 13), (2, 12)] {
+                let mut item = Vertex::new(vertex(entry), "Item");
+                item.properties.insert("k".into(), Value::Int(k));
+                db.add_graph_vertex(item, graph).unwrap();
+            }
+            db.add_graph_edge(connect(), graph).unwrap();
+            db.sql("COMMIT", &[]).unwrap();
+        },
+        |db| {
+            ["first_graph", "second_graph"].map(|name| {
+                db.graph_with(name, |store| {
+                    let vertices = store
+                        .vertices()
+                        .unwrap()
+                        .into_values()
+                        .map(|v| (v.vertex_id, v.properties["k"].clone()))
+                        .collect::<Vec<_>>();
+                    let edges = store
+                        .edges()
+                        .unwrap()
+                        .into_values()
+                        .map(|e| (e.edge_id, e.source_id, e.target_id))
+                        .collect::<Vec<_>>();
+                    (vertices, edges)
+                })
+                .unwrap()
+                .unwrap()
+            })
+        },
+    );
+    let item = |id, k| (vertex(id), Value::Int(k));
+    let link = |id, to| (edge(id), vertex(1), vertex(to));
+    assert_eq!(
+        before,
+        [
+            (vec![item(1, 1), item(2, 2)], vec![link(1, 2)]),
+            (vec![item(1, 3)], vec![link(1, 1)])
+        ]
+    );
+    assert_eq!(
+        after,
+        [
+            before[0].clone(),
+            (
+                vec![item(1, 3), item(2, 12), item(3, 13)],
+                vec![link(1, 1), link(2, 3)]
+            )
+        ]
+    );
 }

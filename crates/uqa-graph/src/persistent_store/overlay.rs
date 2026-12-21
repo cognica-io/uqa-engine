@@ -21,6 +21,7 @@ struct Changes {
     edges: BTreeSet<u64>,
     graphs: BTreeSet<String>,
     registries: BTreeSet<String>,
+    addresses: BTreeSet<String>,
 }
 impl Changes {
     fn ids(&self, kind: GraphEntityKind) -> &BTreeSet<u64> {
@@ -56,6 +57,17 @@ impl OverlayGraphStorage {
         }
     }
 
+    fn registry_source(&self, graph: &str) -> &dyn GraphStorage {
+        let state = self.state.lock();
+        if state.write_depth > 0
+            || state.changes.registries.contains(graph)
+            || state.changes.graphs.contains(graph)
+        {
+            self.write.storage.as_ref()
+        } else {
+            self.read.storage.as_ref()
+        }
+    }
     fn changed(&self, kind: GraphEntityKind, id: u64) -> bool {
         self.state.lock().changes.ids(kind).contains(&id)
     }
@@ -223,7 +235,8 @@ impl GraphStorage for OverlayGraphStorage {
         (state.changes.vertices.is_empty()
             && state.changes.edges.is_empty()
             && state.changes.graphs.is_empty()
-            && state.changes.registries.is_empty())
+            && state.changes.registries.is_empty()
+            && state.changes.addresses.is_empty())
         .then(|| self.read.clone())
     }
     fn fork_overlay(&self) -> Option<Arc<dyn GraphStorage>> {
@@ -292,16 +305,27 @@ impl GraphStorage for OverlayGraphStorage {
         Ok(())
     }
     fn registry(&self, graph: &str) -> GraphStoreResult<GraphLabelRegistry> {
-        let state = self.state.lock();
-        let live = state.write_depth > 0
-            || state.changes.registries.contains(graph)
-            || state.changes.graphs.contains(graph);
-        drop(state);
-        if live {
-            self.write.storage.registry(graph)
+        self.registry_source(graph).registry(graph)
+    }
+    fn address_catalog(&self, graph: &str) -> Option<&dyn uqa_storage::CatalogFacade> {
+        if self.state.lock().changes.addresses.contains(graph) {
+            self.write.storage.address_catalog(graph)
         } else {
-            self.read.storage.registry(graph)
+            self.registry_source(graph).address_catalog(graph)
         }
+    }
+    fn insert_address(
+        &self,
+        graph: &str,
+        kind: GraphEntityKind,
+        logical: u64,
+        physical: u64,
+    ) -> GraphStoreResult<()> {
+        self.write
+            .storage
+            .insert_address(graph, kind, logical, physical)?;
+        self.state.lock().changes.addresses.insert(graph.to_owned());
+        Ok(())
     }
     fn save_registry(&self, graph: &str, registry: &GraphLabelRegistry) -> GraphStoreResult<()> {
         let current = self.write.storage.registry(graph)?;

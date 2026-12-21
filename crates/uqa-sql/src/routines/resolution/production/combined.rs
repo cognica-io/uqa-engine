@@ -62,6 +62,34 @@ impl RankedFunctionMatch for Candidate<'_> {
     }
 }
 
+fn builtin_scope(
+    resolver: &RoutineOverloadContext<'_>,
+    name: &str,
+    builtins: &[BuiltinFunctionOverload],
+    control: &ProductionControl<'_>,
+) -> Result<(&'static str, bool), SQLError> {
+    let namespace = builtins
+        .first()
+        .and_then(|declaration| {
+            crate::catalog::builtin_routines::AGEFunction::bound(declaration.oid)
+        })
+        .map_or(crate::catalog::PG_CATALOG_SCHEMA, |_| {
+            crate::catalog::AG_CATALOG_SCHEMA
+        });
+    let visible = namespace == crate::catalog::PG_CATALOG_SCHEMA
+        || uqa_core::RelationIdentity::borrowed_reference(name).is_some_and(|r| r.schema.is_some())
+        || resolver
+            .catalog
+            .routine_schema_positions(
+                uqa_core::RelationName::decoded(namespace),
+                namespace,
+                control,
+            )?
+            .1
+            .is_some();
+    Ok((namespace, visible))
+}
+
 pub(in crate::routines::resolution) fn resolve(
     resolver: &RoutineOverloadContext<'_>,
     name: &str,
@@ -91,10 +119,11 @@ pub(in crate::routines::resolution) fn resolve(
         control,
     )?;
     drop(overloads);
+    let (namespace, visible) = builtin_scope(resolver, name, builtins, control)?;
     let mut builtin_candidates = Candidates::new(control);
     for builtin in builtins {
         control.check()?;
-        if builtin_name_matches(name, &builtin.name) {
+        if visible && builtin_name_matches(name, &builtin.name) {
             if let Some(signature) = match_builtin_with_control(
                 builtin,
                 call,
@@ -114,6 +143,7 @@ pub(in crate::routines::resolution) fn resolve(
         resolver,
         &mut users,
         &mut builtin_candidates,
+        namespace,
         call.explicit_variadic,
         control,
     )?;
@@ -198,19 +228,31 @@ fn shadow(
     resolver: &RoutineOverloadContext<'_>,
     users: &mut RankingCandidates<RoutineMatch>,
     builtins: &mut RankingCandidates<Candidate<'_>>,
+    namespace: &str,
     explicit_variadic: bool,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     let mut precedes = ProductionVec::new(*control);
     for candidate in &users.values {
         control.check()?;
-        let mut precedence = resolver.user_function_precedes_pg_catalog_with_control(
-            &candidate.function.def.name,
-            control,
-        )?;
+        let schema = uqa_core::RelationIdentity::borrowed_reference(&candidate.function.def.name)
+            .and_then(|name| name.schema);
+        let mut precedence = if namespace == crate::catalog::PG_CATALOG_SCHEMA {
+            resolver.user_function_precedes_pg_catalog_with_control(
+                &candidate.function.def.name,
+                control,
+            )?
+        } else if let Some(schema) = schema {
+            let (user, builtin) = resolver
+                .catalog
+                .routine_schema_positions(schema, namespace, control)?;
+            user.zip(builtin).is_some_and(|(lhs, rhs)| lhs < rhs)
+        } else {
+            false
+        };
         if !precedence
             && !explicit_variadic
-            && candidate.function.def.name.starts_with("pg_catalog.")
+            && schema == Some(uqa_core::RelationName::decoded(namespace))
             && matches!(
                 candidate.invocation.variadic_mode,
                 crate::ast::RoutineVariadicMode::None

@@ -175,7 +175,8 @@ impl BuiltinRoutineCatalogEntry {
 
     pub(crate) const fn has_variadic_any(self) -> bool {
         matches!(self.argument_types.last(), Some(&oid) if oid == crate::ast::ExpressionPseudoType::Any as i64)
-            && (NullCount::by_oid(self.oid).is_some()
+            && (self.oid == AGEFunction::Map.oid()
+                || NullCount::by_oid(self.oid).is_some()
                 || TextOutputFunction::by_oid(self.oid).is_some()
                 || matches!(ValueOutput::by_oid(self.oid), Some(ValueOutput::JSON(_))))
     }
@@ -447,7 +448,9 @@ mod records;
 mod regular_expressions;
 mod scalar;
 pub(crate) use scalar::POINT;
+mod age;
 mod scalar_signatures;
+pub use age::AGEFunction;
 mod sequences;
 pub use sequences::SequenceFunction;
 pub(crate) use sequences::NEXTVAL;
@@ -708,6 +711,12 @@ pub fn bootstrap_routines_named(name: &str) -> &'static [&'static BuiltinRoutine
     let start = ROUTINES.partition_point(|row| row.name < name);
     let matches = ROUTINES[start..].partition_point(|row| row.name == name);
     &ROUTINES[start..start + matches]
+}
+
+/// Resolve a selected declaration in any built-in namespace. Only
+/// unqualified lookup needs the session's search path.
+pub(crate) fn selected_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+    bootstrap_routine_by_oid(oid).or_else(|| AGEFunction::entry_by_oid(oid))
 }
 
 /// Read a bootstrap routine by its catalog OID.

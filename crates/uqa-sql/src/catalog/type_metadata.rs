@@ -316,6 +316,9 @@ pub(crate) fn builtin_routine_type_with_control(
     } else if let Some(element) = builtin_array_element(oid) {
         ColumnType::array_with_control(element.clone_with_control(control)?, control)?
     } else {
+        if let Some(ty) = super::system_catalog_domain_with_control(oid, control)? {
+            return Ok(Some(ty));
+        }
         let Some(name) = routine_pseudo_type_name(i64::from(oid)).or_else(|| {
             super::operators::OperandType::from_oid(oid)
                 .filter(|ty| *ty != super::operators::OperandType::Absent)

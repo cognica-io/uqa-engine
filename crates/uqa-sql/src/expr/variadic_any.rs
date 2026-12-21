@@ -77,9 +77,30 @@ pub(super) fn visit_elements<'a, E>(
 /// Expand the final explicit `VARIADIC` argument of a `VARIADIC "any"` built-in. Other calls keep their arguments.
 pub fn expand_variadic_any(
     name: &str,
+    arguments: Vec<(Option<String>, Value)>,
+) -> Result<VariadicAnyArguments> {
+    expand_selected(name, None, arguments)
+}
+
+/// The first argument accepting an uncoerced variadic value, if any.
+pub fn first_variadic_argument(binding: &crate::ast::FunctionBinding) -> Option<usize> {
+    let oid = binding.builtin_oid?;
+    crate::catalog::builtin_routines::selected_routine_by_oid(i64::from(oid.get()))
+        .filter(|entry| entry.has_variadic_any())
+        .and_then(|entry| entry.argument_types.len().checked_sub(1))
+}
+
+/// A bound call expands only the signature selected by analysis.
+pub fn expand_selected(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
     mut arguments: Vec<(Option<String>, Value)>,
 ) -> Result<VariadicAnyArguments> {
-    let Some(fixed) = fixed_parameters(name) else {
+    let fixed = match binding {
+        Some(selected) if selected.builtin_oid.is_some() => first_variadic_argument(selected),
+        _ => fixed_parameters(name),
+    };
+    let Some(fixed) = fixed else {
         return Ok(VariadicAnyArguments::Arguments(arguments));
     };
     if arguments.len() != fixed + 1 {
@@ -98,8 +119,13 @@ pub fn expand_variadic_any(
     }
     match variadic {
         Value::Null
-            if crate::catalog::builtin_routines::TextOutputFunction::named(name)
-                == Some(crate::catalog::builtin_routines::TextOutputFunction::Format) =>
+            if binding.map_or_else(
+                || crate::catalog::builtin_routines::TextOutputFunction::named(name),
+                |bound| match bound.dispatch {
+                    Some(crate::ast::FunctionDispatch::TextOutput(operation)) => Some(operation),
+                    _ => None,
+                },
+            ) == Some(crate::catalog::builtin_routines::TextOutputFunction::Format) =>
         {
             Ok(VariadicAnyArguments::Arguments(arguments))
         }

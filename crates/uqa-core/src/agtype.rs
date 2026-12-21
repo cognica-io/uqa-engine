@@ -21,6 +21,32 @@
 //! edges, and paths survive `WITH` projections, `collect(...)`, and
 //! map/list nesting without a dedicated enum variant in `uqa_core`.
 
+pub mod graphid;
+
+/// SQL representation produced by a Cypher expression before conversion
+/// to a column in the caller's record definition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CypherResultType {
+    AGType,
+    GraphID,
+    Vertex,
+    Edge,
+    Boolean,
+}
+
+impl CypherResultType {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::AGType => "agtype",
+            Self::GraphID => "graphid",
+            Self::Vertex => "vertex",
+            Self::Edge => "edge",
+            Self::Boolean => "boolean",
+        }
+    }
+}
+
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -260,25 +286,74 @@ pub fn render(value: &Value) -> String {
     out
 }
 
-fn render_into(value: &Value, out: &mut String) {
-    match entity_kind(value) {
-        Some(EntityKind::Vertex) => {
-            render_entity_body(value, &["id", "label", "properties"], out);
-            out.push_str("::vertex");
+/// Render an object in AGE key order. Nested SQL agtype values already
+/// carry their canonical representation, so the caller renders each field.
+pub fn render_object<T>(map: &BTreeMap<String, T>, field: impl Fn(&T, &mut String)) -> String {
+    let mut out = String::new();
+    object_into(map, &mut out, field);
+    out
+}
+
+fn object_into<T>(map: &BTreeMap<String, T>, out: &mut String, field: impl Fn(&T, &mut String)) {
+    out.push('{');
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort_by(|a, b| jsonb_key_cmp(a, b));
+    for (i, key) in keys.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
         }
-        Some(EntityKind::Edge) => {
-            render_entity_body(
-                value,
-                &["id", "label", "end_id", "start_id", "properties"],
-                out,
-            );
-            out.push_str("::edge");
+        render_json_string(key, out);
+        out.push_str(": ");
+        field(&map[*key], out);
+    }
+    out.push('}');
+}
+
+/// Append the canonical agtype representation to an existing value.
+pub fn render_into(value: &Value, out: &mut String) {
+    Format::AGType.append(value, out);
+}
+
+/// JSON has the same field order and escaping as agtype. It has no
+/// entity or numeric annotations, including in nested values.
+#[must_use]
+pub fn render_json(value: &Value) -> String {
+    let mut out = String::new();
+    Format::JSON.append(value, &mut out);
+    out
+}
+
+impl EntityKind {
+    /// Composite column order shared by the AGE converters.
+    pub const fn fields(self) -> &'static [&'static str] {
+        match self {
+            Self::Vertex => &["id", "label", "properties"],
+            Self::Edge => &["id", "label", "end_id", "start_id", "properties"],
+            Self::Path => &["elements"],
         }
-        Some(EntityKind::Path) => {
-            render_sequence(path_elements(value).unwrap_or_default(), out);
-            out.push_str("::path");
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    AGType,
+    JSON,
+}
+
+impl Format {
+    fn append(self, value: &Value, out: &mut String) {
+        let Some(kind) = entity_kind(value) else {
+            self.plain(value, out);
+            return;
+        };
+        match kind {
+            EntityKind::Vertex | EntityKind::Edge => self.entity_body(value, kind.fields(), out),
+            EntityKind::Path => self.sequence(path_elements(value).unwrap_or_default(), out),
         }
-        None => render_plain_into(value, out),
+        if self == Self::AGType {
+            out.push_str("::");
+            out.push_str(agtype_type_name(value));
+        }
     }
 }
 
@@ -292,131 +367,123 @@ fn hex_text(bytes: &[u8]) -> Value {
     Value::Str(hex)
 }
 
-fn render_plain_into(value: &Value, out: &mut String) {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Void => render_json_string("", out),
-        Value::Bool(true) => out.push_str("true"),
-        Value::Bool(false) => out.push_str("false"),
-        Value::Int(n) => out.push_str(&n.to_string()),
-        Value::Float(f) => out.push_str(&format_float_agtype(*f)),
-        Value::Decimal(d) => {
-            out.push_str(&d.to_sql_string());
-            out.push_str("::numeric");
-        }
-        Value::Str(s) => render_json_string(s, out),
-        Value::FixedChar(s) => render_json_string(s.trim_end_matches(' '), out),
-        Value::Bytes(b) => render_json_string(&String::from_utf8_lossy(b), out),
-        Value::TupleIdentifier(value) => render_json_string(&value.to_string(), out),
-        Value::LogSequenceNumber(value) => render_json_string(&value.to_string(), out),
-        Value::BitString(_) => out.push_str(
-            &serde_json::to_string(value).expect("canonical bit values serialize as tagged JSON"),
-        ),
-        Value::Temporal(t) => render_json_string(&t.to_sql_string(), out),
-        Value::Extension(value) => {
-            let identity = value.identity();
-            render_plain_into(
-                &Value::Map(BTreeMap::from([
-                    ("$uqa_type".into(), Value::Str("extension".into())),
-                    (
-                        "database".into(),
-                        hex_text(&identity.ty.database().as_bytes()),
-                    ),
-                    ("object".into(), hex_text(&identity.ty.object())),
-                    (
-                        "format".into(),
-                        Value::Int(i64::from(identity.format.get())),
-                    ),
-                    ("hex".into(), hex_text(value.payload())),
-                ])),
-                out,
-            );
-        }
-        Value::Datum(datum) => {
-            render_plain_into(
-                &Value::Map(BTreeMap::from([
-                    ("$uqa_type".into(), Value::Str("datum".into())),
-                    ("type_oid".into(), Value::Int(i64::from(datum.type_oid()))),
-                    ("offset".into(), Value::Int(i64::from(datum.offset()))),
-                    ("hex".into(), hex_text(datum.bytes())),
-                ])),
-                out,
-            );
-        }
-        Value::Json(text) | Value::JsonB(text) => out.push_str(text),
-        Value::Array(array) => render_sequence(array.elements(), out),
-        Value::LegacyVector(vector) => render_sequence(vector.elements(), out),
-        Value::List(items) => render_sequence(items, out),
-        Value::Row(items) => render_sequence(items.values(), out),
-        Value::Record(fields) => {
-            out.push('{');
-            for (index, (name, value)) in fields.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
+impl Format {
+    fn plain(self, value: &Value, out: &mut String) {
+        match value {
+            Value::Null => out.push_str("null"),
+            Value::Void => render_json_string("", out),
+            Value::Bool(true) => out.push_str("true"),
+            Value::Bool(false) => out.push_str("false"),
+            Value::Int(n) => out.push_str(&n.to_string()),
+            Value::Float(f) => out.push_str(&format_float_agtype(*f)),
+            Value::Decimal(d) => {
+                out.push_str(&d.to_sql_string());
+                if self == Self::AGType {
+                    out.push_str("::numeric");
                 }
-                render_json_string(name, out);
-                out.push_str(": ");
-                render_into(value, out);
             }
-            out.push('}');
-        }
-        Value::Map(map) => {
-            out.push('{');
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort_by(|a, b| jsonb_key_cmp(a, b));
-            for (i, key) in keys.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
+            Value::Str(s) => render_json_string(s, out),
+            Value::FixedChar(s) => render_json_string(s.trim_end_matches(' '), out),
+            Value::Bytes(b) => render_json_string(&String::from_utf8_lossy(b), out),
+            Value::TupleIdentifier(value) => render_json_string(&value.to_string(), out),
+            Value::LogSequenceNumber(value) => render_json_string(&value.to_string(), out),
+            Value::BitString(_) => out.push_str(
+                &serde_json::to_string(value)
+                    .expect("canonical bit values serialize as tagged JSON"),
+            ),
+            Value::Temporal(t) => render_json_string(&t.to_sql_string(), out),
+            Value::Extension(value) => {
+                let identity = value.identity();
+                self.plain(
+                    &Value::Map(BTreeMap::from([
+                        ("$uqa_type".into(), Value::Str("extension".into())),
+                        (
+                            "database".into(),
+                            hex_text(&identity.ty.database().as_bytes()),
+                        ),
+                        ("object".into(), hex_text(&identity.ty.object())),
+                        (
+                            "format".into(),
+                            Value::Int(i64::from(identity.format.get())),
+                        ),
+                        ("hex".into(), hex_text(value.payload())),
+                    ])),
+                    out,
+                );
+            }
+            Value::Datum(datum) => {
+                self.plain(
+                    &Value::Map(BTreeMap::from([
+                        ("$uqa_type".into(), Value::Str("datum".into())),
+                        ("type_oid".into(), Value::Int(i64::from(datum.type_oid()))),
+                        ("offset".into(), Value::Int(i64::from(datum.offset()))),
+                        ("hex".into(), hex_text(datum.bytes())),
+                    ])),
+                    out,
+                );
+            }
+            Value::Json(text) | Value::JsonB(text) => out.push_str(text),
+            Value::Array(array) => self.sequence(array.elements(), out),
+            Value::LegacyVector(vector) => self.sequence(vector.elements(), out),
+            Value::List(items) => self.sequence(items, out),
+            Value::Row(items) => self.sequence(items.values(), out),
+            Value::Record(fields) => {
+                out.push('{');
+                for (index, (name, value)) in fields.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str(", ");
+                    }
+                    render_json_string(name, out);
+                    out.push_str(": ");
+                    self.append(value, out);
                 }
-                render_json_string(key, out);
-                out.push_str(": ");
-                render_into(&map[*key], out);
+                out.push('}');
             }
-            out.push('}');
-        }
-        // Label text belongs to the SQL catalog, so a raw carrier renders as its serialized tagged object rather than an invented label.
-        Value::Enum(value) => {
-            let fields = BTreeMap::from([
-                ("$uqa_type".to_owned(), Value::Str("enum".into())),
-                ("key".to_owned(), Value::Str(value.key().to_hex())),
-                (
-                    "type_oid".to_owned(),
-                    Value::Int(i64::from(value.type_oid())),
-                ),
-            ]);
-            render_into(&Value::Map(fields), out);
+            Value::Map(map) => object_into(map, out, |v, o| self.append(v, o)),
+            // Label text belongs to the SQL catalog, so a raw carrier renders as its serialized tagged object rather than an invented label.
+            Value::Enum(value) => {
+                let fields = BTreeMap::from([
+                    ("$uqa_type".to_owned(), Value::Str("enum".into())),
+                    ("key".to_owned(), Value::Str(value.key().to_hex())),
+                    (
+                        "type_oid".to_owned(),
+                        Value::Int(i64::from(value.type_oid())),
+                    ),
+                ]);
+                self.append(&Value::Map(fields), out);
+            }
         }
     }
-}
 
-/// Render list-shaped values as `[a, b, ...]`.
-fn render_sequence(items: &[Value], out: &mut String) {
-    out.push('[');
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push_str(", ");
+    /// Render list-shaped values as `[a, b, ...]`.
+    fn sequence(self, items: &[Value], out: &mut String) {
+        out.push('[');
+        for (index, item) in items.iter().enumerate() {
+            if index > 0 {
+                out.push_str(", ");
+            }
+            self.append(item, out);
         }
-        render_into(item, out);
+        out.push(']');
     }
-    out.push(']');
-}
 
-/// Render vertex / edge envelope bodies with AGE's fixed field order
-/// (which coincides with JSONB key ordering for these field names).
-fn render_entity_body(value: &Value, fields: &[&str], out: &mut String) {
-    let Value::Map(map) = value else {
-        return;
-    };
-    out.push('{');
-    for (i, field) in fields.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
+    /// Render vertex / edge envelope bodies with AGE's fixed field order
+    /// (which coincides with JSONB key ordering for these field names).
+    fn entity_body(self, value: &Value, fields: &[&str], out: &mut String) {
+        let Value::Map(map) = value else {
+            return;
+        };
+        out.push('{');
+        for (i, field) in fields.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            render_json_string(field, out);
+            out.push_str(": ");
+            self.append(map.get(*field).unwrap_or(&Value::Null), out);
         }
-        render_json_string(field, out);
-        out.push_str(": ");
-        render_into(map.get(*field).unwrap_or(&Value::Null), out);
+        out.push('}');
     }
-    out.push('}');
 }
 
 /// JSONB object-key ordering: shorter keys first, ties bytewise.

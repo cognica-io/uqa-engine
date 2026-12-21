@@ -7,8 +7,8 @@
 //! Shared Cypher value, sorting, aggregate, arithmetic, and string helpers.
 
 use super::{
-    agtype, exact_i64_to_f64, usize_to_i64, CypherError, CypherExpr, OrderByItem, PathElement,
-    PathPattern, ReturnItem, Value,
+    agtype, exact_i64_to_f64, usize_to_i64, CypherError, CypherExpr, OrderByItem, PathPattern,
+    Value,
 };
 
 // ------------------------------------------------------------------
@@ -47,27 +47,11 @@ pub(super) fn validated_path_elements(value: &Value) -> Result<&[Value], CypherE
 /// Variables declared by a set of path patterns (node, relationship,
 /// and path variables), used to pad OPTIONAL MATCH misses with nulls.
 pub(super) fn pattern_variables(patterns: &[PathPattern]) -> Vec<String> {
-    let mut vars = Vec::new();
-    for pattern in patterns {
-        if let Some(v) = &pattern.variable {
-            vars.push(v.clone());
-        }
-        for element in &pattern.elements {
-            match element {
-                PathElement::Node(np) => {
-                    if let Some(v) = &np.variable {
-                        vars.push(v.clone());
-                    }
-                }
-                PathElement::Rel(rp) => {
-                    if let Some(v) = &rp.variable {
-                        vars.push(v.clone());
-                    }
-                }
-            }
-        }
-    }
-    vars
+    patterns
+        .iter()
+        .flat_map(PathPattern::variables)
+        .map(|(name, _)| name.to_owned())
+        .collect()
 }
 
 pub(super) fn null_or_bool(lhs: &Value, rhs: &Value, result: bool) -> Value {
@@ -95,31 +79,12 @@ pub(super) fn sort_keyed<R>(keyed: &mut [(Vec<Value>, R)], order: &[OrderByItem]
     });
 }
 
-pub(super) fn return_label(item: &ReturnItem, position: usize) -> String {
-    if let Some(alias) = &item.alias {
-        return alias.clone();
-    }
-    match &item.expr {
-        CypherExpr::Variable(v) => v.name.clone(),
-        CypherExpr::PropertyAccess(p) => format!("{}.{}", p.variable, p.keys.join(".")),
-        CypherExpr::FunctionCall(f) => f.name.clone(),
-        _ => format!("expr_{position}"),
-    }
-}
-
 pub(super) fn is_aggregate(expr: &CypherExpr) -> bool {
     if let CypherExpr::FunctionCall(fc) = expr {
-        is_aggregate_name(&fc.name)
+        fc.operation.is_aggregate()
     } else {
         false
     }
-}
-
-pub(super) fn is_aggregate_name(name: &str) -> bool {
-    matches!(
-        name.to_lowercase().as_str(),
-        "count" | "sum" | "avg" | "min" | "max" | "collect"
-    )
 }
 
 pub(super) fn number_as_f64(v: &Value) -> Result<Option<f64>, CypherError> {

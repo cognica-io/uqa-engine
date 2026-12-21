@@ -130,7 +130,7 @@ fn labels_and_renames_persist_across_reopen() {
     );
     let ids = exec(
         &engine,
-        "SELECT * FROM cypher('durable', $$ MATCH (n:Empty) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('durable', $$ MATCH (n:Empty) RETURN id(n) $$) AS (id graphid)",
     );
     assert_eq!(ids.rows.len(), 1);
     assert_eq!(int(ids.rows[0].get("id")), (3_i64 << 48) | 2);
@@ -214,4 +214,149 @@ fn renamed_label_defaults_resolve_the_captured_graph_after_reopen(#[case] provid
         scalar(&db, r#"SELECT COUNT(*) FROM moved."Item""#),
         Value::Int(2)
     );
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn graph_defaults_and_matched_ids_keep_their_selected_types(#[case] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &dir.path().join("typed.db"));
+    exec(&db, "SET search_path=ag_catalog,public");
+    exec(&db, "SELECT create_graph('typed')");
+    let created = scalar(
+        &db,
+        "SELECT * FROM cypher('typed', $$CREATE (n:Item {k:7}) RETURN id(n)$$) AS (v bigint)",
+    );
+    let identity = "ag_catalog._graphid(ag_catalog._label_id('typed','Item'),1)";
+    assert_eq!(scalar(&db, &format!("SELECT {identity}")), created);
+    assert_eq!(scalar(&db,"SELECT * FROM cypher('typed', $$MATCH (n:Item) WITH id(n) AS x RETURN x$$) AS (v graphid)"),created);
+    assert_eq!(
+        scalar(
+            &db,
+            "SELECT * FROM cypher('typed', $$MATCH (n:Item) RETURN n.k$$) AS (v bigint)"
+        ),
+        Value::Int(7)
+    );
+    for tail in ["", " LIMIT 0"] {
+        assert_age_error(&db,&format!("SELECT * FROM cypher('typed', $$MATCH (n:Item) RETURN id(n){tail}$$) AS (v bigint)"),"42846",r#"cannot cast type graphid to bigint for column "v""#);
+    }
+    assert_age_error(
+        &db,
+        "SELECT * FROM cypher('typed', $$MATCH (n:Item) RETURN id(n)+0$$) AS (v agtype)",
+        "42883",
+        "operator does not exist: graphid + agtype",
+    );
+    assert_eq!(
+        scalar(
+            &db,
+            "SELECT agtype_build_map('a',agtype_build_map('k',7),'n',NULL)"
+        ),
+        Value::Str(r#"{"a": {"k": 7}, "n": null}"#.into())
+    );
+    assert_age_error(
+        &db,
+        "SELECT _graphid(0,1)",
+        "22023",
+        "label_id must be 1 .. 65535",
+    );
+    exec(&db,"CREATE FUNCTION public._graphid(int,bigint) RETURNS text LANGUAGE SQL IMMUTABLE AS $$SELECT 'outside'$$");
+    exec(&db, "SET search_path=public,ag_catalog");
+    assert_eq!(
+        scalar(&db, "SELECT _graphid(1,2)"),
+        Value::Str("outside".into())
+    );
+    assert_eq!(scalar(&db, &format!("SELECT {identity}")), created);
+    exec(&db, "SET search_path=ag_catalog,public");
+    assert_eq!(
+        scalar(&db, "SELECT _graphid(_label_id('typed','Item'),1)"),
+        created
+    );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn stored_age_calls_recover_their_catalog_identity(#[case] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("persistent.db");
+    let db = crate::open_test_provider(provider, &path);
+    exec(&db, "SET search_path=ag_catalog,public");
+    exec(&db,"CREATE VIEW public.gr_ids AS SELECT _graphid(1,2) AS x, agtype_build_map('v',agtype_build_map()) AS m");
+    drop(db);
+    let db = crate::open_test_provider(provider, &path);
+    exec(&db, "SET search_path=public");
+    let definition = scalar(&db, "SELECT pg_get_viewdef('gr_ids'::regclass)");
+    assert_eq!(definition,Value::Str(" SELECT ag_catalog._graphid(1, (2)::bigint) AS x,\n    ag_catalog.agtype_build_map('v', ag_catalog.agtype_build_map()) AS m;".into()));
+    let expected = scalar(&db, "SELECT * FROM ag_catalog._graphid(1,2)");
+    assert_eq!(scalar(&db, "SELECT x FROM gr_ids"), expected);
+    assert_eq!(
+        db.sql("SELECT _graphid(1,2)", &[]).unwrap_err().sqlstate(),
+        Some("42883")
+    );
+    assert_eq!(
+        scalar(&db, "SELECT m FROM gr_ids"),
+        Value::Str(r#"{"v": {}}"#.into())
+    );
+}
+
+#[rstest::rstest]
+fn label_definition_precedes_entry_allocation(#[values(0, 1, 2, 3)] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &dir.path().join("labels.db"));
+    exec(&db, "SET search_path=ag_catalog,public");
+    exec(&db, "SELECT create_graph('ordered')");
+    exec(
+        &db,
+        "SELECT * FROM cypher('ordered', $$CREATE (:Src)-[:LINK]->(:Dst)$$) AS(v agtype)",
+    );
+    assert_eq!(
+        scalar(&db, "SELECT _label_id('ordered','LINK')"),
+        Value::Int(4)
+    );
+    assert_eq!(
+        scalar(&db, "SELECT _label_id('ordered','Dst')"),
+        Value::Int(5)
+    );
+    exec(&db,"SELECT * FROM cypher('ordered', $$MATCH (n:Src) CREATE (m:Unused) RETURN id(m)$$) AS(v agtype) LIMIT 0");
+    let sequence = |name: &str| {
+        scalar(&db,&format!("SELECT last_value FROM pg_sequences WHERE schemaname='ordered' AND sequencename='{name}_id_seq'"))
+    };
+    assert_eq!(sequence("Unused"), Value::Null);
+    assert_age_error(&db,"SELECT * FROM cypher('ordered', $$MATCH (n:Src) CREATE (m:Failed) RETURN id(n)$$) AS(v bigint)", "42846",r#"cannot cast type graphid to bigint for column "v""#);
+    assert_eq!(sequence("_label"), Value::Int(7));
+    assert_eq!(scalar(&db,"SELECT count(*) FROM pg_sequences WHERE schemaname='ordered' AND sequencename='Failed_id_seq'"),Value::Int(0));
+    exec(&db,"SELECT * FROM cypher('ordered', $$MATCH (n:Src {k:1}) CREATE (m:Empty) RETURN id(m)$$) AS(v agtype)");
+    assert_eq!(sequence("Empty"), Value::Null);
+    assert_eq!(
+        scalar(&db, "SELECT _label_id('ordered','Empty')"),
+        Value::Int(8)
+    );
+}
+
+#[rstest::rstest]
+fn sql_and_cypher_limits_control_entry_reservations(#[values(0, 1, 2, 3)] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &dir.path().join("scan.db"));
+    exec(&db, "SET search_path=ag_catalog,public");
+    exec(&db, "SELECT create_graph('scan')");
+    exec(
+        &db,
+        "SELECT * FROM cypher('scan', $$CREATE (:Source),(:Source),(:Source)$$) AS(v agtype)",
+    );
+    for (label, inner, outer, expected) in [
+        ("OuterLimit", "", "LIMIT 1", 1),
+        ("InnerLimit", "LIMIT 1", "", 1),
+        ("Exhaust", "", "", 3),
+        ("Sorted", "", "ORDER BY v LIMIT 1", 3),
+        ("InnerSort", "ORDER BY id(m) LIMIT 1", "", 3),
+        ("OffsetRows", "", "OFFSET 1 LIMIT 1", 2),
+        ("Skipped", "SKIP 1 LIMIT 1", "", 2),
+    ] {
+        exec(&db,&format!("SELECT * FROM cypher('scan', $$MATCH (n:Source) CREATE (m:{label}) RETURN id(m) {inner}$$) AS(v agtype) {outer}"));
+        assert_eq!(scalar(&db,&format!("SELECT last_value FROM pg_sequences WHERE schemaname='scan' AND sequencename='{label}_id_seq'")),Value::Int(expected),"{label}");
+    }
 }

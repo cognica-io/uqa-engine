@@ -241,7 +241,7 @@ pub(in crate::memory_store) fn observe<R: Registry>(
     let label_id = registry
         .label(label)
         .unwrap_or_else(|| graphid_label_id(id));
-    if label_id == 0 {
+    if !super::LABEL_IDS.contains(&label_id) {
         return Ok(false);
     }
     let mut changed = false;

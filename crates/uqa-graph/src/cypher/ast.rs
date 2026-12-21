@@ -36,23 +36,208 @@ pub struct Variable {
     pub name: String,
 }
 
+/// The parser selects a Cypher operation once. Function spelling is retained
+/// for the result label and diagnostics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CypherFunction {
+    Exists,
+    ID,
+    StartID,
+    EndID,
+    Label,
+    Labels,
+    Type,
+    Keys,
+    Properties,
+    StartNode,
+    EndNode,
+    Length,
+    Size,
+    Coalesce,
+    Head,
+    Last,
+    Tail,
+    Reverse,
+    ToUpper,
+    ToLower,
+    Trim,
+    LTrim,
+    RTrim,
+    Left,
+    Right,
+    Substring,
+    Split,
+    Replace,
+    ToString,
+    ToInteger,
+    ToFloat,
+    ToBoolean,
+    Abs,
+    Sign,
+    Ceil,
+    Floor,
+    Round,
+    Sqrt,
+    Log,
+    Log10,
+    Exp,
+    E,
+    Pi,
+    Range,
+    Timestamp,
+    Nodes,
+    Relationships,
+    Count,
+    Sum,
+    Avg,
+    Min,
+    Max,
+    Collect,
+    Unknown,
+}
+
+impl CypherFunction {
+    pub(super) fn parse(name: &str) -> Self {
+        match name.to_ascii_lowercase().as_str() {
+            "exists" => Self::Exists,
+            "id" => Self::ID,
+            "start_id" => Self::StartID,
+            "end_id" => Self::EndID,
+            "label" => Self::Label,
+            "labels" => Self::Labels,
+            "type" => Self::Type,
+            "keys" => Self::Keys,
+            "properties" => Self::Properties,
+            "startnode" => Self::StartNode,
+            "endnode" => Self::EndNode,
+            "length" => Self::Length,
+            "size" => Self::Size,
+            "coalesce" => Self::Coalesce,
+            "head" => Self::Head,
+            "last" => Self::Last,
+            "tail" => Self::Tail,
+            "reverse" => Self::Reverse,
+            "toupper" => Self::ToUpper,
+            "tolower" => Self::ToLower,
+            "trim" => Self::Trim,
+            "ltrim" => Self::LTrim,
+            "rtrim" => Self::RTrim,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            "substring" => Self::Substring,
+            "split" => Self::Split,
+            "replace" => Self::Replace,
+            "tostring" => Self::ToString,
+            "tointeger" => Self::ToInteger,
+            "tofloat" => Self::ToFloat,
+            "toboolean" => Self::ToBoolean,
+            "abs" => Self::Abs,
+            "sign" => Self::Sign,
+            "ceil" => Self::Ceil,
+            "floor" => Self::Floor,
+            "round" => Self::Round,
+            "sqrt" => Self::Sqrt,
+            "log" => Self::Log,
+            "log10" => Self::Log10,
+            "exp" => Self::Exp,
+            "e" => Self::E,
+            "pi" => Self::Pi,
+            "range" => Self::Range,
+            "timestamp" => Self::Timestamp,
+            "nodes" => Self::Nodes,
+            "relationships" => Self::Relationships,
+            "count" => Self::Count,
+            "sum" => Self::Sum,
+            "avg" => Self::Avg,
+            "min" => Self::Min,
+            "max" => Self::Max,
+            "collect" => Self::Collect,
+
+            _ => Self::Unknown,
+        }
+    }
+
+    pub(super) const fn is_aggregate(self) -> bool {
+        matches!(
+            self,
+            Self::Count | Self::Sum | Self::Avg | Self::Min | Self::Max | Self::Collect
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FunctionCall {
+    pub operation: CypherFunction,
     pub name: String,
     pub args: Vec<CypherExpr>,
     pub distinct: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOperator {
+    Not,
+    Negate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOperator {
+    And,
+    Or,
+    Xor,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Power,
+    Remainder,
+    Regex,
+    StartsWith,
+    EndsWith,
+    Contains,
+}
+
+impl BinaryOperator {
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::And => "AND",
+            Self::Or => "OR",
+            Self::Xor => "XOR",
+            Self::Equal => "=",
+            Self::NotEqual => "<>",
+            Self::Less => "<",
+            Self::LessEqual => "<=",
+            Self::Greater => ">",
+            Self::GreaterEqual => ">=",
+            Self::Add => "+",
+            Self::Subtract => "-",
+            Self::Multiply => "*",
+            Self::Divide => "/",
+            Self::Power => "^",
+            Self::Remainder => "%",
+            Self::Regex => "=~",
+            Self::StartsWith => "STARTS WITH",
+            Self::EndsWith => "ENDS WITH",
+            Self::Contains => "CONTAINS",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BinaryOp {
-    pub op: String,
+    pub op: BinaryOperator,
     pub left: Box<CypherExpr>,
     pub right: Box<CypherExpr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnaryOp {
-    pub op: String,
+    pub op: UnaryOperator,
     pub operand: Box<CypherExpr>,
 }
 

@@ -32,10 +32,15 @@ pub struct TableFunctionCall<'a> {
 }
 
 /// SQL-visible column metadata paired with positional table-function rows. Column names never participate in row transport, so duplicate and unnamed outputs remain distinct physical attributes.
-pub struct TableFunctionRows<C = Vec<String>> {
+pub struct ScopedTableFunctionRows<'a, C> {
     pub columns: C,
-    pub rows: crate::PhysicalProjectRows,
+    pub rows: crate::SQLRowStream<'a, crate::PhysicalRow>,
 }
+
+pub type TableFunctionRows<C = Vec<String>> = ScopedTableFunctionRows<'static, C>;
+
+/// A scan may borrow the active session until the physical source closes.
+pub type TableFunctionScan<'a> = ScopedTableFunctionRows<'a, Produced<Vec<String>>>;
 
 /// Keeps the result descriptor charged to its request until schema binding releases it.
 pub type RetainedTableFunctionRows = TableFunctionRows<Produced<Vec<String>>>;
@@ -137,13 +142,13 @@ impl TableFunctionRows {
     }
 }
 
-impl RetainedTableFunctionRows {
+impl<'a> TableFunctionScan<'a> {
     /// Release the column descriptor after checking its width. Close a mismatched scan before returning its error.
     pub(crate) fn into_rows(
         mut self,
         width: usize,
         source: impl std::fmt::Display,
-    ) -> Result<crate::PhysicalProjectRows, SQLError> {
+    ) -> Result<crate::SQLRowStream<'a, crate::PhysicalRow>, SQLError> {
         if self.columns.len() != width {
             let error = SQLError::Internal(format!(
                 "{source} produced {} columns for a {width}-column source",
@@ -153,7 +158,8 @@ impl RetainedTableFunctionRows {
         }
         Ok(self.rows)
     }
-
+}
+impl RetainedTableFunctionRows {
     fn into_uncontrolled(self) -> TableFunctionRows {
         TableFunctionRows::new(
             self.columns
@@ -262,5 +268,5 @@ mod unnest;
 pub(crate) use stream::deferred_table_function_columns_with_control;
 pub use stream::{
     build_table_function_row_stream_with_control, build_table_function_row_stream_with_row,
-    deferred_table_function_columns,
+    build_table_scan, deferred_table_function_columns,
 };

@@ -125,6 +125,18 @@ impl PersistentGraphStore {
             return Ok(());
         };
         read.control.check()?;
+        let filter = self.physical_filter(filter)?;
+        let after = if after.is_some()
+            && self
+                .graph_addresses(filter.kind)
+                .map(uqa_storage::catalog::graph_addresses::GraphAddresses::maximum_displacement)
+                .transpose()?
+                .is_some_and(|amount| amount != 0)
+        {
+            None
+        } else {
+            after
+        };
         let mut previous = None;
         self.storage.visit_selection_namespaces(&mut |namespace| {
             let object = namespace.serializable_entity_object();
@@ -159,6 +171,7 @@ impl PersistentGraphStore {
             return Ok(());
         };
         read.control.check()?;
+        let id = self.physical_id(kind, id)?;
         let namespace = self
             .storage
             .entity_observation_namespace(kind, id)?
@@ -203,6 +216,7 @@ impl PersistentGraphStore {
     pub(super) fn observe_entity(&self, kind: GraphEntityKind, id: u64) -> GraphStoreResult<()> {
         if let Some(read) = &self.read {
             read.control.check()?;
+            let id = self.physical_id(kind, id)?;
             let namespace = self
                 .storage
                 .entity_observation_namespace(kind, id)?

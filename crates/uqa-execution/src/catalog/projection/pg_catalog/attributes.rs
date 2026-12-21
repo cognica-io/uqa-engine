@@ -380,6 +380,7 @@ pub fn build_pg_attrdef(
             request,
         )?;
     }
+    super::super::ag_catalog::append_age_defaults(catalog, request, &mut out)?;
     Ok(out)
 }
 

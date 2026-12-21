@@ -32,6 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Each Apache AGE label allocates graph IDs independently. Graphs can store different vertices and edges under the same ID. Reusing a label number starts a new sequence and preserves existing edge endpoints through full and incremental restores.
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.

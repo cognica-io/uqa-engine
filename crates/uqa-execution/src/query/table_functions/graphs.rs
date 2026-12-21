@@ -7,8 +7,7 @@
 //! Graph table-function plans and their physical result rows.
 
 use super::{
-    context::TableFunctionContext, ResultColumns, RetainedTableFunctionRows, TableFunctionCall,
-    TableFunctionRows,
+    context::TableFunctionContext, ResultColumns, RetainedTableFunctionRows, TableFunctionRows,
 };
 use crate::operator_tree::runtime::{execute_tree, expect_posting_output, TreeExecutionContext};
 use uqa_core::{ScoredEntry, Value};
@@ -20,22 +19,11 @@ use uqa_sql::{
 
 pub(super) fn build_rows(
     context: &TableFunctionContext<'_>,
-    call: TableFunctionCall<'_>,
     lower: &str,
     evaluated: &[Value],
     names: ResultColumns<'_>,
 ) -> Result<RetainedTableFunctionRows, SQLError> {
-    let TableFunctionCall {
-        args,
-        column_aliases,
-        column_types,
-        ..
-    } = call;
-    let columns = if lower == "cypher" {
-        names.resolve(column_aliases)?
-    } else {
-        names.builtin(lower)?
-    };
+    let columns = names.builtin(lower)?;
     let mut out = Vec::new();
     match lower {
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
@@ -60,17 +48,6 @@ pub(super) fn build_rows(
             }
             Ok(TableFunctionRows::materialized(columns, out))
         }
-        "cypher" => Ok(TableFunctionRows::materialized(
-            columns,
-            crate::query::cypher::build_rows_with_catalog(
-                context.cypher,
-                args,
-                evaluated,
-                column_aliases,
-                column_types,
-                Some(context.eval_hook),
-            )?,
-        )),
         "rpq" => {
             let (expr_str, start, graph) =
                 graph_functions::regular_path_arguments(context.graph_names, evaluated)?;

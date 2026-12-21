@@ -11,20 +11,22 @@ pub mod executor;
 mod labels;
 pub mod lexer;
 pub mod parser;
+mod result_types;
 pub mod writer;
 
 pub use ast::{
-    BinaryOp, CaseExpr, CreateClause, CypherClause, CypherExpr, CypherQuery, DeleteClause,
-    FunctionCall, InList, IsNotNull, IsNull, ListComprehension, ListIndex, ListLiteral, ListSlice,
-    Literal, MapLiteral, MatchClause, MergeClause, NodePattern, OrderByItem, Parameter,
-    PathElement, PathPattern, PropertyAccess, RelDirection, RelPattern, ReturnClause, ReturnItem,
-    SetClause, SetItem, SetOperator, UnaryOp, UnwindClause, Variable, WithClause,
+    BinaryOp, BinaryOperator, CaseExpr, CreateClause, CypherClause, CypherExpr, CypherFunction,
+    CypherQuery, DeleteClause, FunctionCall, InList, IsNotNull, IsNull, ListComprehension,
+    ListIndex, ListLiteral, ListSlice, Literal, MapLiteral, MatchClause, MergeClause, NodePattern,
+    OrderByItem, Parameter, PathElement, PathPattern, PropertyAccess, RelDirection, RelPattern,
+    ReturnClause, ReturnItem, SetClause, SetItem, SetOperator, UnaryOp, UnaryOperator,
+    UnwindClause, Variable, WithClause,
 };
 pub use executor::{Binding, BindingRow, CypherError, CypherExecutor, ResultRow};
 pub use labels::validate_default_label_relations;
 pub use lexer::{tokenize, LexError, Token, TokenKind};
 pub use parser::{parse_cypher, ParseError};
-pub use writer::CypherWriter;
+pub use writer::{CypherWriter, WriteCursor};
 
 /// `PostgreSQL` diagnostic fields for an AGE expression or literal.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -166,6 +166,31 @@ impl uqa_execution::query::set_projection::SetFunctionRuntime for ScopedEngineHo
         )
     }
 
+    fn table_source_rows<'a>(
+        self: std::sync::Arc<Self>,
+        call: TableFunctionCall<'_>,
+        params: &[SQLParam],
+        row: Option<&uqa_execution::OwnedPhysicalRow>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::query::table_functions::TableFunctionScan<'a>, SQLError>
+    where
+        Self: 'a,
+    {
+        let context = self.engine.table_function_context(
+            params,
+            self.as_ref(),
+            self.as_ref(),
+            self.ctes.scalar_subqueries(),
+        );
+        uqa_execution::query::table_functions::build_table_scan(
+            &context,
+            call,
+            row,
+            control,
+            Some(self.engine),
+        )
+    }
+
     fn table_function_rows_with_control(
         &self,
         call: TableFunctionCall<'_>,

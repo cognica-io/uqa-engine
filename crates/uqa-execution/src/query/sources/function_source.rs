@@ -492,7 +492,7 @@ fn function_rows<'a>(
         return Ok((columns, rows, Some(prepared)));
     }
     let output =
-        hook.table_function_rows_with_control(call, params, outer_row.as_ref(), control)?;
+        std::sync::Arc::clone(hook).table_source_rows(call, params, outer_row.as_ref(), control)?;
     Ok((output.columns, output.rows, None))
 }
 

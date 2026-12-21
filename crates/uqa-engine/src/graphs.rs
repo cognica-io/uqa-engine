@@ -571,7 +571,7 @@ impl Engine {
         } else if let Some(overlay) = &self.session.state.read().graph_overlay {
             overlay.names.contains(name).then(|| {
                 std::sync::Arc::new(uqa_graph::GraphStoreHandle::Persistent(
-                    overlay.store.as_ref().clone(),
+                    overlay.store.as_ref().clone().in_graph(name),
                 ))
             })
         } else {
@@ -677,6 +677,10 @@ impl Engine {
     /// This wires the full `CREATE` / `MERGE` / `SET` / `DELETE` /
     /// `UNWIND` surface through to the selected storage backend. The named graph is
     /// auto-created on first use.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "Keep the public owned-parameter API while SQL cursors borrow their parameters across pulls"
+    )]
     pub fn run_cypher(
         &self,
         graph: &str,
@@ -684,12 +688,27 @@ impl Engine {
         params: BTreeMap<String, Value>,
     ) -> Result<(Vec<String>, Vec<uqa_graph::cypher::ResultRow>), uqa_graph::cypher::CypherError>
     {
+        self.run_parsed_cypher(
+            graph,
+            &uqa_graph::cypher::parse_cypher(query)?,
+            &params,
+            None,
+        )
+    }
+
+    pub(crate) fn run_parsed_cypher(
+        &self,
+        graph: &str,
+        query: &uqa_graph::cypher::CypherQuery,
+        params: &BTreeMap<String, Value>,
+        cursor: Option<&mut uqa_graph::cypher::WriteCursor>,
+    ) -> Result<(Vec<String>, Vec<uqa_graph::cypher::ResultRow>), uqa_graph::cypher::CypherError>
+    {
         use uqa_graph::cypher::{CypherError, CypherExecutor};
         // Even a read query can create its named graph on first use.
         self.with_direct_query_snapshot(
             false,
             |engine| {
-                let query = uqa_graph::cypher::parse_cypher(query)?;
                 let existed = engine
                     .has_graph_in_execution(graph)
                     .map_err(CypherError::from)?;
@@ -701,7 +720,7 @@ impl Engine {
                 let control = resources.control();
                 if query.mutates_graph() || !existed {
                     return engine.with_implicit_mapped_transaction(
-                        |engine| engine.run_cypher_inner(graph, &query, params, &control),
+                        |engine| engine.run_cypher_inner(graph, query, params, cursor, &control),
                         |error| CypherError::from(graph_store_error(error)),
                     );
                 }
@@ -711,10 +730,8 @@ impl Engine {
                     .ok_or_else(|| {
                         CypherError::Storage(format!("graph {graph:?} does not exist"))
                     })?;
-                uqa_graph::cypher::validate_default_label_relations(store.as_ref(), graph, &query)?;
-                CypherExecutor::new(store.as_ref(), graph)
-                    .with_params(params)
-                    .execute_with_control(&query, &control)
+                uqa_graph::cypher::validate_default_label_relations(store.as_ref(), graph, query)?;
+                CypherExecutor::read(store.as_ref(), graph, params, query, &control)
             },
             |error| CypherError::from(graph_store_error(error)),
         )
@@ -724,7 +741,8 @@ impl Engine {
         &self,
         graph: &str,
         query: &uqa_graph::cypher::CypherQuery,
-        params: BTreeMap<String, Value>,
+        params: &BTreeMap<String, Value>,
+        cursor: Option<&mut uqa_graph::cypher::WriteCursor>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(Vec<String>, Vec<uqa_graph::cypher::ResultRow>), uqa_graph::cypher::CypherError>
     {
@@ -740,14 +758,20 @@ impl Engine {
                 if !store.has_graph(graph).map_err(CypherError::from)? {
                     store.create_graph(graph).map_err(CypherError::from)?;
                 }
-                let result = CypherWriter::new(store, graph)
-                    .with_params(params)
-                    .execute_in_catalog(query, control, |name, label| {
+                let result = CypherWriter::execute_in_catalog(
+                    store,
+                    graph,
+                    params,
+                    query,
+                    control,
+                    cursor,
+                    |name, label| {
                         let Some(handle) = self.graph_handle_in_execution(name)? else {
                             return Ok(None);
                         };
                         Ok(handle.graph_label_identity(name, label)?.map(|(id, _)| id))
-                    })?;
+                    },
+                )?;
                 self.invalidate_graph_path_indexes(graph)
                     .map_err(CypherError::from)?;
                 Ok(result)
