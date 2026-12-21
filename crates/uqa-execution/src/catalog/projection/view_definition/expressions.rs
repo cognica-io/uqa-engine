@@ -51,10 +51,9 @@ impl Deparser<'_> {
             ScalarExpr::InternalColumn(_) => Err(SQLError::Internal(
                 "executor-only column reached view SQL reconstruction".into(),
             )),
-            ScalarExpr::Literal(value @ Value::BitString(_)) => self.typed_literal(
-                value,
-                uqa_sql::catalog::operators::OperandType::Bit.catalog_name(),
-            ),
+            ScalarExpr::Literal(value @ Value::BitString(_)) => {
+                self.resolved_literal(value, &ColumnType::Bit(None))
+            }
             ScalarExpr::Literal(value) => literal(value),
             ScalarExpr::TypedLiteral { value, ty, .. } => self.typed_literal(value, ty),
             ScalarExpr::Collated { expr, .. } => self.expression(expr, scope, subqueries),

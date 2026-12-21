@@ -151,19 +151,28 @@ impl Deparser<'_> {
 
     /// A typed constant, as `get_const_expr` prints a `Const`: a non-negative `integer`, a `numeric` written with a decimal point and a `boolean` print bare, an enum or enum-array constant shows its current label text, and every other constant prints its output text with its type.
     pub(super) fn typed_literal(&self, value: &Value, ty: &str) -> Result<String, SQLError> {
-        let display = self.type_display(ty)?;
-        let Some(resolved) = self.resolved_type(ty) else {
-            return Ok(format!(
-                "({})::{display}",
-                super::expressions::literal(value)?
-            ));
-        };
-        let enum_bearing = uqa_sql::expr::enums::is_enum_bearing(&resolved);
+        if let Some(resolved) = self.resolved_type(ty) {
+            return self.resolved_literal(value, &resolved);
+        }
+        Ok(format!(
+            "({})::{}",
+            super::expressions::literal(value)?,
+            super::expressions::type_name(ty)
+        ))
+    }
+
+    pub(super) fn resolved_literal(
+        &self,
+        value: &Value,
+        resolved: &ColumnType,
+    ) -> Result<String, SQLError> {
+        let display = self.alias_output()?.type_name(resolved)?;
+        let enum_bearing = uqa_sql::expr::enums::is_enum_bearing(resolved);
         if !enum_bearing {
             if matches!(value, Value::Null) {
                 return Ok(format!("NULL::{display}"));
             }
-            let mut base = &resolved;
+            let mut base = resolved;
             while let ColumnType::Domain { base: inner, .. } = base {
                 base = inner;
             }
@@ -184,7 +193,7 @@ impl Deparser<'_> {
             if bare {
                 return super::expressions::literal(value);
             }
-            let text = uqa_sql::result::format_postgres_text(value, &resolved, self.output)?;
+            let text = uqa_sql::result::format_postgres_text(value, resolved, self.output)?;
             return Ok(format!("'{}'::{display}", text.replace('\'', "''")));
         }
         if matches!(value, Value::Null) {
@@ -195,10 +204,7 @@ impl Deparser<'_> {
             resolution: &self.dynamic,
         };
         let text = uqa_sql::expr::enums::render_enum_labels(Some(&labels), value)?;
-        let resolved = self
-            .resolved_type(ty)
-            .ok_or_else(|| SQLError::Internal(format!("stored constant type {ty} disappeared")))?;
-        let text = uqa_sql::result::format_postgres_text(&text, &resolved, self.output)?;
+        let text = uqa_sql::result::format_postgres_text(&text, resolved, self.output)?;
         Ok(format!("'{}'::{display}", text.replace('\'', "''")))
     }
 
