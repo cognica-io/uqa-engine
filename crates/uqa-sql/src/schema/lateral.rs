@@ -82,7 +82,7 @@ impl uqa_core::memory::ObserveAllocations for Denial {
 super::observation::fields!(
     DiagnosticNamespace,
     [name, columns, original, schema],
-    [memory, visible]
+    [memory, visible, exposed_relation]
 );
 super::observation::fields!(
     LateralRestrictions,
@@ -112,6 +112,9 @@ pub(crate) struct RangeOrigin<'a> {
 struct DiagnosticNamespace {
     name: Box<str>,
     original: Option<Box<str>>,
+    /// Only unaliased catalog ranges can share their local name. Retain
+    /// each OID through joins even when the whole-row name is ambiguous.
+    exposed_relation: Option<std::num::NonZeroU32>,
     schema: Option<Box<str>>,
     visible: bool,
     columns: Vec<Box<str>>,
@@ -132,6 +135,40 @@ pub(super) struct LateralRestrictions {
 }
 
 impl RowSchema {
+    fn peer_names(&self) -> &[Arc<DiagnosticNamespace>] {
+        self.index
+            .cold
+            .lateral_restrictions
+            .as_deref()
+            .map_or(&[], |scope| &scope.namespaces)
+    }
+
+    /// Check visible ranges in FROM order, before analyzing the join condition.
+    pub(crate) fn check_peer_names(
+        &self,
+        other: &Self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        for left in self.peer_names() {
+            control.check()?;
+            if !self.has_qualifier(&left.name) || !other.has_qualifier(&left.name) {
+                continue;
+            }
+            for right in other.peer_names() {
+                control.check()?;
+                if left.name == right.name
+                    && left
+                        .exposed_relation
+                        .zip(right.exposed_relation)
+                        .is_none_or(|(a, b)| a == b)
+                {
+                    return Err(SQLError::duplicate_alias(&left.name));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn lateral_qualifier_is_ambiguous(&self, qualifier: &str) -> bool {
         self.index
             .cold
@@ -233,6 +270,7 @@ impl RowSchema {
         restrictions.namespaces = vec![Arc::new(DiagnosticNamespace {
             name: namespace.into(),
             original: None,
+            exposed_relation: input.exposed_relation_oid(namespace),
             schema: None,
             visible: false,
             columns: input
@@ -339,13 +377,17 @@ impl RowSchema {
         qualifier: &str,
         fallback: Option<&Self>,
     ) -> SQLError {
-        std::iter::once(self)
-            .chain(fallback)
-            .find_map(|scope| scope.range_diagnostic(namespace, qualifier))
+        self.range_diagnostic(namespace, qualifier, None)
+            .or_else(|| fallback?.range_diagnostic(namespace, qualifier, Some(self)))
             .unwrap_or_else(|| SQLError::missing_from_entry(qualifier))
     }
 
-    fn range_diagnostic(&self, namespace: Option<&str>, qualifier: &str) -> Option<SQLError> {
+    fn range_diagnostic(
+        &self,
+        namespace: Option<&str>,
+        qualifier: &str,
+        inner: Option<&Self>,
+    ) -> Option<SQLError> {
         if let Some(entries) = self.index.cold.lateral_restrictions.as_ref() {
             // Search the underlying ranges in FROM order, including the
             // inputs of an aliased join. Only a visible alias can be suggested.
@@ -355,7 +397,14 @@ impl RowSchema {
                         entry.schema.as_deref() == Some(owner)
                     })
                 {
-                    if entry.name.as_ref() != qualifier && self.has_qualifier(&entry.name) {
+                    if entry.name.as_ref() != qualifier
+                        && !inner.is_some_and(|scope| scope.has_qualifier(&entry.name))
+                        && entries
+                            .namespaces
+                            .iter()
+                            .find(|visible| visible.name == entry.name)
+                            .is_some_and(|visible| Arc::ptr_eq(visible, entry))
+                    {
                         return Some(SQLError::Diagnostic {
                             sqlstate: "42P01".into(),
                             message: Self::invalid_range_message(qualifier),
@@ -488,11 +537,13 @@ impl RowSchema {
                     .filter(|name| !shadows || !input.has_qualifier(name))
                     .cloned(),
             );
-            if !shadows {
-                restrictions
+            restrictions.namespaces.extend(
+                outer
                     .namespaces
-                    .extend(outer.namespaces.iter().cloned());
-            }
+                    .iter()
+                    .filter(|entry| !shadows || !input.has_qualifier(&entry.name))
+                    .cloned(),
+            );
             restrictions
                 .unavailable_ambiguous_columns
                 .extend(outer.unavailable_ambiguous_columns.iter().cloned());

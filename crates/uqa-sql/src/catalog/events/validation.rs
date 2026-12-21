@@ -351,13 +351,6 @@ fn ambiguous_rule_pseudo_relation(qualifier: &str) -> SQLError {
     }
 }
 
-fn duplicate_rule_pseudo_relation(qualifier: &str) -> SQLError {
-    SQLError::Routine {
-        sqlstate: "42712".into(),
-        message: format!("table name \"{qualifier}\" specified more than once"),
-    }
-}
-
 fn rule_pseudo_relation_name(name: &str) -> Option<String> {
     super::TriggerInput::resolve(name).map(|input| input.qualifier().to_owned())
 }
@@ -417,7 +410,7 @@ fn validate_rule_action_select_namespace(select: &SelectStmt) -> Result<(), SQLE
                 .and_then(first_rule_pseudo_relation_in_from)
         });
     if let Some(qualifier) = duplicate {
-        return Err(duplicate_rule_pseudo_relation(&qualifier));
+        return Err(SQLError::duplicate_alias(&qualifier));
     }
     Ok(())
 }
@@ -435,7 +428,7 @@ fn validate_rule_action_namespace(
                 .as_ref()
                 .and_then(first_rule_pseudo_relation_in_from)
             {
-                return Err(duplicate_rule_pseudo_relation(&qualifier));
+                return Err(SQLError::duplicate_alias(&qualifier));
             }
             if let Some(qualifier) = rule_pseudo_relation_name(&update.target_qualifier) {
                 if crate::semantics::rules::action_binding::action_target_qualifier_referenced(
@@ -452,7 +445,7 @@ fn validate_rule_action_namespace(
                 .as_ref()
                 .and_then(first_rule_pseudo_relation_in_from)
             {
-                return Err(duplicate_rule_pseudo_relation(&qualifier));
+                return Err(SQLError::duplicate_alias(&qualifier));
             }
             if let Some(qualifier) = rule_pseudo_relation_name(&delete.target_qualifier) {
                 if crate::semantics::rules::action_binding::action_target_qualifier_referenced(
@@ -469,7 +462,7 @@ fn validate_rule_action_namespace(
         .iter()
         .find_map(|cte| rule_pseudo_relation_name(&cte.name))
     {
-        return Err(duplicate_rule_pseudo_relation(&qualifier));
+        return Err(SQLError::duplicate_alias(&qualifier));
     }
     if let Some(select) = source {
         validate_rule_action_select_namespace(select)?;

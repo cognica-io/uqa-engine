@@ -12,6 +12,7 @@ fn namespace(schema: &RowSchema, name: &str) -> DiagnosticNamespace {
     DiagnosticNamespace {
         name: name.into(),
         original: None,
+        exposed_relation: schema.exposed_relation_oid(name),
         schema: None,
         visible: false,
         columns: schema

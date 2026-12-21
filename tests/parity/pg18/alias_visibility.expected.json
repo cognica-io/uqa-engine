@@ -1,0 +1,833 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "s0"
+    },
+    {
+      "sql": "CREATE TABLE other(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "s1"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s2"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS y) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "s3"
+    },
+    {
+      "sql": "SELECT (SELECT public.t.i FROM other AS x) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s4"
+    },
+    {
+      "sql": "SELECT (SELECT t.* FROM other AS x) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s5"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM t AS x) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "s6"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM (SELECT 5 AS i) x) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s7"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM (VALUES(5)) x(i)) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s8"
+    },
+    {
+      "sql": "SELECT (SELECT (SELECT t.i FROM other AS y) FROM other AS x) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s9"
+    },
+    {
+      "sql": "SELECT (SELECT (SELECT t.i FROM other AS x) FROM other AS y) FROM t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s10"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM (t AS x JOIN other AS y ON TRUE) z",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s11"
+    },
+    {
+      "sql": "SELECT t.i FROM (t AS x JOIN other AS y ON TRUE) z, other AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s12"
+    },
+    {
+      "sql": "SELECT t.i FROM (t AS x JOIN other AS y ON TRUE) x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s13"
+    },
+    {
+      "sql": "SELECT t.i FROM t AS x JOIN other AS y ON TRUE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "s14"
+    },
+    {
+      "sql": "SELECT (SELECT x.i FROM other AS x) FROM t AS x",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "s15"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "s16"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS y",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"y\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "s17"
+    },
+    {
+      "sql": "SELECT t.i FROM (t AS x JOIN other AS y ON TRUE) z",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s18"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM x) FROM t AS x, other AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s19"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS x, t AS y",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "s20"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS y) FROM t AS x, t AS y",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"x\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "s21"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS y, t AS x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": "Perhaps you meant to reference the table alias \"y\"."
+      },
+      "results": [],
+      "notices": [],
+      "id": "s22"
+    },
+    {
+      "sql": "CREATE SCHEMA other_schema",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d2"
+    },
+    {
+      "sql": "CREATE TABLE other_schema.t(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d3"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, other x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d4"
+    },
+    {
+      "sql": "SELECT x.i FROM t x, other x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d5"
+    },
+    {
+      "sql": "SELECT 1 FROM t x JOIN other x ON x.missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d6"
+    },
+    {
+      "sql": "SELECT 1 FROM t x JOIN other x USING(i)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d7"
+    },
+    {
+      "sql": "SELECT 1 FROM t, t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d8"
+    },
+    {
+      "sql": "SELECT 1 FROM t, other_schema.t",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d9"
+    },
+    {
+      "sql": "SELECT 1 FROM t t, other_schema.t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d12"
+    },
+    {
+      "sql": "SELECT 1 FROM t, other_schema.t t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d13"
+    },
+    {
+      "sql": "SELECT 1 FROM t, (VALUES(1)) t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d14"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, LATERAL (SELECT x.i) x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d15"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, (SELECT 1) x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d16"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, other x WHERE missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d17"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, missing x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d18"
+    },
+    {
+      "sql": "SELECT x.i FROM (t x JOIN other y ON true) z, t x",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d19"
+    },
+    {
+      "sql": "SELECT (SELECT t.i FROM other x) FROM t x",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"t\"",
+        "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d20"
+    },
+    {
+      "sql": "SELECT 1 FROM t x JOIN other x ON true JOIN t z ON true",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d21"
+    },
+    {
+      "sql": "SELECT 1 FROM (t x JOIN other y ON true) AS z, other AS z",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"z\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d22"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, other y JOIN t x ON true",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d23"
+    },
+    {
+      "sql": "SELECT 1 FROM t x, other y JOIN t x ON z.missing",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"z\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d24"
+    },
+    {
+      "sql": "SELECT 1 FROM t x JOIN (other y JOIN t x ON TRUE) z ON TRUE",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d25"
+    },
+    {
+      "sql": "CREATE SCHEMA third",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "peer0"
+    },
+    {
+      "sql": "CREATE TABLE third.t(i int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "peer1"
+    },
+    {
+      "sql": "SELECT 1 FROM t, other_schema.t, third.t",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "peer2"
+    },
+    {
+      "sql": "SELECT 1 FROM t, other_schema.t, t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "peer3"
+    },
+    {
+      "sql": "SELECT 1 FROM t, other_schema.t, other_schema.t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "peer4"
+    },
+    {
+      "sql": "SELECT 1 FROM t, other_schema.t, third.t t",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "peer5"
+    },
+    {
+      "sql": "SELECT 1 FROM (SELECT 1), (SELECT 2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "peer6"
+    },
+    {
+      "sql": "SELECT 1 FROM (VALUES(1)), (VALUES(2))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "peer7"
+    },
+    {
+      "sql": "SELECT 1 FROM (t JOIN other_schema.t USING(i)) JOIN third.t USING(i)",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "peer8"
+    },
+    {
+      "sql": "SELECT 1 FROM (t JOIN other_schema.t USING(i)) JOIN t USING(i)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42712",
+        "message": "table name \"t\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "peer9"
+    }
+  ]
+}

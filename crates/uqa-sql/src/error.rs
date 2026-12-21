@@ -112,6 +112,13 @@ pub enum SQLError {
 }
 
 impl SQLError {
+    pub(crate) fn duplicate_alias(alias: &str) -> Self {
+        Self::Routine {
+            sqlstate: "42712".into(),
+            message: format!("table name \"{alias}\" specified more than once"),
+        }
+    }
+
     pub(crate) fn missing_from_entry(qualifier: &str) -> Self {
         Self::Routine {
             sqlstate: "42P01".into(),

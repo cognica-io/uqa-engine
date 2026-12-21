@@ -169,8 +169,8 @@ impl<'a, 'c> Selection<'a, 'c> {
                         .insert_copy(name.as_ref(), ())?;
                 }
             }
-            if !shadows {
-                for namespace in &outer.namespaces {
+            for namespace in &outer.namespaces {
+                if !shadows || !input.has_qualifier(&namespace.name) {
                     selected
                         .namespaces
                         .push_produced(inline(namespace.clone(), control)?)?;

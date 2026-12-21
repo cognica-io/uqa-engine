@@ -222,10 +222,7 @@ fn resolve(
     drop(seen);
     if let Some(alias) = alias {
         if left.has_qualifier(alias) || right.has_qualifier(alias) {
-            return Err(SQLError::Routine {
-                sqlstate: "42712".into(),
-                message: format!("table name \"{alias}\" specified more than once"),
-            });
+            return Err(SQLError::duplicate_alias(alias));
         }
     }
     let alias = alias.map(|alias| control.copy_text(alias)).transpose()?;
