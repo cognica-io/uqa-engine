@@ -51,8 +51,11 @@ fn failed_view_binding_retires_recursion_keys_and_restores_deferred_ctes() {
                     materialized_column_types: &[],
                     materialized_column_collations: None,
                 },
-                "bad_view",
-                "v",
+                super::super::RelationSource {
+                    name: "bad_view",
+                    qualifier: "v",
+                    aliased: true,
+                },
                 &[],
                 &[],
                 None,

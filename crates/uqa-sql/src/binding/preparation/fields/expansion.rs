@@ -43,6 +43,23 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(Some(fields))
     }
 
+    fn parameter_expansion(
+        &mut self,
+        item: &ScalarExpr,
+        input: &RowSchema,
+    ) -> Result<Option<ExpressionType>, SQLError> {
+        let (ScalarExpr::QualifiedStar(name), Some(parameters)) =
+            (item, &self.scope.routine_parameters)
+        else {
+            return Ok(None);
+        };
+        let Some(index) = parameters.star_parameter(name, input)? else {
+            return Ok(None);
+        };
+        let reference = crate::binding::routine_parameters::ParameterReference::Expand(index + 1);
+        self.parameters.named_reference(item, reference).map(Some)
+    }
+
     pub(in crate::binding::preparation) async fn expand_fields<W: Work + Send>(
         &mut self,
         item: &ScalarExpr,
@@ -58,16 +75,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     .await?,
                 field_selection::composite_qualifier(base, input),
             )
-        } else if let ScalarExpr::QualifiedStar(name) = item {
-            let Some(parameters) = &self.scope.routine_parameters else {
-                return Ok(None);
-            };
-            let Some(index) = parameters.star_parameter(name, input)? else {
-                return Ok(None);
-            };
-            let parameter =
-                crate::binding::routine_parameters::ParameterReference::Expand(index + 1);
-            (self.parameters.named_reference(item, parameter)?, None)
+        } else if let Some(parameter) = self.parameter_expansion(item, input)? {
+            (parameter, None)
         } else {
             return Ok(None);
         };

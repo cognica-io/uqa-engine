@@ -11,7 +11,7 @@ use super::{
     RoutineParameterScope, RoutineResolution, RowSchema, SQLError, ScalarExpr, SchemaScope,
     ROUTINE_PARAMETERS,
 };
-use crate::{plan::OwnedScalarExpr, schema::ScalarTypeSchema, ColumnType};
+use crate::{plan::OwnedScalarExpr, ColumnType};
 use uqa_core::memory::ProductionControl;
 
 #[derive(Clone, Copy, Debug)]
