@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE TABLE target(n int PRIMARY KEY)"
+    },
+    {
+      "id": "setup2",
+      "sql": "CREATE TABLE secondary(n int)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO target VALUES (1)"
+    },
+    {
+      "id": "begin0",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "fn0",
+      "sql": "CREATE FUNCTION change_table() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN TRUNCATE target; RETURN NEW; END $$"
+    },
+    {
+      "id": "trigger0",
+      "sql": "CREATE TRIGGER attempt before insert ON target FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "command0",
+      "sql": "INSERT INTO target VALUES(2)"
+    },
+    {
+      "id": "undo0",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "begin1",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "fn1",
+      "sql": "CREATE FUNCTION change_table() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DROP TABLE target; RETURN NEW; END $$"
+    },
+    {
+      "id": "trigger1",
+      "sql": "CREATE TRIGGER attempt before delete ON target FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "command1",
+      "sql": "DELETE FROM target"
+    },
+    {
+      "id": "undo1",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "begin2",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "fn2",
+      "sql": "CREATE FUNCTION change_table() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE target ADD COLUMN b int; RETURN NEW; END $$"
+    },
+    {
+      "id": "trigger2",
+      "sql": "CREATE TRIGGER attempt after insert ON target FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "command2",
+      "sql": "WITH w AS (INSERT INTO target VALUES(2) RETURNING n) SELECT * FROM w"
+    },
+    {
+      "id": "undo2",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "begin3",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "fn3",
+      "sql": "CREATE FUNCTION change_table() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE target ADD COLUMN b int; RETURN NEW; END $$"
+    },
+    {
+      "id": "trigger3",
+      "sql": "CREATE TRIGGER attempt before insert ON target FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "command3",
+      "sql": "MERGE INTO target USING (VALUES(2)) s(n) ON s.n=target.n WHEN NOT MATCHED THEN INSERT VALUES(s.n)"
+    },
+    {
+      "id": "undo3",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "begin4",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "fn4",
+      "sql": "CREATE FUNCTION change_table() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE target ADD COLUMN b int; RETURN NEW; END $$"
+    },
+    {
+      "id": "trigger4",
+      "sql": "CREATE TRIGGER attempt before truncate ON secondary FOR EACH STATEMENT EXECUTE FUNCTION change_table()"
+    },
+    {
+      "id": "command4",
+      "sql": "TRUNCATE secondary, target"
+    },
+    {
+      "id": "undo4",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "again",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO target VALUES(2)"
+    },
+    {
+      "id": "alter",
+      "sql": "ALTER TABLE target ADD COLUMN b int"
+    },
+    {
+      "id": "out",
+      "sql": "SELECT * FROM target ORDER BY 1"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    }
+  ]
+}

@@ -24,6 +24,7 @@ impl Engine {
     pub(crate) fn trigger_execution_context(&self) -> TriggerContext<'_> {
         TriggerContext {
             catalog: self,
+            tuples: self,
             relations: self,
             routines: self,
             deferrals: self,
@@ -76,15 +77,16 @@ impl TriggerCatalog for Engine {
         self.event_lookup_context()
             .triggers_for(table, timing, event, row, updated_columns)
     }
-    fn resolve_row_triggers(
+    fn resolve_triggers(
         &self,
         table: &str,
         timing: TriggerTiming,
         event: TriggerEvent,
+        row: bool,
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<ResolvedTrigger>, SQLError> {
         self.event_lookup_context()
-            .resolved_trigger_definitions_for(table, timing, event, true, updated_columns)
+            .resolved_trigger_definitions_for(table, timing, event, row, updated_columns)
     }
     fn trigger_partition_accepts_row(
         &self,

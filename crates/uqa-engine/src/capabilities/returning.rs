@@ -14,6 +14,14 @@ use uqa_sql::{
     RowSchema, SQLError,
 };
 impl ReturningCatalog for Engine {
+    fn target_row_type(
+        &self,
+        table: &str,
+    ) -> Result<Option<uqa_sql::ast::CompositeTypeReference>, SQLError> {
+        <Self as uqa_sql::semantics::mutation_rows::MutationRowCatalog>::target_row_type(
+            self, table,
+        )
+    }
     fn try_describe_table_row_type(&self, table: &str) -> Result<Option<Vec<ColumnDef>>, String> {
         Engine::try_describe_table_row_type(self, table).map_err(|error| error.to_string())
     }

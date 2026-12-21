@@ -49,3 +49,17 @@ fn column_type_analysis_matches_postgresql(#[case] provider: usize) {
         assert_eq!(actual["results"], expected["results"]);
     }
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn type_transforms_use_the_altered_table_despite_search_path_shadowing(#[case] provider: usize) {
+    let directory = TempDir::new().unwrap();
+    let engine = open(provider, &directory.path().join("qualified.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../../tests/parity/pg18/qualified_type_transform.expected.json"),
+    );
+}

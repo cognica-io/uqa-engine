@@ -356,6 +356,8 @@ ORDER BY shifted;
 
 HAVING reads the complete computed group value. A grouping-set key omitted from the selected set is NULL as a whole expression, even when that set includes one of the key's input columns; aggregate arguments still evaluate against the original input rows. Ordering by an output position preserves independent columns when output labels repeat.
 
+An outer query can read just the aggregate columns of a grouped subquery. Each grouping set still contributes its rows, including the grand total for the empty set.
+
 Numbered grouping keys refer to the output positions after expanding stars. Two targets can evaluate to the same value and belong to different grouping sets. In the following query the subtotal retains the first field and returns NULL for the second. The empty set returns NULL for both fields.
 
 ```sql execute
@@ -485,6 +487,8 @@ DROP TABLE manual_array_targets;
 Generated values, unique indexes, domain constraints and triggers receive the completed row in the same mutation boundary. A failing statement preserves its previous rows and indexes, including when rolled back to a savepoint. Unique-key violation DETAIL uses PostgreSQL's key syntax and type output; expression keys require table SELECT permission, while plain key columns may be disclosed with SELECT permission on every key column.
 
 ## UPDATE
+
+In `UPDATE ... FROM` and `DELETE ... USING`, the WHERE clause can name the target by its schema and relation. For example, `UPDATE sales.items SET qty = o.qty FROM orders AS o WHERE sales.items.id = o.item` reads the target in `sales` even if another schema contains an `items` table. When the target has an explicit alias, refer to the target through that alias. The same rules apply inside SQL function bodies.
 
 ```sql
 UPDATE tasks

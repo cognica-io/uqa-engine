@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "setup",
+      "sql": "CREATE SCHEMA sb"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE public.items (id int, data text)"
+    },
+    {
+      "id": "items",
+      "sql": "CREATE TABLE sb.items (id int, data text)"
+    },
+    {
+      "id": "init",
+      "sql": "INSERT INTO sb.items VALUES (1,'a'),(2,'b')"
+    },
+    {
+      "id": "events",
+      "sql": "CREATE TABLE events(k int, detail text)"
+    },
+    {
+      "id": "write",
+      "sql": "INSERT INTO events VALUES (1,'first'),(2,'second')"
+    },
+    {
+      "id": "no_ret",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE sb.items.id=events.k"
+    },
+    {
+      "id": "plain",
+      "sql": "UPDATE sb.items SET data=data WHERE sb.items.id=2"
+    },
+    {
+      "id": "simple_ret",
+      "sql": "UPDATE sb.items SET data=data WHERE id=2 RETURNING sb.items.id"
+    },
+    {
+      "id": "ins",
+      "sql": "INSERT INTO sb.items VALUES(3, 'third') RETURNING sb.items.id"
+    },
+    {
+      "id": "sel_from",
+      "sql": "UPDATE sb.items SET data=events.detail FROM events WHERE items.id=events.k RETURNING sb.items.id"
+    },
+    {
+      "id": "setexpr",
+      "sql": "UPDATE sb.items SET data=sb.items.data WHERE id=1"
+    },
+    {
+      "id": "self_alias_pred",
+      "sql": "UPDATE sb.items AS items SET data=data WHERE sb.items.id=1"
+    },
+    {
+      "id": "self_alias_returning",
+      "sql": "UPDATE sb.items AS items SET data=data RETURNING sb.items.id"
+    },
+    {
+      "id": "different_alias",
+      "sql": "UPDATE sb.items AS a SET data=data RETURNING sb.items.id"
+    },
+    {
+      "id": "invalid",
+      "sql": "UPDATE sb.items SET data=data WHERE public.items.id=1"
+    },
+    {
+      "id": "qualified_star",
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING sb.items.*"
+    },
+    {
+      "id": "whole",
+      "sql": "UPDATE sb.items SET data=data WHERE id=1 RETURNING pg_typeof(items)::text, items.id"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM sb.items WHERE sb.items.id=2 RETURNING sb.items.id"
+    }
+  ]
+}

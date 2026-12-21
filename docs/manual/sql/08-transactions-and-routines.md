@@ -887,6 +887,8 @@ This is a deliberate subset. Validate every routine body during migration instea
 
 ## Triggers
 
+A trigger cannot alter, drop or truncate a table that its statement is writing. UQA reports SQLSTATE `55006` even for a statement trigger that fires without any matching rows. Nested triggers retain the outer statement's table references until its queued events finish. A later statement in the same transaction can alter the table when no deferred trigger events remain.
+
 PL/pgSQL uses the resolved return type to identify a trigger function. A function returning `pg_catalog.trigger` or `pg_catalog.event_trigger` can be described by a query. An ordinary SQL call that invokes either handler raises `0A000`. A `STRICT` function returns `NULL` without invoking its handler when any input argument is `NULL`. A function returning a user-defined type with either name follows the ordinary function calling rules.
 
 ### Syntax
@@ -896,6 +898,12 @@ The implemented ordinary creation form is `CREATE [OR REPLACE] TRIGGER name { BE
 ### Arguments
 
 The relation, optional referenced relation, trigger, constraint, function, transition-table, and `UPDATE OF` column names are identifiers. The `WHEN` clause is a Boolean expression over the event row images allowed at that timing and level. Function arguments are stored string values exposed through `TG_ARGV`; the trigger function itself has no declared ordinary arguments and returns `trigger`.
+
+A row trigger condition can read the entire row or individual fields. Use `NEW` for the inserted row, `OLD` for the deleted row and both for an update. For example, `WHEN (OLD IS DISTINCT FROM NEW)` compares the declared fields, including nulls. A change to a row version alone does not satisfy this condition. A column reference such as `id` that matches both row images is ambiguous (`42702`). A qualifier outside the event namespace gives `42P01`.
+
+On tables, `OLD.ctid` identifies the original version. An `AFTER UPDATE` condition can compare it with `NEW.ctid` to detect a new version. The system columns of `NEW` are unavailable in a `BEFORE` condition (`0A000`). The same restriction applies to generated fields of `NEW` and to the whole new row when it includes such a field.
+
+Only a true condition fires the trigger. False and NULL both suppress the call. Statement triggers can use a condition without row references, even when the command affects no rows. Each `BEFORE` handler runs before the next condition is tested, so a later trigger sees changes made by earlier handlers, including a change to `session_replication_role`. UQA evaluates an `AFTER` condition when it selects events to queue. Changes made by a queued row handler do not change that selection.
 
 A row trigger may assign `NEW` or `OLD` to a local `record` and return that variable. Assigning one of its fields changes the local record independently. Fields such as `tsvector` retain their values and positions across the assignment.
 
@@ -990,6 +998,8 @@ Duplicate and missing rules report `42710` and `42704` respectively. These error
 The rule and relation names are identifiers. `OLD` and `NEW` expose the event-row fields valid for the selected event, the optional condition is a Boolean expression over the supported event scope, and each action is an implemented `SELECT`, `INSERT`, `UPDATE`, `DELETE`, or unconditional `NOTIFY` statement, including `INSERT DEFAULT VALUES`. `ALSO` preserves the original command; `INSTEAD` conditionally or unconditionally replaces it; `NOTHING` suppresses it for matching rows.
 
 ### Result and effects
+
+A rule condition sees `NEW` on insert, `OLD` on delete and both on update. Qualify a column that occurs in both rows. A table alias inside a subquery can hide a transition name. A table rule can reference system columns in its condition and actions. For an update, `NEW` takes assigned fields from the input expressions and retains the original row's system attributes. For example, `OLD.ctid = NEW.ctid` compares two references to the same original version during the rewrite. On insert there is no original version and `NEW.xmin` is NULL. The rule fires only when the condition is true.
 
 Rule DDL has no row result. Definitions, enable state, rename, replacement, and removal are durable and transactional, update `pg_rewrite` and `pg_rules`, participate in relation and column lifecycle, and invalidate affected prepared plans. Active row-bearing actions execute once over the qualified OLD/NEW row set rather than once as an independent SQL statement per event row. An unconditional `NOTIFY` action executes once for its event statement even when the event affects zero or multiple rows, follows outer-transaction commit and rollback, and participates in transaction-wide notification deduplication. `OLD.*` and `NEW.*` list items in action `VALUES` rows, `SELECT` target lists, and `ROW` constructors expand to the event relation's columns in declaration order when the rule is created; the stored expressions remain fixed when columns are added, follow column rename and drop dependencies, and persist across reopen.
 

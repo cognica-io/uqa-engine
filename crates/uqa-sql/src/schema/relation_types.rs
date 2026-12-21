@@ -143,6 +143,47 @@ impl RelationRowTypes {
 }
 
 impl RowSchema {
+    /// Assignment columns lose their qualifiers before system attributes
+    /// and RETURNING images are added. Keep the catalog range and explicit
+    /// alias visibility while changing only the column layout.
+    pub fn with_target_range(mut self, target: &Self) -> Self {
+        let source = &target.index.cold;
+        let output = &mut Arc::make_mut(&mut self.index).cold;
+        output.row_types = source.row_types.clone();
+        output
+            .lateral_restrictions
+            .clone_from(&source.lateral_restrictions);
+        self
+    }
+
+    /// A target declaration carries the catalog range independently of the
+    /// layout used to read assignments, evaluate predicates or project images.
+    pub fn with_mutation_range(
+        mut self,
+        qualifier: &str,
+        ty: Option<crate::ast::CompositeTypeReference>,
+        aliased: bool,
+    ) -> Self {
+        if let Some(ty) = ty {
+            self.set_source_row(qualifier, ColumnType::Composite(ty), !aliased);
+        }
+        self
+    }
+
+    /// Check the original three-part reference before a wildcard becomes
+    /// individual columns and loses the written namespace.
+    pub(crate) fn resolve_star_namespace(
+        &self,
+        qualifier: &crate::ast::ReferenceName,
+    ) -> Result<(), SQLError> {
+        if let Some(owner) = qualifier.namespace() {
+            if !self.names_relation_in_schema(owner, qualifier) {
+                return Err(self.unknown_range(Some(owner), qualifier, None));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn names_relation_in_schema(&self, namespace: &str, name: &str) -> bool {
         let Some(rows) = self.index.cold.row_types.0.as_ref() else {
             return false;
@@ -173,17 +214,21 @@ impl RowSchema {
                 "a relation row type requires its named composite and source namespace".into(),
             ));
         }
+        self.set_source_row(qualifier, ty, true);
+        Ok(self)
+    }
+
+    fn set_source_row(&mut self, qualifier: &str, ty: ColumnType, relation_visible: bool) {
         let rows = &mut Arc::make_mut(&mut self.index).cold.row_types;
         rows.insert(
             qualifier,
             SourceRow {
                 ty: Some(ty),
-                relation_visible: true,
+                relation_visible,
             },
         );
         let rows = Arc::make_mut(rows.0.as_mut().unwrap());
         rows.source = (rows.types.len() == 1).then(|| qualifier.into());
-        Ok(self)
     }
 }
 

@@ -9,6 +9,7 @@
 use crate::ast::{InternalColumnRef, InternalRelationId, RuleEvent};
 use crate::ir::ScalarExpr;
 use crate::plan::ExpressionPlan;
+use crate::schema::columns::SystemAttribute;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,9 +44,11 @@ impl RuleConditionBinding {
     }
 
     pub fn for_event(columns: &[String], event: RuleEvent) -> Self {
-        let old_relation = matches!(event, RuleEvent::Update | RuleEvent::Delete)
+        let old_relation = super::TriggerInput::Old
+            .visible(event)
             .then(InternalRelationId::allocate);
-        let new_relation = matches!(event, RuleEvent::Insert | RuleEvent::Update)
+        let new_relation = super::TriggerInput::New
+            .visible(event)
             .then(InternalRelationId::allocate);
         Self {
             old_relation,
@@ -76,7 +79,10 @@ impl RuleConditionBinding {
         {
             return None;
         }
-        self.columns.get(column.attribute()).map(String::as_str)
+        self.columns
+            .get(column.attribute())
+            .map(String::as_str)
+            .or_else(|| self.system_attribute(column).map(SystemAttribute::name))
     }
 
     /// Give a deserialized condition plan process-local row identities before it can be combined with newly planned expressions.
@@ -104,13 +110,23 @@ impl RuleConditionBinding {
         rebound
     }
 
+    fn relation_for(&self, qualifier: &str) -> Option<InternalRelationId> {
+        match super::TriggerInput::resolve(qualifier)? {
+            super::TriggerInput::Old => self.old_relation,
+            super::TriggerInput::New => self.new_relation,
+        }
+    }
+
+    fn inputs(&self) -> [(&'static str, Option<InternalRelationId>); 2] {
+        [
+            (super::TriggerInput::Old.qualifier(), self.old_relation),
+            (super::TriggerInput::New.qualifier(), self.new_relation),
+        ]
+    }
+
     /// Form the current event row without evaluating any of its fields.
     pub fn whole_row_expression(&self, qualifier: &str, table: &str) -> Option<ScalarExpr> {
-        let relation = match qualifier {
-            "old" => self.old_relation?,
-            "new" => self.new_relation?,
-            _ => return None,
-        };
+        let relation = self.relation_for(qualifier)?;
         Some(ScalarExpr::Cast {
             implicit: false,
             expr: Box::new(ScalarExpr::Row(
@@ -143,32 +159,29 @@ impl RuleConditionBinding {
         required
     }
 
-    pub fn row_schema(&self, columns: &[crate::ast::ColumnDef]) -> crate::RowSchema {
-        let mut names = Vec::with_capacity(columns.len() * 2);
-        let mut identities = Vec::with_capacity(columns.len() * 2);
-        let mut types = Vec::with_capacity(columns.len() * 2);
-        let mut internal = Vec::with_capacity(columns.len() * 2);
-        for (side, relation) in [("old", self.old_relation()), ("new", self.new_relation())] {
-            let Some(relation) = relation else {
-                continue;
-            };
-            for (attribute, column) in columns.iter().enumerate() {
-                let (name, ty) = (&column.name, &column.ty);
-                let slot = names.len();
-                names.push(name.clone());
-                identities.push(crate::ColumnIdentity::qualified(side, name));
-                types.push(Some(ty.clone()));
-                internal.push((relation.column(attribute), slot, Some(ty.clone())));
-            }
+    // Keep the signed catalog attribute number in the captured u32 field.
+    // Adding, dropping or reordering user columns cannot move a system input.
+    fn system_position(attribute: SystemAttribute) -> usize {
+        i32::from(attribute as i16).cast_unsigned() as usize
+    }
+
+    pub(crate) fn system_attribute(&self, column: InternalColumnRef) -> Option<SystemAttribute> {
+        if Some(column.relation()) != self.old_relation
+            && Some(column.relation()) != self.new_relation
+        {
+            return None;
         }
-        let schema = crate::RowSchema::with_identities(names, identities, types)
-            .with_column_collations(
-                [self.old_relation(), self.new_relation()]
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|_| columns.iter().map(|column| column.collation_oid)),
-            );
-        crate::RowSchema::with_physical_internal_aliases(&schema, &internal)
+        SystemAttribute::ROW_ATTRIBUTES
+            .into_iter()
+            .find(|attribute| Self::system_position(*attribute) == column.attribute())
+    }
+
+    pub fn row_schema(&self, columns: &[crate::ast::ColumnDef]) -> crate::RowSchema {
+        self.row_schema_with_control(
+            columns,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("uncontrolled rule input metadata")
     }
 
     fn remap_plan(&self, plan: &mut ExpressionPlan, rebound: &Self) {
@@ -206,6 +219,7 @@ impl RuleConditionBinding {
         self.columns
             .iter()
             .position(|column| column == name)
+            .or_else(|| SystemAttribute::row_attribute(name).map(Self::system_position))
             .map(|position| relation.column(position))
     }
 }

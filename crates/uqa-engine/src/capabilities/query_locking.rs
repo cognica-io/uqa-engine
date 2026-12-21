@@ -98,7 +98,11 @@ impl LockingCatalog for Engine {
 }
 impl QueryRowLockSession for Engine {
     fn lock_relation(&self, table: &str, mode: RelationLockMode) -> Result<(), SQLError> {
-        Engine::lock_relation(self, table, mode)
+        let oid = self.acquire_relation_for_statement(table, mode)?;
+        if let (Some(oid), Some(transaction)) = (oid, self.current_command_counter()) {
+            uqa_execution::mutation::statement_end::open_relation(&transaction, oid)?;
+        }
+        Ok(())
     }
     fn lock_catalog_tuple(
         &self,

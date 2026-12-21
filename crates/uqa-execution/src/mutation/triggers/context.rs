@@ -48,17 +48,18 @@ pub trait TriggerCatalog {
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<StoredTrigger>, SQLError> {
         Ok(self
-            .resolve_row_triggers(table, timing, event, updated_columns)?
+            .resolve_triggers(table, timing, event, true, updated_columns)?
             .into_iter()
             .map(|selected| selected.trigger)
             .collect())
     }
 
-    fn resolve_row_triggers(
+    fn resolve_triggers(
         &self,
         table: &str,
         timing: TriggerTiming,
         event: TriggerEvent,
+        row: bool,
         updated_columns: Option<&[String]>,
     ) -> Result<Vec<ResolvedTrigger>, SQLError>;
 
@@ -127,6 +128,7 @@ pub trait ForeignKeyCheckRunner {
 #[derive(Clone, Copy)]
 pub struct TriggerContext<'a> {
     pub catalog: &'a dyn TriggerCatalog,
+    pub tuples: &'a dyn crate::mutation::rows::context::MutationTupleMetadata,
     pub relations: &'a dyn PartitionCatalog,
     pub routines: &'a dyn TriggerRoutineInvoker,
     pub deferrals: &'a dyn ConstraintTriggerQueue,

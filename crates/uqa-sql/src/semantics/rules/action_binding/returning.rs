@@ -7,6 +7,7 @@
 //! Rewrite-rule action `RETURNING` namespace binding.
 
 use crate::ast::{ColumnType, Expr, Projection, ReturningAliases, RuleEvent, Statement};
+use crate::catalog::events::TriggerInput;
 use crate::plpgsql::{ResolvedVariable, RewriteReference, VariableResolver};
 use crate::SQLError;
 use uqa_core::memory::{Produced, ProductionControl};
@@ -65,7 +66,7 @@ pub fn expand_rule_action_returning_stars(
         let qualifier = match &projection.expr {
             Expr::Star => Some(target_qualifier.as_str()),
             Expr::QualifiedStar(qualifier)
-                if qualifier.eq_ignore_ascii_case(&target_qualifier)
+                if qualifier == &target_qualifier
                     || is_action_image_alias(action_event, &aliases, qualifier) =>
             {
                 Some(qualifier.as_str())
@@ -90,8 +91,8 @@ fn is_action_image_alias(
     aliases: &ReturningAliases,
     qualifier: &str,
 ) -> bool {
-    let old = qualifier.eq_ignore_ascii_case(&aliases.old);
-    let new = qualifier.eq_ignore_ascii_case(&aliases.new);
+    let old = qualifier == aliases.old;
+    let new = qualifier == aliases.new;
     match action_event {
         RuleEvent::Insert => old || new,
         RuleEvent::Update | RuleEvent::Delete => {
@@ -116,7 +117,7 @@ impl RuleActionReturningResolver<'_, '_> {
     fn reject_inaccessible_insert_event_row(&self, qualifier: &str) -> Result<(), SQLError> {
         if self.action_event == RuleEvent::Insert
             && !self.is_action_image_alias(qualifier)
-            && (qualifier.eq_ignore_ascii_case("old") || qualifier.eq_ignore_ascii_case("new"))
+            && TriggerInput::resolve(qualifier).is_some()
         {
             return Err(super::invalid_rule_relation_reference(qualifier));
         }

@@ -20,6 +20,8 @@ mod condition_constants;
 mod condition_subqueries;
 #[path = "sql_rules/persistence.rs"]
 mod persistence;
+#[path = "sql_rules/predicates.rs"]
+mod predicates;
 #[path = "sql_rules/privilege_subjects.rs"]
 mod privilege_subjects;
 #[path = "sql_rules/privileges.rs"]

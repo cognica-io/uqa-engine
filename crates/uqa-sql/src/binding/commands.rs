@@ -92,7 +92,7 @@ impl SchemaScope {
             bound_columns: None,
             name: table.to_string(),
             qualifier: command.target_qualifier().unwrap_or(table).to_string(),
-            alias: None,
+            alias: command.target_alias().map(str::to_owned),
             column_aliases: Vec::new(),
             include_descendants: true,
         };
@@ -125,7 +125,8 @@ impl SchemaScope {
         let schema = RowSchema::with_types(columns, target.column_types().to_vec())
             .with_column_collations(
                 (0..target.len()).map(|position| target.column_collation(position)),
-            );
+            )
+            .with_target_range(&target);
         Ok(if target.columns_are_open(None) {
             RowSchema::with_open_columns(&schema, None)
         } else {

@@ -249,6 +249,10 @@ impl AdaptiveAggregateSet {
         self.abandoned
     }
 
+    pub(super) fn is_global(&self) -> bool {
+        self.group_by.is_empty()
+    }
+
     pub(super) fn statement_subqueries_are_empty(&self) -> bool {
         self.subqueries.is_empty()
     }

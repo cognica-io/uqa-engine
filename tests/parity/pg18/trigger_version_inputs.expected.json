@@ -1,0 +1,443 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE booked(id int PRIMARY KEY, val int);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_table"
+    },
+    {
+      "sql": "CREATE TABLE changes(kind text, entity int);",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "audit"
+    },
+    {
+      "sql": "CREATE FUNCTION audit_booking() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO changes VALUES (TG_NAME,NEW.id); RETURN NEW; END $$;",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tf"
+    },
+    {
+      "sql": "CREATE TRIGGER changed AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS DISTINCT FROM NEW) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "changed"
+    },
+    {
+      "sql": "CREATE TRIGGER star AFTER UPDATE ON booked FOR EACH ROW WHEN (NEW.* IS DISTINCT FROM OLD.*) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "star"
+    },
+    {
+      "sql": "CREATE TRIGGER kept AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS NOT DISTINCT FROM NEW) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "kept"
+    },
+    {
+      "sql": "CREATE TRIGGER same_rel AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.tableoid = NEW.tableoid) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "same_rel"
+    },
+    {
+      "sql": "CREATE TRIGGER new_version AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.ctid <> NEW.ctid) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "new_version"
+    },
+    {
+      "sql": "CREATE TRIGGER logged AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD.xmin IS NOT NULL AND NEW.xmin IS NOT NULL) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "logged"
+    },
+    {
+      "sql": "CREATE TRIGGER before_change BEFORE UPDATE ON booked FOR EACH ROW WHEN (OLD.ctid IS NOT NULL AND NEW.val IS NOT NULL) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "before_change"
+    },
+    {
+      "sql": "CREATE TRIGGER only_columns AFTER UPDATE ON booked FOR EACH ROW WHEN (OLD IS NOT NULL AND NEW IS NOT NULL) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "only_columns"
+    },
+    {
+      "sql": "CREATE TRIGGER event_types AFTER UPDATE ON booked FOR EACH ROW WHEN (pg_typeof(NEW) = 'booked'::regtype AND pg_typeof(OLD.*) = 'booked'::regtype) EXECUTE FUNCTION audit_booking();",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "event_types"
+    },
+    {
+      "sql": "INSERT INTO booked VALUES (1,2),(3,4),(5,NULL);",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "UPDATE booked SET val = 2;",
+      "command_tags": [
+        "UPDATE 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "modify"
+    },
+    {
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;",
+      "command_tags": [
+        "SELECT 22"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "kind",
+            "entity"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "before_change",
+              "1"
+            ],
+            [
+              "before_change",
+              "3"
+            ],
+            [
+              "before_change",
+              "5"
+            ],
+            [
+              "changed",
+              "3"
+            ],
+            [
+              "changed",
+              "5"
+            ],
+            [
+              "event_types",
+              "1"
+            ],
+            [
+              "event_types",
+              "3"
+            ],
+            [
+              "event_types",
+              "5"
+            ],
+            [
+              "kept",
+              "1"
+            ],
+            [
+              "logged",
+              "1"
+            ],
+            [
+              "logged",
+              "3"
+            ],
+            [
+              "logged",
+              "5"
+            ],
+            [
+              "new_version",
+              "1"
+            ],
+            [
+              "new_version",
+              "3"
+            ],
+            [
+              "new_version",
+              "5"
+            ],
+            [
+              "only_columns",
+              "1"
+            ],
+            [
+              "only_columns",
+              "3"
+            ],
+            [
+              "same_rel",
+              "1"
+            ],
+            [
+              "same_rel",
+              "3"
+            ],
+            [
+              "same_rel",
+              "5"
+            ],
+            [
+              "star",
+              "3"
+            ],
+            [
+              "star",
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observed"
+    },
+    {
+      "sql": "DELETE FROM changes;",
+      "command_tags": [
+        "DELETE 22"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "clear"
+    },
+    {
+      "sql": "UPDATE booked SET val = NULL WHERE id=3;",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT kind,entity FROM changes ORDER BY kind,entity;",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "kind",
+            "entity"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "changed",
+              "3"
+            ],
+            [
+              "event_types",
+              "3"
+            ],
+            [
+              "logged",
+              "3"
+            ],
+            [
+              "new_version",
+              "3"
+            ],
+            [
+              "same_rel",
+              "3"
+            ],
+            [
+              "star",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "again"
+    }
+  ]
+}

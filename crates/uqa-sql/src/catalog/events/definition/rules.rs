@@ -11,9 +11,8 @@ use crate::{
     catalog::{
         events::{
             validation::{
-                first_invalid_rule_condition_qualifier, is_boolean_type, rule_action_has_returning,
-                validate_rule_action_reference_scopes, validate_rule_returning_shape,
-                RuleConditionNameResolver, RuleRowTypeResolver,
+                rule_action_has_returning, validate_rule_action_reference_scopes,
+                validate_rule_returning_shape, RuleConditionNameResolver, RuleRowTypeResolver,
             },
             RuleConditionBinding, RuleDependencies,
         },
@@ -27,7 +26,7 @@ use crate::{
     },
     SQLError,
 };
-use uqa_core::{RelationIdentity, Value};
+use uqa_core::RelationIdentity;
 
 mod columns;
 #[cfg(test)]
@@ -284,80 +283,37 @@ impl EventAnalysisContext<'_> {
         Ok(())
     }
 
-    /// A rule WHERE condition admits no aggregate or window function call.
-    fn reject_rule_condition_aggregates(&self, condition: &Expr) -> Result<(), SQLError> {
-        if condition.contains_aggregate()
-            || condition.contains_window()
-            || condition.any_node(&|node| {
-                matches!(node, Expr::Func { name, .. } if self.routines.has_registered_aggregate_function(name))
-            })
-        {
-            return Err(SQLError::Routine {
-                sqlstate: "42803".into(),
-                message: "aggregate and window functions are not allowed in rule WHERE conditions"
-                    .into(),
-            });
-        }
-        Ok(())
-    }
-
     fn validate_rule_condition(
         &self,
         condition: &mut Expr,
         columns: &[crate::ast::ColumnDef],
-        event: RuleEvent,
+        target: (&str, RuleEvent, RelationKind),
         stored_plan: Option<&crate::plan::ExpressionPlan>,
         stored_binding: Option<&RuleConditionBinding>,
         lookup_mode: RelationLookupMode,
     ) -> Result<(crate::plan::ExpressionPlan, RuleConditionBinding), SQLError> {
-        let has_subquery = rule_condition_has_subquery(condition);
-        self.reject_rule_condition_aggregates(condition)?;
-        if !has_subquery && condition.any_node(&|node| matches!(node, Expr::Column(_))) {
-            *condition = bind_expr(condition, &mut RuleConditionNameResolver { columns, event })?;
-        }
-        if let Some(reference) = first_invalid_rule_condition_qualifier(condition) {
-            return Err(SQLError::Routine {
-                sqlstate: "42P10".into(),
-                message: format!("rule WHERE condition cannot refer to relation \"{reference}\""),
-            });
-        }
-        if !has_subquery {
-            let bound = bind_expr(
-                condition,
-                &mut RuleRowTypeResolver::for_condition(columns, event),
-            )?;
-            let lowered = crate::plan::ExpressionPlan::lower(bound);
-            self.reject_rule_condition_sets(
-                &lowered.scalar,
-                &crate::RowSchema::default(),
-                lookup_mode,
-            )?;
-            match crate::common_context_expression_type(
-                &lowered.scalar,
-                &crate::RowSchema::default(),
-                &[],
-                Some(self.routines),
-            )? {
-                Some(ty) if !is_boolean_type(&ty) => {
-                    return Err(SQLError::TypeMismatch(format!(
-                        "argument of WHERE must be type boolean, not type {}",
-                        ty.sql_name()
-                    )))
-                }
-                None => {
-                    if let Expr::Literal(value @ (Value::Str(_) | Value::FixedChar(_))) = condition
-                    {
-                        *value = crate::expr::cast_value(value, "boolean")?;
-                    } else {
-                        *condition = Expr::Cast {
-                            implicit: true,
-                            expr: Box::new(condition.clone()),
-                            ty: "boolean".into(),
-                        };
-                    }
-                }
-                Some(_) => {}
+        let (table, event, kind) = target;
+        if lookup_mode == RelationLookupMode::Dynamic {
+            let predicate = crate::catalog::events::EventPredicate::Rule(event);
+            let input = predicate.input(self, table, columns, kind)?;
+            let mut lowered =
+                crate::plan::ExpressionPlan::lower_with(condition.clone(), &|name: &str| {
+                    self.routines.has_registered_aggregate_function(name)
+                });
+            let ty = predicate.analyze(self, &mut lowered, &input)?;
+            if !rule_condition_has_subquery(condition) {
+                crate::schema::constraints::require_boolean(
+                    self.routines,
+                    condition,
+                    ty.as_ref(),
+                    "WHERE",
+                )?;
             }
+        }
+        if !rule_condition_has_subquery(condition)
+            && condition.any_node(&|node| matches!(node, Expr::Column(_)))
+        {
+            *condition = bind_expr(condition, &mut RuleConditionNameResolver { columns, event })?;
         }
         let (mut plan, binding, reused) = if let Some((plan, binding)) =
             stored_plan.zip(stored_binding)
@@ -395,13 +351,13 @@ impl EventAnalysisContext<'_> {
         // A new or restored condition records each call's input collation; a rule catalog stored before conditions recorded them migrates once.
         self.stored_routines
             .assign_input_collations(&mut plan, &schema)?;
-        if let Some(ty) = ty {
-            if !is_boolean_type(&ty) {
-                return Err(SQLError::TypeMismatch(format!(
-                    "argument of WHERE must be type boolean, not type {}",
-                    ty.sql_name()
-                )));
-            }
+        if ty.is_some() {
+            crate::schema::constraints::require_boolean(
+                self.routines,
+                condition,
+                ty.as_ref(),
+                "WHERE",
+            )?;
         }
         crate::catalog::regrole_dependencies::reject_stored_regrole_constants_with(
             self.regroles,
@@ -478,6 +434,7 @@ impl EventAnalysisContext<'_> {
         action: &mut Statement,
         event_columns: &[crate::ast::ColumnDef],
         event: RuleEvent,
+        kind: RelationKind,
         lookup_mode: RelationLookupMode,
     ) -> Result<RuleDependencies, SQLError> {
         self.canonicalize_rule_action_target(action, lookup_mode)?;
@@ -516,7 +473,8 @@ impl EventAnalysisContext<'_> {
             )?,
         );
         validate_rule_action_reference_scopes(self.sources, action)?;
-        let mut row_resolver = RuleRowTypeResolver::for_action(event_columns, event);
+        let mut row_resolver =
+            RuleRowTypeResolver::for_action(event_columns, event).on_relation(kind);
         let bound = crate::semantics::rules::action_binding::bind_rule_action(
             self.sources,
             action,
@@ -589,7 +547,7 @@ impl EventAnalysisContext<'_> {
         // A stored rule is analyzed as it was created; its set-returning calls are not placed again.
         let _stored =
             (lookup_mode == RelationLookupMode::Bound).then(SetPlacementScope::stored_definition);
-        let (relation, _) =
+        let (relation, kind) =
             self.resolve_rule_event_relation_kind(&definition.table, lookup_mode)?;
         definition.table = relation.qualified_name();
         if lookup_mode == RelationLookupMode::Dynamic {
@@ -626,7 +584,7 @@ impl EventAnalysisContext<'_> {
             let (plan, binding) = self.validate_rule_condition(
                 condition,
                 &columns,
-                definition.event,
+                (&definition.table, definition.event, kind),
                 stored_condition_plan,
                 stored_condition_binding,
                 lookup_mode,
@@ -640,6 +598,11 @@ impl EventAnalysisContext<'_> {
             dependencies.columns.extend(
                 crate::semantics::rules::action_binding::rule_expr_row_columns(condition)
                     .into_iter()
+                    .filter(|column| {
+                        !kind.has_system_columns()
+                            || crate::schema::columns::SystemAttribute::row_attribute(column)
+                                .is_none()
+                    })
                     .map(|column| crate::catalog::events::RuleColumnDependency {
                         relation: relation.clone(),
                         column,
@@ -655,6 +618,7 @@ impl EventAnalysisContext<'_> {
                 action,
                 &columns,
                 definition.event,
+                kind,
                 lookup_mode,
             )?;
             dependencies.relations.extend(action_dependencies.relations);
@@ -668,6 +632,10 @@ impl EventAnalysisContext<'_> {
                     &action_columns,
                 )?
                 .into_iter()
+                .filter(|column| {
+                    !kind.has_system_columns()
+                        || crate::schema::columns::SystemAttribute::row_attribute(column).is_none()
+                })
                 .map(|column| crate::catalog::events::RuleColumnDependency {
                     relation: relation.clone(),
                     column,

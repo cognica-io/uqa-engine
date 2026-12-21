@@ -321,7 +321,7 @@ fn run_alter_table_action<S: Clone + 'static>(
         context
             .constraints
             .access
-            .ensure_no_pending_events(&stmt.table, "ALTER TABLE")?;
+            .check_relation_use(&stmt.table, "ALTER TABLE")?;
     }
     match action {
         AlterTableAction::ChangeOwner { owner } => {

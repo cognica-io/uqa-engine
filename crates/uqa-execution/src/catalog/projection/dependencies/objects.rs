@@ -48,6 +48,11 @@ impl RelationObject {
                     .ok()
                     .map(i32::from)
             })
+            .or_else(|| {
+                uqa_sql::schema::columns::SystemAttribute::row_attribute(name)
+                    .filter(|_| self.kind.has_system_columns())
+                    .map(|attribute| i32::from(attribute as i16))
+            })
     }
 }
 

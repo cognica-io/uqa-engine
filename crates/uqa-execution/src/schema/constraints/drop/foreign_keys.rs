@@ -158,7 +158,7 @@ pub(super) fn drop_one(
     })?;
     context
         .access
-        .ensure_no_pending_events(&reference, "ALTER TABLE")?;
+        .check_relation_use(&reference, "ALTER TABLE")?;
     uqa_sql::schema::constraint_changes::foreign_key_target::remove_foreign_key(
         &mut columns,
         &mut constraints,
