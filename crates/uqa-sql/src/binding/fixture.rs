@@ -33,15 +33,43 @@ pub(super) fn catalog_with_foreign_tables(
     Arc::new(FixtureCatalog {
         tables,
         foreign_tables,
+        ..FixtureCatalog::default()
     })
 }
 
+/// A relation declaration with a named composite identity, as supplied by an execution catalog.
+pub(crate) fn named_table(
+    row: crate::ast::CompositeTypeReference,
+    columns: Vec<crate::ast::ColumnDef>,
+) -> CatalogReadView {
+    let identity = RelationIdentity::new(&row.schema, &row.name);
+    Arc::new(FixtureCatalog {
+        tables: BTreeMap::from([(identity.clone(), table_definition(columns))]),
+        row_types: BTreeMap::from([(identity, row)]),
+        ..FixtureCatalog::default()
+    })
+}
+
+#[derive(Default)]
 struct FixtureCatalog {
+    row_types: BTreeMap<RelationIdentity, crate::ast::CompositeTypeReference>,
     tables: BTreeMap<RelationIdentity, TableDefinition>,
     foreign_tables: BTreeMap<RelationIdentity, TableDefinition>,
 }
 
 impl AnalysisCatalog for FixtureCatalog {
+    fn relation_row_type(
+        &self,
+        resolution: &RelationNameResolution,
+        name: &str,
+    ) -> Result<Option<crate::ast::CompositeTypeReference>, SQLError> {
+        Ok(resolution
+            .raw_relation_lookup_candidates(name)?
+            .iter()
+            .find(|identity| self.tables.contains_key(identity))
+            .and_then(|identity| self.row_types.get(identity).cloned()))
+    }
+
     fn table_resolved(
         &self,
         resolution: &RelationNameResolution,

@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "s",
+      "sql": "CREATE SCHEMA app"
+    },
+    {
+      "id": "t",
+      "sql": "CREATE TABLE app.items(i int)"
+    },
+    {
+      "id": "public",
+      "sql": "CREATE TABLE public.items(i int)"
+    },
+    {
+      "id": "fill",
+      "sql": "INSERT INTO app.items VALUES(1),(2)"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path TO public, app"
+    },
+    {
+      "id": "named",
+      "sql": "ALTER TABLE app.items ALTER COLUMN i TYPE bigint USING app.items.i+10"
+    },
+    {
+      "id": "other",
+      "sql": "ALTER TABLE app.items ALTER COLUMN i TYPE bigint USING public.items.i"
+    },
+    {
+      "id": "end",
+      "sql": "SELECT * FROM app.items ORDER BY i"
+    }
+  ]
+}

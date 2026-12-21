@@ -182,7 +182,13 @@ fn original_columns_retain_declared_collations_for_every_qualifier() {
 
     let mut columns = columns();
     columns[2].collation_oid = Some(C_COLLATION_OID);
-    let schema = original_row_schema("public.items", "items_alias", &columns).unwrap();
+    let schema = original_row_schema(
+        &crate::binding::fixture::empty_binding_context(),
+        "public.items",
+        "items_alias",
+        &columns,
+    )
+    .unwrap();
     assert_eq!(schema.collation_of("t"), Some(C_COLLATION_OID));
     for qualifier in ["items_alias", "items", "public.items"] {
         assert_eq!(
@@ -342,7 +348,17 @@ fn transform_analysis_retains_the_fixed_repeat_signature_and_rejects_other_types
 
 #[test]
 fn original_columns_and_all_target_qualifiers_keep_their_types() {
-    let binding = crate::binding::fixture::empty_binding_context();
+    let mut binding = crate::binding::fixture::empty_binding_context();
+    binding.catalog = crate::binding::fixture::named_table(
+        crate::ast::CompositeTypeReference {
+            schema: "public".into(),
+            name: "typecheck_empty".into(),
+            oid: 20_000,
+            array_oid: 20_001,
+            relation_oid: 20_002,
+        },
+        columns(),
+    );
     let context = SchemaBindingContext {
         catalog: &Catalog,
         binding: &binding,
@@ -359,6 +375,10 @@ fn original_columns_and_all_target_qualifiers_keep_their_types() {
             Some(&ColumnType::Integer)
         );
     }
+    let unknown = analyze(&context, "other.typecheck_empty.a + 1")
+        .err()
+        .unwrap();
+    assert_eq!(unknown.sqlstate(), Some("42P01"));
     let transform = analyze(&context, "t").unwrap();
     assert_eq!(transform.source_type, Some(ColumnType::Text));
 }
