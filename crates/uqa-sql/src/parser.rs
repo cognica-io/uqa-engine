@@ -166,6 +166,7 @@ fn finish<T>(outcome: pg_query::ParseOutcome<T>) -> Result<T, SQLError> {
                         message: diagnostic.message,
                         detail: diagnostic.detail,
                         hint: diagnostic.hint,
+                        objects: None,
                     })
                 }));
         }

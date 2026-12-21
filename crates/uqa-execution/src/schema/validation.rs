@@ -31,12 +31,6 @@ pub struct CheckValidationContext<'a> {
 fn ddl_storage_error(action: &str, error: ColumnCatalogError) -> SQLError {
     uqa_sql::catalog::errors::storage_error(action, error.as_ref())
 }
-fn constraint_error(sqlstate: &str, message: impl Into<String>) -> SQLError {
-    SQLError::Routine {
-        sqlstate: sqlstate.into(),
-        message: message.into(),
-    }
-}
 pub fn validate_foreign_key_rows(
     context: ConstraintContext<'_>,
     table: &str,
@@ -111,11 +105,8 @@ pub fn validate_rewritten_foreign_keys(
         {
             continue;
         }
-        let name = foreign_key
-            .name
-            .clone()
-            .unwrap_or_else(|| "<unnamed>".into());
-        validate_foreign_key_rows(context, table, &name, &foreign_key)?;
+        let name = uqa_sql::semantics::foreign_keys::foreign_key_name(&foreign_key)?;
+        validate_foreign_key_rows(context, table, name, &foreign_key)?;
     }
     let mut checked = std::collections::BTreeSet::new();
     for target in context.referrers.partition_ancestor_tables(table)? {
@@ -133,16 +124,13 @@ pub fn validate_rewritten_foreign_keys(
             {
                 continue;
             }
-            let name = foreign_key
-                .name
-                .clone()
-                .unwrap_or_else(|| "<unnamed>".into());
+            let name = uqa_sql::semantics::foreign_keys::foreign_key_name(&foreign_key)?;
             for physical_table in uqa_sql::semantics::partition::foreign_key_scan_tables(
                 context.partitions.catalog,
                 &declaring_table,
             )? {
-                if checked.insert((physical_table.clone(), name.clone())) {
-                    validate_foreign_key_rows(context, &physical_table, &name, &foreign_key)?;
+                if checked.insert((physical_table.clone(), name.to_owned())) {
+                    validate_foreign_key_rows(context, &physical_table, name, &foreign_key)?;
                 }
             }
         }
@@ -185,12 +173,8 @@ pub fn validate_not_null_columns(
             .copied()
             .find(|column| matches!(document.get(*column), None | Some(Value::Null)))
         {
-            return Err(constraint_error(
-                "23502",
-                format!(
-                    "column \"{column}\" of relation \"{}\" contains null values",
-                    relation.name
-                ),
+            return Err(crate::mutation::constraints::existing_null(
+                &relation, column,
             ));
         }
     }
@@ -229,14 +213,7 @@ pub fn validate_check_rows(
         )?;
         let value = scope.evaluate(context.expressions, expression, &document, &[])?;
         if !matches!(value, Value::Null) && !uqa_sql::expr::truthy(&value)? {
-            let relation = uqa_core::RelationIdentity::from_legacy_name(table)
-                .map_or_else(|_| table.to_string(), |identity| identity.name);
-            return Err(constraint_error(
-                "23514",
-                format!(
-                    "check constraint \"{name}\" of relation \"{relation}\" is violated by some row"
-                ),
-            ));
+            return Err(crate::mutation::constraints::existing_check(table, name));
         }
     }
     Ok(())

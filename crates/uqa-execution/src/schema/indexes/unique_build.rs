@@ -66,7 +66,7 @@ pub struct UniqueIndexBuild<'a> {
 }
 
 /// `could not create unique index "x"` with the repeated key, or `Duplicate keys exist.` when the key may not be shown.
-pub fn duplicated_index_key(name: &str, key: Option<String>) -> SQLError {
+pub fn duplicated_index_key(table: &str, name: &str, key: Option<String>) -> SQLError {
     SQLError::Diagnostic {
         sqlstate: "23505".into(),
         message: format!("could not create unique index \"{name}\""),
@@ -76,6 +76,7 @@ pub fn duplicated_index_key(name: &str, key: Option<String>) -> SQLError {
         )),
         hint: None,
     }
+    .on_table_constraint(table, name)
 }
 
 /// Read the index's keys from the rows of its table and fail on a repeated key as `PostgreSQL`'s btree build does.
@@ -116,6 +117,7 @@ impl UniqueIndexBuild<'_> {
             keys.first_duplicate(unique, self.nulls_not_distinct, context.expressions.values)?
         {
             return Err(duplicated_index_key(
+                self.table,
                 self.name,
                 context.description.describe_index_key(
                     self.table,

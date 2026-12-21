@@ -11,11 +11,11 @@ use uqa_core::memory::ProductionControl;
 
 pub(super) fn violation(
     context: &dyn AssignmentContext,
-    oid: u32,
+    domain: &crate::catalog::domain::StoredDomain,
     constraint: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<SQLError, SQLError> {
-    let name = context.domain_display_name_with_control(oid, control)?;
+    let name = context.domain_display_name_with_control(domain.oid, control)?;
     let message = if let Some(constraint) = constraint {
         control.format(format_args!(
             "value for domain {} violates check constraint \"{constraint}\"",
@@ -27,13 +27,5 @@ pub(super) fn violation(
             name.as_str(),
         ))?
     };
-    let (message, _memory) = message.into_parts();
-    Ok(super::domain_error(
-        if constraint.is_some() {
-            "23514"
-        } else {
-            "23502"
-        },
-        message,
-    ))
+    SQLError::domain_violation(message, &domain.identity, constraint, control)
 }

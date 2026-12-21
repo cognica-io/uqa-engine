@@ -192,7 +192,9 @@ use scalar_dispatch::eval_scalar_function;
 pub(crate) use scalar_helpers::append_sql_literal;
 pub(crate) use scalar_helpers::point_xy;
 use scalar_helpers::typeof_value;
-pub use scalar_helpers::{quote_ident, quote_ident_with_control, quote_literal_with_control};
+pub use scalar_helpers::{
+    delimited_identifier, quote_ident, quote_ident_with_control, quote_literal_with_control,
+};
 pub use statement_cancellation::{
     check_statement_cancellation, statement_cancellation, StatementCancellationScope,
 };

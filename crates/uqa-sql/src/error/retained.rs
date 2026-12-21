@@ -27,6 +27,45 @@ impl std::error::Error for RetainedRoutineDiagnostic {
 }
 
 impl SQLError {
+    pub(crate) fn domain_violation(
+        message: Produced<String>,
+        domain: &uqa_core::RelationIdentity,
+        constraint: Option<&str>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, Self> {
+        use super::DiagnosticObjects;
+        let header = control.reserve(size_of::<Self>() + size_of::<DiagnosticObjects>())?;
+        let (schema, schema_memory) = control.copy_text(&domain.schema)?.into_parts();
+        let (name, name_memory) = control.copy_text(&domain.name)?.into_parts();
+        let state = if constraint.is_some() {
+            "23514"
+        } else {
+            "23502"
+        };
+        let (constraint, check_memory) = match constraint {
+            Some(constraint) => {
+                let (value, memory) = control.copy_text(constraint)?.into_parts();
+                (Some(value), memory)
+            }
+            None => (None, control.empty_reservation()),
+        };
+        let (text, memory) = message.into_parts();
+        let memory = control.combine(
+            memory,
+            control.combine(
+                header,
+                control.combine(schema_memory, control.combine(name_memory, check_memory)),
+            ),
+        );
+        let error = Self::admit_routine_message(state, control.finish(text, memory)?, control)?;
+        Ok(error.with_objects(DiagnosticObjects {
+            schema: Some(schema),
+            data_type: Some(name),
+            constraint,
+            ..Default::default()
+        }))
+    }
+
     /// Preserve an already produced SQL diagnostic and its SQLSTATE without formatting or copying its message again.
     pub fn admit_routine_message(
         sqlstate: &'static str,
@@ -71,6 +110,12 @@ impl SQLError {
             || self.native_resource_error().is_some()
         {
             return Ok(self);
+        }
+        if let Self::Objects { source, names } = self {
+            return Ok(Self::Objects {
+                source: Box::new(source.into_retained_catalog_message(control)?),
+                names,
+            });
         }
         let Some(sqlstate) = self.sqlstate() else {
             return Ok(self);

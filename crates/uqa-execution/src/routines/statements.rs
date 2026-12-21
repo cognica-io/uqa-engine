@@ -17,7 +17,8 @@ impl Interpreter<'_> {
         self.services.runtime.cancellation_token().check()?;
         match stmt {
             PLpgSQLStmt::Located { line, statement } => {
-                let result = self.exec_stmt(statement);
+                let _location = super::error_context::Statement::enter(*line, statement);
+                let result = self.exec_statement_body(statement);
                 match result {
                     Err(error) if !self.error_context_attached => {
                         self.error_context_attached = true;
@@ -135,7 +136,9 @@ impl Interpreter<'_> {
             }
             PLpgSQLStmt::Commit { chain } => self.exec_procedural_transaction(true, *chain),
             PLpgSQLStmt::Rollback { chain } => self.exec_procedural_transaction(false, *chain),
-            PLpgSQLStmt::GetDiagnostics { items } => self.exec_get_diagnostics(items),
+            PLpgSQLStmt::GetDiagnostics { stacked, items } => {
+                self.exec_get_diagnostics(*stacked, items)
+            }
         }
     }
 

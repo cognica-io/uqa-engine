@@ -58,7 +58,7 @@ pub fn validate_key_constraint_rows(
                     .zip(&values)
                     .find_map(|(column, value)| matches!(value, Value::Null).then_some(column))
                 {
-                    return Err(null_key_column(table, column));
+                    return Err(crate::mutation::constraints::null_values(table, column));
                 }
             }
             if constraint.kind == uqa_sql::ast::TableKeyConstraintKind::Unique
@@ -105,6 +105,7 @@ fn duplicated_key(
     values: &[Value],
 ) -> Result<SQLError, SQLError> {
     Ok(super::indexes::unique_build::duplicated_index_key(
+        table,
         index_name(constraint)?,
         crate::mutation::constraints::enforced_key_description(
             context.constraints,
@@ -209,18 +210,8 @@ pub fn validate_primary_key_rows(
                 Value::Null
             )
         }) {
-            return Err(null_key_column(table, column));
+            return Err(crate::mutation::constraints::null_values(table, column));
         }
     }
     Ok(())
-}
-
-/// `column "a" of relation "t" contains null values`, for a NOT NULL constraint that a row violates.
-fn null_key_column(table: &str, column: &str) -> SQLError {
-    let relation = uqa_core::RelationIdentity::from_legacy_name(table)
-        .map_or_else(|_| table.to_string(), |identity| identity.name);
-    SQLError::Routine {
-        sqlstate: "23502".into(),
-        message: format!("column \"{column}\" of relation \"{relation}\" contains null values"),
-    }
 }

@@ -417,3 +417,80 @@ fn restored_routine_bindings_preserve_defaults_renames_typed_results_and_lazines
         );
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_exception_diagnostics_use_current_catalog_names(#[case] provider: Provider) {
+    let (initial, changed) = providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE SCHEMA saved;
+                CREATE TABLE saved.d (k int CONSTRAINT original_pk PRIMARY KEY);
+                INSERT INTO saved.d VALUES (1);
+                CREATE FUNCTION saved.conflict() RETURNS text LANGUAGE plpgsql AS $$
+                DECLARE sc text; tab text; c text;
+                BEGIN
+                    INSERT INTO saved.d VALUES (1);
+                    RETURN NULL;
+                EXCEPTION WHEN unique_violation THEN
+                    GET STACKED DIAGNOSTICS sc=SCHEMA_NAME, tab=TABLE_NAME, c=CONSTRAINT_NAME;
+                    RETURN sc||'.'||tab||'.'||c;
+                END $$;
+                CREATE FUNCTION saved.report() RETURNS void LANGUAGE plpgsql AS $$
+                BEGIN RAISE USING TABLE='first'; END$$;
+                CREATE FUNCTION saved.old_entry() RETURNS int LANGUAGE sql AS 'SELECT 1';",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "ALTER TABLE saved.d RENAME CONSTRAINT original_pk TO changed_pk;
+                CREATE OR REPLACE FUNCTION saved.report() RETURNS void LANGUAGE plpgsql AS $$
+                BEGIN RAISE USING TABLE='second'; END$$;
+                DROP FUNCTION saved.old_entry();
+                CREATE FUNCTION saved.new_entry() RETURNS int LANGUAGE sql AS 'SELECT 2';",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let result = db.sql("SELECT saved.conflict() AS c", &[]).unwrap();
+            let error = db.sql("SELECT saved.report()", &[]).unwrap_err();
+            let names=db.sql("SELECT proname::text AS n FROM pg_proc WHERE pronamespace = 'saved'::regnamespace ORDER BY 1",&[]).unwrap();
+            (
+                result.rows[0]["c"].clone(),
+                error.objects().unwrap().table.clone().unwrap(),
+                names
+                    .rows
+                    .iter()
+                    .map(|r| r["n"].clone())
+                    .collect::<Vec<_>>(),
+            )
+        },
+    );
+    assert_eq!(
+        initial,
+        (
+            Value::Str("saved.d.original_pk".into()),
+            "first".into(),
+            ["conflict", "old_entry", "report"]
+                .map(|s| Value::Str(s.into()))
+                .to_vec()
+        )
+    );
+    assert_eq!(
+        changed,
+        (
+            Value::Str("saved.d.changed_pk".into()),
+            "second".into(),
+            ["conflict", "new_entry", "report"]
+                .map(|s| Value::Str(s.into()))
+                .to_vec()
+        )
+    );
+}

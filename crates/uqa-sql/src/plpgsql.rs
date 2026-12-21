@@ -515,7 +515,8 @@ pub enum PLpgSQLStmt {
     },
     /// `GET DIAGNOSTICS var = KIND [, ...]` as `(kind, target datum)`.
     GetDiagnostics {
-        items: Vec<(String, usize)>,
+        stacked: bool,
+        items: Vec<(DiagnosticItem, usize)>,
     },
 }
 
@@ -591,4 +592,5 @@ pub use parameters::{
 
 mod blocks;
 mod raise;
+pub use diagnostics::DiagnosticItem;
 pub use raise::{RaiseDiagnostic, RaiseOption, RaiseOptionKind};

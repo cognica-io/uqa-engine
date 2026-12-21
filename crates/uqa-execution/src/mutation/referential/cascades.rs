@@ -44,6 +44,66 @@ pub struct ReferentialAction {
 }
 
 impl ReferentialAction {
+    /// Format the equivalent SPI statement from the operation, the selected
+    /// targets and the retained types of each foreign key operand.
+    fn statement_text(
+        &self,
+        statement: &StatementEvent,
+        comparison: &ForeignKeyComparison,
+        partitioned: bool,
+    ) -> Option<String> {
+        use std::fmt::Write;
+        use uqa_sql::{
+            catalog::{operators::builtin_operator, PG_CATALOG_SCHEMA},
+            expr::delimited_identifier as quote,
+            type_resolution::stored_foreign_key_operators,
+        };
+        let table = uqa_core::RelationIdentity::from_legacy_name(&statement.relation).ok()?;
+        let mut query = String::from(match statement.event {
+            TriggerEvent::Delete => "DELETE FROM ",
+            TriggerEvent::Update => "UPDATE ",
+            _ => return None,
+        });
+        if !partitioned {
+            query.push_str("ONLY ");
+        }
+        write!(query, "{}.{}", quote(&table.schema), quote(&table.name)).ok()?;
+        let mut position = 1;
+        for (i, column) in statement.columns.iter().enumerate() {
+            query.push_str(if i == 0 { " SET " } else { ", " });
+            write!(query, "{} = ", quote(column)).ok()?;
+            match self.action() {
+                ForeignKeyAction::Cascade => {
+                    write!(query, "${position}").ok()?;
+                    position += 1;
+                }
+                ForeignKeyAction::SetDefault => query.push_str("DEFAULT"),
+                ForeignKeyAction::SetNull => query.push_str("NULL"),
+                ForeignKeyAction::Restrict | ForeignKeyAction::NoAction => return None,
+            }
+        }
+        let fk = &self.foreign_key;
+        for (i, column) in fk.local_columns.iter().enumerate() {
+            let selected = stored_foreign_key_operators(
+                comparison.local_types.get(i)?,
+                comparison.referenced_types.get(i)?,
+                fk.period && i + 1 == fk.local_columns.len(),
+            )
+            .ok()??;
+            let operator = builtin_operator(selected.parent_child)?;
+            query.push_str(if i == 0 { " WHERE " } else { " AND " });
+            write!(
+                query,
+                "${position} OPERATOR({PG_CATALOG_SCHEMA}.{}) {}",
+                operator.name,
+                quote(column)
+            )
+            .ok()?;
+            position += 1;
+        }
+        Some(query)
+    }
+
     fn action(&self) -> ForeignKeyAction {
         if self.new_key.is_some() {
             self.foreign_key.on_update
@@ -69,7 +129,7 @@ impl ReferentialAction {
             (ForeignKeyAction::NoAction | ForeignKeyAction::Restrict, _) => {
                 return Err(SQLError::Internal(format!(
                     "foreign key `{}` queued a referential action under {:?}",
-                    foreign_key.name.as_deref().unwrap_or("<unnamed>"),
+                    uqa_sql::semantics::foreign_keys::foreign_key_name(foreign_key)?,
                     self.action()
                 )))
             }
@@ -96,27 +156,46 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
     let referential = &context.preparation.referential;
     let foreign_key = action.foreign_key.as_ref();
     let table = action.constraint_table.as_str();
-    let kind = action.action();
     let statement = action.statement()?;
     referential
         .locking
         .session
         .lock_relation(table, crate::row_locks::RelationLockMode::RowExclusive)?;
-    queue.fire_before_statement(&referential.triggers, &statement)?;
     let comparison = foreign_key_comparison_types(
         referential.constraints.partitions.catalog,
         table,
         foreign_key,
     )?;
+    execute_action(context, action, queue, &statement, &comparison).map_err(|error| {
+        let catalog = referential.constraints.partitions.catalog;
+        let rendered = catalog
+            .try_table_hierarchy(table)
+            .ok()
+            .and_then(|hierarchy| {
+                action.statement_text(&statement, &comparison, hierarchy.partition_spec.is_some())
+            });
+        match rendered {
+            Some(statement) => error.with_sql_statement(&statement),
+            None => error,
+        }
+    })
+}
+
+fn execute_action<S: Clone + 'static>(
+    context: &MutationExecutionContext<'_, S>,
+    action: &ReferentialAction,
+    queue: &AfterTriggerQueue,
+    statement: &StatementEvent,
+    comparison: &ForeignKeyComparison,
+) -> Result<(), SQLError> {
+    let referential = &context.preparation.referential;
+    let foreign_key = action.foreign_key.as_ref();
+    let table = action.constraint_table.as_str();
+    let kind = action.action();
+    queue.fire_before_statement(&referential.triggers, statement)?;
     let expected = comparison.normalize_referenced(action.key.clone())?;
-    let referencing = referencing_rows(
-        referential,
-        table,
-        foreign_key,
-        &comparison,
-        &expected,
-        kind,
-    )?;
+    let referencing =
+        referencing_rows(referential, table, foreign_key, comparison, &expected, kind)?;
     let deleting = statement.event == TriggerEvent::Delete;
     let work_mem = referential.constraints.memory.work_mem_bytes()?;
     let cancellation = referential.triggers.runtime.cancellation;
@@ -147,9 +226,9 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
         let Some(mut rewrite) = prepare_child_rewrite(
             referential,
             action,
-            &statement,
+            statement,
             &child,
-            &comparison,
+            comparison,
             &expected,
         )?
         else {
@@ -185,7 +264,11 @@ pub(super) fn run_referential_action<S: Clone + 'static>(
         finish_mutation_publication(context.publication, &mut publication)?;
         crate::mutation::statement_end::note_action_rows(&mut publication);
     }
-    queue.queue_command(&referential.triggers, &[statement], events)
+    queue.queue_command(
+        &referential.triggers,
+        std::slice::from_ref(statement),
+        events,
+    )
 }
 
 fn collect_deleted_children(

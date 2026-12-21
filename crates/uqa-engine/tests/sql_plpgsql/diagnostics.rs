@@ -156,3 +156,18 @@ fn perform_sets_found() {
 // ---------------------------------------------------------------------
 // RAISE and exception handling
 // ---------------------------------------------------------------------
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn stacked_diagnostics_follow_the_active_exception(
+    #[case] provider: usize,
+    #[values(include_str!("../../../../tests/parity/pg18/plpgsql_exception_fields.expected.json"),include_str!("../../../../tests/parity/pg18/plpgsql_relation_fields.expected.json"),include_str!("../../../../tests/parity/pg18/plpgsql_declaration_fields.expected.json"),include_str!("../../../../tests/parity/pg18/plpgsql_action_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/plpgsql_deferred_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/plpgsql_current_context.expected.json"),)]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
+}

@@ -267,6 +267,7 @@ impl<'a> Interpreter<'a> {
     }
 
     pub fn run(&mut self, action: &PLpgSQLBlock) -> Result<(), SQLError> {
+        let _context = self.enter_context();
         match self.exec_block(action)? {
             Flow::Return => Ok(()),
             Flow::Normal => self.complete_bare_return(),

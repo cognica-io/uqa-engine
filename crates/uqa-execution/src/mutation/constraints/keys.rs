@@ -130,7 +130,8 @@ pub(crate) fn validate_period_exclusion(
         message,
         detail,
         hint: None,
-    })
+    }
+    .on_table_constraint(table, name))
 }
 
 pub fn lock_document_key_dependencies(
@@ -458,7 +459,10 @@ impl<'a> KeyChecks<'a> {
             if ignored_doc_id == Some(conflict_id) {
                 continue;
             }
-            let name = constraint.name.as_deref().unwrap_or("<unnamed>");
+            let name = constraint
+                .name
+                .as_deref()
+                .ok_or_else(|| SQLError::Internal("enforced key has no catalog name".into()))?;
             return Err(SQLError::Diagnostic {
                 sqlstate: "23505".into(),
                 message: format!("duplicate key value violates unique constraint \"{name}\""),
@@ -469,7 +473,8 @@ impl<'a> KeyChecks<'a> {
                     &values,
                 )?,
                 hint: None,
-            });
+            }
+            .on_table_constraint(table, name));
         }
         if !retain_entries {
             indexes.validate_key_comparisons(

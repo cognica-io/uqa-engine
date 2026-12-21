@@ -1,0 +1,613 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE FUNCTION get_error(q text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE v0 text; v1 text; v2 text; v3 text; v4 text; v5 text; v6 text; v7 text; v8 text; v9 text;\nBEGIN\n  EXECUTE q;\n  RETURN 'success';\nEXCEPTION WHEN OTHERS THEN\n  GET STACKED DIAGNOSTICS v0=RETURNED_SQLSTATE, v1=MESSAGE_TEXT, v2=PG_EXCEPTION_DETAIL, v3=PG_EXCEPTION_HINT, v4=SCHEMA_NAME, v5=TABLE_NAME, v6=COLUMN_NAME, v7=PG_DATATYPE_NAME, v8=CONSTRAINT_NAME, v9=PG_EXCEPTION_CONTEXT;\n  RETURN v0||'/'||v1||'/'||v2||'/'||v3||'/'||v4||'/'||v5||'/'||v6||'/'||v7||'/'||v8||'/'||v9;\nEND;\n$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "helper"
+    },
+    {
+      "sql": "CREATE SCHEMA \"C.Tx\"",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE TABLE main_ref (id int, n int, PRIMARY KEY(id,n))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parent"
+    },
+    {
+      "sql": "INSERT INTO main_ref VALUES (1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "init"
+    },
+    {
+      "sql": "CREATE TABLE \"C.Tx\".\"x.n\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON DELETE SET NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "n"
+    },
+    {
+      "sql": "INSERT INTO \"C.Tx\".\"x.n\" VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_n"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM main_ref')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"k\" of relation \"x.n\" violates not-null constraint/Failing row contains (null, null).//C.Tx/x.n/k///SQL statement \"UPDATE ONLY \"C.Tx\".\"x.n\" SET \"k\" = NULL, \"Other\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"k\" AND $2 OPERATOR(pg_catalog.=) \"Other\"\"\nSQL statement \"DELETE FROM main_ref\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "probe_n"
+    },
+    {
+      "sql": "DROP TABLE \"C.Tx\".\"x.n\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_n"
+    },
+    {
+      "sql": "CREATE TABLE \"C.Tx\".\"x.d\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON DELETE SET DEFAULT)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "d"
+    },
+    {
+      "sql": "INSERT INTO \"C.Tx\".\"x.d\" VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_d"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM main_ref')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23514/new row for relation \"x.d\" violates check constraint \"x.d_check\"/Failing row contains (-1, -2).//C.Tx/x.d///x.d_check/SQL statement \"UPDATE ONLY \"C.Tx\".\"x.d\" SET \"k\" = DEFAULT, \"Other\" = DEFAULT WHERE $1 OPERATOR(pg_catalog.=) \"k\" AND $2 OPERATOR(pg_catalog.=) \"Other\"\"\nSQL statement \"DELETE FROM main_ref\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "probe_d"
+    },
+    {
+      "sql": "DROP TABLE \"C.Tx\".\"x.d\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_d"
+    },
+    {
+      "sql": "CREATE TABLE \"C.Tx\".\"x.c\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON UPDATE CASCADE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "c"
+    },
+    {
+      "sql": "INSERT INTO \"C.Tx\".\"x.c\" VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_c"
+    },
+    {
+      "sql": "SELECT get_error('UPDATE main_ref SET id=3, n=4')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23514/new row for relation \"x.c\" violates check constraint \"x.c_check\"/Failing row contains (3, 4).//C.Tx/x.c///x.c_check/SQL statement \"UPDATE ONLY \"C.Tx\".\"x.c\" SET \"k\" = $1, \"Other\" = $2 WHERE $3 OPERATOR(pg_catalog.=) \"k\" AND $4 OPERATOR(pg_catalog.=) \"Other\"\"\nSQL statement \"UPDATE main_ref SET id=3, n=4\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "probe_c"
+    },
+    {
+      "sql": "DROP TABLE \"C.Tx\".\"x.c\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_c"
+    },
+    {
+      "sql": "CREATE TABLE \"C.Tx\".\"x.nd\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON DELETE SET NULL (\"Other\"))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nd"
+    },
+    {
+      "sql": "INSERT INTO \"C.Tx\".\"x.nd\" VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_nd"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM main_ref')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"Other\" of relation \"x.nd\" violates not-null constraint/Failing row contains (1, null).//C.Tx/x.nd/Other///SQL statement \"UPDATE ONLY \"C.Tx\".\"x.nd\" SET \"Other\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"k\" AND $2 OPERATOR(pg_catalog.=) \"Other\"\"\nSQL statement \"DELETE FROM main_ref\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "probe_nd"
+    },
+    {
+      "sql": "DROP TABLE \"C.Tx\".\"x.nd\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_nd"
+    },
+    {
+      "sql": "CREATE TABLE \"C.Tx\".\"x.nu\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON UPDATE SET NULL)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nu"
+    },
+    {
+      "sql": "INSERT INTO \"C.Tx\".\"x.nu\" VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_nu"
+    },
+    {
+      "sql": "SELECT get_error('UPDATE main_ref SET id=3, n=4')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23502/null value in column \"k\" of relation \"x.nu\" violates not-null constraint/Failing row contains (null, null).//C.Tx/x.nu/k///SQL statement \"UPDATE ONLY \"C.Tx\".\"x.nu\" SET \"k\" = NULL, \"Other\" = NULL WHERE $1 OPERATOR(pg_catalog.=) \"k\" AND $2 OPERATOR(pg_catalog.=) \"Other\"\"\nSQL statement \"UPDATE main_ref SET id=3, n=4\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "probe_nu"
+    },
+    {
+      "sql": "DROP TABLE \"C.Tx\".\"x.nu\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_nu"
+    },
+    {
+      "sql": "CREATE TABLE \"C.Tx\".\"x.du\"(k int NOT NULL DEFAULT -1, \"Other\" int NOT NULL DEFAULT -2, CHECK (k=1 AND \"Other\"=2), FOREIGN KEY(k,\"Other\") REFERENCES main_ref ON UPDATE SET DEFAULT)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "du"
+    },
+    {
+      "sql": "INSERT INTO \"C.Tx\".\"x.du\" VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert_du"
+    },
+    {
+      "sql": "SELECT get_error('UPDATE main_ref SET id=3, n=4')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "23514/new row for relation \"x.du\" violates check constraint \"x.du_check\"/Failing row contains (-1, -2).//C.Tx/x.du///x.du_check/SQL statement \"UPDATE ONLY \"C.Tx\".\"x.du\" SET \"k\" = DEFAULT, \"Other\" = DEFAULT WHERE $1 OPERATOR(pg_catalog.=) \"k\" AND $2 OPERATOR(pg_catalog.=) \"Other\"\"\nSQL statement \"UPDATE main_ref SET id=3, n=4\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "probe_du"
+    },
+    {
+      "sql": "DROP TABLE \"C.Tx\".\"x.du\"",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_du"
+    },
+    {
+      "sql": "CREATE FUNCTION stop_delete() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'failed'; END;$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "func"
+    },
+    {
+      "sql": "CREATE TABLE ref_child(k int, i int, FOREIGN KEY (k,i) REFERENCES main_ref ON DELETE CASCADE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ref"
+    },
+    {
+      "sql": "CREATE TRIGGER guard BEFORE DELETE ON ref_child FOR EACH ROW EXECUTE FUNCTION stop_delete()",
+      "command_tags": [
+        "CREATE TRIGGER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trig"
+    },
+    {
+      "sql": "INSERT INTO ref_child VALUES(1,2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "seed"
+    },
+    {
+      "sql": "SELECT get_error('DELETE FROM main_ref')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "get_error"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "P0001/failed////////PL/pgSQL function stop_delete() line 1 at RAISE\nSQL statement \"DELETE FROM ONLY \"public\".\"ref_child\" WHERE $1 OPERATOR(pg_catalog.=) \"k\" AND $2 OPERATOR(pg_catalog.=) \"i\"\"\nSQL statement \"DELETE FROM main_ref\"\nPL/pgSQL function get_error(text) line 4 at EXECUTE"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

@@ -848,11 +848,40 @@ SELECT manual_foreach_sum(ARRAY[1, 2, 3]);
 
 A `%` placeholder in a PL/pgSQL `RAISE` message uses the expression’s declared SQL type for text output. For example, `pg_typeof(1)` prints `integer`. A NULL argument prints `<NULL>`, and `%%` prints a literal percent sign.
 
-`RAISE DEBUG`, `LOG`, `INFO`, `NOTICE` and `WARNING` report a notice, and `RAISE EXCEPTION` raises an error with SQLSTATE `P0001`. A `RAISE` that names a condition, as in `RAISE NOTICE division_by_zero`, or a SQLSTATE, as in `RAISE NOTICE SQLSTATE '22012'`, reports that SQLSTATE; any other notice carries `00000`, or `01000` for a warning. `RAISE ... USING ERRCODE = expression, MESSAGE = expression, DETAIL = expression, HINT = expression` evaluates those diagnostic fields in written order and formats each non-NULL value with its declared type's text output. ERRCODE accepts a condition name or five-character uppercase SQLSTATE. NULL reports `22004`; repeated fields report `42601` after evaluating the repeated expression. DETAIL and HINT remain separate from SQLERRM and survive a bare RAISE in an exception handler.
+`RAISE DEBUG`, `LOG`, `INFO`, `NOTICE` and `WARNING` report a notice. `RAISE EXCEPTION` raises an error with SQLSTATE `P0001` by default. A condition name such as `division_by_zero` or an explicit `SQLSTATE '22012'` supplies the code. Other notices use `00000` by default, and warnings use `01000`.
 
-Statements report their own notices with the SQLSTATE PostgreSQL gives each, such as `42P07` for `relation "t" already exists, skipping` and `25P01` for `there is no transaction in progress`. `Engine::take_sql_notices` drains a session's notices in the order they were reported, as `SQLNotice` values with `level`, `sqlstate`, `message`, `detail` and `hint`. The Python binding returns them as dictionaries with those keys, and the Node.js and WASM bindings as objects whose `detail` and `hint` are present when set. The PostgreSQL server sends each notice as a NoticeResponse with these fields, and `usql` prints it on standard error with its detail and hint on lines of their own.
+`RAISE ... USING` accepts `ERRCODE`, `MESSAGE`, `DETAIL`, `HINT`, `SCHEMA`, `TABLE`, `COLUMN`, `DATATYPE` and `CONSTRAINT`. Each option takes an expression. PL/pgSQL evaluates them in written order and uses the declared type's text output. `ERRCODE` accepts a condition name or a five-character uppercase SQLSTATE. A NULL value raises `22004`. A repeated field raises `42601` after evaluation of its expression. Object names are separate fields and need not identify existing objects. A bare `RAISE` in an exception handler propagates the original error and its fields.
+
+Statements report their own notices with the SQLSTATE PostgreSQL gives each, such as `42P07` for `relation "t" already exists, skipping` and `25P01` for `there is no transaction in progress`. `Engine::take_sql_notices` drains a session's notices in the order they were reported, as `SQLNotice` values with `level`, `sqlstate`, `message`, `detail` and `hint`. The Python binding returns dictionaries with these five keys, and the Node.js and WASM bindings as objects whose `detail` and `hint` are present when set. `usql` prints notices on standard error with detail and hint on separate lines. In Rust, `SQLNotice::objects` and `SQLError::objects()` expose the optional object names. The PostgreSQL server includes each available name in its own `NoticeResponse` or `ErrorResponse` field.
 
 `Engine::try_take_sql_notice_with` admits a destination for one notice before removing it. Its preparation closure receives a borrowed view of the oldest notice and runs once under the queue lock; it must not reenter the Engine or the notice queue. Success returns the original notice and the prepared owner without copying notice fields. Rejection or unwinding preserves the queued notice. An empty queue returns `Ok(None)` without running the closure. Each admitted dequeue visits one notice, preserving the original emission order and emission-time filtering.
+
+### Reading diagnostics
+
+`GET CURRENT DIAGNOSTICS` reports the most recent SQL command's `ROW_COUNT`, the routine's `PG_ROUTINE_OID` or the active call stack in `PG_CONTEXT`. The keyword `CURRENT` is optional.
+
+Inside an exception handler, `GET STACKED DIAGNOSTICS` reads the exception being handled. It accepts `RETURNED_SQLSTATE`, `MESSAGE_TEXT`, `PG_EXCEPTION_DETAIL`, `PG_EXCEPTION_HINT`, `PG_EXCEPTION_CONTEXT`, `SCHEMA_NAME`, `TABLE_NAME`, `COLUMN_NAME`, `PG_DATATYPE_NAME` and `CONSTRAINT_NAME`. An absent field yields an empty string. `PG_EXCEPTION_CONTEXT` describes the point of failure, including SQL run by a foreign key action. `PG_CONTEXT` describes the current location in the handler. After a nested handler finishes, the outer handler can still inspect its original exception. Reading stacked diagnostics outside a handler raises `0Z002`.
+
+The first call below returns `created`. The second catches the duplicate key and returns `customer.customer_key`.
+
+```sql
+CREATE SCHEMA order_app;
+CREATE TABLE order_app.customer (id int CONSTRAINT customer_key PRIMARY KEY);
+CREATE FUNCTION add_customer(new_id int) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+    failed_table text;
+    failed_key text;
+BEGIN
+    INSERT INTO order_app.customer VALUES (new_id);
+    RETURN 'created';
+EXCEPTION WHEN unique_violation THEN
+    GET STACKED DIAGNOSTICS failed_table = TABLE_NAME, failed_key = CONSTRAINT_NAME;
+    RETURN failed_table || '.' || failed_key;
+END;
+$$;
+SELECT add_customer(42);
+SELECT add_customer(42);
+```
 
 ### Assertions
 
