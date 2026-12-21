@@ -9,7 +9,8 @@ fn standard_calls_match_postgresql_across_reopen(
     #[values(0, 1, 2, 3)] provider: usize,
     #[values(
         include_str!("../../../../tests/parity/pg18/standard_calls.expected.json"),
-        include_str!("../../../../tests/parity/pg18/view_grouping.expected.json")
+        include_str!("../../../../tests/parity/pg18/view_grouping.expected.json"),
+        include_str!("../../../../tests/parity/pg18/combined_sources.expected.json")
     )]
     transcript: &str,
 ) {

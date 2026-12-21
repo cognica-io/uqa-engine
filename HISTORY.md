@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `SYSTEM_USER` reports NULL in the absence of an external authentication identity.
 - SQL supports Unicode 16 normalization, normalization predicates, character assignment checks and Unicode version queries. Stored definitions preserve keyword and ordinary call syntax.
 - SQL exposes `jsonb_hash`, `jsonb_hash_extended`, `hash_numeric` and `hash_numeric_extended` for JSONB and numeric values.
 - SQL converts JSON and JSONB objects and arrays into records with declared columns or a composite base. `jsonb_populate_record_valid` checks the conversion.
@@ -23,13 +24,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- Rust `FunctionCallSyntax` adds `Normalize` and `IsNormalized`. Exhaustive matches must cover both forms.
+- Rust `FunctionCallSyntax` adds `Normalize`, `IsNormalized`, `Position`, `Overlay`, `TrimBoth`, `TrimLeading`, `TrimTrailing`, `Substring`, `SimilarSubstring`, `TimeZone`, `Overlaps`, `CollationFor` and `SystemUser`. Exhaustive matches must cover these forms.
 - The Rust variant `FunctionValueBinding::SQLValue` carries a `SQLValueExpression`. Exhaustive matches on function value bindings need an arm for this variant.
 - Rust `ColumnType` and `OperandType` now use `JSON` and `JSONB`. The dispatch variant for sorting a JSON array is `ArraySortJSON`. The JSON extraction variants are `JSONExtractPath` and `JSONExtract`. The function declaration type is `JSONExtractPathFunction`. The serialized dispatch tags are unchanged.
 - The Rust types in `uqa_core::json` now use `JSONReader`, `JSONReadError`, `JSONReadWork`, `JSONEvent`, `JSONExpected` and `JSONToken`. Update Rust imports that used the `Json` prefix for these six names. The JSON representation and stored data are unchanged.
 
 ### Fixed
 
+- Stored SQL definitions preserve keyword and ordinary function syntax. Pretty-printed views retain PostgreSQL grouping for comparisons, concatenation, arithmetic and nested Boolean expressions.
+- `TRIM` honors byte sets for `bytea` and removes only spaces by default for text. `OVERLAY` preserves byte and bit strings. Time zone conversions accept `time with time zone` values.
 - Range and multirange functions in `FROM` keep the selected endpoint type, including for empty ranges and NULL inputs. A fixed constructor takes precedence over a variadic expansion with the same input types. Range predicates infer the type of an untyped argument from a related range or multirange in projections and in `FROM`.
 - Scalar built-ins in `FROM`, `LATERAL` and `ROWS FROM` produce one row per call, including NULL results. The selected overload determines the output type, and `WITH ORDINALITY` counts that row.
 - SQL expands functions that return domains over composite types and `unnest` over composite and record arrays into fields in `FROM`. Whole-row references retain the declared type, and anonymous records require matching column definitions.

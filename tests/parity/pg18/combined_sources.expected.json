@@ -1,0 +1,674 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE notes(i integer, txt text, obj jsonb)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "source"
+    },
+    {
+      "sql": "INSERT INTO notes VALUES (1,' ab ', '{\"a\":\"C\",\"b\":2}'),(2,' xy ', '{\"a\":null}'),(3,NULL,NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT * FROM trim(BOTH FROM ' ab ') WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "btrim",
+            "ordinality"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "ab",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "trim"
+    },
+    {
+      "sql": "SELECT * FROM position('x' IN 'abcx')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "position"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pos"
+    },
+    {
+      "sql": "SELECT * FROM overlay(B'0110' PLACING B'11' FROM 2)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "overlay"
+          ],
+          "type_oids": [
+            1560
+          ],
+          "rows": [
+            [
+              "0110"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "overlay"
+    },
+    {
+      "sql": "SELECT * FROM normalize('e' || chr(769), NFC) AS n(value)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "é"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "norm"
+    },
+    {
+      "sql": "SELECT i, s.* FROM notes CROSS JOIN LATERAL ROWS FROM (trim(txt),substring(txt FROM 2 FOR 1),generate_series(1,2)) WITH ORDINALITY s ORDER BY i,ordinality",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "btrim",
+            "substring",
+            "generate_series",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "ab",
+              "a",
+              "1",
+              "1"
+            ],
+            [
+              "1",
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "2",
+              "xy",
+              "x",
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "3",
+              null,
+              null,
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lateral"
+    },
+    {
+      "sql": "SELECT i, r.* FROM notes CROSS JOIN LATERAL ROWS FROM (upper(txt),jsonb_to_record(obj) AS (a text,b int),generate_series(1,2)) WITH ORDINALITY r ORDER BY i,ordinality",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "upper",
+            "a",
+            "b",
+            "generate_series",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              " AB ",
+              "C",
+              "2",
+              "1",
+              "1"
+            ],
+            [
+              "1",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "2",
+              " XY ",
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rec"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (json_to_record('{\"a\":4}') AS (a integer), pg_catalog.btrim('xyx','x'), generate_series(1,2)) AS f(n,t,z)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "t",
+            "z"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "4",
+              "y",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (pg_catalog.\"position\"(NULL::bytea, '\\x74'::bytea),jsonb_to_record(NULL) AS (a text),now()::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "syntax error at or near \"::\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "null_cast"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (pg_catalog.\"position\"(NULL::bytea, '\\x74'::bytea),jsonb_to_record(NULL) AS (a text)) WITH ORDINALITY",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "position",
+            "a",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_row"
+    },
+    {
+      "sql": "CREATE FUNCTION public.btrim(integer) RETURNS integer LANGUAGE SQL IMMUTABLE RETURN $1 + 1",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overload"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (btrim(2),pg_catalog.btrim(' ab '),public.btrim(NULL)) AS a(n,m,k)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "m",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "3",
+              "ab",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliases"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (btrim('ab') AS (a text), upper('a'))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is only allowed for functions returning \"record\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "error_record"
+    },
+    {
+      "sql": "SELECT * FROM ROWS FROM (btrim('ab'), upper('a')) AS f(first,second,third)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P10",
+        "message": "table \"f\" has 2 columns available but 3 columns specified",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "error_columns"
+    },
+    {
+      "sql": "CREATE VIEW mixed_sources AS SELECT i, s.* FROM notes, LATERAL ROWS FROM (lower(txt),jsonb_to_record(obj) AS (a text,b int),generate_series(1,2)) WITH ORDINALITY s(word, av, bv, k, seq)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT * FROM mixed_sources ORDER BY i,seq",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "word",
+            "av",
+            "bv",
+            "k",
+            "seq"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              " ab ",
+              "C",
+              "2",
+              "1",
+              "1"
+            ],
+            [
+              "1",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "2",
+              " xy ",
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before"
+    },
+    {
+      "sql": "ALTER TABLE notes RENAME COLUMN txt TO content",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT * FROM mixed_sources ORDER BY i,seq",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i",
+            "word",
+            "av",
+            "bv",
+            "k",
+            "seq"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              " ab ",
+              "C",
+              "2",
+              "1",
+              "1"
+            ],
+            [
+              "1",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "2",
+              " xy ",
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              "1",
+              "1"
+            ],
+            [
+              "3",
+              null,
+              null,
+              null,
+              "2",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('mixed_sources'::regclass,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT notes.i,\n    s.word,\n    s.av,\n    s.bv,\n    s.k,\n    s.seq\n   FROM notes,\n    LATERAL ROWS FROM(lower(notes.content), jsonb_to_record(notes.obj) AS (a text, b integer), generate_series(1, 2)) WITH ORDINALITY s(word, av, bv, k, seq);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "definition"
+    }
+  ]
+}
