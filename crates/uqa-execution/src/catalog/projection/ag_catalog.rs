@@ -55,7 +55,7 @@ pub fn build_age_label_relation_rows(
                 ))
             })?
             .into_iter()
-            .filter(|vertex| relation.includes_graphid(vertex.vertex_id))
+            .filter(|vertex| relation.includes_label(&vertex.label))
             .map(|vertex| {
                 row([
                     ("id", Value::Int(vertex.vertex_id.cast_signed())),
@@ -75,7 +75,7 @@ pub fn build_age_label_relation_rows(
                 ))
             })?
             .into_iter()
-            .filter(|edge| relation.includes_graphid(edge.edge_id))
+            .filter(|edge| relation.includes_label(&edge.label))
             .map(|edge| {
                 row([
                     ("id", Value::Int(edge.edge_id.cast_signed())),
@@ -362,7 +362,7 @@ pub(super) fn age_info_column_rows(
                         if *column == "id" && request.includes("column_default") {
                             str_value(format!(
                                 "_graphid((_label_id('{}'::name, '{}'::name))::integer, nextval('{}'::regclass))",
-                                entry.name,
+                                label.default_graph.as_deref().unwrap_or(&entry.name),
                                 label.name,
                                 label_relation_regclass(
                                     &entry.name,

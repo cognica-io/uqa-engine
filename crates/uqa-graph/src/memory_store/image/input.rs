@@ -195,6 +195,53 @@ async fn properties(
     Ok(fields)
 }
 
+async fn label_metadata(
+    input: &mut AsyncImageInput<'_>,
+    registry: &mut NativeLabels,
+) -> StorageBackendResult<()> {
+    let positions = item_count::<(u32, u64)>(input).await?;
+
+    for _ in 0..positions {
+        let id = u32::from_le_bytes(input.array().await?);
+        ordered(
+            registry
+                .label_positions
+                .last_key_value()
+                .map(|(key, _)| key),
+            &id,
+        )?;
+        let position = u64::from_le_bytes(input.array().await?);
+        if position <= u64::from(crate::MAX_GRAPHID_LABEL_ID)
+            || position >= registry.next_label_id
+            || crate::label_sequence_value(position) != id
+        {
+            return Err(invalid());
+        }
+        registry.label_positions.insert(id, position, 0, 0)?;
+    }
+    let defaults = item_count::<(u32, String)>(input).await?;
+    if positions == 0 && defaults == 0 {
+        return Err(invalid());
+    }
+    for _ in 0..defaults {
+        let id = u32::from_le_bytes(input.array().await?);
+        ordered(
+            registry.default_graphs.last_key_value().map(|(key, _)| key),
+            &id,
+        )?;
+        if !(1..=crate::MAX_GRAPHID_LABEL_ID).contains(&id) {
+            return Err(invalid());
+        }
+        let graph = input.text().await?;
+        let bytes = graph.capacity();
+        let (graph, memory) = graph.into_parts();
+        registry
+            .default_graphs
+            .insert_admitted(id, graph, memory, bytes)?;
+    }
+    Ok(())
+}
+
 async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<NativeLabels> {
     let mut registry = NativeLabels::new(input.memory);
     registry.allocation_id = input.array().await?;
@@ -244,29 +291,8 @@ async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Nativ
         registry.kinds.insert_admitted(label, kind, memory, bytes)?;
     }
     let mut count = u64::from_le_bytes(input.array().await?);
-    if count == super::LABEL_POSITIONS {
-        let positions = item_count::<(u32, u64)>(input).await?;
-        if positions == 0 {
-            return Err(invalid());
-        }
-        for _ in 0..positions {
-            let id = u32::from_le_bytes(input.array().await?);
-            ordered(
-                registry
-                    .label_positions
-                    .last_key_value()
-                    .map(|(key, _)| key),
-                &id,
-            )?;
-            let position = u64::from_le_bytes(input.array().await?);
-            if position <= u64::from(crate::MAX_GRAPHID_LABEL_ID)
-                || position >= registry.next_label_id
-                || crate::label_sequence_value(position) != id
-            {
-                return Err(invalid());
-            }
-            registry.label_positions.insert(id, position, 0, 0)?;
-        }
+    if count == super::LABEL_METADATA {
+        label_metadata(input, &mut registry).await?;
         count = u64::from_le_bytes(input.array().await?);
     }
     let count = checked_item_count::<(u32, u64)>(

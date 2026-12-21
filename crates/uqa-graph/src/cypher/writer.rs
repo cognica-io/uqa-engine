@@ -58,7 +58,16 @@ impl<'a, G: GraphStore> CypherWriter<'a, G> {
         query: &CypherQuery,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        self.run(query, control, None)
+    }
+    fn run(
+        &mut self,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        defaults: Option<&IDDefaults<'_>>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
         WriteStatement {
+            defaults,
             store: self.store,
             graph: &self.graph,
             params: &self.params,
@@ -68,7 +77,43 @@ impl<'a, G: GraphStore> CypherWriter<'a, G> {
     }
 }
 
+type LabelLookup<'a> = dyn Fn(&str, &str) -> Result<Option<u32>, CypherError> + 'a;
+
+struct IDDefaults<'a> {
+    graphs: BTreeMap<u32, String>,
+    lookup: &'a LabelLookup<'a>,
+}
+
+impl CypherWriter<'_, crate::GraphStoreHandle> {
+    /// Execute with the database's label catalog. The ID column default binds the
+    /// sequence to the relation and resolves the graph and label names at execution.
+    pub fn execute_in_catalog(
+        &mut self,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        lookup: impl Fn(&str, &str) -> Result<Option<u32>, CypherError>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        let labels = super::labels::statement_labels(self.store, &self.graph, query)?;
+        let graphs = labels
+            .into_iter()
+            .filter_map(|label| {
+                let graph = label.default_graph?;
+                (graph != self.graph).then_some((label.id, graph))
+            })
+            .collect();
+        self.run(
+            query,
+            control,
+            Some(&IDDefaults {
+                graphs,
+                lookup: &lookup,
+            }),
+        )
+    }
+}
+
 struct WriteStatement<'a, G: GraphStore> {
+    defaults: Option<&'a IDDefaults<'a>>,
     store: &'a mut G,
     graph: &'a str,
     params: &'a BTreeMap<String, Value>,
@@ -225,6 +270,32 @@ impl<G: GraphStore> WriteStatement<'_, G> {
         Ok(id)
     }
 
+    fn allocate(&mut self, label: &str, kind: crate::LabelKind) -> Result<u64, CypherError> {
+        let id = match kind {
+            crate::LabelKind::Vertex => self.store.allocate_vertex_id(label, self.graph)?,
+            crate::LabelKind::Edge => self.store.allocate_edge_id(label, self.graph)?,
+        };
+        let Some(defaults) = self.defaults else {
+            return Ok(id);
+        };
+        let Some(graph) = defaults.graphs.get(&crate::graphid_label_id(id)) else {
+            return Ok(id);
+        };
+        let name = if label.is_empty() {
+            kind.default_label_name()
+        } else {
+            label
+        };
+        let Some(prefix) = (defaults.lookup)(graph, name)? else {
+            return Err(CypherError::Diagnostic(super::CypherDiagnostic {
+                sqlstate: "22023",
+                message: format!("label_id must be 1 .. {}", crate::MAX_GRAPHID_LABEL_ID),
+                detail: None,
+                hint: None,
+            }));
+        };
+        Ok(crate::make_graphid(prefix, crate::graphid_sequence(id))?)
+    }
     fn create_vertex(
         &mut self,
         pat: &NodePattern,
@@ -238,11 +309,7 @@ impl<G: GraphStore> WriteStatement<'_, G> {
                 props.insert(k.clone(), reader.eval(expr, row)?);
             }
         }
-        // AGE graphid allocation: (label_id << 48) | per-label sequence.
-        let vid = self
-            .store
-            .allocate_vertex_id(&label, self.graph)
-            .map_err(CypherError::from)?;
+        let vid = self.allocate(&label, crate::LabelKind::Vertex)?;
         let vertex = Vertex {
             vertex_id: vid,
             label,
@@ -270,11 +337,7 @@ impl<G: GraphStore> WriteStatement<'_, G> {
                 props.insert(k.clone(), reader.eval(expr, row)?);
             }
         }
-        // AGE graphid allocation: (label_id << 48) | per-label sequence.
-        let eid = self
-            .store
-            .allocate_edge_id(&label, self.graph)
-            .map_err(CypherError::from)?;
+        let eid = self.allocate(&label, crate::LabelKind::Edge)?;
         let edge = Edge {
             edge_id: eid,
             source_id: src_id,

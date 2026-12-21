@@ -101,6 +101,56 @@ fn registry_positions_round_trip_across_old_and_extended_image_headers() {
     }
 }
 
+#[test]
+fn renamed_labels_keep_their_id_expressions_across_restore() {
+    let mut store = MemoryGraphStore::new();
+    store.create_graph("first").unwrap();
+    store.allocate_vertex_id("A", "first").unwrap();
+    store.rename_graph("first", "second").unwrap();
+    store.allocate_edge_id("B", "second").unwrap();
+    store.rename_graph("second", "third").unwrap();
+    let bytes = encode(&store);
+    let mut reopened = decode(&bytes, &StorageReadControl::with_limit(1 << 20));
+    assert_eq!(encode(&reopened), bytes);
+    let labels = reopened.graph_labels("third").unwrap();
+    for name in [
+        "A",
+        crate::LabelKind::Vertex.default_label_name(),
+        crate::LabelKind::Edge.default_label_name(),
+    ] {
+        assert_eq!(
+            labels
+                .iter()
+                .find(|l| l.name == name)
+                .unwrap()
+                .default_graph
+                .as_deref(),
+            Some("first")
+        );
+    }
+    assert_eq!(
+        labels
+            .iter()
+            .find(|l| l.name == "B")
+            .unwrap()
+            .default_graph
+            .as_deref(),
+        Some("second")
+    );
+    reopened.drop_label("third", "A").unwrap();
+    reopened.allocate_vertex_id("A", "third").unwrap();
+    assert_eq!(
+        reopened
+            .graph_labels("third")
+            .unwrap()
+            .iter()
+            .find(|l| l.name == "A")
+            .unwrap()
+            .default_graph,
+        None
+    );
+}
+
 fn source() -> MemoryGraphStore {
     let mut store = MemoryGraphStore::new();
     store.create_graph("g").unwrap();

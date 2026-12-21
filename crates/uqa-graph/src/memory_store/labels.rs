@@ -25,6 +25,7 @@ pub(crate) struct NativeLabels {
     pub(super) kinds: NativeMap<String, LabelKind>,
     pub(super) sequences: NativeMap<u32, u64>,
     pub(super) label_positions: NativeMap<u32, u64>,
+    pub(super) default_graphs: NativeMap<u32, String>,
     pub(super) dropped_label_ids: NativeSet<u32>,
     pub(super) next_label_id: u64,
 }
@@ -36,6 +37,7 @@ impl NativeLabels {
             kinds: self.kinds.into_mutation_budget(memory),
             sequences: self.sequences.into_mutation_budget(memory),
             label_positions: self.label_positions.into_mutation_budget(memory),
+            default_graphs: self.default_graphs.into_mutation_budget(memory),
             dropped_label_ids: self.dropped_label_ids.into_mutation_budget(memory),
             ..self
         }
@@ -48,6 +50,7 @@ impl NativeLabels {
             kinds: NativeMap::new(memory),
             sequences: NativeMap::new(memory),
             label_positions: NativeMap::new(memory),
+            default_graphs: NativeMap::new(memory),
             dropped_label_ids: NativeSet::new(memory),
             next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
@@ -59,6 +62,7 @@ impl NativeLabels {
             self.kinds.retained_bytes()?,
             self.sequences.retained_bytes()?,
             self.label_positions.retained_bytes()?,
+            self.default_graphs.retained_bytes()?,
             self.dropped_label_ids.retained_bytes()?,
         ]
         .into_iter()
@@ -84,6 +88,11 @@ impl NativeLabels {
                 .sequences
                 .iter()
                 .map(|(key, value)| (*key, *value))
+                .collect(),
+            default_graphs: self
+                .default_graphs
+                .iter()
+                .map(|(id, graph)| (*id, graph.clone()))
                 .collect(),
             label_positions: self
                 .label_positions
@@ -158,6 +167,14 @@ impl Registry for NativeLabels {
     fn kind(&self, name: &str) -> Option<LabelKind> {
         self.kinds.get(name).copied()
     }
+    fn default_graph(&self, id: u32) -> Option<&str> {
+        self.default_graphs.get(&id).map(String::as_str)
+    }
+    fn put_default_graph(&mut self, id: u32, graph: &str) -> Result<(), MemoryError> {
+        let memory = self.default_graphs.budget().reserve(graph.len())?;
+        self.default_graphs
+            .insert_admitted(id, graph.to_owned(), memory, graph.len())
+    }
     fn label_position(&self, id: u32) -> Option<u64> {
         self.label_positions.get(&id).copied()
     }
@@ -200,6 +217,7 @@ impl Registry for NativeLabels {
     fn erase_sequence(&mut self, id: u32) -> Result<(), MemoryError> {
         self.sequences.remove(&id)?;
         self.label_positions.remove(&id)?;
+        self.default_graphs.remove(&id)?;
         Ok(())
     }
     fn put_dropped(&mut self, id: u32) -> Result<bool, MemoryError> {

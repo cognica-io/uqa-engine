@@ -8,7 +8,7 @@
 
 use super::{invalid, Input, JSONToken, StorageBackendResult, Token, Work};
 
-const NAMES: [&str; 7] = [
+const NAMES: [&str; 8] = [
     "allocation_id",
     "labels",
     "kinds",
@@ -16,6 +16,7 @@ const NAMES: [&str; 7] = [
     "dropped_label_ids",
     "next_label_id",
     "label_positions",
+    "default_graphs",
 ];
 
 pub(super) struct Fields {

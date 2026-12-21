@@ -740,10 +740,14 @@ impl Engine {
                 if !store.has_graph(graph).map_err(CypherError::from)? {
                     store.create_graph(graph).map_err(CypherError::from)?;
                 }
-                uqa_graph::cypher::validate_default_label_relations(store, graph, query)?;
                 let result = CypherWriter::new(store, graph)
                     .with_params(params)
-                    .execute_with_control(query, control)?;
+                    .execute_in_catalog(query, control, |name, label| {
+                        let Some(handle) = self.graph_handle_in_execution(name)? else {
+                            return Ok(None);
+                        };
+                        Ok(handle.graph_label_identity(name, label)?.map(|(id, _)| id))
+                    })?;
                 self.invalidate_graph_path_indexes(graph)
                     .map_err(CypherError::from)?;
                 Ok(result)

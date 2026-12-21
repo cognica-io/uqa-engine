@@ -87,7 +87,11 @@ enum Stage {
     Kinds,
     KindName(LabelKind),
     Kind(LabelKind),
-    LabelPositions,
+    LabelMetadata,
+    DefaultGraphCount,
+    DefaultGraphs,
+    DefaultGraphLength,
+    DefaultGraphName,
     CounterCount(Counters),
     Counters(Counters),
     DroppedCount,
@@ -112,6 +116,7 @@ pub(super) struct Encoder<'a> {
     labels: Option<NativeMapIter<'a, String, u32>>,
     kinds: Option<NativeMapIter<'a, String, LabelKind>>,
     counters: Option<NativeMapIter<'a, u32, u64>>,
+    defaults: Option<NativeMapIter<'a, u32, String>>,
     dropped: Option<NativeSetIter<'a, u32>>,
     pending: Option<Piece<'a>>,
     position: usize,
@@ -140,6 +145,7 @@ impl<'a> Encoder<'a> {
             labels: None,
             kinds: None,
             counters: None,
+            defaults: None,
             dropped: None,
             pending: Some(Piece::fixed(&header)),
             position: 0,
@@ -171,11 +177,15 @@ impl<'a> Encoder<'a> {
                 | Stage::Labels
                 | Stage::LabelName(_)
                 | Stage::LabelId(_) => self.registry_header_piece()?,
+                Stage::DefaultGraphCount
+                | Stage::DefaultGraphs
+                | Stage::DefaultGraphLength
+                | Stage::DefaultGraphName => self.default_graph_piece()?,
                 Stage::KindCount
                 | Stage::Kinds
                 | Stage::KindName(_)
                 | Stage::Kind(_)
-                | Stage::LabelPositions
+                | Stage::LabelMetadata
                 | Stage::CounterCount(_)
                 | Stage::Counters(_)
                 | Stage::DroppedCount
@@ -372,6 +382,37 @@ impl<'a> Encoder<'a> {
         Ok(Some(piece))
     }
 
+    fn default_graph_piece(&mut self) -> StorageBackendResult<Option<Piece<'a>>> {
+        let piece = match self.stage {
+            Stage::DefaultGraphCount => {
+                let registry = self.registry.ok_or_else(invalid)?;
+                self.defaults = Some(registry.default_graphs.iter());
+                self.stage = Stage::DefaultGraphs;
+                Piece::count(registry.default_graphs.len())?
+            }
+            Stage::DefaultGraphs => {
+                let Some((id, name)) = self.defaults.as_mut().and_then(Iterator::next) else {
+                    self.defaults = None;
+                    self.stage = Stage::CounterCount(Counters::Sequences);
+                    return Ok(None);
+                };
+                self.name = name;
+                self.stage = Stage::DefaultGraphLength;
+                Piece::fixed(&id.to_le_bytes())
+            }
+            Stage::DefaultGraphLength => {
+                self.stage = Stage::DefaultGraphName;
+                Piece::count(self.name.len())?
+            }
+            Stage::DefaultGraphName => {
+                self.stage = Stage::DefaultGraphs;
+                Piece::Borrowed(self.name.as_bytes())
+            }
+            _ => unreachable!("encoding continuation belongs to another section"),
+        };
+        Ok(Some(piece))
+    }
+
     fn registry_values_piece(&mut self) -> StorageBackendResult<Option<Piece<'a>>> {
         let piece = match self.stage {
             Stage::KindCount => {
@@ -383,7 +424,7 @@ impl<'a> Encoder<'a> {
             Stage::Kinds => {
                 let Some((name, kind)) = self.kinds.as_mut().and_then(Iterator::next) else {
                     self.kinds = None;
-                    self.stage = Stage::LabelPositions;
+                    self.stage = Stage::LabelMetadata;
                     return Ok(None);
                 };
                 self.name = name;
@@ -401,14 +442,14 @@ impl<'a> Encoder<'a> {
                     LabelKind::Edge => 1,
                 }])
             }
-            Stage::LabelPositions => {
+            Stage::LabelMetadata => {
                 let registry = self.registry.ok_or_else(invalid)?;
-                if registry.label_positions.is_empty() {
+                if registry.label_positions.is_empty() && registry.default_graphs.is_empty() {
                     self.stage = Stage::CounterCount(Counters::Sequences);
                     return Ok(None);
                 }
                 self.stage = Stage::CounterCount(Counters::Positions);
-                Piece::fixed(&super::LABEL_POSITIONS.to_le_bytes())
+                Piece::fixed(&super::LABEL_METADATA.to_le_bytes())
             }
             Stage::CounterCount(kind) => {
                 let registry = self.registry.ok_or_else(invalid)?;
@@ -424,7 +465,7 @@ impl<'a> Encoder<'a> {
                 let Some((id, sequence)) = self.counters.as_mut().and_then(Iterator::next) else {
                     self.counters = None;
                     self.stage = match kind {
-                        Counters::Positions => Stage::CounterCount(Counters::Sequences),
+                        Counters::Positions => Stage::DefaultGraphCount,
                         Counters::Sequences => Stage::DroppedCount,
                     };
                     return Ok(None);

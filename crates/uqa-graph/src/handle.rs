@@ -131,11 +131,11 @@ impl GraphStoreHandle {
     }
 
     /// Cypher validates the registry even for constant expressions, but only required default relations contribute semantic label dependencies.
-    pub(crate) fn default_label_relations(
+    pub(crate) fn statement_labels(
         &self,
         graph: &str,
         required: [bool; 2],
-    ) -> GraphStoreResult<[bool; 2]> {
+    ) -> GraphStoreResult<Vec<GraphLabelInfo>> {
         let kinds = [crate::LabelKind::Vertex, crate::LabelKind::Edge];
         let labels = match self {
             Self::Memory(store) => store.graph_labels(graph)?,
@@ -152,12 +152,9 @@ impl GraphStoreHandle {
                 store.restored_registry(graph)?.labels()
             }
         };
-        Ok(kinds.map(|kind| {
-            labels
-                .iter()
-                .any(|label| label.id == kind.default_label_id())
-        }))
+        Ok(labels)
     }
+
     pub fn graph_label_kind(
         &self,
         graph: &str,

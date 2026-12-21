@@ -387,3 +387,41 @@ fn recreated_label_starts_with_an_uncalled_sequence_on_every_restore(#[case] pro
     );
     assert_eq!(after, (before.0, Value::Null));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_label_defaults_preserve_the_declared_graph(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("SELECT ag_catalog.create_graph('initial'); SELECT ag_catalog.create_vlabel('initial','Item')",&[]).unwrap();
+        },
+        |db| {
+            db.sql("SELECT ag_catalog.alter_graph('initial','RENAME','moved'); SELECT ag_catalog.create_elabel('moved','Kept')",&[]).unwrap();
+        },
+        |db| {
+            let graphs = db.list_graphs().unwrap();
+            let [graph] = graphs.as_slice() else {
+                panic!("one graph")
+            };
+            let labels = db.list_graph_labels(graph).unwrap().unwrap();
+            labels
+                .into_iter()
+                .map(|label| {
+                    (
+                        label.name,
+                        label.default_graph.unwrap_or_else(|| graph.clone()),
+                    )
+                })
+                .collect::<std::collections::BTreeMap<_, _>>()
+        },
+    );
+    assert_eq!(before["Item"], "initial");
+    for (name, origin) in before {
+        assert_eq!(after[&name], origin);
+    }
+    assert_eq!(after["Kept"], "moved");
+}

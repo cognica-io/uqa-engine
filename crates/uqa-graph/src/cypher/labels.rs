@@ -12,23 +12,33 @@ pub fn validate_default_label_relations(
     graph: &str,
     query: &super::CypherQuery,
 ) -> Result<(), super::CypherError> {
+    statement_labels(store, graph, query).map(drop)
+}
+
+pub(super) fn statement_labels(
+    store: &crate::GraphStoreHandle,
+    graph: &str,
+    query: &super::CypherQuery,
+) -> Result<Vec<crate::GraphLabelInfo>, super::CypherError> {
     use super::CypherError;
     let (requires_vertex, requires_edge) = label_requirements(query);
-    let present = store
-        .default_label_relations(graph, [requires_vertex, requires_edge])
-        .map_err(CypherError::from)?;
-    for (required, present, kind) in [
-        (requires_vertex, present[0], crate::LabelKind::Vertex),
-        (requires_edge, present[1], crate::LabelKind::Edge),
+    let labels = store.statement_labels(graph, [requires_vertex, requires_edge])?;
+    for (required, kind) in [
+        (requires_vertex, crate::LabelKind::Vertex),
+        (requires_edge, crate::LabelKind::Edge),
     ] {
-        if required && !present {
+        if required
+            && !labels
+                .iter()
+                .any(|label| label.id == kind.default_label_id())
+        {
             return Err(CypherError::MissingLabelRelation(format!(
                 "{graph}.{}",
                 kind.default_label_name()
             )));
         }
     }
-    Ok(())
+    Ok(labels)
 }
 
 fn mark_path_requirements(path: &super::PathPattern, required: &mut (bool, bool)) {

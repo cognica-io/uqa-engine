@@ -107,18 +107,33 @@ fn labels_and_renames_persist_across_reopen() {
             ("Person".into(), 5, LabelKind::Vertex),
         ]
     );
-    // The empty label survived without any entity, and new entities keep
-    // allocating from the persisted label ids.
-    exec(
+    // The ID expression still looks up the original graph name, but
+    // nextval belongs to the renamed relation even on a failed insert.
+    assert_age_error(
         &engine,
         "SELECT * FROM cypher('durable2', $$ CREATE (:Empty {n: 1}) $$) AS (ignored agtype)",
+        "22023",
+        "label_id must be 1 .. 65535",
+    );
+    assert_eq!(scalar(&engine,"SELECT last_value FROM pg_sequences WHERE schemaname='durable2' AND sequencename='Empty_id_seq'"),Value::Int(1));
+    assert_eq!(
+        scalar(&engine, r#"SELECT count(*) FROM durable2."Empty""#),
+        Value::Int(0)
+    );
+    exec(
+        &engine,
+        "SELECT alter_graph('durable2', 'RENAME', 'durable')",
+    );
+    exec(
+        &engine,
+        "SELECT * FROM cypher('durable', $$ CREATE (:Empty {n: 1}) $$) AS (ignored agtype)",
     );
     let ids = exec(
         &engine,
-        "SELECT * FROM cypher('durable2', $$ MATCH (n:Empty) RETURN id(n) $$) AS (id bigint)",
+        "SELECT * FROM cypher('durable', $$ MATCH (n:Empty) RETURN id(n) $$) AS (id bigint)",
     );
     assert_eq!(ids.rows.len(), 1);
-    assert_eq!(int(ids.rows[0].get("id")), (3_i64 << 48) | 1);
+    assert_eq!(int(ids.rows[0].get("id")), (3_i64 << 48) | 2);
     assert_eq!(
         scalar(
             &engine,
@@ -154,4 +169,49 @@ fn engine_api_exposes_the_label_catalog() {
     engine.create_graph("api3").unwrap();
     assert!(engine.rename_graph("api2", "api3").is_err());
     assert_eq!(engine.list_graphs().unwrap(), vec!["api2", "api3"]);
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn renamed_label_defaults_resolve_the_captured_graph_after_reopen(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("renamed.db");
+    let db = crate::open_test_provider(provider, &path);
+    exec(&db, "SELECT create_graph('orig')");
+    exec(
+        &db,
+        "SELECT * FROM cypher('orig', $$CREATE (n:Item) RETURN id(n)$$) AS (v agtype)",
+    );
+    exec(&db, "SELECT alter_graph('orig','RENAME','moved')");
+    let db = if provider == 0 {
+        db
+    } else {
+        drop(db);
+        crate::open_test_provider(provider, &path)
+    };
+    let create = "SELECT * FROM cypher('moved', $$CREATE (n:Item) RETURN id(n)$$) AS (v agtype)";
+    exec(&db, "SELECT create_graph('orig')");
+    assert_age_error(&db, create, "22023", "label_id must be 1 .. 65535");
+    let position="SELECT last_value FROM pg_sequences WHERE schemaname='moved' AND sequencename='Item_id_seq'";
+    assert_eq!(scalar(&db, position), Value::Int(2));
+    exec(&db, "SELECT create_vlabel('orig','Other')");
+    exec(&db, "SELECT create_vlabel('orig','Item')");
+    exec(&db, create);
+    assert_eq!(scalar(&db, position), Value::Int(3));
+    assert_eq!(scalar(&db,"SELECT last_value FROM pg_sequences WHERE schemaname='orig' AND sequencename='Item_id_seq'"),Value::Null);
+    assert_eq!(
+        strings(
+            &db,
+            r#"SELECT id::text AS ident FROM moved."Item" ORDER BY 1"#,
+            "ident"
+        ),
+        ["1125899906842627", "844424930131969"]
+    );
+    assert_eq!(
+        scalar(&db, r#"SELECT COUNT(*) FROM moved."Item""#),
+        Value::Int(2)
+    );
 }

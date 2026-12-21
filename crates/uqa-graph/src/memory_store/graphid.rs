@@ -132,7 +132,9 @@ impl LabelKind {
 pub struct GraphLabelInfo {
     /// Label name; the default labels use the reserved AGE names.
     pub name: String,
-    /// AGE label id (the high 16 bits of every graphid under the label).
+    /// Graph name captured by the ID default before a graph rename.
+    pub default_graph: Option<String>,
+    /// AGE label relation ID. The ID default resolves its prefix at execution.
     pub id: u32,
     /// Vertex or edge label.
     pub kind: LabelKind,
@@ -169,6 +171,9 @@ pub struct GraphLabelRegistry {
     /// Older registries identify the original relation by its label ID.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub label_positions: BTreeMap<u32, u64>,
+    /// The graph name in the stored `_label_id` call for each label that predates a rename.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub default_graphs: BTreeMap<u32, String>,
 }
 
 impl Default for GraphLabelRegistry {
@@ -179,6 +184,7 @@ impl Default for GraphLabelRegistry {
             kinds: BTreeMap::new(),
             sequences: BTreeMap::new(),
             label_positions: BTreeMap::new(),
+            default_graphs: BTreeMap::new(),
             dropped_label_ids: BTreeSet::new(),
             next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
@@ -186,6 +192,10 @@ impl Default for GraphLabelRegistry {
 }
 
 impl GraphLabelRegistry {
+    pub(crate) fn capture_defaults(&mut self, graph: &str) {
+        let Ok(()) = registry::capture_defaults(self, graph);
+    }
+
     /// Resolve the label id for an entity of `kind`, allocating a new
     /// user label on first use. Empty labels map onto the reserved
     /// default label of the kind. Using a label registered for the

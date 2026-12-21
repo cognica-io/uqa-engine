@@ -508,7 +508,9 @@ impl PersistentGraphStore {
                 )));
             }
             store.storage.create_graph(to)?;
-            store.save_registry(to, &store.label_registry(from)?)?;
+            let mut registry = store.label_registry(from)?;
+            registry.capture_defaults(from);
+            store.save_registry(to, &registry)?;
             for kind in [GraphEntityKind::Vertex, GraphEntityKind::Edge] {
                 store.for_each_selected_id(GraphEntityFilter::new(kind, Some(from)), |id| {
                     store.storage.attach(kind, id, to)?;
