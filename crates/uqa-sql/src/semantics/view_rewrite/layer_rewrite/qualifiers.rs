@@ -65,7 +65,7 @@ impl Names<'_> {
         Ok(control.format(format_args!("{PREFIX}{index}"))?)
     }
 
-    fn insert(&mut self, name: &str) -> Result<(), SQLError> {
+    pub(super) fn insert(&mut self, name: &str) -> Result<(), SQLError> {
         self.control.check()?;
         let Some(suffix) = name.strip_prefix(PREFIX) else {
             return Ok(());

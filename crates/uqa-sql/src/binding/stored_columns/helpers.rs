@@ -176,7 +176,7 @@ pub(super) fn projection_output_names(projections: &[crate::ast::Projection]) ->
                     Expr::WindowCall { name, .. } => {
                         crate::semantics::function_projection_label(name, None)
                     }
-                    _ => "?column?".into(),
+                    _ => crate::semantics::UNNAMED_COLUMN.into(),
                 })
         })
         .collect()

@@ -175,9 +175,9 @@ impl InputConstants {
             .await
     }
 
-    /// Parameters and type-name calls can both lose their output name when rewritten.
+    /// Keep the name selected before rewriting parameters, coercions or scalar subqueries.
     pub(super) fn needs_projection_aliases(&self) -> bool {
-        !self.11.is_empty() || !self.1.is_empty()
+        !self.11.is_empty() || !self.1.is_empty() || !self.8.subquery_labels.is_empty()
     }
 
     pub(super) fn projection_aliases(
@@ -220,7 +220,12 @@ impl InputConstants {
                         Ok(control.copy_text(name)?)
                     })?
                 }
-                _ => continue,
+                expr => {
+                    let Some(name) = super::subquery_label(&self.8.subquery_labels, expr) else {
+                        continue;
+                    };
+                    work.text(name, control).await?
+                }
             };
             aliases.push_produced(control.finish((index, name), control.empty_reservation())?)?;
         }

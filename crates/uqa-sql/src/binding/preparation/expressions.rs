@@ -500,7 +500,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 } else {
                     self.scalar_query_schema(index, input, subqueries)?
                 };
-                crate::semantics::scalar_subquery_target(schema.columns())?;
+                let label = crate::semantics::scalar_subquery_target(schema.columns())?;
+                self.parameters.retain_subquery_label(expression, label)?;
                 self.subquery_output_expression(&schema, 0)
             }
             CatalogOperands::Cast => {

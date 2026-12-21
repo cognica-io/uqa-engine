@@ -82,6 +82,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     stored_literal_syntax: bool,
     call_collations: Option<CallCollations>,
     query_schemas: Option<QuerySchemas>,
+    subquery_labels: SubqueryLabels,
     /// Generated field references remain at stable addresses throughout analysis, including inference that does not retain an executable plan.
     row_expansions: RowExpansions,
     field_expansions: FieldExpansions,
@@ -174,8 +175,41 @@ mod rewritten_blocks;
 mod sources;
 use rewritten_blocks::{install_rewritten_block, RewrittenBlocks};
 
+/// A scalar subquery supplies a strong target name even through casts,
+/// an explicit collation or the default branch of a CASE expression.
+fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Option<&'a str> {
+    loop {
+        expr = match expr {
+            ScalarExpr::ScalarSubquery(_) => {
+                return labels
+                    .get(&AnalysisIdentity::from(expr))
+                    .map(|name| name.as_str())
+            }
+            ScalarExpr::Cast { expr, .. } | ScalarExpr::Collated { expr, .. } => expr,
+            ScalarExpr::Case {
+                else_branch: Some(value),
+                ..
+            } => value,
+            ScalarExpr::Func {
+                binding: Some(binding),
+                args,
+                ..
+            } if matches!(
+                binding.dispatch,
+                Some(crate::ast::FunctionDispatch::Collate { .. })
+            ) =>
+            {
+                args.first()?
+            }
+            _ => return None,
+        };
+    }
+}
+
+type SubqueryLabels = AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<String>>;
 #[derive(Default)]
 struct QuerySchemas {
+    subquery_labels: SubqueryLabels,
     groupings: grouping::GroupingInputs,
     outputs: AnalysisMap<AnalysisIdentity<crate::plan::QueryPlan>, crate::RowSchema>,
     sources: AnalysisMap<AnalysisIdentity<crate::plan::SourcePlan>, crate::RowSchema>,
@@ -185,6 +219,7 @@ impl QuerySchemas {
     fn new(control: &ProductionControl<'_>) -> Self {
         Self {
             groupings: grouping::GroupingInputs::new(control),
+            subquery_labels: SubqueryLabels::new(control),
             outputs: AnalysisMap::new(control),
             sources: AnalysisMap::new(control),
         }
@@ -454,6 +489,22 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         Ok(())
     }
 
+    pub(super) fn retain_subquery_label(
+        &mut self,
+        expr: &ScalarExpr,
+        name: &str,
+    ) -> Result<(), SQLError> {
+        let control = self.control.clone();
+        self.subquery_labels
+            .insert_if_missing(AnalysisIdentity::from(expr), || {
+                Ok(control.control().copy_text(name)?)
+            })
+    }
+
+    pub(super) fn subquery_label(&self, expr: &ScalarExpr) -> Option<&str> {
+        subquery_label(&self.subquery_labels, expr)
+    }
+
     pub(super) fn retain_query_output(
         &mut self,
         query: &crate::plan::QueryPlan,
@@ -596,6 +647,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             stored_literal_syntax: false,
             call_collations: None,
             query_schemas: None,
+            subquery_labels: SubqueryLabels::new(control),
             row_expansions: RowExpansions::new(control),
             field_expansions: FieldExpansions::new(control),
             rewritten_blocks: RewrittenBlocks::new(control),
@@ -893,6 +945,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
                 retained
             })
             .unwrap_or_default();
+        constants.8.subquery_labels = std::mem::take(&mut self.subquery_labels);
         constants.9 = std::mem::take(&mut self.row_expansions);
         constants.10 = std::mem::take(&mut self.rewritten_blocks);
         constants.14 = std::mem::take(&mut self.field_expansions);
