@@ -76,6 +76,7 @@ impl QueryPlan {
             deferred_outer_rewrites: Vec::new(),
             privilege_columns: OwnedSet::new(),
             privilege_subqueries: Vec::new(),
+            grouping_targets: Vec::new(),
             projections: Vec::new(),
             from: None,
             r#where: None,

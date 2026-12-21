@@ -262,3 +262,35 @@ fn native_query_input_retains_selected_roles_columns_and_rewrite_state() {
     drop(role);
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn grouping_set_targets_round_trip_and_reject_inconsistent_positions() {
+    let mut original = query("SELECT 2 AS a, 2 AS b, count(*) GROUP BY GROUPING SETS ((1),(2),())");
+    let memory = MemoryBudget::new(16 << 20);
+    let token = CancellationToken::new();
+    let targets = vec![vec![Some(0)], vec![Some(1)], vec![]];
+    for (valid, positions) in [
+        (true, targets.clone()),
+        (false, vec![vec![Some(0)]]),
+        (false, vec![vec![Some(0)], vec![], vec![]]),
+        (false, vec![vec![Some(0)], vec![Some(3)], vec![]]),
+    ] {
+        let RelationalPlan::QueryBlock(block) = &mut original.root else {
+            panic!("block")
+        };
+        block.grouping_targets = positions;
+        let bytes = encode(&original);
+        let decoded = QueryPlan::read_image(&mut &bytes[..], &memory, &token);
+        if valid {
+            let decoded = decoded.unwrap();
+            assert_eq!(encode(&decoded), bytes);
+            let RelationalPlan::QueryBlock(block) = &decoded.root else {
+                panic!("block")
+            };
+            assert_eq!(block.grouping_targets, targets);
+        } else {
+            assert!(decoded.is_err());
+        }
+        assert_eq!(memory.used(), 0);
+    }
+}
