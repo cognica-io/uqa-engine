@@ -94,11 +94,7 @@ fn check_added_column_declaration<S: Clone + 'static>(
         partitioned,
         partition,
     };
-    if check_column_declaration(declaration, &column.name, target)? {
-        return Err(SQLError::Unsupported(
-            "ALTER TABLE: DEFERRABLE PRIMARY KEY and UNIQUE constraints are not supported".into(),
-        ));
-    }
+    check_column_declaration(declaration, &column.name, target)?;
     Ok(true)
 }
 

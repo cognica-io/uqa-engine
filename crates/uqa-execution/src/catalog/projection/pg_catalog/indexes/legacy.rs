@@ -27,6 +27,7 @@ pub(crate) fn catalog_index_relations(
             definition: index_definition(index)
                 .map_err(|error| SQLError::Internal(error.to_string()))?,
             constraint_kind: None,
+            deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
             exclusion: false,
             relkind: CatalogRelationKind::Index,
             is_partition: false,
@@ -68,6 +69,7 @@ pub(crate) fn catalog_index_relations(
                     ..IndexDefinition::default()
                 },
                 constraint_kind: Some(key.kind),
+                deferrability: key.deferrability,
                 exclusion: key.without_overlaps,
                 relkind: CatalogRelationKind::Index,
                 is_partition: false,

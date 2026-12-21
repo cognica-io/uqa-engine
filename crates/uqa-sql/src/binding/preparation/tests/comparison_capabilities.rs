@@ -319,7 +319,8 @@ fn stored_rule_cast_windows(width: usize, bad: Option<usize>, stop: Option<usize
             .collect(),
     );
     let binding = RuleConditionBinding::for_event(&names, RuleEvent::Update);
-    let schema = inline(binding.captured_row_schema_with_work(&row, &control, &mut ())).unwrap();
+    let schema =
+        inline(binding.captured_row_schema_with_work(&row, &[], &control, &mut ())).unwrap();
     let rows = ["old", "new"].map(|side| {
         inline(binding.current_whole_row_with_work(side, "hidden.pair", &row, &control, &mut ()))
             .unwrap()

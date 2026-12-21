@@ -263,6 +263,7 @@ fn captured_rule_row_images_preserve_side_names_types_and_original_slots() {
             .unwrap();
             let schema = crate::catalog::work::inline(binding.captured_row_schema_with_work(
                 &row,
+                &[],
                 &control,
                 &mut (),
             ))
@@ -350,7 +351,7 @@ fn check_row_windows(selected: CapturedRows) {
                     .await;
             }
             let image = binding
-                .captured_row_schema_with_work(&row, &owner.control(), &mut work)
+                .captured_row_schema_with_work(&row, &[], &owner.control(), &mut work)
                 .await?;
             assert_eq!(image.physical_width(), 2 * width);
             assert_eq!(

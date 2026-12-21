@@ -251,7 +251,7 @@ impl Engine {
                 SQLError::Internal("SET CONSTRAINTS lost its transaction frame".into())
             })?;
             (
-                frame.deferred_foreign_key_checks.clone(),
+                frame.deferred_constraint_checks.clone(),
                 frame
                     .deferred_constraint_trigger_events
                     .iter()
@@ -303,7 +303,7 @@ impl Engine {
                     SQLError::Internal("SET CONSTRAINTS lost its transaction frame".into())
                 })?;
                 let checks = frame
-                    .deferred_foreign_key_checks
+                    .deferred_constraint_checks
                     .iter()
                     .filter(|check| {
                         targets
@@ -330,12 +330,12 @@ impl Engine {
                 break;
             }
             if !checks.is_empty() {
-                self.validate_deferred_foreign_key_checks(&checks, Some(targets))?;
+                self.validate_deferred_constraint_checks(&checks)?;
                 let mut stack = self.session.transactions.lock();
                 let frame = stack.last_mut().ok_or_else(|| {
                     SQLError::Internal("SET CONSTRAINTS lost its transaction frame".into())
                 })?;
-                frame.deferred_foreign_key_checks.retain(|check| {
+                frame.deferred_constraint_checks.retain(|check| {
                     !targets
                         .iter()
                         .any(|target| constraint_identities_match(target, &check.constraint))
@@ -349,6 +349,35 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn queue_key_recheck(
+        &self,
+        identity: ConstraintIdentity,
+        row: crate::row_locks::RowLockKey,
+        timing: uqa_sql::ast::ConstraintDeferrability,
+    ) -> bool {
+        let mut stack = self.session.transactions.lock();
+        let Some(frame) = stack.last_mut() else {
+            return false;
+        };
+        if !constraint_is_deferred(
+            &frame.constraint_modes,
+            &identity,
+            timing.is_initially_deferred(),
+        ) {
+            return false;
+        }
+        frame
+            .deferred_constraint_checks
+            .push(crate::DeferredConstraintCheck {
+                kind: uqa_execution::mutation::deferred::DeferredCheckKind::Unique,
+                firing_relation: identity.relation.clone(),
+                constraint: identity,
+                row: Some(row),
+                referenced_values: None,
+            });
+        true
     }
 
     pub(crate) fn foreign_key_is_deferred(
@@ -495,7 +524,7 @@ impl Engine {
         }
         let old_table = self.row_locks.table_key(&from.qualified_name());
         let new_table = self.row_locks.table_key(&to.qualified_name());
-        for check in &mut frame.deferred_foreign_key_checks {
+        for check in &mut frame.deferred_constraint_checks {
             if check.constraint.relation == *from {
                 check.constraint.relation = to.clone();
             }
@@ -555,7 +584,7 @@ impl Engine {
                 }
             }
             frame.constraint_modes.named = reconciled;
-            frame.deferred_foreign_key_checks.retain_mut(|check| {
+            frame.deferred_constraint_checks.retain_mut(|check| {
                 let Some(current) =
                     find_live_constraint_identity(&live, &live_relations, &check.constraint)
                 else {
@@ -682,7 +711,7 @@ impl Engine {
             .last()
             .is_some_and(|frame| {
                 frame
-                    .deferred_foreign_key_checks
+                    .deferred_constraint_checks
                     .iter()
                     .any(|check| check.firing_relation == *relation)
                     || frame
@@ -732,7 +761,7 @@ impl Engine {
                 .constraint_modes
                 .named
                 .retain(|identity, _| identity.relation != *relation);
-            frame.deferred_foreign_key_checks.retain(|check| {
+            frame.deferred_constraint_checks.retain(|check| {
                 check.constraint.relation != *relation
                     && check.firing_relation != *relation
                     && check.row.is_none_or(|row| row.table != table)
@@ -751,7 +780,7 @@ impl Engine {
                     SQLError::Internal("COMMIT without an open transaction".into())
                 })?;
                 (
-                    std::mem::take(&mut frame.deferred_foreign_key_checks),
+                    std::mem::take(&mut frame.deferred_constraint_checks),
                     std::mem::take(&mut frame.deferred_constraint_trigger_events),
                 )
             };
@@ -759,7 +788,7 @@ impl Engine {
                 return Ok(());
             }
             if !pending_checks.is_empty() {
-                self.validate_deferred_foreign_key_checks(&pending_checks, None)?;
+                self.validate_deferred_constraint_checks(&pending_checks)?;
             }
             for event in &pending_events {
                 uqa_execution::mutation::triggers::fire_deferred_constraint_trigger_event(

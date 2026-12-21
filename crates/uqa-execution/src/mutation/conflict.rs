@@ -33,6 +33,20 @@ pub struct InsertConflictOverlay {
     next_insert_identity: u64,
 }
 
+/// Check the arbiter when the row reaches the speculative insertion probe.
+/// A plan can be prepared or produce zero rows without probing an index.
+fn speculative_key(
+    constraint: &uqa_sql::catalog::index::EnforcedKey,
+) -> Result<&uqa_sql::catalog::index::EnforcedKey, SQLError> {
+    if constraint.deferrability.is_deferrable() {
+        return Err(SQLError::Routine {
+            sqlstate: "55000".into(),
+            message: "ON CONFLICT does not support deferrable unique constraints/exclusion constraints as arbiters".into(),
+        });
+    }
+    Ok(constraint)
+}
+
 fn speculative_indexes(
     catalog: &dyn uqa_sql::semantics::conflict::ConflictCatalog,
     table: &str,
@@ -109,7 +123,7 @@ impl InsertConflictOverlay {
         document: &Document,
     ) -> Result<Option<CurrentInsertConflict>, SQLError> {
         for &index in &self.relevant_constraints {
-            let constraint = &self.constraints[index];
+            let constraint = speculative_key(&self.constraints[index])?;
             let constraint_index = i64::try_from(index).map_err(|_| {
                 SQLError::Internal("INSERT conflict constraint index exceeds i64".into())
             })?;
@@ -284,7 +298,7 @@ pub fn find_insert_conflict(
         .map_err(|err| dml_storage_error("INSERT conflict lookup", err))?;
     for index in speculative_indexes(context.catalog, constraint_table, &constraints, on_conflict)?
     {
-        let constraint = &constraints[index];
+        let constraint = speculative_key(&constraints[index])?;
         let Some(values) = constraint.values(context, table, document)? else {
             continue;
         };

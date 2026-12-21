@@ -124,6 +124,9 @@ impl Fields<'_> {
         let nulls_not_distinct = self.flag().await?;
         let without_overlaps = self.flag().await?;
         let partition_copy = self.flag().await?;
+        let deferrability =
+            crate::ast::ConstraintDeferrability::from_image_tag(self.binary.array::<1>().await?[0])
+                .ok_or_else(|| invalid("key deferrability"))?;
         let column_count = self.binary.count().await?;
         let included_count = self.binary.count().await?;
         let columns = self.texts(column_count, memory).await?;
@@ -138,6 +141,7 @@ impl Fields<'_> {
             nulls_not_distinct,
             without_overlaps,
             partition_copy,
+            deferrability,
         })
     }
 

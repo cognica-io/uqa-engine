@@ -27,9 +27,67 @@ pub fn validate_condition(
     ))
 }
 
-pub async fn validate_condition_with_work<W: crate::catalog::CatalogWork + Send>(
+/// A stored relation gets its system columns from the catalog. A caller
+/// supplying a complete descriptor already owns its virtual attributes.
+pub enum ConditionOwner<'a> {
+    Relation(&'a RowSchema, super::RelationKind),
+    Descriptor(&'a RowSchema),
+}
+
+impl<'a> From<&'a RowSchema> for ConditionOwner<'a> {
+    fn from(row: &'a RowSchema) -> Self {
+        Self::Descriptor(row)
+    }
+}
+
+impl<'a> ConditionOwner<'a> {
+    async fn captured_schema<W: crate::catalog::CatalogWork + Send>(
+        self,
+        event: crate::ast::RuleEvent,
+        plan: &crate::plan::ExpressionPlan,
+        binding: &super::super::RuleConditionBinding,
+        control: &ProductionControl<'_>,
+        work: &mut W,
+    ) -> Result<(&'a RowSchema, RowSchema), SQLError> {
+        let (row, kind) = match self {
+            ConditionOwner::Relation(row, kind) => (row, Some(kind)),
+            ConditionOwner::Descriptor(row) => (row, None),
+        };
+        // Use the captured internal identity during the existing validation walk.
+        // Unreferenced attributes need neither virtual slots nor row image fields.
+        let schema = {
+            let mut fixed = uqa_core::memory::ProductionVec::new(*control);
+            binding
+                .validate_captured_with_work(event, plan, control, work, &mut |name, attribute| {
+                    let declared = || row.has_unqualified_column(name);
+                    if let Some(attribute) = attribute {
+                        if kind.map_or_else(declared, super::RelationKind::has_system_columns) {
+                            let entry = (
+                                attribute,
+                                super::super::RuleConditionBinding::system_position(attribute),
+                            );
+                            if !fixed.contains(&entry) {
+                                fixed.push_copy(entry)?;
+                            }
+                            return Ok(());
+                        }
+                    } else if declared() {
+                        return Ok(());
+                    }
+                    Err(super::invalid("missing captured condition column"))
+                })
+                .await?;
+            binding
+                .captured_row_schema_with_work(row, &fixed, control, work)
+                .await?
+        };
+        Ok((row, schema))
+    }
+}
+
+pub async fn validate_condition_with_work<'a, W: crate::catalog::CatalogWork + Send>(
     rule: &StoredRule,
-    row: &RowSchema,
+    owner: impl Into<ConditionOwner<'a>> + Send,
     context: &NativeScalarContext<'_, '_>,
     control: &ProductionControl<'_>,
     work: &mut W,
@@ -38,17 +96,9 @@ pub async fn validate_condition_with_work<W: crate::catalog::CatalogWork + Send>
     let Some((plan, binding)) = super::condition_parts(rule)? else {
         return Ok(());
     };
-    binding
-        .validate_captured_with_work(rule.definition.event, plan, control, work, &mut |name| {
-            if row.has_unqualified_column(name) {
-                Ok(())
-            } else {
-                Err(super::invalid("missing captured condition column"))
-            }
-        })
-        .await?;
-    let schema = binding
-        .captured_row_schema_with_work(row, control, work)
+    let (row, schema) = owner
+        .into()
+        .captured_schema(rule.definition.event, plan, binding, control, work)
         .await?;
     context
         .references

@@ -26,7 +26,7 @@ fn row_event(id: i64) -> AfterRowTriggerEvent {
         ),
         captured: true,
         triggers: Vec::new(),
-        foreign_keys: Vec::new(),
+        checks: Vec::new(),
     }
 }
 

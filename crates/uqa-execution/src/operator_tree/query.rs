@@ -92,24 +92,6 @@ impl<'a> RetrievalQueryContext<'a> {
         Ok(Some(posting_list_to_scored(&pl)))
     }
 
-    /// Lower and select an access tree without running its posting producers.
-    pub fn plan_accelerated(
-        &self,
-        table: &str,
-        where_expr: Option<&ScalarExpr>,
-        params: &[SQLParam],
-        output: RetrievalOutput,
-    ) -> Result<Option<OperatorTree>, SQLError> {
-        let Some(expression) = where_expr else {
-            return Ok(None);
-        };
-        let Some(tree) = self.lower_relation_where(table, expression, params)? else {
-            return Ok(None);
-        };
-        let tree = tree_for_output(tree, output);
-        self.planner.accelerated_tree(table, expression, tree)
-    }
-
     pub fn prepare_accelerated<'b>(
         &self,
         table: &'b str,
@@ -121,7 +103,14 @@ impl<'a> RetrievalQueryContext<'a> {
     where
         'a: 'b,
     {
-        let Some(optimized) = self.plan_accelerated(table, where_expr, params, output)? else {
+        let Some(expression) = where_expr else {
+            return Ok(None);
+        };
+        let Some(tree) = self.lower_relation_where(table, expression, params)? else {
+            return Ok(None);
+        };
+        let tree = tree_for_output(tree, output);
+        let Some(optimized) = self.planner.accelerated_tree(table, expression, tree)? else {
             return Ok(None);
         };
         let trees = self.trees;

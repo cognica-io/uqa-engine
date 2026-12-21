@@ -10,7 +10,7 @@ use crate::ast::{ColumnDef, ForeignKey, TableKeyConstraint};
 use crate::{ColumnType, SQLError};
 
 mod checks;
-pub(crate) use checks::{predicate_row_schema, require_boolean};
+pub(crate) use checks::{predicate_row_schema, require_boolean, PredicateRow};
 pub mod native;
 mod references;
 pub use checks::{

@@ -63,12 +63,15 @@ fn partition_constraint_family_matches_postgresql(#[case] provider: usize) {
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn partition_constraint_tree_matches_postgresql(#[case] provider: usize) {
-    crate::verify_with_reopen(
-        provider,
-        include_str!("../../../../tests/parity/pg18/partition_constraint_tree.expected.json"),
-        crate::reopen_at_marker(),
-    );
+fn partition_constraint_tree_matches_postgresql(
+    #[case] provider: usize,
+    #[values(
+    include_str!("../../../../tests/parity/pg18/partition_constraint_tree.expected.json"),
+    include_str!("../../../../tests/parity/pg18/partition_foreign_key_parent.expected.json")
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }
 
 #[rstest::rstest]

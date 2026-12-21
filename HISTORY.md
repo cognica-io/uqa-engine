@@ -9,9 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Partition keys accept `COLLATE` on columns and expressions. Range comparisons, list membership, hash routing and unique index checks use the selected collation after reopening and restoring a database.
+- `PRIMARY KEY` and `UNIQUE` support `DEFERRABLE` and `INITIALLY DEFERRED`. Key swaps can complete in one statement, and `SET CONSTRAINTS` can postpone or force transaction checks.
 - `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` can turn an existing unique index into a primary key or unique constraint. The index keeps its OID, storage and foreign key dependencies.
-- `EXPLAIN` identifies sequential, index and index-only scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
-
 - SQL `age(xid)` measures signed transaction ID distance from a stable reference without assigning a new transaction ID.
 - `SYSTEM_USER` reports NULL in the absence of an external authentication identity.
 - SQL supports Unicode 16 normalization, normalization predicates, character assignment checks and Unicode version queries. Stored definitions preserve keyword and ordinary call syntax.
@@ -48,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Triggered commands reject conflicting schema changes on tables in use by the running statement, including data-modifying common table expressions and cascaded truncations.
 - Trigger `WHEN` and rule `WHERE` conditions resolve whole rows and individual fields in their event scope. Table events expose the applicable row version attributes. Statement triggers skip false and NULL predicates, including on commands that affect no rows.
 - `pg_depend` reports the system attributes read by rewrite rules, including references through relation aliases and nested queries.
+- SQL resolves schema-qualified columns and stars from same-named tables in joins, nested queries and stored views. An ambiguous table reference reports SQLSTATE `42P09`.
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.

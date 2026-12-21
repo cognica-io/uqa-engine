@@ -57,3 +57,16 @@ fn rule_quoted_inputs_match_postgresql(#[case] provider: usize) {
     let engine = crate::open_test_provider(provider, &directory.path().join("events.db"));
     crate::pg18_oracle::verify(&engine, transcript);
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn event_alias_hints_follow_the_visible_relation_identity(#[case] provider: usize) {
+    let transcript =
+        include_str!("../../../../../tests/parity/pg18/event_relation_visibility.expected.json");
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("events.db"));
+    crate::pg18_oracle::verify(&engine, transcript);
+}

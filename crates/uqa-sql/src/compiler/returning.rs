@@ -63,10 +63,7 @@ pub(in crate::compiler) fn compile_returning_clause(
     }
     // libpg_query folds unquoted identifiers to lower case and preserves quoted identifiers, so direct comparison retains PostgreSQL's quoted-name distinction.
     if aliases.old == aliases.new {
-        return Err(SQLError::Routine {
-            sqlstate: "42712".into(),
-            message: format!("table name \"{}\" specified more than once", aliases.old),
-        });
+        return Err(SQLError::duplicate_alias(&aliases.old));
     }
 
     Ok((compile_projections(&clause.exprs)?, aliases))

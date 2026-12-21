@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "pp0",
+      "sql": "CREATE TABLE p (part int, id int, k text, CONSTRAINT pk PRIMARY KEY(part,id) DEFERRABLE, CONSTRAINT uk UNIQUE(part,k) INITIALLY DEFERRED) PARTITION BY LIST(part)"
+    },
+    {
+      "id": "pp1",
+      "sql": "CREATE TABLE p1 PARTITION OF p FOR VALUES IN (1)"
+    },
+    {
+      "id": "pp2",
+      "sql": "CREATE TABLE p2 PARTITION OF p FOR VALUES IN (2)"
+    },
+    {
+      "id": "pp3",
+      "sql": "SELECT conrelid::regclass::text,conname::text,condeferrable,condeferred,i.indimmediate FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid WHERE c.conrelid IN ('p'::regclass,'p1'::regclass,'p2'::regclass) ORDER BY 1,2"
+    },
+    {
+      "id": "pp4",
+      "sql": "INSERT INTO p VALUES (1,1,'a'),(1,2,'b'),(2,1,'a'),(2,2,'b')"
+    },
+    {
+      "id": "pp5",
+      "sql": "UPDATE p SET id=3-id"
+    },
+    {
+      "id": "pp6",
+      "sql": "SELECT * FROM p ORDER BY 1,2"
+    },
+    {
+      "id": "pp7",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pp8",
+      "sql": "SET CONSTRAINTS pk DEFERRED"
+    },
+    {
+      "id": "pp9",
+      "sql": "INSERT INTO p VALUES (1,1,'c')"
+    },
+    {
+      "id": "pp10",
+      "sql": "SET CONSTRAINTS pk IMMEDIATE"
+    },
+    {
+      "id": "pp11",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "pp12",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pp13",
+      "sql": "INSERT INTO p VALUES (1,3,'a')"
+    },
+    {
+      "id": "pp14",
+      "sql": "SET CONSTRAINTS uk IMMEDIATE"
+    },
+    {
+      "id": "pp15",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "pp16",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "pp17",
+      "sql": "SET CONSTRAINTS ALL DEFERRED"
+    },
+    {
+      "id": "pp18",
+      "sql": "INSERT INTO p VALUES (2,1,'d')"
+    },
+    {
+      "id": "pp19",
+      "sql": "UPDATE p SET id=3 WHERE k='d'"
+    },
+    {
+      "id": "pp20",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM p ORDER BY 1,2"
+    },
+    {
+      "id": "pp22",
+      "sql": "CREATE TABLE t(i int,v text)"
+    },
+    {
+      "id": "pp23",
+      "sql": "INSERT INTO t VALUES(1,'a'),(1,'b')"
+    },
+    {
+      "id": "pp24",
+      "sql": "ALTER TABLE t ADD CONSTRAINT bad UNIQUE(i) DEFERRABLE INITIALLY DEFERRED"
+    },
+    {
+      "id": "pp25",
+      "sql": "CREATE TABLE a(id int PRIMARY KEY DEFERRABLE INITIALLY IMMEDIATE, b int UNIQUE INITIALLY DEFERRED)"
+    },
+    {
+      "id": "pp26",
+      "sql": "INSERT INTO a VALUES(1,1),(2,2)"
+    },
+    {
+      "id": "pp27",
+      "sql": "UPDATE a SET id=1"
+    },
+    {
+      "id": "pp28",
+      "sql": "UPDATE a SET b=1"
+    },
+    {
+      "id": "pp29",
+      "sql": "SELECT * FROM a ORDER BY 1"
+    }
+  ]
+}

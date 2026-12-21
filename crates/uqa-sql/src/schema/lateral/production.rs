@@ -38,10 +38,25 @@ impl UnavailableQualifier<&str> {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<UnavailableQualifier<Box<str>>>, SQLError> {
         match self {
-            Self::Range { lateral } => inline(UnavailableQualifier::Range { lateral }, control),
-            Self::Aliased { alias, lateral } => {
+            Self::Range { source } => inline(UnavailableQualifier::Range { source }, control),
+            Self::Aliased {
+                alias,
+                schema,
+                visible,
+                source,
+            } => {
                 let (alias, memory) = boxed_text(alias, control)?.into_parts();
-                Ok(control.finish(UnavailableQualifier::Aliased { alias, lateral }, memory)?)
+                let (schema, owner) =
+                    crate::schema::production::copy::optional_text(schema, control)?.into_parts();
+                Ok(control.finish(
+                    UnavailableQualifier::Aliased {
+                        alias,
+                        schema,
+                        visible,
+                        source,
+                    },
+                    control.combine(memory, owner),
+                )?)
             }
         }
     }
@@ -154,8 +169,8 @@ impl<'a, 'c> Selection<'a, 'c> {
                         .insert_copy(name.as_ref(), ())?;
                 }
             }
-            if !shadows {
-                for namespace in &outer.namespaces {
+            for namespace in &outer.namespaces {
+                if !shadows || !input.has_qualifier(&namespace.name) {
                     selected
                         .namespaces
                         .push_produced(inline(namespace.clone(), control)?)?;

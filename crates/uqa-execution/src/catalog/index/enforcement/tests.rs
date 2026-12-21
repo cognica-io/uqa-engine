@@ -89,6 +89,7 @@ fn selection_preserves_declared_identity_and_standalone_expression_predicate_and
         nulls_not_distinct: false,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
     };
     let mut unique = index("standalone", "target", true);
     let keys = vec![

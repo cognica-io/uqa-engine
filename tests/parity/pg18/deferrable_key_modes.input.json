@@ -1,0 +1,108 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "new",
+      "sql": "CREATE TABLE switched(id int CONSTRAINT dai PRIMARY KEY DEFERRABLE, k int CONSTRAINT duk UNIQUE INITIALLY DEFERRED, v text)"
+    },
+    {
+      "id": "flags",
+      "sql": "SELECT conname::text, contype::text, condeferrable, condeferred, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='switched'::regclass ORDER BY 1"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT i.relname::text, k.indisunique, k.indisprimary, k.indimmediate FROM pg_index k JOIN pg_class i ON i.oid=k.indexrelid WHERE k.indrelid='switched'::regclass ORDER BY 1"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO switched VALUES (1,10,'first'),(2,20,'second')"
+    },
+    {
+      "id": "swap",
+      "sql": "UPDATE switched SET id=3-id,k=30-k RETURNING id,k,v"
+    },
+    {
+      "id": "bad",
+      "sql": "UPDATE switched SET id=2"
+    },
+    {
+      "id": "result",
+      "sql": "SELECT * FROM switched ORDER BY v"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "defer",
+      "sql": "SET CONSTRAINTS dai DEFERRED"
+    },
+    {
+      "id": "drift",
+      "sql": "INSERT INTO switched VALUES (2,20,'third')"
+    },
+    {
+      "id": "during",
+      "sql": "SELECT * FROM switched WHERE id=2 ORDER BY v"
+    },
+    {
+      "id": "point",
+      "sql": "SAVEPOINT pt"
+    },
+    {
+      "id": "force",
+      "sql": "SET CONSTRAINTS ALL IMMEDIATE"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO pt"
+    },
+    {
+      "id": "resolve",
+      "sql": "UPDATE switched SET id=3,k=30 WHERE v='first'"
+    },
+    {
+      "id": "accept",
+      "sql": "SET CONSTRAINTS ALL IMMEDIATE"
+    },
+    {
+      "id": "finish",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM switched ORDER BY v"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "violate",
+      "sql": "INSERT INTO switched VALUES (4,20,'fourth')"
+    },
+    {
+      "id": "fail",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT * FROM switched ORDER BY v"
+    },
+    {
+      "id": "ref",
+      "sql": "CREATE TABLE referencing(id int REFERENCES switched)"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TABLE linking(id int REFERENCES switched(k))"
+    },
+    {
+      "id": "arbiter",
+      "sql": "INSERT INTO switched VALUES(1,50,'fifth') ON CONFLICT(id) DO NOTHING"
+    }
+  ]
+}

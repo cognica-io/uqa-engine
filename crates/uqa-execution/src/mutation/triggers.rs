@@ -645,12 +645,12 @@ fn fire_after_row_trigger(
     transition_table: Option<usize>,
     queue: &queue::AfterTriggerQueue,
 ) -> Result<()> {
-    let mut checks = event.foreign_keys.iter().peekable();
+    let mut checks = event.checks.iter().peekable();
     for trigger in &event.triggers {
         while let Some(check) =
             checks.next_if(|check| check.precedes_trigger(&trigger.definition.name))
         {
-            context.foreign_keys.run_foreign_key_check(check, queue)?;
+            context.checks.run_row_constraint_check(check, queue)?;
         }
         if trigger.definition.constraint
             && context.deferrals.constraint_trigger_is_deferred(trigger)?
@@ -696,7 +696,7 @@ fn fire_after_row_trigger(
         )?;
     }
     for check in checks {
-        context.foreign_keys.run_foreign_key_check(check, queue)?;
+        context.checks.run_row_constraint_check(check, queue)?;
     }
     Ok(())
 }
@@ -758,7 +758,7 @@ pub struct AfterRowTriggerEvent {
     captured: bool,
     triggers: Vec<uqa_sql::catalog::events::StoredTrigger>,
     /// The foreign key checks and referential actions the row queued, in the order of their internal triggers' names.
-    foreign_keys: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+    checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
 }
 
 pub struct AfterRowTriggerInput<'a> {
@@ -770,7 +770,7 @@ pub struct AfterRowTriggerInput<'a> {
     pub new_document: Option<(&'a Document, DocumentMetadata)>,
     pub updated_columns: &'a [String],
     /// The foreign key checks and referential actions the row's change queues (`referential::checks`).
-    pub foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+    pub constraint_checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
 }
 
 impl AfterRowTriggerInput<'_> {
@@ -816,10 +816,10 @@ impl AfterRowTriggerEvent {
                 .iter()
                 .any(|selected| row_triggers::fires(context, &selected.trigger))
         {
-            return Ok(Self::foreign_key_checks(
+            return Ok(Self::constraint_checks(
                 table,
                 event,
-                input.foreign_key_checks,
+                input.constraint_checks,
             ));
         }
         let columns = trigger_column_metadata(context.catalog.trigger_relation_definitions(table)?);
@@ -849,14 +849,14 @@ impl AfterRowTriggerEvent {
             }
         }
         if matching.is_empty() && !capture_transition {
-            return Ok(Self::foreign_key_checks(
+            return Ok(Self::constraint_checks(
                 table,
                 event,
-                input.foreign_key_checks,
+                input.constraint_checks,
             ));
         }
-        let mut foreign_key_checks = input.foreign_key_checks;
-        crate::mutation::referential::checks::ForeignKeyCheck::sort(&mut foreign_key_checks);
+        let mut constraint_checks = input.constraint_checks;
+        crate::mutation::referential::checks::RowConstraintCheck::sort(&mut constraint_checks);
         Ok(Some(Self {
             table: table.to_string(),
             event,
@@ -864,20 +864,20 @@ impl AfterRowTriggerEvent {
             new,
             captured: true,
             triggers: matching,
-            foreign_keys: foreign_key_checks,
+            checks: constraint_checks,
         }))
     }
 
     /// An event that only checks foreign keys and takes referential actions, for a row with no user trigger to fire and no transition to capture; `None` when the row queued neither.
-    pub fn foreign_key_checks(
+    pub fn constraint_checks(
         table: &str,
         event: TriggerEvent,
-        mut foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
+        mut constraint_checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
     ) -> Option<Self> {
-        if foreign_key_checks.is_empty() {
+        if constraint_checks.is_empty() {
             return None;
         }
-        crate::mutation::referential::checks::ForeignKeyCheck::sort(&mut foreign_key_checks);
+        crate::mutation::referential::checks::RowConstraintCheck::sort(&mut constraint_checks);
         Some(Self {
             table: table.to_string(),
             event,
@@ -885,7 +885,7 @@ impl AfterRowTriggerEvent {
             new: Value::Null,
             captured: false,
             triggers: Vec::new(),
-            foreign_keys: foreign_key_checks,
+            checks: constraint_checks,
         })
     }
 
@@ -897,15 +897,15 @@ impl AfterRowTriggerEvent {
         let event = input.event;
         let updated_columns = input.updated_columns;
         if !transition_capture_required(context, table, event, updated_columns)? {
-            return Ok(Self::foreign_key_checks(
+            return Ok(Self::constraint_checks(
                 table,
                 event,
-                input.foreign_key_checks,
+                input.constraint_checks,
             ));
         }
         let (old, new) = input.records(context)?;
-        let mut foreign_key_checks = input.foreign_key_checks;
-        crate::mutation::referential::checks::ForeignKeyCheck::sort(&mut foreign_key_checks);
+        let mut constraint_checks = input.constraint_checks;
+        crate::mutation::referential::checks::RowConstraintCheck::sort(&mut constraint_checks);
         Ok(Some(Self {
             table: table.to_string(),
             event,
@@ -913,7 +913,7 @@ impl AfterRowTriggerEvent {
             new,
             captured: true,
             triggers: Vec::new(),
-            foreign_keys: foreign_key_checks,
+            checks: constraint_checks,
         }))
     }
 }

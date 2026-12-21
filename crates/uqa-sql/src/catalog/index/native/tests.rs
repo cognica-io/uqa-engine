@@ -109,6 +109,7 @@ fn owned_key() -> (Table, CatalogIndexRow) {
         nulls_not_distinct: true,
         without_overlaps: false,
         partition_copy: false,
+        deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
     });
     alter(&mut row, |definition| {
         definition.relationships.owning_constraint = Some([3; 16]);

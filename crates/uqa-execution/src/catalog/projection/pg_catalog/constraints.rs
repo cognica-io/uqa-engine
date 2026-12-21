@@ -196,7 +196,7 @@ fn constraint_tuple(
         None => 0,
     };
     let parent_constraint_oid = constraint_parent_oid(catalog, constraint, indexes);
-    let (inheritance_count, is_local) = if parent_constraint_oid != 0 {
+    let (inheritance_count, is_local) = if parent_constraint_oid.is_some() {
         (1, false)
     } else {
         constraint_inheritance_state(catalog, resolution, constraint, table)?
@@ -222,7 +222,10 @@ fn constraint_tuple(
             "conindid",
             int_value(constraint_index_oid(constraint, indexes)),
         ),
-        ("conparentid", int_value(parent_constraint_oid)),
+        (
+            "conparentid",
+            int_value(parent_constraint_oid.unwrap_or_default()),
+        ),
         ("confrelid", int_value(referenced_relation_oid)),
         (
             "confupdtype",
@@ -695,24 +698,19 @@ pub(crate) fn constraint_parent_oid(
     catalog: &CatalogReadView,
     constraint: &ConstraintCatalogRow,
     indexes: &[super::CatalogIndexRelation],
-) -> i64 {
+) -> Option<i64> {
     if let Some(parent) = constraint.parent_oid {
-        return parent;
+        return Some(parent);
     }
     if let Some(key) = &constraint.foreign_key {
-        return key.partition_parent_oid.unwrap_or_default();
+        return key.partition_parent_oid;
     }
-    let Some(owner) = constraint.object_id else {
-        return 0;
-    };
-    let Some(parent) = indexes
+    let owner = constraint.object_id?;
+    let parent = indexes
         .iter()
         .find(|index| index.definition.relationships.owning_constraint == Some(owner))
-        .and_then(|index| index.definition.relationships.parent_index)
-    else {
-        return 0;
-    };
-    let Some(owner) = indexes
+        .and_then(|index| index.definition.relationships.parent_index)?;
+    let owner = indexes
         .iter()
         .find(|index| {
             index
@@ -721,10 +719,7 @@ pub(crate) fn constraint_parent_oid(
                 .as_ref()
                 .is_some_and(|id| id.identity.object_id == parent)
         })
-        .and_then(|index| index.definition.relationships.owning_constraint)
-    else {
-        return 0;
-    };
+        .and_then(|index| index.definition.relationships.owning_constraint)?;
     catalog
         .snapshot()
         .tables
@@ -732,5 +727,5 @@ pub(crate) fn constraint_parent_oid(
         .flat_map(|table| table.keys.iter())
         .filter_map(|key| key.catalog_identity)
         .find(|identity| identity.object_id == owner)
-        .map_or(0, |identity| identity.oid)
+        .map(|identity| identity.oid)
 }

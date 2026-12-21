@@ -34,6 +34,17 @@ pub fn column_value<'a>(document: &'a Document, column: &str) -> &'a Value {
     document.get(column).unwrap_or(&Value::Null)
 }
 
+/// A simple unique key uses the column's posting list. The same layout
+/// governs publication, the command overlay and conflict rechecks.
+pub(crate) fn key_requires_tuple(
+    keys: &[IndexKey],
+    unique: bool,
+    collations: &KeyCollations,
+) -> bool {
+    keys.iter().any(|key| key.column().is_none())
+        || (unique && (keys.len() > 1 || !collations.is_empty()))
+}
+
 struct PreparedIndex {
     name: String,
     table: String,
@@ -180,8 +191,7 @@ impl PreparedIndex {
     fn stores_tuple(&self, collations: &KeyCollations) -> bool {
         self.uses_comparator()
             || self.definition.predicate.is_some()
-            || self.keys.iter().any(|key| key.column().is_none())
-            || (self.definition.unique && (self.keys.len() > 1 || !collations.is_empty()))
+            || key_requires_tuple(&self.keys, self.definition.unique, collations)
     }
 }
 
@@ -331,27 +341,12 @@ impl PhysicalIndexDefinitions {
         columns: &[ColumnDef],
         field: &ValueIndexKey,
     ) -> Option<uqa_core::catalog_identity::CatalogObjectIdentity> {
-        self.field_scan(table, table_id, columns, field)
-            .map(|(owner, _)| owner)
-    }
-
-    /// The selected physical index supplies both its statistics owner and its local name.
-    pub fn field_scan<'a>(
-        &'a self,
-        table: &'a str,
-        table_id: [u8; 16],
-        columns: &[ColumnDef],
-        field: &ValueIndexKey,
-    ) -> Option<(uqa_core::catalog_identity::CatalogObjectIdentity, &'a str)> {
         self.local_indexes(table)
             .filter_map(|binding| {
                 let index = binding.index;
                 let owner = index.scan_owner(table_id)?;
                 let (position, _) = binding.search_keys(columns).find(|(_, key)| key == field)?;
-                Some((
-                    (position, index.keys.len(), owner.oid),
-                    (owner, index.name.as_str()),
-                ))
+                Some(((position, index.keys.len(), owner.oid), owner))
             })
             .min_by_key(|(rank, _)| *rank)
             .map(|(_, identity)| identity)

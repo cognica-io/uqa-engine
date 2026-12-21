@@ -210,24 +210,36 @@ type InsertEffects = (
     Vec<crate::mutation::triggers::AfterRowTriggerEvent>,
 );
 
+pub(crate) struct StagedInsert {
+    pub values: Option<Document>,
+    pub checks: Vec<crate::mutation::referential::checks::RowConstraintCheck>,
+}
+
 /// Insert the physical tuple first. A rejected index key or view check leaves that tuple in the heap while the command continues to expose the previous row.
 pub(crate) fn stage_heap_insert<S: Clone + 'static>(
     staging: &MutationStagingContext<'_>,
     check: ViewCheckContext<'_, S>,
     shared: Option<&Arc<Document>>,
-) -> Result<Option<Document>, SQLError> {
+) -> Result<StagedInsert, SQLError> {
     let table = check.storage_table;
     let id = check.doc_id;
     let metadata = check.metadata;
     let document = check.document;
     let fields = shared.map_or_else(|| Arc::new(document.clone()), Arc::clone);
-    let row = staging.install_indexed_tuple(table, id, fields, metadata, None)?;
+    let (row, mut checks) = staging.install_indexed_tuple(table, id, fields, metadata, None)?;
     validate_view_checks(check)?;
     let values = row.capture_index_values();
     staging
         .commands
         .update_command_overlay(table, id, Some(row))?;
-    Ok(values)
+    checks.extend(crate::mutation::referential::checks::referencing_checks(
+        staging.constraints,
+        table,
+        id,
+        document,
+        None,
+    )?);
+    Ok(StagedInsert { values, checks })
 }
 
 pub fn stage_prepared_insert_row<'a, S: Clone + 'static>(
@@ -270,7 +282,7 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
             index_values,
             ..
         } => {
-            *index_values = stage_heap_insert(
+            let staged = stage_heap_insert(
                 &services.staging,
                 ViewCheckContext {
                     services: services.referential.assignment,
@@ -288,6 +300,7 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
                 },
                 shared_document,
             )?;
+            *index_values = staged.values;
             let mut after_row_events = Vec::new();
             if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
                 &services.referential.triggers,
@@ -299,13 +312,7 @@ fn stage_insert_effects<'a, S: Clone + 'static>(
                     old_document: None,
                     new_document: Some((document, *metadata)),
                     updated_columns: &[],
-                    foreign_key_checks: crate::mutation::referential::checks::referencing_checks(
-                        services.referential.constraints,
-                        storage_table,
-                        *doc_id,
-                        document,
-                        None,
-                    )?,
+                    constraint_checks: staged.checks,
                 },
             )? {
                 after_row_events.push(event);

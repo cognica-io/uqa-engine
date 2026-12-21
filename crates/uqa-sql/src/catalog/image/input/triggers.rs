@@ -139,12 +139,9 @@ impl Fields<'_> {
         let function = payload(self.binary.text().await?, memory);
         let constraint = self.flag().await?;
         let referenced_table = payload(self.optional_text().await?, memory);
-        let deferrability = match self.binary.array::<1>().await?[0] {
-            0 => TriggerDeferrability::NotDeferrable,
-            1 => TriggerDeferrability::InitiallyImmediate,
-            2 => TriggerDeferrability::InitiallyDeferred,
-            _ => return Err(invalid("trigger deferrability")),
-        };
+        let deferrability =
+            TriggerDeferrability::from_image_tag(self.binary.array::<1>().await?[0])
+                .ok_or_else(|| invalid("trigger deferrability"))?;
         let row = self.flag().await?;
         let timing = match self.binary.array::<1>().await?[0] {
             0 => TriggerTiming::Before,

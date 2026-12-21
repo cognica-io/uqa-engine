@@ -103,6 +103,7 @@ impl<'a> Input<'a, '_> {
             nulls_not_distinct: false,
             without_overlaps: false,
             partition_copy: false,
+            deferrability: crate::ast::ConstraintDeferrability::NotDeferrable,
         };
         self.fields_with_defaults(
             token,
@@ -116,6 +117,7 @@ impl<'a> Input<'a, '_> {
                 "nulls_not_distinct",
                 "without_overlaps",
                 "partition_copy",
+                "deferrability",
             ],
             24,
             28,
@@ -129,7 +131,8 @@ impl<'a> Input<'a, '_> {
                     5 => value.included_columns = parts.take(input.texts(token)?),
                     6 => value.nulls_not_distinct = boolean(token)?,
                     7 => value.without_overlaps = boolean(token)?,
-                    _ => value.partition_copy = boolean(token)?,
+                    8 => value.partition_copy = boolean(token)?,
+                    _ => value.deferrability = unit(&input.unit_tag(token)?)?,
                 }
                 Ok(())
             },

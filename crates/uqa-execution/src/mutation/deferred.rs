@@ -6,9 +6,16 @@
 
 //! Typed deferred constraint work registered by the mutation protocol.
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeferredCheckKind {
+    Unique,
+    ForeignKey,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeferredForeignKeyCheck {
-    /// The constraint whose deferral governs the check and whose name its violation reports: the foreign key, or the constraint it derives on the referenced partition whose change fired the check.
+pub struct DeferredConstraintCheck {
+    pub kind: DeferredCheckKind,
+    /// The catalog identity selected when the row change scheduled the check.
     pub constraint: uqa_sql::catalog::constraints::ConstraintIdentity,
     pub firing_relation: uqa_core::RelationIdentity,
     pub row: Option<crate::row_locks::RowLockKey>,
@@ -17,7 +24,7 @@ pub struct DeferredForeignKeyCheck {
     pub referenced_values: Option<std::sync::Arc<[uqa_core::Value]>>,
 }
 
-impl uqa_core::memory::ObserveAllocations for DeferredForeignKeyCheck {
+impl uqa_core::memory::ObserveAllocations for DeferredConstraintCheck {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,

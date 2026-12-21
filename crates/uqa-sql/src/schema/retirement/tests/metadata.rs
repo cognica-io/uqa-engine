@@ -71,9 +71,13 @@ fn nested_schema_metadata_keeps_independent_descriptors_and_diagnostic_generatio
         RowSchema::with_source_diagnostic_namespace_with_control(&source, "q", &control).unwrap();
     let denied =
         RowSchema::without_lateral_access_with_control(&diagnostic, "q", &control).unwrap();
-    let mut unavailable =
-        RowSchema::with_unavailable_names_with_control(&denied, &diagnostic, true, &control)
-            .unwrap();
+    let mut unavailable = RowSchema::with_unavailable_names_with_control(
+        &denied,
+        &diagnostic,
+        crate::schema::UnavailableSource::NonLateral,
+        &control,
+    )
+    .unwrap();
     let original_fields = descriptor.types.as_ptr();
     let held = budget.used();
     let reader = unavailable.clone();

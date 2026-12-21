@@ -21,7 +21,7 @@ impl Retire for UnavailableQualifier<Box<str>> {
     fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
         match self {
             Self::Range { .. } => true,
-            Self::Aliased { alias, .. } => alias.retire_step(positions, scalar),
+            Self::Aliased { alias, schema, .. } => scalar_fields!(positions, scalar; alias, schema),
         }
     }
 }
