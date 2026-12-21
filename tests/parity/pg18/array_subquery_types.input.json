@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "derived",
+      "sql": "SELECT ARRAY(SELECT x FROM (VALUES (NULL::int[])) t(x))"
+    },
+    {
+      "id": "null_result",
+      "sql": "SELECT ARRAY(SELECT NULL), pg_typeof(ARRAY(SELECT 1 WHERE false))"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT ARRAY(SELECT ARRAY[1] WHERE FALSE),array_ndims(ARRAY(SELECT ARRAY[1] WHERE FALSE)),pg_typeof(ARRAY(SELECT ARRAY[1] WHERE FALSE))"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT ARRAY(SELECT ROW(i, i*2) FROM generate_series(1,2) i)"
+    },
+    {
+      "id": "prefix",
+      "sql": "SELECT ARRAY(SELECT '[0:1]={1,NULL}'::integer[] FROM generate_series(1,2) i)"
+    },
+    {
+      "id": "nested_empty",
+      "sql": "SELECT ARRAY(SELECT ARRAY(SELECT 1 WHERE FALSE))"
+    },
+    {
+      "id": "seven",
+      "sql": "SELECT ARRAY(SELECT ARRAY[[[[[[1]]]]]])"
+    },
+    {
+      "id": "distinct",
+      "sql": "SELECT ARRAY(SELECT DISTINCT x FROM (VALUES (1),(1),(NULL),(2)) t(x) ORDER BY x NULLS FIRST)"
+    },
+    {
+      "id": "set",
+      "sql": "SELECT ARRAY(SELECT 2 UNION ALL SELECT NULL UNION ALL SELECT 1 ORDER BY 1)"
+    },
+    {
+      "id": "select",
+      "sql": "SELECT ARRAY(SELECT 'a'::text COLLATE \"C\"), pg_collation_for(ARRAY(SELECT 'a'::text COLLATE \"C\"))"
+    },
+    {
+      "id": "combos",
+      "sql": "SELECT ARRAY(SELECT n FROM generate_series(1,4) n WHERE n%x = 0 ORDER BY 1 DESC LIMIT 2 OFFSET 1) FROM generate_series(1,3) x"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TYPE pair AS (x int,y int)"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE nums(n int, a int[], p pair)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO nums VALUES (1,ARRAY[1,2],ROW(1,2)),(2,ARRAY[3,4],ROW(3,4))"
+    },
+    {
+      "id": "read",
+      "sql": "SELECT ARRAY(SELECT a FROM nums ORDER BY n), ARRAY(SELECT p FROM nums ORDER BY n)"
+    },
+    {
+      "id": "typed",
+      "sql": "SELECT pg_typeof(ARRAY(SELECT p FROM nums)), pg_typeof(ARRAY(SELECT n FROM nums)), pg_typeof(ARRAY(SELECT a FROM nums))"
+    },
+    {
+      "id": "rowtype",
+      "sql": "SELECT ARRAY(SELECT n FROM nums n ORDER BY n.n)"
+    },
+    {
+      "id": "table_row",
+      "sql": "SELECT ARRAY(SELECT nums FROM nums ORDER BY n)"
+    },
+    {
+      "id": "correlated",
+      "sql": "SELECT n, ARRAY(SELECT a FROM nums i WHERE i.n<o.n ORDER BY i.n) FROM nums o ORDER BY n"
+    },
+    {
+      "id": "nullelement",
+      "sql": "INSERT INTO nums VALUES (3, NULL, NULL)"
+    },
+    {
+      "id": "null_array",
+      "sql": "SELECT ARRAY(SELECT a FROM nums ORDER BY n)"
+    },
+    {
+      "id": "null_sub",
+      "sql": "SELECT ARRAY(SELECT a FROM nums WHERE n=3)"
+    },
+    {
+      "id": "first",
+      "sql": "SELECT ARRAY(SELECT a FROM nums ORDER BY n DESC)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW result AS SELECT ARRAY(SELECT p FROM nums ORDER BY n) AS points, ARRAY(SELECT a FROM nums WHERE n<>3 ORDER BY n) AS matrix"
+    },
+    {
+      "id": "cat",
+      "sql": "SELECT attname, atttypid::regtype, attndims FROM pg_attribute WHERE attrelid='result'::regclass AND attnum > 0 ORDER BY attnum"
+    },
+    {
+      "id": "values",
+      "sql": "SELECT * FROM result"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM result"
+    }
+  ]
+}

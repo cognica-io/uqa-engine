@@ -174,14 +174,24 @@ pub(super) fn scalar_type_inner_with_control(
                 true,
             )
         }
-        ScalarExpr::ScalarSubquery(subquery) => {
-            resolver
-                .zip(schema.physical_schema())
-                .map_or(Ok(None), |(resolver, schema)| {
-                    resolver.resolve_scalar_subquery_type_with_control(
-                        *subquery, schema, params, control,
-                    )
-                })
+        ScalarExpr::ScalarSubquery(subquery) | ScalarExpr::ArraySubquery(subquery) => {
+            let result =
+                resolver
+                    .zip(schema.physical_schema())
+                    .map_or(Ok(None), |(resolver, schema)| {
+                        resolver.resolve_scalar_subquery_type_with_control(
+                            *subquery, schema, params, control,
+                        )
+                    })?;
+            if matches!(expression, ScalarExpr::ArraySubquery(_)) {
+                result
+                    .map(|element| {
+                        ColumnType::array_with_control(element, control).map_err(Into::into)
+                    })
+                    .transpose()
+            } else {
+                Ok(result)
+            }
         }
         ScalarExpr::QualifiedStar(qualifier) if schema.has_qualifier(qualifier) => copy_type(
             schema

@@ -102,7 +102,7 @@ macro_rules! syntax_expression {
         impl SyntaxCopy for crate::ast::Expr {
             fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
                 copying.check()?;
-                if copying.purpose == crate::plan::copy::CopyPurpose::Definition && matches!(self, Self::WindowCall { .. } | Self::ScalarSubquery(_) | Self::Exists { .. } | Self::InSubquery { .. } | Self::QuantifiedSubquery { .. }) {
+                if copying.purpose == crate::plan::copy::CopyPurpose::Definition && matches!(self, Self::WindowCall { .. } | Self::ScalarSubquery(_) | Self::ArraySubquery(_) | Self::Exists { .. } | Self::InSubquery { .. } | Self::QuantifiedSubquery { .. }) {
                     return Err(crate::SQLError::Internal("stored definition contains a query or window expression".into()));
                 }
                 if let Some(number) = copying.parameters.and_then(|parameters| parameters(self)) { return Ok(Self::Param(number)); }
@@ -161,6 +161,7 @@ syntax_expression! {
     Case { base, when, else_branch },
     Cast { implicit, expr, ty },
     ScalarSubquery(value0),
+    ArraySubquery(value0),
     Exists { body, negated },
     InSubquery { expr, body, negated },
     QuantifiedSubquery { expr, body, operator, quantifier, test },

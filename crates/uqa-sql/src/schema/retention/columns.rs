@@ -18,6 +18,7 @@ impl<'a> Walker<'a> {
             collation_oid: _,
             object_id: _,
             attribute_number: _,
+            array_dimensions: _,
             missing_value,
             primary_key: _,
             not_null: _,

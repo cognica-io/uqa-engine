@@ -161,6 +161,7 @@ impl TypeRewrites {
                 name,
                 target,
                 prepared.collation_oid,
+                prepared.array_dimensions,
             )?;
             relation.transforms.push(ColumnTransform {
                 name: name.to_string(),

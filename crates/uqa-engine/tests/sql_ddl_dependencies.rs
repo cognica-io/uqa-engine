@@ -15,6 +15,7 @@ fn integer_column(name: &str, default: Option<Expr>) -> ColumnDef {
         ty: ColumnType::Integer,
         object_id: None,
         attribute_number: None,
+        array_dimensions: 0,
         missing_value: None,
         primary_key: false,
         not_null: false,

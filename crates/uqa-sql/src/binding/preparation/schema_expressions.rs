@@ -135,6 +135,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             && matches!(
                 expression,
                 ScalarExpr::ScalarSubquery(_)
+                    | ScalarExpr::ArraySubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
                     | ScalarExpr::QuantifiedSubquery { .. }

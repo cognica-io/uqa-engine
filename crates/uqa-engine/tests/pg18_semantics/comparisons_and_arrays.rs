@@ -455,3 +455,22 @@ fn interval_column_round_trip() {
         })
     );
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn array_subquery_constructors_match_postgresql_across_reopen(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/array_subquery_constructors.expected.json"),
+        include_str!("../../../../tests/parity/pg18/array_subquery_types.expected.json"),
+        include_str!("../../../../tests/parity/pg18/array_attribute_bounds.expected.json"),
+        include_str!("../../../../tests/parity/pg18/array_column_declarations.expected.json"),
+        include_str!("../../../../tests/parity/pg18/array_dropped_columns.expected.json"),
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
+}

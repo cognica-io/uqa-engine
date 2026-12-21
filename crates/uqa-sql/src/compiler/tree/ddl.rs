@@ -545,6 +545,12 @@ pub(in crate::compiler) fn compile_column_def_with_type(
         ty,
         object_id: None,
         attribute_number: None,
+        array_dimensions: col
+            .type_name
+            .as_ref()
+            .map(crate::compiler::types::declared_dimensions)
+            .transpose()?
+            .unwrap_or_default(),
         missing_value: None,
         primary_key,
         not_null,

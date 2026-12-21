@@ -312,6 +312,7 @@ pub fn bind_expr(expr: &Expr, r: &mut dyn VariableResolver) -> Result<Expr> {
             ty: ty.clone(),
         },
         Expr::ScalarSubquery(body) => Expr::ScalarSubquery(Box::new(bind_select(body, r)?)),
+        Expr::ArraySubquery(body) => Expr::ArraySubquery(Box::new(bind_select(body, r)?)),
         Expr::QuantifiedSubquery {
             expr,
             body,

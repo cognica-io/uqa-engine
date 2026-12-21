@@ -482,6 +482,7 @@ fn validate_set_context(
         | ScalarExpr::RetainedLiteral(_)
         | ScalarExpr::Param(_)
         | ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. } => {}
     }
     Ok(())

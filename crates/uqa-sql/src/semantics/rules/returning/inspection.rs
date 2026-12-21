@@ -50,6 +50,7 @@ impl RuleReturningRequest {
             // Follow the same selected IDs after visiting the complete projection; other query blocks own and visit their full subquery list separately.
             projection.expr.try_visit(&mut |node| {
                 if let ScalarExpr::ScalarSubquery(id)
+                | ScalarExpr::ArraySubquery(id)
                 | ScalarExpr::Exists { subquery: id, .. }
                 | ScalarExpr::InSubquery { subquery: id, .. }
                 | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node

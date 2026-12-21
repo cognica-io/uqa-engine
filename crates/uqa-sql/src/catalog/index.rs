@@ -10,6 +10,7 @@ use crate::ast::{ColumnDef, ColumnType, Expr, IndexColumnOrder, IndexKey};
 #[derive(Clone, Copy)]
 pub struct IndexKeyMetadata<'a> {
     pub ty: Option<&'a ColumnType>,
+    pub array_dimensions: i16,
     pub collation_oid: Option<u32>,
 }
 
@@ -23,6 +24,7 @@ impl<'a> IndexKeyMetadata<'a> {
         let source = source_name.and_then(|name| columns.iter().find(|column| column.name == name));
         Self {
             ty: key_type.or_else(|| source.map(|column| &column.ty)),
+            array_dimensions: source.map_or(0, |c| c.array_dimensions),
             collation_oid: order
                 .and_then(|order| order.collation_oid)
                 .or_else(|| source.and_then(|column| column.collation_oid)),

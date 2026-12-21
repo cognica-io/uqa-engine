@@ -83,6 +83,7 @@ fn referenced_slots(
         &mut |node| {
             match node {
                 ScalarExpr::ScalarSubquery(index)
+                | ScalarExpr::ArraySubquery(index)
                 | ScalarExpr::Exists {
                     subquery: index, ..
                 }

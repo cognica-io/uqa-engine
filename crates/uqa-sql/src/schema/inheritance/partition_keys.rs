@@ -72,6 +72,7 @@ fn analyze_key_expression(
             return Err(SQLError::UnknownColumn(name.to_string()));
         }
         ScalarExpr::ScalarSubquery(_)
+        | ScalarExpr::ArraySubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::InSubquery { .. }
         | ScalarExpr::QuantifiedSubquery { .. } => {

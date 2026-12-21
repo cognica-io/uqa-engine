@@ -388,3 +388,53 @@ fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider:
         assert_eq!(rows[1][name], Value::Int(2));
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_array_subqueries_use_current_rows_and_stored_order(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("CREATE TABLE samples(id int PRIMARY KEY, reading int);
+                INSERT INTO samples VALUES (1,10),(2,20),(3,30);
+                CREATE TABLE saved_arrays AS SELECT ARRAY(SELECT reading FROM samples ORDER BY id) AS items;
+                ALTER TABLE saved_arrays ADD COLUMN removed text[][];
+                CREATE VIEW history AS SELECT ARRAY(SELECT reading FROM samples ORDER BY id) AS items;
+                CREATE FUNCTION earlier(n int) RETURNS int[] LANGUAGE SQL RETURN ARRAY(SELECT reading FROM samples WHERE id<n ORDER BY id)",&[]).unwrap();
+        },
+        |engine| {
+            engine.sql("UPDATE samples SET reading=40 WHERE id=1;
+                DELETE FROM samples WHERE id=2;
+                INSERT INTO samples VALUES (4,50);
+                ALTER TABLE saved_arrays DROP COLUMN removed;
+                ALTER TABLE saved_arrays ALTER COLUMN items TYPE integer[][];
+                ALTER TABLE saved_arrays ADD COLUMN copy integer[];
+                CREATE OR REPLACE VIEW history AS SELECT ARRAY(SELECT reading FROM samples ORDER BY id DESC) AS items",&[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "SELECT items::text AS readings, earlier(4)::text AS prior,
+                        ARRAY(SELECT attndims FROM pg_attribute WHERE attrelid='saved_arrays'::regclass AND attnum>0 ORDER BY attnum)::text AS dimensions,
+                        ARRAY(SELECT attisdropped FROM pg_attribute WHERE attrelid='saved_arrays'::regclass AND attnum>0 ORDER BY attnum)::text AS dropped
+                      FROM history",
+                    &[],
+                )
+                .unwrap()
+                .rows
+        },
+    );
+    for (rows, readings, prior, dimensions, dropped) in [
+        (initial, "{10,20,30}", "{10,20,30}", "{0,2}", "{f,f}"),
+        (changed, "{50,30,40}", "{40,30}", "{2,2,1}", "{f,t,f}"),
+    ] {
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["readings"], Value::Str(readings.into()));
+        assert_eq!(rows[0]["prior"], Value::Str(prior.into()));
+        assert_eq!(rows[0]["dimensions"], Value::Str(dimensions.into()));
+        assert_eq!(rows[0]["dropped"], Value::Str(dropped.into()));
+    }
+}

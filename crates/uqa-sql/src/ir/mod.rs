@@ -144,6 +144,7 @@ pub enum ScalarExpr {
         ty: String,
     },
     ScalarSubquery(SubqueryId),
+    ArraySubquery(SubqueryId),
     Exists {
         subquery: SubqueryId,
         negated: bool,
@@ -261,6 +262,7 @@ enum ScalarExprRef<'a> {
         ty: &'a str,
     },
     ScalarSubquery(SubqueryId),
+    ArraySubquery(SubqueryId),
     Exists {
         subquery: SubqueryId,
         negated: bool,
@@ -397,6 +399,7 @@ impl serde::Serialize for ScalarExpr {
                 ty,
             },
             Self::ScalarSubquery(id) => ScalarExprRef::ScalarSubquery(*id),
+            Self::ArraySubquery(id) => ScalarExprRef::ArraySubquery(*id),
             Self::Exists { subquery, negated } => ScalarExprRef::Exists {
                 subquery: *subquery,
                 negated: *negated,

@@ -345,6 +345,7 @@ mod tests {
             std::iter::repeat_n(
                 IndexKeyMetadata {
                     ty: None,
+                    array_dimensions: 0,
                     collation_oid: None,
                 },
                 width,

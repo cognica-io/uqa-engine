@@ -143,6 +143,7 @@ fn run_analyze_populates_column_stats() {
                 ty: uqa_sql::ast::ColumnType::Text,
                 object_id: None,
                 attribute_number: None,
+                array_dimensions: 0,
                 missing_value: None,
                 primary_key: false,
                 not_null: false,

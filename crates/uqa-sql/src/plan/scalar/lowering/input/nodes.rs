@@ -106,6 +106,7 @@ impl Lowering<'_> {
                 ty: self.text_from(ty, work).await?,
             },
             Expr::ScalarSubquery(_)
+            | Expr::ArraySubquery(_)
             | Expr::Exists { .. }
             | Expr::QuantifiedSubquery { .. }
             | Expr::InSubquery { .. } => self.subquery_node_from(source, queries, work).await?,
@@ -125,6 +126,9 @@ impl Lowering<'_> {
         Ok(match source {
             Expr::ScalarSubquery(query) => {
                 ScalarExpr::ScalarSubquery(queries.append(query, &self.production()).await?)
+            }
+            Expr::ArraySubquery(query) => {
+                ScalarExpr::ArraySubquery(queries.append(query, &self.production()).await?)
             }
             Expr::Exists { body, negated } => ScalarExpr::Exists {
                 subquery: queries.append(body, &self.production()).await?,

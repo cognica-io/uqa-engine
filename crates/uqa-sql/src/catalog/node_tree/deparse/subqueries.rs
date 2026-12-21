@@ -13,8 +13,10 @@ use crate::catalog::query_layout::QueryLayout;
 impl Renderer<'_> {
     pub(super) fn sublink(&self, link: &Node) -> Result<String, SQLError> {
         let (kind, query) = SubLinkType::read(link)?;
-        if matches!(kind, SubLinkType::Scalar | SubLinkType::Exists)
-            && (link.field("testexpr")? != &Field::Null || !list(link, "operName")?.is_empty())
+        if matches!(
+            kind,
+            SubLinkType::Scalar | SubLinkType::Array | SubLinkType::Exists
+        ) && (link.field("testexpr")? != &Field::Null || !list(link, "operName")?.is_empty())
         {
             return Err(invalid(
                 "unexpected comparison in a scalar or EXISTS sublink",
@@ -33,6 +35,7 @@ impl Renderer<'_> {
         let select = child.select(query, kind, &scope)?;
         Ok(match kind {
             SubLinkType::Scalar => format!("({select})"),
+            SubLinkType::Array => format!("ARRAY({select})"),
             SubLinkType::Exists => format!("(EXISTS ({select}))"),
             SubLinkType::RowComparison | SubLinkType::Quantified(_) => {
                 let Field::Node(test) = link.field("testexpr")? else {
@@ -126,7 +129,7 @@ impl Renderer<'_> {
             layout.projection(&mut text, &expression, outputs, self.indent);
             outputs += 1;
         }
-        if kind == SubLinkType::Scalar && outputs != 1 {
+        if matches!(kind, SubLinkType::Scalar | SubLinkType::Array) && outputs != 1 {
             return Err(invalid("expected one scalar subquery target"));
         }
         for (index, source) in list(from, "fromlist")?.iter().enumerate() {

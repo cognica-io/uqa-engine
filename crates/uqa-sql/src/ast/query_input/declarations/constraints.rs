@@ -73,6 +73,7 @@ stored_struct!(ColumnDef {
     check_object_id: defaulted,
     check_catalog_oid: defaulted,
     references: defaulted,
+    array_dimensions: defaulted,
 });
 
 stored_struct!(RelationPlacement {

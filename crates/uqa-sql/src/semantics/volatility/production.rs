@@ -134,6 +134,7 @@ fn contains_volatile_call(
                 )? == FunctionVolatility::Volatile
             }
             ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::ArraySubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::InSubquery { .. }
             | ScalarExpr::QuantifiedSubquery { .. } => conservative_subqueries,

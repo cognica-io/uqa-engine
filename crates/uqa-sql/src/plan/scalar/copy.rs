@@ -102,6 +102,7 @@ impl Lowering<'_> {
             }
             ScalarExpr::Param(index) => ScalarExpr::Param(*index),
             ScalarExpr::ScalarSubquery(query) => ScalarExpr::ScalarSubquery(*query),
+            ScalarExpr::ArraySubquery(query) => ScalarExpr::ArraySubquery(*query),
             ScalarExpr::Exists { subquery, negated } => ScalarExpr::Exists {
                 subquery: *subquery,
                 negated: *negated,

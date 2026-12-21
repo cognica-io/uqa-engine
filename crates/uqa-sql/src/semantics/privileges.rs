@@ -138,6 +138,7 @@ fn visit_expression_privileges(
                 }
             }
             ScalarExpr::ScalarSubquery(subquery)
+            | ScalarExpr::ArraySubquery(subquery)
             | ScalarExpr::Exists { subquery, .. }
             | ScalarExpr::InSubquery { subquery, .. }
             | ScalarExpr::QuantifiedSubquery { subquery, .. } => {

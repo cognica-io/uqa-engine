@@ -112,6 +112,9 @@ pub struct ColumnDef {
     /// Column-level `REFERENCES parent[(col)]` foreign key. An omitted column is resolved to the referenced primary key before publication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub references: Option<ForeignKeyRef>,
+    /// Number of array bounds in the declaration. A query result has a type but no declared bounds.
+    #[serde(default)]
+    pub array_dimensions: i16,
 }
 
 impl ColumnDef {
@@ -136,6 +139,7 @@ impl ColumnDef {
             collation_oid: None,
             object_id: None,
             attribute_number: None,
+            array_dimensions: 0,
             missing_value: None,
             primary_key: false,
             not_null: false,

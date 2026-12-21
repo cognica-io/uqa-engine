@@ -64,6 +64,7 @@ impl Node for Expr {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
         Ok(match self {
             Self::ScalarSubquery(body) => variant(position, 24, &[body]),
+            Self::ArraySubquery(body) => variant(position, 29, &[body]),
             Self::Exists { body, negated } => variant(position, 25, &[negated, body]),
             Self::InSubquery {
                 expr,

@@ -63,6 +63,11 @@ impl<'a> Input<'a, '_> {
                 let body = parts.take(self.stored(token, values)?);
                 parts.finish(Expr::ScalarSubquery(body))
             }
+            "ArraySubquery" => {
+                let mut parts = Parts::new(self.control);
+                let body = parts.take(self.stored(token, values)?);
+                parts.finish(Expr::ArraySubquery(body))
+            }
             "Exists" => fields!(
                 self,
                 token,

@@ -1,0 +1,551 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t (a int[][], b text[], c int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create"
+    },
+    {
+      "sql": "INSERT INTO t VALUES (ARRAY[[1,2]],ARRAY['a'],10)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "CREATE VIEW v AS SELECT a,b,ARRAY(SELECT c FROM t) AS c FROM t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW m AS SELECT a,b,ARRAY(SELECT a FROM t) AS c FROM t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mat"
+    },
+    {
+      "sql": "CREATE TABLE x AS SELECT a,b,ARRAY(SELECT c FROM t) AS c FROM t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "copy"
+    },
+    {
+      "sql": "CREATE TYPE p AS (a int[][], b text[], c int)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "CREATE INDEX idx ON t (a,b)",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "CREATE INDEX expr_idx ON t ((ARRAY[c]))",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "calc"
+    },
+    {
+      "sql": "ALTER TABLE x ALTER COLUMN c TYPE int[][]",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "altered"
+    },
+    {
+      "sql": "ALTER TABLE x ADD COLUMN d text[][]",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "add"
+    },
+    {
+      "sql": "CREATE TABLE inherited () INHERITS (x)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit"
+    },
+    {
+      "sql": "SELECT relname, attname, atttypid::regtype, attndims FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('t','x','v','m','p','idx','expr_idx','inherited') AND attnum>0 ORDER BY relname, attnum",
+      "command_tags": [
+        "SELECT 23"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attname",
+            "atttypid",
+            "attndims"
+          ],
+          "type_oids": [
+            19,
+            19,
+            2206,
+            21
+          ],
+          "rows": [
+            [
+              "expr_idx",
+              "array",
+              "integer[]",
+              "0"
+            ],
+            [
+              "idx",
+              "a",
+              "integer[]",
+              "2"
+            ],
+            [
+              "idx",
+              "b",
+              "text[]",
+              "1"
+            ],
+            [
+              "inherited",
+              "a",
+              "integer[]",
+              "0"
+            ],
+            [
+              "inherited",
+              "b",
+              "text[]",
+              "0"
+            ],
+            [
+              "inherited",
+              "c",
+              "integer[]",
+              "0"
+            ],
+            [
+              "inherited",
+              "d",
+              "text[]",
+              "0"
+            ],
+            [
+              "m",
+              "a",
+              "integer[]",
+              "0"
+            ],
+            [
+              "m",
+              "b",
+              "text[]",
+              "0"
+            ],
+            [
+              "m",
+              "c",
+              "integer[]",
+              "0"
+            ],
+            [
+              "p",
+              "a",
+              "integer[]",
+              "2"
+            ],
+            [
+              "p",
+              "b",
+              "text[]",
+              "1"
+            ],
+            [
+              "p",
+              "c",
+              "integer",
+              "0"
+            ],
+            [
+              "t",
+              "a",
+              "integer[]",
+              "2"
+            ],
+            [
+              "t",
+              "b",
+              "text[]",
+              "1"
+            ],
+            [
+              "t",
+              "c",
+              "integer",
+              "0"
+            ],
+            [
+              "v",
+              "a",
+              "integer[]",
+              "0"
+            ],
+            [
+              "v",
+              "b",
+              "text[]",
+              "0"
+            ],
+            [
+              "v",
+              "c",
+              "integer[]",
+              "0"
+            ],
+            [
+              "x",
+              "a",
+              "integer[]",
+              "0"
+            ],
+            [
+              "x",
+              "b",
+              "text[]",
+              "0"
+            ],
+            [
+              "x",
+              "c",
+              "integer[]",
+              "2"
+            ],
+            [
+              "x",
+              "d",
+              "text[]",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cat"
+    },
+    {
+      "sql": "ALTER TABLE x DROP COLUMN a",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop"
+    },
+    {
+      "sql": "SELECT relname, attnum, attndims, attisdropped FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid WHERE relname IN ('t','x','v','m','p','idx','expr_idx','inherited') AND attnum>0 ORDER BY relname, attnum",
+      "command_tags": [
+        "SELECT 23"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attndims",
+            "attisdropped"
+          ],
+          "type_oids": [
+            19,
+            21,
+            21,
+            16
+          ],
+          "rows": [
+            [
+              "expr_idx",
+              "1",
+              "0",
+              "f"
+            ],
+            [
+              "idx",
+              "1",
+              "2",
+              "f"
+            ],
+            [
+              "idx",
+              "2",
+              "1",
+              "f"
+            ],
+            [
+              "inherited",
+              "1",
+              "0",
+              "t"
+            ],
+            [
+              "inherited",
+              "2",
+              "0",
+              "f"
+            ],
+            [
+              "inherited",
+              "3",
+              "0",
+              "f"
+            ],
+            [
+              "inherited",
+              "4",
+              "0",
+              "f"
+            ],
+            [
+              "m",
+              "1",
+              "0",
+              "f"
+            ],
+            [
+              "m",
+              "2",
+              "0",
+              "f"
+            ],
+            [
+              "m",
+              "3",
+              "0",
+              "f"
+            ],
+            [
+              "p",
+              "1",
+              "2",
+              "f"
+            ],
+            [
+              "p",
+              "2",
+              "1",
+              "f"
+            ],
+            [
+              "p",
+              "3",
+              "0",
+              "f"
+            ],
+            [
+              "t",
+              "1",
+              "2",
+              "f"
+            ],
+            [
+              "t",
+              "2",
+              "1",
+              "f"
+            ],
+            [
+              "t",
+              "3",
+              "0",
+              "f"
+            ],
+            [
+              "v",
+              "1",
+              "0",
+              "f"
+            ],
+            [
+              "v",
+              "2",
+              "0",
+              "f"
+            ],
+            [
+              "v",
+              "3",
+              "0",
+              "f"
+            ],
+            [
+              "x",
+              "1",
+              "0",
+              "t"
+            ],
+            [
+              "x",
+              "2",
+              "0",
+              "f"
+            ],
+            [
+              "x",
+              "3",
+              "2",
+              "f"
+            ],
+            [
+              "x",
+              "4",
+              "2",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    }
+  ]
+}

@@ -36,6 +36,7 @@ projected_enum!(Expr {
     Case { base: optional, when: required, else_branch: optional },
     Cast { implicit: defaulted, expr: required, ty: required },
     ScalarSubquery(value),
+    ArraySubquery(value),
     Exists { body: required, negated: required },
     InSubquery { expr: required, body: required, negated: required },
     QuantifiedSubquery { expr: required, body: required, operator: required, quantifier: required, test: default(None) }

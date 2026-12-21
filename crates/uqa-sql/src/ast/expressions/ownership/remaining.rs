@@ -72,6 +72,7 @@ pub(super) fn take(value: &mut Expr) -> Option<Expr> {
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. }
         | Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::Star
         | Expr::QualifiedStar(_)

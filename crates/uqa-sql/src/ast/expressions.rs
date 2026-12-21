@@ -474,6 +474,7 @@ pub enum Expr {
     /// `(SELECT ...)` query expression: ordinary scalar consumers select one
     /// column; a multiple-column SET target consumes the positional result.
     ScalarSubquery(Box<SelectStmt>),
+    ArraySubquery(Box<SelectStmt>),
     /// `EXISTS (SELECT ...)` -- truthy when the body produces at
     /// least one row.
     Exists {
@@ -696,7 +697,7 @@ impl Expr {
                 changed |= expr.upgrade_legacy_serialized_dispatches();
                 changed |= body.upgrade_legacy_serialized_dispatches();
             }
-            Self::ScalarSubquery(body) | Self::Exists { body, .. } => {
+            Self::ScalarSubquery(body) | Self::ArraySubquery(body) | Self::Exists { body, .. } => {
                 changed |= body.upgrade_legacy_serialized_dispatches();
             }
             Self::Default
@@ -816,6 +817,7 @@ impl Expr {
             | Self::RetainedLiteral(_)
             | Self::Param(_)
             | Self::ScalarSubquery(_)
+            | Self::ArraySubquery(_)
             | Self::Exists { .. } => false,
         }
     }

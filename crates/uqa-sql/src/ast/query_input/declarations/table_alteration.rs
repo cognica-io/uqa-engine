@@ -138,6 +138,7 @@ stored_enum!(AlterTableAction {
     },
     AlterColumnType {
         name: required,
+        array_dimensions: defaulted,
         ty: required,
         collation: defaulted,
         using: defaulted,

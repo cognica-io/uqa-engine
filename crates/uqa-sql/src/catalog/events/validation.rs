@@ -331,6 +331,7 @@ pub fn validate_trigger_condition_names(
         matches!(
             node,
             Expr::ScalarSubquery(_)
+                | Expr::ArraySubquery(_)
                 | Expr::Exists { .. }
                 | Expr::InSubquery { .. }
                 | Expr::QuantifiedSubquery { .. }
@@ -768,7 +769,7 @@ fn validate_rule_expr_scopes(catalog: &dyn RuleSourceCatalog, expr: &Expr) -> Re
                 validate_rule_expr_scopes(catalog, else_branch)?;
             }
         }
-        Expr::ScalarSubquery(body) | Expr::Exists { body, .. } => {
+        Expr::ScalarSubquery(body) | Expr::ArraySubquery(body) | Expr::Exists { body, .. } => {
             validate_rule_select_scopes(catalog, body)?;
         }
         Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {

@@ -316,6 +316,7 @@ fn bind_rule_expr_with_scope(
             ty: production.copy(ty)?,
         },
         Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. } => {
@@ -868,6 +869,9 @@ fn bind_query_expression(
 ) -> Result<Expr, SQLError> {
     Ok(match expr {
         Expr::ScalarSubquery(body) => Expr::ScalarSubquery(production.boxed(
+            bind_select_with_scope(body, resolver, scope, context, production)?,
+        )?),
+        Expr::ArraySubquery(body) => Expr::ArraySubquery(production.boxed(
             bind_select_with_scope(body, resolver, scope, context, production)?,
         )?),
         Expr::Exists { body, negated } => Expr::Exists {

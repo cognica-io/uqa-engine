@@ -22,7 +22,7 @@ pub(crate) mod array_construction;
 pub use array_access::{
     eval_array_access_with_catalog_and_control, eval_array_access_with_control,
 };
-pub use array_construction::construct_array_with_control;
+pub use array_construction::{construct_array_with_control, finish_array_with_control};
 mod array_transform;
 pub mod bit_string;
 pub mod datums;

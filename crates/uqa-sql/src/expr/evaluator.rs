@@ -340,6 +340,7 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
             cast_value_with_type_resolution(&v, source_ty, ty, ctx.engine)
         }
         Expr::ScalarSubquery(_)
+        | Expr::ArraySubquery(_)
         | Expr::Exists { .. }
         | Expr::InSubquery { .. }
         | Expr::QuantifiedSubquery { .. } => Err(SQLError::Unsupported(

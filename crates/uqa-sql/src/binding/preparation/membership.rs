@@ -233,6 +233,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         visit_in(expression, control, work, Scope::Complete, &mut |node| {
             let query = match node {
                 ScalarExpr::ScalarSubquery(index)
+                | ScalarExpr::ArraySubquery(index)
                 | ScalarExpr::Exists {
                     subquery: index, ..
                 }
