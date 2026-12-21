@@ -184,6 +184,16 @@ impl RowSchema {
         Ok(())
     }
 
+    pub(super) fn exposed_relation_oid(&self, qualifier: &str) -> Option<std::num::NonZeroU32> {
+        let row = self.index.cold.row_types.0.as_ref()?.types.get(qualifier)?;
+        match &row.ty {
+            Some(ColumnType::Composite(ty)) if row.relation_visible => {
+                std::num::NonZeroU32::new(ty.relation_oid)
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn names_relation_in_schema(&self, namespace: &str, name: &str) -> bool {
         let Some(rows) = self.index.cold.row_types.0.as_ref() else {
             return false;

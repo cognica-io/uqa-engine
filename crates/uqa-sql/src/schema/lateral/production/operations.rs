@@ -265,7 +265,7 @@ impl RowSchema {
         for identity in input.identities() {
             columns.push_produced(boxed_text(identity.column(), control)?)?;
         }
-        let namespace = namespaces::produce(namespace, columns, origin, control)?;
+        let namespace = namespaces::produce(input, namespace, columns, origin, control)?;
         selected.namespaces = ProductionVec::new(*control);
         selected
             .namespaces
