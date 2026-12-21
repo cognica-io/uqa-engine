@@ -559,10 +559,12 @@ pub(super) fn projection_metadata(
     analysis
         .parameters
         .coerce_unknown(&mut value, &ColumnType::Text)?;
-    if matches!(value.ty.as_deref(), Some(ColumnType::Composite(_))) {
-        value.record_fields = analysis
-            .scope
-            .bind_record_fields(routines, expression, input, subqueries, params)?;
+    if let Some(ColumnType::Composite(reference)) = value.ty.as_deref() {
+        value.record_fields = Some(super::record_fields::composite_fields(
+            routines,
+            reference.oid,
+            &analysis.scope.control(),
+        )?);
     }
     analysis
         .scope

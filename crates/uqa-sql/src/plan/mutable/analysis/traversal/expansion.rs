@@ -146,10 +146,10 @@ fn merge_values<W: Work>(
                     .and_then(|owner| owner.field_mut("values").take()),
             );
             let expanded = expand_list(row, observer, control)?;
-            if let Some(mut copying) = Copying::for_rewrite(*control) {
+            if let Some(owner) = memory {
+                let mut copying = Copying::for_rewrite(*control).expect("controlled rewrite");
                 *values = copying.map(expanded, Copying::take_scalar)?;
-                *memory.expect("MERGE values owner").field_mut("values") =
-                    Some(copying.into_rewrite_memory());
+                *owner.field_mut("values") = Some(copying.into_rewrite_memory());
             } else {
                 *values = expanded
                     .map(|item| {

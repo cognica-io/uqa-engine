@@ -51,11 +51,11 @@ impl InputConstants {
             .4
             .apply_owned_from(identity, expression, control, work)
             .await?;
-        if let Some(target) = self.5.remove(&identity) {
+        if let Some((target, context)) = self.5.remove(&identity) {
             expression = OwnedScalarExpr::cast(
                 expression,
                 work.type_name(&target, control).await?,
-                true,
+                context == crate::ast::CastContext::Implicit,
                 control,
             )?;
             target.retire_from(control, work).await?;

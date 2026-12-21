@@ -119,18 +119,7 @@ impl SchemaScope {
                 let ColumnType::Composite(reference) = ty else {
                     return Ok(None);
                 };
-                let descriptor = crate::expr::composites::descriptor_with_control(
-                    routines.composite_types(),
-                    reference.oid,
-                    &control,
-                )?;
-                Ok(Some(RecordFields::from_types_with_control(
-                    descriptor
-                        .attributes
-                        .iter()
-                        .map(|attribute| Some(&attribute.ty)),
-                    &control,
-                )?))
+                Ok(Some(composite_fields(routines, reference.oid, &control)?))
             }
         }
     }
@@ -152,6 +141,23 @@ impl SchemaScope {
             self.bind_expression_type_with_control(routines, field, schema, subqueries, params)
         }
     }
+}
+
+/// A named composite's field layout is determined by the selected type.
+pub(super) fn composite_fields(
+    routines: &dyn RoutineResolution,
+    oid: u32,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<RecordFields, SQLError> {
+    let descriptor =
+        crate::expr::composites::descriptor_with_control(routines.composite_types(), oid, control)?;
+    RecordFields::from_types_with_control(
+        descriptor
+            .attributes
+            .iter()
+            .map(|attribute| Some(&attribute.ty)),
+        control,
+    )
 }
 
 fn push_type(

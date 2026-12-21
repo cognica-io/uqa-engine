@@ -17,6 +17,7 @@ mod expressions;
 pub use expressions::prepare_grouping_sets_with_control;
 mod normalization;
 mod preparation;
+pub(crate) use preparation::group_slots;
 mod production;
 mod serialization;
 pub(super) mod set_projection;

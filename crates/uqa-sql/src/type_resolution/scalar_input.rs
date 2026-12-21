@@ -129,6 +129,11 @@ fn operand_type(
     catalog: OperandCatalog<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    if let ScalarExpr::Array(items) = expression {
+        return array_input_type(items, schema, params, catalog, control)?
+            .map(|element| ColumnType::array_with_control(element, control).map_err(Into::into))
+            .transpose();
+    }
     let bound = match expression {
         ScalarExpr::TypedLiteral { bound_type, .. }
         | ScalarExpr::CompositeRow { bound_type, .. } => bound_type.as_ref(),
@@ -346,9 +351,17 @@ fn array_source_name(
         };
         if selected
             .as_deref()
-            .is_some_and(|selected| !selected.eq_ignore_ascii_case(&name))
+            .is_some_and(|selected| selected != &*name)
         {
-            return Ok(ArraySource::Infer);
+            // Different spellings can denote a single type. Ask the constructor
+            // for its selected type, including any retained catalog identities.
+            return match array_input_type(items, schema, params, catalog, control)? {
+                Some(element) => Ok(ArraySource::Known(
+                    ColumnType::array_with_control(element, control)?
+                        .catalog_name_with_control(control)?,
+                )),
+                None => Ok(ArraySource::Unknown),
+            };
         }
         if selected.is_none() {
             selected = Some(name);

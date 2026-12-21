@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create_d",
+      "sql": "CREATE TABLE d(a integer[], b integer)"
+    },
+    {
+      "id": "insert_error",
+      "sql": "INSERT INTO d(a[1],b) VALUES (DEFAULT, missing_column)"
+    },
+    {
+      "id": "insert_default",
+      "sql": "INSERT INTO d(b,a[1]) VALUES ((ROW(1)).*, DEFAULT)"
+    },
+    {
+      "id": "merge_error",
+      "sql": "MERGE INTO d USING (VALUES (1)) s(id) ON false WHEN NOT MATCHED THEN INSERT (a[1],b) VALUES (DEFAULT, missing_column)"
+    },
+    {
+      "id": "create_t",
+      "sql": "CREATE TABLE t(a integer, b integer, v text COLLATE \"C\")"
+    },
+    {
+      "id": "populate",
+      "sql": "INSERT INTO t VALUES (1,2,'row'),(1,3,'a'),(1,2,'b')"
+    },
+    {
+      "id": "coll",
+      "sql": "SELECT pg_collation_for((ROW((t).*)).f3) FROM t LIMIT 1"
+    },
+    {
+      "id": "group",
+      "sql": "SELECT (ROW(a,b)).*, count(*) FROM t GROUP BY 1,2 ORDER BY 1,2"
+    },
+    {
+      "id": "sets",
+      "sql": "SELECT (ROW(a,b)).*, count(*) FROM t GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "group_t",
+      "sql": "SELECT (t).*, count(*) FROM t GROUP BY 1,2,3 ORDER BY 1,2,3"
+    },
+    {
+      "id": "group_bad",
+      "sql": "SELECT (ROW(a,b)).*, count(*) FROM t GROUP BY 1,3"
+    },
+    {
+      "id": "out_of_range",
+      "sql": "SELECT (ROW(a,b)).* FROM t GROUP BY 4"
+    },
+    {
+      "id": "src",
+      "sql": "CREATE TYPE src_enum AS ENUM ('x','y')"
+    },
+    {
+      "id": "dst",
+      "sql": "CREATE TYPE dst_enum AS ENUM ('x','y')"
+    },
+    {
+      "id": "box",
+      "sql": "CREATE TYPE box_type AS (xs dst_enum[])"
+    },
+    {
+      "id": "cast",
+      "sql": "CREATE CAST (src_enum AS dst_enum) WITH INOUT AS IMPLICIT"
+    },
+    {
+      "id": "fun",
+      "sql": "CREATE FUNCTION consume(p box_type) RETURNS text LANGUAGE SQL RETURN (p).xs::text"
+    },
+    {
+      "id": "consume2",
+      "sql": "SELECT consume(ROW(ARRAY['x'::src_enum,NULL,'y'::src_enum]))"
+    },
+    {
+      "id": "array_0",
+      "sql": "SELECT ARRAY['x'::src_enum,NULL,'y'::src_enum]::dst_enum[]"
+    },
+    {
+      "id": "explicit_0",
+      "sql": "SELECT ROW(ARRAY['x'::src_enum,NULL,'y'::src_enum])::box_type"
+    },
+    {
+      "id": "returned",
+      "sql": "CREATE TYPE duo AS (a integer, b integer)"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION duov() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT (s).* FROM (SELECT 1 AS x, 2 AS x) AS s; END"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT duov()"
+    },
+    {
+      "id": "b",
+      "sql": "SELECT ROW((s).*)::duo FROM (SELECT 3 AS x,4 AS x) s"
+    }
+  ]
+}

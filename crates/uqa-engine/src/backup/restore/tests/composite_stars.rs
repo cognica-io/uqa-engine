@@ -23,6 +23,9 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                  ALTER TYPE address_value DROP ATTRIBUTE retired;
                  CREATE TABLE people(id integer PRIMARY KEY, location address_value);
                  INSERT INTO people VALUES (1, ROW('Paris',1)),(2, NULL),(3,ROW('Busan',3));
+                 CREATE VIEW repeated(a,b) AS SELECT (s).* FROM (SELECT 1 AS x,2 AS x) s;
+                 CREATE FUNCTION repeated_fields() RETURNS TABLE(a int,b int)
+                   LANGUAGE sql BEGIN ATOMIC SELECT (s).* FROM (SELECT 3 AS x,4 AS x) s; END;
                  CREATE VIEW addresses AS SELECT id,(location).* FROM people;
                  CREATE FUNCTION address_fields(a address_value) RETURNS TABLE(city text,code int)
                    LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;
@@ -48,6 +51,15 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
             .unwrap();
         },
         |db| {
+            for (sql, expected) in [
+                ("SELECT * FROM repeated", [1, 2]),
+                ("SELECT * FROM repeated_fields()", [3, 4]),
+            ] {
+                let fields = db.sql(sql, &[]).unwrap();
+                assert_eq!(fields.rows.len(), 1);
+                assert_eq!(fields.rows[0]["a"], Value::Int(expected[0]));
+                assert_eq!(fields.rows[0]["b"], Value::Int(expected[1]));
+            }
             let rows = db
                 .sql("SELECT id,city,code FROM addresses ORDER BY id", &[])
                 .unwrap();

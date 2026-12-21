@@ -226,6 +226,7 @@ impl ExpressionType {
         let mut value = Self::resolved_produced(field_type, control)?;
         if let Some(oid) = field.collation {
             value.derivation = Derivation::column(oid, value.ty.as_deref());
+            value.initial_collation = oid;
         }
         if let Some(record) = field.record {
             value.record_fields.clone_from(&record.types);

@@ -31,7 +31,7 @@ impl FieldExpansions {
     }
 }
 
-fn names(
+pub(in crate::binding::preparation) fn names(
     fields: &mut [super::super::fields::expansion::Field],
     control: &ProductionControl<'_>,
 ) -> Result<Names, SQLError> {
@@ -75,7 +75,7 @@ use uqa_core::memory::ProductionVec;
 
 /// Distribute an already analyzed input to each attribute, as in the parser's
 /// field selection. In particular a volatile source is evaluated per field.
-pub(super) fn select(
+pub(in crate::binding::preparation) fn select(
     expression: &ScalarExpr,
     fields: Names,
     control: &ProductionControl<'_>,
@@ -155,17 +155,19 @@ impl super::InputConstants {
     pub(in crate::binding::preparation) fn stored_fields(
         &self,
         plan: crate::plan::PlanRef<'_>,
-    ) -> Result<Vec<Vec<String>>, SQLError> {
+    ) -> Result<Vec<crate::catalog::stored_ast::StoredFields>, SQLError> {
         if self.14.is_empty() && self.9.is_empty() {
             return Ok(Vec::new());
         }
         let mut ordered = Vec::new();
         let mut children = std::collections::BTreeMap::new();
+        use crate::catalog::stored_ast::StoredFields;
         let labels = |names: &Names| {
-            names
-                .iter()
-                .map(|(name, _)| name.to_string())
-                .collect::<Vec<String>>()
+            if names.iter().any(|(_, direct)| direct.is_some()) {
+                StoredFields::Range
+            } else {
+                StoredFields::Attributes(names.iter().map(|(name, _)| name.to_string()).collect())
+            }
         };
         crate::binding::syntax_sites::visit_definition(plan, &mut |expression| {
             let key = AnalysisIdentity::from(expression);

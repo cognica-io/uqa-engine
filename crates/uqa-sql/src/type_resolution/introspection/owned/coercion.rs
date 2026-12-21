@@ -355,30 +355,6 @@ impl OwnedBinder<'_> {
         )?))
     }
 
-    fn fold_enum_array(
-        &self,
-        expression: OwnedScalarExpr,
-        name: &str,
-    ) -> Result<OwnedScalarExpr, SQLError> {
-        if !matches!(&*expression, ScalarExpr::Array(_)) {
-            return Ok(expression);
-        }
-        let Some(target) = self.user_cast_target(name)? else {
-            return Ok(expression);
-        };
-        let Some(mut element) = crate::type_resolution::common::array_element_type(&target) else {
-            return Ok(expression);
-        };
-        while let ColumnType::Array(inner) = element {
-            self.context.control.check()?;
-            element = inner;
-        }
-        if !is_enum_bearing(base_type(element)) {
-            return Ok(expression);
-        }
-        self.fold_enum_array_items(expression, element)
-    }
-
     fn fold_enum_array_items(
         &self,
         expression: OwnedScalarExpr,
@@ -404,7 +380,7 @@ impl OwnedBinder<'_> {
         mut expression: OwnedScalarExpr,
     ) -> Result<OwnedScalarExpr, SQLError> {
         let control = &self.context.control;
-        let ScalarExpr::Cast { expr, ty, .. } = &*expression else {
+        let ScalarExpr::Cast { expr, ty, implicit } = &*expression else {
             unreachable!()
         };
         let target = self.context.cast_target(ty)?;
@@ -414,12 +390,14 @@ impl OwnedBinder<'_> {
         {
             return self.bind(expression.select_child(0));
         }
-        expression = expression.map_child_with_parent(0, control, |parent, child| {
-            let ScalarExpr::Cast { ty, .. } = parent else {
-                unreachable!()
-            };
-            self.fold_enum_array(child, ty)
-        })?;
+        if let Some(element) =
+            self.context
+                .array_constructor_element(expr, target.as_deref(), *implicit)?
+        {
+            expression = expression.map_child(0, control, |child| {
+                self.fold_enum_array_items(child, element)
+            })?;
+        }
         let ScalarExpr::Cast { expr, implicit, .. } = &*expression else {
             unreachable!()
         };

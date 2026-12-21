@@ -8,12 +8,19 @@
 //! time. The original spelling and position of each base survive expansion.
 
 use super::{Actions, BTreeSet, Expr, Reader, SQLError, Statement, Work};
-use crate::ast::{FunctionDispatch, Projection};
+use crate::ast::Projection;
 use uqa_core::memory::ProductionControl;
+
+/// A bound range supplies its ordered columns, even when several share a name.
+/// Other composite values need individual selections of the original attributes.
+pub(crate) enum StoredFields {
+    Range,
+    Attributes(Vec<String>),
+}
 
 pub(crate) fn expand_fields(
     statement: &mut Statement,
-    fields: Vec<Vec<String>>,
+    fields: Vec<StoredFields>,
 ) -> Result<(), SQLError> {
     let mut selections = Selections(fields.into_iter());
     let control = ProductionControl::uncontrolled();
@@ -28,27 +35,29 @@ pub(crate) fn expand_fields(
     Ok(())
 }
 
-struct Selections(std::vec::IntoIter<Vec<String>>);
+struct Selections(std::vec::IntoIter<StoredFields>);
 
 impl Actions<()> for Selections {
-    fn expanded_fields(&mut self, item: &Expr) -> Result<Option<Vec<String>>, SQLError> {
-        let Expr::Func {
-            binding: Some(binding),
-            args,
-            ..
-        } = item
-        else {
+    fn expanded_fields(&mut self, item: &mut Expr) -> Result<Option<Vec<String>>, SQLError> {
+        let Some(base) = item.expansion_base() else {
             return Ok(None);
         };
-        if binding.dispatch != Some(FunctionDispatch::FieldSelect)
-            || !matches!(args.as_slice(), [_, Expr::Star])
-        {
-            return Ok(None);
-        }
-        self.0
+        match self
+            .0
             .next()
-            .map(Some)
-            .ok_or_else(|| SQLError::Internal("unbound stored field selection".into()))
+            .ok_or_else(|| SQLError::Internal("unbound stored field selection".into()))?
+        {
+            StoredFields::Range => {
+                let (Expr::Column(name) | Expr::QualifiedStar(name)) = base else {
+                    return Err(SQLError::Internal(
+                        "bound range lost its column reference".into(),
+                    ));
+                };
+                *item = Expr::QualifiedStar(name.clone());
+                Ok(None)
+            }
+            StoredFields::Attributes(names) => Ok(Some(names)),
+        }
     }
 }
 

@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
 mod expressions;
 mod fields;
-pub(crate) use fields::expand_fields;
+pub(crate) use fields::{expand_fields, StoredFields};
 mod input;
 mod literals;
 mod merge;

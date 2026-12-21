@@ -10,6 +10,8 @@ use crate::binding::preparation::{LiteralInput, SchemaContext};
 
 use super::super::{analysis, overlay_outer_schema_with_control};
 use super::ownership::AnalysisVec;
+
+mod grouped_targets;
 use super::{
     error, ColumnType, ExpressionType, Preparation, QueryOutput, QueryPlan, RowSchema, SQLError,
     ScalarExpr,
@@ -318,7 +320,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if !block.deferred_outer_rewrites.is_empty() {
+        if !block.deferred_outer_rewrites.is_empty() || grouped_targets::expands(block) {
             return self
                 .rewritten_block(block, outer, preserve_unknown, work)
                 .await;
@@ -406,6 +408,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .unwrap_or_default();
         let block =
             crate::semantics::view_rewrite::resolve_outer_rewrites_owned(block, &source, &control)?;
+        let block = self.grouped_targets(block, &source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &block.root else {
             unreachable!("rewritten query block");
         };
@@ -434,7 +437,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if block.deferred_outer_rewrites.is_empty() {
+        if block.deferred_outer_rewrites.is_empty() && !grouped_targets::expands(block) {
             return self
                 .scoped_block_output(block, source, outer, preserve_unknown, work)
                 .await;
@@ -446,6 +449,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             source,
             &control,
         )?;
+        let rewritten = self.grouped_targets(rewritten, source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &rewritten.root else {
             unreachable!("rewritten query block");
         };

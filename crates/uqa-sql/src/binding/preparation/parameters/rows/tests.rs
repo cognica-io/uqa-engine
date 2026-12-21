@@ -94,7 +94,10 @@ fn fixture(control: &ProductionControl<'_>) -> Fixture {
         .5
         .insert(
             AnalysisIdentity::from(&*fields[2]),
-            AnalysisType::ordinary(crate::ColumnType::Integer),
+            (
+                AnalysisType::ordinary(crate::ColumnType::Integer),
+                crate::ast::CastContext::Implicit,
+            ),
         )
         .unwrap();
     let mut expansion = RowExpansion::new(control);

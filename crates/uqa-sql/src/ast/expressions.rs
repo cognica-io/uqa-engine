@@ -500,6 +500,25 @@ pub enum Expr {
 }
 
 impl Expr {
+    pub(crate) fn expands_in_list(&self) -> bool {
+        matches!(self, Self::Star | Self::QualifiedStar(_)) || self.expansion_base().is_some()
+    }
+
+    pub(crate) fn expansion_base(&self) -> Option<&Self> {
+        let Self::Func {
+            binding: Some(binding),
+            args,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let [base, Self::Star] = args.as_slice() else {
+            return None;
+        };
+        (binding.dispatch == Some(crate::ast::FunctionDispatch::FieldSelect)).then_some(base)
+    }
+
     /// Relation qualifier of a named attribute or qualified wildcard.
     pub fn reference_qualifier(&self) -> Option<&str> {
         match self {
