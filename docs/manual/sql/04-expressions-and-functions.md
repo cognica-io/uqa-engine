@@ -288,7 +288,7 @@ SELECT length('é') AS characters,
 
 ### SQL function notation
 
-```sql
+```text
 POSITION(needle IN source)
 OVERLAY(source PLACING replacement FROM start [FOR count])
 TRIM([BOTH | LEADING | TRAILING] [characters] FROM source)
@@ -554,7 +554,7 @@ The selected operator determines both operand types before execution: field keys
 
 ### JSON record conversion
 
-```sql
+```text
 json_to_record(document) AS alias (column_name type [, ...])
 jsonb_to_record(document) AS alias (column_name type [, ...])
 json_to_recordset(document) AS alias (column_name type [, ...])
@@ -574,7 +574,7 @@ A record set returns one row per array element in input order. Each conversion s
 
 A function returning anonymous `record` needs a column definition list in `FROM`. A named composite already defines the columns. Missing or redundant definitions raise `42601`. The set forms reject non-object elements with `22023`. Field conversions enforce the declared types and domain constraints. `jsonb_populate_record_valid` reports whether conversion succeeds and returns SQL NULL for a SQL NULL document.
 
-```sql
+```sql execute
 SELECT * FROM jsonb_to_recordset('[{"a": 1}, {"a": 2}]') AS r(a int);
 ```
 

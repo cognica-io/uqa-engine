@@ -728,7 +728,7 @@ An SQL-standard body binds each parameter reference at definition time. Renaming
 
 A row constructor can supply a named composite argument. When multiple composite overloads could accept the same anonymous record, the call is ambiguous (`42725`). Cast the row to the intended type to select that overload.
 
-```sql
+```sql execute
 CREATE TYPE payload AS (f integer, caption text);
 
 CREATE FUNCTION range_test(p payload) RETURNS integer
