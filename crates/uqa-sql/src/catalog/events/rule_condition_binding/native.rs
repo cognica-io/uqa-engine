@@ -6,7 +6,7 @@
 
 //! Captured rule row identities are observed without reallocating or refreshing them.
 
-use super::RuleConditionBinding;
+use super::{RuleConditionBinding, SystemAttribute};
 use crate::{
     ast::RuleEvent,
     catalog::work::{inline, retire_entries, ReferenceWork, Work},
@@ -20,20 +20,11 @@ impl RuleConditionBinding {
     pub(crate) async fn captured_row_schema_with_work<W: Work + Send>(
         &self,
         row: &RowSchema,
+        fixed: &[(SystemAttribute, usize)],
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
         let mut positions = ProductionMap::new(*control);
-        // Only a table owner exposes fixed attributes. The declared descriptor
-        // remains the source of whole-row expansion, including for an empty table.
-        let mut fixed = uqa_core::memory::ProductionVec::new(*control);
-        for (identity, _) in row.typed_virtual_identities() {
-            if identity.qualifier().is_none() {
-                if let Some(attribute) = super::SystemAttribute::row_attribute(identity.column()) {
-                    fixed.push_copy((attribute, Self::system_position(attribute)))?;
-                }
-            }
-        }
         for (position, name) in self.columns.iter().enumerate() {
             positions
                 .insert_copy_from(
@@ -53,7 +44,7 @@ impl RuleConditionBinding {
             surviving.push_copy(position.copied())?;
         }
         retire_entries(positions.into_iter(), control, work).await?;
-        row.with_captured_row_images(self.inputs(), &surviving, &fixed, control, work)
+        row.with_captured_row_images(self.inputs(), &surviving, fixed, control, work)
             .await
     }
 
@@ -102,7 +93,11 @@ impl RuleConditionBinding {
         control: &ProductionControl<'_>,
         column: &mut impl FnMut(&str) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        inline(self.validate_captured_with_work(event, plan, control, &mut (), column))
+        inline(
+            self.validate_captured_with_work(event, plan, control, &mut (), &mut |name, _| {
+                column(name)
+            }),
+        )
     }
 
     pub(crate) async fn validate_captured_with_work<W: Work + Send>(
@@ -111,7 +106,7 @@ impl RuleConditionBinding {
         plan: &ExpressionPlan,
         control: &ProductionControl<'_>,
         work: &mut W,
-        column: &mut impl FnMut(&str) -> Result<(), SQLError>,
+        column: &mut impl FnMut(&str, Option<SystemAttribute>) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
         control.check()?;
         let old = matches!(event, RuleEvent::Update | RuleEvent::Delete);
@@ -166,7 +161,9 @@ struct CapturedColumns<'a, 'c, F> {
     column: &'a mut F,
 }
 
-impl<F: FnMut(&str) -> Result<(), SQLError>> ScalarObserver for CapturedColumns<'_, '_, F> {
+impl<F: FnMut(&str, Option<SystemAttribute>) -> Result<(), SQLError>> ScalarObserver
+    for CapturedColumns<'_, '_, F>
+{
     fn scalar<W: Work + Send>(
         &mut self,
         node: &ScalarExpr,
@@ -177,7 +174,7 @@ impl<F: FnMut(&str) -> Result<(), SQLError>> ScalarObserver for CapturedColumns<
                 .binding
                 .column_name(*reference)
                 .ok_or_else(|| invalid("unowned or out-of-range captured column", self.control))
-                .and_then(&mut *self.column),
+                .and_then(|name| (self.column)(name, self.binding.system_attribute(*reference))),
             ScalarExpr::Param(_) => Err(invalid("external parameter", self.control)),
             ScalarExpr::Func {
                 binding: Some(binding),

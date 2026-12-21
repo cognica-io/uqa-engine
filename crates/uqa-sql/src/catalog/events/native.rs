@@ -170,8 +170,8 @@ async fn condition(
                 plan,
                 control,
                 work,
-                &mut |column| {
-                    if crate::schema::columns::SystemAttribute::row_attribute(column).is_some()
+                &mut |column, attribute| {
+                    if attribute.is_some()
                         && relation(catalog, owner, control)?.has_system_columns()
                     {
                         return Ok(());
