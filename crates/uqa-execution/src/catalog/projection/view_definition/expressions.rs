@@ -261,7 +261,7 @@ impl Deparser<'_> {
     ) -> Result<String, SQLError> {
         let rendered = self.expression(expression, scope, subqueries)?;
         Ok(
-            if self.pretty && !self.grouping(expression).simple_under(parent, right) {
+            if self.pretty && !self.grouping(expression)?.simple_under(parent, right) {
                 format!("({rendered})")
             } else {
                 rendered
@@ -269,31 +269,35 @@ impl Deparser<'_> {
         )
     }
 
-    fn grouping(&self, expression: &ScalarExpr) -> Grouping {
+    fn grouping(&self, expression: &ScalarExpr) -> Result<Grouping, SQLError> {
         use FunctionDispatch as D;
-        match expression {
-            ScalarExpr::Collated { expr, .. } => self.grouping(expr),
+        Ok(match expression {
+            ScalarExpr::Collated { expr, .. } => return self.grouping(expr),
             ScalarExpr::Func {
                 binding: Some(binding),
                 ..
-            } => match binding.dispatch {
-                Some(D::NumericOperator(op)) => Grouping::Operator(op.into()),
-                Some(D::Collate { .. } | D::AnyOperator | D::AllOperator) => Grouping::Nested,
-                Some(
-                    D::ValueNullTest { .. }
-                    | D::BooleanTest(_)
-                    | D::IsDistinct
-                    | D::ValueIsDistinct
-                    | D::JSONExtract { .. },
-                ) => Grouping::GENERIC,
-                Some(D::RowDistinct) => Grouping::Or,
-                Some(D::DistinctNot) => Grouping::Not,
-                _ if binary_function_operator(Some(binding)).is_some() => Grouping::GENERIC,
-                _ => binding
-                    .operator_oid()
-                    .and_then(|oid| self.catalog.operator_by_oid(oid.get()))
-                    .map_or(Grouping::Atom, |row| Grouping::Operator(row.grouping())),
-            },
+            } => {
+                if let Some((row, visible)) = self.operator_form(binding)? {
+                    if !matches!(binding.dispatch, Some(D::AnyOperator | D::AllOperator)) {
+                        return Ok(Self::operator_grouping(row, visible));
+                    }
+                }
+                match binding.dispatch {
+                    Some(D::NumericOperator(op)) => Grouping::Operator(op.into()),
+                    Some(D::Collate { .. } | D::AnyOperator | D::AllOperator) => Grouping::Nested,
+                    Some(
+                        D::ValueNullTest { .. }
+                        | D::BooleanTest(_)
+                        | D::IsDistinct
+                        | D::ValueIsDistinct
+                        | D::JSONExtract { .. },
+                    ) => Grouping::GENERIC,
+                    Some(D::RowDistinct) => Grouping::Or,
+                    Some(D::DistinctNot) => Grouping::Not,
+                    _ if binary_function_operator(Some(binding)).is_some() => Grouping::GENERIC,
+                    _ => Grouping::Atom,
+                }
+            }
             ScalarExpr::Or(_) => Grouping::Or,
             ScalarExpr::And(_) | ScalarExpr::Between { .. } => Grouping::And,
             ScalarExpr::Not(_) => Grouping::Not,
@@ -303,7 +307,7 @@ impl Deparser<'_> {
                 Grouping::GENERIC
             }
             _ => Grouping::Atom,
-        }
+        })
     }
 
     fn binary(

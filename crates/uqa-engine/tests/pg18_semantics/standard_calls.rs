@@ -10,6 +10,7 @@ fn standard_calls_match_postgresql_across_reopen(
     #[values(
         include_str!("../../../../tests/parity/pg18/standard_calls.expected.json"),
         include_str!("../../../../tests/parity/pg18/view_grouping.expected.json"),
+        include_str!("../../../../tests/parity/pg18/qualified_operator_grouping.expected.json"),
         include_str!("../../../../tests/parity/pg18/combined_sources.expected.json")
     )]
     transcript: &str,

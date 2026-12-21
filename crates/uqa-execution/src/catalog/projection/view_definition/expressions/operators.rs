@@ -8,18 +8,25 @@ use super::{Deparser, Grouping, QueryPlan, SQLError, ScalarExpr, Scope};
 use uqa_core::Value;
 
 impl Deparser<'_> {
-    pub(super) fn selected_operator(
+    /// The grammar assigns OPERATOR(schema.op) the generic operator
+    /// precedence, independent of the unqualified token's spelling.
+    pub(super) fn operator_grouping(
+        row: uqa_sql::catalog::operators::OperatorRow<'_>,
+        visible: bool,
+    ) -> Grouping {
+        if visible {
+            Grouping::Operator(row.grouping())
+        } else {
+            Grouping::GENERIC
+        }
+    }
+
+    pub(super) fn operator_form(
         &self,
-        binding: Option<&uqa_sql::ast::FunctionBinding>,
-        args: &[ScalarExpr],
-        scope: &Scope,
-        subqueries: &[QueryPlan],
-    ) -> Result<Option<String>, SQLError> {
+        binding: &uqa_sql::ast::FunctionBinding,
+    ) -> Result<Option<(uqa_sql::catalog::operators::OperatorRow<'_>, bool)>, SQLError> {
         use crate::catalog::namespaces;
         use uqa_sql::ast::FunctionDispatch;
-        let Some(binding) = binding else {
-            return Ok(None);
-        };
         if matches!(
             binding.dispatch,
             Some(
@@ -46,8 +53,26 @@ impl Deparser<'_> {
             &self.dynamic.current_user,
             true,
         );
+        Ok(Some((row, self.catalog.operator_visible(row, &path))))
+    }
+
+    pub(super) fn selected_operator(
+        &self,
+        binding: Option<&uqa_sql::ast::FunctionBinding>,
+        args: &[ScalarExpr],
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<Option<String>, SQLError> {
+        use crate::catalog::namespaces;
+        use uqa_sql::ast::FunctionDispatch;
+        let Some(binding) = binding else {
+            return Ok(None);
+        };
+        let Some((row, visible)) = self.operator_form(binding)? else {
+            return Ok(None);
+        };
         let qualified;
-        let token = if self.catalog.operator_visible(row, &path) {
+        let token = if visible {
             // Native syntax keeps its ordinary precedence when no qualification is necessary.
             if matches!(
                 binding.dispatch,
@@ -80,7 +105,7 @@ impl Deparser<'_> {
                 .quantified_operator(dispatch, args, Some(token), scope, subqueries)
                 .map(Some);
         }
-        let parent = Grouping::Operator(row.grouping());
+        let parent = Self::operator_grouping(row, visible);
         let operand = |input, right| self.operand(input, parent, right, scope, subqueries);
         Ok(Some(self.parenthesize(match args {
             [right] => format!("{token} {}", operand(right, true)?),

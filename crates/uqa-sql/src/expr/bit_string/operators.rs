@@ -108,6 +108,21 @@ pub(in crate::expr) fn shifted(
     })
 }
 
+fn overlay_lengths(prefix: usize, replacement: usize, suffix: usize) -> Result<(usize, usize)> {
+    let too_long = || {
+        error(
+            "54000",
+            "bit string length exceeds the maximum allowed".into(),
+        )
+    };
+    let tail = prefix.checked_add(replacement).ok_or_else(too_long)?;
+    let total = tail
+        .checked_add(suffix)
+        .filter(|length| *length <= super::MAX_BIT_LENGTH as usize)
+        .ok_or_else(too_long)?;
+    Ok((tail, total))
+}
+
 /// Assemble a packed prefix, replacement and suffix without materializing
 /// three intermediate bit strings. A negative count can overlap both slices.
 pub(in crate::expr) fn overlay(
@@ -120,14 +135,7 @@ pub(in crate::expr) fn overlay(
     let length = source.bit_len() as usize;
     let prefix = first.min(length);
     let suffix = last.min(length);
-    let tail = prefix + replacement.bit_len() as usize;
-    let total = tail + (length - suffix);
-    if total > super::MAX_BIT_LENGTH as usize {
-        return Err(error(
-            "54000",
-            "bit string length exceeds the maximum allowed".into(),
-        ));
-    }
+    let (tail, total) = overlay_lengths(prefix, replacement.bit_len() as usize, length - suffix)?;
     let bits = build_bytes(total as u32, control, |byte| {
         let mut result = 0;
         for i in 0..u8::BITS as usize {
@@ -145,4 +153,26 @@ pub(in crate::expr) fn overlay(
     })?;
     let (bits, memory) = bits.into_parts();
     Ok(control.finish(Value::BitString(bits), memory)?)
+}
+
+#[test]
+fn overlay_lengths_reject_both_overflows_before_allocating() {
+    let limit = super::MAX_BIT_LENGTH as usize;
+    assert_eq!(
+        overlay_lengths(1, limit - 2, 1).unwrap(),
+        (limit - 1, limit)
+    );
+    for (prefix, replacement, suffix) in [
+        (usize::MAX, 1, 0),
+        (1, 1, usize::MAX),
+        (limit, 0, 1),
+        (limit, limit, limit),
+    ] {
+        assert_eq!(
+            overlay_lengths(prefix, replacement, suffix)
+                .unwrap_err()
+                .sqlstate(),
+            Some("54000")
+        );
+    }
 }
