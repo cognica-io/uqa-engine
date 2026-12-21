@@ -30,9 +30,9 @@ impl<I: super::LiteralInput> ParameterTypes<'_, I> {
         params: &[SQLParam],
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        let mut schemas = self.query_schemas.take().expect("query layout observation");
+        let schemas = self.query_schemas.take().expect("query layout observation");
         inline(plan.apply_metadata_from(
-            &mut QueryLayouts(&mut schemas, &mut self.rewritten_blocks),
+            &mut QueryLayouts(schemas, &mut self.rewritten_blocks),
             control,
             &mut (),
         ))?;

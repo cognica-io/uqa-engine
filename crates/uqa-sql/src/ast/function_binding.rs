@@ -587,6 +587,19 @@ impl From<crate::catalog::casts::CastOperation> for FunctionDispatch {
 }
 
 impl FunctionDispatch {
+    /// Collation and array indirection preserve the target name of the operand.
+    pub(crate) fn inherits_operand_name(self) -> bool {
+        matches!(
+            self,
+            Self::Collate { .. }
+                | Self::ArraySubscripts
+                | Self::ArraySlices
+                | Self::ArraySlicesWithBounds(_)
+                | Self::Subscript
+                | Self::Slice
+        )
+    }
+
     /// Comparison syntax that retains the selected operator alongside the outer operation.
     pub(crate) fn comparison_operands(self) -> bool {
         matches!(

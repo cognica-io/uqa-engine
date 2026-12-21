@@ -81,7 +81,8 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     inputs: I,
     stored_literal_syntax: bool,
     call_collations: Option<CallCollations>,
-    query_schemas: Option<QuerySchemas>,
+    /// Layout restoration supplies its own output. Ordinary plan preparation records layouts in the input selections.
+    query_schemas: Option<&'a mut QuerySchemas>,
     subquery_labels: SubqueryLabels,
     /// Generated field references remain at stable addresses throughout analysis, including inference that does not retain an executable plan.
     row_expansions: RowExpansions,
@@ -176,7 +177,7 @@ mod sources;
 use rewritten_blocks::{install_rewritten_block, RewrittenBlocks};
 
 /// A scalar subquery supplies a strong target name even through casts,
-/// an explicit collation or the default branch of a CASE expression.
+/// subscripts, explicit collations or the default branch of a CASE expression.
 fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Option<&'a str> {
     loop {
         expr = match expr {
@@ -194,10 +195,9 @@ fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Opti
                 binding: Some(binding),
                 args,
                 ..
-            } if matches!(
-                binding.dispatch,
-                Some(crate::ast::FunctionDispatch::Collate { .. })
-            ) =>
+            } if binding
+                .dispatch
+                .is_some_and(crate::ast::FunctionDispatch::inherits_operand_name) =>
             {
                 args.first()?
             }
@@ -208,7 +208,7 @@ fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Opti
 
 type SubqueryLabels = AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<String>>;
 #[derive(Default)]
-struct QuerySchemas {
+pub(super) struct QuerySchemas {
     subquery_labels: SubqueryLabels,
     groupings: grouping::GroupingInputs,
     outputs: AnalysisMap<AnalysisIdentity<crate::plan::QueryPlan>, crate::RowSchema>,
@@ -216,7 +216,7 @@ struct QuerySchemas {
 }
 
 impl QuerySchemas {
-    fn new(control: &ProductionControl<'_>) -> Self {
+    pub(super) fn new(control: &ProductionControl<'_>) -> Self {
         Self {
             groupings: grouping::GroupingInputs::new(control),
             subquery_labels: SubqueryLabels::new(control),
@@ -333,6 +333,11 @@ impl<'a> ParameterTypes<'a, ()> {
 }
 
 impl<'a, I: LiteralInput> ParameterTypes<'a, I> {
+    pub(super) fn with_query_schemas(mut self, layouts: &'a mut QuerySchemas) -> Self {
+        self.query_schemas = Some(layouts);
+        self
+    }
+
     pub(super) fn fixed_with_inputs(
         values: &'a [SQLParam],
         inputs: I,
@@ -363,10 +368,6 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         }
         Ok(())
     }
-    pub(super) fn with_query_schemas(mut self) -> Self {
-        self.query_schemas = Some(QuerySchemas::new(&self.control()));
-        self
-    }
 
     pub(super) fn apply_query_schemas(
         mut self,
@@ -374,7 +375,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         routines: &dyn super::RoutineResolution,
         params: &[SQLParam],
     ) -> Result<(), SQLError> {
-        let mut schemas = self.query_schemas.unwrap_or_default();
+        let schemas = self.query_schemas.expect("query layout observation");
         query.try_visit_queries_mut(&mut |query| {
             install_rewritten_block(&mut self.rewritten_blocks, query)?;
             schemas.apply_query(query)
@@ -386,14 +387,14 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         self.input_constants
             .as_ref()
             .map(|constants| &constants.8)
-            .or(self.query_schemas.as_ref())
+            .or(self.query_schemas.as_deref())
     }
 
     fn query_schemas_mut(&mut self) -> Option<&mut QuerySchemas> {
         self.input_constants
             .as_mut()
             .map(|constants| &mut constants.8)
-            .or(self.query_schemas.as_mut())
+            .or(self.query_schemas.as_deref_mut())
     }
 
     pub(super) fn retain_source_schema(

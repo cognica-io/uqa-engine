@@ -740,11 +740,7 @@ fn with_scalar_context<T>(
     evaluate: impl FnOnce(&[ScalarExpr], &ScalarEvalContext<'_>) -> Result<T, SQLError>,
 ) -> Result<T, SQLError> {
     let subquery_arena = PlanSubqueryArena::new(context.subqueries, Some(context.subquery_runner));
-    let scalar_context = match row {
-        Some(row) => ScalarEvalContext::from_row_lookup(row, context.params)
-            .with_physical_outer_row(&row.schema, &row.row),
-        None => ScalarEvalContext::new(None, context.params),
-    };
+    let scalar_context = ScalarEvalContext::from_outer_row(row, context.params);
     let mut scalar_context = scalar_context
         .with_function_hook(context.eval_hook)
         .with_subquery_runner(&subquery_arena);
