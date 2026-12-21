@@ -297,7 +297,7 @@ SUBSTRING(source FROM start [FOR count])
 
 Positions start at one. Use matching text, byte strings or bit strings with `POSITION` and `OVERLAY`. Positions count characters, bytes or bits respectively. `POSITION` returns the first matching position as an integer, or zero when the value is absent. `OVERLAY` replaces `count` units, defaulting to the length of the replacement, and returns `text`, `bytea` or `bit`. A start past the end appends the replacement.
 
-`TRIM` removes any run of characters from the specified set at both ends unless you select one end. The default set contains only a space. For `bytea`, supply the set of bytes explicitly. The result has the same type as the input. These string operations return NULL for a NULL argument. An `OVERLAY` start below one raises `22011`. Overflow in the ending position raises `22003`.
+`TRIM` removes any run of characters from the specified set at both ends unless you select one end. The default set contains only a space. Character inputs return `text`. For `bytea`, supply the set of bytes explicitly. The result is `bytea`. These string operations return NULL for a NULL argument. An `OVERLAY` start below one raises `22011`. Overflow in the ending position raises `22003`.
 
 A stored expression retains its call notation. For example, `TRIM(LEADING '0' FROM code)` and `ltrim(code, '0')` use the same text overload. The view definition shows which form you wrote. This distinction also applies to `AT TIME ZONE`, `AT LOCAL`, `OVERLAPS`, `COLLATION FOR`, `EXTRACT` and the normalization forms below. The selected `SUBSTRING` overload determines whether the definition shows integer offsets, a regular expression call or `SIMILAR ... ESCAPE`. Changing the display form in a catalog query leaves stored values and dependencies unchanged.
 
@@ -311,7 +311,15 @@ The result is `2`, `1001` and `4100`.
 
 `time with time zone AT LOCAL` converts a time to the session time zone. `AT TIME ZONE` accepts a zone name or an interval offset. The result is a `time with time zone` at the requested offset, wrapping across midnight. A named zone uses its offset at the transaction timestamp. An interval must be finite and have no month or day fields, otherwise the call raises `22023`. A NULL argument yields NULL. These conversions leave the session time zone unchanged.
 
+```sql execute
+SELECT time with time zone '23:30:00-02' AT TIME ZONE INTERVAL '+03:00' AS shifted, time with time zone '23:30:00-02' AT LOCAL AS local_time;
+```
+
 `SYSTEM_USER` returns the authentication identity as text. An embedded session has no external authentication exchange and returns NULL. Use `SESSION_USER` for the session role.
+
+```sql execute
+SELECT SYSTEM_USER IS NULL AS no_external_identity;
+```
 
 ### Unicode normalization
 
@@ -335,6 +343,10 @@ SELECT normalize('e' || chr(769)) = 'é' AS same,
 ```
 
 This returns true, false and `fi`.
+
+```sql execute
+SELECT unicode_assigned('é') AS assigned, unicode_version() AS unicode_data, icu_unicode_version() AS icu_data;
+```
 
 ### Regular expressions
 

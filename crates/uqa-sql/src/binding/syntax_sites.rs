@@ -151,11 +151,13 @@ where
     walk.finish()
 }
 
+type DefinitionObserver<'a> = dyn FnMut(&ScalarExpr) -> Result<(), SQLError> + Send + 'a;
+
 /// Keep original scalar addresses in the same syntax order used for bound sites.
 /// This runs on the plain definition before list expansion changes arities.
 pub(super) fn visit_definition(
     plan: PlanRef<'_>,
-    visit: &mut (dyn FnMut(&ScalarExpr) -> Result<(), SQLError> + Send),
+    visit: &mut DefinitionObserver<'_>,
 ) -> Result<(), SQLError> {
     let mut work = ();
     let mut walk = Walk::new(ProductionControl::uncontrolled(), &mut work);
@@ -175,7 +177,7 @@ where
         match (lowered, bound) {
             (PlanRef::Query(before), PlanRef::Query(after)) => self.query(before, after).await?,
             (PlanRef::Command(before), PlanRef::Command(after)) => {
-                self.command(before, after).await?
+                self.command(before, after).await?;
             }
             _ => return Err(shape_error("statement")),
         }

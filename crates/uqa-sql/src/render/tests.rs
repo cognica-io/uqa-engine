@@ -282,3 +282,29 @@ fn rendered_function_ordering_preserves_written_syntax_and_legacy_output() {
         "f(a ORDER BY b)"
     );
 }
+
+#[test]
+fn conditional_syntax_is_distinct_from_quoted_calls_in_both_renderers() {
+    for (input, expected) in [
+        ("coalesce(a, b)", "COALESCE(a, b)"),
+        ("greatest(a, b)", "GREATEST(a, b)"),
+        ("least(a, b)", "LEAST(a, b)"),
+        ("nullif(a, b)", "NULLIF(a, b)"),
+        (r#""coalesce"(a, b)"#, r#""coalesce"(a, b)"#),
+        (r#""nullif"(a, b)"#, r#""nullif"(a, b)"#),
+    ] {
+        let Statement::Select(query) = crate::compile(&format!("SELECT {input}"))
+            .unwrap()
+            .remove(0)
+        else {
+            panic!("SELECT")
+        };
+        let expr = &query.projections[0].expr;
+        for out in [
+            expression_sql(expr),
+            crate::catalog::expression_text::schema_expr_text(expr),
+        ] {
+            assert_eq!(out.unwrap(), expected, "{input}");
+        }
+    }
+}

@@ -108,8 +108,8 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
             Statement::Delete(delete) => self.bind_delete(delete, &ctes).await,
             Statement::Notify { .. } => Ok(()),
             Statement::Values { rows } => {
-                for expression in rows.iter_mut().flatten() {
-                    self.bind_expr(expression, &ctes).await?;
+                for row in rows {
+                    self.bind_items(row, &ctes).await?;
                 }
                 Ok(())
             }
@@ -412,8 +412,8 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 }
             }
             FromClause::Values { rows, .. } => {
-                for expression in rows.iter_mut().flatten() {
-                    self.bind_expr(expression, visible_ctes).await?;
+                for row in rows {
+                    self.bind_items(row, visible_ctes).await?;
                 }
             }
             FromClause::Function {
