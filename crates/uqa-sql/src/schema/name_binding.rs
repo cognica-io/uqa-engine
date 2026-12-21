@@ -307,49 +307,12 @@ impl RowSchema {
 
     /// Restore structural identities from a row scope that occupies the trailing physical slots of this schema.
     pub fn with_trailing_internal_aliases(input: &Self, trailing: &Self) -> Self {
-        let offset = input
-            .physical_width()
-            .checked_sub(trailing.physical_width())
-            .expect("trailing internal-alias scope exceeds input row width");
-        let mut result = input.clone();
-        if trailing.index.executor_attributes.is_empty()
-            && trailing.index.cold.executor_attribute_types.is_empty()
-        {
-            return result;
-        }
-        let index = std::sync::Arc::make_mut(&mut result.index);
-        for (column, slot) in &trailing.index.executor_attributes {
-            let slot = if *slot == NULL_SLOT {
-                NULL_SLOT
-            } else {
-                offset + *slot
-            };
-            if let Some(previous) = index.executor_attributes.insert(*column, slot) {
-                assert_eq!(
-                    previous, slot,
-                    "structural identity moved between row scopes"
-                );
-            }
-        }
-        for (column, ty) in &trailing.index.cold.executor_attribute_types {
-            index.cold.collations.internal(
-                *column,
-                trailing.internal_collation(*column),
-                ty.as_ref(),
-            );
-            if let Some(previous) = index
-                .cold
-                .executor_attribute_types
-                .insert(*column, ty.clone())
-            {
-                assert_eq!(
-                    previous, *ty,
-                    "structural identity type changed between row scopes"
-                );
-            }
-        }
-        index.cold.collations.compact();
-        result
+        Self::with_trailing_internal_aliases_with_control(
+            input,
+            trailing,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary alias binding has no cancellation or allocation limit")
     }
 
     /// Mark source-owned logical metadata attributes as explicitly
