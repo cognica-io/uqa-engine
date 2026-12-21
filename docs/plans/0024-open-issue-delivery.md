@@ -4,7 +4,7 @@
 
 This ledger starts from all 112 issues open on 2026-10-22 after release 0.6.1, at main `79936592076a3d54315bc08bb5c1ab260da3d73d`. Every original issue appears once below. The linked issue retains its full report and acceptance requirements; grouping does not narrow that scope or establish that an old report still reproduces. Reproduce each outstanding case on current main and inspect its complete acceptance list before changing code or closing it.
 
-The 2026-12-21 review found 64 closed and 48 open reports in the original inventory. Another 13 open reports brought the total to 61. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
+The 2026-12-21 review found 65 closed and 47 open reports in the original inventory. Another 13 open reports brought the total to 60. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
 
 Use one PR per coherent behavior group and logical commits for the individual corrections. Large independent features such as row-level security and event triggers remain their own substantial groups. While one completed group is under automatic qualification, at most one independent draft may advance the next group. Do not accumulate further delivery PRs; merge the preceding qualified group first and reconcile the independent draft with main before its final validation batch. Keep actual completion evidence, the group PR and the issue state synchronized. Resolve already-fixed reports only after verifying all remaining acceptance conditions, and use closing references for issues fully resolved by the group.
 
@@ -139,7 +139,7 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 | [#291](https://github.com/cognica-io/uqa-engine/issues/291) | Reject WITH on statements that rules rewrite into several queries | Closed. [PR #1266](https://github.com/cognica-io/uqa-engine/pull/1266). |
 | [#292](https://github.com/cognica-io/uqa-engine/issues/292) | Visit rows in storage order instead of document identity order | Open. |
 | [#293](https://github.com/cognica-io/uqa-engine/issues/293) | Support DEFERRABLE UNIQUE and PRIMARY KEY constraints | Open. |
-| [#294](https://github.com/cognica-io/uqa-engine/issues/294) | Honor COLLATE and operator classes of CREATE INDEX key columns | Open. |
+| [#294](https://github.com/cognica-io/uqa-engine/issues/294) | Honor COLLATE and operator classes of CREATE INDEX key columns | Closed. [PR #1669](https://github.com/cognica-io/uqa-engine/pull/1669) preserves the key collation and operator class. All 60 PostgreSQL 18.4 observations matched across four providers. |
 | [#295](https://github.com/cognica-io/uqa-engine/issues/295) | Report a partition's copied constraints in pg_constraint as PostgreSQL does | Open. |
 | [#296](https://github.com/cognica-io/uqa-engine/issues/296) | Attach a partition's matching unique index to a partitioned table's new primary key | Open. |
 | [#298](https://github.com/cognica-io/uqa-engine/issues/298) | Support ADD CONSTRAINT ... USING INDEX | Open. |
