@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Stored table and domain constraints preserve SQL value functions and their precision. The catalog exposes `num_nulls` and `num_nonnulls` as variadic procedures.
 - PostgreSQL routine metadata now includes variadic multirange constructor arguments, the default targets for statistics resets and the declared costs of visibility, privilege and object description functions.
 - SQL accepts `jsonpath` values in tables, views, CHECK constraints, parameters and query results. JSON path calls share their selection and predicate behavior in expressions and function sources. The C API exposes `UQA_TYPE_JSONPATH`.
-- SQL preserves the `point` type of a coordinate pair in query results, function sources, tables and views. The C API exposes `UQA_TYPE_POINT` and formats the coordinates as SQL text.
+- SQL preserves the `point` type of a coordinate pair in query results, function sources, tables and views. The `pg_type` catalog reports its raw array subscript handler. The C API exposes `UQA_TYPE_POINT` and formats the coordinates as SQL text.
 - SQL supports `date_bin` for both timestamp types and `to_timestamp(text, text)` for formatted input with time zones and fractional seconds.
 - SQL supports `substring` on fixed and varying bit strings, SHA-2 digests over `bytea`, and `scale`, `min_scale` and `trim_scale` for exact decimals.
 - SQL exposes `jsonb_exists`, `jsonb_exists_any` and `jsonb_exists_all`. The corresponding operators use the same PostgreSQL procedures in queries and stored expressions.
