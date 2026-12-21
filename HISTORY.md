@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Stored SQL definitions preserve keyword and ordinary function syntax. Pretty-printed views retain PostgreSQL grouping for comparisons, concatenation, arithmetic and nested Boolean expressions.
 - `TRIM` honors byte sets for `bytea` and removes only spaces by default for text. `OVERLAY` preserves byte and bit strings. Time zone conversions accept `time with time zone` values.
+- Row locks retain key reservations directly during acquisition and release, avoiding a temporary relation name for each key.
 - Range and multirange functions in `FROM` keep the selected endpoint type, including for empty ranges and NULL inputs. A fixed constructor takes precedence over a variadic expansion with the same input types. Range predicates infer the type of an untyped argument from a related range or multirange in projections and in `FROM`.
 - Scalar built-ins in `FROM`, `LATERAL` and `ROWS FROM` produce one row per call, including NULL results. The selected overload determines the output type, and `WITH ORDINALITY` counts that row.
 - SQL expands functions that return domains over composite types and `unnest` over composite and record arrays into fields in `FROM`. Whole-row references retain the declared type, and anonymous records require matching column definitions.
