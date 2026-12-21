@@ -30,7 +30,6 @@ struct Catalog {
 
 fn key(kind: TableKeyConstraintKind, columns: &[&str]) -> EnforcedKey {
     EnforcedKey::from(TableKeyConstraint {
-        partition_copy: false,
         catalog_identity: None,
         index_identity: None,
         name: None,
@@ -39,6 +38,7 @@ fn key(kind: TableKeyConstraintKind, columns: &[&str]) -> EnforcedKey {
         included_columns: Vec::new(),
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
     })
 }
 
@@ -72,8 +72,8 @@ impl ConflictCatalog for Catalog {
                 ..unique(&["id"])
             }]),
             "overlapping" => Ok(vec![EnforcedKey::from(TableKeyConstraint {
-                partition_copy: false,
                 without_overlaps: true,
+                partition_copy: false,
                 ..unique(&["id"]).constraint
             })]),
             _ => Err(format!("unknown table {table}")),

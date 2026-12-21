@@ -130,7 +130,6 @@ stored_struct!(DetachedPartitionConstraint {
 });
 
 stored_struct!(ForeignKey {
-    partition_copy: defaulted,
     referenced_index: defaulted,
     referenced_key: defaulted,
     name: optional,
@@ -149,6 +148,7 @@ stored_struct!(ForeignKey {
     initially_deferred: defaulted,
     period: defaulted,
     referenced_partitions: defaulted,
+    partition_copy: defaulted,
 });
 
 stored_enum!(ForeignKeyAction {
@@ -200,7 +200,6 @@ stored_struct!(TableCheck {
 });
 
 stored_struct!(TableKeyConstraint {
-    partition_copy: defaulted,
     catalog_identity: defaulted,
     index_identity: defaulted,
     name: optional,
@@ -209,6 +208,7 @@ stored_struct!(TableKeyConstraint {
     included_columns: defaulted,
     nulls_not_distinct: defaulted,
     without_overlaps: defaulted,
+    partition_copy: defaulted,
 });
 
 stored_enum!(TableKeyConstraintKind { PrimaryKey, Unique });

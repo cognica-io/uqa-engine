@@ -100,7 +100,6 @@ fn owned_key() -> (Table, CatalogIndexRow) {
     let mut table = table("items", 1);
     let mut row = row(&table, 2);
     table.keys.push(TableKeyConstraint {
-        partition_copy: false,
         catalog_identity: Some(identity(3)),
         index_identity: Some(identity(2)),
         name: Some("constraint".into()),
@@ -109,6 +108,7 @@ fn owned_key() -> (Table, CatalogIndexRow) {
         included_columns: vec!["extra".into(), "value".into(), "extra".into()],
         nulls_not_distinct: true,
         without_overlaps: false,
+        partition_copy: false,
     });
     alter(&mut row, |definition| {
         definition.relationships.owning_constraint = Some([3; 16]);

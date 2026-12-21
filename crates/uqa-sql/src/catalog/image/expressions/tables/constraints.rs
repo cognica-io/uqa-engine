@@ -124,7 +124,6 @@ impl<'a> DefinitionImageReader<'a> {
 
     fn table_key(&mut self, value: &'a TableKeyConstraint) -> Result<(), SQLError> {
         let TableKeyConstraint {
-            partition_copy,
             catalog_identity,
             index_identity,
             name,
@@ -133,6 +132,7 @@ impl<'a> DefinitionImageReader<'a> {
             included_columns,
             nulls_not_distinct,
             without_overlaps,
+            partition_copy,
         } = value;
         self.constraint_identity(*catalog_identity);
         self.constraint_identity(*index_identity);
@@ -154,7 +154,6 @@ impl<'a> DefinitionImageReader<'a> {
 
     fn table_foreign_key(&mut self, value: &'a ForeignKey) -> Result<(), SQLError> {
         let ForeignKey {
-            partition_copy,
             referenced_index,
             referenced_key,
             name,
@@ -173,6 +172,7 @@ impl<'a> DefinitionImageReader<'a> {
             initially_deferred,
             period,
             referenced_partitions,
+            partition_copy,
         } = value;
         self.fields.optional_incarnation(*referenced_index);
         self.fields.optional_text(referenced_key.as_deref());

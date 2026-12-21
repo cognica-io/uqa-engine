@@ -100,7 +100,6 @@ pub fn enforced_keys_for_columns(
                 predicate: definition.predicate,
                 constraint_owned: false,
                 constraint: TableKeyConstraint {
-                    partition_copy: false,
                     catalog_identity: None,
                     index_identity: None,
                     name: Some(index.relation.name.clone()),
@@ -113,6 +112,7 @@ pub fn enforced_keys_for_columns(
                     included_columns: Vec::new(),
                     nulls_not_distinct: definition.nulls_not_distinct,
                     without_overlaps: false,
+                    partition_copy: false,
                 },
             });
         }

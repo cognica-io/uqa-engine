@@ -10,7 +10,6 @@ use crate::schema::keys::definition::index_order;
 
 fn key(kind: TableKeyConstraintKind, name: Option<&str>, columns: &[&str]) -> TableKeyConstraint {
     TableKeyConstraint {
-        partition_copy: false,
         catalog_identity: None,
         index_identity: None,
         name: name.map(str::to_owned),
@@ -19,6 +18,7 @@ fn key(kind: TableKeyConstraintKind, name: Option<&str>, columns: &[&str]) -> Ta
         included_columns: Vec::new(),
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
     }
 }
 

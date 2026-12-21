@@ -101,7 +101,7 @@ pub(super) fn take_builds(
     Ok(ordered)
 }
 
-/// PostgreSQL considers parent indexes in OID order. Equivalent keys
+/// `PostgreSQL` considers parent indexes in OID order. Equivalent keys
 /// consume distinct child indexes, so a rename cannot change their pairing.
 fn partition_parents(
     catalog: &CatalogReadView,

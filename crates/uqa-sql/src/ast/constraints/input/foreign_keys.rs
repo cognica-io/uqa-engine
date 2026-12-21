@@ -17,7 +17,6 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<ForeignKey>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = ForeignKey {
-            partition_copy: false,
             referenced_index: None,
             referenced_key: None,
             name: None,
@@ -36,6 +35,7 @@ impl<'a> Input<'a, '_> {
             initially_deferred: false,
             period: false,
             referenced_partitions: Vec::new(),
+            partition_copy: false,
         };
         self.fields_with_defaults(
             token,

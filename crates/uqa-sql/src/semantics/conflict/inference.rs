@@ -83,7 +83,6 @@ fn reference_key(sql: &str, catalog: &Catalog) -> EnforcedKey {
         stored_expression(predicate, catalog);
     }
     let mut key: EnforcedKey = TableKeyConstraint {
-        partition_copy: false,
         catalog_identity: None,
         index_identity: None,
         name: None,
@@ -96,6 +95,7 @@ fn reference_key(sql: &str, catalog: &Catalog) -> EnforcedKey {
         included_columns: vec![],
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
     }
     .into();
     key.keys = index.columns;

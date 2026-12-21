@@ -282,7 +282,6 @@ fn key_columns(missing: usize) -> CatalogReadView {
     let mut catalog = snapshot();
     let (columns, references) = columns_with_missing_reference(missing);
     let key = TableKeyConstraint {
-        partition_copy: false,
         kind: TableKeyConstraintKind::Unique,
         columns: references,
         catalog_identity: None,
@@ -291,6 +290,7 @@ fn key_columns(missing: usize) -> CatalogReadView {
         included_columns: vec![],
         nulls_not_distinct: false,
         without_overlaps: false,
+        partition_copy: false,
     };
     catalog.tables.insert(
         RelationIdentity::new("public", "items"),
