@@ -24,12 +24,12 @@ mod membership;
 mod ownership;
 mod parameters;
 mod production;
-pub(crate) use production::bind_definition_parameters;
 pub(crate) use production::bind_expression_plan_routines_for_storage_with_work;
 pub(in crate::binding) use production::bind_routine_parameter_references;
 pub(crate) use production::bind_routine_parameter_references_from;
 pub(crate) use production::bind_rule_inputs_owned;
 pub(in crate::binding) use production::retain_input_metadata_owned;
+pub(crate) use production::{bind_definition_parameters, record_definition_parameters};
 pub use production::{
     bind_executable_expression, bind_expression_plan_routines_for_storage_owned,
     resolve_variable_sites_owned, BoundExpression,
@@ -860,8 +860,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(expression.copy_for_rewrite(&control)?.transform_nodes(
                 &control,
                 &mut |_, node| {
-                    if let Some(parameter) = self.scope.routine_parameter_reference(&node, input) {
-                        return Ok(ScalarExpr::Param(parameter).copy_for_rewrite(&control)?);
+                    if let Some(parameter) =
+                        self.scope
+                            .routine_parameter_reference(&node, input, self.routines)?
+                    {
+                        return parameter.apply(&node, &control);
                     }
                     if defer_windows {
                         if let ScalarExpr::WindowCall { spec, .. } = &*node {

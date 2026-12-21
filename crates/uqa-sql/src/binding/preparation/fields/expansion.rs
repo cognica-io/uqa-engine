@@ -33,28 +33,48 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         subqueries: &[QueryPlan],
         work: &mut W,
     ) -> Result<Option<AnalysisVec<Field>>, SQLError> {
-        let Some(base) = field_selection::expansion_base(expression) else {
+        let Some(mut fields) = self
+            .expand_fields(expression, input, subqueries, work)
+            .await?
+        else {
             return Ok(None);
         };
-        let mut fields = self.expand_fields(base, input, subqueries, work).await?;
         self.parameters.retain_fields(expression, &mut fields)?;
         Ok(Some(fields))
     }
 
     pub(in crate::binding::preparation) async fn expand_fields<W: Work + Send>(
         &mut self,
-        base: &ScalarExpr,
+        item: &ScalarExpr,
         input: &RowSchema,
         subqueries: &[QueryPlan],
         work: &mut W,
-    ) -> Result<AnalysisVec<Field>, SQLError> {
+    ) -> Result<Option<AnalysisVec<Field>>, SQLError> {
         let owner = self.scope.control().capture();
         let control = owner.control();
+        let (source, qualifier) = if let Some(base) = field_selection::expansion_base(item) {
+            (
+                self.expression_with_work(base, input, subqueries, work)
+                    .await?,
+                field_selection::composite_qualifier(base, input),
+            )
+        } else if let ScalarExpr::QualifiedStar(name) = item {
+            let Some(index) = self
+                .scope
+                .routine_parameters
+                .as_ref()
+                .and_then(|parameters| parameters.star_parameter(name, input))
+            else {
+                return Ok(None);
+            };
+            let parameter =
+                crate::binding::routine_parameters::ParameterReference::Expand(index + 1);
+            (self.parameters.named_reference(item, parameter)?, None)
+        } else {
+            return Ok(None);
+        };
         let mut fields = AnalysisVec::new(&control);
-        let source = self
-            .expression_with_work(base, input, subqueries, work)
-            .await?;
-        if let Some(qualifier) = field_selection::composite_qualifier(base, input) {
+        if let Some(qualifier) = qualifier {
             let qualifier = self
                 .scope
                 .returning_images
@@ -82,7 +102,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 },
             )
             .await?;
-            return Ok(fields);
+            return Ok(Some(fields));
         }
         let mut work = ReferenceWork {
             control: &control,
@@ -134,7 +154,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 format!("type {ty} is not composite"),
             ));
         }
-        Ok(fields)
+        Ok(Some(fields))
     }
 }
 

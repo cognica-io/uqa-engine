@@ -36,18 +36,8 @@ pub(super) fn builtin_syntax_call(kind: ConditionalExpression, args: Vec<Expr>) 
     }
 }
 
-/// Lower parser-owned syntax to a structurally tagged executor call. The label stored in `name` is diagnostic only and can never collide with a SQL routine identity.
 pub(super) fn dispatched_call(dispatch: FunctionDispatch, args: Vec<Expr>) -> Expr {
-    let binding = FunctionBinding::dispatched(dispatch);
-    Expr::Func {
-        order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.to_string(),
-        binding: Some(binding),
-        args,
-        distinct: false,
-        order_by: Vec::new(),
-        filter: None,
-    }
+    Expr::dispatched_call(dispatch, args)
 }
 
 #[expect(

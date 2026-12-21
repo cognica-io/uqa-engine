@@ -76,6 +76,8 @@ pub(super) async fn implicit_cast_with_work<W: crate::ast::ColumnTypeInputWork>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<bool, W::Error> {
+    let record = builtin_canonical_type_name(&ColumnType::Record);
+    let anonymous_row = Some(actual) == record;
     loop {
         if work.same_text(actual, declared, control).await?
             || declared == "anyarray"
@@ -90,15 +92,24 @@ pub(super) async fn implicit_cast_with_work<W: crate::ast::ColumnTypeInputWork>(
         actual = a;
         declared = d;
     }
-    // Every composite value is a record, as `can_coerce_type` accepts.
-    if declared == "record"
-        && crate::ast::UserTypeIdentity::parse_with_type_work(actual, control, work)
-            .await?
-            .is_some_and(|identity| {
+    // PostgreSQL accepts a composite (or its array) as record (or record[]).
+    // In the other direction, only a single record can supply a row constructor.
+    // Coercion of its fields happens once overload resolution selects the target.
+    let candidate = if anonymous_row {
+        Some(declared)
+    } else if Some(declared) == record {
+        Some(actual)
+    } else {
+        None
+    };
+    if let Some(name) = candidate {
+        if let Some(identity) =
+            crate::ast::UserTypeIdentity::parse_with_type_work(name, control, work).await?
+        {
+            return Ok(
                 identity.kind == crate::ast::UserTypeKind::Composite && identity.dimensions == 0
-            })
-    {
-        return Ok(true);
+            );
+        }
     }
     Ok(super::cast_compatibility::implicit_catalog_cast(
         actual, declared,
@@ -388,6 +399,34 @@ mod tests {
         assert!(routine_type_accepts_implicit_cast("regclass", "oid"));
         assert!(routine_type_accepts_implicit_cast("text", "regclass"));
         assert!(!routine_type_accepts_implicit_cast("text", "bytea"));
+    }
+
+    #[test]
+    fn anonymous_row_can_select_a_named_composite_but_not_an_array_or_another_user_type() {
+        let parameters = [parameter("input", "composite#20001", false)];
+        let found = match_function_signature(&parameters, &[None], &[Some(ColumnType::Record)])
+            .expect("a record can supply a composite argument");
+        assert_eq!(found.raw_exact_matches, 0);
+        assert_eq!(found.exact_matches, 0);
+        assert!(routine_type_accepts_implicit_cast(
+            "composite#20001",
+            "record"
+        ));
+        assert!(routine_type_accepts_implicit_cast(
+            "composite#20001[]",
+            "record[]"
+        ));
+        for rejected in ["enum#20001", "composite#20001[]", "text"] {
+            assert!(!routine_type_accepts_implicit_cast("record", rejected));
+        }
+        assert!(!routine_type_accepts_implicit_cast(
+            "record[]",
+            "composite#20001[]"
+        ));
+        assert!(!routine_type_accepts_implicit_cast(
+            "composite#20002",
+            "composite#20001"
+        ));
     }
 
     #[test]

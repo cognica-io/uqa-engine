@@ -56,7 +56,6 @@ pub use execution::{
     ControlledExecutionBlock, ExecutionBindingOptions, ExecutionQueryBlock,
     ExecutionSourceBindings, SharedExecutionSourceBindings,
 };
-pub(crate) use preparation::bind_definition_parameters;
 pub(crate) use preparation::bind_expression_plan_routines_for_storage_with_work;
 pub(crate) use preparation::bind_routine_parameter_references_from;
 pub use preparation::{
@@ -76,6 +75,7 @@ pub(crate) use preparation::{
     analyze_table_check, assign_stored_input_collations, inference_result_collation,
     read_prepared_inputs, retain_prepared_input_metadata,
 };
+pub(crate) use preparation::{bind_definition_parameters, record_definition_parameters};
 pub use preparation::{
     bind_executable_expression, bind_expression_plan_routines_for_storage_owned, BoundExpression,
 };

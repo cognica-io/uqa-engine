@@ -44,12 +44,17 @@ pub(crate) fn check_relation_database(
     database: &str,
     relation: impl std::fmt::Display,
 ) -> Result<()> {
+    check_database_reference(database, format_args!("\"{database}.{relation}\""))
+}
+
+pub(in crate::compiler) fn check_database_reference(
+    database: &str,
+    reference: impl std::fmt::Display,
+) -> Result<()> {
     if !database.is_empty() && database != crate::catalog::DATABASE_NAME {
         return Err(SQLError::Routine {
             sqlstate: "0A000".into(),
-            message: format!(
-                "cross-database references are not implemented: \"{database}.{relation}\""
-            ),
+            message: format!("cross-database references are not implemented: {reference}"),
         });
     }
     Ok(())

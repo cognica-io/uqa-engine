@@ -13,6 +13,8 @@ use crate::routines::RoutineResolution;
 use std::sync::LazyLock;
 
 mod production;
+mod selection;
+pub(super) use selection::ParameterReference;
 
 /// The opaque relation whose attributes mark the parameter slots of every row scope the parameter layer reaches, so that a name resolves to a parameter only through the layer itself.
 static ROUTINE_PARAMETERS: LazyLock<InternalRelationId> =
@@ -61,6 +63,14 @@ impl RoutineParameterScope {
         &self.data.schema
     }
 
+    pub(crate) fn candidate(&self, qualifier: Option<&str>, column: &str) -> bool {
+        let named = |s: &str| self.named_index(s).is_some();
+        match qualifier {
+            Some(table) => named(table) || (table == self.data.function && named(column)),
+            None => named(column),
+        }
+    }
+
     /// The position of the parameter that occupies `slot` of `schema`.
     fn position_at(schema: &RowSchema, slot: usize) -> Option<usize> {
         schema
@@ -77,20 +87,24 @@ impl RoutineParameterScope {
     /// The position of the parameter that `expression` names in `schema`, or `None` when it names a column, a relation, or nothing the layer holds.
     fn parameter(&self, expression: &ScalarExpr, schema: &RowSchema) -> Option<usize> {
         match expression {
+            ScalarExpr::QualifiedStar(name) => self.star_parameter(name, schema),
             ScalarExpr::Column(name) => {
                 let position = Self::position_at(schema, schema.column_slot(name)?)?;
                 // A relation of that name makes the name a whole-row reference, which the parser tries before the parameters.
                 (!self.names_relation(schema, name)).then_some(position)
             }
             ScalarExpr::QualifiedColumn { qualifier, column } => {
+                if column.namespace().is_some()
+                    || schema.qualified_column_is_ambiguous(qualifier, column)
+                {
+                    return None;
+                }
                 match schema.qualified_slot(qualifier, column) {
                     Some(slot) => Self::position_at(schema, slot),
                     // A relation that takes the routine's name but lacks the column leaves the name to the parameter, since the parser finds no column for it.
-                    None if *qualifier == self.data.function && Self::reaches(schema) => self
-                        .data
-                        .names
-                        .iter()
-                        .position(|name| !name.is_empty() && name == column),
+                    None if *qualifier == self.data.function && Self::reaches(schema) => {
+                        self.named_index(column)
+                    }
                     None => None,
                 }
             }
@@ -138,34 +152,6 @@ pub(super) fn keep_column_labels(projections: &mut [ProjectionPlan], labels: Vec
 }
 
 impl SchemaScope {
-    /// Resolve a name at the point ordered semantic analysis visits it.
-    pub(super) fn routine_parameter_reference(
-        &self,
-        expression: &ScalarExpr,
-        schema: &RowSchema,
-    ) -> Option<usize> {
-        self.routine_parameters
-            .as_ref()
-            .and_then(|parameters| parameters.parameter(expression, schema))
-            .map(|position| position + 1)
-    }
-
-    /// Replace each reference in `expression` that resolves to a parameter of the routine whose body is bound with the positional parameter it names. `schema` is the row scope `expression` resolves against.
-    pub(super) fn canonicalize_routine_parameters(
-        &self,
-        expression: &mut ScalarExpr,
-        schema: &RowSchema,
-    ) {
-        let Some(parameters) = self.routine_parameters.as_ref() else {
-            return;
-        };
-        crate::plan::rewrite_scalar_expression(expression, &mut |node| {
-            if let Some(position) = parameters.parameter(node, schema) {
-                *node = ScalarExpr::Param(position + 1);
-            }
-        });
-    }
-
     /// Walk one statement with `outer`, the parameters of the routine whose body it belongs to, as its outermost scope.
     pub(super) fn bind_statement_parameters(
         &mut self,
@@ -233,7 +219,7 @@ impl SchemaScope {
             self.bind_query_parameters(routines, subquery, params, outer)?;
         }
         let schema = outer.cloned().unwrap_or_default();
-        self.canonicalize_routine_parameters(&mut expression.scalar, &schema);
+        self.canonicalize_routine_parameters(&mut expression.scalar, &schema, routines)?;
         self.resolve_variable_sites(&mut expression.scalar, &schema);
         Ok(())
     }

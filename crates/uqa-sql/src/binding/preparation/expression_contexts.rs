@@ -144,7 +144,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return self.cast_to_pseudo(source, target);
         }
         if let Some(fields) = source.take_anonymous_constructor() {
-            source.row_constructor = Some(self.coerce_row_constructor(fields, target, work).await?);
+            source.row_constructor = Some(
+                self.coerce_row_constructor(
+                    fields,
+                    target,
+                    crate::ast::CastContext::Explicit,
+                    work,
+                )
+                .await?,
+            );
         }
         self.finish_cast(expr, source, target, site)
     }
@@ -188,7 +196,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if *target == ColumnType::Record {
             result.record_fields = source.record_fields;
             result.record_descriptor = source.record_descriptor;
-            result.record_variable = source.record_variable;
+            result.record_origin = source.record_origin;
         }
         if *target == ColumnType::Record
             || (matches!(target, ColumnType::Composite(_))

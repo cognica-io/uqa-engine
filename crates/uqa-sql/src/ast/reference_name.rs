@@ -21,6 +21,10 @@ pub struct ReferenceName {
     name: String,
     #[serde(skip)]
     position: Option<u32>,
+    // An additional namespace in a three-part column reference is needed
+    // until ordinary column and SQL parameter resolution have both run.
+    #[serde(skip)]
+    namespace: Option<String>,
 }
 
 impl ReferenceName {
@@ -28,6 +32,15 @@ impl ReferenceName {
     pub fn with_position(mut self, position: Option<u32>) -> Self {
         self.position = position.filter(|position| *position != 0);
         self
+    }
+
+    pub(crate) fn with_namespace(mut self, namespace: Option<String>) -> Self {
+        self.namespace = namespace;
+        self
+    }
+
+    pub(crate) fn namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
     }
 
     pub(crate) fn set_position(&mut self, position: Option<u32>) {
@@ -55,6 +68,7 @@ impl From<String> for ReferenceName {
         Self {
             name,
             position: None,
+            namespace: None,
         }
     }
 }
@@ -166,8 +180,15 @@ impl uqa_core::memory::ObserveAllocations for ReferenceName {
         &'a self,
         observer: &mut uqa_core::memory::AllocationObserver<'a, '_>,
     ) -> Result<(), uqa_core::ValueRetentionError> {
-        let Self { name, position: _ } = self;
+        let Self {
+            name,
+            position: _,
+            namespace,
+        } = self;
         observer.child(name)?;
+        if let Some(namespace) = namespace {
+            observer.child(namespace)?;
+        }
         Ok(())
     }
 }

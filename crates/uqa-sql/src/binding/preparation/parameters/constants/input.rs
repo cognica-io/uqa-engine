@@ -38,12 +38,13 @@ where
     W::Error: From<SQLError> + From<CatalogRetentionError> + Into<SQLError>,
 {
     checkpoint(control, work).await.map_err(Into::into)?;
-    if let Some(index) = edit.constants().11.remove(&identity) {
+    if let Some(selected) = edit.constants().11.remove(&identity) {
+        let value = selected.apply(&expression, control)?;
         expression
             .retire_from(control, work)
             .await
             .map_err(Into::into)?;
-        expression = ScalarExpr::Param(index).copy_for_rewrite(control)?;
+        expression = value;
     }
     if let Some(expanded) = edit.constants().9.remove(&identity) {
         expression =

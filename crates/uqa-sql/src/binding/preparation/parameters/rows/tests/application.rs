@@ -23,7 +23,10 @@ fn nested_fixture(control: &ProductionControl<'_>) -> Fixture {
     let fields = selected_fields([parameter, call].into_iter(), control);
     constants
         .11
-        .insert(AnalysisIdentity::from(&*fields[0]), 3)
+        .insert(
+            AnalysisIdentity::from(&*fields[0]),
+            crate::binding::routine_parameters::ParameterReference::Value(3),
+        )
         .unwrap();
     let selected = crate::type_resolution::json_path::resolve_call(
         "json_extract_path",

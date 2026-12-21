@@ -75,6 +75,26 @@ pub(super) fn whole_row_descriptor(
 }
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn parameter_field(
+        &self,
+        expression: &ScalarExpr,
+        value: ExpressionType,
+    ) -> Result<ExpressionType, SQLError> {
+        let ScalarExpr::QualifiedColumn { column, .. } = expression else {
+            unreachable!("selected parameter attribute")
+        };
+        let control = self.scope.control();
+        let (ty, collation) = field_selection::value_field_metadata_with_control(
+            value.ty.as_deref(),
+            column,
+            Some(self.routines),
+            &control,
+        )?
+        .ok_or_else(|| SQLError::Internal("missing parameter descriptor".into()))?;
+        let ty = super::ownership::AnalysisType::from_produced(ty, &control)?;
+        Ok(field_result(Some(ty), collation, false, &[value]))
+    }
+
     pub(super) fn declared_field_selection(
         &self,
         binding: Option<&FunctionBinding>,
@@ -145,7 +165,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         descriptor.fields[position].collation_oid,
                     )
                 } else if matches!(value.ty.as_deref().map(base_type), Some(ColumnType::Record))
-                    && value.record_variable
+                    && value.record_origin != super::parameters::RecordOrigin::Expression
                 {
                     return Err(field_selection::unregistered_record());
                 } else if !matches!(

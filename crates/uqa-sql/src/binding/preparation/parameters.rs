@@ -7,6 +7,7 @@
 //! Ordered parameter occurrences and their independently resolved SQL types.
 
 use super::ownership::{AnalysisIdentity, AnalysisMap, AnalysisType, AnalysisVec};
+use crate::binding::routine_parameters::ParameterReference;
 use crate::catalog::collations::derivation::Derivation;
 use crate::{
     plan::{OwnedScalarExpr, UnifiedPlan},
@@ -32,6 +33,15 @@ mod rows;
 mod selection;
 pub(super) use call_collations::CallCollations;
 
+/// Only an entire range variable can supply the fields of a record
+/// argument without an explicit row constructor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RecordOrigin {
+    Expression,
+    Column,
+    WholeRow,
+}
+
 pub(super) struct ExpressionType {
     pub(super) ty: Option<AnalysisType>,
     /// Selected output and deferred collation diagnostics from the same typed children.
@@ -41,7 +51,7 @@ pub(super) struct ExpressionType {
     pub(super) record_fields: Option<crate::schema::RecordFields>,
     pub(super) record_descriptor: Option<std::sync::Arc<crate::schema::RecordDescriptor>>,
     /// A record variable without a registered descriptor has a different field diagnostic from a computed record.
-    pub(super) record_variable: bool,
+    pub(super) record_origin: RecordOrigin,
     /// Fields of a transformed ROW constructor. Named constructors retain their coerced inputs in physical attribute order.
     pub(super) row_constructor: Option<AnalysisVec<Self>>,
     occurrence: Option<usize>,
@@ -78,7 +88,7 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     rewritten_blocks: RewrittenBlocks,
     canonicalize_parameters: bool,
     composite_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, OwnedScalarExpr>>,
-    reference_sites: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, usize>>,
+    reference_sites: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference>>,
     reference_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ConvertedInput>>,
     control: OwnedProductionControl,
 }
@@ -117,7 +127,7 @@ pub(super) struct InputConstants(
     QuerySchemas,
     RowExpansions,
     RewrittenBlocks,
-    AnalysisMap<AnalysisIdentity<ScalarExpr>, usize>,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference>,
     /// Stored type names are rebound after successful analysis, in the existing scalar visitor's child-first order.
     bool,
     AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<crate::ir::BoundSubqueryTest>>,
@@ -641,19 +651,19 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
     pub(super) fn named_reference(
         &mut self,
         expression: &ScalarExpr,
-        number: usize,
+        selected: ParameterReference,
     ) -> Result<ExpressionType, SQLError> {
         if let Some(sites) = &mut self.reference_sites {
-            sites.insert(AnalysisIdentity::from(expression), number)?;
+            sites.insert(AnalysisIdentity::from(expression), selected)?;
         }
         if self.canonicalize_parameters {
             if let Some(constants) = &mut self.input_constants {
                 constants
                     .11
-                    .insert(AnalysisIdentity::from(expression), number)?;
+                    .insert(AnalysisIdentity::from(expression), selected)?;
             }
         }
-        self.reference(number)
+        self.reference(selected.number())
     }
 
     pub(super) fn with_stored_inputs(mut self, stored_literal_syntax: bool) -> Self {
@@ -1041,3 +1051,11 @@ fn input_reads_session(
 
 #[cfg(test)]
 mod tests;
+
+impl InputConstants {
+    pub(super) fn parameter_references(
+        &self,
+    ) -> &AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference> {
+        &self.11
+    }
+}

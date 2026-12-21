@@ -114,7 +114,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 &mut (),
                 Scope::Complete,
                 &mut |node| {
-                    if let Some(position) = self.scope.routine_parameter_reference(node, scope) {
+                    if let Some(position) =
+                        self.scope
+                            .routine_parameter_reference(node, scope, self.routines)?
+                    {
                         self.parameters.named_reference(node, position)?;
                         return Ok(Decision::Prune);
                     }

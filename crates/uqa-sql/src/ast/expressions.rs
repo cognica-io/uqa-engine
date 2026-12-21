@@ -537,6 +537,20 @@ impl Expr {
         }
     }
 
+    /// Lower parser-owned syntax to a structurally tagged executor call. The label stored in `name` is diagnostic only and can never collide with a SQL routine identity.
+    pub(crate) fn dispatched_call(dispatch: super::FunctionDispatch, args: Vec<Expr>) -> Expr {
+        let binding = FunctionBinding::dispatched(dispatch);
+        Expr::Func {
+            order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
+            name: binding.name.to_string(),
+            binding: Some(binding),
+            args,
+            distinct: false,
+            order_by: Vec::new(),
+            filter: None,
+        }
+    }
+
     pub fn qualified_column(
         qualifier: impl Into<String>,
         column: impl Into<crate::ast::ReferenceName>,

@@ -601,6 +601,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .as_ref()
                 .map_or(index, |positions| positions[index]);
             if let Some(target) = targets.get(position).and_then(Option::as_ref) {
+                self.coerce_row_argument(value, target)?;
                 if preserve_fixed_inputs {
                     self.retain_fixed_argument_cast(
                         value.ty.as_deref(),

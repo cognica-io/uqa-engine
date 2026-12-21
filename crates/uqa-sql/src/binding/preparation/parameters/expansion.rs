@@ -67,12 +67,11 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
 }
 
 use crate::{
-    ast::{FunctionBinding, FunctionDispatch},
     catalog::work::{inline, Work},
     plan::{MetadataObserver, MetadataTarget, OwnedProjection, OwnedScalarExpr},
     type_resolution::field_selection,
 };
-use uqa_core::{memory::ProductionVec, Value};
+use uqa_core::memory::ProductionVec;
 
 /// Distribute an already analyzed input to each attribute, as in the parser's
 /// field selection. In particular a volatile source is evaluated per field.
@@ -90,16 +89,9 @@ pub(super) fn select(
             emit(column, name)?;
             continue;
         }
-        let binding =
-            FunctionBinding::dispatched_with_control(FunctionDispatch::FieldSelect, control)?;
-        let (text, memory) = control.copy_text(&name)?.into_parts();
-        let field = OwnedScalarExpr::literal(control.finish(Value::Str(text), memory)?, control)?;
-        let value = OwnedScalarExpr::call(
-            control.copy_text(&binding.name)?,
-            Some(binding),
-            [base.copy_for_rewrite(control)?, field].into_iter(),
-            control,
-        )?;
+        let value = base
+            .copy_for_rewrite(control)?
+            .select_field(&name, control)?;
         emit(value, name)?;
     }
     Ok(())

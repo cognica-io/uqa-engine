@@ -10,6 +10,7 @@ use crate::binding::preparation::{LiteralInput, SchemaContext};
 
 use super::ownership::AnalysisVec;
 use super::{ColumnType, ExpressionType, Preparation, SQLError};
+use crate::ast::CastContext;
 use crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
 use crate::type_resolution::composite_rows::{row_cast_error, validate_width};
 
@@ -158,10 +159,70 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(())
     }
 
+    /// Match the selected routine's named row type before evaluating its arguments.
+    pub(super) fn coerce_row_argument(
+        &mut self,
+        value: &mut ExpressionType,
+        target: &ColumnType,
+    ) -> Result<(), SQLError> {
+        if let Some(fields) = self.row_argument_fields(value, target)? {
+            value.row_constructor = Some(crate::catalog::work::inline(
+                self.coerce_row_constructor(fields, target, CastContext::Implicit, &mut ()),
+            )?);
+        }
+        Ok(())
+    }
+
+    fn row_argument_fields(
+        &self,
+        value: &mut ExpressionType,
+        target: &ColumnType,
+    ) -> Result<Option<AnalysisVec<ExpressionType>>, SQLError> {
+        if value.ty.as_deref() != Some(&ColumnType::Record)
+            || !matches!(
+                crate::type_resolution::base_type(target),
+                ColumnType::Composite(_)
+            )
+        {
+            return Ok(None);
+        }
+        if let Some(fields) = value.take_anonymous_constructor() {
+            return Ok(Some(fields));
+        }
+        let control = self.scope.control();
+        if value.record_origin != super::parameters::RecordOrigin::WholeRow {
+            return Err(crate::type_resolution::composite_rows::row_error(
+                target,
+                None,
+                self.routines,
+                &control,
+            )?);
+        }
+        let descriptor = value
+            .record_descriptor
+            .as_ref()
+            .expect("a whole row has a descriptor");
+        let mut fields = AnalysisVec::new(&control);
+        fields.reserve(descriptor.fields.len(), &control)?;
+        for ty in descriptor.types.iter() {
+            control.check()?;
+            let mut field = ExpressionType::resolved(None);
+            field.replace_type(
+                ty.as_ref()
+                    .map(|ty| ty.clone_with_control(&control))
+                    .transpose()?,
+                &control,
+            )?;
+            fields.push(field, &control)?;
+        }
+        Ok(Some(fields))
+    }
+
     pub(super) async fn coerce_row_constructor<W: crate::catalog::work::Work + Send>(
         &mut self,
         fields: AnalysisVec<ExpressionType>,
         target: &ColumnType,
+        context: CastContext,
         work: &mut W,
     ) -> Result<AnalysisVec<ExpressionType>, SQLError> {
         let owner = self.scope.control().capture();
@@ -219,14 +280,20 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 field.ty.as_deref(),
                 &attribute.ty,
                 index + 1,
+                context,
                 self.routines,
                 &self.scope.control(),
             )?;
-            if let Some(nested) = field.take_anonymous_constructor() {
+            let nested = if context == CastContext::Implicit {
+                self.row_argument_fields(&mut field, &attribute.ty)?
+            } else {
+                field.take_anonymous_constructor()
+            };
+            if let Some(nested) = nested {
                 field.row_constructor = Some(crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     control,
-                    self.coerce_row_constructor(nested, &attribute.ty, input.work)
+                    self.coerce_row_constructor(nested, &attribute.ty, context, input.work)
                 )?);
             }
             let derivation = field.derivation.coerce(field.ty.as_deref(), &attribute.ty);

@@ -321,8 +321,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 }
             }
         }
-        if let Some(index) = self.scope.routine_parameter_reference(expression, input) {
-            return self.parameters.named_reference(expression, index);
+        if let Some(index) =
+            self.scope
+                .routine_parameter_reference(expression, input, self.routines)?
+        {
+            let value = self.parameters.named_reference(expression, index)?;
+            if let crate::binding::routine_parameters::ParameterReference::Field(_) = index {
+                return self.parameter_field(expression, value);
+            }
+            return Ok(value);
         }
         self.check_schema_subquery(expression)?;
         if let ScalarExpr::Func {
@@ -618,8 +625,10 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         subqueries: &[QueryPlan],
     ) -> Result<(), SQLError> {
         if matches!(result.ty.as_deref(), Some(ColumnType::Record)) {
-            result.record_variable =
-                crate::type_resolution::field_selection::is_column_reference(expression);
+            use super::parameters::RecordOrigin;
+            if crate::type_resolution::field_selection::is_column_reference(expression) {
+                result.record_origin = RecordOrigin::Column;
+            }
             if let Some(metadata) = input.input_record_metadata(expression) {
                 result.record_fields.clone_from(&metadata.types);
                 result.record_descriptor.clone_from(&metadata.descriptor);
@@ -628,6 +637,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             {
                 let descriptor =
                     super::fields::whole_row_descriptor(input, qualifier, &self.scope.control())?;
+                result.record_origin = RecordOrigin::WholeRow;
                 result.record_fields = Some(descriptor.types.clone());
                 result.record_descriptor = Some(descriptor);
             } else if result.record_fields.is_none() {
@@ -671,8 +681,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut expanded = self.parameters.take_row_expansion(expression);
         let mut expansion = 0;
         for (position, item) in items.iter().enumerate() {
-            if let Some(base) = crate::type_resolution::field_selection::expansion_base(item) {
-                let mut columns = self.expand_fields(base, input, subqueries, work).await?;
+            if let Some(mut columns) = self.expand_fields(item, input, subqueries, work).await? {
                 if expansion == expanded.len() {
                     expanded.push(
                         (position, RowSelection::fields(&mut columns, &control)?),
