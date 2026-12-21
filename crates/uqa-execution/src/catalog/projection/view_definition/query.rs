@@ -15,7 +15,7 @@ use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{OrderPlan, QueryBlockPlan, QueryPlan, RelationalPlan};
 
 use super::sources::source_count;
-use super::{expression_name, query_columns, quote_ident, Deparser, SQLError, Scope};
+use super::{query_columns, quote_ident, Deparser, SQLError, Scope};
 use uqa_sql::catalog::query_layout::identifier_list;
 
 impl Deparser<'_> {
@@ -310,8 +310,7 @@ impl Deparser<'_> {
             let name = names
                 .and_then(|names| names.get(index))
                 .cloned()
-                .or_else(|| projection.alias.clone())
-                .unwrap_or_else(|| expression_name(&projection.expr));
+                .unwrap_or_else(|| uqa_sql::semantics::projection_label_at(projection));
             let mut target = &projection.expr;
             while let ScalarExpr::Collated { expr, .. } = target {
                 target = expr;
@@ -339,7 +338,7 @@ impl Deparser<'_> {
                     output_name(Some(qualifier), column).or(Some(column.as_str()))
                 }
                 _ if scope.column_names_visible => None,
-                _ => Some("?column?"),
+                _ => Some(uqa_sql::semantics::UNNAMED_COLUMN),
             };
             QueryLayout::target_name(&mut expression, own_name, &name);
             self.query_layout()

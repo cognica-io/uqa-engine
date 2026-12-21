@@ -237,3 +237,49 @@ fn concurrent_key_handles_share_complete_identity_and_reclaim_every_wave() {
     });
     assert_eq!(registry.retained_counts().0, 0);
 }
+
+#[test]
+fn reservation_input_retains_the_original_identity_without_encoding_it() {
+    use crate::row_locks::cross_process::RowRelation;
+    let registry = IdentityRegistry::default();
+    for expected in [digest(0), digest(u64::MAX), [u8::MAX; 32]] {
+        let key = registry.key(expected);
+        let table = key.table_key();
+        let mut held = None;
+        let allocations = allocation_counter::measure(|| {
+            held = Some(registry.row_input(table));
+        });
+        assert_eq!(allocations.count_total, 0);
+        drop(key);
+        let row = held.unwrap();
+        let RowRelation::Reservation(actual) = row.relation else {
+            panic!("key was converted to a named relation")
+        };
+        assert_eq!(actual, expected);
+        assert_eq!(row.retained.as_ref().unwrap().table_key(), table);
+        assert_eq!(registry.key(expected).table_key(), table);
+        drop(row);
+        assert_eq!(registry.retained_counts().0, 0);
+    }
+}
+
+#[test]
+fn permanent_row_inputs_keep_named_relations_distinct_from_reservations() {
+    use crate::row_locks::cross_process::RowRelation;
+    let registry = IdentityRegistry::default();
+    let expected = digest(0);
+    let table = registry.permanent(LockRelationIdentity::KeyReservation(expected));
+    let key = registry.row_input(table);
+    assert!(key.retained.is_none());
+    assert!(matches!(key.relation, RowRelation::Reservation(value) if value == expected));
+
+    for identity in [
+        LockRelationIdentity::Table(Arc::from("app.key_reservations")),
+        LockRelationIdentity::Index([u8::MAX; 16]),
+    ] {
+        let name = identity.stable_bytes();
+        let input = registry.row_input(registry.permanent(identity));
+        assert!(input.retained.is_none());
+        assert!(matches!(input.relation, RowRelation::Named(actual) if actual == name));
+    }
+}

@@ -6,7 +6,7 @@
 
 //! Exact claim identities. Hashes choose probe positions, never equality.
 
-use super::RelationLockMode;
+use super::{LockRelationIdentity, RelationLockMode};
 use crate::row_locks::{TransactionLockId, VirtualTransactionId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -121,12 +121,20 @@ impl ClaimIdentity {
     pub(in crate::row_locks) fn hash(self) -> u64 {
         super::stable_hash(&[&self.encode()])
     }
+}
 
-    pub(in crate::row_locks) fn key(relation: &[u8], doc_id: u64) -> Option<Self> {
-        let digest = relation
-            .strip_prefix(b"\xffkey-reservation")?
-            .try_into()
-            .ok()?;
-        Some(Self::Key { digest, doc_id })
+/// A reservation already has a complete identity. Other relations need a
+/// stable name until the native coordinator has pinned their generation.
+pub(in crate::row_locks) enum RowRelation {
+    Reservation([u8; 32]),
+    Named(Vec<u8>),
+}
+
+impl From<LockRelationIdentity> for RowRelation {
+    fn from(identity: LockRelationIdentity) -> Self {
+        match identity {
+            LockRelationIdentity::KeyReservation(digest) => Self::Reservation(digest),
+            relation => Self::Named(relation.stable_bytes()),
+        }
     }
 }

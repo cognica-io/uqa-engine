@@ -363,51 +363,8 @@ fn render_column(column: &Column, qualified: bool) -> String {
     }
 }
 
-fn expression_name(expression: &ScalarExpr) -> String {
-    match expression {
-        ScalarExpr::Collated { expr, .. } => expression_name(expr),
-        ScalarExpr::Column(name) | ScalarExpr::QualifiedColumn { column: name, .. } => {
-            name.to_string()
-        }
-        ScalarExpr::Func { name, binding, .. } => {
-            uqa_sql::semantics::function_projection_label(name, binding.as_ref())
-        }
-        ScalarExpr::WindowCall { name, .. } => {
-            uqa_sql::semantics::function_projection_label(name, None)
-        }
-        ScalarExpr::Cast { expr, ty, .. } => {
-            let name = expression_name(expr);
-            if name == "?column?" {
-                ty.clone()
-            } else {
-                name
-            }
-        }
-        ScalarExpr::Case { .. } => "case".into(),
-        ScalarExpr::Array(_) => "array".into(),
-        ScalarExpr::Row(_) | ScalarExpr::CompositeRow { .. } => "row".into(),
-        ScalarExpr::Exists { .. } => "exists".into(),
-        _ => "?column?".into(),
-    }
-}
-
 fn query_columns(query: &QueryPlan) -> Vec<String> {
-    match &query.root {
-        uqa_sql::plan::RelationalPlan::QueryBlock(block) => block
-            .projections
-            .iter()
-            .map(|projection| {
-                projection
-                    .alias
-                    .clone()
-                    .unwrap_or_else(|| expression_name(&projection.expr))
-            })
-            .collect(),
-        uqa_sql::plan::RelationalPlan::SetOp { left, .. } => query_columns(left),
-        uqa_sql::plan::RelationalPlan::Values { rows, .. } => (0..rows.first().map_or(0, Vec::len))
-            .map(|index| format!("column{}", index + 1))
-            .collect(),
-    }
+    uqa_sql::semantics::query_plan_output_columns(query).unwrap_or_default()
 }
 
 /// Reconstruct a stored catalog expression with the same literal casts, precedence, and routine visibility as a view definition.

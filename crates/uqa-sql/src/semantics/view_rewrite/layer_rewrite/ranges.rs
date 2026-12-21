@@ -6,13 +6,15 @@
 
 //! Resolve repeated local relation names before assigning physical column slots.
 
+mod nested;
+
 use super::{qualifiers, scalars};
 use crate::{
     ast::CompositeTypeReference,
     ir::ScalarExpr,
     plan::{
-        MutableQueryPlan, MutableSourcePlan, OwnedScalarExpr, QueryChildSlot, RelationalPlan,
-        SourceChildSlot, SourcePlan,
+        MutableQueryPlan, MutableSourcePlan, OwnedScalarExpr, RelationalPlan, SourceChildSlot,
+        SourcePlan,
     },
     SQLError,
 };
@@ -83,12 +85,29 @@ pub(crate) fn select(
     control: &ProductionControl<'_>,
 ) -> Result<MutableQueryPlan, SQLError> {
     let mut names = qualifiers::available(&query, control)?;
+    // An outer slot remains visible to ON even when only its peer is
+    // referenced in this subquery. Reserve the complete input namespace.
+    if let Some(outer) = outer {
+        for name in outer.relation_qualifiers() {
+            names.insert(name)?;
+        }
+    }
     let mut scopes = Scopes {
         resolve,
         names: &mut names,
         outer,
     };
-    let query = query.map_source(control, |source| scopes.joins(source, control))?;
+    let mut visited = crate::semantics::SubquerySlots::new(scalars::query_count(&query), *control)?;
+    let query = query.map_source_with_arena(control, |source, arena| {
+        scopes.joins(
+            source,
+            control,
+            &mut nested::SourceQueries {
+                arena,
+                visited: &mut visited,
+            },
+        )
+    })?;
     let RelationalPlan::QueryBlock(block) = &query.root else {
         unreachable!()
     };
@@ -100,7 +119,26 @@ pub(crate) fn select(
         return Ok(query);
     };
     let query = query.map_source(control, |source| rename(source, &ranges, &mut 0, control))?;
-    replace(query, &ranges, true, control)
+    let query = query.map_source_with_arena(control, |source, arena| {
+        source_expressions(
+            source,
+            &ranges,
+            &mut 0,
+            false,
+            resolve,
+            control,
+            &mut nested::SourceQueries {
+                arena,
+                visited: &mut visited,
+            },
+        )
+    })?;
+    nested::Binding {
+        entries: &ranges,
+        resolve,
+        control: *control,
+    }
+    .expressions(query, &[], &visited)
 }
 
 // Keep duplicate identities for the ordinary peer-name check at the join
@@ -144,13 +182,15 @@ impl Scopes<'_, '_, '_> {
         &mut self,
         mut source: MutableSourcePlan,
         control: &ProductionControl<'_>,
+        queries: &mut nested::SourceQueries<'_, '_>,
     ) -> Result<MutableSourcePlan, SQLError> {
         control.check()?;
         if !matches!(&*source, SourcePlan::Join { .. }) {
             return Ok(source);
         }
         for slot in [SourceChildSlot::Left, SourceChildSlot::Right] {
-            source = source.map_child(slot, control, |child| self.joins(child, control))?;
+            source =
+                source.map_child(slot, control, |child| self.joins(child, control, queries))?;
         }
         let SourcePlan::Join {
             left,
@@ -178,7 +218,15 @@ impl Scopes<'_, '_, '_> {
                 rename(child, &ranges, &mut cursor, control)
             })?;
         }
-        source_expressions(source, &ranges, &mut 0, true, control)
+        source_expressions(
+            source,
+            &ranges,
+            &mut 0,
+            true,
+            self.resolve,
+            control,
+            queries,
+        )
     }
 
     fn collect(
@@ -272,55 +320,6 @@ fn rename(
     Ok(input)
 }
 
-fn replace(
-    mut input: MutableQueryPlan,
-    entries: &[Range],
-    local: bool,
-    control: &ProductionControl<'_>,
-) -> Result<MutableQueryPlan, SQLError> {
-    control.check()?;
-    if matches!(&input.root, RelationalPlan::QueryBlock(_)) {
-        input = input.map_source(control, |source| {
-            if local {
-                source_expressions(source, entries, &mut 0, false, control)
-            } else {
-                scalars::source(source, control, &mut |expression| {
-                    scalar(expression, entries, None, control)
-                })
-            }
-        })?;
-    }
-    if matches!(&input.root, RelationalPlan::SetOp { .. }) {
-        for child in [QueryChildSlot::Left, QueryChildSlot::Right] {
-            input = input.map_query_child(child, control, |query| {
-                replace(query, entries, false, control)
-            })?;
-        }
-    }
-    let shadowed = match &input.root {
-        RelationalPlan::QueryBlock(block) if !local => block.from.as_ref(),
-        _ => None,
-    };
-    let mut hidden = ProductionVec::new(*control);
-    if let Some(shadowed) = shadowed {
-        for (index, entry) in entries.iter().enumerate() {
-            if shadowed.visible_source(&entry.relation.name).is_some() {
-                hidden.push_copy(index)?;
-            }
-        }
-    }
-    let hidden = hidden.finish()?;
-    input = scalars::query(input, scalars::Order::Rename, control, &mut |expression| {
-        scalar(expression, entries, Some(&hidden), control)
-    })?;
-    for index in 0..scalars::query_count(&input) {
-        input = input.map_query_child(QueryChildSlot::Subquery(index), control, |query| {
-            replace(query, entries, false, control)
-        })?;
-    }
-    Ok(input)
-}
-
 /// Source ranges occupy contiguous spans in FROM order. A lateral input
 /// can only reference preceding ranges. A join has its own ON namespace.
 fn source_expressions(
@@ -328,7 +327,9 @@ fn source_expressions(
     entries: &[Range],
     cursor: &mut usize,
     alias_root: bool,
+    resolve: &mut Resolve<'_>,
     control: &ProductionControl<'_>,
+    queries: &mut nested::SourceQueries<'_, '_>,
 ) -> Result<MutableSourcePlan, SQLError> {
     control.check()?;
     let start = *cursor;
@@ -337,7 +338,7 @@ fn source_expressions(
         SourcePlan::Join { .. } => {
             for child in [SourceChildSlot::Left, SourceChildSlot::Right] {
                 source = source.map_child(child, control, |child| {
-                    source_expressions(child, entries, cursor, false, control)
+                    source_expressions(child, entries, cursor, false, resolve, control, queries)
                 })?;
             }
             let first = entries.partition_point(|entry| entry.ordinal < start);
@@ -351,20 +352,33 @@ fn source_expressions(
         SourcePlan::Subquery { lateral: true, .. } => {
             let end = entries.partition_point(|entry| entry.ordinal < start);
             return source.map_query(control, |query| {
-                replace(query, &entries[..end], false, control)
+                nested::Binding {
+                    entries: &entries[..end],
+                    resolve,
+                    control: *control,
+                }
+                .query(query, &[])
             });
         }
         _ => &entries[..entries.partition_point(|entry| entry.ordinal < start)],
     };
     scalars::source_node(source, control, &mut |expression| {
-        scalar(expression, visible, None, control)
+        queries.bind(
+            &mut nested::Binding {
+                entries: visible,
+                resolve,
+                control: *control,
+            },
+            expression,
+            &[],
+        )
     })
 }
 
 fn scalar(
     input: OwnedScalarExpr,
     entries: &[Range],
-    shadowed: Option<&[usize]>,
+    shadowed: &[nested::Shadow],
     control: &ProductionControl<'_>,
 ) -> Result<OwnedScalarExpr, SQLError> {
     input.transform_nodes(control, &mut |_, input| {
@@ -383,12 +397,17 @@ fn scalar(
                 .iter()
                 .find(|entry| entry.relation.schema == owner && entry.relation.name == qualifier)
             {
-                return Ok(input.select_range(&selected.physical, control)?);
+                if !shadowed
+                    .iter()
+                    .any(|mask| mask.ordinal == selected.ordinal && mask.qualified)
+                {
+                    return Ok(input.select_range(&selected.physical, control)?);
+                }
             }
-        } else if !shadowed.is_some_and(|hidden| {
-            hidden
+        } else if !shadowed.iter().any(|mask| {
+            entries
                 .iter()
-                .any(|index| entries[*index].relation.name == qualifier)
+                .any(|entry| entry.ordinal == mask.ordinal && entry.relation.name == qualifier)
         }) {
             if repeated_name(entries, qualifier) {
                 return Err(SQLError::ambiguous_range(qualifier));

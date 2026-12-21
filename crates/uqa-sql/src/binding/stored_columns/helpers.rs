@@ -160,6 +160,13 @@ pub(super) fn projection_output_names(projections: &[crate::ast::Projection]) ->
             projection
                 .alias
                 .clone()
+                .or_else(|| {
+                    let query = crate::semantics::target_query(&projection.expr)?;
+                    // The column binder already expanded references in this query,
+                    // including correlated stars, before exposing its output.
+                    let [name] = <[String; 1]>::try_from(select_output_names(query)).ok()?;
+                    Some(name)
+                })
                 .unwrap_or_else(|| match &projection.expr {
                     Expr::Column(name) | Expr::QualifiedColumn { column: name, .. } => {
                         name.to_string()
@@ -176,7 +183,7 @@ pub(super) fn projection_output_names(projections: &[crate::ast::Projection]) ->
                     Expr::WindowCall { name, .. } => {
                         crate::semantics::function_projection_label(name, None)
                     }
-                    _ => "?column?".into(),
+                    _ => crate::semantics::UNNAMED_COLUMN.into(),
                 })
         })
         .collect()

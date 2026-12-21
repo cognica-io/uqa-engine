@@ -42,7 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Triggered commands reject conflicting schema changes on tables in use by the running statement, including data-modifying common table expressions and cascaded truncations.
 - Trigger `WHEN` and rule `WHERE` conditions resolve whole rows and individual fields in their event scope. Table events expose the applicable row version attributes. Statement triggers skip false and NULL predicates, including on commands that affect no rows.
 - `pg_depend` reports the system attributes read by rewrite rules, including references through relation aliases and nested queries.
-- SQL resolves schema-qualified columns and stars from same-named tables in joins, nested queries and stored views. An ambiguous table reference reports SQLSTATE `42P09`.
+- SQL resolves schema-qualified columns and stars from same-named tables in joins, nested queries and stored views. An ambiguous table reference reports SQLSTATE `42P09`. A scalar subquery in a join condition sees the join inputs, and a subquery in a lateral `VALUES` row can read the current outer row.
+- Array indirection preserves the analyzed column name of a scalar subquery. In rule actions a local name exposed by that subquery takes precedence over the event row.
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.
@@ -56,6 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SQL expands `(expression).*` in `SELECT`, `RETURNING`, `VALUES` and row constructors with the field types, collations and evaluation order of PostgreSQL 18.
 - Stored SQL definitions preserve keyword and ordinary function syntax. Pretty-printed views retain PostgreSQL grouping for comparisons, concatenation, arithmetic and nested Boolean expressions.
 - `TRIM` honors byte sets for `bytea` and removes only spaces by default for text. `OVERLAY` preserves byte and bit strings. Time zone conversions accept `time with time zone` values.
+- Row locks retain key reservations directly during acquisition and release, avoiding a temporary relation name for each key.
 - Range and multirange functions in `FROM` keep the selected endpoint type, including for empty ranges and NULL inputs. A fixed constructor takes precedence over a variadic expansion with the same input types. Range predicates infer the type of an untyped argument from a related range or multirange in projections and in `FROM`.
 - Scalar built-ins in `FROM`, `LATERAL` and `ROWS FROM` produce one row per call, including NULL results. The selected overload determines the output type, and `WITH ORDINALITY` counts that row.
 - SQL expands functions that return domains over composite types and `unnest` over composite and record arrays into fields in `FROM`. Whole-row references retain the declared type, and anonymous records require matching column definitions.
