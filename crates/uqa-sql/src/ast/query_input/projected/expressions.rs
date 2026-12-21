@@ -79,7 +79,18 @@ projected_enum!(FunctionCallSyntax {
     WithinGroup,
     Extract,
     Normalize,
-    IsNormalized
+    IsNormalized,
+    Position,
+    Overlay,
+    TrimBoth,
+    TrimLeading,
+    TrimTrailing,
+    Substring,
+    SimilarSubstring,
+    TimeZone,
+    Overlaps,
+    CollationFor,
+    SystemUser
 });
 
 projected_enum!(BinaryOp {

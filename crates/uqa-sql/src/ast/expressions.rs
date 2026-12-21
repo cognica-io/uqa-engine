@@ -233,6 +233,17 @@ pub enum FunctionCallSyntax {
     Extract,
     Normalize,
     IsNormalized,
+    Position,
+    Overlay,
+    TrimBoth,
+    TrimLeading,
+    TrimTrailing,
+    Substring,
+    SimilarSubstring,
+    TimeZone,
+    Overlaps,
+    CollationFor,
+    SystemUser,
 }
 
 /// The original public name, preserved for callers and stored ordering metadata.
@@ -248,6 +259,17 @@ impl FunctionCallSyntax {
         Self::Extract,
         Self::Normalize,
         Self::IsNormalized,
+        Self::Position,
+        Self::Overlay,
+        Self::TrimBoth,
+        Self::TrimLeading,
+        Self::TrimTrailing,
+        Self::Substring,
+        Self::SimilarSubstring,
+        Self::TimeZone,
+        Self::Overlaps,
+        Self::CollationFor,
+        Self::SystemUser,
     ];
 
     pub(crate) fn image_tag(self) -> u8 {

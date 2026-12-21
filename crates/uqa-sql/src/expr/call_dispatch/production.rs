@@ -153,6 +153,19 @@ fn evaluate(
         );
     }
     let collation = FunctionBinding::selected_input_collation(binding);
+    if let Some(call) =
+        crate::catalog::builtin_routines::StandardFunction::native(name, binding, arguments.len())
+            .filter(|_| !named)
+    {
+        let moved = MovedArguments::new(arguments, control)?;
+        return super::super::scalar_core::standard(
+            call,
+            &moved.values,
+            Some(context),
+            collation,
+            control,
+        );
+    }
     let selected = selected_scalar(name, binding, &arguments, control, context);
     let value = if let Some(selected) = selected {
         selected?

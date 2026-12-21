@@ -82,7 +82,6 @@ pub(super) fn eval_math_functions_with_control(
         "rpad",
         "repeat",
         "translate",
-        "overlay",
         "md5",
         "encode",
         "decode",
@@ -98,15 +97,7 @@ pub(super) fn eval_math_functions_with_control(
         }
         if matches!(
             name,
-            "lpad"
-                | "rpad"
-                | "repeat"
-                | "translate"
-                | "overlay"
-                | "md5"
-                | "encode"
-                | "decode"
-                | "split_part"
+            "lpad" | "rpad" | "repeat" | "translate" | "md5" | "encode" | "decode" | "split_part"
         ) {
             return text::eval(name, args, control);
         }

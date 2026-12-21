@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Timestamp zone conversion shares Core's bundled offset selection.
+//! Time and timestamp zone conversions share Core's bundled offset selection.
 
 use crate::expr::{datetime_out_of_range, EngineHook, EvalContext, Result, SQLError};
 use uqa_core::{
@@ -28,6 +28,33 @@ pub(in crate::expr) fn eval_timezone(
     let Some(Value::Temporal(value)) = args.last() else {
         return Err(SQLError::UnknownFunction("timezone".into()));
     };
+    if let TemporalValue::TimeTz {
+        micros,
+        offset_seconds,
+    } = value
+    {
+        let engine = context.and_then(|ctx| ctx.engine);
+        let zone = |zone: TemporalTimeZone| {
+            let at = engine
+                .and_then(EngineHook::transaction_timestamp_micros)
+                .unwrap_or_else(crate::expr::current_time::transaction_timestamp_or_clock);
+            zone.offset_at_micros(at)
+                .ok_or_else(|| datetime_out_of_range("time"))
+        };
+        let offset = match args {
+            [_] => zone(session_zone(engine, control)?)?,
+            [Value::Str(name), _] => zone(argument_zone(name)?)?,
+            [Value::Temporal(interval @ TemporalValue::Interval { .. }), _] => {
+                interval_offset(interval, true, control)?
+            }
+            _ => return Err(SQLError::UnknownFunction("timezone".into())),
+        };
+        let delta = (i64::from(offset) - i64::from(*offset_seconds)) * super::MICROS_PER_SECOND;
+        return finish(Value::Temporal(TemporalValue::TimeTz {
+            micros: (micros + delta).rem_euclid(super::MICROS_PER_DAY),
+            offset_seconds: offset,
+        }));
+    }
     let (micros, to_utc) = match value {
         TemporalValue::Timestamp {
             postgres_micros: micros,

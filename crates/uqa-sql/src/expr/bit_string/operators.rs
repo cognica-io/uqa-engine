@@ -107,3 +107,42 @@ pub(in crate::expr) fn shifted(
         (pair >> (8 - remainder)) as u8
     })
 }
+
+/// Assemble a packed prefix, replacement and suffix without materializing
+/// three intermediate bit strings. A negative count can overlap both slices.
+pub(in crate::expr) fn overlay(
+    source: &BitStringValue,
+    replacement: &BitStringValue,
+    first: usize,
+    last: usize,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    let length = source.bit_len() as usize;
+    let prefix = first.min(length);
+    let suffix = last.min(length);
+    let tail = prefix + replacement.bit_len() as usize;
+    let total = tail + (length - suffix);
+    if total > super::MAX_BIT_LENGTH as usize {
+        return Err(error(
+            "54000",
+            "bit string length exceeds the maximum allowed".into(),
+        ));
+    }
+    let bits = build_bytes(total as u32, control, |byte| {
+        let mut result = 0;
+        for i in 0..u8::BITS as usize {
+            let pos = byte * u8::BITS as usize + i;
+            let bit = if pos < prefix {
+                source.bit(pos as u32)
+            } else if pos < tail {
+                replacement.bit((pos - prefix) as u32)
+            } else {
+                source.bit((suffix + (pos - tail)) as u32)
+            };
+            result = (result << 1) | u8::from(bit.unwrap_or(false));
+        }
+        result
+    })?;
+    let (bits, memory) = bits.into_parts();
+    Ok(control.finish(Value::BitString(bits), memory)?)
+}

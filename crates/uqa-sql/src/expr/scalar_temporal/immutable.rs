@@ -44,9 +44,6 @@ pub(in crate::expr) fn eval_temporal_functions_with_control(
             Ok(control.finish(Value::Str(text), memory)?)
         })());
     }
-    if name == "timezone" {
-        return Some(super::super::time::eval_timezone(args, None, control));
-    }
     if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::unbound(
         name,
         args.len(),

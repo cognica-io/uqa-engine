@@ -482,6 +482,8 @@ pub(crate) use type_io::{
     TID_SEND,
 };
 pub(crate) use unary::UnaryFunction;
+pub(crate) mod standard;
+pub(crate) use standard::StandardFunction;
 mod unicode;
 pub(crate) use unicode::{UnicodeFunction, UnicodeOperation};
 mod windows;
@@ -613,6 +615,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     &ACCESS_METHOD_HANDLERS,
     operator_support::ROUTINES,
     scalar_signatures::ROUTINES,
+    standard::ROUTINES,
     conversions::ROUTINES,
     text_search::ROUTINES,
     substrings::ROUTINES,

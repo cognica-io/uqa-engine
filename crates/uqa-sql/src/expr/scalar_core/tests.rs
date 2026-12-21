@@ -211,10 +211,10 @@ fn controlled_text_functions_keep_character_byte_and_boundary_semantics() {
             vec![Value::FixedChar("é  ".into())],
             Value::Int(4),
         ),
-        ("trim", vec![text("中aé中"), text("é中")], text("a")),
+        ("btrim", vec![text("中aé中"), text("é中")], text("a")),
         ("ltrim", vec![text("  x  ")], text("x  ")),
         ("rtrim", vec![text("  x  ")], text("  x")),
-        ("trim", vec![text("\t \n")], text("")),
+        ("btrim", vec![text("\t \n")], text("\t \n")),
         ("replace", vec![text("éa"), text(""), text("-")], text("éa")),
         (
             "replace",

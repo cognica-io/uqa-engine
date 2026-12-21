@@ -7,8 +7,8 @@
 //! Built-in routine declarations used to recognize special SQL call syntax in parser output and stored catalog expressions.
 
 use crate::{
-    ast::FunctionCallSyntax,
-    catalog::builtin_routines::{UnicodeFunction, UnicodeOperation},
+    ast::{FunctionBinding, FunctionCallSyntax, FunctionDispatch},
+    catalog::builtin_routines::{StandardFunction, UnicodeFunction, UnicodeOperation},
 };
 
 fn unicode_syntax(function: UnicodeFunction) -> Option<FunctionCallSyntax> {
@@ -61,6 +61,9 @@ pub(crate) fn parsed_call(name: &str) -> Option<FunctionCallSyntax> {
         return unicode_syntax(function);
     }
     let local = name.strip_prefix("pg_catalog.")?;
+    if let Some(syntax) = StandardFunction::parsed(local) {
+        return Some(syntax);
+    }
     ROUTINES
         .iter()
         .find(|routine| routine.name == local)
@@ -68,6 +71,9 @@ pub(crate) fn parsed_call(name: &str) -> Option<FunctionCallSyntax> {
 }
 
 pub(crate) fn stored_call(oid: i64) -> Option<FunctionCallSyntax> {
+    if let Some(function) = StandardFunction::by_oid(oid) {
+        return Some(function.syntax);
+    }
     if let Some(function) = UnicodeFunction::by_oid(oid) {
         return unicode_syntax(function);
     }
@@ -75,4 +81,26 @@ pub(crate) fn stored_call(oid: i64) -> Option<FunctionCallSyntax> {
         .iter()
         .find(|routine| routine.oid == oid)
         .map(|routine| routine.syntax)
+}
+
+impl FunctionCallSyntax {
+    /// Retain an ordinary call even if its implementation also accepts special SQL
+    /// syntax. For a written SUBSTRING, the pattern overload determines the form.
+    #[must_use]
+    pub fn rendering(self, binding: Option<&FunctionBinding>) -> Self {
+        if self != Self::Substring {
+            return self;
+        }
+        let Some(binding) = binding else { return self };
+        if let Some(oid) = binding.builtin_oid {
+            if let Some(syntax) = stored_call(i64::from(oid.get())) {
+                return syntax;
+            }
+        }
+        match binding.dispatch {
+            Some(FunctionDispatch::RegexSubstring) => Self::Ordinary,
+            Some(FunctionDispatch::SimilarSubstring) => Self::SimilarSubstring,
+            _ => self,
+        }
+    }
 }

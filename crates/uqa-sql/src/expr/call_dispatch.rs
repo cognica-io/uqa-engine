@@ -239,6 +239,16 @@ fn eval_function_call_inner(
             return result;
         }
     }
+    if let Some(call) =
+        crate::catalog::builtin_routines::StandardFunction::native(name, binding, evaluated.len())
+            .filter(|_| !named)
+    {
+        return Ok(
+            super::scalar_core::standard(call, evaluated, Some(ctx), collation, &control)?
+                .into_uncontrolled()
+                .expect("ordinary SQL function result"),
+        );
+    }
     if let Some(result) = super::scalar_postgres::eval_bound_output(output, evaluated, &control) {
         return Ok(result?
             .into_uncontrolled()

@@ -23,6 +23,44 @@ use uqa_core::{
     Value,
 };
 
+pub(in crate::expr) fn standard(
+    function: crate::catalog::builtin_routines::StandardFunction,
+    args: &[Value],
+    context: Option<&crate::expr::EvalContext<'_>>,
+    collation: u32,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    use crate::ast::FunctionCallSyntax as S;
+    control.check()?;
+    let entry = function.entry;
+    if args.len() != entry.argument_types.len() {
+        return Err(SQLError::BadArity {
+            name: entry.name.into(),
+            expected: entry.argument_types.len().to_string(),
+            actual: args.len(),
+        });
+    }
+    if entry.strict && args.iter().any(|arg| matches!(arg, Value::Null)) {
+        return plain(Value::Null, control);
+    }
+    match function.syntax {
+        S::TrimBoth | S::TrimLeading | S::TrimTrailing => trim(
+            args,
+            function.syntax != S::TrimTrailing,
+            function.syntax != S::TrimLeading,
+            control,
+        ),
+        S::Overlay => overlay(args, control),
+        S::Position => search(args, collation, control),
+        S::Substring => substring(args, control),
+        S::TimeZone => crate::expr::time::eval_timezone(args, context, control),
+        S::Overlaps => crate::expr::time::overlaps(args, context, control),
+        // The embedded session has no external authentication exchange.
+        S::SystemUser => plain(Value::Null, control),
+        _ => Err(SQLError::UnknownFunction(entry.name.into())),
+    }
+}
+
 /// Text operations under the call's input collation, `PostgreSQL`'s `inputcollid`.
 pub(super) fn evaluate_collated(
     name: &str,
@@ -35,7 +73,7 @@ pub(super) fn evaluate_collated(
         "like" | "ilike" => like(args, name == "ilike", collation, control),
         "starts_with" => starts_with(args, collation, control),
         "replace" => replace(args, collation.oid, control),
-        "position" | "strpos" => search(args, collation.oid, control),
+        "strpos" => search(args, collation.oid, control),
         "split_part" => crate::expr::scalar_math::split_part(args, collation.oid, control),
         "string_to_array" => {
             crate::expr::scalar_postgres::string_to_array(args, collation.oid, control)
@@ -55,14 +93,11 @@ pub(super) fn evaluate(
             length(args, name == "length", false, control)
         }
         "octet_length" => length(args, true, true, control),
-        "trim" | "btrim" | "ltrim" | "rtrim" => {
-            trim(args, name != "rtrim", name != "ltrim", control)
-        }
         "concat_op" => concat(args, control),
 
-        "substring" | "substr" => substring(args, control),
+        "substr" => substring(args, control),
         "left" | "right" => left_or_right(args, name == "right", control),
-        "starts_with" | "replace" | "position" | "strpos" => evaluate_collated(
+        "starts_with" | "replace" | "strpos" => evaluate_collated(
             name,
             args,
             (crate::catalog::collations::DEFAULT_COLLATION_OID as u32).into(),
@@ -221,6 +256,38 @@ fn trim(
     if args.iter().any(|arg| matches!(arg, Value::Null)) {
         return plain(Value::Null, control);
     }
+    if let [value, set] = args {
+        if let (Some(value), Some(set)) = (
+            binary_payload(value, control)?,
+            binary_payload(set, control)?,
+        ) {
+            let mut remove = [false; 256];
+            for &byte in set.bytes() {
+                control.check()?;
+                remove[usize::from(byte)] = true;
+            }
+            let mut bytes = value.bytes();
+            if start {
+                while let Some((&byte, tail)) = bytes.split_first() {
+                    control.check()?;
+                    if !remove[usize::from(byte)] {
+                        break;
+                    }
+                    bytes = tail;
+                }
+            }
+            if end {
+                while let Some((&byte, head)) = bytes.split_last() {
+                    control.check()?;
+                    if !remove[usize::from(byte)] {
+                        break;
+                    }
+                    bytes = head;
+                }
+            }
+            return byte_parts(&[bytes], control);
+        }
+    }
     let source = value_to_string_with_control(&args[0], control)?;
     let set = args
         .get(1)
@@ -237,7 +304,7 @@ fn trim(
             }
             Ok(false)
         } else {
-            Ok(character.is_whitespace())
+            Ok(character == ' ')
         }
     };
     let mut first = 0;
@@ -288,15 +355,7 @@ fn concat(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Va
         };
         let left = binary_payload(left, control)?.expect("bytea left operand");
         let right = binary_payload(right, control)?.expect("bytea right operand");
-        let length = left.bytes().len().saturating_add(right.bytes().len());
-        crate::expr::text_size::check_varlena_size(length)?;
-        let mut output = ProductionVec::new(*control);
-        output.reserve(length)?;
-        for &byte in left.bytes().iter().chain(right.bytes()) {
-            output.push_copy(byte)?;
-        }
-        let (output, memory) = output.finish()?.into_parts();
-        return Ok(control.finish(Value::Bytes(output), memory)?);
+        return byte_parts(&[left.bytes(), right.bytes()], control);
     }
     let [left, right] = args else {
         return Err(SQLError::TypeMismatch(
@@ -375,19 +434,8 @@ fn substring(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
         i64::MAX
     };
     let bounds = |count: i64| (start.clamp(1, count + 1) - 1, end.clamp(1, count + 1) - 1);
-    let decoded;
-    let source = match &args[0] {
-        Value::Datum(datum)
-            if matches!(
-                crate::catalog::type_metadata::builtin_scalar_type(datum.type_oid()),
-                Some(crate::ColumnType::Bit(_) | crate::ColumnType::VarBit(_))
-            ) =>
-        {
-            decoded = crate::expr::datums::read_with_control(datum, control)?;
-            &*decoded
-        }
-        value => value,
-    };
+    let decoded = decode_bits(&args[0], control)?;
+    let source = decoded.as_deref().unwrap_or(&args[0]);
     if let Value::BitString(source) = source {
         let (first, last) = bounds(i64::from(source.bit_len()));
         let length = u32::try_from(last - first).expect("substring clipped to the source");
@@ -415,14 +463,10 @@ fn substring(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
     } as i64;
     let (first, last) = bounds(count);
     if let Some(payload) = binary {
-        let mut output = ProductionVec::new(*control);
-        if last > first {
-            for byte in &payload.bytes()[first as usize..last as usize] {
-                output.push_copy(*byte)?;
-            }
-        }
-        let (output, memory) = output.finish()?.into_parts();
-        return Ok(control.finish(Value::Bytes(output), memory)?);
+        return byte_parts(
+            &[&payload.bytes()[first as usize..last.max(first) as usize]],
+            control,
+        );
     }
     let source = source.expect("text substring");
     if last <= first {
@@ -594,4 +638,121 @@ fn like(
         control,
     )?;
     plain(Value::Bool(matches), control)
+}
+
+fn decode_bits(value: &Value, control: &ProductionControl<'_>) -> Result<Option<Produced<Value>>> {
+    match value {
+        Value::Datum(datum)
+            if matches!(
+                crate::catalog::type_metadata::builtin_scalar_type(datum.type_oid()),
+                Some(crate::ColumnType::Bit(_) | crate::ColumnType::VarBit(_))
+            ) =>
+        {
+            Ok(Some(crate::expr::datums::read_with_control(
+                datum, control,
+            )?))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn byte_parts(parts: &[&[u8]], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+    let mut output = ProductionVec::new(*control);
+    let mut length = 0usize;
+    for part in parts {
+        length = length.saturating_add(part.len());
+        crate::expr::text_size::check_varlena_size(length)?;
+    }
+    output.reserve(length)?;
+    for part in parts {
+        for &byte in *part {
+            output.push_copy(byte)?;
+        }
+    }
+    let (bytes, memory) = output.finish()?.into_parts();
+    Ok(control.finish(Value::Bytes(bytes), memory)?)
+}
+
+fn overlay(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+    if !(3..=4).contains(&args.len()) {
+        return Err(SQLError::TypeMismatch("overlay takes 3 or 4 args".into()));
+    }
+    if args.iter().any(|value| matches!(value, Value::Null)) {
+        return plain(Value::Null, control);
+    }
+    let integer = |value| {
+        i32::try_from(to_i64_with_control(value, control)?).map_err(|_| out_of_range("integer"))
+    };
+    let start = integer(&args[2])?;
+    if start <= 0 {
+        return Err(SQLError::Routine {
+            sqlstate: "22011".into(),
+            message: "negative substring length not allowed".into(),
+        });
+    }
+    let explicit = args.get(3).map(integer).transpose()?;
+    let bounds = |size: usize| -> Result<(usize, usize)> {
+        let length = match explicit {
+            Some(n) => n,
+            None => i32::try_from(size).map_err(|_| out_of_range("integer"))?,
+        };
+        let end = start
+            .checked_add(length)
+            .ok_or_else(|| out_of_range("integer"))?;
+        Ok(((start - 1) as usize, (end.max(1) - 1) as usize))
+    };
+    if let (Some(source), Some(replacement)) = (
+        binary_payload(&args[0], control)?,
+        binary_payload(&args[1], control)?,
+    ) {
+        let source = source.bytes();
+        let replacement = replacement.bytes();
+        let (first, last) = bounds(replacement.len())?;
+        return byte_parts(
+            &[
+                &source[..first.min(source.len())],
+                replacement,
+                &source[last.min(source.len())..],
+            ],
+            control,
+        );
+    }
+    let source = decode_bits(&args[0], control)?;
+    if let Value::BitString(source) = source.as_deref().unwrap_or(&args[0]) {
+        let replacement = decode_bits(&args[1], control)?;
+        let Value::BitString(replacement) = replacement.as_deref().unwrap_or(&args[1]) else {
+            return Err(SQLError::TypeMismatch(
+                "bit overlay requires two bit strings".into(),
+            ));
+        };
+        let (first, last) = bounds(replacement.bit_len() as usize)?;
+        return crate::expr::bit_string::operators::overlay(
+            source,
+            replacement,
+            first,
+            last,
+            control,
+        );
+    }
+    let text = argument_text(&args[0], control)?;
+    let replacement = argument_text(&args[1], control)?;
+    let size = if explicit.is_none() {
+        character_count(&replacement, control)?
+    } else {
+        0
+    };
+    let (first, last) = bounds(size)?;
+    let (first, last) = character_offsets(&text, first, last, control)?;
+    let prefix = &text[..first];
+    let suffix = &text[last..];
+    let replaced = prefix.len() + replacement.len();
+    crate::expr::text_size::check_varlena_size(replaced)?;
+    let total = replaced + suffix.len();
+    crate::expr::text_size::check_varlena_size(total)?;
+    let mut output = ProductionString::new(*control);
+    output.reserve(total)?;
+    output.push_str(prefix)?;
+    output.push_str(&replacement)?;
+    output.push_str(suffix)?;
+    string(output.finish()?, control)
 }

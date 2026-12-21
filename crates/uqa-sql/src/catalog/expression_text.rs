@@ -74,9 +74,10 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
                     schema_expr_text(right)?
                 ));
             }
-            if order_syntax.is_sql_syntax() {
+            let spelling = order_syntax.rendering(binding.as_ref());
+            if spelling.is_sql_syntax() {
                 return crate::render::standard_function_sql(
-                    *order_syntax,
+                    spelling,
                     args,
                     schema_expr_text,
                     crate::render::function_syntax::syntax_literal,
@@ -127,7 +128,7 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
                 .collect::<Result<Vec<_>, SQLError>>()?
                 .join(", ");
             crate::render::function_syntax::call_sql(
-                crate::render::function_syntax::ordinary_function_name(name),
+                crate::render::function_syntax::ordinary_function_name(name).as_ref(),
                 arguments,
                 *distinct,
                 (!order_by.is_empty()).then_some(order.as_str()),

@@ -186,6 +186,14 @@ fn normalized_builtin_volatility(
         return FunctionVolatility::from_catalog_code(entry.volatility)
             .expect("session procedure volatility");
     }
+    if let Some(function) = crate::catalog::builtin_routines::StandardFunction::for_call(
+        identity,
+        binding,
+        argument_count,
+    ) {
+        return FunctionVolatility::from_catalog_code(function.entry.volatility)
+            .expect("SQL procedure volatility");
+    }
     if let Some(signature) = crate::catalog::builtin_routines::datetime::DateTimeSignature::for_call(
         identity,
         binding,
@@ -292,15 +300,9 @@ fn builtin_overload_is_stable(
     binding: Option<&FunctionBinding>,
     argument_count: usize,
 ) -> bool {
-    (matches!(name, "age" | "timezone") && argument_count == 1)
+    (name == "age" && argument_count == 1)
         || (name == "ts_token_type"
             && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
-        || (name == "overlaps"
-            && binding.is_none_or(|binding| {
-                binding.argument_types.first().is_some_and(|ty| {
-                    matches!(ty.as_str(), "timestamptz" | "timestamp with time zone")
-                }) && binding.argument_types.iter().any(|ty| ty == "interval")
-            }))
         || (matches!(name, "date_part" | "extract" | "date_trunc")
             && argument_count == 2
             && binding.is_none_or(|binding| {
