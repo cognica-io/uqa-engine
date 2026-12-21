@@ -25,7 +25,9 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                  INSERT INTO people VALUES (1, ROW('Paris',1)),(2, NULL),(3,ROW('Busan',3));
                  CREATE VIEW addresses AS SELECT id,(location).* FROM people;
                  CREATE FUNCTION address_fields(a address_value) RETURNS TABLE(city text,code int)
-                   LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;",
+                   LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;
+                 CREATE FUNCTION address_values(a address_value) RETURNS TABLE(city text,code int)
+                   LANGUAGE sql BEGIN ATOMIC VALUES ((a).*); END;",
                 &[],
             )
             .unwrap();
@@ -50,6 +52,13 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                     &[],
                 )
                 .unwrap();
+            let values = db
+                .sql(
+                    "SELECT * FROM address_values(ROW('Rome',7)::address_value)",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(output.rows, values.rows);
             let definitions = db.sql(
                 "SELECT pg_get_viewdef('addresses'::regclass) AS v, pg_get_functiondef('address_fields(address_value)'::regprocedure) AS f", &[]
             ).unwrap();

@@ -9,16 +9,19 @@
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn composite_stars_match_postgresql_across_reopen(#[case] provider: usize) {
-    let mut reopened = false;
-    crate::verify_with_reopen(
-        provider,
+fn composite_stars_match_postgresql_across_reopen(
+    #[case] provider: usize,
+    #[values(
         include_str!("../../../../tests/parity/pg18/composite_stars.expected.json"),
-        |case| {
-            reopened |= case["id"] == "reopen";
-            reopened
-        },
-    );
+        include_str!("../../../../tests/parity/pg18/stored_composite_stars.expected.json")
+    )]
+    transcript: &str,
+) {
+    let mut reopened = false;
+    crate::verify_with_reopen(provider, transcript, |case| {
+        reopened |= case["id"] == "reopen";
+        reopened
+    });
 }
 
 #[rstest::rstest]

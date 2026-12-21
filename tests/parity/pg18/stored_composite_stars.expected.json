@@ -1,0 +1,586 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE pt AS (x int,y text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pt"
+    },
+    {
+      "sql": "CREATE TABLE tc(id int,c pt)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tc"
+    },
+    {
+      "sql": "INSERT INTO tc VALUES (1,ROW(1,'x')) RETURNING WITH (OLD AS o,NEW AS n) (o).*,(n).*",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "c",
+            "id",
+            "c"
+          ],
+          "type_oids": [
+            23,
+            19079,
+            23,
+            19079
+          ],
+          "rows": [
+            [
+              "1",
+              "(1,x)",
+              "1",
+              "(1,x)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliases"
+    },
+    {
+      "sql": "UPDATE tc SET id=id+1 RETURNING WITH (OLD AS o, NEW AS n) o.*,n.*,tc.ctid IS NOT NULL AS marked",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "c",
+            "id",
+            "c",
+            "marked"
+          ],
+          "type_oids": [
+            23,
+            19079,
+            23,
+            19079,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "(1,x)",
+              "2",
+              "(1,x)",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "direct"
+    },
+    {
+      "sql": "UPDATE tc SET id=id+1 RETURNING WITH (OLD AS o, NEW AS n) (o).*, (n).*, ROW((o).*,(n).*)",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "c",
+            "id",
+            "c",
+            "row"
+          ],
+          "type_oids": [
+            23,
+            19079,
+            23,
+            19079,
+            2249
+          ],
+          "rows": [
+            [
+              "3",
+              "(1,x)",
+              "3",
+              "(1,x)",
+              "(3,\"(1,x)\",3,\"(1,x)\")"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fields"
+    },
+    {
+      "sql": "SELECT (t).* FROM (SELECT 1 AS xmin,2 AS id,3 AS tableoid) AS t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "xmin",
+            "id",
+            "tableoid"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named"
+    },
+    {
+      "sql": "SELECT (t).* FROM (SELECT 2 AS x,3 AS x) AS t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "alias_scope"
+    },
+    {
+      "sql": "SELECT (t).*, t.* FROM (SELECT 2 AS x,3 AS x) AS t",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x",
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23,
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "star_duplicate"
+    },
+    {
+      "sql": "CREATE FUNCTION fp(t pt) RETURNS TABLE(x integer,y text) LANGUAGE SQL BEGIN ATOMIC SELECT (t).*; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "variable"
+    },
+    {
+      "sql": "CREATE FUNCTION arow(t pt) RETURNS text LANGUAGE SQL RETURN ROW((t).*,9)::text",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "routine"
+    },
+    {
+      "sql": "CREATE FUNCTION fvals(t pt) RETURNS TABLE(x integer,y text) LANGUAGE SQL BEGIN ATOMIC VALUES ((t).*);END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "declaration"
+    },
+    {
+      "sql": "CREATE FUNCTION inner_star(t pt) RETURNS SETOF text LANGUAGE SQL BEGIN ATOMIC SELECT row((t).*,(ROW((t).*)).* )::text; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inner"
+    },
+    {
+      "sql": "SELECT * FROM fp(ROW(7,'yes')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "7",
+              "yes"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invocation"
+    },
+    {
+      "sql": "SELECT arow(ROW(7,'yes')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "arow"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(7,yes,9)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invocation_row"
+    },
+    {
+      "sql": "SELECT * FROM fvals(ROW(7,'yes')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "7",
+              "yes"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invocation_vals"
+    },
+    {
+      "sql": "SELECT * FROM inner_star(ROW(7,'yes')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "inner_star"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(7,yes,7,yes)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invocation_nested"
+    },
+    {
+      "sql": "CREATE FUNCTION fsubvals(t pt) RETURNS TABLE(x integer,y text) LANGUAGE SQL BEGIN ATOMIC SELECT v.* FROM (VALUES ((t).*)) AS v; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_form"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('fvals(pt)'::regprocedure),pg_get_functiondef('arow(pt)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef",
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.fvals(t pt)\n RETURNS TABLE(x integer, y text)\n LANGUAGE sql\nBEGIN ATOMIC\n VALUES ((fvals.t).x,(fvals.t).y);\nEND\n",
+              "CREATE OR REPLACE FUNCTION public.arow(t pt)\n RETURNS text\n LANGUAGE sql\nRETURN (ROW((t).x, (t).y, 9))::text\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "CREATE VIEW updated AS SELECT (c).* FROM tc",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "DELETE FROM tc RETURNING (tc).*",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "c"
+          ],
+          "type_oids": [
+            23,
+            19079
+          ],
+          "rows": [
+            [
+              "3",
+              "(1,x)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "drop_insert"
+    },
+    {
+      "sql": "SELECT * FROM fsubvals(ROW(6,'second')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "6",
+              "second"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call_source"
+    },
+    {
+      "sql": "SELECT * FROM fvals(ROW(9,'third')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "9",
+              "third"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call_after_reopen"
+    },
+    {
+      "sql": "SELECT * FROM inner_star(ROW(4,'last')::pt)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "inner_star"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(4,last,4,last)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_after_reopen"
+    }
+  ]
+}
