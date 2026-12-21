@@ -951,7 +951,7 @@ enum Grouping {
 impl Grouping {
     const GENERIC: Self = Self::Operator(OperatorGrouping::Other);
 
-    /// PostgreSQL treats operators and Boolean expressions as separate
+    /// `PostgreSQL` treats operators and Boolean expressions as separate
     /// families. A comparison never inherits arithmetic precedence.
     fn simple_under(self, parent: Self, right: bool) -> bool {
         match (self, parent) {

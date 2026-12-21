@@ -5,7 +5,7 @@
 //
 
 //! SQL-standard call forms use the same procedure declarations for overload
-//! selection, SQL spelling and pg_proc. The grammar determines whether a call
+//! selection, SQL spelling and `pg_proc`. The grammar determines whether a call
 //! was written in SQL syntax. Its selected signature determines the spelling.
 
 use super::BuiltinRoutineCatalogEntry;

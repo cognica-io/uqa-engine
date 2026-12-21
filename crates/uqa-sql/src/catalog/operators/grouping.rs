@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Parenthesis rules for the operator tokens in PostgreSQL expressions.
+//! Parenthesis rules for the operator tokens in `PostgreSQL` expressions.
 
 use super::{BuiltinOperator, OperatorKind, OperatorRow};
 use crate::ast::{BinaryOp, NumericOperator};

@@ -12,7 +12,7 @@ use crate::SQLError;
 
 use super::{oids::stable_oid, operators::OperandType};
 
-/// The invalid, bootstrap and frozen transaction IDs precede normal PostgreSQL XIDs.
+/// The invalid, bootstrap and frozen transaction IDs precede normal `PostgreSQL` XIDs.
 pub const FIRST_TRANSACTION_XID: u32 = 3;
 
 pub(super) const NAME_ARRAY_OID: i64 = 1003;

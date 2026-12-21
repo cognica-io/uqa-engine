@@ -210,16 +210,7 @@ fn evaluate(
             }
         }
     };
-    if matches!(*value, Value::Int(_) | Value::Float(_)) {
-        if let Some(binding) = binding {
-            if let Some(width) =
-                super::super::BuiltinCallMetadata::numeric_result(metadata, binding, control)?
-            {
-                return width.coerce(&value, control);
-            }
-        }
-    }
-    Ok(value)
+    super::super::BuiltinCallMetadata::coerce_result(metadata, binding, value, control)
 }
 
 pub(super) fn type_output(
