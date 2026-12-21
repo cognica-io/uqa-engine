@@ -127,3 +127,67 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
         assert!(text(&after.2[0][column]).contains(".locality AS city"));
     }
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn grouping_set_targets_keep_equal_fields_separate_after_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE grouping_input(x integer);
+                 INSERT INTO grouping_input VALUES (2),(2),(2);
+                 CREATE VIEW subtotals(a,b,n) AS SELECT (ROW(x,x)).*,count(*) FROM grouping_input
+                   GROUP BY DISTINCT GROUPING SETS ((1),(2),(1),());
+                 CREATE FUNCTION pair_counts() RETURNS TABLE (a int,b int,n bigint)
+                   LANGUAGE SQL BEGIN ATOMIC SELECT 2,2,count(*) FROM grouping_input GROUP BY ROLLUP(1,2); END;",
+                 &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "INSERT INTO grouping_input VALUES (2);
+                 CREATE OR REPLACE FUNCTION pair_counts() RETURNS TABLE (a int,b int,n bigint)
+                   LANGUAGE SQL BEGIN ATOMIC SELECT 2,2,count(*) FROM grouping_input GROUP BY GROUPING SETS ((2),()); END;",
+                 &[]).unwrap();
+        },
+        |db| {
+            let view = db
+                .sql("SELECT * FROM subtotals ORDER BY a,b,n", &[])
+                .unwrap();
+            let routine = db
+                .sql("SELECT * FROM pair_counts() ORDER BY a,b,n", &[])
+                .unwrap();
+            (view.rows, routine.rows)
+        },
+    );
+    for (state, n) in [(&before, 3), (&after, 4)] {
+        assert_eq!(state.0.len(), 3);
+        for (index, row) in state.0.iter().enumerate() {
+            assert_eq!(
+                row["a"],
+                if index == 0 {
+                    Value::Int(2)
+                } else {
+                    Value::Null
+                }
+            );
+            assert_eq!(
+                row["b"],
+                if index == 1 {
+                    Value::Int(2)
+                } else {
+                    Value::Null
+                }
+            );
+            assert_eq!(row["n"], Value::Int(n));
+        }
+    }
+    assert_eq!(before.1.len(), 3);
+    assert_eq!(before.1[2]["a"], Value::Null);
+    assert_eq!(after.1.len(), 2);
+    assert_eq!(after.1[1]["a"], Value::Int(2));
+    assert_eq!(after.1[1]["b"], Value::Null);
+}

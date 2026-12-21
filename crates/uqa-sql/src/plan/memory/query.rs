@@ -180,6 +180,7 @@ impl ObserveAllocations for QueryBlockPlan {
             compute: _,
             group_by,
             grouping_sets,
+            grouping_targets,
             group_distinct: _,
             having,
             order_by,
@@ -201,6 +202,7 @@ impl ObserveAllocations for QueryBlockPlan {
         observer.child(r#where)?;
         observer.child(group_by)?;
         observer.child(grouping_sets)?;
+        observer.child(grouping_targets)?;
         observer.child(having)?;
         observer.child(order_by)?;
         observer.child(limit)?;

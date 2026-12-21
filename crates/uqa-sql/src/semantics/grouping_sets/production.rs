@@ -166,7 +166,7 @@ pub(crate) async fn analyze_distinct_grouping_from<W: Work + Send>(
         input.checkpoint().await?;
         let mut keys = ProductionVec::new(*control);
         keys.reserve(set.len())?;
-        for expression in set {
+        for (position, expression) in set.iter().enumerate() {
             input.checkpoint().await?;
             let expression = super::resolve_grouping_expression_reference_with_control(
                 engine,
@@ -177,8 +177,16 @@ pub(crate) async fn analyze_distinct_grouping_from<W: Work + Send>(
                 params,
                 control,
             )?;
-            let key =
-                expression_identity_with_control(engine, expression, schema, params, control)?;
+            let target = block
+                .grouping_targets
+                .get(index)
+                .and_then(|targets| targets[position]);
+            let key = match target {
+                Some(target) => SetKey::Target(target),
+                None => SetKey::Expression(expression_identity_with_control(
+                    engine, expression, schema, params, control,
+                )?),
+            };
             keys.push_produced(control.finish(key, control.empty_reservation())?)?;
         }
         let (keys, memory) = keys.finish()?.into_parts();
@@ -186,25 +194,18 @@ pub(crate) async fn analyze_distinct_grouping_from<W: Work + Send>(
             keys,
             _memory: memory,
         };
-        sort_by_with_progress(&mut identity.keys, input).await?;
-        let mut count = usize::from(!identity.keys.is_empty());
-        for read in 1..identity.keys.len() {
-            if !input
-                .compare(&identity.keys[count - 1], &identity.keys[read])
-                .await?
-                .is_eq()
-            {
-                identity.keys.swap(count, read);
-                count += 1;
-            }
-        }
-        retire_entries(identity.keys.drain(count..), control, input.work).await?;
+        identity.canonicalize(input).await?;
         let mut hash = hashing.build_hasher();
         for key in &identity.keys {
-            hash.write_usize(key.len());
-            for chunk in key.chunks(4096) {
-                input.checkpoint().await?;
-                hash.write(chunk);
+            match key {
+                SetKey::Target(target) => hash.write_usize(*target),
+                SetKey::Expression(bytes) => {
+                    hash.write_usize(bytes.len());
+                    for chunk in bytes.chunks(4096) {
+                        input.checkpoint().await?;
+                        hash.write(chunk);
+                    }
+                }
             }
         }
         let hash = hash.finish();
@@ -245,11 +246,35 @@ pub(crate) async fn analyze_distinct_grouping_from<W: Work + Send>(
     )?)
 }
 
+enum SetKey {
+    Target(usize),
+    Expression(Produced<Vec<u8>>),
+}
+
 struct Identity {
-    keys: Vec<Produced<Vec<u8>>>,
+    keys: Vec<SetKey>,
     _memory: Option<MemoryReservation>,
 }
 impl Identity {
+    async fn canonicalize<W: Work + Send>(
+        &mut self,
+        input: &mut ReferenceWork<'_, '_, W>,
+    ) -> Result<(), SQLError> {
+        sort_by_with_progress(&mut self.keys, input).await?;
+        let mut count = usize::from(!self.keys.is_empty());
+        for read in 1..self.keys.len() {
+            if !input
+                .compare(&self.keys[count - 1], &self.keys[read])
+                .await?
+                .is_eq()
+            {
+                self.keys.swap(count, read);
+                count += 1;
+            }
+        }
+        retire_entries(self.keys.drain(count..), input.control, input.work).await?;
+        Ok(())
+    }
     async fn matches<W: Work + Send>(
         &self,
         other: &Self,
@@ -267,15 +292,22 @@ impl Identity {
     }
 }
 
-impl<W: Work + Send> SortProgress<Produced<Vec<u8>>, SQLError> for ReferenceWork<'_, '_, W> {
+impl<W: Work + Send> SortProgress<SetKey, SQLError> for ReferenceWork<'_, '_, W> {
     async fn checkpoint(&mut self) -> Result<(), SQLError> {
         Self::checkpoint(self).await
     }
     async fn compare(
         &mut self,
-        left: &Produced<Vec<u8>>,
-        right: &Produced<Vec<u8>>,
+        left: &SetKey,
+        right: &SetKey,
     ) -> Result<std::cmp::Ordering, SQLError> {
-        compare_bytes(self.work, left, right, self.control).await
+        match (left, right) {
+            (SetKey::Target(a), SetKey::Target(b)) => Ok(a.cmp(b)),
+            (SetKey::Expression(a), SetKey::Expression(b)) => {
+                compare_bytes(self.work, a, b, self.control).await
+            }
+            (SetKey::Target(_), _) => Ok(std::cmp::Ordering::Less),
+            (_, SetKey::Target(_)) => Ok(std::cmp::Ordering::Greater),
+        }
     }
 }

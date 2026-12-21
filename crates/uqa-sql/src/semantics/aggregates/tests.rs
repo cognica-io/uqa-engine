@@ -339,3 +339,31 @@ fn typed_literal_identity_preserves_selected_collation() {
     assert!(exprs_match(&literal(950), &literal(950)));
     assert!(!exprs_match(&literal(950), &literal(951)));
 }
+
+#[test]
+fn equal_values_keep_distinct_grouping_set_targets() {
+    let crate::plan::UnifiedPlan::Query(query) = crate::plan::UnifiedPlan::lower(
+        crate::compile("SELECT 2 AS a,2 AS b,2 AS independent GROUP BY GROUPING SETS ((1),(2),())")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("query")
+    };
+    let crate::plan::RelationalPlan::QueryBlock(mut block) = query.root else {
+        panic!("block")
+    };
+    let value = block.projections[0].expr.clone();
+    block.grouping_sets = vec![vec![value.clone()], vec![value.clone()], vec![]];
+    block.grouping_targets = vec![vec![Some(0)], vec![Some(1)], vec![]];
+    for set in 0..block.grouping_sets.len() {
+        let query = select_grouping_set_at(&|_: &str| false, &block, set).unwrap();
+        assert!(query.grouping_targets.is_empty());
+        for (slot, projection) in query.projections.iter().enumerate() {
+            if slot == set || slot == 2 {
+                assert_eq!(projection.expr, value);
+            } else {
+                assert!(matches!(projection.expr, ScalarExpr::Literal(Value::Null)));
+            }
+        }
+    }
+}

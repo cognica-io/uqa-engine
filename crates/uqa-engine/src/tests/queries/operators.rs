@@ -34,6 +34,7 @@ fn bound_projection_order_and_limit_build_with_explicit_runtime_view() {
         deferred_outer_rewrites: Vec::new(),
         privilege_columns: uqa_core::memory::OwnedSet::new(),
         privilege_subqueries: Vec::new(),
+        grouping_targets: Vec::new(),
         projections: vec![ProjectionPlan {
             expr: ScalarExpr::Column("id".into()),
             alias: None,

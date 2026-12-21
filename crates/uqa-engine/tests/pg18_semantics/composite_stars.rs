@@ -15,7 +15,8 @@ fn composite_stars_match_postgresql_across_reopen(
         include_str!("../../../../tests/parity/pg18/composite_stars.expected.json"),
         include_str!("../../../../tests/parity/pg18/stored_composite_stars.expected.json"),
         include_str!("../../../../tests/parity/pg18/row_constructor_casts.expected.json"),
-        include_str!("../../../../tests/parity/pg18/grouped_composite_fields.expected.json")
+        include_str!("../../../../tests/parity/pg18/grouped_composite_fields.expected.json"),
+        include_str!("../../../../tests/parity/pg18/grouping_target_positions.expected.json")
     )]
     transcript: &str,
 ) {

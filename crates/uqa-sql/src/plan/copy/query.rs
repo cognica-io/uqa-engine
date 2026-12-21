@@ -349,6 +349,19 @@ impl Copying<'_> {
                 copying.map(group_by.iter(), Self::scalar)
             })?,
             grouping_sets: self.field("grouping_sets", |copying| copying.rows(grouping_sets))?,
+            grouping_targets: self.field("grouping_targets", |copying| {
+                let mut sets = uqa_core::memory::ProductionVec::new(copying.control);
+                if active_group.is_none() {
+                    sets.reserve(block.grouping_targets.len())?;
+                    for references in &block.grouping_targets {
+                        copying.control.check()?;
+                        let mut targets = uqa_core::memory::ProductionVec::new(copying.control);
+                        targets.extend_from_slice(references)?;
+                        sets.push_produced(targets.finish()?)?;
+                    }
+                }
+                Ok(copying.take(sets.finish()?))
+            })?,
             group_distinct: block.group_distinct,
             having: self.field("having", |copying| {
                 copying.optional_scalar(block.having.as_ref())
