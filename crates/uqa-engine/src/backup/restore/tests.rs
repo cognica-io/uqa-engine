@@ -408,6 +408,7 @@ mod copy_progress;
 mod create_index_progress;
 mod database_event_triggers;
 mod default_privileges;
+mod explain_access;
 mod extended_statistics;
 mod extensions;
 mod external_functions;

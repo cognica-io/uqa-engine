@@ -119,8 +119,7 @@ impl Deparser<'_> {
             SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
                 let (qualifier, names) = self.range_columns(source)?;
                 return Ok(source_scope_columns(
-                    source,
-                    scope,
+                    table_source_relation(source, scope),
                     names,
                     (qualifier.into(), qualifier.into()),
                     &[],
@@ -129,8 +128,7 @@ impl Deparser<'_> {
             SourcePlan::Join { .. } => return self.join_columns(source, scope),
         };
         Ok(source_scope_columns(
-            source,
-            scope,
+            table_source_relation(source, scope),
             names,
             (qualifier, rendered),
             aliases,
@@ -382,14 +380,12 @@ fn merged_columns(
 }
 
 /// The columns of one `FROM` item under its qualifier, renamed by its column aliases.
-fn source_scope_columns(
-    source: &SourcePlan,
-    scope: &Scope,
+pub(super) fn source_scope_columns(
+    base_relation: Option<String>,
     names: Vec<String>,
     (qualifier, rendered): (String, String),
     aliases: &[String],
 ) -> Vec<Column> {
-    let base_relation = table_source_relation(source, scope);
     names
         .into_iter()
         .enumerate()
@@ -401,7 +397,10 @@ fn source_scope_columns(
             qualifier: qualifier.clone(),
             rendered_qualifier: rendered.clone(),
             merged: None,
-            relation: column_relation(source, scope, index, aliases.len()),
+            relation: base_relation
+                .as_ref()
+                .filter(|_| index >= aliases.len())
+                .cloned(),
             merged_expression: None,
             hidden: false,
         })
@@ -412,22 +411,6 @@ pub fn source_count(source: &SourcePlan) -> usize {
     match source {
         SourcePlan::Join { left, right, .. } => source_count(left) + source_count(right),
         _ => 1,
-    }
-}
-
-fn column_relation(
-    source: &SourcePlan,
-    scope: &Scope,
-    index: usize,
-    alias_count: usize,
-) -> Option<String> {
-    match source {
-        SourcePlan::Table { name, .. }
-            if index >= alias_count && cte_source_columns(scope, name).is_none() =>
-        {
-            Some(name.clone())
-        }
-        _ => None,
     }
 }
 

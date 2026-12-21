@@ -517,6 +517,48 @@ pub fn routine_body_definition(
     Ok(body)
 }
 
+/// A resolved table with its separate SQL range name.
+pub(crate) struct ScanSource<'a> {
+    pub canonical: &'a str,
+    pub qualifier: &'a str,
+    pub definition: &'a crate::catalog::CatalogTableSnapshot,
+}
+
+/// Print a scan predicate with the same bound names, types and precedence as
+/// the catalog definitions. A verbose scan qualifies even a lone range entry.
+pub(crate) fn scan_condition(
+    output: &dyn uqa_sql::expr::EngineHook,
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    statement: &uqa_sql::plan::QueryBlockPlan,
+    source: ScanSource<'_>,
+    verbose: bool,
+) -> Result<Option<String>, SQLError> {
+    let Some(condition) = &statement.r#where else {
+        return Ok(None);
+    };
+    let deparser = indented_deparser(Some(output), catalog, resolution, false);
+    let scope = Scope {
+        columns: sources::source_scope_columns(
+            Some(source.canonical.to_owned()),
+            source
+                .definition
+                .columns
+                .iter()
+                .map(|column| column.name.clone())
+                .collect(),
+            (source.qualifier.to_owned(), source.qualifier.to_owned()),
+            &[],
+        ),
+        qualify: verbose,
+        range_table: true,
+        ..Scope::default()
+    };
+    deparser
+        .expression(condition, &scope, &statement.subqueries)
+        .map(Some)
+}
+
 /// A trigger's `WHEN` condition as `pg_get_triggerdef` prints it: `get_rule_expr` over the trigger relation's `old` and `new` entries at the standard indentation, with constants spelled through the catalog.
 pub fn trigger_condition_definition(
     output: Option<&dyn uqa_sql::expr::EngineHook>,
@@ -526,7 +568,7 @@ pub fn trigger_condition_definition(
     pretty: bool,
 ) -> Result<String, SQLError> {
     let expression = uqa_sql::plan::ExpressionPlan::lower(condition.clone());
-    event_deparser(output, catalog, resolution, pretty).expression(
+    indented_deparser(output, catalog, resolution, pretty).expression(
         &expression.scalar,
         &Scope::default(),
         &expression.subqueries,
@@ -542,7 +584,7 @@ pub fn rule_definition(
     relation: &str,
     pretty: bool,
 ) -> Result<String, SQLError> {
-    let deparser = event_deparser(output, catalog, resolution, pretty);
+    let deparser = indented_deparser(output, catalog, resolution, pretty);
     let event = definition.event.sql_name();
     let mut rendered = format!(
         "CREATE RULE {} AS\n    ON {event} TO {relation}",
@@ -603,7 +645,7 @@ fn append_context_text(rendered: &mut String, text: &str) {
 }
 
 /// The deparser of trigger conditions and rewrite rules, which `ruleutils.c` prints with `PRETTYFLAG_INDENT` whether or not the caller asked for pretty output.
-fn event_deparser<'a>(
+fn indented_deparser<'a>(
     output: Option<&'a dyn uqa_sql::expr::EngineHook>,
     catalog: &'a CatalogReadView,
     resolution: &RelationNameResolution,

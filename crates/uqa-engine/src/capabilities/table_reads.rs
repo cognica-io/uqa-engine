@@ -155,6 +155,34 @@ impl QueryTableAccess for Engine {
         self.require_query_table(name)
             .map(|table| table as std::sync::Arc<dyn TableRead>)
     }
+    fn value_index_name(
+        &self,
+        table: &str,
+        definition: &uqa_execution::catalog::CatalogTableSnapshot,
+        index: uqa_execution::query::table_read::ScanIndex<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<String>>, SQLError> {
+        use uqa_execution::query::table_read::ScanIndex;
+        let field = match index {
+            ScanIndex::Catalog(name) => {
+                let selected = self.catalog_index_in_execution(name).map_err(|error| {
+                    uqa_execution::storage_errors::storage_error("resolve selected index", &error)
+                })?;
+                return Ok(selected
+                    .map(|index| control.copy_text(&index.relation.name))
+                    .transpose()?);
+            }
+            ScanIndex::Field(field) => field,
+        };
+        let declarations = self.physical_index_definitions().map_err(|error| {
+            uqa_execution::storage_errors::storage_error("resolve index scan", &error)
+        })?;
+        let key = uqa_storage::ValueIndexKey::Column(field.into());
+        Ok(declarations
+            .field_scan(table, definition.object_id, &definition.columns, &key)
+            .map(|(_, name)| control.copy_text(name))
+            .transpose()?)
+    }
     fn index_holds_fields(
         &self,
         name: &str,
