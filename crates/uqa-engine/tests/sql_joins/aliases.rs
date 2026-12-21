@@ -401,12 +401,18 @@ fn rule_targets_keep_the_names_of_expanded_scalar_subqueries(
         assert_eq!(db.sql(&sql, &[]).unwrap_err().sqlstate(), Some(state));
     }
     exec(&db, "CREATE TABLE pair(a integer, b integer)");
+    exec(&db, "CREATE TABLE padding(unused integer, k integer)");
+    exec(&db, "INSERT INTO padding VALUES(90,12)");
     exec(
         &db,
         "CREATE RULE copy_pair AS ON INSERT TO src DO ALSO INSERT INTO pair \
-              SELECT d.* FROM (VALUES (12)) z(k) CROSS JOIN LATERAL \
+              SELECT d.* FROM padding z CROSS JOIN LATERAL \
               (SELECT z.k AS x, z.k+1 AS x) AS d",
     );
+    exec(&db, "ALTER TABLE padding RENAME unused TO retired");
+    exec(&db, "ALTER TABLE padding DROP retired");
+    exec(&db, "ALTER TABLE padding ADD later int DEFAULT 99");
+    exec(&db, "ALTER TABLE padding ADD more int DEFAULT 77");
     exec(&db, "INSERT INTO src VALUES (9)");
     let pair = query(&db, "SELECT a,b FROM pair").rows;
     assert_eq!(pair.len(), 1);
