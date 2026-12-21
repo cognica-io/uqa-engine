@@ -979,8 +979,6 @@ In `REPEATABLE READ`, a query of `pg_event_trigger` sees the transaction’s ori
 
 The implemented creation form is `CREATE [OR REPLACE] RULE name AS ON { INSERT | UPDATE | DELETE } TO relation [ WHERE condition ] DO [ ALSO | INSTEAD ] { NOTHING | action | (action; ...) }`. Lifecycle forms are `DROP RULE [ IF EXISTS ] name ON relation`, `ALTER RULE name ON relation RENAME TO new_name`, and `ALTER TABLE relation { ENABLE | DISABLE } RULE { name | ALL | USER }`.
 
-Duplicate and missing rules report `42710` and `42704` respectively. These errors use the local relation name. The notice for a missing rule in `DROP RULE IF EXISTS` retains any schema in the command.
-
 ### Arguments
 
 The rule and relation names are identifiers. `OLD` and `NEW` expose the event-row fields valid for the selected event, the optional condition is a Boolean expression over the supported event scope, and each action is an implemented `SELECT`, `INSERT`, `UPDATE`, `DELETE`, or unconditional `NOTIFY` statement, including `INSERT DEFAULT VALUES`. `ALSO` preserves the original command; `INSTEAD` conditionally or unconditionally replaces it; `NOTHING` suppresses it for matching rows.
@@ -992,6 +990,8 @@ Rule DDL has no row result. Definitions, enable state, rename, replacement, and 
 Each relational INSERT rule action retains an independent input query. A single `VALUES` row substitutes its input expressions at each `NEW` reference; multiple `VALUES` rows evaluate their fields once per row for each surviving action, including fields the action does not read. `INSERT ... SELECT` actions also evaluate their own input, and volatile source outputs remain observable even when an action does not read their columns. Unused pure source outputs, including scalar subqueries, are removed before constant evaluation; volatile calls inside those subqueries remain observable. Column, domain and identity defaults retain their original `DEFAULT` provenance across rule actions and automatic view layers; `OVERRIDING USER VALUE` supplies identity defaults to `NEW` references. The original INSERT runs first when it survives the rules. Outer `RETURNING` evaluation and output conversion occur as the providing action emits each row, so an error stops later input rows and precedes the action's AFTER statement triggers. Input relations and assignment subqueries retain the invoking relation authority; rule action relations and rule-condition subqueries use the rule owner without changing SQL-visible user identity.
 
 ### Errors
+
+Duplicate and missing rules report `42710` and `42704` respectively. These errors use the local relation name. The notice for a missing rule in `DROP RULE IF EXISTS` retains any schema in the command.
 
 Creation rejects invalid OLD/NEW scope, result-column or type mismatches for a DML `RETURNING` provider, multiple providers, recursive definitions, reserved `_RETURN` misuse, and unsupported targets before publishing the definition. A conditional `NOTIFY` action reports SQLSTATE `42P17`; active rules reject `ON CONFLICT` and `MERGE`; unsupported conditional set-operation and multi-row rewritten action shapes report their PostgreSQL 18 SQLSTATEs.
 
