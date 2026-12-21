@@ -345,7 +345,7 @@ impl SyntaxCopy for crate::ast::RetainedRowSource {
 
 impl SyntaxCopy for crate::ast::RetainedInputLiteral {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
-        if copying.purpose == super::CopyPurpose::Executable {
+        if copying.executable() {
             return Ok(self.clone());
         }
         let (literal, bytes) = self.0.capture_with_footprint(&copying.control)?;

@@ -25,6 +25,9 @@ use uqa_core::{
     CancellationToken, Value,
 };
 
+/// Stored statement expression tags up to and including the quantified subquery are already assigned.
+pub(super) const POSITION_TAG: u8 = 29;
+
 mod domains;
 mod extensions;
 mod nodes;

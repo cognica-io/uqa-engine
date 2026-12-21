@@ -53,6 +53,7 @@ impl Lowering<'_> {
                 bound_type: None,
                 parameter_index: None,
             },
+            Expr::Position(value) => ScalarExpr::Position(*value),
             Expr::Param(number) => ScalarExpr::Param(*number),
             Expr::Func { .. } | Expr::WindowCall { .. } => {
                 std::pin::pin!(self.call_node_from(source, work)).await?

@@ -242,6 +242,28 @@ fn push_query<'a>(
     Ok(())
 }
 
+fn start_traversal<'a>(
+    root: Node<'a>,
+    expands: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Tasks<'a>> {
+    // A bare plan cannot retain the reservations of newly allocated lists.
+    if expands
+        && control.budget().is_some()
+        && matches!(
+            root,
+            Node::Query(_, None) | Node::Executable(_, None) | Node::Command(_, None)
+        )
+    {
+        return Err(SQLError::Internal(
+            "budgeted field expansion requires an owned plan".into(),
+        ));
+    }
+    let mut tasks = Tasks::new(*control);
+    push(&mut tasks, root, false)?;
+    Ok(tasks)
+}
+
 async fn walk<W: Work + Send, O: MetadataObserver<W>>(
     root: Node<'_>,
     context: Option<Context>,
@@ -249,8 +271,7 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<()> {
-    let mut tasks = Tasks::new(*control);
-    push(&mut tasks, root, false)?;
+    let mut tasks = start_traversal(root, observe.expands_fields(), control)?;
     while let Some(Task { node, cte_command }) = tasks.pop() {
         control.check()?;
         work.checkpoint().await?;

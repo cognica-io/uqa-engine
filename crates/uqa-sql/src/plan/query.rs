@@ -335,6 +335,7 @@ impl QueryBlockPlan {
             projections,
             privilege_columns: uqa_core::memory::OwnedSet::new(),
             privilege_subqueries: Vec::new(),
+            grouping_targets: Vec::new(),
             from: statement
                 .from
                 .map(|source| SourcePlan::lower_with(source, aggregates, &mut subqueries)),

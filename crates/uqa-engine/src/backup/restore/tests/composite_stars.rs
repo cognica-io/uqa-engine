@@ -23,6 +23,9 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                  ALTER TYPE address_value DROP ATTRIBUTE retired;
                  CREATE TABLE people(id integer PRIMARY KEY, location address_value);
                  INSERT INTO people VALUES (1, ROW('Paris',1)),(2, NULL),(3,ROW('Busan',3));
+                 CREATE VIEW repeated(a,b) AS SELECT (s).* FROM (SELECT 1 AS x,2 AS x) s;
+                 CREATE FUNCTION repeated_fields() RETURNS TABLE(a int,b int)
+                   LANGUAGE sql BEGIN ATOMIC SELECT (s).* FROM (SELECT 3 AS x,4 AS x) s; END;
                  CREATE VIEW addresses AS SELECT id,(location).* FROM people;
                  CREATE FUNCTION address_fields(a address_value) RETURNS TABLE(city text,code int)
                    LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;
@@ -48,6 +51,15 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
             .unwrap();
         },
         |db| {
+            for (sql, expected) in [
+                ("SELECT * FROM repeated", [1, 2]),
+                ("SELECT * FROM repeated_fields()", [3, 4]),
+            ] {
+                let fields = db.sql(sql, &[]).unwrap();
+                assert_eq!(fields.rows.len(), 1);
+                assert_eq!(fields.rows[0]["a"], Value::Int(expected[0]));
+                assert_eq!(fields.rows[0]["b"], Value::Int(expected[1]));
+            }
             let rows = db
                 .sql("SELECT id,city,code FROM addresses ORDER BY id", &[])
                 .unwrap();
@@ -87,7 +99,6 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
             )
         },
     );
-    let text = |v: &Value| format_postgres_text(v, &ColumnType::Text, None).unwrap();
     assert_eq!(before.0.len(), 3);
     assert_eq!(after.0.len(), 3);
     assert_eq!(text(&before.0[0]["city"]), "Paris");
@@ -114,4 +125,137 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
         assert!(text(&before.2[0][column]).contains(".city AS city"));
         assert!(text(&after.2[0][column]).contains(".locality AS city"));
     }
+}
+
+fn text(v: &Value) -> String {
+    format_postgres_text(v, &ColumnType::Text, None).unwrap()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn stored_row_fields_keep_selected_positions_across_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE pair AS (a int, b int);
+                 CREATE FUNCTION field_pair() RETURNS pair LANGUAGE sql BEGIN ATOMIC
+                     SELECT ROW((s).*)::pair FROM (SELECT 1 AS x,2 AS x) s; END;
+                 CREATE VIEW nested_fields(a,b) AS
+                     SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 3 AS x,'four'::text AS x) s) q;
+                 CREATE VIEW old_fields AS SELECT ROW(t.*)::pair AS p FROM (SELECT 7 AS x,8 AS x) t;",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "CREATE OR REPLACE FUNCTION field_pair() RETURNS pair LANGUAGE sql BEGIN ATOMIC
+                     SELECT ROW((q.r).*)::pair FROM (SELECT s AS r FROM (SELECT 5 AS x,6 AS x) s) q; END;
+                 DROP VIEW old_fields;
+                 CREATE VIEW new_fields AS SELECT ROW(t.*)::pair AS p FROM (SELECT 9 AS x,10 AS x) t;",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let row = db.sql("SELECT (field_pair()).*", &[]).unwrap();
+            let nested = db.sql("SELECT * FROM nested_fields", &[]).unwrap();
+            let views = db
+                .sql(
+                    "SELECT relname FROM pg_class WHERE relname IN ('old_fields','new_fields')",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(views.rows.len(), 1);
+            let view = text(&views.rows[0]["relname"]);
+            let fields = db.sql(&format!("SELECT (p).* FROM {view}"), &[]).unwrap();
+            let integers = |result: &uqa_sql::SQLResult| {
+                assert_eq!(
+                    result.column_types,
+                    [Some(ColumnType::Integer), Some(ColumnType::Integer)]
+                );
+                assert_eq!(result.rows.len(), 1);
+                ["a", "b"].map(|label| {
+                    format_postgres_text(&result.rows[0][label], &ColumnType::Integer, None)
+                        .unwrap()
+                })
+            };
+            (integers(&row), nested.rows, view, integers(&fields))
+        },
+    );
+    assert_eq!(before.1, after.1);
+    assert_eq!(before.1[0]["a"], Value::Int(3));
+    assert_eq!(text(&before.1[0]["b"]), "four");
+    assert_eq!(before.0, ["1", "2"]);
+    assert_eq!(before.2, "old_fields");
+    assert_eq!(before.3, ["7", "8"]);
+    assert_eq!(after.0, ["5", "6"]);
+    assert_eq!(after.2, "new_fields");
+    assert_eq!(after.3, ["9", "10"]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn grouping_set_targets_keep_equal_fields_separate_after_restore(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE grouping_input(x integer);
+                 INSERT INTO grouping_input VALUES (2),(2),(2);
+                 CREATE VIEW subtotals(a,b,n) AS SELECT (ROW(x,x)).*,count(*) FROM grouping_input
+                   GROUP BY DISTINCT GROUPING SETS ((1),(2),(1),());
+                 CREATE FUNCTION pair_counts() RETURNS TABLE (a int,b int,n bigint)
+                   LANGUAGE SQL BEGIN ATOMIC SELECT 2,2,count(*) FROM grouping_input GROUP BY ROLLUP(1,2); END;",
+                 &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "INSERT INTO grouping_input VALUES (2);
+                 CREATE OR REPLACE FUNCTION pair_counts() RETURNS TABLE (a int,b int,n bigint)
+                   LANGUAGE SQL BEGIN ATOMIC SELECT 2,2,count(*) FROM grouping_input GROUP BY GROUPING SETS ((2),()); END;",
+                 &[]).unwrap();
+        },
+        |db| {
+            let view = db
+                .sql("SELECT * FROM subtotals ORDER BY a,b,n", &[])
+                .unwrap();
+            let routine = db
+                .sql("SELECT * FROM pair_counts() ORDER BY a,b,n", &[])
+                .unwrap();
+            (view.rows, routine.rows)
+        },
+    );
+    for (state, n) in [(&before, 3), (&after, 4)] {
+        assert_eq!(state.0.len(), 3);
+        for (index, row) in state.0.iter().enumerate() {
+            assert_eq!(
+                row["a"],
+                if index == 0 {
+                    Value::Int(2)
+                } else {
+                    Value::Null
+                }
+            );
+            assert_eq!(
+                row["b"],
+                if index == 1 {
+                    Value::Int(2)
+                } else {
+                    Value::Null
+                }
+            );
+            assert_eq!(row["n"], Value::Int(n));
+        }
+    }
+    assert_eq!(before.1.len(), 3);
+    assert_eq!(before.1[2]["a"], Value::Null);
+    assert_eq!(after.1.len(), 2);
+    assert_eq!(after.1[1]["a"], Value::Int(2));
+    assert_eq!(after.1[1]["b"], Value::Null);
 }

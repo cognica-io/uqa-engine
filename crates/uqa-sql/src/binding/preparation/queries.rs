@@ -10,6 +10,8 @@ use crate::binding::preparation::{LiteralInput, SchemaContext};
 
 use super::super::{analysis, overlay_outer_schema_with_control};
 use super::ownership::AnalysisVec;
+
+mod grouped_targets;
 use super::{
     error, ColumnType, ExpressionType, Preparation, QueryOutput, QueryPlan, RowSchema, SQLError,
     ScalarExpr,
@@ -318,7 +320,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if !block.deferred_outer_rewrites.is_empty() {
+        if !block.deferred_outer_rewrites.is_empty() || grouped_targets::expands(block) {
             return self
                 .rewritten_block(block, outer, preserve_unknown, work)
                 .await;
@@ -383,8 +385,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let params = self.parameters.values()?;
         let owner = self.scope.control().capture();
         let control = owner.control();
+        let (block, workspace) = original.copy_for_replacement(&control)?;
         let block = crate::semantics::view_rewrite::resolve_outer_sources_owned(
-            original.copy_for_rewrite(&control)?,
+            block,
             outer,
             &mut |source, subqueries, scope| {
                 self.scope
@@ -406,13 +409,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .unwrap_or_default();
         let block =
             crate::semantics::view_rewrite::resolve_outer_rewrites_owned(block, &source, &control)?;
+        let block = self.grouped_targets(block, &source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &block.root else {
             unreachable!("rewritten query block");
         };
         let result = self
             .analyzed_block(query, outer, preserve_unknown, work)
             .await;
-        self.parameters.retain_rewritten_block(original, block)?;
+        self.parameters
+            .retain_rewritten_block(original, workspace.finish(block))?;
         result
     }
 
@@ -434,25 +439,26 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if block.deferred_outer_rewrites.is_empty() {
+        if block.deferred_outer_rewrites.is_empty() && !grouped_targets::expands(block) {
             return self
                 .scoped_block_output(block, source, outer, preserve_unknown, work)
                 .await;
         }
         let owner = self.scope.control().capture();
         let control = owner.control();
+        let (rewritten, workspace) = block.copy_for_replacement(&control)?;
         let rewritten = crate::semantics::view_rewrite::resolve_outer_rewrites_owned(
-            block.copy_for_rewrite(&control)?,
-            source,
-            &control,
+            rewritten, source, &control,
         )?;
+        let rewritten = self.grouped_targets(rewritten, source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &rewritten.root else {
             unreachable!("rewritten query block");
         };
         let result = self
             .scoped_block_output(query, source, outer, preserve_unknown, work)
             .await;
-        self.parameters.retain_rewritten_block(block, rewritten)?;
+        self.parameters
+            .retain_rewritten_block(block, workspace.finish(rewritten))?;
         result
     }
 

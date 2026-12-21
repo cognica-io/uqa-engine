@@ -295,6 +295,13 @@ impl RowSchema {
         Some(Self::inaccessible_reference(qualifier, display, lateral))
     }
 
+    pub(crate) fn unknown_qualifier(&self, qualifier: &str, fallback: Option<&Self>) -> SQLError {
+        std::iter::once(self)
+            .chain(fallback)
+            .find_map(|scope| scope.unavailable_qualifier_error(qualifier))
+            .unwrap_or_else(|| SQLError::missing_from_entry(qualifier))
+    }
+
     pub(crate) fn inaccessible_qualifier(qualifier: &str, lateral: bool) -> SQLError {
         Self::inaccessible_reference(qualifier, qualifier, lateral)
     }

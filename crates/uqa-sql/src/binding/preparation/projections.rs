@@ -79,14 +79,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 let mut value = self
                     .expression_with_work(&projection.expr, input, subqueries, input_work.work)
                     .await?;
-                if matches!(value.ty.as_deref(), Some(ColumnType::Composite(_))) {
-                    value.record_fields = self.scope.bind_record_fields(
+                if let Some(ColumnType::Composite(reference)) = value.ty.as_deref() {
+                    value.record_fields = Some(super::super::record_fields::composite_fields(
                         self.routines,
-                        &projection.expr,
-                        input,
-                        subqueries,
-                        &self.parameters.values()?,
-                    )?;
+                        reference.oid,
+                        &control,
+                    )?);
                 }
                 if matches!(value.derivation, Derivation::Conflict(..)) {
                     output.key_origins.push(

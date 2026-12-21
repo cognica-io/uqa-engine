@@ -94,6 +94,7 @@ pub(super) fn visit(value: &mut Expr, mut visit: impl FnMut(&mut Expr)) {
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::Param(_)
@@ -148,6 +149,7 @@ pub(super) fn first(value: &mut Expr) -> Option<&mut Expr> {
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::Param(_)

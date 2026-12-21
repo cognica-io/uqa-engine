@@ -54,6 +54,7 @@ impl<'a> Input<'a, '_> {
             "QualifiedStar" => Expr::QualifiedStar(parts.take(self.text(token)?).into()),
             "QualifiedColumn" => return self.qualified_column(token),
             "InternalColumn" => Expr::InternalColumn(self.internal_column(token)?),
+            "Position" => Expr::Position(number(token)?),
             "Param" => Expr::Param(number(token)?),
             "Literal" => Expr::Literal(parts.take(values.value(self, token)?)),
             "TypedLiteral" => return self.typed_literal(token, values),

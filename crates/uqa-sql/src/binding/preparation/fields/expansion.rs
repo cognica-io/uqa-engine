@@ -19,11 +19,42 @@ use crate::{
 };
 use uqa_core::memory::{Produced, ProductionControl};
 
-pub(in crate::binding::preparation) type Field = (
-    Produced<String>,
-    ExpressionType,
-    Option<crate::plan::OwnedScalarExpr>,
-);
+pub(in crate::binding::preparation) enum Selection {
+    Column(crate::plan::OwnedScalarExpr),
+    Record(Produced<crate::ast::FunctionBinding>),
+}
+
+fn record_field(
+    position: usize,
+    ty: &ColumnType,
+    collation: u32,
+    control: &ProductionControl<'_>,
+) -> Result<Selection, SQLError> {
+    use crate::ast::{CompositeFieldBinding, FunctionDispatch, FunctionValueBinding};
+    let mut selected = crate::type_resolution::FunctionBindingParts::dispatched(
+        FunctionDispatch::FieldSelect,
+        control,
+    )?;
+    let number = i16::try_from(position + 1)
+        .map_err(|_| super::super::error("54011", "record has too many fields".into()))?;
+    let (result_type, memory) = ty.clone_with_control(control)?.into_parts();
+    let record_oid = crate::catalog::type_metadata::pg_type_oid(&ColumnType::Record);
+    selected.value_binding = Some(control.finish(
+        FunctionValueBinding::CompositeField(CompositeFieldBinding {
+            type_oid: u32::try_from(record_oid).expect("record type OID"),
+            number,
+            result_type,
+            collation_oid: Some(collation),
+            dropped: false,
+            changed_type: None,
+        }),
+        memory,
+    )?);
+    Ok(Selection::Record(selected.finish(control)?))
+}
+
+pub(in crate::binding::preparation) type Field =
+    (Produced<String>, ExpressionType, Option<Selection>);
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(in crate::binding::preparation) async fn expand_list_item<W: Work + Send>(
@@ -60,6 +91,45 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         self.parameters.named_reference(item, reference).map(Some)
     }
 
+    async fn range_fields<W: Work + Send>(
+        &mut self,
+        qualifier: &str,
+        input: &RowSchema,
+        work: &mut W,
+        fields: &mut AnalysisVec<Field>,
+    ) -> Result<(), SQLError> {
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let qualifier = self
+            .scope
+            .returning_images
+            .as_ref()
+            .map_or(qualifier, |images| images.range(qualifier, input));
+        let (name, _memory) = control.copy_text(qualifier)?.into_parts();
+        let star = ScalarExpr::QualifiedStar(name.into());
+        crate::semantics::visit_bound_projection_star_metadata_from(
+            &star,
+            input,
+            input,
+            &control,
+            work,
+            &mut |field| {
+                let label = control.copy_text(field.name)?;
+                let column = crate::semantics::star_field_expression(
+                    input,
+                    field.name,
+                    field.logical,
+                    field.qualifier,
+                    &control,
+                )?;
+                let value = ExpressionType::star(field, &control)?;
+                fields.push((label, value, Some(Selection::Column(column))), &control)
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
     pub(in crate::binding::preparation) async fn expand_fields<W: Work + Send>(
         &mut self,
         item: &ScalarExpr,
@@ -82,43 +152,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         };
         let mut fields = AnalysisVec::new(&control);
         if let Some(qualifier) = qualifier {
-            let qualifier = self
-                .scope
-                .returning_images
-                .as_ref()
-                .map_or(qualifier, |images| images.range(qualifier, input));
-            let (name, _memory) = control.copy_text(qualifier)?.into_parts();
-            let star = ScalarExpr::QualifiedStar(name.into());
-            crate::semantics::visit_bound_projection_star_metadata_from(
-                &star,
-                input,
-                input,
-                &control,
-                work,
-                &mut |field| {
-                    let label = control.copy_text(field.name)?;
-                    let column = crate::semantics::star_field_expression(
-                        input,
-                        field.name,
-                        field.logical,
-                        field.qualifier,
-                        &control,
-                    )?;
-                    let value = ExpressionType::star(field, &control)?;
-                    fields.push((label, value, Some(column)), &control)
-                },
-            )
-            .await?;
+            self.range_fields(qualifier, input, work, &mut fields)
+                .await?;
             return Ok(Some(fields));
         }
         let mut work = ReferenceWork {
             control: &control,
             work,
         };
-        let mut push = |name, ty: Option<&ColumnType>, collation, unknown| {
+        let mut push = |name, ty: Option<&ColumnType>, collation, unknown, selection| {
             let ty = ty.map(|ty| copy_type(ty, &control)).transpose()?;
             let field = super::field_result(ty, collation, unknown, std::slice::from_ref(&source));
-            fields.push((name, field, None), &control)
+            fields.push((name, field, selection), &control)
         };
         if let Some(ColumnType::Composite(reference)) = source.ty.as_deref().map(base_type) {
             let descriptor =
@@ -130,6 +175,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     Some(&attribute.ty),
                     attribute.collation_oid(),
                     false,
+                    None,
                 )?;
             }
         } else if let Some(descriptor) = &source.record_descriptor {
@@ -144,6 +190,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     descriptor.types[position].as_ref(),
                     field.collation_oid,
                     field.sql_unknown,
+                    match (&descriptor.names, descriptor.types[position].as_ref()) {
+                        (Some(_), Some(ty)) => {
+                            Some(record_field(position, ty, field.collation_oid, &control)?)
+                        }
+                        _ => None,
+                    },
                 )?;
             }
         } else if matches!(

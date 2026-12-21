@@ -11,6 +11,33 @@ use crate::SQLError;
 use uqa_core::memory::ProductionControl;
 
 impl MutableQueryPlan {
+    pub(crate) fn set_grouping_targets(
+        mut self,
+        targets: uqa_core::memory::Produced<Vec<Vec<Option<usize>>>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        self.assert_owner(control);
+        control.check()?;
+        let RelationalPlan::QueryBlock(block) = &mut self.query.root else {
+            return Err(SQLError::Internal(
+                "grouping targets require a query block".into(),
+            ));
+        };
+        let (targets, memory) = targets.into_parts();
+        block.grouping_targets = targets;
+        if let Some(owner) = self.memory.as_mut() {
+            let block = owner
+                .field_mut("root")
+                .as_mut()
+                .expect("query root")
+                .field_mut("block")
+                .as_mut()
+                .expect("query block");
+            *block.field_mut("grouping_targets") = memory.map(RewriteMemory::direct);
+        }
+        Ok(self)
+    }
+
     pub(crate) fn apply_grouping_selection(
         mut self,
         selection: uqa_core::memory::Produced<

@@ -114,6 +114,7 @@ pub(in crate::compiler) fn resolve_named_windows_in_expr(
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Star
         | Expr::QualifiedStar(_)
         | Expr::ScalarSubquery(_)

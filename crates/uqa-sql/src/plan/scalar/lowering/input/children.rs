@@ -70,6 +70,7 @@ pub(super) fn get(source: &Expr, index: usize) -> Option<&Expr> {
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::RetainedLiteral(_)
         | Expr::TypedLiteral { .. }

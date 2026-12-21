@@ -368,6 +368,9 @@ pub enum Expr {
     /// Structural column reference emitted internally rather than by SQL parsing; SQL name binding must not rewrite it.
     #[doc(hidden)]
     InternalColumn(InternalColumnRef),
+    /// A stored reference to a logical input column without a unique SQL name.
+    #[doc(hidden)]
+    Position(usize),
     Literal(Value),
     /// An already-coerced runtime datum with its declared SQL type. Variable binding emits this leaf so reading a domain value does not repeat its constraints.
     #[doc(hidden)]
@@ -500,6 +503,25 @@ pub enum Expr {
 }
 
 impl Expr {
+    pub(crate) fn expands_in_list(&self) -> bool {
+        matches!(self, Self::Star | Self::QualifiedStar(_)) || self.expansion_base().is_some()
+    }
+
+    pub(crate) fn expansion_base(&self) -> Option<&Self> {
+        let Self::Func {
+            binding: Some(binding),
+            args,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let [base, Self::Star] = args.as_slice() else {
+            return None;
+        };
+        (binding.dispatch == Some(crate::ast::FunctionDispatch::FieldSelect)).then_some(base)
+    }
+
     /// Relation qualifier of a named attribute or qualified wildcard.
     pub fn reference_qualifier(&self) -> Option<&str> {
         match self {
@@ -683,6 +705,7 @@ impl Expr {
             | Self::Column(_)
             | Self::QualifiedColumn { .. }
             | Self::InternalColumn(_)
+            | Self::Position(_)
             | Self::Literal(_)
             | Self::TypedLiteral { .. }
             | Self::RetainedLiteral(_)
@@ -787,6 +810,7 @@ impl Expr {
             | Self::Column(_)
             | Self::QualifiedColumn { .. }
             | Self::InternalColumn(_)
+            | Self::Position(_)
             | Self::Literal(_)
             | Self::TypedLiteral { .. }
             | Self::RetainedLiteral(_)

@@ -226,6 +226,9 @@ struct Deparser<'a> {
 #[derive(Clone)]
 struct Column {
     name: String,
+    /// A disambiguated alias affects SQL output only. Binding, privileges
+    /// and rename tracking use the name stored in the source.
+    rendered_name: Option<String>,
     qualifier: String,
     rendered_qualifier: String,
     merged: Option<String>,
@@ -289,7 +292,11 @@ impl Scope {
 
     /// Whether a column reference names a column of this query level or an enclosing one.
     fn resolves(&self, qualifier: Option<&str>, name: &str) -> bool {
-        self.columns.iter().chain(&self.outer).any(|column| {
+        self.lookup(qualifier, name).is_some()
+    }
+
+    fn lookup(&self, qualifier: Option<&str>, name: &str) -> Option<&Column> {
+        self.columns.iter().chain(&self.outer).find(|column| {
             column.name == name && qualifier.is_none_or(|qualifier| column.qualifier == qualifier)
         })
     }
@@ -316,15 +323,21 @@ impl Scope {
     }
 }
 
+impl Column {
+    fn output_name(&self) -> &str {
+        self.rendered_name.as_deref().unwrap_or(&self.name)
+    }
+}
+
 fn render_column(column: &Column, qualified: bool) -> String {
     if qualified && !column.rendered_qualifier.is_empty() {
         format!(
             "{}.{}",
             quote_ident(&column.rendered_qualifier),
-            quote_ident(&column.name)
+            quote_ident(column.output_name())
         )
     } else {
-        quote_ident(&column.name)
+        quote_ident(column.output_name())
     }
 }
 
@@ -434,6 +447,7 @@ pub fn stored_domain_expression_definition(
     let scope = Scope {
         columns: vec![Column {
             name: "value".into(),
+            rendered_name: None,
             qualifier: String::new(),
             rendered_qualifier: String::new(),
             merged: Some("VALUE".into()),

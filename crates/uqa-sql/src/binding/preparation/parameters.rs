@@ -17,7 +17,7 @@ use uqa_core::memory::{OwnedProductionControl, Produced, ProductionControl, Prod
 use uqa_core::Value;
 
 mod application;
-mod expansion;
+pub(super) mod expansion;
 use expansion::FieldExpansions;
 mod callbacks;
 pub(super) use callbacks::{InputCatalogs, LiteralInput};
@@ -114,7 +114,7 @@ pub(super) struct InputConstants(
     AnalysisMap<AnalysisIdentity<ScalarExpr>, super::membership::MembershipAnalysis>,
     collations::CollationInputs,
     results::SelectedResults,
-    AnalysisMap<AnalysisIdentity<ScalarExpr>, AnalysisType>,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, (AnalysisType, crate::ast::CastContext)>,
     /// Each analyzed call's input collation, recorded on the binding the call keeps.
     AnalysisMap<
         AnalysisIdentity<ScalarExpr>,
@@ -474,10 +474,19 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         expression: &ScalarExpr,
         target: AnalysisType,
     ) -> Result<(), SQLError> {
+        self.retain_coercion(expression, target, crate::ast::CastContext::Implicit)
+    }
+
+    pub(super) fn retain_coercion(
+        &mut self,
+        expression: &ScalarExpr,
+        target: AnalysisType,
+        context: crate::ast::CastContext,
+    ) -> Result<(), SQLError> {
         if let Some(constants) = &mut self.input_constants {
             constants
                 .5
-                .insert(AnalysisIdentity::from(expression), target)?;
+                .insert(AnalysisIdentity::from(expression), (target, context))?;
         }
         Ok(())
     }

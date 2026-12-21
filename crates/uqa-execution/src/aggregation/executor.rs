@@ -303,8 +303,9 @@ fn grouping_set_statements(
         statement
             .grouping_sets
             .iter()
-            .map(|group_by| {
-                uqa_sql::semantics::aggregates::select_grouping_set(context, statement, group_by)
+            .enumerate()
+            .map(|(index, _)| {
+                uqa_sql::semantics::aggregates::select_grouping_set_at(context, statement, index)
                     .map(|active| (active, true))
             })
             .collect::<Result<Vec<_>, _>>()?

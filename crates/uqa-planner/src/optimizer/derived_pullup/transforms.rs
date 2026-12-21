@@ -20,6 +20,14 @@ pub(super) fn column_identity<'s>(
 ) -> Option<&'s uqa_sql::ColumnIdentity> {
     uqa_sql::type_resolution::relation_field_column_ref(node, schema).or_else(|| {
         let position = match node {
+            ScalarExpr::Position(position) => {
+                // Substitution keys use qualified names. Only lift a position if that
+                // name resolves back to the same slot in the original namespace.
+                let identity = schema.identity(*position)?;
+                schema
+                    .qualified_position(identity.qualifier()?, identity.column())
+                    .filter(|slot| slot == position)
+            }
             ScalarExpr::Column(column) => schema.unqualified_position(column),
             ScalarExpr::QualifiedColumn { qualifier, column } => {
                 schema.qualified_position(qualifier, column)
@@ -48,6 +56,7 @@ pub(super) fn qualify(
                     | ScalarExpr::QualifiedColumn { .. }
                     | ScalarExpr::Star
                     | ScalarExpr::QualifiedStar(_)
+                    | ScalarExpr::Position(_)
             );
             Ok(None)
         })

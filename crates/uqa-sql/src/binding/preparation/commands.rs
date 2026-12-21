@@ -642,6 +642,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             let control = analysis.scope.control().capture();
             let control = control.control();
             let mut values = super::ownership::AnalysisVec::new(&control);
+            let mut defaults = super::ownership::AnalysisVec::new(&control);
             for expression in row {
                 if let Some(fields) = crate::catalog::work::inline(analysis.expand_list_item(
                     expression,
@@ -654,14 +655,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     }
                 } else {
                     if matches!(expression, ScalarExpr::Default) {
-                        if let Some(column) = columns.get(values.len()) {
-                            targets::validate_assignment_default(column)?;
-                        }
+                        defaults.push(values.len(), &control)?;
                     }
                     values.push(
                         analysis.expression(expression, input, subqueries)?,
                         &control,
                     )?;
+                }
+            }
+            for position in defaults {
+                if let Some(column) = columns.get(position) {
+                    targets::validate_assignment_default(column)?;
                 }
             }
             Ok(values)

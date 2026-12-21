@@ -546,11 +546,12 @@ pub(super) fn expand_stars(projections: &[ProjectionPlan], scope: &Scope) -> Vec
     projections
         .iter()
         .flat_map(|projection| {
-            let columns: Vec<&Column> = match &projection.expr {
+            let columns: Vec<_> = match &projection.expr {
                 ScalarExpr::Star => scope
                     .columns
                     .iter()
-                    .filter(|column| !column.hidden)
+                    .enumerate()
+                    .filter(|(_, column)| !column.hidden)
                     .collect(),
                 // An input of a USING join lists its columns in its own order among the hidden copies.
                 ScalarExpr::QualifiedStar(qualifier) => {
@@ -558,7 +559,8 @@ pub(super) fn expand_stars(projections: &[ProjectionPlan], scope: &Scope) -> Vec
                         scope
                             .columns
                             .iter()
-                            .filter(|column| {
+                            .enumerate()
+                            .filter(|(_, column)| {
                                 &column.qualifier == qualifier && column.hidden == hidden
                             })
                             .collect::<Vec<_>>()
@@ -574,12 +576,9 @@ pub(super) fn expand_stars(projections: &[ProjectionPlan], scope: &Scope) -> Vec
             };
             columns
                 .into_iter()
-                .map(|column| ProjectionPlan {
-                    expr: ScalarExpr::QualifiedColumn {
-                        qualifier: column.qualifier.clone(),
-                        column: column.name.clone().into(),
-                    },
-                    alias: None,
+                .map(|(position, column)| ProjectionPlan {
+                    expr: ScalarExpr::Position(position),
+                    alias: Some(column.name.clone()),
                 })
                 .collect()
         })

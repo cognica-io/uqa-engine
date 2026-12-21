@@ -88,7 +88,7 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             preferred: false,
             delimiter: ",",
             relation_oid: 0,
-            subscript: 6179,
+            subscript: uqa_sql::catalog::type_metadata::ARRAY_SUBSCRIPT_HANDLER,
             element_oid: 2249,
             array_oid: 0,
             routines: PgTypeRoutineOids {
@@ -117,7 +117,7 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
             preferred: false,
             delimiter: ",",
             relation_oid: 0,
-            subscript: 6179,
+            subscript: uqa_sql::catalog::type_metadata::ARRAY_SUBSCRIPT_HANDLER,
             element_oid: INFORMATION_SCHEMA_CATALOG_ROW_TYPE,
             array_oid: 0,
             routines: PgTypeRoutineOids {

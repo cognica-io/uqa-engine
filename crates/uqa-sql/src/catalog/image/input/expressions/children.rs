@@ -132,6 +132,7 @@ pub(in super::super) fn expression_child(value: &mut Expr, cursor: usize) -> Opt
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::Param(_)

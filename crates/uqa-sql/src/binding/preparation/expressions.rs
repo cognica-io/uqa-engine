@@ -359,10 +359,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if self.schema_expression.schema_expression().is_some() {
             if let Some(qualifier) = expression.reference_qualifier() {
                 if !input.has_qualifier(qualifier) {
-                    return Err(error(
-                        "42P01",
-                        format!("missing FROM-clause entry for table \"{qualifier}\""),
-                    ));
+                    return Err(input.unknown_qualifier(qualifier, None));
                 }
             }
         }

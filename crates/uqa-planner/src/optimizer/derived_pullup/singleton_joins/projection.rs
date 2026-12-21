@@ -39,6 +39,7 @@ impl<'a> Input<'a> {
                     ScalarExpr::QualifiedColumn { .. }
                         | ScalarExpr::Column(_)
                         | ScalarExpr::QualifiedStar(_)
+                        | ScalarExpr::Position(_)
                         | ScalarExpr::Star
                 );
                 Ok::<_, SQLError>(complete)
@@ -146,6 +147,7 @@ impl<'a> Input<'a> {
                                 ScalarExpr::Column(_)
                                     | ScalarExpr::QualifiedColumn { .. }
                                     | ScalarExpr::QualifiedStar(_)
+                                    | ScalarExpr::Position(_)
                                     | ScalarExpr::Star
                             );
                             Ok(None)

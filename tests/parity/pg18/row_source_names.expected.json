@@ -1,0 +1,788 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE vals(x int, y int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t"
+    },
+    {
+      "sql": "CREATE FUNCTION vf0() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s FROM (VALUES (1,2)) s(x,x); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f0"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf0()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf0()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS s\n    FROM ( VALUES (1,2)) s(x, x_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d0"
+    },
+    {
+      "sql": "CREATE FUNCTION vf1() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s AS pair FROM (SELECT 1 AS x, 2 AS x_1, 3 AS x) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f1"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf1()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf1()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS pair\n    FROM ( SELECT 1 AS x,\n             2 AS x_1,\n             3 AS x) s(x, x_1, x_2);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d1"
+    },
+    {
+      "sql": "CREATE FUNCTION vf2() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT (s).* FROM (SELECT 1 AS x,2 AS x) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f2"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf2()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf2()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.x,\n     s.x_1 AS x\n    FROM ( SELECT 1 AS x,\n             2 AS x) s(x, x_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d2"
+    },
+    {
+      "sql": "CREATE FUNCTION vf3() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(t.*) FROM (SELECT 1 AS x, 2 AS x, 3 AS x_1) t; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f3"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf3()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf3()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(t.x, t.x_1, t.x_1_1) AS \"row\"\n    FROM ( SELECT 1 AS x,\n             2 AS x,\n             3 AS x_1) t(x, x_1, x_1_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d3"
+    },
+    {
+      "sql": "CREATE FUNCTION vf4() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT (q.r).* FROM (SELECT s AS r FROM (VALUES(1,2)) s(x,x)) q; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f4"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf4()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf4()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT (q.r).x AS x,\n     (q.r).x AS x\n    FROM ( SELECT s.*::record AS r\n            FROM ( VALUES (1,2)) s(x, x_1)) q;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d4"
+    },
+    {
+      "sql": "CREATE FUNCTION vf5() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT r FROM vals r; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f5"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf5()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf5()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT r.*::vals AS r\n    FROM vals r;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d5"
+    },
+    {
+      "sql": "CREATE FUNCTION vf6() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT q FROM (SELECT 1 AS q,2 AS a) q; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f6"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf6()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf6()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT q.q\n    FROM ( SELECT 1 AS q,\n             2 AS a) q;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d6"
+    },
+    {
+      "sql": "CREATE FUNCTION vf7() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s AS r FROM (SELECT 1 AS a,2 AS b) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f7"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf7()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf7()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS r\n    FROM ( SELECT 1 AS a,\n             2 AS b) s;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d7"
+    },
+    {
+      "sql": "CREATE FUNCTION vf8() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT x_1,ROW(s.*) FROM (SELECT 1 AS x,2 AS x,3 AS x_1) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f8"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf8()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf8()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.x_1_1 AS x_1,\n     ROW(s.x, s.x_1, s.x_1_1) AS \"row\"\n    FROM ( SELECT 1 AS x,\n             2 AS x,\n             3 AS x_1) s(x, x_1, x_1_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d8"
+    },
+    {
+      "sql": "CREATE FUNCTION vf9() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(v.*) FROM (VALUES (1,2,3)) AS v(x,x); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f9"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf9()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf9()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(v.x, v.x_1, v.column3) AS \"row\"\n    FROM ( VALUES (1,2,3)) v(x, x_1, column3);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d9"
+    },
+    {
+      "sql": "CREATE FUNCTION vf10() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(t.*) FROM (SELECT 1 AS x,2 AS x); END",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"t\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "f10"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf10()'::regprocedure)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function \"vf10()\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "d10"
+    },
+    {
+      "sql": "CREATE FUNCTION vf11() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT ROW(x.*) FROM vals x(a,a); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "f11"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf11()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf11()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(x.a, x.a_1) AS \"row\"\n    FROM vals x(a, a_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "d11"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf0()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf0()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS s\n    FROM ( VALUES (1,2)) s(x, x_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf1()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf1()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS pair\n    FROM ( SELECT 1 AS x,\n             2 AS x_1,\n             3 AS x) s(x, x_1, x_2);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d1"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf2()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf2()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.x,\n     s.x_1 AS x\n    FROM ( SELECT 1 AS x,\n             2 AS x) s(x, x_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d2"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf3()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf3()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(t.x, t.x_1, t.x_1_1) AS \"row\"\n    FROM ( SELECT 1 AS x,\n             2 AS x,\n             3 AS x_1) t(x, x_1, x_1_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d3"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf4()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf4()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT (q.r).x AS x,\n     (q.r).x AS x\n    FROM ( SELECT s.*::record AS r\n            FROM ( VALUES (1,2)) s(x, x_1)) q;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d4"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf5()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf5()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT r.*::vals AS r\n    FROM vals r;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d5"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf6()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf6()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT q.q\n    FROM ( SELECT 1 AS q,\n             2 AS a) q;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d6"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf7()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf7()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS r\n    FROM ( SELECT 1 AS a,\n             2 AS b) s;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d7"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf8()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf8()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.x_1_1 AS x_1,\n     ROW(s.x, s.x_1, s.x_1_1) AS \"row\"\n    FROM ( SELECT 1 AS x,\n             2 AS x,\n             3 AS x_1) s(x, x_1, x_1_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d8"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf9()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf9()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(v.x, v.x_1, v.column3) AS \"row\"\n    FROM ( VALUES (1,2,3)) v(x, x_1, column3);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d9"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf10()'::regprocedure)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function \"vf10()\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "stored_d10"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('vf11()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.vf11()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(x.a, x.a_1) AS \"row\"\n    FROM vals x(a, a_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_d11"
+    }
+  ]
+}

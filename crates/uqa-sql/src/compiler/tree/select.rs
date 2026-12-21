@@ -65,12 +65,10 @@ pub(in crate::compiler) fn compile_select(
     let limit = compile_limit_offset_expr(stmt.limit_count.as_deref(), !with_ties)?;
     let offset = compile_limit_offset_expr(stmt.limit_offset.as_deref(), true)?;
     let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
-    // Named GROUP BY references require the input schema: PostgreSQL prefers input columns over output aliases. Only ordinals can be resolved here.
+    // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
     let group_by = resolve_group_by_ordinals(group_by, &projections);
-    let grouping_sets: Vec<Vec<Expr>> = grouping_sets
-        .into_iter()
-        .map(|s| resolve_group_by_ordinals(s, &projections))
-        .collect();
+    // A grouping set needs the target number itself even when the output
+    // width is already known. Two equal targets may participate independently.
     let having = stmt
         .having_clause
         .as_ref()
@@ -413,6 +411,9 @@ pub(in crate::compiler) fn resolve_group_by_ordinals(
     group_by: Vec<Expr>,
     projections: &[Projection],
 ) -> Vec<Expr> {
+    if projections.iter().any(|p| p.expr.expands_in_list()) {
+        return group_by;
+    }
     group_by
         .into_iter()
         .map(|g| match &g {

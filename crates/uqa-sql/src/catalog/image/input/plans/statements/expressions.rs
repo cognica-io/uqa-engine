@@ -25,6 +25,7 @@ impl Empty for Expr {
                 | Self::QualifiedColumn { .. }
                 | Self::QualifiedStar(_)
                 | Self::InternalColumn(_)
+                | Self::Position(_)
                 | Self::Literal(_)
                 | Self::TypedLiteral { .. }
                 | Self::RetainedLiteral(_)

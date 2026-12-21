@@ -38,6 +38,11 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
         Expr::QualifiedColumn {
             qualifier, column, ..
         } => format!("{qualifier}.{column}"),
+        Expr::Position(position) => {
+            return Err(SQLError::Internal(format!(
+                "input column {position} requires its range for SQL rendering"
+            )))
+        }
         Expr::InternalColumn(column) => {
             unreachable!("executor-only column {column:?} reached catalog SQL rendering")
         }

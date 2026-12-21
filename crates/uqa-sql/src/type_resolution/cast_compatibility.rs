@@ -202,15 +202,27 @@ pub(super) fn field_compatible(
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     use crate::ast::CastContext;
+    control.check()?;
+    if declared_cast(source, target, resolver.enum_labels(), context).is_some() {
+        return Ok(true);
+    }
+    if let (ColumnType::Array(source), ColumnType::Array(target)) =
+        (base_type(source), base_type(target))
+    {
+        return field_compatible(
+            array_element(source),
+            array_element(target),
+            context,
+            resolver,
+            control,
+        );
+    }
     match context {
         CastContext::Explicit => {
             explicit_type_compatible_in_catalog(source, target, resolver.enum_labels(), control)
         }
         CastContext::Assignment => assignment_type_compatible_with_control(source, target, control),
         CastContext::Implicit => {
-            if declared_cast(source, target, resolver.enum_labels(), context).is_some() {
-                return Ok(true);
-            }
             let source = canonical_column_type_name_with_control(base_type(source), control)?;
             let target = canonical_column_type_name_with_control(base_type(target), control)?;
             Ok(super::routine_type_accepts_implicit_cast(&source, &target))

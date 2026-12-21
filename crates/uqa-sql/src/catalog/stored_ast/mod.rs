@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
 mod expressions;
 mod fields;
-pub(crate) use fields::expand_fields;
+pub(crate) use fields::{expand_fields, StoredFields};
 mod input;
 mod literals;
 mod merge;
@@ -552,6 +552,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 | Expr::Column(_)
                 | Expr::QualifiedColumn { .. }
                 | Expr::InternalColumn(_)
+                | Expr::Position(_)
                 | Expr::Literal(_)
                 | Expr::TypedLiteral { .. }
                 | Expr::RetainedLiteral(_)
@@ -606,7 +607,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                     .routine(name, Some(binding), self.control, self.work)
                     .await?;
             }
-            Expr::Row(items) => self.bind_items(items, visible_ctes).await?,
+            Expr::Row(items) => self.bind_list(items, visible_ctes, true).await?,
             Expr::Array(items)
             | Expr::CompositeRow { items, .. }
             | Expr::And(items)
@@ -681,6 +682,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
             | Expr::Column(_)
             | Expr::QualifiedColumn { .. }
             | Expr::InternalColumn(_)
+            | Expr::Position(_)
             | Expr::Literal(_)
             | Expr::TypedLiteral { .. }
             | Expr::RetainedLiteral(_)
