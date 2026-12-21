@@ -21,7 +21,7 @@ impl Retire for UnavailableQualifier<Box<str>> {
     fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
         match self {
             Self::Range { .. } => true,
-            Self::Aliased(alias) => alias.retire_step(positions, scalar),
+            Self::Aliased { alias, .. } => alias.retire_step(positions, scalar),
         }
     }
 }
@@ -34,6 +34,8 @@ impl Retire for Denial {
 
 pub(in crate::schema) struct NamespaceFields {
     name: Box<str>,
+    original: Option<Box<str>>,
+    schema: Option<Box<str>>,
     columns: Vec<Box<str>>,
     _memory: SchemaMemory,
 }
@@ -41,6 +43,8 @@ impl NamespaceFields {
     fn take(namespace: &mut DiagnosticNamespace) -> Self {
         Self {
             name: std::mem::take(&mut namespace.name),
+            original: namespace.original.take(),
+            schema: namespace.schema.take(),
             columns: std::mem::take(&mut namespace.columns),
             _memory: std::mem::take(&mut namespace.memory),
         }
@@ -48,7 +52,7 @@ impl NamespaceFields {
 }
 impl Retire for NamespaceFields {
     fn retire_step(&mut self, positions: &mut [usize], scalar: &mut Option<Retirement>) -> bool {
-        scalar_fields!(positions, scalar; self.name, self.columns)
+        scalar_fields!(positions, scalar; self.name, self.original, self.schema, self.columns)
     }
 }
 impl Input for Arc<DiagnosticNamespace> {

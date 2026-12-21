@@ -86,6 +86,11 @@ pub fn expand_from_star_columns(
                 );
             }
             ScalarExpr::QualifiedStar(qualifier) => {
+                if let Some(owner) = qualifier.namespace() {
+                    if !source_schema.names_relation_in_schema(owner, qualifier) {
+                        return Err(source_schema.unknown_range(Some(owner), qualifier, None));
+                    }
+                }
                 let qualified_columns = source_schema
                     .qualified_star_position_layout(qualifier)
                     .into_iter()

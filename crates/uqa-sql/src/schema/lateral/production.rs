@@ -39,9 +39,9 @@ impl UnavailableQualifier<&str> {
     ) -> Result<Produced<UnavailableQualifier<Box<str>>>, SQLError> {
         match self {
             Self::Range { lateral } => inline(UnavailableQualifier::Range { lateral }, control),
-            Self::Aliased(alias) => {
+            Self::Aliased { alias, lateral } => {
                 let (alias, memory) = boxed_text(alias, control)?.into_parts();
-                Ok(control.finish(UnavailableQualifier::Aliased(alias), memory)?)
+                Ok(control.finish(UnavailableQualifier::Aliased { alias, lateral }, memory)?)
             }
         }
     }

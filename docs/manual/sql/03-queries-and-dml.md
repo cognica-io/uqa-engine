@@ -93,6 +93,8 @@ USING (id) AS merged;
 
 Duplicate or missing `USING` names, ambiguous common input names, and unsupported equality/common-type pairs are rejected with PostgreSQL SQLSTATEs before execution. Differently declared columns use the implemented PostgreSQL 18 common-type coercion matrix; collations, domains, user-defined equality operators, and the complete common-type matrix remain open.
 
+A table alias hides the original relation name within the query. In `FROM sales.orders AS o`, use `o.id` and `o.*`. A reference through the original name can produce SQLSTATE `42P01` and a hint naming the alias. The hint applies when the original name resolves to the selected relation. A common table expression or an earlier schema in the search path can give an unqualified name a different meaning. A schema-qualified column or star must refer to the selected, unaliased relation in that schema.
+
 An alias after a parenthesized join names the complete shaped output and hides every input relation and `USING` alias from the enclosing query level. Its optional column aliases apply positionally after `USING` or `NATURAL` has placed merged columns first, may rename only an initial prefix, and are visible to later joins and LATERAL sources.
 
 ```sql execute

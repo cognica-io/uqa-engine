@@ -25,14 +25,17 @@ enum Denial {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UnavailableQualifier<T> {
     Range { lateral: bool },
-    Aliased(T),
+    Aliased { alias: T, lateral: bool },
 }
 
 impl UnavailableQualifier<Box<str>> {
     fn borrowed(&self) -> UnavailableQualifier<&str> {
         match self {
             Self::Range { lateral } => UnavailableQualifier::Range { lateral: *lateral },
-            Self::Aliased(alias) => UnavailableQualifier::Aliased(alias),
+            Self::Aliased { alias, lateral } => UnavailableQualifier::Aliased {
+                alias,
+                lateral: *lateral,
+            },
         }
     }
 }
@@ -44,7 +47,7 @@ impl uqa_core::memory::ObserveAllocations for UnavailableQualifier<Box<str>> {
     ) -> Result<(), uqa_core::ValueRetentionError> {
         match self {
             Self::Range { .. } => Ok(()),
-            Self::Aliased(alias) => alias.observe_allocations(observer),
+            Self::Aliased { alias, .. } => alias.observe_allocations(observer),
         }
     }
 }
@@ -59,7 +62,11 @@ impl uqa_core::memory::ObserveAllocations for Denial {
         }
     }
 }
-super::observation::fields!(DiagnosticNamespace, [name, columns], [memory]);
+super::observation::fields!(
+    DiagnosticNamespace,
+    [name, columns, original, schema],
+    [memory, visible]
+);
 super::observation::fields!(
     LateralRestrictions,
     [
@@ -75,9 +82,21 @@ super::observation::fields!(
     [memory]
 );
 
+/// The original range entry and the result of resolving its unqualified name
+/// at this query level. A CTE has no catalog namespace.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RangeOrigin<'a> {
+    pub name: Option<&'a str>,
+    pub schema: Option<&'a str>,
+    pub visible: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DiagnosticNamespace {
     name: Box<str>,
+    original: Option<Box<str>>,
+    schema: Option<Box<str>>,
+    visible: bool,
     columns: Vec<Box<str>>,
     memory: super::production::lease::SchemaMemory,
 }
@@ -196,6 +215,9 @@ impl RowSchema {
         let mut restrictions = input.restrictions();
         restrictions.namespaces = vec![Arc::new(DiagnosticNamespace {
             name: namespace.into(),
+            original: None,
+            schema: None,
+            visible: false,
             columns: input
                 .identities()
                 .iter()
@@ -290,16 +312,72 @@ impl RowSchema {
             .get(qualifier)?;
         let (display, lateral) = match entry {
             UnavailableQualifier::Range { lateral } => (qualifier, *lateral),
-            UnavailableQualifier::Aliased(alias) => (alias.as_ref(), false),
+            UnavailableQualifier::Aliased { alias, lateral } => (alias.as_ref(), *lateral),
         };
         Some(Self::inaccessible_reference(qualifier, display, lateral))
     }
 
     pub(crate) fn unknown_qualifier(&self, qualifier: &str, fallback: Option<&Self>) -> SQLError {
+        self.unknown_range(None, qualifier, fallback)
+    }
+
+    pub(crate) fn has_range(&self, namespace: Option<&str>, qualifier: &str) -> bool {
+        namespace.map_or_else(
+            || self.has_qualifier(qualifier),
+            |owner| self.names_relation_in_schema(owner, qualifier),
+        )
+    }
+
+    pub(crate) fn unknown_range(
+        &self,
+        namespace: Option<&str>,
+        qualifier: &str,
+        fallback: Option<&Self>,
+    ) -> SQLError {
         std::iter::once(self)
             .chain(fallback)
-            .find_map(|scope| scope.unavailable_qualifier_error(qualifier))
+            .find_map(|scope| scope.range_diagnostic(namespace, qualifier))
             .unwrap_or_else(|| SQLError::missing_from_entry(qualifier))
+    }
+
+    fn range_diagnostic(&self, namespace: Option<&str>, qualifier: &str) -> Option<SQLError> {
+        if let Some(entries) = self.index.cold.lateral_restrictions.as_ref() {
+            // Search the underlying ranges in FROM order, including the
+            // inputs of an aliased join. Only a visible alias can be suggested.
+            for entry in &entries.column_namespaces {
+                if entry.original.as_deref() == Some(qualifier)
+                    && namespace.map_or(entry.visible, |owner| {
+                        entry.schema.as_deref() == Some(owner)
+                    })
+                {
+                    if entry.name.as_ref() != qualifier && self.has_qualifier(&entry.name) {
+                        return Some(SQLError::Diagnostic {
+                            sqlstate: "42P01".into(),
+                            message: Self::invalid_range_message(qualifier),
+                            detail: None,
+                            hint: Some(format!(
+                                "Perhaps you meant to reference the table alias \"{}\".",
+                                entry.name
+                            )),
+                        });
+                    }
+                    return Some(Self::inaccessible_reference(qualifier, &entry.name, false));
+                }
+                if entry.name.as_ref() == qualifier
+                    && (namespace.is_none() || self.has_qualifier(qualifier))
+                {
+                    return Some(Self::inaccessible_qualifier(qualifier, false));
+                }
+            }
+        }
+        if namespace.is_some() && self.has_qualifier(qualifier) {
+            return Some(Self::inaccessible_qualifier(qualifier, false));
+        }
+        self.unavailable_qualifier_error(qualifier)
+    }
+
+    fn invalid_range_message(qualifier: &str) -> String {
+        format!("invalid reference to FROM-clause entry for table \"{qualifier}\"")
     }
 
     pub(crate) fn inaccessible_qualifier(qualifier: &str, lateral: bool) -> SQLError {
@@ -309,7 +387,7 @@ impl RowSchema {
     fn inaccessible_reference(qualifier: &str, display: &str, lateral: bool) -> SQLError {
         SQLError::Diagnostic {
             sqlstate: "42P01".into(),
-            message: format!("invalid reference to FROM-clause entry for table \"{qualifier}\""),
+            message: Self::invalid_range_message(qualifier),
             detail: Some(unavailable_entry(display)),
             hint: lateral.then(|| {
                 "To reference that table, you must mark this subquery with LATERAL.".into()
@@ -452,7 +530,7 @@ fn unavailable_entry(qualifier: &str) -> String {
 fn forbidden_reference(qualifier: &str, reason: Denial) -> SQLError {
     SQLError::Diagnostic {
         sqlstate: "42P10".into(),
-        message: format!("invalid reference to FROM-clause entry for table \"{qualifier}\""),
+        message: RowSchema::invalid_range_message(qualifier),
         detail: (reason == Denial::Join).then(|| {
             "The combining JOIN type must be INNER or LEFT for a LATERAL reference.".into()
         }),

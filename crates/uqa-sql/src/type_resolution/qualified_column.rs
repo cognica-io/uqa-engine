@@ -14,17 +14,23 @@ use crate::schema::ScalarTypeSchema;
 pub(super) fn resolve_with_control(
     schema: &dyn ScalarTypeSchema,
     qualifier: &str,
-    column: &str,
+    column: &crate::ast::ReferenceName,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
     control.check()?;
     if schema.qualified_column_is_ambiguous(qualifier, column) {
         return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
     }
-    if !schema.has_qualifier(qualifier) {
+    if !schema.has_qualifier(qualifier)
+        || column.namespace().is_some_and(|owner| {
+            schema
+                .physical_schema()
+                .is_some_and(|input| !input.names_relation_in_schema(owner, qualifier))
+        })
+    {
         return Err(schema.physical_schema().map_or_else(
             || SQLError::missing_from_entry(qualifier),
-            |schema| schema.unknown_qualifier(qualifier, None),
+            |schema| schema.unknown_range(column.namespace(), qualifier, None),
         ));
     }
     if !schema.has_qualified_column(qualifier, column) && !schema.columns_are_open(Some(qualifier))

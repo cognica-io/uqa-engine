@@ -36,11 +36,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let schema = self
             .source_in_scope_inner(source, subqueries, scope, work)
             .await?;
-        let schema = if scope.retain_names {
-            SourceScope::describe_output_with_control(source, schema, &self.scope.control())?
-        } else {
-            schema
-        };
+        let schema = self.scope.describe_source_output(source, schema, scope)?;
         self.parameters.retain_source_schema(source, &schema)?;
         Ok(schema)
     }

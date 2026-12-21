@@ -11,6 +11,9 @@ use super::{Arc, DiagnosticNamespace, RowSchema, SQLError};
 fn namespace(schema: &RowSchema, name: &str) -> DiagnosticNamespace {
     DiagnosticNamespace {
         name: name.into(),
+        original: None,
+        schema: None,
+        visible: false,
         columns: schema
             .qualified_star_position_layout(name)
             .into_iter()

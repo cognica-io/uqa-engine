@@ -42,7 +42,10 @@ pub(super) fn append(
             columns.push_produced(boxed_text(name, control)?)?;
             Ok(())
         })?;
-        output.push_produced(inline(produce(name, columns, control)?, control)?)?;
+        output.push_produced(inline(
+            produce(name, columns, super::super::RangeOrigin::default(), control)?,
+            control,
+        )?)?;
     }
     Ok(())
 }
@@ -50,15 +53,31 @@ pub(super) fn append(
 pub(super) fn produce(
     name: &str,
     columns: ProductionVec<'_, Box<str>>,
+    origin: super::super::RangeOrigin<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Arc<DiagnosticNamespace>, SQLError> {
     let name = boxed_text(name, control)?;
     let columns = columns.finish()?;
     let header = control.reserve(size_of::<DiagnosticNamespace>())?;
+    let component = |part: Option<&str>| -> Result<_, SQLError> {
+        Ok(match part {
+            Some(part) => {
+                let (value, memory) = boxed_text(part, control)?.into_parts();
+                (Some(value), memory)
+            }
+            None => (None, control.empty_reservation()),
+        })
+    };
+    let (original, original_memory) = component(origin.name)?;
+    let (schema, schema_memory) = component(origin.schema)?;
+    let header = control.combine(header, control.combine(original_memory, schema_memory));
     let (name, name_memory) = name.into_parts();
     let (columns, columns_memory) = columns.into_parts();
     Ok(Arc::new(DiagnosticNamespace {
         name,
+        original,
+        schema,
+        visible: origin.visible,
         columns,
         memory: SchemaMemory::new(
             control.combine(header, control.combine(name_memory, columns_memory)),
