@@ -837,7 +837,25 @@ A primary key or unique constraint of a partitioned table must hold every column
 CREATE TABLE readings (sensor_id INTEGER, taken_on DATE, value NUMERIC, PRIMARY KEY (sensor_id, taken_on)) PARTITION BY RANGE (taken_on);
 ```
 
-Adding a key or a unique index to a table that has rows builds its index from them. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
+
+### Use an existing index for a key
+
+Use `ALTER TABLE ... ADD [CONSTRAINT name] PRIMARY KEY USING INDEX index_name` or `UNIQUE USING INDEX index_name` to make a unique index the enforcing index for a constraint. The index must belong to the target table. Give its local name, even when you qualify the table with a schema.
+
+```sql execute
+CREATE TABLE parcel (id integer, destination text);
+INSERT INTO parcel VALUES (1, 'Seoul');
+CREATE UNIQUE INDEX parcel_id ON parcel (id) INCLUDE (destination);
+ALTER TABLE parcel ADD CONSTRAINT parcel_pkey PRIMARY KEY USING INDEX parcel_id;
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'parcel'::regclass AND contype = 'p';
+DROP TABLE parcel;
+```
+
+The example renames `parcel_id` to `parcel_pkey` and reports the rename in a notice. Omitting the constraint name keeps the index name. The index retains its OID, storage, included columns and existing foreign key references. Dropping the constraint removes its index. A primary key requires non-null key columns. The command adds any missing NOT NULL constraints and checks the existing rows.
+
+The index must be a valid unique B-tree over plain columns with the default operator classes, collations, sort directions and null ordering. A partial index, an expression index or an index owned by another constraint is ineligible. A unique constraint can retain `NULLS NOT DISTINCT`. A primary key rejects it with `42P16`. A partitioned table rejects `USING INDEX` with `0A000`.
 
 ## Check constraints
 

@@ -172,6 +172,12 @@ pub(in crate::compiler) fn compile_create_table(
                 }
                 pg_query::protobuf::ConstrType::ConstrPrimary
                 | pg_query::protobuf::ConstrType::ConstrUnique => {
+                    if !cstr.indexname.is_empty() {
+                        return Err(crate::schema::constraint_changes::constraint_error(
+                            "0A000",
+                            "cannot use an existing index in CREATE TABLE",
+                        ));
+                    }
                     if cstr.deferrable || cstr.initdeferred {
                         element_order.push(DeclaredElement::DeferrableKey);
                     }

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` can turn an existing unique index into a primary key or unique constraint. The index keeps its OID, storage and foreign key dependencies.
 - `EXPLAIN` identifies sequential, index and index-only scans for direct table reads, including the selected relation, index and condition. `EXPLAIN ANALYZE` shows how many rows an index-only reader served from index entries and how many required fetching the underlying row.
 
 - SQL `age(xid)` measures signed transaction ID distance from a stable reference without assigning a new transaction ID.

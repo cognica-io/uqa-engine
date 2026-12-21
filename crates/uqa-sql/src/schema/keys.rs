@@ -18,6 +18,7 @@ pub struct AddedKeyRelation<'a> {
     pub partition: Option<&'a crate::ast::PartitionSpec>,
 }
 
+pub mod adoption;
 mod not_null;
 pub use not_null::{
     validate_primary_key_not_null_child, validate_primary_key_not_null_constraint,

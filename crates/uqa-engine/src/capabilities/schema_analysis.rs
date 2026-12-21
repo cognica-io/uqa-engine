@@ -20,6 +20,7 @@ use uqa_sql::{
 
 fn constraint_table_metadata(table: &crate::TableState) -> ConstraintTableMetadata {
     ConstraintTableMetadata {
+        relation_oid: table.relation_oids().relation,
         object_id: table.object_id(),
         columns: table.columns.snapshot(),
         checks: table.table_checks.snapshot(),

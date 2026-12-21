@@ -55,6 +55,7 @@ pub struct ConstraintAlterContext<'a> {
 fn ddl_storage_error(action: &str, error: StorageBackendError) -> SQLError {
     uqa_sql::catalog::errors::storage_error(action, &error)
 }
+mod adoption;
 pub mod checks;
 pub mod deferred;
 pub mod drop;

@@ -15,6 +15,7 @@ use uqa_sql::{
     ColumnType,
 };
 
+mod adoption;
 mod typed_rows;
 
 fn fixture(provider: Provider, path: &Path) -> Engine {
