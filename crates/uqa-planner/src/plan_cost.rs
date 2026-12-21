@@ -10,7 +10,9 @@ use uqa_core::memory::ProductionControl;
 use uqa_sql::catalog::extensions::{models::SelectedModelAccess, BoundModelScan, ModelChoice};
 use uqa_sql::SQLError;
 
+mod limited_scan;
 pub mod nodes;
+pub(crate) use limited_scan::prefer_heap_prefix;
 mod runtime_keys;
 mod scope;
 use nodes::{Capture, PlanCostInput};
@@ -408,6 +410,15 @@ impl<'a> PlanCostEstimator<'a, '_> {
     }
 
     fn table(&self, table: &str, predicate: Option<&ScalarExpr>) -> Result<PlanCost, SQLError> {
+        self.table_path(table, predicate, true)
+    }
+
+    fn table_path(
+        &self,
+        table: &str,
+        predicate: Option<&ScalarExpr>,
+        allow_index: bool,
+    ) -> Result<PlanCost, SQLError> {
         self.control.check()?;
         let stats = self
             .statistics
@@ -426,7 +437,10 @@ impl<'a> PlanCostEstimator<'a, '_> {
             if literal_false(predicate) {
                 cost.rows = 0.0;
                 cost.execution = 0.0;
-            } else if let Some(access) = self.statistics.local_access_estimate(table, predicate) {
+            } else if let Some(access) = allow_index
+                .then(|| self.statistics.local_access_estimate(table, predicate))
+                .flatten()
+            {
                 cost.rows = access.output_rows;
                 cost.execution = access.cost;
                 cost.startup = access.cost;

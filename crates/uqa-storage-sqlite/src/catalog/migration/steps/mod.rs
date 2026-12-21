@@ -59,6 +59,7 @@ mod v48;
 mod v50;
 mod v52;
 mod v53;
+mod v54;
 
 type MigrationFn = fn(&rusqlite::Connection) -> Result<()>;
 
@@ -91,7 +92,7 @@ impl MigrationStep {
 }
 
 /// Migrations applied in order. Each version is run in one transaction and the metadata schema-version row is bumped only after its step succeeds.
-pub(super) const MIGRATIONS: [MigrationStep; 52] = [
+pub(super) const MIGRATIONS: &[MigrationStep] = &[
     MigrationStep::sql(1, v01::SQL),
     MigrationStep::sql(2, v02::SQL),
     MigrationStep::sql(3, v03::SQL),
@@ -145,4 +146,5 @@ pub(super) const MIGRATIONS: [MigrationStep; 52] = [
     MigrationStep::custom(51, crate::Catalog::upgrade_path_pair_ids),
     MigrationStep::custom(52, crate::Catalog::add_document_tuple_location),
     MigrationStep::custom(53, crate::Catalog::add_document_tuple_command),
+    MigrationStep::custom(54, crate::Catalog::add_document_index_root),
 ];

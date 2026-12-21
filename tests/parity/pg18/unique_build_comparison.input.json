@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "base",
+      "sql": "CREATE TABLE sample(id int, n int, s text COLLATE \"C\")"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO sample VALUES (0,5,'F'),(1,4,'e'),(2,2,'C'),(3,3,'d'),(4,4,'E'),(5,2,'c'),(6,5,'F')"
+    },
+    {
+      "id": "plain",
+      "sql": "CREATE UNIQUE INDEX asc_keys ON sample (n)"
+    },
+    {
+      "id": "desc",
+      "sql": "CREATE UNIQUE INDEX desc_keys ON sample (n DESC)"
+    },
+    {
+      "id": "expr",
+      "sql": "CREATE UNIQUE INDEX lower_keys ON sample ((lower(s)) COLLATE \"C\" text_pattern_ops)"
+    },
+    {
+      "id": "partial",
+      "sql": "CREATE UNIQUE INDEX partial_keys ON sample (n) WHERE id<>0"
+    },
+    {
+      "id": "multi",
+      "sql": "CREATE UNIQUE INDEX multi_keys ON sample ((n%2),n DESC)"
+    },
+    {
+      "id": "nulls",
+      "sql": "UPDATE sample SET n=NULL WHERE n=2"
+    },
+    {
+      "id": "distinct",
+      "sql": "CREATE UNIQUE INDEX some_null ON sample (n NULLS FIRST)"
+    },
+    {
+      "id": "null",
+      "sql": "CREATE UNIQUE INDEX equal_null ON sample (n NULLS FIRST) NULLS NOT DISTINCT"
+    },
+    {
+      "id": "clean",
+      "sql": "DELETE FROM sample WHERE id>=4"
+    },
+    {
+      "id": "key",
+      "sql": "ALTER TABLE sample ADD CONSTRAINT one_key UNIQUE(n)"
+    },
+    {
+      "id": "insert2",
+      "sql": "INSERT INTO sample VALUES(8,5,'i')"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT indexname::text FROM pg_indexes WHERE tablename='sample' ORDER BY indexname"
+    }
+  ]
+}

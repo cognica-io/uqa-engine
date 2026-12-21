@@ -374,7 +374,7 @@ fn top_k_selectivity(k: usize, row_count: u64) -> Selectivity {
     Selectivity(rows as f64 / row_count as f64).clamp()
 }
 
-fn scalar_column(expression: &ScalarExpr) -> Option<&str> {
+pub(crate) fn scalar_column(expression: &ScalarExpr) -> Option<&str> {
     match expression {
         ScalarExpr::Column(column) => Some(column),
         ScalarExpr::QualifiedColumn { column, .. } => Some(column),

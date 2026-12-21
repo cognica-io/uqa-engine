@@ -182,6 +182,7 @@ fn check_access(expected: &serde_json::Value, plan: &serde_json::Value, sql: &st
         "Schema",
         "Index Name",
         "Index Cond",
+        "Recheck Cond",
         "Filter",
         "Parent Relationship",
     ] {
@@ -229,6 +230,15 @@ fn explain_access_matches_postgresql(#[case] provider: Provider) {
                 .unwrap_or_else(|| panic!("{sql}\n{document}"));
             assert_eq!(observed["Index-only Rows"].as_f64(), rows.as_f64());
             assert_eq!(observed["Heap Fetches"], 0);
+        }
+    }
+    for format in ["TEXT", "JSON", "XML", "YAML"] {
+        for costs in ["ON", "OFF"] {
+            let sql = format!("EXPLAIN (COSTS {costs}, FORMAT {format}) SELECT id FROM shipments ORDER BY id DESC LIMIT 3");
+            let text = plan_lines(&engine, &sql);
+            for field in ["order_by=1", "limit=3"] {
+                assert!(text.contains(field), "{sql}: {text}");
+            }
         }
     }
     for format in ["TEXT", "XML", "YAML"] {

@@ -37,6 +37,7 @@ pub(super) fn document_payload(document: &Document) -> StorageBackendResult<u128
 impl Clone for MemoryDocumentState {
     fn clone(&self) -> Self {
         Self {
+            order: self.order,
             documents: self.documents.clone(),
             layouts: self.layouts.clone(),
             row_payload_bytes: self.row_payload_bytes,

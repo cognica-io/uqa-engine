@@ -17,7 +17,10 @@ use uqa_sql::{
 
 /// The outer operations wrap the base access in plan order. The same
 /// path feeds text indentation and structured child relationships.
-pub(super) fn parents(body: &UnifiedPlan) -> impl Iterator<Item = &'static str> {
+pub(super) fn parents(
+    body: &UnifiedPlan,
+    scan: &RelationScan,
+) -> impl Iterator<Item = &'static str> {
     let block = match body {
         UnifiedPlan::Query(query) => match &query.root {
             RelationalPlan::QueryBlock(block) => Some((block, super::query_node_type(query))),
@@ -29,7 +32,8 @@ pub(super) fn parents(body: &UnifiedPlan) -> impl Iterator<Item = &'static str> 
         let projection = matches!(block.compute, ComputePlan::Project)
             && block.group_by.is_empty()
             && block.grouping_sets.is_empty()
-            && block.order_by.is_empty()
+            && (block.order_by.is_empty()
+                || matches!(scan.access, ScanAccess::Index { ordered: true, .. }))
             && !block.distinct;
         [
             (block.limit.is_some() || block.offset.is_some()).then_some("Limit"),
@@ -78,9 +82,9 @@ pub(super) fn node<'a, 'c>(
         };
         return plan.insert("Node Type", Property::Text(operator));
     };
-    let mut parents = parents(body);
+    let mut parents = parents(body, scan);
     let Some(root) = parents.next() else {
-        return fields(plan, scan, verbose);
+        return fields(plan, scan, verbose, control);
     };
     plan.insert("Node Type", Property::Text(root))?;
     children(plan, scan, verbose, &mut parents, control)
@@ -98,16 +102,17 @@ fn children<'a, 'c>(
         child.insert("Node Type", Property::Text(parent))?;
         children(&mut child, scan, verbose, parents, control)?;
     } else {
-        fields(&mut child, scan, verbose)?;
+        fields(&mut child, scan, verbose, control)?;
     }
     child.insert("Parent Relationship", Property::Text("Outer"))?;
     plan.insert("Plans", array(control, [child.finish()])?)
 }
 
-fn fields<'a>(
-    plan: &mut Object<'a, '_>,
+fn fields<'a, 'c>(
+    plan: &mut Object<'a, 'c>,
     scan: &'a RelationScan,
     verbose: bool,
+    control: ProductionControl<'c>,
 ) -> Result<(), SQLError> {
     plan.insert("Node Type", Property::Text(scan.access.label()))?;
     if let ScanAccess::Index { name, .. } = &scan.access {
@@ -120,6 +125,52 @@ fn fields<'a>(
     plan.insert("Alias", Property::Text(&scan.alias))?;
     if let Some(condition) = &scan.condition {
         plan.insert(scan.access.condition_label(), Property::Text(condition))?;
+    }
+    if let ScanAccess::Bitmap { name } = &scan.access {
+        let mut index = Object::new(control);
+        index.insert("Node Type", Property::Text(ScanAccess::BITMAP_INDEX))?;
+        index.insert("Index Name", Property::Text(name))?;
+        index.insert("Parent Relationship", Property::Text("Outer"))?;
+        if let Some(condition) = &scan.condition {
+            index.insert(ScanAccess::INDEX_CONDITION, Property::Text(condition))?;
+        }
+        plan.insert("Plans", array(control, [index.finish()])?)?;
+    }
+    Ok(())
+}
+
+fn indent(text: &mut ProductionString<'_>, depth: usize) -> Result<(), SQLError> {
+    text.push_str("\n  ")?;
+    for _ in 0..depth {
+        text.push_str("      ")?;
+    }
+    Ok(())
+}
+
+pub(super) fn append_details(
+    text: &mut ProductionString<'_>,
+    scan: &RelationScan,
+    depth: usize,
+    control: ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    if let Some(condition) = &scan.condition {
+        indent(text, depth)?;
+        text.push_str(scan.access.condition_label())?;
+        text.push_str(": ")?;
+        text.push_str(condition)?;
+    }
+    if let ScanAccess::Bitmap { name } = &scan.access {
+        indent(text, depth)?;
+        text.push_str("->  ")?;
+        text.push_str(ScanAccess::BITMAP_INDEX)?;
+        text.push_str(" on ")?;
+        text.push_str(&quote_ident_with_control(name, &control)?)?;
+        if let Some(condition) = &scan.condition {
+            indent(text, depth + 1)?;
+            text.push_str(ScanAccess::INDEX_CONDITION)?;
+            text.push_str(": ")?;
+            text.push_str(condition)?;
+        }
     }
     Ok(())
 }

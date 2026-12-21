@@ -154,7 +154,7 @@ fn source(retrieval: &Retrieval, recheck: bool, hierarchy: bool) -> Box<dyn Phys
                     .map(Option::unwrap)
                     .map(Into::into)
             })),
-            None,
+            crate::query::scored_input::DeferredOrder::Retrieval(None),
             physical.recheck_pins,
         )
         .unwrap()

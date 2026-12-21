@@ -37,6 +37,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Preserve subtotals and grand totals when a query reads only the aggregates of a grouped subquery or when one output expression uses multiple aggregates.
 - ALTER COLUMN TYPE accepts schema-qualified references to the original table in USING expressions, including when an earlier schema has a table with the same name.
 - Stored SQL functions retain the target relation of a schema-qualified UPDATE or DELETE when they bind additional sources.
+- Sequential scans and mutations visit visible row versions in heap order, including after a key change, rollback or restore. Index lookups retain the original position across same-page updates that preserve indexed values.
+- B-tree index builds report the first duplicate key compared by PostgreSQL 18, including when a table contains several conflicting keys.
 - Schema-qualified column and star references use the selected relation identity. A hidden table name suggests its visible alias when the name resolves to the same relation.
 - SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
 - Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.

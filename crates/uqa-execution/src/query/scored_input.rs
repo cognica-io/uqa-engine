@@ -17,7 +17,7 @@ mod public_result;
 
 pub use capture::CapturedScoredEntries;
 pub(crate) use capture::ScoredEntryCapture;
-pub(in crate::query) use deferred::defer_entries;
+pub(in crate::query) use deferred::{defer_entries, DeferredOrder};
 pub use hierarchy::HierarchyScoredDocumentSource;
 
 /// One execution of already-bound retrieval work under the retained statement inputs.
@@ -460,6 +460,7 @@ impl ScoredDocumentSource {
                 ScoredInputCursor::All { after: None },
                 ScoreOrigin::Unscored,
                 ordered_primary_key
+                    .filter(|_| table.read_documents().ids_follow_tuple_order())
                     .into_iter()
                     .map(|position| crate::PhysicalOrder {
                         position,
@@ -474,6 +475,7 @@ impl ScoredDocumentSource {
                 ScoredInputCursor::Candidates(Box::new(ids.cursor())),
                 ScoreOrigin::Unscored,
                 ordered_primary_key
+                    .filter(|_| ids.ascending)
                     .into_iter()
                     .map(|position| crate::PhysicalOrder {
                         position,

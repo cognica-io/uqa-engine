@@ -24,6 +24,7 @@ fn positional_compound_failures_keep_field_order_independent_of_projection_order
         ValueRef::Null,
         ValueRef::Null,
         ValueRef::Null,
+        ValueRef::Null,
     );
     let before = control.memory().used();
     let mut errors = Vec::new();
@@ -57,6 +58,7 @@ fn native_positional_body_borrows_names_and_distinguishes_missing_from_null() {
         "docs",
         1,
         body.as_bytes(),
+        ValueRef::Null,
         ValueRef::Null,
         ValueRef::Null,
         ValueRef::Null,

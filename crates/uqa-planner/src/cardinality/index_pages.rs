@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Logical page estimates for B-tree bulk builds. The physical store owns its own page and I/O accounting.
+//! Logical page estimates for heap scans and B-tree bulk builds. The physical store owns its own page and I/O accounting.
 
 use uqa_sql::{ast::ColumnDef, schema::indexes::options::BTreeFillFactor, ColumnType, SQLError};
 
@@ -48,6 +48,42 @@ const ITEM_ID: u64 = 4;
 const ALIGNMENT: u64 = 8;
 const TUPLE_HEADER: u64 = 8;
 const BRANCH_FILL: u8 = 70;
+
+/// Page and row estimates for costing a heap scan, in PostgreSQL logical units.
+#[derive(Clone, Copy, Debug)]
+pub struct HeapEstimate {
+    pub(crate) pages: u64,
+    pub(crate) rows: u64,
+    pub(crate) sampled: bool,
+}
+
+impl HeapEstimate {
+    /// Reuse a measured population when available. For a new relation, `table_block_relation_estimate_size` uses at least ten pages and the declared column widths.
+    pub fn from_columns(columns: &[ColumnDef], current: u64, measured: Option<(u64, u32)>) -> Self {
+        const MIN_UNSAMPLED_PAGES: u64 = 10;
+        const ALIGNED_HEAP_HEADER: u64 = 24;
+        let bytes = columns
+            .iter()
+            .fold(ALIGNED_HEAP_HEADER + ITEM_ID, |width, column| {
+                width.saturating_add(type_width(&column.ty))
+            });
+        let per_page = ((BLOCK - PAGE_HEADER) / bytes).max(1);
+        let current_pages = current.div_ceil(per_page);
+        if let Some((rows, pages)) = measured.filter(|(_, pages)| *pages > 0) {
+            return Self {
+                pages: u64::from(pages).max(current_pages),
+                rows: rows.max(current),
+                sampled: true,
+            };
+        }
+        let pages = current_pages.max(MIN_UNSAMPLED_PAGES);
+        Self {
+            pages,
+            rows: pages.saturating_mul(per_page),
+            sampled: false,
+        }
+    }
+}
 
 fn tuple_width(columns: &[ColumnDef]) -> u64 {
     let bytes = columns.iter().fold(TUPLE_HEADER, |offset, column| {

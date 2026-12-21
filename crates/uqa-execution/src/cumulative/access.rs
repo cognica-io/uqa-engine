@@ -63,6 +63,14 @@ pub enum ScanSource {
 }
 
 impl ScanSource {
+    pub(crate) const fn tuple_scan(&self) -> uqa_storage::document_store::TupleScan {
+        use uqa_storage::document_store::TupleScan;
+        match self {
+            Self::Heap | Self::Direct => TupleScan::Heap,
+            Self::Index { .. } | Self::BitmapHeap(_) => TupleScan::Index,
+        }
+    }
+
     pub const fn index(owner: CatalogObjectIdentity) -> Self {
         Self::Index {
             key: ScanIndex::Catalog(owner),

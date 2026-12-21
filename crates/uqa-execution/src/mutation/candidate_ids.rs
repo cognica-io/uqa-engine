@@ -62,17 +62,31 @@ impl CandidateIds {
         source: &dyn DocumentStore,
         changes: &DocumentChanges,
     ) -> Result<(), SQLError> {
-        self.capture_pages(table, |after, limit, control| {
-            VisibleDocumentIds {
-                source,
-                changes,
-                control,
-            }
-            .page(after, limit, control, true)
-            .map_err(|error| {
-                crate::storage_errors::storage_error("capture mutation target identities", &error)
-            })
-        })
+        let control =
+            StorageReadControl::new(&MemoryBudget::new(ID_PAGE_MEMORY), &self.cancellation);
+        VisibleDocumentIds {
+            source,
+            changes,
+            control: &control,
+        }
+        .visit_heap(self.rows.budget_bytes(), &mut |id| self.push(table, id))
+    }
+
+    pub(crate) fn from_live_heap(
+        reads: &dyn crate::mutation::constraints::context::MutationRead,
+        table: &str,
+        bytes: usize,
+        cancellation: &CancellationToken,
+    ) -> Result<CapturedCandidateIds, SQLError> {
+        let Some(source) = reads.live_heap_source(table)? else {
+            return Self::from_pages(bytes, cancellation, |after, limit, control| {
+                reads.live_table_doc_id_page(table, after, limit, control)
+            });
+        };
+        let changes = reads.command_overlay_changes(table)?.unwrap_or_default();
+        let mut ids = Self::new(bytes / 2, cancellation.clone());
+        ids.capture_table(0, source.read_documents().as_ref(), &changes)?;
+        ids.finish()
     }
 
     /// Freeze the complete identity sequence before any caller reads or evaluates a row.
@@ -134,7 +148,7 @@ pub(crate) struct CapturedCandidateIds {
 }
 
 impl CapturedCandidateIds {
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.rows.rows() == 0
     }
 

@@ -54,10 +54,11 @@ use typed_value::{
     encode_stored_value, StoredValue,
 };
 
-fn stored_metadata(
+pub(crate) fn stored_metadata(
     xmin: rusqlite::types::ValueRef<'_>,
     location: rusqlite::types::ValueRef<'_>,
     command: rusqlite::types::ValueRef<'_>,
+    root: rusqlite::types::ValueRef<'_>,
     table: &str,
     id: DocId,
 ) -> SQLiteResult<DocumentMetadata> {
@@ -82,7 +83,7 @@ fn stored_metadata(
     if command != ValueRef::Null {
         metadata = metadata.with_tuple_command_id(header_number(command, "command ID")?);
     }
-    if location == ValueRef::Null {
+    if location == ValueRef::Null && root == ValueRef::Null {
         return Ok(metadata);
     }
     let location = location
@@ -95,7 +96,18 @@ fn stored_metadata(
                 "document `{table}` row {id} has an invalid tuple location"
             ))
         })?;
-    Ok(metadata.with_tuple_location(location))
+    let metadata = metadata.with_tuple_location(location);
+    if root == ValueRef::Null {
+        return Ok(metadata);
+    }
+    let offset = u16::try_from(header_number(root, "index root")?).map_err(|_| {
+        SQLiteError::StorageBackend(format!(
+            "document `{table}` row {id} has an out-of-range tuple index root"
+        ))
+    })?;
+    metadata
+        .with_index_root_offset(offset)
+        .map_err(|e| SQLiteError::StorageBackend(e.to_string()))
 }
 
 #[derive(Clone)]

@@ -619,8 +619,6 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Option<uqa_sql::result::explain::ScanAccess>, SQLError> {
     use super::{context::RetrievalOutput, table, AccessPathPlan, BoundSingleRelation};
-    use crate::query::table_read::ScanIndex;
-    use uqa_operators::OperatorTree;
     use uqa_sql::result::explain::ScanAccess;
     let table = local.canonical.as_str();
     let tree = if matches!(stmt.access, AccessPathPlan::OperatorTree { .. }) {
@@ -633,18 +631,15 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
     } else {
         None
     };
-    let key = match &tree {
-        Some(OperatorTree::IndexScan { index_name, .. }) => ScanIndex::Catalog(index_name),
-        Some(OperatorTree::Filter {
-            field,
-            source: None,
-            ..
-        }) => ScanIndex::Field(field),
-        None => return Ok(Some(ScanAccess::Sequential)),
-        Some(_) => return Ok(None),
+    let Some(tree) = &tree else {
+        return Ok(Some(ScanAccess::Sequential));
+    };
+    let Some(access) = table::DirectIndex::selected(tree) else {
+        return Ok(None);
     };
     let reads = context.scans.tables;
-    let Some(name) = reads.value_index_name(table, local.definition, key, control)? else {
+    let traversal = access.traversal(context, stmt, params, ctes, schema, local.definition)?;
+    let Some(name) = reads.value_index_name(table, local.definition, access.key, control)? else {
         return Ok(None);
     };
     let table_state = reads.table(table)?;
@@ -668,5 +663,17 @@ fn selected_access<S: Clone + Send + Sync + 'static>(
         &fields,
         ctes.lock_identities.emit,
     )?;
-    Ok(Some(ScanAccess::Index { name, index_only }))
+    let ordered = traversal == table::IndexTraversal::Ordered
+        && table::identities_follow_keys(table_state.as_ref())?;
+    Ok(Some(
+        if !index_only && !ordered && traversal != table::IndexTraversal::Point {
+            ScanAccess::Bitmap { name }
+        } else {
+            ScanAccess::Index {
+                name,
+                index_only,
+                ordered,
+            }
+        },
+    ))
 }

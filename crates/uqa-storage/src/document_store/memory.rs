@@ -54,8 +54,35 @@ impl Clone for MemoryDocumentStore {
     }
 }
 
+/// A monotone append certifies that scanning the identity map already visits
+/// heap positions in order. Deleting any subset preserves that implication.
+/// An out-of-order write invalidates the proof for this generation only.
+#[derive(Debug, Clone, Copy, Default)]
+enum TupleOrder {
+    #[default]
+    Empty,
+    Last(DocId, Option<uqa_core::TupleLocation>),
+    Unknown,
+}
+
+impl TupleOrder {
+    fn observe(&mut self, id: DocId, metadata: DocumentMetadata) {
+        if metadata.index_root_offset().is_some() {
+            *self = Self::Unknown;
+            return;
+        }
+        let location = metadata.tuple_location();
+        *self = match *self {
+            Self::Empty => Self::Last(id, location),
+            Self::Last(last, prior) if last < id && prior <= location => Self::Last(id, location),
+            _ => Self::Unknown,
+        };
+    }
+}
+
 #[derive(Debug, Default)]
 struct MemoryDocumentState {
+    order: TupleOrder,
     documents: DocumentRows,
     layouts: DocumentLayouts,
     row_payload_bytes: u128,
@@ -135,6 +162,7 @@ impl MemoryDocumentStore {
             + size_of::<Vec<Value>>() as u128
             + values.capacity() as u128 * size_of::<Value>() as u128;
         state.row_payload_bytes += payload_bytes;
+        state.order.observe(doc_id, metadata);
         if let Some(previous) = state.documents.insert(
             doc_id,
             MemoryDocumentRow {
@@ -308,6 +336,10 @@ impl DocumentStore for MemoryDocumentStore {
                     .map(|stored| (*doc_id, self.materialize_stored_document(stored)))
             })
             .collect())
+    }
+
+    fn ids_follow_tuple_order(&self) -> bool {
+        !matches!(self.state.order, TupleOrder::Unknown)
     }
 
     fn get_metadata(&self, doc_id: DocId) -> StorageBackendResult<Option<DocumentMetadata>> {

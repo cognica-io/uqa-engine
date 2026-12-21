@@ -169,20 +169,29 @@ pub enum ScanAccess {
     Index {
         name: Produced<String>,
         index_only: bool,
+        ordered: bool,
+    },
+    Bitmap {
+        name: Produced<String>,
     },
 }
 
 impl ScanAccess {
+    pub const INDEX_CONDITION: &'static str = "Index Cond";
+    pub const BITMAP_INDEX: &'static str = "Bitmap Index Scan";
+
     pub const fn condition_label(&self) -> &'static str {
         match self {
             Self::Sequential => "Filter",
-            Self::Index { .. } => "Index Cond",
+            Self::Index { .. } => Self::INDEX_CONDITION,
+            Self::Bitmap { .. } => "Recheck Cond",
         }
     }
 
     pub const fn label(&self) -> &'static str {
         match self {
             Self::Sequential => "Seq Scan",
+            Self::Bitmap { .. } => "Bitmap Heap Scan",
             Self::Index {
                 index_only: true, ..
             } => "Index Only Scan",
