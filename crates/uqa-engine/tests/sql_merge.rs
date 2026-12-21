@@ -704,3 +704,21 @@ fn merge_action_subqueries_follow_each_returned_action() {
         }
     }
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn mutation_target_visibility_matches_postgresql(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../tests/parity/pg18/mutation_target_visibility.expected.json"),
+        include_str!("../../../tests/parity/pg18/mutation_target_aliases.expected.json")
+    )]
+    transcript: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("targets"));
+    crate::pg18_oracle::verify(&db, transcript);
+}

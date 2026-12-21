@@ -427,6 +427,7 @@ mod lock_status;
 mod log_sequence_numbers;
 mod memory_rows;
 mod models;
+mod mutation_target;
 mod ordering;
 mod parameter_privileges;
 mod partition_bindings;

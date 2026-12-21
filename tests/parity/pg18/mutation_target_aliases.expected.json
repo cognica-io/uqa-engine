@@ -1,0 +1,459 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE \"item.list\" (\"id.nr\" integer, label text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "target"
+    },
+    {
+      "sql": "INSERT INTO public.\"item.list\" AS k VALUES (\"item.list\".\"id.nr\")",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"item.list\"",
+        "detail": "There is an entry for table \"k\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "aliased"
+    },
+    {
+      "sql": "INSERT INTO public.\"item.list\" AS k VALUES (public.\"item.list\".\"id.nr\")",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"item.list\"",
+        "detail": "There is an entry for table \"k\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_qualified"
+    },
+    {
+      "sql": "INSERT INTO public.\"item.list\" VALUES (\"id.nr\")",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id.nr\" does not exist",
+        "detail": "There is a column named \"id.nr\" in table \"item.list\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "quoted"
+    },
+    {
+      "sql": "INSERT INTO public.\"item.list\" VALUES (missing)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"missing\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_column"
+    },
+    {
+      "sql": "INSERT INTO \"item.list\" AS d SELECT (SELECT \"item.list\".label)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"item.list\"",
+        "detail": "There is an entry for table \"d\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_subquery"
+    },
+    {
+      "sql": "INSERT INTO \"item.list\" AS d SELECT d.*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"d\"",
+        "detail": "There is an entry for table \"d\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_star"
+    },
+    {
+      "sql": "INSERT INTO \"item.list\" AS d SELECT (SELECT d.\"id.nr\" FROM (VALUES (1)) AS d(\"id.nr\"))",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "alias_subquery_real"
+    },
+    {
+      "sql": "INSERT INTO \"item.list\" SELECT * FROM \"item.list\"",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "select_source"
+    },
+    {
+      "sql": "CREATE TABLE dst (code int, extra int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "name_target"
+    },
+    {
+      "sql": "CREATE TABLE src (other int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "name_source"
+    },
+    {
+      "sql": "WITH z(n) AS (SELECT 92) INSERT INTO dst SELECT code FROM z",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"code\" does not exist",
+        "detail": "There is a column named \"code\" in table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cte_outer"
+    },
+    {
+      "sql": "INSERT INTO dst WITH z(n) AS (SELECT code) SELECT n FROM z",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"code\" does not exist",
+        "detail": "There is a column named \"code\" in table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cte_inner"
+    },
+    {
+      "sql": "WITH dst(code) AS (VALUES (3)) INSERT INTO dst SELECT code FROM dst RETURNING code",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "code"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cte_shadow"
+    },
+    {
+      "sql": "MERGE INTO dst AS d USING src AS s ON d.code=s.other WHEN NOT MATCHED THEN INSERT VALUES (dst.code)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"dst\"",
+        "detail": "There is an entry for table \"d\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_alias"
+    },
+    {
+      "sql": "MERGE INTO dst AS d USING src AS s ON d.code=s.other WHEN NOT MATCHED BY SOURCE THEN UPDATE SET extra=src.other",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"src\"",
+        "detail": "There is an entry for table \"s\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_alias_by_source"
+    },
+    {
+      "sql": "MERGE INTO dst AS d USING src AS s ON d.code=s.other WHEN NOT MATCHED AND code=1 THEN DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"code\" does not exist",
+        "detail": "There is a column named \"code\" in table \"d\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_cond"
+    },
+    {
+      "sql": "MERGE INTO dst AS d USING src AS s ON d.code=s.other WHEN NOT MATCHED THEN INSERT VALUES ((SELECT code))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"code\" does not exist",
+        "detail": "There is a column named \"code\" in table \"d\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_sub"
+    },
+    {
+      "sql": "MERGE INTO dst d USING (VALUES (3)) s(code) ON d.code=s.code WHEN NOT MATCHED THEN INSERT VALUES (code)",
+      "command_tags": [
+        "MERGE 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "merge_ambig"
+    },
+    {
+      "sql": "PREPARE build(int) AS INSERT INTO dst(code, extra) VALUES ($1, dst.code)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"dst\"",
+        "detail": "There is an entry for table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "prepared_insert"
+    },
+    {
+      "sql": "CREATE FUNCTION store_item(code int) RETURNS void LANGUAGE SQL BEGIN ATOMIC INSERT INTO dst VALUES (code); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inline_body"
+    },
+    {
+      "sql": "SELECT store_item(17)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "store_item"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "argument"
+    },
+    {
+      "sql": "CREATE FUNCTION insert_value(code int) RETURNS void LANGUAGE SQL BEGIN ATOMIC INSERT INTO dst VALUES (insert_value.code); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_body"
+    },
+    {
+      "sql": "SELECT insert_value(21)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "insert_value"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified_call"
+    },
+    {
+      "sql": "CREATE FUNCTION empty_source() RETURNS void LANGUAGE SQL BEGIN ATOMIC INSERT INTO dst VALUES (dst.code); END",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"dst\"",
+        "detail": "There is an entry for table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_routine"
+    },
+    {
+      "sql": "CREATE FUNCTION missing_source() RETURNS void LANGUAGE SQL AS $$ INSERT INTO dst VALUES (dst.code) $$",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"dst\"",
+        "detail": "There is an entry for table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_string"
+    },
+    {
+      "sql": "SELECT * FROM dst ORDER BY code",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "code",
+            "extra"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "3",
+              null
+            ],
+            [
+              "17",
+              null
+            ],
+            [
+              "21",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "final"
+    }
+  ]
+}

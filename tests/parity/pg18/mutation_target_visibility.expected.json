@@ -1,0 +1,584 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE tv (id integer PRIMARY KEY, payload text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "target"
+    },
+    {
+      "sql": "CREATE TABLE sv (sid integer PRIMARY KEY, data text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "source"
+    },
+    {
+      "sql": "SELECT absent.id",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"absent\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "absent"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id\" does not exist",
+        "detail": "There is a column named \"id\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_0"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (tv.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_1"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (public.tv.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_2"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES ((SELECT id))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id\" does not exist",
+        "detail": "There is a column named \"id\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_3"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES ((SELECT tv.id))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_4"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES ((SELECT tv.id FROM tv))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23502",
+        "message": "null value in column \"id\" of relation \"tv\" violates not-null constraint",
+        "detail": "Failing row contains (null, null).",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_5"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (absent.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"absent\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_6"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (lower(payload)::integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"payload\" does not exist",
+        "detail": "There is a column named \"payload\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "values_7"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (1), (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id\" does not exist",
+        "detail": "There is a column named \"id\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "multi"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (1), (tv.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "multi_qualified"
+    },
+    {
+      "sql": "INSERT INTO tv SELECT id",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id\" does not exist",
+        "detail": "There is a column named \"id\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "select"
+    },
+    {
+      "sql": "INSERT INTO tv SELECT tv.id",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "select_qualified"
+    },
+    {
+      "sql": "INSERT INTO tv AS dst VALUES (dst.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"dst\"",
+        "detail": "There is an entry for table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias"
+    },
+    {
+      "sql": "INSERT INTO tv AS dst VALUES (tv.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_old"
+    },
+    {
+      "sql": "INSERT INTO tv AS dst VALUES (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id\" does not exist",
+        "detail": "There is a column named \"id\" in table \"dst\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "alias_col"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (tv.other)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown_col"
+    },
+    {
+      "sql": "INSERT INTO tv(id) VALUES (1, payload)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"payload\" does not exist",
+        "detail": "There is a column named \"payload\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "extra"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (tv)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"tv\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "from_own_row"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (1,'one') RETURNING tv.id",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "add"
+    },
+    {
+      "sql": "INSERT INTO tv VALUES (1,'change') ON CONFLICT (id) DO UPDATE SET payload = tv.payload || excluded.payload RETURNING id, payload",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "payload"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "onechange"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "update"
+    },
+    {
+      "sql": "INSERT INTO sv VALUES (2,'two')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "load"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"id\" does not exist",
+        "detail": "There is a column named \"id\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_target_0"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (tv.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_target_1"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES ((SELECT tv.id))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_target_2"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (payload::integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"payload\" does not exist",
+        "detail": "There is a column named \"payload\" in table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_target_3"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED THEN INSERT VALUES (sv.sid)",
+      "command_tags": [
+        "MERGE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "merge_target_4"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = data",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "column \"data\" does not exist",
+        "detail": "There is a column named \"data\" in table \"sv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_source_0"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = sv.data",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"sv\"",
+        "detail": "There is an entry for table \"sv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_source_1"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = (SELECT sv.data)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"sv\"",
+        "detail": "There is an entry for table \"sv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_source_2"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE THEN UPDATE SET payload = tv.payload",
+      "command_tags": [
+        "MERGE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "merge_source_3"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED AND tv.id>0 THEN DO NOTHING",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"tv\"",
+        "detail": "There is an entry for table \"tv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_target_condition"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN NOT MATCHED BY SOURCE AND sv.sid>0 THEN DELETE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"sv\"",
+        "detail": "There is an entry for table \"sv\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_source_condition"
+    },
+    {
+      "sql": "MERGE INTO tv AS dest USING sv AS src ON dest.id=src.sid WHEN NOT MATCHED THEN INSERT VALUES (dest.id)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "invalid reference to FROM-clause entry for table \"dest\"",
+        "detail": "There is an entry for table \"dest\", but it cannot be referenced from this part of the query.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "merge_alias"
+    },
+    {
+      "sql": "MERGE INTO tv USING sv ON tv.id=sv.sid WHEN MATCHED THEN UPDATE SET payload=sv.data WHEN NOT MATCHED THEN INSERT VALUES (sv.sid,sv.data)",
+      "command_tags": [
+        "MERGE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "valid"
+    },
+    {
+      "sql": "SELECT * FROM tv ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "payload"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "onechange"
+            ],
+            [
+              "2",
+              "two"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "final"
+    }
+  ]
+}
