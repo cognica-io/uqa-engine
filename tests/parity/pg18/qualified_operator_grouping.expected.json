@@ -111,7 +111,7 @@
         }
       ],
       "notices": [],
-      "id": "text"
+      "id": "reopen"
     },
     {
       "sql": "SELECT pg_get_viewdef('math_view'::regclass,false)",
