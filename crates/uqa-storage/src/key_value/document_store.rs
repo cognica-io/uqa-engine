@@ -156,6 +156,25 @@ impl DocumentStore for KeyValueDocumentStore {
         self.mutate(|view, batch, owner| put_document(batch, view.table, owner, id, document))
     }
 
+    fn visible_tuple_location(
+        &self,
+        id: DocId,
+        scan: crate::document_store::TupleScan,
+    ) -> StorageBackendResult<Option<crate::TupleLocation>> {
+        self.read(|view| {
+            let mut location = None;
+            view.read
+                .visit_value(&document_key(view.table, id)?, &mut |record| {
+                    location = record
+                        .map(|bytes| super::codec::document_location(bytes, scan))
+                        .transpose()?
+                        .flatten();
+                    Ok(())
+                })?;
+            Ok(location)
+        })
+    }
+
     fn get_stored(&self, id: DocId) -> StorageBackendResult<Option<StoredDocument>> {
         self.read(|view| view.get(id))
     }

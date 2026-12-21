@@ -131,6 +131,11 @@ impl NativeDocumentRead<'_> {
                 .map_or(ValueRef::Null, |command| {
                     ValueRef::Integer(i64::from(command))
                 }),
+            metadata
+                .index_root_offset()
+                .map_or(ValueRef::Null, |offset| {
+                    ValueRef::Integer(i64::from(offset))
+                }),
         );
         if unused {
             self.snapshot

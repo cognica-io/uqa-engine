@@ -74,6 +74,10 @@ fn encoded_native_rows_keep_binary_fields_and_tuple_metadata_through_durable_rec
     for mode in 0..4 {
         let path = directory.path().join(format!("native-codec-{mode}.db"));
         let control = StorageReadControl::with_limit(1 << 22);
+        let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX)
+            .with_tuple_location(uqa_storage::TupleLocation::new(7, 11).unwrap())
+            .with_index_root_offset(2)
+            .unwrap();
         let (records, receipt) = {
             let connection = connection(&path, mode);
             let catalog = Catalog::open(connection.clone()).unwrap();
@@ -85,13 +89,7 @@ fn encoded_native_rows_keep_binary_fields_and_tuple_metadata_through_durable_rec
                 ("count".to_owned(), Value::Int(i64::MAX)),
             ]);
             documents
-                .put_stored(
-                    17,
-                    StoredDocument::with_metadata(
-                        fields.clone(),
-                        DocumentMetadata::with_tuple_xmin(u32::MAX),
-                    ),
-                )
+                .put_stored(17, StoredDocument::with_metadata(fields.clone(), metadata))
                 .unwrap();
             let persistence = SQLiteRecordStore::new(&connection).unwrap();
             let records = source_records(&connection, persistence.database_id(), &control);
@@ -105,7 +103,7 @@ fn encoded_native_rows_keep_binary_fields_and_tuple_metadata_through_durable_rec
                 assert!(before.get(record.key(), &control).unwrap().is_none());
             }
             let stored = documents.get_stored(17).unwrap().unwrap();
-            assert_eq!(stored.metadata().tuple_xmin(), Some(u32::MAX));
+            assert_eq!(stored.metadata(), metadata);
             assert_eq!(stored.fields(), &fields);
             (records, receipt)
         };
