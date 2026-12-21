@@ -32,6 +32,10 @@ pub(super) fn structured<'a>(
             )?;
             record.insert("Node Type", Property::Text(node.kind))?;
             measurements::properties(&mut record, node.metrics, settings.timing)?;
+            if let Some(projection) = node.projection {
+                record.insert("Index-only Rows", Property::Unsigned(projection.index_rows))?;
+                record.insert("Heap Fetches", Property::Unsigned(projection.heap_fetches))?;
+            }
             if settings.buffers {
                 buffers::properties(&mut record, node.io.temporary, io_timing)?;
             }
@@ -52,6 +56,13 @@ pub(super) fn append_text(
     for (index, node) in nodes.iter().enumerate() {
         let _ = write!(text, "\n  [{index}] {}", node.kind);
         measurements::append_text(text, node.metrics, settings.timing)?;
+        if let Some(projection) = node.projection {
+            let _ = write!(
+                text,
+                "\n    Index-only Rows: {}\n    Heap Fetches: {}",
+                projection.index_rows, projection.heap_fetches
+            );
+        }
         if settings.buffers {
             buffers::append_text(text, node.io.temporary, "    ")?;
         }
@@ -69,6 +80,7 @@ mod tests {
     fn node_buffers_keep_operation_totals_and_independent_clock_visibility() {
         let nodes = [
             ExplainNodeExecution {
+                projection: None,
                 kind: "Spilled Scan",
                 io: uqa_core::io_usage::IOUsage {
                     temporary: uqa_core::io_usage::BlockUsage {
@@ -87,6 +99,7 @@ mod tests {
                 },
             },
             ExplainNodeExecution {
+                projection: None,
                 kind: "Empty Scan",
                 io: uqa_core::io_usage::IOUsage::default(),
                 metrics: ExplainNodeMetrics::default(),
@@ -147,6 +160,7 @@ mod tests {
     fn every_format_reports_the_same_instance_cycles_and_timing_visibility() {
         let nodes = [
             ExplainNodeExecution {
+                projection: None,
                 kind: "Relation Scan",
                 io: uqa_core::io_usage::IOUsage::default(),
                 metrics: ExplainNodeMetrics {
@@ -157,6 +171,7 @@ mod tests {
                 },
             },
             ExplainNodeExecution {
+                projection: None,
                 kind: "Unpulled Scan",
                 io: uqa_core::io_usage::IOUsage::default(),
                 metrics: ExplainNodeMetrics::default(),

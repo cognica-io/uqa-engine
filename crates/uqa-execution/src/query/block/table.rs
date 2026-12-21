@@ -211,36 +211,14 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         }
     };
 
-    let source_projection = if let Some(source) = stmt.from.as_ref() {
-        context
-            .planning
-            .column_prune_with_filter(stmt, source, physical_filter.as_ref(), ctes, Some(schema))?
-            .and_then(|prune| prune.get(qualifier).cloned())
-    } else {
-        None
-    };
-    let metadata_projection = source_projection
-        .as_ref()
-        .map(SourceProjection::metadata)
-        .unwrap_or_default();
-    let bound_columns = match stmt.from.as_ref() {
-        Some(uqa_sql::plan::SourcePlan::Table { bound_columns, .. }) => bound_columns.as_deref(),
-        _ => None,
-    };
-    let table_columns = uqa_sql::semantics::bound_source_column_names(
-        table_snapshot
-            .columns
-            .iter()
-            .map(|column| column.name.clone())
-            .collect(),
-        bound_columns,
+    let (source_schema, metadata_projection) = read_projection(
+        context,
+        stmt,
+        bound_relation,
+        ctes,
+        table_snapshot,
+        physical_filter.as_ref(),
     )?;
-    let source_schema = selected_source_columns(
-        table_columns,
-        source_projection.as_ref(),
-        schema,
-        open_document,
-    );
 
     if let Some(facet_fields) = facet_projection_fields(&stmt.projections)? {
         let execution = FacetExecution {
@@ -396,12 +374,13 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
         });
     // An access path that yields row identities needs the documents only for the projected fields. When the table's indexes hold all of them, the rows are projected from the index entries. A row-locking read and a pinned recheck read the current documents.
     let index_only = pending.is_some()
-        && lock_origin.is_none()
-        && recheck_pins.is_none()
-        && context
-            .scans
-            .tables
-            .index_holds_fields(table, &table_state, &source_schema)?;
+        && can_project_index(
+            context.scans.tables,
+            table,
+            &table_state,
+            &source_schema,
+            ctes.lock_identities.emit,
+        )?;
     let statistics = context
         .scans
         .tables
@@ -434,17 +413,20 @@ pub fn run_single_table_select_output<'a, S: Clone + Send + Sync + 'static>(
     } else {
         source
     };
-    let source = crate::query::scored_input::defer_entries(
-        source,
-        pending,
-        cutoff.filter(|_| score_bearing_filter),
-        recheck_pins,
-    )?;
-    let source = context
-        .scans
-        .runtime
-        .diagnostics
-        .observe(source, "Relation Scan")?;
+    let diagnostics = context.scans.runtime.diagnostics;
+    let build = |observation| {
+        crate::query::scored_input::defer_entries(
+            source.with_projection_observation(observation),
+            pending,
+            cutoff.filter(|_| score_bearing_filter),
+            recheck_pins,
+        )
+    };
+    let source = if index_only {
+        diagnostics.observe_index_projection(build)?
+    } else {
+        diagnostics.observe(build(None)?, crate::query::diagnostics::RELATION_SCAN)?
+    };
     let (source, columns) = crate::physical::construction::OperatorBuild::run(source, |source| {
         expand_from_star_columns(
             projection_columns(&stmt.projections),
@@ -581,3 +563,62 @@ fn selected_source_columns(
 
 #[cfg(test)]
 mod tests;
+
+pub(super) fn read_projection<S: Clone + Send + Sync + 'static>(
+    context: &SourceContext<'_, S>,
+    stmt: &QueryBlockPlan,
+    bound: BoundSingleRelation<'_>,
+    ctes: &CTEScope<S>,
+    table: &crate::catalog::CatalogTableSnapshot,
+    physical_filter: Option<&ScalarExpr>,
+) -> Result<
+    (
+        Vec<String>,
+        uqa_sql::plan::source_projection::RelationMetadataProjection,
+    ),
+    SQLError,
+> {
+    let qualifier = bound.relation.qualifier;
+    let schema = bound.schema;
+    let columns = &table.columns;
+    let open_document = columns.is_empty() && !table.columns_declared;
+    let source_projection = if let Some(source) = stmt.from.as_ref() {
+        context
+            .planning
+            .column_prune_with_filter(stmt, source, physical_filter, ctes, Some(schema))?
+            .and_then(|prune| prune.get(qualifier).cloned())
+    } else {
+        None
+    };
+    let metadata_projection = source_projection
+        .as_ref()
+        .map(SourceProjection::metadata)
+        .unwrap_or_default();
+    let bound_columns = match stmt.from.as_ref() {
+        Some(uqa_sql::plan::SourcePlan::Table { bound_columns, .. }) => bound_columns.as_deref(),
+        _ => None,
+    };
+    let table_columns = uqa_sql::semantics::bound_source_column_names(
+        columns.iter().map(|column| column.name.clone()).collect(),
+        bound_columns,
+    )?;
+    let source_schema = selected_source_columns(
+        table_columns,
+        source_projection.as_ref(),
+        schema,
+        open_document,
+    );
+
+    Ok((source_schema, metadata_projection))
+}
+
+pub(super) fn can_project_index(
+    reads: &dyn crate::query::table_read::QueryTableAccess,
+    table: &str,
+    state: &std::sync::Arc<dyn crate::query::table_read::TableRead>,
+    fields: &[String],
+    locking: bool,
+) -> Result<bool, SQLError> {
+    // A recheck pin can only be installed on a read with a lock origin.
+    Ok(!locking && reads.index_holds_fields(table, state, fields)?)
+}

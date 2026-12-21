@@ -218,7 +218,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         settings: &ExplainSettings,
         planning: Planning,
     ) -> Result<SQLResult, SQLError> {
-        if let UnifiedPlan::Query(query) = body {
+        let mut query_scope = if let UnifiedPlan::Query(query) = body {
             let ctes = self
                 .context
                 .queries
@@ -229,7 +229,10 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                 self.params,
                 &ctes,
             )?;
-        }
+            Some((query, ctes))
+        } else {
+            None
+        };
         if let UnifiedPlan::Command(command) = body {
             crate::mutation::routine_calls::explain(
                 &self.context.mutations.mutation_initialization_context(),
@@ -268,6 +271,16 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         };
         let (shown, shown_memory) = shown.into_parts();
         let (mut physical, physical_memory) = physical.into_parts();
+        if let Some((query, scope)) = query_scope.as_mut() {
+            physical.scan = crate::query::block::relation_scan(
+                &self.context.queries.query_context().source,
+                query,
+                self.params,
+                scope,
+                settings.verbose,
+                &control,
+            )?;
+        }
         physical.settings = shown;
         let (estimates, estimate_memory) = estimates.into_parts();
         physical.estimate = estimates.first().map(|node| node.estimate);
