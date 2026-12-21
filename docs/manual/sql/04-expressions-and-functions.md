@@ -75,6 +75,8 @@ Expansion selects each live field in declaration order. Two fields can have the 
 
 Each selection can evaluate the expression separately. For a volatile function, use a `LATERAL` source and select its columns to share one invocation per input row. Stored views and SQL-standard function bodies retain the selected fields and their output labels when an attribute is renamed. Adding a column later does not extend a stored row constructor.
 
+When rendering a stored query, UQA assigns distinct aliases to ranges and fields that would otherwise collide. For example, a subquery with the fields `x`, `x`, `x_1` can appear as `unnamed_subquery(x, x_1, x_1_1)`. An outer reference to the third field then reads `x_1_1 AS x_1`. A whole table row keeps its named composite type even with column aliases. A whole join row has the anonymous type `record` regardless of the types of its input tables.
+
 A noncomposite value reports `42809`. A star in a scalar context such as a function argument reports `0A000` with `row expansion via "*" is not supported here`.
 
 ```sql execute

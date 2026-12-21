@@ -1,0 +1,1322 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE t1(a int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t1"
+    },
+    {
+      "sql": "CREATE TABLE t2(b int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "t2"
+    },
+    {
+      "sql": "INSERT INTO t1 VALUES(1)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "a"
+    },
+    {
+      "sql": "INSERT INTO t2 VALUES(2)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "b"
+    },
+    {
+      "sql": "CREATE VIEW vd AS SELECT x_1 FROM (SELECT 1 AS x, 2 AS x, 3 AS x_1)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vd"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vd'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT x_1_1 AS x_1\n   FROM ( SELECT 1 AS x,\n            2 AS x,\n            3 AS x_1) unnamed_subquery(x, x_1, x_1_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vddef"
+    },
+    {
+      "sql": "SELECT * FROM vd",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x_1"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vdrows"
+    },
+    {
+      "sql": "CREATE VIEW vc AS WITH pairs AS (SELECT 1 AS x,2 AS x,3 AS x_1) SELECT x_1 FROM pairs",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vc"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vc'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " WITH pairs AS (\n         SELECT 1 AS x,\n            2 AS x,\n            3 AS x_1\n        )\n SELECT x_1_1 AS x_1\n   FROM pairs pairs(x, x_1, x_1_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vcdef"
+    },
+    {
+      "sql": "SELECT * FROM vc",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x_1"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vcrows"
+    },
+    {
+      "sql": "CREATE VIEW vvals AS SELECT column1 FROM (VALUES (42))",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vvals"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vvals'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT column1\n   FROM ( VALUES (42)) unnamed_subquery;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vvalsdef"
+    },
+    {
+      "sql": "SELECT * FROM vvals",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "column1"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vvalsrows"
+    },
+    {
+      "sql": "CREATE VIEW vplain AS SELECT x_1 FROM (SELECT 1 AS x,2 AS x,3 AS x_1) s",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vplain"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vplain'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT x_1_1 AS x_1\n   FROM ( SELECT 1 AS x,\n            2 AS x,\n            3 AS x_1) s(x, x_1, x_1_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vplaindef"
+    },
+    {
+      "sql": "SELECT * FROM vplain",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x_1"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vplainrows"
+    },
+    {
+      "sql": "CREATE VIEW vduo AS SELECT x_1, y_1 FROM (SELECT 1 AS x,2 AS x,3 AS x_1) CROSS JOIN (SELECT 4 AS y,5 AS y,6 AS y_1)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vduo"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vduo'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT unnamed_subquery.x_1_1 AS x_1,\n    unnamed_subquery_1.y_1_1 AS y_1\n   FROM (( SELECT 1 AS x,\n            2 AS x,\n            3 AS x_1) unnamed_subquery(x, x_1, x_1_1)\n     CROSS JOIN ( SELECT 4 AS y,\n            5 AS y,\n            6 AS y_1) unnamed_subquery_1(y, y_1, y_1_1));"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vduodef"
+    },
+    {
+      "sql": "SELECT * FROM vduo",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x_1",
+            "y_1"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "3",
+              "6"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vduorows"
+    },
+    {
+      "sql": "CREATE FUNCTION joined_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT j FROM (t1 CROSS JOIN t2) j; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "joined_row"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('joined_row()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.joined_row()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT j.*::record AS j\n    FROM (t1\n      CROSS JOIN t2) j;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joined_rowdef"
+    },
+    {
+      "sql": "SELECT joined_row()::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "joined_row"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(1,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "joined_rowrows"
+    },
+    {
+      "sql": "CREATE FUNCTION self_joined() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT j FROM (t1 x JOIN t1 y ON x.a = y.a) j; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "self_joined"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('self_joined()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.self_joined()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT j.*::record AS j\n    FROM (t1 x\n      JOIN t1 y ON ((x.a = y.a))) j(a, a_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "self_joineddef"
+    },
+    {
+      "sql": "SELECT self_joined()::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "self_joined"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(1,1)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "self_joinedrows"
+    },
+    {
+      "sql": "CREATE FUNCTION aliased_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT t FROM t1 t(z); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "aliased_row"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('aliased_row()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.aliased_row()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT t.*::t1 AS t\n    FROM t1 t(z);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliased_rowdef"
+    },
+    {
+      "sql": "SELECT aliased_row()::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "aliased_row"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(1)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliased_rowrows"
+    },
+    {
+      "sql": "CREATE FUNCTION unnamed_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s FROM (SELECT 1 AS x,2 AS x) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unnamed_row"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('unnamed_row()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.unnamed_row()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT s.*::record AS s\n    FROM ( SELECT 1 AS x,\n             2 AS x) s(x, x_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unnamed_rowdef"
+    },
+    {
+      "sql": "SELECT unnamed_row()::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unnamed_row"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(1,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unnamed_rowrows"
+    },
+    {
+      "sql": "CREATE FUNCTION cte_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC WITH pairs AS (SELECT 1 AS x,2 AS x) SELECT pairs FROM pairs; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cte_row"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('cte_row()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.cte_row()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n WITH pairs AS (\n          SELECT 1 AS x,\n             2 AS x\n         )\n  SELECT pairs.*::record AS pairs\n    FROM pairs pairs(x, x_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cte_rowdef"
+    },
+    {
+      "sql": "SELECT cte_row()::text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "cte_row"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "(1,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cte_rowrows"
+    },
+    {
+      "sql": "CREATE VIEW vbefore AS SELECT a, x FROM t1 unnamed_subquery CROSS JOIN (SELECT 1 AS x)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vbefore"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vbefore'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT unnamed_subquery.a,\n    unnamed_subquery_1.x\n   FROM (t1 unnamed_subquery\n     CROSS JOIN ( SELECT 1 AS x) unnamed_subquery_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vbeforedef"
+    },
+    {
+      "sql": "SELECT * FROM vbefore",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vbeforerows"
+    },
+    {
+      "sql": "CREATE VIEW vafter AS SELECT x, a FROM (SELECT 1 AS x) CROSS JOIN t1 unnamed_subquery",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vafter"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vafter'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT unnamed_subquery.x,\n    unnamed_subquery_1.a\n   FROM (( SELECT 1 AS x) unnamed_subquery\n     CROSS JOIN t1 unnamed_subquery_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vafterdef"
+    },
+    {
+      "sql": "SELECT * FROM vafter",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "a"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vafterrows"
+    },
+    {
+      "sql": "CREATE VIEW vpair AS SELECT column1, x FROM (VALUES (1)) CROSS JOIN (SELECT 2 AS x)",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vpair"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vpair'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT unnamed_subquery.column1,\n    unnamed_subquery_1.x\n   FROM (( VALUES (1)) unnamed_subquery\n     CROSS JOIN ( SELECT 2 AS x) unnamed_subquery_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vpairdef"
+    },
+    {
+      "sql": "SELECT * FROM vpair",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "column1",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vpairrows"
+    },
+    {
+      "sql": "CREATE VIEW vnested AS SELECT a, (SELECT x FROM (SELECT 1 AS x)) AS b FROM t1 unnamed_subquery",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vnested"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vnested'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT a,\n    ( SELECT unnamed_subquery_1.x\n           FROM ( SELECT 1 AS x) unnamed_subquery_1) AS b\n   FROM t1 unnamed_subquery;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vnesteddef"
+    },
+    {
+      "sql": "SELECT * FROM vnested",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vnestedrows"
+    },
+    {
+      "sql": "CREATE VIEW vstage AS SELECT x, y FROM ((SELECT 1 AS x) CROSS JOIN (SELECT 2 AS y)) jj",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vstage"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vstage'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT jj.x,\n    jj.y\n   FROM (( SELECT 1 AS x) unnamed_subquery\n     CROSS JOIN ( SELECT 2 AS y) unnamed_subquery_1) jj;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vstagedef"
+    },
+    {
+      "sql": "SELECT * FROM vstage",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vstagerows"
+    },
+    {
+      "sql": "CREATE VIEW vcommon AS SELECT z.a FROM (t1 AS x JOIN t1 AS y USING (a)) z",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vcommon"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vcommon'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT z.a\n   FROM (t1 x\n     JOIN t1 y USING (a)) z;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vcommondef"
+    },
+    {
+      "sql": "SELECT * FROM vcommon",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vcommonrows"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW vmat AS SELECT x_1 FROM (SELECT 1 AS x, 2 AS x, 3 AS x_1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "vmat"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vmat'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT x_1_1 AS x_1\n   FROM ( SELECT 1 AS x,\n            2 AS x,\n            3 AS x_1) unnamed_subquery(x, x_1, x_1_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vmatdef"
+    },
+    {
+      "sql": "SELECT * FROM vmat",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x_1"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "vmatrows"
+    },
+    {
+      "sql": "SELECT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('joined_row()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.joined_row()\n RETURNS record\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT j.*::record AS j\n    FROM (t1\n      CROSS JOIN t2) j;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_join"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('vd'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT x_1_1 AS x_1\n   FROM ( SELECT 1 AS x,\n            2 AS x,\n            3 AS x_1) unnamed_subquery(x, x_1, x_1_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_derived"
+    },
+    {
+      "sql": "SELECT * FROM vc",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x_1"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_cte"
+    },
+    {
+      "sql": "SELECT * FROM vafter",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "a"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_alias"
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "t1",
+      "sql": "CREATE TABLE t1(a int)"
+    },
+    {
+      "id": "t2",
+      "sql": "CREATE TABLE t2(b int)"
+    },
+    {
+      "id": "a",
+      "sql": "INSERT INTO t1 VALUES(1)"
+    },
+    {
+      "id": "b",
+      "sql": "INSERT INTO t2 VALUES(2)"
+    },
+    {
+      "id": "vd",
+      "sql": "CREATE VIEW vd AS SELECT x_1 FROM (SELECT 1 AS x, 2 AS x, 3 AS x_1)"
+    },
+    {
+      "id": "vddef",
+      "sql": "SELECT pg_get_viewdef('vd'::regclass)"
+    },
+    {
+      "id": "vdrows",
+      "sql": "SELECT * FROM vd"
+    },
+    {
+      "id": "vc",
+      "sql": "CREATE VIEW vc AS WITH pairs AS (SELECT 1 AS x,2 AS x,3 AS x_1) SELECT x_1 FROM pairs"
+    },
+    {
+      "id": "vcdef",
+      "sql": "SELECT pg_get_viewdef('vc'::regclass)"
+    },
+    {
+      "id": "vcrows",
+      "sql": "SELECT * FROM vc"
+    },
+    {
+      "id": "vvals",
+      "sql": "CREATE VIEW vvals AS SELECT column1 FROM (VALUES (42))"
+    },
+    {
+      "id": "vvalsdef",
+      "sql": "SELECT pg_get_viewdef('vvals'::regclass)"
+    },
+    {
+      "id": "vvalsrows",
+      "sql": "SELECT * FROM vvals"
+    },
+    {
+      "id": "vplain",
+      "sql": "CREATE VIEW vplain AS SELECT x_1 FROM (SELECT 1 AS x,2 AS x,3 AS x_1) s"
+    },
+    {
+      "id": "vplaindef",
+      "sql": "SELECT pg_get_viewdef('vplain'::regclass)"
+    },
+    {
+      "id": "vplainrows",
+      "sql": "SELECT * FROM vplain"
+    },
+    {
+      "id": "vduo",
+      "sql": "CREATE VIEW vduo AS SELECT x_1, y_1 FROM (SELECT 1 AS x,2 AS x,3 AS x_1) CROSS JOIN (SELECT 4 AS y,5 AS y,6 AS y_1)"
+    },
+    {
+      "id": "vduodef",
+      "sql": "SELECT pg_get_viewdef('vduo'::regclass)"
+    },
+    {
+      "id": "vduorows",
+      "sql": "SELECT * FROM vduo"
+    },
+    {
+      "id": "joined_row",
+      "sql": "CREATE FUNCTION joined_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT j FROM (t1 CROSS JOIN t2) j; END"
+    },
+    {
+      "id": "joined_rowdef",
+      "sql": "SELECT pg_get_functiondef('joined_row()'::regprocedure)"
+    },
+    {
+      "id": "joined_rowrows",
+      "sql": "SELECT joined_row()::text"
+    },
+    {
+      "id": "self_joined",
+      "sql": "CREATE FUNCTION self_joined() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT j FROM (t1 x JOIN t1 y ON x.a = y.a) j; END"
+    },
+    {
+      "id": "self_joineddef",
+      "sql": "SELECT pg_get_functiondef('self_joined()'::regprocedure)"
+    },
+    {
+      "id": "self_joinedrows",
+      "sql": "SELECT self_joined()::text"
+    },
+    {
+      "id": "aliased_row",
+      "sql": "CREATE FUNCTION aliased_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT t FROM t1 t(z); END"
+    },
+    {
+      "id": "aliased_rowdef",
+      "sql": "SELECT pg_get_functiondef('aliased_row()'::regprocedure)"
+    },
+    {
+      "id": "aliased_rowrows",
+      "sql": "SELECT aliased_row()::text"
+    },
+    {
+      "id": "unnamed_row",
+      "sql": "CREATE FUNCTION unnamed_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC SELECT s FROM (SELECT 1 AS x,2 AS x) s; END"
+    },
+    {
+      "id": "unnamed_rowdef",
+      "sql": "SELECT pg_get_functiondef('unnamed_row()'::regprocedure)"
+    },
+    {
+      "id": "unnamed_rowrows",
+      "sql": "SELECT unnamed_row()::text"
+    },
+    {
+      "id": "cte_row",
+      "sql": "CREATE FUNCTION cte_row() RETURNS record LANGUAGE SQL BEGIN ATOMIC WITH pairs AS (SELECT 1 AS x,2 AS x) SELECT pairs FROM pairs; END"
+    },
+    {
+      "id": "cte_rowdef",
+      "sql": "SELECT pg_get_functiondef('cte_row()'::regprocedure)"
+    },
+    {
+      "id": "cte_rowrows",
+      "sql": "SELECT cte_row()::text"
+    },
+    {
+      "id": "vbefore",
+      "sql": "CREATE VIEW vbefore AS SELECT a, x FROM t1 unnamed_subquery CROSS JOIN (SELECT 1 AS x)"
+    },
+    {
+      "id": "vbeforedef",
+      "sql": "SELECT pg_get_viewdef('vbefore'::regclass)"
+    },
+    {
+      "id": "vbeforerows",
+      "sql": "SELECT * FROM vbefore"
+    },
+    {
+      "id": "vafter",
+      "sql": "CREATE VIEW vafter AS SELECT x, a FROM (SELECT 1 AS x) CROSS JOIN t1 unnamed_subquery"
+    },
+    {
+      "id": "vafterdef",
+      "sql": "SELECT pg_get_viewdef('vafter'::regclass)"
+    },
+    {
+      "id": "vafterrows",
+      "sql": "SELECT * FROM vafter"
+    },
+    {
+      "id": "vpair",
+      "sql": "CREATE VIEW vpair AS SELECT column1, x FROM (VALUES (1)) CROSS JOIN (SELECT 2 AS x)"
+    },
+    {
+      "id": "vpairdef",
+      "sql": "SELECT pg_get_viewdef('vpair'::regclass)"
+    },
+    {
+      "id": "vpairrows",
+      "sql": "SELECT * FROM vpair"
+    },
+    {
+      "id": "vnested",
+      "sql": "CREATE VIEW vnested AS SELECT a, (SELECT x FROM (SELECT 1 AS x)) AS b FROM t1 unnamed_subquery"
+    },
+    {
+      "id": "vnesteddef",
+      "sql": "SELECT pg_get_viewdef('vnested'::regclass)"
+    },
+    {
+      "id": "vnestedrows",
+      "sql": "SELECT * FROM vnested"
+    },
+    {
+      "id": "vstage",
+      "sql": "CREATE VIEW vstage AS SELECT x, y FROM ((SELECT 1 AS x) CROSS JOIN (SELECT 2 AS y)) jj"
+    },
+    {
+      "id": "vstagedef",
+      "sql": "SELECT pg_get_viewdef('vstage'::regclass)"
+    },
+    {
+      "id": "vstagerows",
+      "sql": "SELECT * FROM vstage"
+    },
+    {
+      "id": "vcommon",
+      "sql": "CREATE VIEW vcommon AS SELECT z.a FROM (t1 AS x JOIN t1 AS y USING (a)) z"
+    },
+    {
+      "id": "vcommondef",
+      "sql": "SELECT pg_get_viewdef('vcommon'::regclass)"
+    },
+    {
+      "id": "vcommonrows",
+      "sql": "SELECT * FROM vcommon"
+    },
+    {
+      "id": "vmat",
+      "sql": "CREATE MATERIALIZED VIEW vmat AS SELECT x_1 FROM (SELECT 1 AS x, 2 AS x, 3 AS x_1)"
+    },
+    {
+      "id": "vmatdef",
+      "sql": "SELECT pg_get_viewdef('vmat'::regclass)"
+    },
+    {
+      "id": "vmatrows",
+      "sql": "SELECT * FROM vmat"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT 1"
+    },
+    {
+      "id": "read_join",
+      "sql": "SELECT pg_get_functiondef('joined_row()'::regprocedure)"
+    },
+    {
+      "id": "read_derived",
+      "sql": "SELECT pg_get_viewdef('vd'::regclass)"
+    },
+    {
+      "id": "stored_cte",
+      "sql": "SELECT * FROM vc"
+    },
+    {
+      "id": "stored_alias",
+      "sql": "SELECT * FROM vafter"
+    }
+  ]
+}
