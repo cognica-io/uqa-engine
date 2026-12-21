@@ -314,6 +314,7 @@ fn joined_catalog_query() -> QueryPlan {
             deferred_outer_rewrites: Vec::new(),
             privilege_columns: uqa_core::memory::OwnedSet::new(),
             privilege_subqueries: Vec::new(),
+            grouping_targets: Vec::new(),
             windows: Vec::new(),
             projections: vec![
                 ProjectionPlan {

@@ -95,6 +95,8 @@ Duplicate or missing `USING` names, ambiguous common input names, and unsupporte
 
 An alias after a parenthesized join names the complete shaped output and hides every input relation and `USING` alias from the enclosing query level. Its optional column aliases apply positionally after `USING` or `NATURAL` has placed merged columns first, may rename only an initial prefix, and are visible to later joins and LATERAL sources.
 
+Inside the join, an `ON` condition still uses the input names. For a stored view, `pg_get_viewdef` preserves these references even when the join reuses an input alias. It also keeps the two sides of each `USING` key aligned. For example, a subquery with columns `x, x, x_1` joined on `x_1` prints the columns as `x, x_2, x_1` so the third column remains the key.
+
 ```sql execute
 SELECT joined.joined_id, joined.left_value, joined.right_value
 FROM ((VALUES (1, 'left')) AS l(id, left_value)
@@ -351,6 +353,14 @@ ORDER BY shifted;
 ```
 
 HAVING reads the complete computed group value. A grouping-set key omitted from the selected set is NULL as a whole expression, even when that set includes one of the key's input columns; aggregate arguments still evaluate against the original input rows. Ordering by an output position preserves independent columns when output labels repeat.
+
+Numbered grouping keys refer to the output positions after expanding stars. Two targets can evaluate to the same value and belong to different grouping sets. In the following query the subtotal retains the first field and returns NULL for the second. The empty set returns NULL for both fields.
+
+```sql execute
+SELECT (ROW(2, 2)).*, count(*)
+GROUP BY GROUPING SETS ((1, 2), (1), ())
+ORDER BY 1, 2;
+```
 
 `GROUP BY DISTINCT` removes duplicate grouping sets after expanding `GROUPING SETS`, `ROLLUP`, and `CUBE`; `GROUP BY ALL` retains their multiplicity. Grouping-set identity is computed after resolving aliases, column references, and no-op casts, ignores key order and repeated keys, and keeps expressions with different analyzed types or operators distinct.
 

@@ -1,0 +1,1313 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE duo AS (a integer,b integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "duo"
+    },
+    {
+      "sql": "CREATE TYPE triple AS (a integer,b integer,c integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "trio"
+    },
+    {
+      "sql": "CREATE TYPE quad AS (a integer,b integer,c integer,d integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "quad"
+    },
+    {
+      "sql": "CREATE TYPE wrapper AS (x duo, y integer)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "CREATE FUNCTION fields_0() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*)::duo FROM (SELECT 3 AS a,4 AS b) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_0"
+    },
+    {
+      "sql": "SELECT fields_0()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "fields_0"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(3,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_0"
+    },
+    {
+      "sql": "CREATE FUNCTION fields_1() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW((s).*)::duo FROM (SELECT 3 AS a,4 AS b) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_1"
+    },
+    {
+      "sql": "SELECT fields_1()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "fields_1"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(3,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_1"
+    },
+    {
+      "sql": "CREATE FUNCTION fields_2() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.a,s.b)::duo FROM (SELECT 3 AS a,4 AS b) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "define_2"
+    },
+    {
+      "sql": "SELECT fields_2()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "fields_2"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(3,4)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_2"
+    },
+    {
+      "sql": "CREATE FUNCTION dup_0() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*)::duo FROM (SELECT 5 AS a,6 AS a) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dup_0"
+    },
+    {
+      "sql": "SELECT dup_0()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dup_0"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(5,6)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dup_read_0"
+    },
+    {
+      "sql": "CREATE FUNCTION dup_1() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW((s).*)::duo FROM (SELECT 5 AS a,6 AS a) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dup_1"
+    },
+    {
+      "sql": "SELECT dup_1()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dup_1"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(5,6)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dup_read_1"
+    },
+    {
+      "sql": "CREATE FUNCTION tail_duo() RETURNS triple LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*, b + 10)::triple FROM (SELECT 7 AS a,8 AS b) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tail"
+    },
+    {
+      "sql": "SELECT tail_duo()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tail_duo"
+          ],
+          "type_oids": [
+            19486
+          ],
+          "rows": [
+            [
+              "(7,8,18)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "tail_read"
+    },
+    {
+      "sql": "CREATE FUNCTION head_duo() RETURNS triple LANGUAGE SQL BEGIN ATOMIC SELECT ROW(9,(s).*)::triple FROM (VALUES (10,11)) s(x,x); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "head"
+    },
+    {
+      "sql": "SELECT head_duo()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "head_duo"
+          ],
+          "type_oids": [
+            19486
+          ],
+          "rows": [
+            [
+              "(9,10,11)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "head_read"
+    },
+    {
+      "sql": "CREATE FUNCTION both_duos() RETURNS quad LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*,(v).*)::quad FROM (SELECT 12 AS x,13 AS x) s CROSS JOIN (VALUES(14,15)) v(x,x); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "multiple"
+    },
+    {
+      "sql": "SELECT both_duos()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "both_duos"
+          ],
+          "type_oids": [
+            19489
+          ],
+          "rows": [
+            [
+              "(12,13,14,15)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "both_read"
+    },
+    {
+      "sql": "CREATE FUNCTION repeats() RETURNS quad LANGUAGE SQL BEGIN ATOMIC SELECT ROW(s.*,(s).*)::quad FROM (SELECT 16 AS x,17 AS x) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeat"
+    },
+    {
+      "sql": "SELECT repeats()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "repeats"
+          ],
+          "type_oids": [
+            19489
+          ],
+          "rows": [
+            [
+              "(16,17,16,17)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "repeat_read"
+    },
+    {
+      "sql": "CREATE FUNCTION inside_duo() RETURNS wrapper LANGUAGE SQL BEGIN ATOMIC SELECT ROW(ROW(s.*)::duo,20)::wrapper FROM (SELECT 18 AS x,19 AS x) s; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inside"
+    },
+    {
+      "sql": "SELECT inside_duo()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "inside_duo"
+          ],
+          "type_oids": [
+            19492
+          ],
+          "rows": [
+            [
+              "(\"(18,19)\",20)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inside_read"
+    },
+    {
+      "sql": "CREATE FUNCTION copy_duo(p duo) RETURNS duo LANGUAGE SQL RETURN ROW((p).*)::duo",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "param"
+    },
+    {
+      "sql": "SELECT copy_duo(ROW(21,22)::duo)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "copy_duo"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(21,22)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "param_read"
+    },
+    {
+      "sql": "CREATE FUNCTION copy_star(p duo) RETURNS duo LANGUAGE SQL RETURN ROW(p.*)::duo",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "param_star"
+    },
+    {
+      "sql": "SELECT copy_star(ROW(23,24)::duo)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "copy_star"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(23,24)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "param_star_read"
+    },
+    {
+      "sql": "CREATE TABLE vals(a int,b int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "tbl"
+    },
+    {
+      "sql": "INSERT INTO vals VALUES(25,26)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "populate"
+    },
+    {
+      "sql": "CREATE FUNCTION base_duo() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW(v.*)::duo FROM vals v; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "base"
+    },
+    {
+      "sql": "SELECT base_duo()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "base_duo"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(25,26)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "base_read"
+    },
+    {
+      "sql": "ALTER TABLE vals RENAME COLUMN a TO col",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "ALTER TABLE vals ADD COLUMN c int DEFAULT 10",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "add"
+    },
+    {
+      "sql": "SELECT base_duo()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "base_duo"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(25,26)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "post"
+    },
+    {
+      "sql": "CREATE VIEW row_star_view AS SELECT ROW(t.*)::duo AS d FROM (SELECT 27 AS x,28 AS x) t",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT d FROM row_star_view",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "d"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(27,28)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "view_read"
+    },
+    {
+      "sql": "SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 2 AS x) s) q",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_inner"
+    },
+    {
+      "sql": "SELECT (r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 2 AS x) s) q",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_r"
+    },
+    {
+      "sql": "SELECT ((SELECT s FROM (SELECT 1 AS x,2 AS x) s)).*",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "record type has not been registered",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "record_sub"
+    },
+    {
+      "sql": "WITH q AS (SELECT s AS r FROM (SELECT 1 AS x, 2 AS x) s) SELECT (r).* FROM q",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_cte"
+    },
+    {
+      "sql": "SELECT (s::record).* FROM (SELECT 1 AS x,2 AS x) s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_wholecast"
+    },
+    {
+      "sql": "SELECT ROW((s).*) FROM (SELECT 1 AS x, 2 AS x) s",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "row"
+          ],
+          "type_oids": [
+            2249
+          ],
+          "rows": [
+            [
+              "(1,2)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_direct"
+    },
+    {
+      "sql": "SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 'b'::text AS x) s) q",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "b"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_hetero"
+    },
+    {
+      "sql": "SELECT (ROW(s)).f1.* FROM (SELECT 1 AS x, 2 AS x) s",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "record type has not been registered",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "record_anonymous"
+    },
+    {
+      "sql": "CREATE VIEW record_fields(a,b) AS SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 41 AS x,'blue'::text AS x) s) q",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "hetero_view"
+    },
+    {
+      "sql": "CREATE FUNCTION indirect() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 31 AS x,32 AS x) s) q; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "indirect"
+    },
+    {
+      "sql": "CREATE FUNCTION indirect_row() RETURNS duo LANGUAGE SQL BEGIN ATOMIC SELECT ROW((q.r).*)::duo FROM (SELECT s AS r FROM (SELECT 33 AS x,34 AS x) s) q; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "indirect_row"
+    },
+    {
+      "sql": "SELECT * FROM record_fields",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "41",
+              "blue"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "SELECT both_duos()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "both_duos"
+          ],
+          "type_oids": [
+            19489
+          ],
+          "rows": [
+            [
+              "(12,13,14,15)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_both"
+    },
+    {
+      "sql": "SELECT dup_1()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dup_1"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(5,6)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_dup"
+    },
+    {
+      "sql": "SELECT indirect()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indirect"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(31,32)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_desc"
+    },
+    {
+      "sql": "SELECT indirect_row()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indirect_row"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(33,34)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_row"
+    },
+    {
+      "sql": "SELECT d FROM row_star_view",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "d"
+          ],
+          "type_oids": [
+            19483
+          ],
+          "rows": [
+            [
+              "(27,28)"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_view"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('fields_0()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.fields_0()\n RETURNS duo\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(s.a, s.b)::duo AS \"row\"\n    FROM ( SELECT 3 AS a,\n             4 AS b) s;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_fields_0"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('dup_0()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.dup_0()\n RETURNS duo\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(s.a, s.a_1)::duo AS \"row\"\n    FROM ( SELECT 5 AS a,\n             6 AS a) s(a, a_1);\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_dup_0"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('both_duos()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.both_duos()\n RETURNS quad\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(s.x, s.x_1, v.x, v.x_1)::quad AS \"row\"\n    FROM (( SELECT 12 AS x,\n             13 AS x) s(x, x_1)\n      CROSS JOIN ( VALUES (14,15)) v(x, x_1));\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_both_duos"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('indirect()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.indirect()\n RETURNS duo\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT (q.r).x AS x,\n     (q.r).x AS x\n    FROM ( SELECT s.*::record AS r\n            FROM ( SELECT 31 AS x,\n                     32 AS x) s(x, x_1)) q;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_indirect"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('indirect_row()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.indirect_row()\n RETURNS duo\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW((q.r).x, (q.r).x)::duo AS \"row\"\n    FROM ( SELECT s.*::record AS r\n            FROM ( SELECT 33 AS x,\n                     34 AS x) s(x, x_1)) q;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_indirect_row"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('base_duo()'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.base_duo()\n RETURNS duo\n LANGUAGE sql\nBEGIN ATOMIC\n SELECT ROW(v.col, v.b)::duo AS \"row\"\n    FROM vals v;\nEND\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_base_duo"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('row_star_view'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT ROW(x, x_1)::duo AS d\n   FROM ( SELECT 27 AS x,\n            28 AS x) t(x, x_1);"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_row_star_view"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('record_fields'::regclass)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_viewdef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              " SELECT (r).x AS a,\n    (r).x AS b\n   FROM ( SELECT s.*::record AS r\n           FROM ( SELECT 41 AS x,\n                    'blue'::text AS x) s(x, x_1)) q;"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "def_record_fields"
+    }
+  ]
+}

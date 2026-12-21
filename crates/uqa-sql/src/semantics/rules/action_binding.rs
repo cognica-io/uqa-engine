@@ -242,7 +242,8 @@ fn bind_rule_expr_with_scope(
         | Expr::Param(_)
         | Expr::InternalColumn(_)
         | Expr::QualifiedStar(_) => bind_reference_expression(expr, resolver, scope, production)?,
-        Expr::Default
+        Expr::Position(_)
+        | Expr::Default
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::RetainedLiteral(_)

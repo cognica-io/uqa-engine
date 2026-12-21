@@ -18,7 +18,7 @@ projected_struct!(recursive, QueryBlockPlan {
     windows, projections, privilege_columns, from, r#where, compute,
     group_by, grouping_sets, group_distinct, having, order_by, limit,
     with_ties, offset, distinct, distinct_on, subqueries, access, locking,
-} skip { deferred_outer_rewrites } prefixed { privilege_subqueries });
+} skip { deferred_outer_rewrites } prefixed { privilege_subqueries, grouping_targets });
 projected_struct!(
     inline,
     CTEPlan {
@@ -78,6 +78,7 @@ projected_enum!(inline, RelationalPlan {
     1 => SetOp { kind, all, left, right, order_by, limit, with_ties, offset, subqueries },
     2 => Values { rows, subqueries },
 } extended {
+    Self::QueryBlock(block) if !block.grouping_targets.is_empty() => 4, [&block.grouping_targets, &block.privilege_subqueries, block];
     Self::QueryBlock(block) if !block.privilege_subqueries.is_empty() => 3, [&block.privilege_subqueries, block]
 });
 projected_enum!(inline, CTEPlanBody { 0 => Query(value), 1 => Command(value) });

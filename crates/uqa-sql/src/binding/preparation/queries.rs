@@ -385,8 +385,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let params = self.parameters.values()?;
         let owner = self.scope.control().capture();
         let control = owner.control();
+        let (block, workspace) = original.copy_for_replacement(&control)?;
         let block = crate::semantics::view_rewrite::resolve_outer_sources_owned(
-            original.copy_for_rewrite(&control)?,
+            block,
             outer,
             &mut |source, subqueries, scope| {
                 self.scope
@@ -415,7 +416,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let result = self
             .analyzed_block(query, outer, preserve_unknown, work)
             .await;
-        self.parameters.retain_rewritten_block(original, block)?;
+        self.parameters
+            .retain_rewritten_block(original, workspace.finish(block))?;
         result
     }
 
@@ -444,10 +446,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         let owner = self.scope.control().capture();
         let control = owner.control();
+        let (rewritten, workspace) = block.copy_for_replacement(&control)?;
         let rewritten = crate::semantics::view_rewrite::resolve_outer_rewrites_owned(
-            block.copy_for_rewrite(&control)?,
-            source,
-            &control,
+            rewritten, source, &control,
         )?;
         let rewritten = self.grouped_targets(rewritten, source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &rewritten.root else {
@@ -456,7 +457,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let result = self
             .scoped_block_output(query, source, outer, preserve_unknown, work)
             .await;
-        self.parameters.retain_rewritten_block(block, rewritten)?;
+        self.parameters
+            .retain_rewritten_block(block, workspace.finish(rewritten))?;
         result
     }
 

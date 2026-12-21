@@ -11,7 +11,9 @@ use std::collections::HashSet;
 use pg_query::protobuf::{JoinType, RteKind};
 
 use super::{atom, invalid, list, ExpressionNames, Field, Node, RangeRelation, Renderer, SQLError};
-use crate::catalog::query_layout::{relation_alias, JoinQualification, JoinSource, QueryLayout};
+use crate::catalog::query_layout::{
+    relation_alias, unique_name, JoinQualification, JoinSource, QueryLayout,
+};
 use crate::expr::quote_ident;
 
 mod columns;
@@ -285,21 +287,4 @@ fn string_value(field: &Field) -> Result<&str, SQLError> {
         Field::StringValue(name) => Ok(name),
         _ => Err(invalid("invalid stored column name")),
     }
-}
-
-fn unique_name(base: &str, used: &mut HashSet<String>) -> String {
-    if used.insert(base.to_owned()) {
-        return base.to_owned();
-    }
-    for index in 1_u64.. {
-        let suffix = format!("_{index}");
-        let name = format!(
-            "{}{suffix}",
-            crate::catalog::name::prefix(base, suffix.len())
-        );
-        if used.insert(name.clone()) {
-            return name;
-        }
-    }
-    unreachable!("the number of range names is bounded by addressable memory")
 }

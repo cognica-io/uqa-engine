@@ -67,10 +67,8 @@ pub(in crate::compiler) fn compile_select(
     let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
     // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
     let group_by = resolve_group_by_ordinals(group_by, &projections);
-    let grouping_sets: Vec<Vec<Expr>> = grouping_sets
-        .into_iter()
-        .map(|s| resolve_group_by_ordinals(s, &projections))
-        .collect();
+    // A grouping set needs the target number itself even when the output
+    // width is already known. Two equal targets may participate independently.
     let having = stmt
         .having_clause
         .as_ref()

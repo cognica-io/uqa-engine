@@ -112,6 +112,13 @@ pub enum SQLError {
 }
 
 impl SQLError {
+    pub(crate) fn missing_from_entry(qualifier: &str) -> Self {
+        Self::Routine {
+            sqlstate: "42P01".into(),
+            message: format!("missing FROM-clause entry for table \"{qualifier}\""),
+        }
+    }
+
     /// Stable application error code, separate from the five-character SQLSTATE. Ordinary SQL errors do not acquire an application code.
     pub const fn code(&self) -> Option<&'static str> {
         match self {

@@ -289,6 +289,60 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(value)
     }
 
+    // Resolve references and declared call behavior before visiting child
+    // operands. Their selection temporaries belong to this node only.
+    fn resolved_input(
+        &mut self,
+        expression: &ScalarExpr,
+        input: &RowSchema,
+        subqueries: &[QueryPlan],
+    ) -> Result<Option<ExpressionType>, SQLError> {
+        if let Some(index) =
+            self.scope
+                .routine_parameter_reference(expression, input, self.routines)?
+        {
+            let value = self.parameters.named_reference(expression, index)?;
+            if let crate::binding::routine_parameters::ParameterReference::Field(_) = index {
+                return self.parameter_field(expression, value).map(Some);
+            }
+            return Ok(Some(value));
+        }
+        self.check_schema_subquery(expression)?;
+        if let ScalarExpr::Func {
+            binding: Some(binding),
+            args,
+            ..
+        } = expression
+        {
+            if let Some(value) =
+                self.bound_call_input(expression, binding, args, input, subqueries)?
+            {
+                return Ok(Some(value));
+            }
+        }
+        if let Some(clause) = crate::catalog::collations::expression::scalar_clause(expression)? {
+            let mut value = self.expression(clause.argument, input, subqueries)?;
+            let oid = crate::catalog::collations::expression::select(
+                clause.name,
+                clause.oid,
+                value.ty.as_deref(),
+                Some(self.routines),
+            )?;
+            self.parameters
+                .retain_collation(expression, &mut value, oid)?;
+            return Ok(Some(value));
+        }
+        if self.schema_expression.schema_expression().is_some() {
+            if let Some(qualifier) = expression.reference_qualifier() {
+                if !input.has_qualifier(qualifier) {
+                    return Err(input.unknown_qualifier(qualifier, None));
+                }
+            }
+        }
+        self.check_schema_column(expression)?;
+        Ok(None)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one ordered dispatch covers every scalar expression"
@@ -321,52 +375,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 }
             }
         }
-        if let Some(index) =
-            self.scope
-                .routine_parameter_reference(expression, input, self.routines)?
-        {
-            let value = self.parameters.named_reference(expression, index)?;
-            if let crate::binding::routine_parameters::ParameterReference::Field(_) = index {
-                return self.parameter_field(expression, value);
-            }
+        if let Some(value) = self.resolved_input(expression, input, subqueries)? {
             return Ok(value);
         }
-        self.check_schema_subquery(expression)?;
-        if let ScalarExpr::Func {
-            binding: Some(binding),
-            args,
-            ..
-        } = expression
-        {
-            if let Some(value) =
-                self.bound_call_input(expression, binding, args, input, subqueries)?
-            {
-                return Ok(value);
-            }
-        }
-        if let Some(clause) = crate::catalog::collations::expression::scalar_clause(expression)? {
-            let mut value = self.expression(clause.argument, input, subqueries)?;
-            let oid = crate::catalog::collations::expression::select(
-                clause.name,
-                clause.oid,
-                value.ty.as_deref(),
-                Some(self.routines),
-            )?;
-            self.parameters
-                .retain_collation(expression, &mut value, oid)?;
-            return Ok(value);
-        }
-        if self.schema_expression.schema_expression().is_some() {
-            if let Some(qualifier) = expression.reference_qualifier() {
-                if !input.has_qualifier(qualifier) {
-                    return Err(error(
-                        "42P01",
-                        format!("missing FROM-clause entry for table \"{qualifier}\""),
-                    ));
-                }
-            }
-        }
-        self.check_schema_column(expression)?;
         let operands = match expression {
             ScalarExpr::ScalarSubquery(index) => CatalogOperands::Subquery(*index),
             ScalarExpr::Param(index) => return self.parameters.reference(*index),

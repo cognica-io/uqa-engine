@@ -16,19 +16,37 @@ use uqa_core::{
 impl OwnedScalarExpr {
     /// Select a composite attribute by name before its catalog binding is retained.
     pub(crate) fn select_field(self, name: &str, control: &ProductionControl<'_>) -> Result<Self> {
+        self.select_bound_field(name, None, control)
+    }
+
+    pub(crate) fn select_bound_field(
+        self,
+        name: &str,
+        binding: Option<Produced<crate::ast::FunctionBinding>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
         let (text, memory) = control.copy_text(name)?.into_parts();
         let field = Self::literal(control.finish(Value::Str(text), memory)?, control)?;
-        self.field_selection(field, control)
+        self.field_selection(field, binding, control)
     }
 
     pub(crate) fn select_all_fields(self, control: &ProductionControl<'_>) -> Result<Self> {
-        self.field_selection(ScalarExpr::Star.copy_for_rewrite(control)?, control)
+        self.field_selection(ScalarExpr::Star.copy_for_rewrite(control)?, None, control)
     }
 
-    fn field_selection(self, field: Self, control: &ProductionControl<'_>) -> Result<Self> {
+    fn field_selection(
+        self,
+        field: Self,
+        binding: Option<Produced<crate::ast::FunctionBinding>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
         use crate::ast::{FunctionBinding, FunctionDispatch};
-        let binding =
-            FunctionBinding::dispatched_with_control(FunctionDispatch::FieldSelect, control)?;
+        let binding = match binding {
+            Some(binding) => binding,
+            None => {
+                FunctionBinding::dispatched_with_control(FunctionDispatch::FieldSelect, control)?
+            }
+        };
         Self::call(
             control.copy_text(&binding.name)?,
             Some(binding),

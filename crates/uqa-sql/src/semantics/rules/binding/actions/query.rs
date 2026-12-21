@@ -329,6 +329,7 @@ fn projection_block(projections: Vec<ProjectionPlan>) -> QueryBlockPlan {
         projections,
         privilege_columns: uqa_core::memory::OwnedSet::new(),
         privilege_subqueries: Vec::new(),
+        grouping_targets: Vec::new(),
         from: None,
         r#where: None,
         compute: ComputePlan::Project,

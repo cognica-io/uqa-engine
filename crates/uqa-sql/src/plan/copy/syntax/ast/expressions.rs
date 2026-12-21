@@ -83,6 +83,7 @@ impl Field for Expr {
                 | Self::Default
                 | Self::Param(_)
                 | Self::InternalColumn(_)
+                | Self::Position(_)
                 | Self::Literal(
                     Value::Void | Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_)
                 )
@@ -142,6 +143,7 @@ syntax_expression! {
     InternalColumn(value0),
     Literal(value0),
     TypedLiteral { value, ty, collation_oid, composite_source },
+    Position(value0),
     Param(value0),
     Func { name, binding, args, distinct, order_by, order_syntax, filter },
     Array(value0),

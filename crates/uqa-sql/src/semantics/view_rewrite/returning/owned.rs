@@ -258,7 +258,7 @@ pub(super) fn expand_projection(
         )
     })?;
     if !found && !source.has_qualifier(qualifier) {
-        return Err(SQLError::UnknownTable(qualifier.to_string()));
+        return Err(source.unknown_qualifier(qualifier, None));
     }
     Ok(())
 }

@@ -101,6 +101,15 @@ impl AnalyzedGroupingSets {
                 "analyzed grouping selection lost its original sets".into(),
             ));
         }
+        if !block.grouping_targets.is_empty() {
+            let mut selected = self.retained.iter().copied().peekable();
+            let mut index = 0;
+            block.grouping_targets.retain(|_| {
+                let keep = selected.next_if_eq(&index).is_some();
+                index += 1;
+                keep
+            });
+        }
         let mut retained = self.retained.into_iter().peekable();
         retain(&mut block.grouping_sets, &mut |index| {
             let keep = retained.peek() == Some(&index);
@@ -211,4 +220,64 @@ impl uqa_core::memory::ObserveAllocations for AnalyzedGroupingSets {
         observer.child(retained)?;
         Ok(())
     }
+}
+
+pub(crate) fn ordinal(expression: &ScalarExpr, count: usize) -> Result<Option<usize>, SQLError> {
+    let ScalarExpr::Literal(uqa_core::Value::Int(position)) = expression else {
+        return Ok(None);
+    };
+    usize::try_from(*position)
+        .ok()
+        .and_then(|n| n.checked_sub(1))
+        .filter(|index| *index < count)
+        .map(Some)
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "42P10".into(),
+            message: format!("GROUP BY position {position} is not in select list"),
+        })
+}
+
+/// Resolve an ordinal or output alias to its target entry. An input column
+/// takes precedence over an output alias in a grouping clause.
+pub(crate) fn target_position(
+    routines: &dyn crate::routines::RoutineResolution,
+    expression: &ScalarExpr,
+    projections: &[crate::plan::ProjectionPlan],
+    input: &RowSchema,
+    params: &[SQLParam],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<usize>, SQLError> {
+    if let Some(index) = ordinal(expression, projections.len())? {
+        return Ok(Some(index));
+    }
+    use production::GroupingKey;
+    let (selected, target) = names::resolve_grouping_reference(
+        routines,
+        expression,
+        projections,
+        input,
+        None,
+        params,
+        control,
+    )?;
+    if target.is_some() {
+        return Ok(target);
+    }
+    // A grouping expression without an explicit alias reuses the first
+    // equivalent target, before simplification erases distinctions.
+    let key = GroupingKey::new(routines, selected, input, params, control)?;
+    for (index, projection) in projections.iter().enumerate() {
+        control.check()?;
+        if let Some(index) = GroupingKey::first_match(
+            routines,
+            &projection.expr,
+            input,
+            params,
+            control,
+            std::iter::once((index, &key)),
+        )? {
+            return Ok(Some(index));
+        }
+    }
+    Ok(None)
 }

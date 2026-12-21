@@ -101,11 +101,11 @@ impl<'a> SourceScope<'a> {
     pub fn describe_output(source: &crate::plan::SourcePlan, schema: RowSchema) -> RowSchema {
         match source {
             crate::plan::SourcePlan::Join { alias: Some(_), .. } => {
-                RowSchema::with_join_diagnostic_namespace(&schema, source_namespace(source))
+                RowSchema::with_join_diagnostic_namespace(&schema, source.range_entry_name())
             }
             crate::plan::SourcePlan::Join { alias: None, .. }
             | crate::plan::SourcePlan::RetainedRows(_) => schema,
-            _ => RowSchema::with_source_diagnostic_namespace(&schema, source_namespace(source)),
+            _ => RowSchema::with_source_diagnostic_namespace(&schema, source.range_entry_name()),
         }
     }
 
@@ -204,7 +204,7 @@ pub(super) fn lateral_join_scope(
         kind,
         crate::ast::JoinKind::Right | crate::ast::JoinKind::Full
     ) {
-        let namespace = source_namespace(source);
+        let namespace = source.range_entry_name();
         overlay_outer_schema(&RowSchema::without_lateral_access(left, namespace), outer)
     } else {
         overlay_outer_schema(left, outer)
@@ -232,30 +232,4 @@ pub fn values_schema_in_scope(
     ctes: &BindingContext,
 ) -> Result<RowSchema, SQLError> {
     SchemaScope::from_context(ctes)?.bind_values_schema(routines, rows, subqueries, schema, params)
-}
-
-fn source_namespace(source: &crate::plan::SourcePlan) -> &str {
-    use crate::plan::SourcePlan;
-    // These diagnostic range-entry names do not expose a SQL qualifier.
-    match source {
-        SourcePlan::Table {
-            qualifier, alias, ..
-        } => alias.as_deref().unwrap_or(qualifier),
-        SourcePlan::Function {
-            output_name, alias, ..
-        } => alias.as_deref().unwrap_or(output_name),
-        SourcePlan::FunctionGroup {
-            functions, alias, ..
-        } => alias.as_deref().unwrap_or_else(|| {
-            &functions
-                .first()
-                .expect("bound ROWS FROM source has a member")
-                .output_name
-        }),
-        SourcePlan::Join { alias, .. } => crate::ast::JoinKind::range_name(alias.as_deref()),
-        SourcePlan::Values { alias, .. } | SourcePlan::Subquery { alias, .. } => {
-            alias.as_deref().unwrap_or("unnamed_subquery")
-        }
-        SourcePlan::RetainedRows(_) => "unnamed_subquery",
-    }
 }

@@ -75,6 +75,34 @@ pub fn select_grouping_set(
     statement: &crate::plan::QueryBlockPlan,
     selected: &[ScalarExpr],
 ) -> Result<crate::plan::QueryBlockPlan, SQLError> {
+    let selected_index = statement
+        .grouping_sets
+        .iter()
+        .position(|set| std::ptr::eq(set.as_slice(), selected));
+    select_groups(context, statement, selected, selected_index)
+}
+
+/// Select an analyzed grouping set using its target identities, even when
+/// folding produced another set with the same scalar values.
+pub fn select_grouping_set_at(
+    context: &dyn AggregateClassifier,
+    statement: &crate::plan::QueryBlockPlan,
+    index: usize,
+) -> Result<crate::plan::QueryBlockPlan, SQLError> {
+    let selected = statement
+        .grouping_sets
+        .get(index)
+        .ok_or_else(|| SQLError::Internal("grouping set index outside analyzed query".into()))?;
+    select_groups(context, statement, selected, Some(index))
+}
+
+fn select_groups(
+    context: &dyn AggregateClassifier,
+    statement: &crate::plan::QueryBlockPlan,
+    selected: &[ScalarExpr],
+    index: Option<usize>,
+) -> Result<crate::plan::QueryBlockPlan, SQLError> {
+    let selected_targets = index.and_then(|index| statement.grouping_targets.get(index));
     let groups = statement
         .group_by
         .iter()
@@ -84,18 +112,36 @@ pub fn select_grouping_set(
         if is_aggregate(context, expression) {
             return Ok(Some(expression.clone()));
         }
-        Ok(groups
-            .clone()
-            .any(|group| exprs_match(group, expression))
-            .then(|| {
-                if selected.iter().any(|group| exprs_match(group, expression)) {
-                    expression.clone()
-                } else {
-                    ScalarExpr::Literal(uqa_core::Value::Null)
-                }
-            }))
+        if !groups.clone().any(|group| exprs_match(group, expression)) {
+            return Ok(None);
+        }
+        // Other targets can have the same value as a grouping key without
+        // reading that key. Only row-dependent expressions need substitution.
+        let independent = selected_targets.is_some()
+            && matches!(expression.try_visit_columns(&mut |_| Err(())), Ok(true))
+            && !expression.any_node(|node| matches!(node, ScalarExpr::InternalColumn(_)));
+        Ok(Some(
+            if independent || selected.iter().any(|group| exprs_match(group, expression)) {
+                expression.clone()
+            } else {
+                ScalarExpr::Literal(uqa_core::Value::Null)
+            },
+        ))
     };
-    for projection in &mut active.projections {
+    for (index, projection) in active.projections.iter_mut().enumerate() {
+        if let Some(targets) = selected_targets {
+            if targets.contains(&Some(index)) {
+                continue;
+            }
+            if statement
+                .grouping_targets
+                .iter()
+                .any(|set| set.contains(&Some(index)))
+            {
+                projection.expr = ScalarExpr::Literal(uqa_core::Value::Null);
+                continue;
+            }
+        }
         projection.expr = rewrite_selected(&projection.expr, &mut rewrite)?;
     }
     if let Some(having) = &mut active.having {

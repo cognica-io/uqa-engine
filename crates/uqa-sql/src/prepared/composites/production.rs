@@ -77,12 +77,14 @@ impl CompositeInputs {
                         ..
                     } => {
                         if let Some(field) = binding.composite_field() {
-                            owners::capture_descriptor(
-                                field.type_oid,
-                                types.composite_types(),
-                                &mut entries,
-                                control,
-                            )?;
+                            if !field.is_record_field() {
+                                owners::capture_descriptor(
+                                    field.type_oid,
+                                    types.composite_types(),
+                                    &mut entries,
+                                    control,
+                                )?;
+                            }
                             owners::capture_type(
                                 &field.result_type,
                                 types.composite_types(),

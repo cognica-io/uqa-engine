@@ -368,6 +368,9 @@ pub enum Expr {
     /// Structural column reference emitted internally rather than by SQL parsing; SQL name binding must not rewrite it.
     #[doc(hidden)]
     InternalColumn(InternalColumnRef),
+    /// A stored reference to a logical input column without a unique SQL name.
+    #[doc(hidden)]
+    Position(usize),
     Literal(Value),
     /// An already-coerced runtime datum with its declared SQL type. Variable binding emits this leaf so reading a domain value does not repeat its constraints.
     #[doc(hidden)]
@@ -702,6 +705,7 @@ impl Expr {
             | Self::Column(_)
             | Self::QualifiedColumn { .. }
             | Self::InternalColumn(_)
+            | Self::Position(_)
             | Self::Literal(_)
             | Self::TypedLiteral { .. }
             | Self::RetainedLiteral(_)
@@ -806,6 +810,7 @@ impl Expr {
             | Self::Column(_)
             | Self::QualifiedColumn { .. }
             | Self::InternalColumn(_)
+            | Self::Position(_)
             | Self::Literal(_)
             | Self::TypedLiteral { .. }
             | Self::RetainedLiteral(_)

@@ -335,6 +335,7 @@ impl QueryBlockPlan {
             projections,
             privilege_columns: uqa_core::memory::OwnedSet::new(),
             privilege_subqueries: Vec::new(),
+            grouping_targets: Vec::new(),
             from: statement
                 .from
                 .map(|source| SourcePlan::lower_with(source, aggregates, &mut subqueries)),
@@ -465,6 +466,19 @@ impl SourcePlan {
             Self::Subquery { alias, .. } => alias.as_deref(),
             Self::Join { alias, .. } => alias.as_deref(),
         }
+    }
+
+    /// The range-table name for diagnostics and stored SQL. Anonymous ranges
+    /// receive a display name without making that name visible to SQL binding.
+    #[must_use]
+    pub fn range_entry_name(&self) -> &str {
+        self.visible_qualifier().unwrap_or_else(|| match self {
+            Self::Join { .. } => crate::ast::JoinKind::range_name(None),
+            Self::Values {
+                alias: Some(alias), ..
+            } => alias,
+            _ => "unnamed_subquery",
+        })
     }
 
     /// Return the range visible under this qualifier at the current query level. A join alias hides the namespaces of its inputs.

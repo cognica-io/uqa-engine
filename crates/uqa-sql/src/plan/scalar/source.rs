@@ -74,6 +74,7 @@ pub(super) enum Node<'a> {
         column: Source<'a, crate::ast::ReferenceName>,
     },
     InternalColumn(InternalColumnRef),
+    Position(usize),
     Literal(Source<'a, Value>),
     RetainedLiteral(crate::ir::RetainedScalarLiteral),
     TypedLiteral {
@@ -184,6 +185,7 @@ fn borrowed(expression: &Expr) -> Node<'_> {
             column: Source::Borrowed(column),
         },
         Expr::InternalColumn(value) => Node::InternalColumn(*value),
+        Expr::Position(value) => Node::Position(*value),
         Expr::Literal(value) => Node::Literal(Source::Borrowed(value)),
         Expr::RetainedLiteral(value) => Node::RetainedLiteral(value.0.clone()),
         Expr::TypedLiteral {

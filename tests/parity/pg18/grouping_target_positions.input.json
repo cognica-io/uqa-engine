@@ -1,0 +1,184 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "g0",
+      "sql": "SELECT (ROW(2,2)).*,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g1",
+      "sql": "SELECT (ROW(2,3)).*,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g2",
+      "sql": "SELECT (ROW(2,2)).f1 AS a,(ROW(2,2)).f2 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g3",
+      "sql": "SELECT (ROW(2,3)).f1 AS a,(ROW(2,3)).f2 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g4",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g5",
+      "sql": "SELECT 2 AS a,3 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g6",
+      "sql": "SELECT 2 AS a, (1+1) AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g7",
+      "sql": "SELECT (s).*,count(*) FROM (VALUES (2,2)) s(x,y) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g8",
+      "sql": "SELECT (ROW(x,y)).*,count(*) FROM (VALUES (2,2)) s(x,y) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "g9",
+      "sql": "SELECT (ROW(x,x)).*,count(*) FROM (VALUES (2,2)) s(x,y) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "one",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) FROM (VALUES(1)) t(x) GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "two",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((2),()) ORDER BY 1,2"
+    },
+    {
+      "id": "separate",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((2),(1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "sep_dist",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY DISTINCT GROUPING SETS ((2),(1),(2),()) ORDER BY 1,2"
+    },
+    {
+      "id": "alias",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((a),(b),()) ORDER BY 1,2"
+    },
+    {
+      "id": "ordinal_alias",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY DISTINCT GROUPING SETS ((1),(a),(b),()) ORDER BY 1,2"
+    },
+    {
+      "id": "roll",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY ROLLUP (1,2) ORDER BY 1,2"
+    },
+    {
+      "id": "cube",
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY CUBE (1,2) ORDER BY 1,2"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE s(x int,y int)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO s VALUES (2,2),(2,2),(2,3)"
+    },
+    {
+      "id": "src0",
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1,2),(1),(2),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "src1",
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1,2),(2),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "src2",
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((a),(b),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "src3",
+      "sql": "SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((x),()) ORDER BY 1,2,3"
+    },
+    {
+      "id": "src4",
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1),(x),(b),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "aliaskey",
+      "sql": "SELECT x+1 AS shifted, count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((shifted),(x+1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "alias_conflict",
+      "sql": "SELECT x AS y, y AS x,count(*) FROM s GROUP BY GROUPING SETS ((x),(y),()) ORDER BY 1,2,3"
+    },
+    {
+      "id": "same",
+      "sql": "SELECT * FROM (SELECT (ROW(x,x)).*,count(*) FROM s GROUP BY GROUPING SETS ((1,2),(1),(2),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "samealias",
+      "sql": "SELECT * FROM (SELECT (ROW(x,x)).*,count(*) FROM s GROUP BY GROUPING SETS ((f1),(f2),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "special",
+      "sql": "SELECT * FROM (SELECT x+1, x+1, count(*) FROM s GROUP BY GROUPING SETS ((1),(2),())) AS q(a,b,n) ORDER BY a,b,n"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW equal_inputs AS SELECT x AS a,x AS b,count(*) AS n FROM s GROUP BY DISTINCT GROUPING SETS ((1),(2),(1),())"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT * FROM equal_inputs ORDER BY 1,2,3"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION subtotals() RETURNS TABLE (a int,b int,n bigint) LANGUAGE SQL BEGIN ATOMIC SELECT 2 AS a,2 AS b,count(*) FROM s GROUP BY ROLLUP(1,2); END"
+    },
+    {
+      "id": "call",
+      "sql": "SELECT * FROM subtotals() ORDER BY 1,2,3"
+    },
+    {
+      "id": "active_0",
+      "sql": "SELECT x,x,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "active_1",
+      "sql": "SELECT x+1,x+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "active_2",
+      "sql": "SELECT 1+1,1+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "active_3",
+      "sql": "SELECT x, x+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "active_4",
+      "sql": "SELECT coalesce(x,5),coalesce(x,5),count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "active_5",
+      "sql": "SELECT x,coalesce(x,5),count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "active_6",
+      "sql": "SELECT 2, 2+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2"
+    },
+    {
+      "id": "distinct_unqualified",
+      "sql": "SELECT s.x, x AS b, count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1),(s.x),(x),()) ORDER BY 1"
+    },
+    {
+      "id": "summed",
+      "sql": "SELECT 1+1, 2, count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1),(2),()) ORDER BY 1,2"
+    },
+    {
+      "id": "nested_target",
+      "sql": "SELECT 2, sum(2), count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1"
+    }
+  ]
+}

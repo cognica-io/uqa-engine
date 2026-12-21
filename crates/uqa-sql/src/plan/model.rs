@@ -228,6 +228,10 @@ pub struct QueryBlockPlan {
     pub compute: ComputePlan,
     pub group_by: Vec<ScalarExpr>,
     pub grouping_sets: Vec<Vec<ScalarExpr>>,
+    /// Target-list positions selected by each grouping-set key before
+    /// optimization. Equal scalar values can belong to different targets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grouping_targets: Vec<Vec<Option<usize>>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub group_distinct: bool,
     pub having: Option<ScalarExpr>,
@@ -256,6 +260,9 @@ impl std::fmt::Debug for QueryBlockPlan {
             .field("privilege_columns", &self.privilege_columns);
         if !self.privilege_subqueries.is_empty() {
             block.field("privilege_subqueries", &self.privilege_subqueries);
+        }
+        if !self.grouping_targets.is_empty() {
+            block.field("grouping_targets", &self.grouping_targets);
         }
         block
             .field("from", &self.from)

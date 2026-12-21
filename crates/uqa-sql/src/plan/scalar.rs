@@ -145,6 +145,7 @@ impl Lowering<'_> {
                 column: self.reference_name(column)?,
             },
             Node::InternalColumn(column) => ScalarExpr::InternalColumn(column),
+            Node::Position(value) => ScalarExpr::Position(value),
             Node::Literal(value) => ScalarExpr::Literal(self.value(value)?),
             Node::RetainedLiteral(value) => ScalarExpr::RetainedLiteral(value),
             Node::TypedLiteral {

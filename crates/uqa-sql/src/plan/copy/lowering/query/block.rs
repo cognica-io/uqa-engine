@@ -155,6 +155,7 @@ async fn grouping<'s, 'c, I: Input<'s, 'c>>(
         field.memory.as_mut().expect("grouping set allowance"),
     )
     .await?);
+    block.grouping_targets = copying.field("grouping_targets", |_| Ok(Vec::new()))?;
     block.group_distinct = statement.group_distinct;
     block.having = field!(copying, "having", |field| construct_optional_scalar(
         statement.having.as_ref(),
