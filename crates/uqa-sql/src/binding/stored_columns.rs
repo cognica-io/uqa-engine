@@ -161,6 +161,16 @@ struct ScopeColumn {
     dependencies: BTreeSet<RuleColumnDependency>,
 }
 
+impl ScopeColumn {
+    fn address(&self) -> (Option<&str>, &str) {
+        let qualifier = match &self.reference {
+            Expr::QualifiedColumn { qualifier, .. } => Some(qualifier.as_str()),
+            _ => None,
+        };
+        (qualifier, &self.current_name)
+    }
+}
+
 #[derive(Clone, Default)]
 struct ColumnScope {
     output: Vec<ScopeColumn>,
@@ -817,11 +827,25 @@ impl<'a> StoredColumnBinder<'a> {
                 _ => None,
             };
             if let Some(columns) = expanded {
+                // A stored star freezes the full arity. Repeated names in one
+                // range need their logical input positions, just as in an
+                // ordinary bound projection.
+                let mut repeated: BTreeMap<_, Vec<_>> = BTreeMap::new();
+                if let Some(scope) = local {
+                    for (slot, field) in scope.output.iter().enumerate().rev() {
+                        repeated.entry(field.address()).or_default().push(slot);
+                    }
+                    repeated.retain(|_, slots| slots.len() > 1);
+                }
                 for column in columns {
+                    let reference = repeated
+                        .get_mut(&column.address())
+                        .and_then(Vec::pop)
+                        .map_or_else(|| column.reference.clone(), Expr::Position);
                     self.dependencies
                         .extend(column.dependencies.iter().cloned());
                     bound.push(Projection {
-                        expr: column.reference.clone(),
+                        expr: reference,
                         alias: Some(column.name.clone()),
                     });
                 }

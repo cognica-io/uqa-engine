@@ -362,3 +362,59 @@ fn range_alias_visibility_matches_postgresql(
 ) {
     crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }
+
+#[rstest::rstest]
+fn rule_targets_keep_the_names_of_expanded_scalar_subqueries(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("rules"));
+    exec(&db, "CREATE TABLE src(x integer)");
+    exec(&db, "CREATE TABLE sink(x integer)");
+    for (i, query) in [
+        "SELECT (SELECT t.*) FROM (VALUES (1)) AS t(x)",
+        "SELECT (SELECT (SELECT t.*)) FROM (VALUES (1)) AS t(x)",
+        "SELECT (SELECT t.* FROM (VALUES (7)) AS t(y)) FROM (VALUES (1,2)) AS t(x,y)",
+        "SELECT (SELECT NEW.*)",
+        "SELECT NEW.x",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let sql = format!(
+            "CREATE RULE r{i} AS ON INSERT TO src DO ALSO \
+                          INSERT INTO sink SELECT d.* FROM ({query}) AS d"
+        );
+        exec(&db, &sql);
+    }
+    for (query, state) in [
+        ("SELECT (SELECT t.*) FROM (VALUES (1,2)) AS t(x,y)", "42601"),
+        (
+            "SELECT (SELECT missing.*) FROM (VALUES (1)) AS t(x)",
+            "42P01",
+        ),
+    ] {
+        let sql = format!(
+            "CREATE RULE bad AS ON INSERT TO src DO ALSO \
+                          INSERT INTO sink SELECT * FROM ({query}) AS d"
+        );
+        assert_eq!(db.sql(&sql, &[]).unwrap_err().sqlstate(), Some(state));
+    }
+    exec(&db, "CREATE TABLE pair(a integer, b integer)");
+    exec(
+        &db,
+        "CREATE RULE copy_pair AS ON INSERT TO src DO ALSO INSERT INTO pair \
+              SELECT d.* FROM (VALUES (12)) z(k) CROSS JOIN LATERAL \
+              (SELECT z.k AS x, z.k+1 AS x) AS d",
+    );
+    exec(&db, "INSERT INTO src VALUES (9)");
+    let pair = query(&db, "SELECT a,b FROM pair").rows;
+    assert_eq!(pair.len(), 1);
+    assert_eq!(pair[0]["a"], Value::Int(12));
+    assert_eq!(pair[0]["b"], Value::Int(13));
+    let rows = query(&db, "SELECT x FROM sink ORDER BY x").rows;
+    assert_eq!(
+        rows.iter().map(|r| r["x"].clone()).collect::<Vec<_>>(),
+        [1, 1, 7, 9, 9].map(Value::Int)
+    );
+}
