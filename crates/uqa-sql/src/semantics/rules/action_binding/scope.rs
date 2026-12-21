@@ -392,7 +392,7 @@ pub(super) fn cte_output_columns(
     source.insert_qualifier(qualifier, &columns, &control)?;
     source.insert_qualifier(&aliases.old, &columns, &control)?;
     source.insert_qualifier(&aliases.new, &columns, &control)?;
-    projection_output_columns(returning, &source, &control)
+    projection_output_columns(returning, &source, &context)
 }
 pub(super) fn select_output_columns(
     select: &SelectStmt,
@@ -412,18 +412,53 @@ pub(super) fn select_output_columns(
         .map(|source| source_names(source, &context))
         .transpose()?
         .unwrap_or_else(|| RuleSourceNames::new(&control));
-    projection_output_columns(&select.projections, &source, &control)
+    projection_output_columns(&select.projections, &source, &context)
 }
+/// Before scalar analysis, recover the visible target of a subquery so
+/// local names still shadow the rule's OLD and NEW rows.
+fn target_query(mut expr: &Expr) -> Option<&SelectStmt> {
+    loop {
+        expr = match expr {
+            Expr::ScalarSubquery(query) => return Some(query),
+            Expr::Cast { expr, .. } => expr,
+            Expr::Case {
+                else_branch: Some(value),
+                ..
+            } => value,
+            Expr::Func {
+                binding: Some(binding),
+                args,
+                ..
+            } if binding
+                .dispatch
+                .is_some_and(crate::ast::FunctionDispatch::inherits_operand_name) =>
+            {
+                args.first()?
+            }
+            _ => return None,
+        };
+    }
+}
+
 fn projection_output_columns(
     projections: &[crate::ast::Projection],
     source: &RuleSourceNames,
-    control: &ProductionControl<'_>,
+    context: &RuleBindingContext<'_>,
 ) -> Result<Columns, SQLError> {
+    let control = &context.control();
     let mut columns = Columns::new(control);
     for projection in projections {
         control.check()?;
         if let Some(alias) = &projection.alias {
             columns.push(alias, control)?;
+            continue;
+        }
+        if let Some(query) = target_query(&projection.expr) {
+            let output = select_output_columns(query, context)?;
+            columns.push(
+                crate::semantics::scalar_subquery_target(&output)?.as_str(),
+                control,
+            )?;
             continue;
         }
         match &projection.expr {

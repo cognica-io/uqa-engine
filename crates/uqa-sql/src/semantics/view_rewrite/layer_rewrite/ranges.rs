@@ -97,7 +97,17 @@ pub(crate) fn select(
         names: &mut names,
         outer,
     };
-    let query = query.map_source(control, |source| scopes.joins(source, control))?;
+    let mut visited = crate::semantics::SubquerySlots::new(scalars::query_count(&query), *control)?;
+    let query = query.map_source_with_arena(control, |source, arena| {
+        scopes.joins(
+            source,
+            control,
+            &mut nested::SourceQueries {
+                arena,
+                visited: &mut visited,
+            },
+        )
+    })?;
     let RelationalPlan::QueryBlock(block) = &query.root else {
         unreachable!()
     };
@@ -109,15 +119,26 @@ pub(crate) fn select(
         return Ok(query);
     };
     let query = query.map_source(control, |source| rename(source, &ranges, &mut 0, control))?;
-    let query = query.map_source(control, |source| {
-        source_expressions(source, &ranges, &mut 0, false, resolve, control)
+    let query = query.map_source_with_arena(control, |source, arena| {
+        source_expressions(
+            source,
+            &ranges,
+            &mut 0,
+            false,
+            resolve,
+            control,
+            &mut nested::SourceQueries {
+                arena,
+                visited: &mut visited,
+            },
+        )
     })?;
     nested::Binding {
         entries: &ranges,
         resolve,
         control: *control,
     }
-    .expressions(query, &[])
+    .expressions(query, &[], &visited)
 }
 
 // Keep duplicate identities for the ordinary peer-name check at the join
@@ -161,13 +182,15 @@ impl Scopes<'_, '_, '_> {
         &mut self,
         mut source: MutableSourcePlan,
         control: &ProductionControl<'_>,
+        queries: &mut nested::SourceQueries<'_, '_>,
     ) -> Result<MutableSourcePlan, SQLError> {
         control.check()?;
         if !matches!(&*source, SourcePlan::Join { .. }) {
             return Ok(source);
         }
         for slot in [SourceChildSlot::Left, SourceChildSlot::Right] {
-            source = source.map_child(slot, control, |child| self.joins(child, control))?;
+            source =
+                source.map_child(slot, control, |child| self.joins(child, control, queries))?;
         }
         let SourcePlan::Join {
             left,
@@ -195,7 +218,15 @@ impl Scopes<'_, '_, '_> {
                 rename(child, &ranges, &mut cursor, control)
             })?;
         }
-        source_expressions(source, &ranges, &mut 0, true, self.resolve, control)
+        source_expressions(
+            source,
+            &ranges,
+            &mut 0,
+            true,
+            self.resolve,
+            control,
+            queries,
+        )
     }
 
     fn collect(
@@ -298,6 +329,7 @@ fn source_expressions(
     alias_root: bool,
     resolve: &mut Resolve<'_>,
     control: &ProductionControl<'_>,
+    queries: &mut nested::SourceQueries<'_, '_>,
 ) -> Result<MutableSourcePlan, SQLError> {
     control.check()?;
     let start = *cursor;
@@ -306,7 +338,7 @@ fn source_expressions(
         SourcePlan::Join { .. } => {
             for child in [SourceChildSlot::Left, SourceChildSlot::Right] {
                 source = source.map_child(child, control, |child| {
-                    source_expressions(child, entries, cursor, false, resolve, control)
+                    source_expressions(child, entries, cursor, false, resolve, control, queries)
                 })?;
             }
             let first = entries.partition_point(|entry| entry.ordinal < start);
@@ -331,7 +363,15 @@ fn source_expressions(
         _ => &entries[..entries.partition_point(|entry| entry.ordinal < start)],
     };
     scalars::source_node(source, control, &mut |expression| {
-        scalar(expression, visible, &[], control)
+        queries.bind(
+            &mut nested::Binding {
+                entries: visible,
+                resolve,
+                control: *control,
+            },
+            expression,
+            &[],
+        )
     })
 }
 

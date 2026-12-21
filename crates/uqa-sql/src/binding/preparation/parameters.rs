@@ -177,7 +177,7 @@ mod sources;
 use rewritten_blocks::{install_rewritten_block, RewrittenBlocks};
 
 /// A scalar subquery supplies a strong target name even through casts,
-/// an explicit collation or the default branch of a CASE expression.
+/// subscripts, explicit collations or the default branch of a CASE expression.
 fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Option<&'a str> {
     loop {
         expr = match expr {
@@ -195,10 +195,9 @@ fn subquery_label<'a>(labels: &'a SubqueryLabels, mut expr: &ScalarExpr) -> Opti
                 binding: Some(binding),
                 args,
                 ..
-            } if matches!(
-                binding.dispatch,
-                Some(crate::ast::FunctionDispatch::Collate { .. })
-            ) =>
+            } if binding
+                .dispatch
+                .is_some_and(crate::ast::FunctionDispatch::inherits_operand_name) =>
             {
                 args.first()?
             }
