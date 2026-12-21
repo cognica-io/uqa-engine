@@ -668,3 +668,24 @@ fn qualified_variadic_volatility_matches_postgresql_without_copying_names() {
         }
     }
 }
+
+#[test]
+fn json_record_inputs_and_time_zone_paths_need_the_session() {
+    for (name, arity, expected) in [
+        ("jsonb_populate_record_valid", 2, FunctionVolatility::Stable),
+        (
+            "pg_catalog.json_populate_record",
+            2,
+            FunctionVolatility::Stable,
+        ),
+        ("json_to_record", 1, FunctionVolatility::Stable),
+        ("jsonb_path_exists_tz", 2, FunctionVolatility::Stable),
+        ("jsonb_path_exists", 2, FunctionVolatility::Immutable),
+    ] {
+        assert_eq!(
+            super::builtin_function_volatility(name, None, arity),
+            expected,
+            "{name}"
+        );
+    }
+}

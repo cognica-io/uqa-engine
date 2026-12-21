@@ -47,6 +47,39 @@ pub(super) fn inspect_document<'a>(
     Ok((token, length))
 }
 
+/// Visit immediate fields in source order. The borrowed span retains the spelling,
+/// whitespace and duplicate keys of a nested JSON value until the target type is known.
+pub(super) fn visit_members<'a>(
+    source: &'a str,
+    strings: uqa_core::json::JSONStringPolicy,
+    control: &ProductionControl<'_>,
+    container: impl FnOnce(JSONToken<'a>) -> Result<JSONToken<'a>, SQLError>,
+    mut visit: impl FnMut(Option<Produced<String>>, JSONToken<'a>, &'a str) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    let mut reader = JSONReader::with_control(source, control)
+        .with_string_policy(strings)
+        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
+    let end = container(next(&mut reader, source, control)?.token)?;
+    loop {
+        let mut first = next(&mut reader, source, control)?;
+        if first.token == end {
+            break;
+        }
+        let key = if let JSONToken::Key(encoded) = first.token {
+            let name = decode_json_string_with_control(encoded, control)
+                .map_err(|e| read_error(e, source))?;
+            first = next(&mut reader, source, control)?;
+            Some(name)
+        } else {
+            None
+        };
+        let token = first.token;
+        let span = value_range(&mut reader, first, source, control)?;
+        visit(key, token, &source[span])?;
+    }
+    finish(&mut reader, source, control)
+}
+
 pub(super) fn finish(
     reader: &mut JSONReader<'_, '_>,
     text: &str,

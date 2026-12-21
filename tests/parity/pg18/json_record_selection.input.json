@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TYPE point_row AS (x int,y int)"
+    },
+    {
+      "id": "base",
+      "sql": "SELECT * FROM json_populate_record(ROW(2,3)::point_row,'{\"x\":4}') AS q(one,two)"
+    },
+    {
+      "id": "missing",
+      "sql": "SELECT * FROM jsonb_populate_record(NULL::record,'{}')"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT * FROM jsonb_populate_record(NULL,'{}')"
+    },
+    {
+      "id": "shape",
+      "sql": "SELECT * FROM json_to_recordset('1') r(a int)"
+    },
+    {
+      "id": "wrong",
+      "sql": "SELECT * FROM json_populate_recordset(NULL::point_row,'{}')"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT * FROM jsonb_populate_recordset(NULL::point_row,'[\"abc\"]')"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT * FROM jsonb_populate_recordset(NULL::point_row,NULL)"
+    },
+    {
+      "id": "empty_base",
+      "sql": "SELECT * FROM json_populate_recordset(ROW(9,2)::point_row,NULL)"
+    },
+    {
+      "id": "no_fields",
+      "sql": "SELECT * FROM jsonb_to_record('{\"X\":7,\"a\":5}') r(\"X\" int,\"x\" int)"
+    },
+    {
+      "id": "arity",
+      "sql": "SELECT * FROM jsonb_to_record('{}') r(a int,a text)"
+    },
+    {
+      "id": "valid",
+      "sql": "SELECT jsonb_populate_record_valid(NULL::point_row, '{\"x\":4.2}')"
+    },
+    {
+      "id": "base_typmod",
+      "sql": "SELECT * FROM json_to_record('{\"x\":123.4567}') AS t(x numeric(5,2))"
+    },
+    {
+      "id": "composite",
+      "sql": "SELECT * FROM json_to_record('{\"n\":\"(1,2)\",\"a\":\"{a,b}\"}') t(n point_row,a text[])"
+    },
+    {
+      "id": "index",
+      "sql": "SELECT * FROM json_to_record('{\"v\":1,\"v\":true}') AS r(v jsonb)"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION public.jsonb_to_record(jsonb) RETURNS int LANGUAGE SQL AS $$ SELECT 42 $$"
+    },
+    {
+      "id": "local",
+      "sql": "SET search_path=public,pg_catalog"
+    },
+    {
+      "id": "unqualified",
+      "sql": "SELECT * FROM jsonb_to_record('{}'::jsonb)"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.jsonb_to_record('{\"v\":4}') AS r(v int)"
+    },
+    {
+      "id": "scalar",
+      "sql": "SELECT jsonb_to_record('{}'::jsonb)"
+    },
+    {
+      "id": "overload",
+      "sql": "CREATE FUNCTION public.jsonb_populate_record(text, text) RETURNS text LANGUAGE SQL AS $$ SELECT $2 $$"
+    },
+    {
+      "id": "user",
+      "sql": "SELECT * FROM jsonb_populate_record('a'::text,'b'::text)"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT * FROM pg_catalog.json_populate_record(use_json_as_text=>true,base=>NULL::point_row,from_json=>'{\"x\":4}')"
+    }
+  ]
+}

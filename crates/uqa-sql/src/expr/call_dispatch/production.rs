@@ -252,8 +252,10 @@ fn selected_scalar(
             return Some(result.and_then(|value| Ok(control.retain_external_value(value)?)));
         }
     }
-    if let Some(path) = super::super::json::path_scalar(name, binding, arguments, control) {
-        return Some(path);
+    if let Some(value) =
+        super::super::json::selected_scalar(name, binding, arguments, context.engine, control)
+    {
+        return Some(value);
     }
     if let [(None, value)] = arguments {
         if let Some(ty) = BuiltinRoutineCatalogEntry::type_output_for_call(name, binding) {
@@ -261,7 +263,7 @@ fn selected_scalar(
         }
         if let Some(function) =
             crate::catalog::builtin_routines::JSONFunction::for_call(name, binding)
-                .filter(|f| !f.returns_set())
+                .filter(|f| !f.returns_set() && f.record().is_none())
         {
             return Some(super::super::json::inspect(function, value, control));
         }

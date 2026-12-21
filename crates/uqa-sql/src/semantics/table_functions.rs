@@ -428,7 +428,7 @@ pub(crate) fn resolve_table_function_binding_for_types(
 
 fn has_builtin_table_function_overloads(name: &str) -> bool {
     crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
-        || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
+        || crate::catalog::builtin_routines::JSONFunction::source(name, None).is_some()
         || matches!(
             name,
             crate::catalog::builtin_routines::SeriesFunction::NAME
@@ -461,7 +461,7 @@ fn builtin_table_function_overloads(
 
 pub fn is_builtin_table_function(name: &str) -> bool {
     crate::catalog::record_function::CatalogRecord::lookup(name).is_some()
-        || crate::catalog::builtin_routines::JSONFunction::table(name, None).is_some()
+        || crate::catalog::builtin_routines::JSONFunction::source(name, None).is_some()
         || matches!(
             name,
             crate::catalog::builtin_routines::SeriesFunction::NAME

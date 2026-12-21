@@ -64,7 +64,7 @@ pub(crate) fn hash_bytes_extended(bytes: &[u8], seed: u64) -> u64 {
     hash
 }
 
-fn hash_bytes_with_check<E>(
+pub(crate) fn hash_bytes_with_check<E>(
     bytes: &[u8],
     seed: u64,
     check: impl Fn() -> Result<(), E>,

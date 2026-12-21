@@ -12,9 +12,10 @@ use crate::{
     catalog::{
         builtin_routines::{
             lsn, BuiltinRoutineCatalogEntry, BYTEA_SEND, CID_EQUAL, CID_INPUT, CID_OUTPUT,
-            CID_SEND, INT4_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL, TID_HASH,
-            TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS, TID_LESS_EQUAL, TID_NOT_EQUAL,
-            TID_OUTPUT, TID_SEND, TID_SMALLER,
+            CID_SEND, INT4_SEND, JSONB_HASH, JSONB_HASH_EXTENDED, NUMERIC_HASH,
+            NUMERIC_HASH_EXTENDED, TID_COMPARE, TID_EQUAL, TID_GREATER, TID_GREATER_EQUAL,
+            TID_HASH, TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS, TID_LESS_EQUAL,
+            TID_NOT_EQUAL, TID_OUTPUT, TID_SEND, TID_SMALLER,
         },
         type_metadata::builtin_scalar_type,
     },
@@ -106,6 +107,10 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(TID_COMPARE, Compare),
     declaration!(TID_SMALLER, Smaller),
     declaration!(TID_LARGER, Larger),
+    declaration!(JSONB_HASH, Hash),
+    declaration!(JSONB_HASH_EXTENDED, ExtendedHash),
+    declaration!(NUMERIC_HASH, Hash),
+    declaration!(NUMERIC_HASH_EXTENDED, ExtendedHash),
     declaration!(TID_HASH, Hash),
     declaration!(TID_HASH_EXTENDED, ExtendedHash),
 ];

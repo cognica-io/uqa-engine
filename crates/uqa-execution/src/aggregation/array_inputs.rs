@@ -9,9 +9,6 @@
 use super::{SQLError, Value};
 use uqa_core::ArrayValue;
 
-/// `PostgreSQL`'s `MAXDIM`.
-const MAX_ARRAY_DIMENSIONS: usize = 6;
-
 /// The dimensions and lower bounds fixed by the first accumulated array.
 #[derive(Default)]
 pub(super) struct ArrayInputShape {
@@ -54,15 +51,7 @@ impl ArrayInputShape {
             if dimensions.is_empty() {
                 return Err(array_subscript_error("cannot accumulate empty arrays"));
             }
-            if dimensions.len() + 1 > MAX_ARRAY_DIMENSIONS {
-                return Err(SQLError::Routine {
-                    sqlstate: "54000".into(),
-                    message: format!(
-                        "number of array dimensions ({}) exceeds the maximum allowed ({MAX_ARRAY_DIMENSIONS})",
-                        dimensions.len() + 1
-                    ),
-                });
-            }
+            uqa_sql::ast::validate_array_dimensions(dimensions.len() + 1)?;
             self.first = Some((dimensions.to_vec(), lower_bounds.to_vec()));
             return Ok(());
         };

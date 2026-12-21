@@ -129,6 +129,39 @@ pub(crate) const TID_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
     false,
 );
 
+pub(crate) const JSONB_HASH: BuiltinRoutineCatalogEntry = routine(
+    4045,
+    "jsonb_hash",
+    &[OperandType::JSONB as i64],
+    OperandType::Int4 as i64,
+    "i",
+    false,
+);
+pub(crate) const JSONB_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
+    3416,
+    "jsonb_hash_extended",
+    &[OperandType::JSONB as i64, OperandType::Int8 as i64],
+    OperandType::Int8 as i64,
+    "i",
+    false,
+);
+pub(crate) const NUMERIC_HASH: BuiltinRoutineCatalogEntry = routine(
+    432,
+    "hash_numeric",
+    &[OperandType::Numeric as i64],
+    OperandType::Int4 as i64,
+    "i",
+    false,
+);
+pub(crate) const NUMERIC_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
+    780,
+    "hash_numeric_extended",
+    &[OperandType::Numeric as i64, OperandType::Int8 as i64],
+    OperandType::Int8 as i64,
+    "i",
+    false,
+);
+
 mod sql_bodies;
 pub(super) use sql_bodies::sql_body;
 
@@ -349,7 +382,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(421, "dist_pathp", &[602, 600], 701, "i", false),
     routine(422, "hashinet", &[869], 23, "i", false),
     routine(425, "hashint4extended", &[23, 20], 20, "i", false),
-    routine(432, "hash_numeric", &[1700], 23, "i", false),
+    NUMERIC_HASH,
     routine(441, "hashint2extended", &[21, 20], 20, "i", false),
     routine(442, "hashint8extended", &[20, 20], 20, "i", false),
     routine(443, "hashfloat4extended", &[700, 20], 20, "i", false),
@@ -412,7 +445,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(777, "hash_aclitem_extended", &[1033, 20], 20, "i", false),
     routine(778, "hashmacaddrextended", &[829, 20], 20, "i", false),
     routine(779, "hashinetextended", &[869, 20], 20, "i", false),
-    routine(780, "hash_numeric_extended", &[1700, 20], 20, "i", false),
+    NUMERIC_HASH_EXTENDED,
     routine(781, "hashmacaddr8extended", &[774, 20], 20, "i", false),
     routine(782, "hash_array_extended", &[2277, 20], 20, "i", false),
     routine(785, "dist_polyc", &[604, 718], 701, "i", false),
@@ -969,7 +1002,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(3410, "timetz_hash_extended", &[1266, 20], 20, "i", false),
     routine(3411, "timestamp_hash_extended", &[1114, 20], 20, "i", false),
     routine(3412, "uuid_hash_extended", &[2950, 20], 20, "i", false),
-    routine(3416, "jsonb_hash_extended", &[3802, 20], 20, "i", false),
+    JSONB_HASH_EXTENDED,
     routine(3417, "hash_range_extended", &[3831, 20], 20, "i", false),
     routine(3418, "interval_hash_extended", &[1186, 20], 20, "i", false),
     BuiltinRoutineCatalogEntry { strict: false, ..routine(3434, "gtsvector_options", &[2281], 2278, "i", false) },
@@ -1111,7 +1144,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(4042, "jsonb_ge", &[3802, 3802], 16, "i", false),
     routine(4043, "jsonb_eq", &[3802, 3802], 16, "i", false),
     routine(4044, "jsonb_cmp", &[3802, 3802], 23, "i", false),
-    routine(4045, "jsonb_hash", &[3802], 23, "i", false),
+    JSONB_HASH,
     routine(4046, "jsonb_contains", &[3802, 3802], 16, "i", false),
     JSONB_EXISTS,
     JSONB_EXISTS_ANY,

@@ -22,8 +22,8 @@ pub(in crate::expr) fn evaluate(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
-    if let Some(function) =
-        crate::catalog::builtin_routines::JSONFunction::lookup(name).filter(|f| !f.returns_set())
+    if let Some(function) = crate::catalog::builtin_routines::JSONFunction::lookup(name)
+        .filter(|f| !f.returns_set() && f.record().is_none())
     {
         if let crate::catalog::builtin_routines::JSONOperation::Path(op) = function.operation {
             return Some(jsonpath::positional(op, function.operator, args, control));

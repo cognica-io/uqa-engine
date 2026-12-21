@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- SQL exposes `jsonb_hash`, `jsonb_hash_extended`, `hash_numeric` and `hash_numeric_extended` for JSONB and numeric values.
+- SQL converts JSON and JSONB objects and arrays into records with declared columns or a composite base. `jsonb_populate_record_valid` checks the conversion.
 - `generate_series` supports exact numeric steps, timestamp intervals and calendar arithmetic in an explicit or session time zone. Queries, lateral sources and stored views use the same PostgreSQL overloads. The last numeric term is retained even when the next step exceeds the numeric range.
 - `age` resolves the one- and two-argument timestamp overloads before execution. It compares zoned timestamps in the session calendar, including across changes in the UTC offset.
 - Stored table and domain constraints preserve SQL value functions and their precision. The catalog exposes `num_nulls` and `num_nonnulls` as variadic procedures.

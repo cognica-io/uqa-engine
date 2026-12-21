@@ -296,7 +296,7 @@ fn resolve_bootstrap_scalar(
     let entries = crate::catalog::builtin_routines::bootstrap_candidates(name, binding, control)?;
     if !entries.iter().any(|entry| {
         crate::catalog::builtin_routines::JSONFunction::by_oid(entry.oid)
-            .is_some_and(|function| !function.returns_set())
+            .is_some_and(|function| !function.returns_set() || function.returns_record())
             || crate::catalog::builtin_routines::ValueOutput::declared(entry.oid).is_some()
             || entry.has_variadic_any()
             || entry.output_type().is_some()
@@ -397,7 +397,69 @@ pub(crate) fn resolve_local_builtin_call_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
     let selected = select_call_with_control(name, binding, call, builtins, None, control)?;
-    resolved(selected, binding, call.argument_types, control)
+    let overload = resolved(selected, binding, call.argument_types, control)?;
+    select_element_descriptor(overload, call.argument_types, control)
+}
+
+/// Both scalar and table invocations reach this point after overload ranking.
+/// Bind the actual element descriptor while input identities are available,
+/// including the type of a NULL base and the written order of named arguments.
+fn select_element_descriptor(
+    selected: Produced<ResolvedFunctionOverload>,
+    arguments: &[Option<ColumnType>],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<ResolvedFunctionOverload>, SQLError> {
+    use crate::ast::FunctionValueBinding;
+    use crate::catalog::builtin_routines::{JSONFunction, UnnestFunction};
+    let binding = &selected.binding;
+    let (element, returns_base) = if let Some(function) =
+        JSONFunction::for_call(&binding.name, Some(binding))
+    {
+        let Some(index) = function.base_argument(binding) else {
+            return Ok(selected);
+        };
+        let base = arguments
+            .get(index)
+            .and_then(Option::as_ref)
+            .ok_or_else(crate::type_resolution::polymorphic_unknown)?;
+        if base.composite_reference().is_none() && !matches!(base, ColumnType::Record) {
+            if matches!(
+                base,
+                ColumnType::Pseudo(crate::ast::ExpressionPseudoType::Unknown)
+            ) {
+                return Err(crate::type_resolution::polymorphic_unknown());
+            }
+            return Err(function.invalid_base());
+        }
+        (base, function.returns_record())
+    } else if UnnestFunction::for_call(&binding.name, Some(binding)) == Some(UnnestFunction::Array)
+    {
+        let Some(element) = arguments
+            .first()
+            .and_then(Option::as_ref)
+            .and_then(crate::type_resolution::array_element_type)
+        else {
+            return Ok(selected);
+        };
+        (element, false)
+    } else {
+        return Ok(selected);
+    };
+    let (mut selected, mut memory) = selected.into_parts();
+    if returns_base {
+        let (ty, extra) = element.clone_with_control(control)?.into_parts();
+        selected.return_type = ty;
+        memory = control.combine(memory, extra);
+    }
+    if let Some(reference) = element.composite_reference() {
+        let oid = std::num::NonZeroU32::new(reference.oid)
+            .ok_or_else(|| SQLError::Internal("invalid result composite type OID".into()))?;
+        let header = control.reserve(size_of::<FunctionValueBinding>())?;
+        selected.binding.value_binding =
+            Some(Box::new(FunctionValueBinding::CompositeElement(oid)));
+        memory = control.combine(memory, header);
+    }
+    Ok(control.finish(selected, memory)?)
 }
 
 pub(in crate::type_resolution) fn select_local_builtin_with_control<'a>(

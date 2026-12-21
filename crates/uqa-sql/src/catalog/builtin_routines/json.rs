@@ -19,7 +19,31 @@ pub enum JSONPathOperation {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum JSONRecordOperation {
+    ToRecord,
+    ToRecordSet,
+    Populate,
+    PopulateSet,
+    Validate,
+}
+
+impl JSONRecordOperation {
+    pub const fn has_base(self) -> bool {
+        matches!(self, Self::Populate | Self::PopulateSet | Self::Validate)
+    }
+
+    pub const fn returns_set(self) -> bool {
+        matches!(self, Self::ToRecordSet | Self::PopulateSet)
+    }
+
+    pub const fn returns_record(self) -> bool {
+        !matches!(self, Self::Validate)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum JSONOperation {
+    Record(JSONRecordOperation),
     TypeOf,
     Path(JSONPathOperation),
     ArrayLength,
@@ -100,29 +124,71 @@ impl JSONFunction {
     pub(crate) const fn by_oid(oid: i64) -> Option<Self> {
         match Self::member_by_oid(oid) {
             Some(function) => Some(function),
-            None => Self::path_by_oid(oid),
+            None => match Self::path_by_oid(oid) {
+                Some(function) => Some(function),
+                None => Self::record_by_oid(oid),
+            },
         }
     }
 
     pub fn lookup(name: &str) -> Option<Self> {
-        Self::member_lookup(name).or_else(|| Self::path_lookup(name))
+        Self::member_lookup(name)
+            .or_else(|| Self::path_lookup(name))
+            .or_else(|| Self::record_lookup(name))
     }
 
     pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
         super::operation_for_call(name, binding, Self::by_oid, Self::lookup)
     }
 
+    pub const fn record(self) -> Option<JSONRecordOperation> {
+        match self.operation {
+            JSONOperation::Record(op) => Some(op),
+            _ => None,
+        }
+    }
+
+    pub const fn returns_record(self) -> bool {
+        matches!(self.record(), Some(op) if op.returns_record())
+    }
+
     pub const fn returns_set(self) -> bool {
+        if let Some(op) = self.record() {
+            return op.returns_set();
+        }
         matches!(
             self.operation,
             Keys | Elements { .. } | Each { .. } | JSONOperation::Path(JSONPathOperation::Query)
         )
     }
 
+    /// FROM also accepts a single record, whose fields form the output columns.
+    pub fn source(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        Self::for_call(name, binding).filter(|f| f.returns_set() || f.returns_record())
+    }
+
+    pub(crate) fn invalid_base(self) -> crate::SQLError {
+        crate::SQLError::Routine {
+            sqlstate: "42804".into(),
+            message: format!("first argument of {} must be a row type", self.entry.name),
+        }
+    }
+
+    pub(crate) fn base_argument(self, binding: &FunctionBinding) -> Option<usize> {
+        if !self.record()?.has_base() {
+            return None;
+        }
+        binding.invocation.as_deref().map_or(Some(0), |call| {
+            call.argument_positions
+                .iter()
+                .position(|&position| position == 0)
+        })
+    }
+
     pub(super) const fn estimated_rows(self) -> f64 {
         match self.operation {
             JSONOperation::Path(JSONPathOperation::Query) => 1000.0,
-            Keys | Elements { .. } | Each { .. } => 100.0,
+            _ if self.returns_set() => 100.0,
             _ => 0.0,
         }
     }
@@ -137,7 +203,7 @@ impl JSONFunction {
     }
 
     pub(crate) fn binary(self) -> bool {
-        self.entry.argument_types[0] == Type::JSONB as i64
+        self.entry.argument_types.contains(&(Type::JSONB as i64))
     }
 
     pub(super) const fn modes(self) -> Option<&'static [&'static str]> {
@@ -160,6 +226,11 @@ impl JSONFunction {
                 const { &[ColumnType::Boolean] }
             }
             JSONOperation::Path(_) => const { &[JSONB] },
+            JSONOperation::Record(JSONRecordOperation::Validate) => {
+                const { &[ColumnType::Boolean] }
+            }
+            // The caller supplies the descriptor or the first argument determines it.
+            JSONOperation::Record(_) => &[],
             ArrayLength => const { &[Integer] },
             _ => const { &[Text] },
         }
@@ -218,4 +289,60 @@ path_routines! {
     PATH_MATCH => (4009, "jsonb_path_match", Match, "i", false),
     PATH_EXISTS_OPERATOR => (4010, "jsonb_path_exists_opr", Exists, "i", true),
     PATH_MATCH_OPERATOR => (4011, "jsonb_path_match_opr", Match, "i", true),
+}
+
+// The text overloads with a base row have one additional optional parameter.
+macro_rules! record_routines {
+    ($($oid:literal, $name:literal, $op:ident, [$($input:ident),+], $result:ident;)+) => {
+        impl JSONFunction {
+            const fn record_by_oid(oid: i64) -> Option<Self> {
+                match oid {
+                    $($oid => Some(Self {
+                        operation: JSONOperation::Record(JSONRecordOperation::$op),
+                        operator: false,
+                        all_types: None,
+                        entry: {
+                            let optional = record_routines!(@default $($input),+);
+                            BuiltinRoutineCatalogEntry {
+                                strict: matches!(JSONRecordOperation::$op, JSONRecordOperation::ToRecord),
+                                argument_names: if optional {
+                                    &["base", "from_json", "use_json_as_text"]
+                                } else {
+                                    &[]
+                                },
+                                default_arguments: optional as usize,
+                                argument_defaults: if optional {Some(super::FALSE_NODE)} else {None},
+                                ..super::strict_scalar($oid, $name, &[$(Type::$input as i64),+], Type::$result as i64, "s", false)
+                            }
+                        },
+                    }),)+
+                    _ => None,
+                }
+            }
+
+            fn record_lookup(name: &str) -> Option<Self> {
+                super::lookup_catalog_name(name, |local| match local {
+                    $($name => Self::record_by_oid($oid),)+
+                    _ => None,
+                })
+            }
+        }
+        pub(super) const RECORD_ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
+            $(JSONFunction::record_by_oid($oid).expect("declared JSON record function").entry,)+
+        ];
+    };
+    (@default AnyElement, JSON, Bool) => {true};
+    (@default $($input:ident),+) => {false};
+}
+
+record_routines! {
+    3204, "json_to_record", ToRecord, [JSON], Record;
+    3205, "json_to_recordset", ToRecordSet, [JSON], Record;
+    3209, "jsonb_populate_record", Populate, [AnyElement, JSONB], AnyElement;
+    3475, "jsonb_populate_recordset", PopulateSet, [AnyElement, JSONB], AnyElement;
+    3490, "jsonb_to_record", ToRecord, [JSONB], Record;
+    3491, "jsonb_to_recordset", ToRecordSet, [JSONB], Record;
+    3960, "json_populate_record", Populate, [AnyElement, JSON, Bool], AnyElement;
+    3961, "json_populate_recordset", PopulateSet, [AnyElement, JSON, Bool], AnyElement;
+    6338, "jsonb_populate_record_valid", Validate, [AnyElement, JSONB], Bool;
 }

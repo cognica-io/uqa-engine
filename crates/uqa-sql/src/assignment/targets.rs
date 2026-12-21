@@ -153,15 +153,7 @@ pub fn array_assignment_type_with_control<E>(
             target.column, &*element.sql_name_with_control(control)?
         )));
     }
-    if target.indirection.len() > 6 {
-        return Err(error(
-            "54000",
-            format!(
-                "number of array dimensions ({}) exceeds the maximum allowed (6)",
-                target.indirection.len()
-            ),
-        ));
-    }
+    crate::ast::validate_array_dimensions(target.indirection.len())?;
     Ok(array)
 }
 

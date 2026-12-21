@@ -10,12 +10,12 @@ use super::{access, inline, input, lexical_access, text_value, writer, Node, Val
 use crate::{
     catalog::builtin_routines::{
         JSONFunction,
-        JSONOperation::{ArrayLength, Each, Elements, Keys, TypeOf},
+        JSONOperation::{ArrayLength, Each, Elements, Keys, Path, Record, TypeOf},
     },
     error::{Result, SQLError},
 };
 use uqa_core::{
-    json::{decode_json_string_with_control, JSONReader, JSONStringPolicy, JSONToken},
+    json::{JSONStringPolicy, JSONToken},
     memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
@@ -84,7 +84,7 @@ fn shape_error(function: JSONFunction, scalar: bool) -> SQLError {
             "cannot call {name} on {}",
             if scalar { "a scalar" } else { "an array" }
         ),
-        TypeOf | crate::catalog::builtin_routines::JSONOperation::Path(_) => {
+        TypeOf | Path(_) | Record(_) => {
             unreachable!("invalid shape diagnostic")
         }
     };
@@ -200,43 +200,28 @@ fn lexical_rows(
     } else {
         JSONStringPolicy::NulFreeText
     };
-    let mut reader = JSONReader::with_control(source, control)
-        .with_string_policy(strings)
-        .with_depth_limit(uqa_core::json::SERDE_CONTAINER_LIMIT);
-    let root = lexical_access::next(&mut reader, source, control)?;
-    let end = match (function.operation, root.token) {
-        (Elements { .. }, JSONToken::StartArray) => JSONToken::EndArray,
-        (Each { .. } | Keys, JSONToken::StartObject) => JSONToken::EndObject,
-        _ => {
-            return Err(shape_error(
+    lexical_access::visit_members(
+        source,
+        strings,
+        control,
+        |token| match (function.operation, token) {
+            (Elements { .. }, JSONToken::StartArray) => Ok(JSONToken::EndArray),
+            (Each { .. } | Keys, JSONToken::StartObject) => Ok(JSONToken::EndObject),
+            _ => Err(shape_error(
                 function,
-                !matches!(root.token, JSONToken::StartObject | JSONToken::StartArray),
-            ))
-        }
-    };
-    loop {
-        let mut first = lexical_access::next(&mut reader, source, control)?;
-        if first.token == end {
-            break;
-        }
-        let key = if let JSONToken::Key(encoded) = first.token {
-            let name = decode_json_string_with_control(encoded, control)
-                .map_err(|e| lexical_access::read_error(e, source))?;
-            first = lexical_access::next(&mut reader, source, control)?;
-            Some(name)
-        } else {
-            None
-        };
-        let span = lexical_access::value_range(&mut reader, first, source, control)?;
-        let member = match function.operation {
-            Each { text } | Elements { text } => {
-                Some(lexical_access::render(&source[span], text, control)?)
-            }
-            _ => None,
-        };
-        push(rows, key, member, control)?;
-    }
-    lexical_access::finish(&mut reader, source, control)
+                !matches!(token, JSONToken::StartObject | JSONToken::StartArray),
+            )),
+        },
+        |key, _, member| {
+            let value = match function.operation {
+                Each { text } | Elements { text } => {
+                    Some(lexical_access::render(member, text, control)?)
+                }
+                _ => None,
+            };
+            push(rows, key, value, control)
+        },
+    )
 }
 
 #[cfg(test)]
