@@ -69,7 +69,19 @@ SELECT 'value=' || 7 AS label, ARRAY[1, 2] || ARRAY[3] AS items;
 
 `ROW(...)` and a parenthesized list of two or more expressions build an anonymous row; casting it to a [composite type](02-ddl.md#composite-types) or assigning it to a column of one coerces each field to its attribute's type, and a row with a different number of fields reports `42846` with PostgreSQL's detail. Text casts to a composite type as `record_in` reads it, and a composite value casts to text as `record_out` writes it, quoting a field that is empty or contains a separator, parenthesis, quote, backslash or whitespace. `(value).field` selects a field: an attribute of a composite value, the `fN` field of an anonymous row, or a column of a relation through its whole-row reference, which `pg_get_viewdef` prints as the column itself. A missing field reports `42703`, as `column t.missing does not exist`, `column "missing" not found in data type pair` or `could not identify column "f3" in record data type`, and field notation on a value that is not composite reports `42809`.
 
-Inside `ROW(...)`, `relation.*` expands the relation's fields in order. A plain relation reference remains one nested operand, so `ROW(relation.*)` and `ROW(relation)` have different field structures.
+Use `(expression).*` as a list item in `SELECT`, `RETURNING`, `VALUES` or `ROW(...)`. The expression can be a composite column, a whole row, a function call, a cast, a subscript or a nested field. A plain composite expression remains a single value. For example, `ROW(t.*)` includes each column of `t` and `ROW(t)` has one nested row.
+
+Expansion selects each live field in declaration order. Each field keeps its type and collation. In a select or returning list its name becomes the output label. Unnamed fields of a row constructor have labels `f1`, `f2` and so on. A typed NULL produces one NULL per field. A quoted `(expression)."*"` selects a single attribute named `*`.
+
+Each selection can evaluate the expression separately. For a volatile function, use a `LATERAL` source and select its columns to share one invocation per input row. Stored views retain the selected fields and their output labels when an attribute is renamed.
+
+A noncomposite value reports `42809`. A star in a scalar context such as a function argument reports `0A000` with `row expansion via "*" is not supported here`.
+
+```sql execute
+SELECT (ROW(1, 'a'::text)).*;
+VALUES ((ROW(1, 'a'::text)).*), (2, 'b');
+SELECT ROW((ROW(1, 'a'::text)).*, 9);
+```
 
 Composite values compare field by field: equality treats two NULL fields as equal, and ordering places NULL fields after all other values, as PostgreSQL's record operators do; anonymous rows compare with SQL's three-valued row comparison instead. `IS NULL` is true for a row or composite value whose fields are all NULL, and `IS NOT NULL` is true when none of its fields is NULL, so a value with both kinds of fields satisfies neither.
 

@@ -1,0 +1,73 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::providers::compare_full_and_incremental_restores;
+use crate::tests::providers::Provider;
+use uqa_core::Value;
+use uqa_sql::{result::format_postgres_text, ColumnType};
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE address_value AS (city text, retired int, code int);
+                 ALTER TYPE address_value DROP ATTRIBUTE retired;
+                 CREATE TABLE people(id integer PRIMARY KEY, location address_value);
+                 INSERT INTO people VALUES (1, ROW('Paris',1)),(2, NULL),(3,ROW('Busan',3));
+                 CREATE VIEW addresses AS SELECT id,(location).* FROM people;
+                 CREATE FUNCTION address_fields(a address_value) RETURNS TABLE(city text,code int)
+                   LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE people SET location=ROW('Lisbon',5)::address_value WHERE id=1;
+                 DELETE FROM people WHERE id=2;
+                 INSERT INTO people VALUES(4,ROW('Seoul',6));
+                 ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql("SELECT id,city,code FROM addresses ORDER BY id", &[])
+                .unwrap();
+            let output = db
+                .sql(
+                    "SELECT * FROM address_fields(ROW('Rome',7)::address_value)",
+                    &[],
+                )
+                .unwrap();
+            let definitions = db.sql(
+                "SELECT pg_get_viewdef('addresses'::regclass) AS v, pg_get_functiondef('address_fields(address_value)'::regprocedure) AS f", &[]
+            ).unwrap();
+            (rows.rows, output.rows, definitions.rows)
+        },
+    );
+    let text = |v: &Value| format_postgres_text(v, &ColumnType::Text, None).unwrap();
+    assert_eq!(before.0.len(), 3);
+    assert_eq!(after.0.len(), 3);
+    assert_eq!(text(&before.0[0]["city"]), "Paris");
+    assert_eq!(before.0[1]["code"], Value::Null);
+    assert_eq!(text(&after.0[0]["city"]), "Lisbon");
+    assert_eq!(before.0[2], after.0[1]);
+    assert_eq!(text(&after.0[2]["city"]), "Seoul");
+    assert_eq!(before.1, after.1);
+    assert_eq!(text(&after.1[0]["city"]), "Rome");
+    for column in ["v", "f"] {
+        assert!(text(&before.2[0][column]).contains(".city AS city"));
+        assert!(text(&after.2[0][column]).contains(".locality AS city"));
+    }
+}
