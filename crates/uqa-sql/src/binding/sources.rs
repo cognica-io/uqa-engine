@@ -45,25 +45,35 @@ pub(crate) fn alias_table_schema(
     rename_schema_with_control(schema, column_aliases, Some(qualifier), control)
 }
 
+#[derive(Clone, Copy)]
+struct RelationSource<'a> {
+    name: &'a str,
+    qualifier: &'a str,
+    aliased: bool,
+}
+
 impl SchemaScope {
-    pub(super) fn alias_relation_schema(
+    fn alias_relation_schema(
         &self,
         schema: &RowSchema,
-        name: &str,
-        qualifier: &str,
+        source: RelationSource<'_>,
         column_aliases: &[String],
     ) -> Result<RowSchema, SQLError> {
         let control = self.control();
-        let schema = alias_table_schema(schema, qualifier, column_aliases, &control)?;
-        self.relation_row_schema(schema, name, qualifier)
+        let schema = alias_table_schema(schema, source.qualifier, column_aliases, &control)?;
+        self.relation_row_schema(schema, source)
     }
 
     fn relation_row_schema(
         &self,
         schema: RowSchema,
-        name: &str,
-        qualifier: &str,
+        source: RelationSource<'_>,
     ) -> Result<RowSchema, SQLError> {
+        let RelationSource {
+            name,
+            qualifier,
+            aliased,
+        } = source;
         let control = self.control();
         match self
             .catalog
@@ -72,7 +82,11 @@ impl SchemaScope {
             Some(row_type) => {
                 let (row_type, memory) = row_type.into_parts();
                 let ty = control.finish(crate::ColumnType::Composite(row_type), memory)?;
-                schema.with_relation_row_type_with_control(qualifier, &ty, &control)
+                if aliased {
+                    schema.with_source_type_with_control(qualifier, &ty, &control)
+                } else {
+                    schema.with_relation_row_type_with_control(qualifier, &ty, &control)
+                }
             }
             None => Ok(schema),
         }

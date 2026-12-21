@@ -25,7 +25,9 @@ pub use stars::{
     bound_projection_expression_with_control, visit_bound_projection_star_fields,
     ProjectionFieldVisitor,
 };
-pub(crate) use stars::{row_star_fields_with_control, visit_bound_projection_star_metadata_from};
+pub(crate) use stars::{
+    row_star_fields_with_control, star_field_expression, visit_bound_projection_star_metadata_from,
+};
 pub use stars::{visit_bound_projection_star_metadata, ProjectionStarMetadata};
 
 pub fn projection_columns(projections: &[ProjectionPlan]) -> Vec<String> {

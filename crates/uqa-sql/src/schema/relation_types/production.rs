@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{RelationRowTypes, RelationRows};
+use super::{RelationRowTypes, RelationRows, SourceRow};
 use crate::{
     schema::{
         production::lease::{boxed_text, SchemaMemory},
@@ -14,6 +14,23 @@ use crate::{
 };
 use std::sync::Arc;
 use uqa_core::memory::ProductionControl;
+
+impl SourceRow {
+    fn copy(
+        ty: Option<&crate::ColumnType>,
+        relation_visible: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Self>, SQLError> {
+        let (ty, memory) = crate::schema::production::optional_type(ty, control)?.into_parts();
+        Ok(control.finish(
+            Self {
+                ty,
+                relation_visible,
+            },
+            memory,
+        )?)
+    }
+}
 
 impl RelationRowTypes {
     pub(in crate::schema) fn anonymous_with_control(
@@ -25,7 +42,7 @@ impl RelationRowTypes {
             std::iter::once_with(|| {
                 Ok((
                     boxed_text(qualifier, control)?,
-                    control.finish(None, control.empty_reservation())?,
+                    control.finish(SourceRow::default(), control.empty_reservation())?,
                 ))
             }),
             control,
@@ -35,7 +52,7 @@ impl RelationRowTypes {
     }
 
     pub(in crate::schema) fn from_admitted_names(
-        types: SchemaMap<Box<str>, Option<crate::ast::ColumnType>>,
+        types: SchemaMap<Box<str>, SourceRow>,
         source: Option<uqa_core::memory::Produced<Box<str>>>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
@@ -81,7 +98,7 @@ impl RelationRowTypes {
                 .map(|(name, ty)| {
                     Ok((
                         boxed_text(name, control)?,
-                        crate::schema::production::optional_type(ty.as_ref(), control)?,
+                        SourceRow::copy(ty.ty.as_ref(), ty.relation_visible, control)?,
                     ))
                 }),
             control,
@@ -126,7 +143,7 @@ impl RelationRowTypes {
             std::iter::once_with(|| {
                 Ok((
                     boxed_text(qualifier, control)?,
-                    crate::schema::production::optional_type(rows.types[source].as_ref(), control)?,
+                    SourceRow::copy(rows.types[source].ty.as_ref(), false, control)?,
                 ))
             }),
             control,
@@ -135,7 +152,7 @@ impl RelationRowTypes {
     }
 
     fn from_parts_with_control(
-        types: SchemaMap<Box<str>, Option<crate::ColumnType>>,
+        types: SchemaMap<Box<str>, SourceRow>,
         source: Option<&str>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
@@ -162,15 +179,25 @@ impl crate::RowSchema {
                 "a relation row type requires its named composite".into(),
             ));
         }
-        self.with_source_type_with_control(qualifier, ty, control)
+        self.with_range_type(qualifier, ty, true, control)
     }
 
     /// Retain the declared whole value of a single source. A scalar
     /// function exposes its one output even after a column rename.
     pub(crate) fn with_source_type_with_control(
+        self,
+        qualifier: &str,
+        ty: &crate::ColumnType,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        self.with_range_type(qualifier, ty, false, control)
+    }
+
+    fn with_range_type(
         mut self,
         qualifier: &str,
         ty: &crate::ColumnType,
+        relation_visible: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
@@ -188,13 +215,13 @@ impl crate::RowSchema {
                 .map(|(name, ty)| {
                     Ok((
                         boxed_text(name, control)?,
-                        crate::schema::production::optional_type(ty.as_ref(), control)?,
+                        SourceRow::copy(ty.ty.as_ref(), ty.relation_visible, control)?,
                     ))
                 })
                 .chain(std::iter::once_with(|| {
                     Ok((
                         boxed_text(qualifier, control)?,
-                        crate::schema::production::optional_type(Some(ty), control)?,
+                        SourceRow::copy(Some(ty), relation_visible, control)?,
                     ))
                 })),
             control,

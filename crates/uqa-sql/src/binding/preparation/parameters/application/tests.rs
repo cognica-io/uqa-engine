@@ -86,7 +86,10 @@ fn observe(fixture: &Fixture, control: &ProductionControl<'_>) -> InputConstants
                 if !matches!(&projection.expr, ScalarExpr::Column(name) if name == "unselected") {
                     constants
                         .11
-                        .insert(AnalysisIdentity::from(&projection.expr), 0)
+                        .insert(
+                            AnalysisIdentity::from(&projection.expr),
+                            crate::binding::routine_parameters::ParameterReference::Value(0),
+                        )
                         .unwrap();
                 }
             }

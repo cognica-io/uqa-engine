@@ -45,6 +45,16 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut output = QueryOutput::new(&control);
         for projection in projections {
             input_work.checkpoint().await?;
+            if let Some(fields) = self
+                .expand_list_item(&projection.expr, input, subqueries, input_work.work)
+                .await?
+            {
+                for (name, value, _) in fields {
+                    output.columns.push(name, &control)?;
+                    output.types.push(value, &control)?;
+                }
+                continue;
+            }
             let expansion = if matches!(projection.expr, ScalarExpr::QualifiedStar(_)) {
                 input
             } else {
@@ -69,14 +79,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 let mut value = self
                     .expression_with_work(&projection.expr, input, subqueries, input_work.work)
                     .await?;
-                if matches!(value.ty.as_deref(), Some(ColumnType::Composite(_))) {
-                    value.record_fields = self.scope.bind_record_fields(
+                if let Some(ColumnType::Composite(reference)) = value.ty.as_deref() {
+                    value.record_fields = Some(super::super::record_fields::composite_fields(
                         self.routines,
-                        &projection.expr,
-                        input,
-                        subqueries,
-                        &self.parameters.values()?,
-                    )?;
+                        reference.oid,
+                        &control,
+                    )?);
                 }
                 if matches!(value.derivation, Derivation::Conflict(..)) {
                     output.key_origins.push(
@@ -127,18 +135,7 @@ impl QueryOutput {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.columns.push(control.copy_text(field.name)?, control)?;
-        let field_type = field
-            .ty
-            .map(|ty| ty.clone_with_control(control))
-            .transpose()?;
-        let mut value = ExpressionType::resolved_produced(field_type, control)?;
-        if let Some(oid) = field.collation {
-            value.derivation = Derivation::column(oid, value.ty.as_deref());
-        }
-        if let Some(record) = field.record {
-            value.record_fields.clone_from(&record.types);
-            value.record_descriptor.clone_from(&record.descriptor);
-        }
+        let value = ExpressionType::star(field, control)?;
         self.types.push(value, control)?;
         Ok(())
     }

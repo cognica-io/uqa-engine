@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "declaration",
+      "sql": "CREATE TYPE fields AS (a bigint,b bigint)"
+    },
+    {
+      "id": "seq",
+      "sql": "CREATE SEQUENCE ids"
+    },
+    {
+      "id": "function",
+      "sql": "CREATE FUNCTION mk() RETURNS fields LANGUAGE SQL VOLATILE AS $$ SELECT ROW(i,i)::fields FROM (SELECT nextval('ids') i) s $$"
+    },
+    {
+      "id": "projection",
+      "sql": "SELECT (mk()).*"
+    },
+    {
+      "id": "row",
+      "sql": "SELECT ROW((mk()).*)"
+    },
+    {
+      "id": "values",
+      "sql": "VALUES ((mk()).*)"
+    },
+    {
+      "id": "save",
+      "sql": "CREATE TABLE captured(a bigint,b bigint)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO captured VALUES ((mk()).*) RETURNING *"
+    },
+    {
+      "id": "returning",
+      "sql": "UPDATE captured SET a=1 RETURNING (mk()).*"
+    },
+    {
+      "id": "count",
+      "sql": "SELECT currval('ids')"
+    },
+    {
+      "id": "literal_star",
+      "sql": "CREATE TYPE star_record AS (\"*\" integer, y text)"
+    },
+    {
+      "id": "field",
+      "sql": "SELECT (ROW(1,'x')::star_record).\"*\",(ROW(3,'y')::star_record).*"
+    },
+    {
+      "id": "shadow",
+      "sql": "SELECT (q).* FROM (SELECT ROW(1,2)::fields AS q,4 AS other) q"
+    },
+    {
+      "id": "null",
+      "sql": "SELECT (NULL).*"
+    },
+    {
+      "id": "zero",
+      "sql": "SELECT (ROW()).*"
+    }
+  ]
+}

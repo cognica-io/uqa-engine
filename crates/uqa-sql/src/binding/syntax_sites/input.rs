@@ -30,6 +30,7 @@ impl SiteInput for AsyncImageInput<'_> {
 pub(super) struct Walk<'a, 'c, W> {
     pub(super) control: ProductionControl<'c>,
     work: &'a mut W,
+    pub(super) observer: Option<&'a mut super::DefinitionObserver<'a>>,
     values: ProductionVec<'c, ValueSite>,
     routines: ProductionVec<'c, BoundRoutineReference>,
 }
@@ -42,6 +43,7 @@ where
         Self {
             control,
             work,
+            observer: None,
             values: ProductionVec::new(control),
             routines: ProductionVec::new(control),
         }

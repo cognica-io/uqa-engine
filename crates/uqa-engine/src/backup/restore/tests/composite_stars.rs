@@ -1,0 +1,129 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::providers::compare_full_and_incremental_restores;
+use crate::tests::providers::Provider;
+use uqa_core::Value;
+use uqa_sql::{result::format_postgres_text, ColumnType};
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Provider) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TYPE address_value AS (city text, retired int, code int);
+                 ALTER TYPE address_value DROP ATTRIBUTE retired;
+                 CREATE TABLE people(id integer PRIMARY KEY, location address_value);
+                 INSERT INTO people VALUES (1, ROW('Paris',1)),(2, NULL),(3,ROW('Busan',3));
+                 CREATE VIEW repeated(a,b) AS SELECT (s).* FROM (SELECT 1 AS x,2 AS x) s;
+                 CREATE FUNCTION repeated_fields() RETURNS TABLE(a int,b int)
+                   LANGUAGE sql BEGIN ATOMIC SELECT (s).* FROM (SELECT 3 AS x,4 AS x) s; END;
+                 CREATE VIEW addresses AS SELECT id,(location).* FROM people;
+                 CREATE FUNCTION address_fields(a address_value) RETURNS TABLE(city text,code int)
+                   LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;
+                 CREATE FUNCTION address_values(a address_value) RETURNS TABLE(city text,code int)
+                   LANGUAGE sql BEGIN ATOMIC VALUES ((a).*); END;
+                 CREATE FUNCTION previous_city(a address_value) RETURNS text LANGUAGE sql RETURN a.city;
+                 CREATE FUNCTION city_of(a address_value) RETURNS text
+                   LANGUAGE sql RETURN city_of.a.city;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE people SET location=ROW('Lisbon',5)::address_value WHERE id=1;
+                 DELETE FROM people WHERE id=2;
+                 INSERT INTO people VALUES(4,ROW('Seoul',6));
+                 DROP FUNCTION previous_city(address_value);
+                 ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;
+                 CREATE FUNCTION town_of(a address_value) RETURNS text LANGUAGE sql RETURN a.locality;",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            for (sql, expected) in [
+                ("SELECT * FROM repeated", [1, 2]),
+                ("SELECT * FROM repeated_fields()", [3, 4]),
+            ] {
+                let fields = db.sql(sql, &[]).unwrap();
+                assert_eq!(fields.rows.len(), 1);
+                assert_eq!(fields.rows[0]["a"], Value::Int(expected[0]));
+                assert_eq!(fields.rows[0]["b"], Value::Int(expected[1]));
+            }
+            let rows = db
+                .sql("SELECT id,city,code FROM addresses ORDER BY id", &[])
+                .unwrap();
+            let output = db
+                .sql(
+                    "SELECT * FROM address_fields(ROW('Rome',7)::address_value)",
+                    &[],
+                )
+                .unwrap();
+            let values = db
+                .sql(
+                    "SELECT * FROM address_values(ROW('Rome',7)::address_value)",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(output.rows, values.rows);
+            let definitions = db.sql(
+                "SELECT pg_get_viewdef('addresses'::regclass) AS v, pg_get_functiondef('address_fields(address_value)'::regprocedure) AS f", &[]
+            ).unwrap();
+            let cities = db
+                .sql(
+                    "SELECT city_of(location) AS place FROM people ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            let definition = db.sql(
+                "SELECT proname, pg_get_functiondef(oid) AS definition
+                 FROM pg_proc WHERE proname IN ('city_of','previous_city','town_of') ORDER BY proname",
+                &[],
+            ).unwrap();
+            (
+                rows.rows,
+                output.rows,
+                definitions.rows,
+                cities.rows,
+                definition.rows,
+            )
+        },
+    );
+    let text = |v: &Value| format_postgres_text(v, &ColumnType::Text, None).unwrap();
+    assert_eq!(before.0.len(), 3);
+    assert_eq!(after.0.len(), 3);
+    assert_eq!(text(&before.0[0]["city"]), "Paris");
+    assert_eq!(before.0[1]["code"], Value::Null);
+    assert_eq!(text(&after.0[0]["city"]), "Lisbon");
+    assert_eq!(before.0[2], after.0[1]);
+    assert_eq!(text(&after.0[2]["city"]), "Seoul");
+    assert_eq!(before.1, after.1);
+    assert_eq!(text(&after.1[0]["city"]), "Rome");
+    for state in [&before, &after] {
+        assert_eq!(state.3.len(), state.0.len());
+        for (city, row) in state.3.iter().zip(&state.0) {
+            assert_eq!(city["place"], row["city"]);
+        }
+    }
+    assert_eq!(before.4.len(), 2);
+    assert_eq!(after.4.len(), 2);
+    assert_eq!(text(&before.4[1]["proname"]), "previous_city");
+    assert_eq!(text(&after.4[1]["proname"]), "town_of");
+    assert!(text(&after.4[1]["definition"]).contains(".locality"));
+    assert!(text(&before.4[0]["definition"]).contains(".city"));
+    assert!(text(&after.4[0]["definition"]).contains(".locality"));
+    for column in ["v", "f"] {
+        assert!(text(&before.2[0][column]).contains(".city AS city"));
+        assert!(text(&after.2[0][column]).contains(".locality AS city"));
+    }
+}

@@ -7,6 +7,7 @@
 //! Ordered parameter occurrences and their independently resolved SQL types.
 
 use super::ownership::{AnalysisIdentity, AnalysisMap, AnalysisType, AnalysisVec};
+use crate::binding::routine_parameters::ParameterReference;
 use crate::catalog::collations::derivation::Derivation;
 use crate::{
     plan::{OwnedScalarExpr, UnifiedPlan},
@@ -16,6 +17,8 @@ use uqa_core::memory::{OwnedProductionControl, Produced, ProductionControl, Prod
 use uqa_core::Value;
 
 mod application;
+pub(super) mod expansion;
+use expansion::FieldExpansions;
 mod callbacks;
 pub(super) use callbacks::{InputCatalogs, LiteralInput};
 mod call_collations;
@@ -30,6 +33,15 @@ mod rows;
 mod selection;
 pub(super) use call_collations::CallCollations;
 
+/// Only an entire range variable can supply the fields of a record
+/// argument without an explicit row constructor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RecordOrigin {
+    Expression,
+    Column,
+    WholeRow,
+}
+
 pub(super) struct ExpressionType {
     pub(super) ty: Option<AnalysisType>,
     /// Selected output and deferred collation diagnostics from the same typed children.
@@ -39,7 +51,7 @@ pub(super) struct ExpressionType {
     pub(super) record_fields: Option<crate::schema::RecordFields>,
     pub(super) record_descriptor: Option<std::sync::Arc<crate::schema::RecordDescriptor>>,
     /// A record variable without a registered descriptor has a different field diagnostic from a computed record.
-    pub(super) record_variable: bool,
+    pub(super) record_origin: RecordOrigin,
     /// Fields of a transformed ROW constructor. Named constructors retain their coerced inputs in physical attribute order.
     pub(super) row_constructor: Option<AnalysisVec<Self>>,
     occurrence: Option<usize>,
@@ -72,10 +84,11 @@ pub(super) struct ParameterTypes<'a, I = InputCatalogs<'a>> {
     query_schemas: Option<QuerySchemas>,
     /// Generated field references remain at stable addresses throughout analysis, including inference that does not retain an executable plan.
     row_expansions: RowExpansions,
+    field_expansions: FieldExpansions,
     rewritten_blocks: RewrittenBlocks,
     canonicalize_parameters: bool,
     composite_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, OwnedScalarExpr>>,
-    reference_sites: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, usize>>,
+    reference_sites: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference>>,
     reference_inputs: Option<AnalysisMap<AnalysisIdentity<ScalarExpr>, ConvertedInput>>,
     control: OwnedProductionControl,
 }
@@ -101,7 +114,7 @@ pub(super) struct InputConstants(
     AnalysisMap<AnalysisIdentity<ScalarExpr>, super::membership::MembershipAnalysis>,
     collations::CollationInputs,
     results::SelectedResults,
-    AnalysisMap<AnalysisIdentity<ScalarExpr>, AnalysisType>,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, (AnalysisType, crate::ast::CastContext)>,
     /// Each analyzed call's input collation, recorded on the binding the call keeps.
     AnalysisMap<
         AnalysisIdentity<ScalarExpr>,
@@ -114,10 +127,11 @@ pub(super) struct InputConstants(
     QuerySchemas,
     RowExpansions,
     RewrittenBlocks,
-    AnalysisMap<AnalysisIdentity<ScalarExpr>, usize>,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference>,
     /// Stored type names are rebound after successful analysis, in the existing scalar visitor's child-first order.
     bool,
     AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<crate::ir::BoundSubqueryTest>>,
+    FieldExpansions,
 );
 
 impl Default for InputConstants {
@@ -143,11 +157,18 @@ impl InputConstants {
             AnalysisMap::new(control),
             false,
             AnalysisMap::new(control),
+            FieldExpansions::new(control),
         )
     }
 }
 
-type RowExpansion = AnalysisVec<(usize, Produced<Vec<OwnedScalarExpr>>)>;
+/// Qualified stars hold expressions analyzed at their own addresses. Composite
+/// stars select fields from the constructor child after its input edits.
+pub(super) enum RowSelection {
+    Columns(Produced<Vec<OwnedScalarExpr>>),
+    Fields(expansion::Names),
+}
+type RowExpansion = AnalysisVec<(usize, RowSelection)>;
 type RowExpansions = AnalysisMap<AnalysisIdentity<ScalarExpr>, RowExpansion>;
 mod rewritten_blocks;
 mod sources;
@@ -221,6 +242,25 @@ impl<'a> ParameterTypes<'a> {
             &ProductionControl::uncontrolled(),
         )
         .expect("ordinary input analysis")
+    }
+
+    /// Validation of a text body and execution of the same statement must
+    /// install the selected positional inputs before distributing fields.
+    pub(super) fn routine_inputs(
+        types: &[Option<ColumnType>],
+        aliases: &'a dyn crate::schema::dependencies::oid_alias::OidAliasInput,
+        routines: &'a dyn crate::routines::RoutineResolution,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut inputs = Self::with_input_constants_with_control(
+            types,
+            Some(aliases),
+            routines.enum_labels(),
+            routines.catalog_input_functions(),
+            control,
+        )?;
+        inputs.canonicalize_parameters = true;
+        Ok(inputs)
     }
 
     pub(super) fn with_input_constants_with_control(
@@ -434,10 +474,19 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         expression: &ScalarExpr,
         target: AnalysisType,
     ) -> Result<(), SQLError> {
+        self.retain_coercion(expression, target, crate::ast::CastContext::Implicit)
+    }
+
+    pub(super) fn retain_coercion(
+        &mut self,
+        expression: &ScalarExpr,
+        target: AnalysisType,
+        context: crate::ast::CastContext,
+    ) -> Result<(), SQLError> {
         if let Some(constants) = &mut self.input_constants {
             constants
                 .5
-                .insert(AnalysisIdentity::from(expression), target)?;
+                .insert(AnalysisIdentity::from(expression), (target, context))?;
         }
         Ok(())
     }
@@ -548,6 +597,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             call_collations: None,
             query_schemas: None,
             row_expansions: RowExpansions::new(control),
+            field_expansions: FieldExpansions::new(control),
             rewritten_blocks: RewrittenBlocks::new(control),
             canonicalize_parameters: false,
             composite_inputs: None,
@@ -584,6 +634,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .expect("reference input observation mode");
         references.9 = std::mem::take(&mut self.row_expansions);
         references.10 = std::mem::take(&mut self.rewritten_blocks);
+        references.14 = std::mem::take(&mut self.field_expansions);
         references.11 = self
             .reference_sites
             .take()
@@ -620,27 +671,22 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .expect("composite observation mode")
     }
 
-    pub(super) fn with_routine_parameter_binding(mut self) -> Self {
-        self.canonicalize_parameters = true;
-        self
-    }
-
     pub(super) fn named_reference(
         &mut self,
         expression: &ScalarExpr,
-        number: usize,
+        selected: ParameterReference,
     ) -> Result<ExpressionType, SQLError> {
         if let Some(sites) = &mut self.reference_sites {
-            sites.insert(AnalysisIdentity::from(expression), number)?;
+            sites.insert(AnalysisIdentity::from(expression), selected)?;
         }
         if self.canonicalize_parameters {
             if let Some(constants) = &mut self.input_constants {
                 constants
                     .11
-                    .insert(AnalysisIdentity::from(expression), number)?;
+                    .insert(AnalysisIdentity::from(expression), selected)?;
             }
         }
-        self.reference(number)
+        self.reference(selected.number())
     }
 
     pub(super) fn with_stored_inputs(mut self, stored_literal_syntax: bool) -> Self {
@@ -849,6 +895,7 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
             .unwrap_or_default();
         constants.9 = std::mem::take(&mut self.row_expansions);
         constants.10 = std::mem::take(&mut self.rewritten_blocks);
+        constants.14 = std::mem::take(&mut self.field_expansions);
         constants
     }
 
@@ -1027,3 +1074,11 @@ fn input_reads_session(
 
 #[cfg(test)]
 mod tests;
+
+impl InputConstants {
+    pub(super) fn parameter_references(
+        &self,
+    ) -> &AnalysisMap<AnalysisIdentity<ScalarExpr>, ParameterReference> {
+        &self.11
+    }
+}

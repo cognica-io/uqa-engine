@@ -316,7 +316,9 @@ owned_copy!(crate::ColumnType => clone_with_control,
 
 impl SyntaxCopy for crate::ast::ReferenceName {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
-        Ok(Self::from(copying.text(self.as_str())?).with_position(self.position()))
+        Ok(Self::from(copying.text(self.as_str())?)
+            .with_position(self.position())
+            .with_namespace(self.namespace().map(|s| copying.text(s)).transpose()?))
     }
 }
 

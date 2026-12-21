@@ -96,8 +96,10 @@ impl InputConstants {
             routines,
             params,
         };
-        let (plan, done) = plan.edit_stored_scalars_from(edit, control, work).await?;
-        if !done.edit.into_constants().is_consumed() {
+        let (mut plan, done) = plan.edit_stored_scalars_from(edit, control, work).await?;
+        let mut constants = done.edit.into_constants();
+        constants.14.install_from(&mut plan, control, work).await?;
+        if !constants.is_consumed() {
             return Err(SQLError::Internal(
                 "prepared input constant did not belong to the analyzed plan".into(),
             ));

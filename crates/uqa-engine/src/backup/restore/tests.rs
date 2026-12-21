@@ -402,6 +402,7 @@ mod catalog_tuple_positions;
 mod cluster_progress;
 mod collation_catalog;
 mod composite_sources;
+mod composite_stars;
 mod constraint_bindings;
 mod copy_progress;
 mod create_index_progress;

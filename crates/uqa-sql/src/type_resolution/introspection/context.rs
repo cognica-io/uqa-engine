@@ -191,6 +191,29 @@ impl BinderContext<'_> {
         )
     }
 
+    /// Only a cast written directly on ARRAY supplies its element input type.
+    /// A coercion of the complete array (including a field in a ROW cast)
+    /// must first bind unknown elements to the array's own common type.
+    pub(super) fn array_constructor_element<'t>(
+        &self,
+        operand: &ScalarExpr,
+        target: Option<&'t ColumnType>,
+        implicit: bool,
+    ) -> Result<Option<&'t ColumnType>, SQLError> {
+        if implicit || !matches!(operand, ScalarExpr::Array(_)) {
+            return Ok(None);
+        }
+        let Some(mut element) = target.and_then(crate::type_resolution::common::array_element_type)
+        else {
+            return Ok(None);
+        };
+        while let ColumnType::Array(inner) = element {
+            self.control.check()?;
+            element = inner;
+        }
+        Ok(crate::expr::enums::is_enum_bearing(base_type(element)).then_some(element))
+    }
+
     pub(super) fn cast_inputs(
         &self,
         target: Option<&ColumnType>,

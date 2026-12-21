@@ -239,6 +239,8 @@ mod constraint_expressions;
 #[path = "pg18_semantics/unicode_forms.rs"]
 mod unicode_forms;
 
+#[path = "pg18_semantics/composite_stars.rs"]
+mod composite_stars;
 #[path = "pg18_semantics/standard_calls.rs"]
 mod standard_calls;
 

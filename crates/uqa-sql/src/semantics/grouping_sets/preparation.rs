@@ -14,7 +14,7 @@ use crate::semantics::with_projection_label;
 use crate::{SQLError, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
 
-pub(super) fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
+pub(crate) fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
     (0..block.group_by.len())
         .map(QueryScalarSlot::GroupBy)
         .chain(

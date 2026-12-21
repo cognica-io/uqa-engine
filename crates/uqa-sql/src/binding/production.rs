@@ -195,6 +195,7 @@ impl SchemaScope {
             stored_expression_outer: None,
             rule_condition_event: None,
             merge_returning: false,
+            returning_images: None,
             set_placement: crate::semantics::sets::placement::SetPlacement::Expanding,
             set_calls: 0,
             stored_whole_rows: [None, None],

@@ -49,26 +49,7 @@ pub(in crate::compiler) fn compile_insert(
             NodeEnum::SelectStmt(s) => s,
             _ => return Err(SQLError::Unsupported("INSERT body must be SELECT".into())),
         };
-        for row_node in &select.values_lists {
-            let inner = row_node
-                .node
-                .as_ref()
-                .ok_or_else(|| SQLError::Internal("INSERT VALUES contains an empty row".into()))?;
-            let list = match inner {
-                NodeEnum::List(l) => l,
-                other => {
-                    return Err(SQLError::Internal(format!(
-                        "INSERT VALUES expected a row list, got {other:?}"
-                    )));
-                }
-            };
-            let row: Vec<Expr> = list
-                .items
-                .iter()
-                .map(compile_expr)
-                .collect::<Result<Vec<_>>>()?;
-            rows.push(row);
-        }
+        rows = super::compile_values_lists(&select.values_lists)?;
         // INSERT ... SELECT: when the body has no values_lists but does
         // have a from_clause / target_list, treat it as `INSERT FROM
         // SELECT` and forward the inner SELECT.

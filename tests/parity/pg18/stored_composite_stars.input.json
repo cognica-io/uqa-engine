@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "pt",
+      "sql": "CREATE TYPE pt AS (x int,y text)"
+    },
+    {
+      "id": "tc",
+      "sql": "CREATE TABLE tc(id int,c pt)"
+    },
+    {
+      "id": "aliases",
+      "sql": "INSERT INTO tc VALUES (1,ROW(1,'x')) RETURNING WITH (OLD AS o,NEW AS n) (o).*,(n).*"
+    },
+    {
+      "id": "direct",
+      "sql": "UPDATE tc SET id=id+1 RETURNING WITH (OLD AS o, NEW AS n) o.*,n.*,tc.ctid IS NOT NULL AS marked"
+    },
+    {
+      "id": "fields",
+      "sql": "UPDATE tc SET id=id+1 RETURNING WITH (OLD AS o, NEW AS n) (o).*, (n).*, ROW((o).*,(n).*)"
+    },
+    {
+      "id": "named",
+      "sql": "SELECT (t).* FROM (SELECT 1 AS xmin,2 AS id,3 AS tableoid) AS t"
+    },
+    {
+      "id": "alias_scope",
+      "sql": "SELECT (t).* FROM (SELECT 2 AS x,3 AS x) AS t"
+    },
+    {
+      "id": "star_duplicate",
+      "sql": "SELECT (t).*, t.* FROM (SELECT 2 AS x,3 AS x) AS t"
+    },
+    {
+      "id": "variable",
+      "sql": "CREATE FUNCTION fp(t pt) RETURNS TABLE(x integer,y text) LANGUAGE SQL BEGIN ATOMIC SELECT (t).*; END"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION arow(t pt) RETURNS text LANGUAGE SQL RETURN ROW((t).*,9)::text"
+    },
+    {
+      "id": "declaration",
+      "sql": "CREATE FUNCTION fvals(t pt) RETURNS TABLE(x integer,y text) LANGUAGE SQL BEGIN ATOMIC VALUES ((t).*);END"
+    },
+    {
+      "id": "inner",
+      "sql": "CREATE FUNCTION inner_star(t pt) RETURNS SETOF text LANGUAGE SQL BEGIN ATOMIC SELECT row((t).*,(ROW((t).*)).* )::text; END"
+    },
+    {
+      "id": "invocation",
+      "sql": "SELECT * FROM fp(ROW(7,'yes')::pt)"
+    },
+    {
+      "id": "invocation_row",
+      "sql": "SELECT arow(ROW(7,'yes')::pt)"
+    },
+    {
+      "id": "invocation_vals",
+      "sql": "SELECT * FROM fvals(ROW(7,'yes')::pt)"
+    },
+    {
+      "id": "invocation_nested",
+      "sql": "SELECT * FROM inner_star(ROW(7,'yes')::pt)"
+    },
+    {
+      "id": "table_form",
+      "sql": "CREATE FUNCTION fsubvals(t pt) RETURNS TABLE(x integer,y text) LANGUAGE SQL BEGIN ATOMIC SELECT v.* FROM (VALUES ((t).*)) AS v; END"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_functiondef('fvals(pt)'::regprocedure),pg_get_functiondef('arow(pt)'::regprocedure)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW updated AS SELECT (c).* FROM tc"
+    },
+    {
+      "id": "drop_insert",
+      "sql": "DELETE FROM tc RETURNING (tc).*"
+    },
+    {
+      "id": "call_source",
+      "sql": "SELECT * FROM fsubvals(ROW(6,'second')::pt)"
+    },
+    {
+      "id": "call_after_reopen",
+      "sql": "SELECT * FROM fvals(ROW(9,'third')::pt)"
+    },
+    {
+      "id": "nested_after_reopen",
+      "sql": "SELECT * FROM inner_star(ROW(4,'last')::pt)"
+    }
+  ]
+}

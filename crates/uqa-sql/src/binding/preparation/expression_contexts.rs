@@ -131,6 +131,29 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     self.routines.enum_labels(),
                     &control,
                 )?;
+                // An explicit array constructor coerces each input to the declared
+                // element before common-type inference can mix distinct enum types.
+                if let Some(source) = item.ty.as_deref() {
+                    let context = crate::ast::CastContext::Explicit;
+                    if source != element
+                        && crate::type_resolution::declared_cast(
+                            source,
+                            element,
+                            self.routines.enum_labels(),
+                            context,
+                        )
+                        .is_some()
+                    {
+                        self.parameters.retain_coercion(
+                            expression,
+                            super::ownership::AnalysisType::from_produced(
+                                element.clone_with_control(&control)?,
+                                &control,
+                            )?,
+                            context,
+                        )?;
+                    }
+                }
                 item.derivation = cast_collation(expression, item, element)?;
             }
             ExpressionType::combined(Some(array_type.clone()), &items)
@@ -144,7 +167,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return self.cast_to_pseudo(source, target);
         }
         if let Some(fields) = source.take_anonymous_constructor() {
-            source.row_constructor = Some(self.coerce_row_constructor(fields, target, work).await?);
+            source.row_constructor = Some(
+                self.coerce_row_constructor(
+                    fields,
+                    target,
+                    crate::ast::CastContext::Explicit,
+                    work,
+                )
+                .await?,
+            );
         }
         self.finish_cast(expr, source, target, site)
     }
@@ -188,7 +219,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if *target == ColumnType::Record {
             result.record_fields = source.record_fields;
             result.record_descriptor = source.record_descriptor;
-            result.record_variable = source.record_variable;
+            result.record_origin = source.record_origin;
         }
         if *target == ColumnType::Record
             || (matches!(target, ColumnType::Composite(_))

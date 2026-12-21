@@ -64,14 +64,12 @@ impl OwnedRows {
     }
 
     pub(in crate::plan) fn take_row(&mut self, index: usize) -> OwnedValueRow {
-        OwnedValueRow {
-            values: std::mem::take(&mut self.rows[index]).into_iter(),
-            memory: self
-                .memory
+        OwnedValueRow::take(
+            &mut self.rows[index],
+            self.memory
                 .as_mut()
                 .and_then(|memory| memory.item_mut(index).take()),
-            position: 0,
-        }
+        )
     }
 }
 
@@ -80,7 +78,7 @@ impl MutableQueryPlan {
     pub fn map_value_rows<I: ExactSizeIterator<Item = OwnedScalarExpr>>(
         mut self,
         control: &ProductionControl<'_>,
-        mut map: impl FnMut(OwnedValueRow) -> Result<I, SQLError>,
+        map: impl FnMut(OwnedValueRow) -> Result<I, SQLError>,
     ) -> Result<Self, SQLError> {
         self.assert_owner(control);
         control.check()?;
@@ -89,7 +87,7 @@ impl MutableQueryPlan {
                 "VALUES row edit requires a VALUES root".into(),
             ));
         };
-        let mut input = OwnedRows {
+        let input = OwnedRows {
             rows: std::mem::take(rows),
             memory: self.memory.as_mut().and_then(|memory| {
                 memory
@@ -100,26 +98,7 @@ impl MutableQueryPlan {
                     .take()
             }),
         };
-        let (rows, memory) = if let Some(mut copying) = Copying::for_rewrite(*control) {
-            let rows = copying.map(0..input.rows.len(), |copying, index| {
-                copying.scalar_values(map(input.take_row(index))?.map(Ok))
-            })?;
-            (rows, Some(copying.into_rewrite_memory()))
-        } else {
-            let rows = (0..input.rows.len())
-                .map(|index| {
-                    map(input.take_row(index))?
-                        .map(|value| {
-                            Ok(value
-                                .finish(control)?
-                                .into_uncontrolled()
-                                .expect("ordinary VALUES scalar"))
-                        })
-                        .collect::<Result<Vec<_>, SQLError>>()
-                })
-                .collect::<Result<Vec<_>, SQLError>>()?;
-            (rows, None)
-        };
+        let (rows, memory) = input.map_columns(control, map)?;
         let RelationalPlan::Values { rows: output, .. } = &mut self.query.root else {
             unreachable!()
         };
@@ -227,5 +206,50 @@ impl MutableQueryPlan {
         }
         self.restore_arena(arena);
         Ok(self)
+    }
+}
+
+impl OwnedRows {
+    pub(super) fn map_columns<I: ExactSizeIterator<Item = OwnedScalarExpr>>(
+        self,
+        control: &ProductionControl<'_>,
+        mut map: impl FnMut(OwnedValueRow) -> Result<I, SQLError>,
+    ) -> Result<(Vec<Vec<ScalarExpr>>, Option<RewriteMemory>), SQLError> {
+        let mut input = self;
+        let (rows, memory) = if let Some(mut copying) = Copying::for_rewrite(*control) {
+            let rows = copying.map(0..input.rows.len(), |copying, index| {
+                copying.scalar_values(map(input.take_row(index))?.map(Ok))
+            })?;
+            (rows, Some(copying.into_rewrite_memory()))
+        } else {
+            let rows = (0..input.rows.len())
+                .map(|index| {
+                    map(input.take_row(index))?
+                        .map(|value| {
+                            Ok(value
+                                .finish(control)?
+                                .into_uncontrolled()
+                                .expect("ordinary VALUES scalar"))
+                        })
+                        .collect::<Result<Vec<_>, SQLError>>()
+                })
+                .collect::<Result<Vec<_>, SQLError>>()?;
+            (rows, None)
+        };
+        Ok((rows, memory))
+    }
+}
+
+impl OwnedValueRow {
+    pub(super) fn take(row: &mut Vec<ScalarExpr>, memory: Option<RewriteMemory>) -> Self {
+        Self {
+            values: std::mem::take(row).into_iter(),
+            memory,
+            position: 0,
+        }
+    }
+
+    pub(super) fn next_expression(&self) -> Option<&ScalarExpr> {
+        self.values.as_slice().first()
     }
 }

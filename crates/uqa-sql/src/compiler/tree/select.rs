@@ -65,7 +65,7 @@ pub(in crate::compiler) fn compile_select(
     let limit = compile_limit_offset_expr(stmt.limit_count.as_deref(), !with_ties)?;
     let offset = compile_limit_offset_expr(stmt.limit_offset.as_deref(), true)?;
     let (group_by, grouping_sets) = compile_group_clause(&stmt.group_clause)?;
-    // Named GROUP BY references require the input schema: PostgreSQL prefers input columns over output aliases. Only ordinals can be resolved here.
+    // A wildcard can contribute any number of targets. Its ordinals belong to the bound list.
     let group_by = resolve_group_by_ordinals(group_by, &projections);
     let grouping_sets: Vec<Vec<Expr>> = grouping_sets
         .into_iter()
@@ -387,7 +387,7 @@ pub(in crate::compiler) fn compile_values_lists(nodes: &[Node]) -> Result<Vec<Ve
             let Some(NodeEnum::List(list)) = node.node.as_ref() else {
                 return Err(SQLError::Internal("VALUES contains a malformed row".into()));
             };
-            list.items.iter().map(compile_expr).collect()
+            list.items.iter().map(super::compile_list_item).collect()
         })
         .collect()
 }
@@ -413,6 +413,9 @@ pub(in crate::compiler) fn resolve_group_by_ordinals(
     group_by: Vec<Expr>,
     projections: &[Projection],
 ) -> Vec<Expr> {
+    if projections.iter().any(|p| p.expr.expands_in_list()) {
+        return group_by;
+    }
     group_by
         .into_iter()
         .map(|g| match &g {
@@ -614,7 +617,7 @@ pub(in crate::compiler) fn compile_projections(
             Some(res_target.name.clone())
         };
         let expr = match &res_target.val {
-            Some(node) => compile_expr(node)?,
+            Some(node) => super::compile_list_item(node)?,
             None => return Err(SQLError::Internal("ResTarget without value".into())),
         };
         let alias = match (alias, res_target.val.as_deref()) {

@@ -202,7 +202,11 @@ impl Lowering<'_> {
     ) -> Result<crate::ast::ReferenceName, W::Error> {
         Ok(
             crate::ast::ReferenceName::from(self.text_from(name, work).await?)
-                .with_position(name.position()),
+                .with_position(name.position())
+                .with_namespace(match name.namespace() {
+                    Some(namespace) => Some(self.text_from(namespace, work).await?),
+                    None => None,
+                }),
         )
     }
 

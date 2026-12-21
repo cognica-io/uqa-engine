@@ -10,6 +10,8 @@ use crate::binding::preparation::{LiteralInput, SchemaContext};
 
 use super::super::{analysis, overlay_outer_schema_with_control};
 use super::ownership::AnalysisVec;
+
+mod grouped_targets;
 use super::{
     error, ColumnType, ExpressionType, Preparation, QueryOutput, QueryPlan, RowSchema, SQLError,
     ScalarExpr,
@@ -318,7 +320,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if !block.deferred_outer_rewrites.is_empty() {
+        if !block.deferred_outer_rewrites.is_empty() || grouped_targets::expands(block) {
             return self
                 .rewritten_block(block, outer, preserve_unknown, work)
                 .await;
@@ -406,6 +408,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .unwrap_or_default();
         let block =
             crate::semantics::view_rewrite::resolve_outer_rewrites_owned(block, &source, &control)?;
+        let block = self.grouped_targets(block, &source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &block.root else {
             unreachable!("rewritten query block");
         };
@@ -434,7 +437,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             })
             .transpose()?;
         let outer = captured_outer.as_deref();
-        if block.deferred_outer_rewrites.is_empty() {
+        if block.deferred_outer_rewrites.is_empty() && !grouped_targets::expands(block) {
             return self
                 .scoped_block_output(block, source, outer, preserve_unknown, work)
                 .await;
@@ -446,6 +449,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             source,
             &control,
         )?;
+        let rewritten = self.grouped_targets(rewritten, source, outer, work).await?;
         let RelationalPlan::QueryBlock(query) = &rewritten.root else {
             unreachable!("rewritten query block");
         };
@@ -731,13 +735,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             control: &control,
             work,
         };
-        let width = rows.first().map_or(0, Vec::len);
         let mut columns = AnalysisVec::new(&control);
-        columns.reserve(width, &control)?;
-        for _ in 0..width {
-            input_work.checkpoint().await?;
-            columns.push(AnalysisVec::new(&control), &control)?;
-        }
         let empty;
         let input = if let Some(row) = outer {
             row
@@ -745,13 +743,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             empty = RowSchema::empty_with_control(&control)?;
             &empty
         };
-        for row in rows {
+        for (row_number, row) in rows.iter().enumerate() {
             input_work.checkpoint().await?;
-            for (position, expression) in row.iter().enumerate() {
-                input_work.checkpoint().await?;
-                let value = self.in_placement(SetPlacement::Values, |analysis| {
-                    analysis.expression(expression, input, subqueries)
-                })?;
+            let mut position = 0;
+            let mut push = |value: ExpressionType| -> Result<(), SQLError> {
+                if row_number == 0 {
+                    columns.push(AnalysisVec::new(&control), &control)?;
+                }
                 if let Some(column) = columns.get_mut(position) {
                     if !column.last().is_some_and(|previous: &ExpressionType| {
                         previous.same_resolved_values_input(&value)
@@ -759,14 +757,45 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         column.push(value, &control)?;
                     }
                 }
+                position += 1;
+                Ok(())
+            };
+            for expression in row {
+                input_work.checkpoint().await?;
+                let previous = self.enter_placement(SetPlacement::Values);
+                let result = async {
+                    if let Some(fields) = self
+                        .expand_list_item(expression, input, subqueries, input_work.work)
+                        .await?
+                    {
+                        for (_, field, _) in fields {
+                            push(field)?;
+                        }
+                    } else {
+                        push(
+                            self.expression_with_work(
+                                expression,
+                                input,
+                                subqueries,
+                                input_work.work,
+                            )
+                            .await?,
+                        )?;
+                    }
+                    Ok::<_, SQLError>(())
+                }
+                .await;
+                self.restore_placement(previous);
+                result?;
             }
-            if row.len() != width {
+            if position != columns.len() {
                 return Err(error(
                     "42601",
                     "VALUES lists must all be the same length".into(),
                 ));
             }
         }
+        let width = columns.len();
         let mut output = QueryOutput::new(&control);
         output.types.reserve(width, &control)?;
         output.columns.reserve(width, &control)?;

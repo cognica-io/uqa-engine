@@ -87,12 +87,35 @@ fn numeric(text: &str, control: &ProductionControl<'_>) -> Result<Produced<Value
     }
 }
 
+fn reference_name(
+    name: &str,
+    namespace: Option<&str>,
+    position: Option<u32>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<ReferenceName>> {
+    let (name, memory) = control.copy_text(name)?.into_parts();
+    let (namespace, memory) = if let Some(namespace) = namespace {
+        let (namespace, retained) = control.copy_text(namespace)?.into_parts();
+        (Some(namespace), control.combine(memory, retained))
+    } else {
+        (None, memory)
+    };
+    Ok(control.finish(
+        ReferenceName::from(name)
+            .with_position(position)
+            .with_namespace(namespace),
+        memory,
+    )?)
+}
+
 pub(in crate::compiler) fn compile_column_ref_with_control(
     reference: &ColumnRef,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Expr>> {
     control.check()?;
     let position = crate::compiler::source_positions::position(reference.location);
+    let mut database = None;
+    let mut namespace = None;
     let mut qualifier = None;
     let mut last = None;
     for (index, field) in reference.fields.iter().enumerate() {
@@ -103,6 +126,8 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
             .ok_or_else(|| SQLError::Internal("ColumnRef contains an empty field".into()))?;
         match inner {
             NodeEnum::String(string) if !string.sval.is_empty() => {
+                database = namespace;
+                namespace = qualifier;
                 qualifier = last;
                 last = Some(string.sval.as_str());
             }
@@ -118,11 +143,15 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
                 let last = last.ok_or_else(|| {
                     SQLError::Internal("qualified wildcard has no relation name".into())
                 })?;
-                let (name, memory) = control.copy_text(last)?.into_parts();
-                return Ok(control.finish(
-                    Expr::QualifiedStar(ReferenceName::from(name).with_position(position)),
-                    memory,
-                )?);
+                if let (Some(db), Some(schema)) = (namespace, qualifier) {
+                    crate::compiler::names::check_database_reference(
+                        db,
+                        format_args!("{db}.{schema}.{last}.*"),
+                    )?;
+                }
+                let (name, memory) =
+                    reference_name(last, qualifier, position, control)?.into_parts();
+                return Ok(control.finish(Expr::QualifiedStar(name), memory)?);
             }
             other => {
                 let message = control.format(format_args!(
@@ -133,23 +162,22 @@ pub(in crate::compiler) fn compile_column_ref_with_control(
         }
     }
     let last = last.ok_or_else(|| SQLError::Internal("empty ColumnRef".into()))?;
-    let column = control.copy_text(last)?;
     if let Some(qualifier) = qualifier {
+        if let (Some(db), Some(schema)) = (database, namespace) {
+            crate::compiler::names::check_database_reference(
+                db,
+                format_args!("{db}.{schema}.{qualifier}.{last}"),
+            )?;
+        }
         let qualifier = control.copy_text(qualifier)?;
-        let (column, memory) = column.into_parts();
+        let (column, memory) = reference_name(last, namespace, position, control)?.into_parts();
         let (qualifier, qualifier_memory) = qualifier.into_parts();
         Ok(control.finish(
-            Expr::qualified_column(
-                qualifier,
-                ReferenceName::from(column).with_position(position),
-            ),
+            Expr::qualified_column(qualifier, column),
             control.combine(memory, qualifier_memory),
         )?)
     } else {
-        let (column, memory) = column.into_parts();
-        Ok(control.finish(
-            Expr::Column(ReferenceName::from(column).with_position(position)),
-            memory,
-        )?)
+        let (column, memory) = reference_name(last, None, position, control)?.into_parts();
+        Ok(control.finish(Expr::Column(column), memory)?)
     }
 }

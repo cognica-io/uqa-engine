@@ -100,7 +100,7 @@ impl ExpressionType {
             ty: ty.map(AnalysisType::ordinary),
             record_fields: None,
             record_descriptor: None,
-            record_variable: false,
+            record_origin: super::RecordOrigin::Expression,
             row_constructor: None,
             occurrence: None,
             unknown: UnknownOrigin::Deferred,
@@ -180,7 +180,7 @@ impl ExpressionType {
         output.initial_collation = self.initial_collation;
         output.record_fields.clone_from(&self.record_fields);
         output.record_descriptor.clone_from(&self.record_descriptor);
-        output.record_variable = self.record_variable;
+        output.record_origin = self.record_origin;
         output.occurrence = self.occurrence;
         output.unknown = self.unknown;
         output.collation = self.collation;

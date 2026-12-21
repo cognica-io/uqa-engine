@@ -1,0 +1,639 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TYPE payload AS (f int, caption text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "payload"
+    },
+    {
+      "sql": "CREATE FUNCTION unbox(p payload) RETURNS int LANGUAGE SQL RETURN p.f",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "plain"
+    },
+    {
+      "sql": "CREATE FUNCTION unbox_qualified(p payload) RETURNS int LANGUAGE SQL RETURN unbox_qualified.p.f",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "CREATE FUNCTION unbox_parenthetical(p payload) RETURNS int LANGUAGE SQL RETURN (p).f",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "parens"
+    },
+    {
+      "sql": "CREATE FUNCTION from_body(p payload) RETURNS text LANGUAGE SQL AS $$SELECT p.caption$$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "string"
+    },
+    {
+      "sql": "CREATE FUNCTION via_table(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT p.f FROM (VALUES(31)) AS p(f); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow"
+    },
+    {
+      "sql": "CREATE FUNCTION via_function(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT via_function.p.f FROM (VALUES(31)) AS p(f); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "scope"
+    },
+    {
+      "sql": "CREATE FUNCTION via_other(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT p.f FROM (VALUES(31)) AS p(k); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "field_only"
+    },
+    {
+      "sql": "CREATE TYPE wrapped AS (part payload)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested"
+    },
+    {
+      "sql": "CREATE FUNCTION pick(w wrapped) RETURNS text LANGUAGE SQL RETURN pick.w.part.caption",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cross-database references are not implemented: pick.w.part.caption",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "qualified_nested"
+    },
+    {
+      "sql": "CREATE FUNCTION pick_caption(w wrapped) RETURNS text LANGUAGE SQL RETURN w.part.caption",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"part\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unqualified_nested"
+    },
+    {
+      "sql": "SELECT unbox(ROW(4,NULL)::payload), unbox_qualified(ROW(4,NULL)::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unbox",
+            "unbox_qualified"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "4",
+              "4"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit"
+    },
+    {
+      "sql": "SELECT unbox(ROW(5,'five')),unbox(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unbox",
+            "unbox"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "5",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke"
+    },
+    {
+      "sql": "SELECT unbox_qualified(ROW(5,'five')),unbox_qualified(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unbox_qualified",
+            "unbox_qualified"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "5",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_qualified"
+    },
+    {
+      "sql": "SELECT unbox_parenthetical(ROW(5,'five'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unbox_parenthetical"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_parens"
+    },
+    {
+      "sql": "SELECT from_body(ROW(5,'five'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "from_body"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "five"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_text"
+    },
+    {
+      "sql": "SELECT via_table(ROW(5,'five'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "via_table"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "31"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_shadow"
+    },
+    {
+      "sql": "SELECT pick(ROW(ROW(5,'nested')::payload)::wrapped)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pick(wrapped) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "invoke_nested"
+    },
+    {
+      "sql": "SELECT pick_caption(ROW(ROW(5,'nested')::payload)::wrapped)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pick_caption(wrapped) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "invoke_nested_direct"
+    },
+    {
+      "sql": "SELECT via_function(ROW(5,'five'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "via_function"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_scope"
+    },
+    {
+      "sql": "SELECT via_other(ROW(5,'five'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "via_other"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "5"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_other"
+    },
+    {
+      "sql": "CREATE FUNCTION bad_field(p payload) RETURNS int LANGUAGE SQL RETURN p.unknown_field",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing"
+    },
+    {
+      "sql": "CREATE FUNCTION bad_qual(p payload) RETURNS int LANGUAGE SQL RETURN different.p.f",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mistyped"
+    },
+    {
+      "sql": "CREATE FUNCTION bad_scalar(p int) RETURNS int LANGUAGE SQL RETURN p.f",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "missing FROM-clause entry for table \"p\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "scalar"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('unbox_qualified(payload)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.unbox_qualified(p payload)\n RETURNS integer\n LANGUAGE sql\nRETURN (p).f\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "ALTER TYPE payload RENAME ATTRIBUTE f TO number",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT unbox(ROW(2,'two'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unbox"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "invoke_renamed"
+    },
+    {
+      "sql": "SELECT pg_get_functiondef('unbox(payload)'::regprocedure)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_get_functiondef"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "CREATE OR REPLACE FUNCTION public.unbox(p payload)\n RETURNS integer\n LANGUAGE sql\nRETURN (p).number\n"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "renamed_definition"
+    },
+    {
+      "sql": "CREATE FUNCTION unfold_param(p payload) RETURNS TABLE(number int,caption text) LANGUAGE SQL BEGIN ATOMIC SELECT (p).*; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "star"
+    },
+    {
+      "sql": "CREATE FUNCTION unfold_qualified(p payload) RETURNS TABLE(number int,caption text) LANGUAGE SQL BEGIN ATOMIC SELECT (unfold_qualified.p).*; END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_star"
+    },
+    {
+      "sql": "SELECT * FROM unfold_param(ROW(7,'v')::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "number",
+            "caption"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "7",
+              "v"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_star"
+    },
+    {
+      "sql": "SELECT * FROM unfold_qualified(ROW(8,'u')::payload)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "number",
+            "caption"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "8",
+              "u"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_qualified_star"
+    }
+  ]
+}

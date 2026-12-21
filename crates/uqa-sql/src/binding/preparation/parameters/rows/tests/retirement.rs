@@ -67,7 +67,9 @@ fn rejected_fields(
     let fields = selected_fields([null, sentinel].into_iter(), control);
     assert!(fields.reserved_bytes() > 0);
     let mut expanded = RowExpansion::new(control);
-    expanded.push((0, fields), control).unwrap();
+    expanded
+        .push((0, RowSelection::Columns(fields)), control)
+        .unwrap();
     let row = OwnedScalarExpr::row([scalar("discarded", control)].into_iter(), control).unwrap();
     (
         row,

@@ -7,7 +7,7 @@
 //! Analysis scratch buffers admit capacity before moving independently owned elements.
 
 use crate::SQLError;
-use uqa_core::memory::{BudgetedVec, MemoryReservation, Produced, ProductionControl};
+use uqa_core::memory::{BudgetedVec, MemoryReservation, ProductionControl};
 mod identity;
 pub(in crate::binding) use identity::AnalysisIdentity;
 mod types;
@@ -121,43 +121,10 @@ impl<'a, T> IntoIterator for &'a mut AnalysisVec<T> {
     }
 }
 
-pub(super) struct AnalysisItems<T> {
-    items: std::vec::IntoIter<T>,
-    // The iterator owns the allocation until it is exhausted or dropped.
-    _memory: Option<MemoryReservation>,
-}
-
 impl<T> IntoIterator for AnalysisVec<T> {
     type Item = T;
-    type IntoIter = AnalysisItems<T>;
+    type IntoIter = crate::construction::ProducedItems<T>;
     fn into_iter(self) -> Self::IntoIter {
-        let (items, memory) = self.into_parts();
-        AnalysisItems {
-            items: items.into_iter(),
-            _memory: memory,
-        }
+        crate::construction::ProducedItems::from_parts(self.into_parts())
     }
 }
-
-impl<T> AnalysisItems<T> {
-    pub(super) fn from_produced(values: Produced<Vec<T>>) -> Self {
-        let (items, memory) = values.into_parts();
-        Self {
-            items: items.into_iter(),
-            _memory: memory,
-        }
-    }
-}
-
-impl<T> Iterator for AnalysisItems<T> {
-    type Item = T;
-    fn next(&mut self) -> Option<T> {
-        self.items.next()
-    }
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.items.size_hint()
-    }
-}
-
-impl<T> ExactSizeIterator for AnalysisItems<T> {}
-impl<T> std::iter::FusedIterator for AnalysisItems<T> {}

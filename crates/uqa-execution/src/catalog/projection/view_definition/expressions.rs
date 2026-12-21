@@ -412,7 +412,9 @@ impl Deparser<'_> {
             self.expression(expr, scope, subqueries)?
         };
         // A row constructor coerced to a named type is one `RowExpr`, which prints its type after the row.
-        if matches!(expr, ScalarExpr::Row(_)) {
+        if matches!(expr, ScalarExpr::Row(_))
+            && matches!(self.resolved_type(ty), Some(ColumnType::Composite(_)))
+        {
             return Ok(format!("{value}::{display}"));
         }
         if self.pretty {

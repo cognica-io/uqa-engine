@@ -70,7 +70,7 @@ impl SchemaScope {
     ) -> Result<RowSchema, SQLError> {
         if W::MAY_SUSPEND {
             let owner = self.production.clone();
-            crate::construction::retain_with(owner.control(), || {
+            crate::construction::Read::with_constructor(owner.control(), || {
                 super::preparation::values_metadata_with_work(
                     self, routines, rows, subqueries, schema, params, work,
                 )
