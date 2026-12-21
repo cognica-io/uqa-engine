@@ -14,7 +14,8 @@ use uqa_core::{
 };
 use uqa_sql::{
     catalog::{
-        events::native::bindings::validate_condition_with_work,
+        events::native::bindings::{validate_condition_with_work, ConditionOwner},
+        resolution::RelationKind,
         scalar_bindings::NativeScalarContext,
     },
     routines::RoutineResolution,
@@ -56,7 +57,7 @@ pub(super) async fn validate_with_work(
     for (owner, rules) in snapshot.definitions.rules.iter() {
         work.checkpoint().await?;
         control.check()?;
-        let row = if let Some(table) = snapshot.tables.get(owner) {
+        let (row, kind) = if let Some(table) = snapshot.tables.get(owner) {
             let row = RowSchema::with_column_metadata_with_control(
                 None,
                 table
@@ -65,19 +66,14 @@ pub(super) async fn validate_with_work(
                     .map(|column| (column.name.as_str(), Some(&column.ty), column.collation_oid)),
                 &control,
             )?;
-            RowSchema::with_virtual_columns_with_control(
-                &row,
-                uqa_sql::schema::columns::SystemAttribute::ROW_ATTRIBUTES
-                    .into_iter()
-                    .map(|attr| (None, attr.name(), Some(attr.column_type()))),
-                &control,
-            )?
+            (row, RelationKind::Table)
         } else if let Some(view) = snapshot.definitions.views.get(owner) {
-            view.rewrite_definition_ref().row_schema_with_control(
+            let row = view.rewrite_definition_ref().row_schema_with_control(
                 routines,
                 scalar.binding.copy_with_control(&control)?,
                 &control,
-            )?
+            )?;
+            (row, RelationKind::View)
         } else {
             return Err(SQLError::Internal(
                 "native rule owner has no row descriptor".into(),
@@ -85,7 +81,14 @@ pub(super) async fn validate_with_work(
         };
         for rule in rules.values() {
             work.checkpoint().await?;
-            validate_condition_with_work(rule, &row, &context, &control, work).await?;
+            validate_condition_with_work(
+                rule,
+                ConditionOwner::Relation(&row, kind),
+                &context,
+                &control,
+                work,
+            )
+            .await?;
             uqa_sql::catalog::events::native::dependencies::validate(
                 rule,
                 catalog,

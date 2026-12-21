@@ -43,6 +43,10 @@ impl ReferenceName {
         self.namespace.as_deref()
     }
 
+    pub(crate) fn take_namespace(&mut self) -> Option<String> {
+        self.namespace.take()
+    }
+
     pub(crate) fn set_position(&mut self, position: Option<u32>) {
         self.position = position.filter(|position| *position != 0);
     }

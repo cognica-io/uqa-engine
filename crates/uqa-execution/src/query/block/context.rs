@@ -107,14 +107,6 @@ pub(super) fn observes_score(
 
 /// Retrieval planning and execution against the caller's selected relation generation.
 pub trait RelationRetrieval: Sync {
-    /// Select the same physical tree as a prepared read, without opening a producer.
-    fn plan_accelerated(
-        &self,
-        table: &str,
-        predicate: Option<&ScalarExpr>,
-        params: &[SQLParam],
-        output: RetrievalOutput,
-    ) -> Result<Option<uqa_operators::OperatorTree>, SQLError>;
     fn prepare_accelerated<'a>(
         &'a self,
         table: &'a str,

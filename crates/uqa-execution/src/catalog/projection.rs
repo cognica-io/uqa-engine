@@ -467,7 +467,6 @@ pub use routine_definitions::{
 mod view_definition;
 pub use view_definition::pg_get_viewdef_value;
 pub use view_definition::{rename_view_column_query, view_query_references_column};
-pub(crate) use view_definition::{scan_condition, ScanSource};
 mod helpers;
 pub(super) use helpers::constraints::ConstraintDefinitions;
 pub(crate) use helpers::index_definitions::index_key_definition;

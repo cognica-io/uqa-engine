@@ -8,7 +8,7 @@
 
 use super::{overlay_outer_schema_with_control, RowSchema};
 use crate::{
-    plan::{InsertPlan, MergePlan, SourcePlan},
+    plan::{InsertPlan, MergePlan},
     SQLError,
 };
 use uqa_core::memory::ProductionControl;
@@ -24,7 +24,6 @@ impl InsertPlan {
             outer.unwrap_or(&RowSchema::default()),
             target,
             &self.target_qualifier,
-            self.target_alias.as_ref().map(|_| self.table.as_str()),
             control,
         )
     }
@@ -60,36 +59,22 @@ impl MergePlan {
             .target_alias
             .as_deref()
             .unwrap_or(&self.target_qualifier);
-        let target = RowSchema::with_relation_qualifier_with_control(target, qualifier, control)?;
+        let target = RowSchema::with_relation_qualifier_with_control(target, qualifier, control)?
+            .with_target_range(target);
         let target_input = if target_only {
-            let visible = match self.source.as_ref() {
-                SourcePlan::Table {
-                    name,
-                    alias: Some(alias),
-                    ..
-                } => RowSchema::with_unavailable_relation(
-                    &target,
-                    source,
-                    alias,
-                    Some(name),
-                    control,
-                )?,
-                _ => {
-                    RowSchema::with_unavailable_names_with_control(&target, source, false, control)?
-                }
-            };
+            let visible = RowSchema::with_unavailable_names_with_control(
+                &target,
+                source,
+                crate::schema::UnavailableSource::Mutation,
+                control,
+            )?;
             overlay_outer_schema_with_control(&visible, outer, control)?
         } else {
             target.clone()
         };
         let source_input = if source_only {
-            let visible = RowSchema::with_unavailable_relation(
-                source,
-                &target,
-                qualifier,
-                self.target_alias.as_ref().map(|_| self.target.as_str()),
-                control,
-            )?;
+            let visible =
+                RowSchema::with_unavailable_relation(source, &target, qualifier, control)?;
             overlay_outer_schema_with_control(&visible, outer, control)?
         } else {
             source.clone()

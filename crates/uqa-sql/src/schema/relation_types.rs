@@ -184,11 +184,58 @@ impl RowSchema {
         Ok(())
     }
 
+    pub(super) fn exposed_relation(
+        &self,
+        qualifier: &str,
+    ) -> Option<&crate::ast::CompositeTypeReference> {
+        let row = self.index.cold.row_types.0.as_ref()?.types.get(qualifier)?;
+        match &row.ty {
+            Some(ColumnType::Composite(ty)) if row.relation_visible => Some(ty),
+            _ => None,
+        }
+    }
+
+    pub(super) fn exposed_relation_oid(&self, qualifier: &str) -> Option<std::num::NonZeroU32> {
+        std::num::NonZeroU32::new(self.exposed_relation(qualifier)?.relation_oid)
+    }
+
+    /// Use the catalog name for an unaliased relation, including a range
+    /// assigned a private physical qualifier during binding.
+    pub(super) fn range_display_name<'a>(&'a self, qualifier: &'a str) -> &'a str {
+        self.exposed_relation(qualifier)
+            .map_or(qualifier, |ty| &ty.name)
+    }
+
+    /// A bare word names a column before it can name the entire local row.
+    pub(crate) fn selected_row_range(&self, name: &str) -> Option<&str> {
+        if self.has_unqualified_column(name)
+            || self.column_is_ambiguous(name)
+            || self.has_qualifier(name)
+        {
+            return None;
+        }
+        let mut candidates = self.local_ranges(name);
+        let candidate = candidates.next()?;
+        candidates.next().is_none().then_some(candidate)
+    }
+
+    pub(super) fn local_ranges<'a, 'n>(
+        &'a self,
+        name: &'n str,
+    ) -> impl Iterator<Item = &'a str> + use<'a, 'n> {
+        self.index
+            .cold
+            .row_types
+            .qualifiers()
+            .filter(move |qualifier| {
+                self.exposed_relation(qualifier)
+                    .is_some_and(|ty| ty.name == name)
+            })
+    }
+
     pub(crate) fn names_relation_in_schema(&self, namespace: &str, name: &str) -> bool {
-        let Some(rows) = self.index.cold.row_types.0.as_ref() else {
-            return false;
-        };
-        matches!(rows.types.get(name),Some(SourceRow{ty:Some(ColumnType::Composite(reference)),relation_visible:true}) if reference.schema==namespace && reference.name==name)
+        self.exposed_relation(name)
+            .is_some_and(|ty| ty.schema == namespace && ty.name == name)
     }
 
     pub(super) fn relation_qualifiers(&self) -> impl Iterator<Item = &str> {

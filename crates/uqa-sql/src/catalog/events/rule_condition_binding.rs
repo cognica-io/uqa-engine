@@ -161,7 +161,7 @@ impl RuleConditionBinding {
 
     // Keep the signed catalog attribute number in the captured u32 field.
     // Adding, dropping or reordering user columns cannot move a system input.
-    fn system_position(attribute: SystemAttribute) -> usize {
+    pub(super) fn system_position(attribute: SystemAttribute) -> usize {
         i32::from(attribute as i16).cast_unsigned() as usize
     }
 

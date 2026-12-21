@@ -57,7 +57,12 @@ impl SourceScope<'_> {
                 outer = empty(control)?;
                 &outer
             };
-            RowSchema::with_unavailable_names_with_control(input, preceding, true, control)?
+            RowSchema::with_unavailable_names_with_control(
+                input,
+                preceding,
+                crate::schema::UnavailableSource::NonLateral,
+                control,
+            )?
         }))
     }
     pub fn right_namespace_with_control(
@@ -98,7 +103,10 @@ impl SourceScope<'_> {
                     &outer
                 };
                 Ok(Some(RowSchema::with_unavailable_names_with_control(
-                    input, preceding, false, control,
+                    input,
+                    preceding,
+                    crate::schema::UnavailableSource::EarlierFrom,
+                    control,
                 )?))
             }
         }
@@ -137,7 +145,8 @@ impl SourceScope<'_> {
         let namespace = command
             .target_qualifier()
             .expect("mutation target qualifier");
-        let target = RowSchema::with_relation_qualifier_with_control(target, namespace, control)?;
+        let target = RowSchema::with_relation_qualifier_with_control(target, namespace, control)?
+            .with_target_range(target);
         let target =
             RowSchema::with_source_diagnostic_namespace_with_control(&target, namespace, control)?;
         Ok(Some(RowSchema::without_target_lateral_access_with_control(

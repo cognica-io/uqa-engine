@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "ss0",
+      "sql": "CREATE SCHEMA alt"
+    },
+    {
+      "id": "ss1",
+      "sql": "CREATE SCHEMA another"
+    },
+    {
+      "id": "ss2",
+      "sql": "CREATE TABLE t(i int, t text, a int)"
+    },
+    {
+      "id": "ss3",
+      "sql": "CREATE TABLE alt.t(i bigint, b text)"
+    },
+    {
+      "id": "ss4",
+      "sql": "CREATE TABLE another.t(k boolean)"
+    },
+    {
+      "id": "ss5",
+      "sql": "INSERT INTO t VALUES(1,'hello',10)"
+    },
+    {
+      "id": "ss6",
+      "sql": "INSERT INTO alt.t VALUES(1,'alt')"
+    },
+    {
+      "id": "ss7",
+      "sql": "INSERT INTO another.t VALUES(true)"
+    },
+    {
+      "id": "ss8",
+      "sql": "SELECT t FROM t,alt.t"
+    },
+    {
+      "id": "ss9",
+      "sql": "SELECT t AS word FROM t,alt.t"
+    },
+    {
+      "id": "ss10",
+      "sql": "SELECT t.* FROM t,alt.t"
+    },
+    {
+      "id": "ss11",
+      "sql": "SELECT public.t.*,alt.t.* FROM t,alt.t"
+    },
+    {
+      "id": "ss12",
+      "sql": "SELECT public.t.missing FROM t,alt.t"
+    },
+    {
+      "id": "ss13",
+      "sql": "SELECT alt.t.a FROM t,alt.t"
+    },
+    {
+      "id": "ss14",
+      "sql": "SELECT public.t.a FROM t,alt.t AS t"
+    },
+    {
+      "id": "ss15",
+      "sql": "SELECT 1 FROM public.t,alt.t,t"
+    },
+    {
+      "id": "ss16",
+      "sql": "SELECT 1 FROM (public.t JOIN alt.t ON public.t.i=alt.t.i) AS j, t"
+    },
+    {
+      "id": "ss17",
+      "sql": "SELECT j.a FROM (public.t JOIN alt.t ON public.t.i=alt.t.i) AS j"
+    },
+    {
+      "id": "ss18",
+      "sql": "SELECT (SELECT alt.t.i FROM t) FROM t,alt.t"
+    },
+    {
+      "id": "ss19",
+      "sql": "SELECT (SELECT alt.t.i FROM alt.t AS t) FROM t,alt.t"
+    },
+    {
+      "id": "ss20",
+      "sql": "SELECT (SELECT t.i FROM alt.t) FROM t,alt.t"
+    },
+    {
+      "id": "ss21",
+      "sql": "SELECT (SELECT t.i FROM alt.t AS x) FROM t,alt.t"
+    },
+    {
+      "id": "ss22",
+      "sql": "SELECT (SELECT public.t.i FROM another.t) FROM t,alt.t"
+    },
+    {
+      "id": "ss23",
+      "sql": "SELECT (SELECT t.i FROM (VALUES (4)) t(i)) FROM t,alt.t"
+    },
+    {
+      "id": "ss24",
+      "sql": "SELECT public.t.i,x.v FROM t, alt.t, LATERAL (SELECT alt.t.i AS v) x"
+    },
+    {
+      "id": "ss25",
+      "sql": "SELECT public.t.a,alt.t.b FROM t LEFT JOIN alt.t USING(i) WHERE public.t.i=1"
+    },
+    {
+      "id": "ss26",
+      "sql": "SELECT public.t.a,sum(alt.t.i) FROM t,alt.t GROUP BY public.t.a ORDER BY public.t.a"
+    },
+    {
+      "id": "ss27",
+      "sql": "SELECT public.t.i,alt.t.i FROM t,alt.t WHERE public.t.i=alt.t.i"
+    },
+    {
+      "id": "ss28",
+      "sql": "SELECT pg_typeof(public.t.i),pg_typeof(alt.t.i) FROM t,alt.t"
+    },
+    {
+      "id": "ss29",
+      "sql": "SELECT public.t.i,alt.t.i FROM t,alt.t, t AS __uqa_view_subquery_local_0"
+    },
+    {
+      "id": "ss30",
+      "sql": "SELECT public.t.i FROM alt.t x, public.t, alt.t"
+    },
+    {
+      "id": "ss31",
+      "sql": "WITH t AS (VALUES(99)) SELECT * FROM t,alt.t"
+    },
+    {
+      "id": "reopen",
+      "sql": "PREPARE same AS SELECT public.t.i,alt.t.i FROM t,alt.t"
+    },
+    {
+      "id": "ss33",
+      "sql": "EXECUTE same"
+    },
+    {
+      "id": "ss34",
+      "sql": "DEALLOCATE same"
+    }
+  ]
+}

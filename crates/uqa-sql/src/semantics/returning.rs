@@ -424,10 +424,7 @@ pub fn validate_returning_alias_relations(
         if relation_names.contains(alias)
             || supplemental.is_some_and(|schema| schema.has_qualifier(alias))
         {
-            return Err(SQLError::Routine {
-                sqlstate: "42712".into(),
-                message: format!("table name \"{alias}\" specified more than once"),
-            });
+            return Err(SQLError::duplicate_alias(alias));
         }
         relation_names.insert(alias);
     }

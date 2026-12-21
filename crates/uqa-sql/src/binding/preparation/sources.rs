@@ -244,6 +244,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         else {
             unreachable!("join inputs belong to a join source")
         };
+        left.check_peer_names(right, &self.scope.control())?;
         let condition = scope.condition_with_control(&self.scope.control())?;
         let outer = condition.as_ref();
         if let Some(on) = on {

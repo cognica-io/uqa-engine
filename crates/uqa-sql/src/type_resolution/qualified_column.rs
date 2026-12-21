@@ -19,7 +19,7 @@ pub(super) fn resolve_with_control(
 ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
     control.check()?;
     if schema.qualified_column_is_ambiguous(qualifier, column) {
-        return Err(SQLError::AmbiguousColumn(format!("{qualifier}.{column}")));
+        return Err(SQLError::AmbiguousColumn(column.to_string()));
     }
     if !schema.has_qualifier(qualifier)
         || column.namespace().is_some_and(|owner| {
