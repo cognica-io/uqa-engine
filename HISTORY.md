@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `pg_depend` reports the system attributes read by rewrite rules, including references through relation aliases and nested queries.
 - Schema-qualified column and star references use the selected relation identity. A hidden table name suggests its visible alias when the name resolves to the same relation.
 - SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
 - Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.

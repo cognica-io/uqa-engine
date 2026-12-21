@@ -116,8 +116,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         else {
             return Ok(());
         };
-        if column != "tableoid"
-            && crate::schema::columns::POSTGRES_SYSTEM_COLUMNS.contains(&column.as_str())
+        use crate::schema::columns::SystemAttribute;
+        if SystemAttribute::from_name(column).is_some()
+            && SystemAttribute::check_attribute(column).is_none()
         {
             return Err(error(
                 "42P10",

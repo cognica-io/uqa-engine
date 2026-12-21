@@ -108,6 +108,46 @@ pub fn validate(
     Ok(())
 }
 
+/// Compute the attribute references whose identity follows from the bound
+/// statements, independent of the declared-column summary in the backup.
+pub fn rule_attributes(
+    rule: &StoredRule,
+    catalog: &dyn PrivilegeCatalog,
+    routines: &dyn crate::routines::RoutineResolution,
+    context: &crate::binding::BindingContext<'_>,
+    transitions: &crate::RowSchema,
+    mut system: impl FnMut(&str, crate::schema::columns::SystemAttribute),
+) -> Result<Vec<crate::catalog::dependencies::ObjectAddress>, SQLError> {
+    let inherited = EmptyCTEs(&context.resolution.current_user);
+    let scope = PrivilegeScope::borrowed(catalog, context.resolution.clone(), &inherited, &[]);
+    let owner = &rule.definition.table;
+    let mut attributes = Vec::new();
+    if let Some(condition) = &rule.condition_plan {
+        columns::stored_expression_columns(
+            &condition.scalar,
+            &condition.subqueries,
+            owner,
+            &scope,
+        )?
+        .visit_system(&mut system);
+    }
+    for action in &rule.definition.actions {
+        let plan = UnifiedPlan::lower_with(action.clone(), &|name: &str| {
+            routines.has_registered_aggregate_function(name)
+        });
+        columns::stored_plan_columns((&plan).into(), owner, &scope)?.visit_system(&mut system);
+        attributes.extend(
+            crate::binding::composite_dependencies::plan_composite_dependencies(
+                routines,
+                plan,
+                context,
+                transitions,
+            )?,
+        );
+    }
+    Ok(attributes)
+}
+
 struct EmptyCTEs<'a>(&'a RoleReference);
 impl PrivilegeCTECatalog for EmptyCTEs<'_> {
     fn is_visible_cte(&self, _: &str) -> bool {

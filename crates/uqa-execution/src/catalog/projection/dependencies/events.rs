@@ -234,17 +234,21 @@ impl DependencyBuilder<'_> {
             let mut types = Vec::new();
             let table = self.relation_object(relation)?;
             let transitions = super::composite_fields::transition_schema(&table.columns);
+            for address in uqa_sql::catalog::events::native::dependencies::rule_attributes(
+                &rule,
+                self.catalog,
+                self.context.routines,
+                &self.field_binding_context(),
+                &transitions,
+                |name, attribute| {
+                    if let Some(oid) = self.objects.relation_oid_by_name(name) {
+                        references.add_column(oid, i32::from(attribute as i16));
+                    }
+                },
+            )? {
+                references.add(address);
+            }
             for action in &definition.actions {
-                for address in
-                    uqa_sql::binding::composite_dependencies::statement_composite_dependencies(
-                        self.context.routines,
-                        action,
-                        &self.field_binding_context(),
-                        &transitions,
-                    )?
-                {
-                    references.add(address);
-                }
                 types.extend(uqa_sql::catalog::stored_ast::stored_statement_type_names(
                     action,
                 )?);

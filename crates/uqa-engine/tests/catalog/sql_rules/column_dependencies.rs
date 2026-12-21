@@ -584,3 +584,16 @@ fn rule_source_projection_stars_bind_creation_columns() {
         .expect_err("a creation-bound projection star must depend on its attributes");
     assert_eq!(error.sqlstate(), Some("2BP01"), "{error}");
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn rule_source_attributes_match_postgresql_after_rename_and_reopen(#[case] provider: usize) {
+    crate::verify_with_reopen(
+        provider,
+        include_str!("../../../../../tests/parity/pg18/rule_source_attributes.expected.json"),
+        |case| case["id"] == "reopen",
+    );
+}
