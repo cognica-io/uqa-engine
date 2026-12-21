@@ -74,7 +74,7 @@ impl FileLockCoordinator {
             let identity = relation.pinned(&state, doc_id).expect("held row identity");
             if let RowRelation::Named(name) = relation {
                 pins.push((name, group.len()));
-            };
+            }
             for (_, strength) in group {
                 claims.extend(row_byte_claims(identity, *strength));
             }
