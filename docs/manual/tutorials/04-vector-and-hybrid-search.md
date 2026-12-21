@@ -157,6 +157,69 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The API applies the same exact single-prior log-odds contract as automatic SQL. It always validates the vector field, dimension, index state, and finite query values, even when the vector candidate pool is empty. Applications that deliberately want gated robust ranking call `robust_hybrid_search` with `RobustHybridSearchParams` instead.
 
+### Resume a coding session from a saved database
+
+A keyword search for “deployment” can miss a session titled “restart release runner”. Use two ranked lists when the application needs to combine evidence itself. This example adapts the [session recall pattern in CAIRN](https://github.com/cognica-io/uqa-engine/issues/41) to three short notes and illustrative embeddings.
+
+Run this setup in a new file-backed database. Keep the published revision immutable while searching. The application assigns each chunk a stable ID within the revision and uses the same embedding model for indexing and querying.
+
+```sql execute
+CREATE TABLE corpus (revision BIGINT NOT NULL, dimensions INTEGER NOT NULL);
+INSERT INTO corpus VALUES (8, 3);
+
+CREATE TABLE chunks (
+    id INTEGER PRIMARY KEY,
+    body TEXT NOT NULL,
+    embedding VECTOR(3) NOT NULL
+);
+CREATE INDEX chunk_terms ON chunks USING gin (body);
+INSERT INTO chunks VALUES
+    (1, 'deployment deployment by tag', ARRAY[0.0, 1.0, 0.0]),
+    (2, 'restart release runner', ARRAY[1.0, 0.0, 0.0]),
+    (3, 'fix deployment after build', ARRAY[0.8, 0.2, 0.0]);
+```
+
+Reopen the database with `uqa-engine` and validate its revision and embedding dimension before searching. The query binds the text and the vector separately. Each branch selects its own candidates. `UNION ALL` keeps both scores for a chunk found by both methods.
+
+```rust
+use std::error::Error;
+use std::path::Path;
+use uqa_core::Value;
+use uqa_engine::{Engine, SQLParam, SQLResult};
+
+fn recall(
+    path: &Path,
+    revision: i64,
+    query: &str,
+    vector: &[f32],
+) -> Result<SQLResult, Box<dyn Error>> {
+    let db = Engine::open(path)?;
+    let manifest = db.sql("SELECT revision, dimensions FROM corpus", &[])?;
+    let [info] = manifest.rows.as_slice() else {
+        return Err("expected one materialized corpus".into());
+    };
+    if info["revision"] != Value::Int(revision)
+        || info["dimensions"] != Value::Int(i64::try_from(vector.len())?)
+    {
+        return Err("revision or dimensions differ".into());
+    }
+    Ok(db.sql(
+        "(SELECT id, 'lexical' AS signal, _score AS score FROM chunks
+          WHERE text_match(body, $1) ORDER BY _score DESC, id LIMIT 2)
+         UNION ALL
+         (SELECT id, 'vector' AS signal, _score AS score FROM chunks
+          WHERE knn_match(embedding, $2, 2) ORDER BY _score DESC, id)
+         ORDER BY signal, score DESC, id",
+        &[
+            SQLParam::scalar(Value::Str(query.to_owned())),
+            SQLParam::vector(vector.to_vec()),
+        ],
+    )?)
+}
+```
+
+Call `recall(path, 8, "deployment", &[1.0, 0.0, 0.0])` with the path to the saved file. The BM25 list contains IDs 1 and 3. The vector list contains IDs 2 and 3. Read `row["signal"]`, `row["id"]` and `row["score"]` from each row of the result. Rank scores within each signal and use the pair of revision and ID to join hits back to the original notes. To return one ranking computed by the engine, use the hybrid query in section 7.
+
 ## 9. Join retrieval supports without leaving SQL
 
 `vector_similarity_join` treats two relation-local retrieval expressions as pair-producing operands. It retains each pair as `(left_doc_id, right_doc_id)`, computes cosine similarity from the vector field named by each operand, and exposes the similarity as `_score`. This tutorial repeats `passages` to request a self-join; use a different third argument to compare another table.
