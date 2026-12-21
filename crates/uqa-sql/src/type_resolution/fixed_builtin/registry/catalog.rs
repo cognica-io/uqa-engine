@@ -170,7 +170,8 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
         datetime::AGE,
         datetime::AGE_ZONED,
         datetime::AGE_TODAY,
-        datetime::AGE_TODAY_ZONED
+        datetime::AGE_TODAY_ZONED,
+        datetime::AGE_XID
     ),
     declaration!(Signatures, datetime::BIN, datetime::BIN_ZONED),
     declaration!(Signatures, datetime::EPOCH, datetime::PARSE_TIMESTAMP),

@@ -10,8 +10,7 @@ use super::cross_process::{row_claim, ClaimIdentity, RowByte};
 use super::{Arc, RowLockManager, SQLError, Weak};
 use std::collections::{BTreeSet, HashMap};
 
-/// Zero, the bootstrap XID and the frozen XID precede the normal transaction-ID space.
-pub(super) const FIRST_TRANSACTION_XID: u32 = 3;
+pub(super) use uqa_sql::catalog::type_metadata::FIRST_TRANSACTION_XID;
 
 pub(super) const fn following_xid(xid: u32) -> u32 {
     match xid.checked_add(1) {
@@ -145,6 +144,7 @@ pub struct TransactionLock {
 /// A backend's outer transaction owns both its virtual XID lock and the activity rows read in that transaction.
 pub struct VirtualTransaction {
     _lock: TransactionLock,
+    stable_latest_xid: parking_lot::Mutex<Option<u32>>,
     pub(super) fixed_snapshot: std::sync::OnceLock<Arc<super::RegisteredTransactionSnapshot>>,
     pub(super) activity_snapshot:
         parking_lot::Mutex<Option<super::observation::BackendActivityRows>>,
@@ -212,6 +212,29 @@ impl RowLockManager {
             .is_some()
     }
 
+    /// Observe the outermost XID, or the next allocatable ID if this transaction
+    /// has not yet written. A later write or a savepoint cannot change the answer.
+    pub fn stable_latest_xid(&self, session: u64) -> Result<u32, SQLError> {
+        let (transaction, assigned) = {
+            let state = self.state.lock();
+            let backend = state.backends.get(&session).ok_or_else(|| {
+                SQLError::Internal("transaction backend is not registered".into())
+            })?;
+            (backend.active.upgrade(), backend.top_level_xid())
+        };
+        let observe = || assigned.map_or_else(|| self.read_next_xid(), Ok);
+        let Some(transaction) = transaction else {
+            return observe();
+        };
+        let mut stable = transaction.stable_latest_xid.lock();
+        if let Some(xid) = *stable {
+            return Ok(xid);
+        }
+        let xid = observe()?;
+        *stable = Some(xid);
+        Ok(xid)
+    }
+
     /// A nested statement joins its backend's current virtual transaction. The last owner ends it.
     pub fn begin_virtual_transaction(
         self: &Arc<Self>,
@@ -238,6 +261,7 @@ impl RowLockManager {
         }
         let active = Arc::new(VirtualTransaction {
             _lock: TransactionLock::new(self, session, id),
+            stable_latest_xid: parking_lot::Mutex::new(None),
             fixed_snapshot: std::sync::OnceLock::new(),
             activity_snapshot: parking_lot::Mutex::new(None),
         });

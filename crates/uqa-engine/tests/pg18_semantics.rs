@@ -241,3 +241,6 @@ mod unicode_forms;
 
 #[path = "pg18_semantics/standard_calls.rs"]
 mod standard_calls;
+
+#[path = "pg18_semantics/transaction_age.rs"]
+mod transaction_age;

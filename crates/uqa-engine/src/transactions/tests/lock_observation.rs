@@ -359,3 +359,31 @@ fn deleting_a_row_locked_by_the_parent_assigns_a_subtransaction_id(#[case] provi
     sql("COMMIT");
     assert_eq!(owned(&engine), (vec![], vec![]));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn transaction_age_reuses_the_first_observation_across_savepoints(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let owner = provider.open(&directory.path().join("transaction_age.db"));
+    let sql = |q: &str| owner.sql(q, &[]).unwrap();
+    sql("CREATE TABLE changes(id integer); BEGIN");
+    let age = || sql("SELECT age('3'::xid) AS elapsed").rows[0]["elapsed"].clone();
+    let first = age();
+    assert!(owned(&owner).1.is_empty());
+    let next = owner.row_locks.allocate_transaction_xid().unwrap();
+    let expected = next.wrapping_sub(uqa_sql::catalog::type_metadata::FIRST_TRANSACTION_XID);
+    assert_eq!(
+        first,
+        uqa_core::Value::Int(i64::from(expected.cast_signed()))
+    );
+    sql("SAVEPOINT s; INSERT INTO changes VALUES(1)");
+    assert_eq!(age(), first);
+    sql("ROLLBACK TO SAVEPOINT s");
+    assert_eq!(age(), first);
+    sql("ROLLBACK");
+    assert_ne!(age(), first);
+    assert_eq!(owned(&owner), (vec![], vec![]));
+}

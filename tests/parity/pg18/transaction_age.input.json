@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof(age('1'::xid)), pg_typeof(pg_catalog.age(NULL::xid)), age(NULL::xid) IS NULL"
+    },
+    {
+      "id": "special",
+      "sql": "SELECT age('0'::xid), age('1'::xid), age('2'::xid)"
+    },
+    {
+      "id": "normal",
+      "sql": "SELECT age('3'::xid)-age('4'::xid), age('4294967295'::xid)-age('3'::xid)"
+    },
+    {
+      "id": "proc",
+      "sql": "SELECT oid,oid::regprocedure::text,prosrc,proparallel,provolatile,proisstrict,procost,prorows FROM pg_proc WHERE oid = 'pg_catalog.age(xid)'::regprocedure"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE tx_ages(id int PRIMARY KEY, origin xid NOT NULL CHECK (age(origin) IS NOT NULL))"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "create_rows",
+      "sql": "INSERT INTO tx_ages VALUES (1,'3'),(2,'4')"
+    },
+    {
+      "id": "live",
+      "sql": "SELECT id,age(xmin), age(origin) - age('3'::xid) FROM tx_ages ORDER BY id"
+    },
+    {
+      "id": "save",
+      "sql": "SAVEPOINT s"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE tx_ages SET origin='5' WHERE id=2"
+    },
+    {
+      "id": "sub",
+      "sql": "SELECT id, age(xmin)<0 AS below_parent, age(xmin)=0 AS own FROM tx_ages ORDER BY id"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK TO SAVEPOINT s"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT id,age(xmin)=0 AS own FROM tx_ages ORDER BY id"
+    },
+    {
+      "id": "end",
+      "sql": "COMMIT"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION public.age(xid) RETURNS integer LANGUAGE SQL IMMUTABLE RETURN -7"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path=public,pg_catalog"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT age('2'::xid),pg_catalog.age('2'::xid),public.age('2'::xid)"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "src",
+      "sql": "SELECT * FROM age('1'::xid) WITH ORDINALITY"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT id, pg_catalog.age(origin)-pg_catalog.age('3'::xid) AS age_difference FROM tx_ages ORDER BY id"
+    }
+  ]
+}

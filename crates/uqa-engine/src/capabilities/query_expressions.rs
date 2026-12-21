@@ -255,6 +255,10 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
         ).require_execute_with_control(binding, control)
     }
 
+    fn stable_latest_xid(&self) -> Result<u32, uqa_sql::SQLError> {
+        uqa_sql::expr::EngineHook::stable_latest_xid(self.engine)
+    }
+
     fn transaction_timestamp_micros(&self) -> Option<i64> {
         Some(self.engine.transaction_timestamp_micros())
     }

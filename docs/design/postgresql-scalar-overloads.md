@@ -39,3 +39,11 @@ A call carries its original notation separately from the selected procedure. Bot
 For binary arithmetic the expression on the left may omit parentheses at equal priority. At a higher child priority either side may omit them. All other pairs of nested operators keep their grouping. This preserves the original grouping for subtraction, division, overloaded operators and nonassociative rounded arithmetic. A Boolean parent allows a comparison without parentheses. Nested Boolean terms use the parent's connective, so an OR under an AND and a NOT under another NOT retain their parentheses. The catalog expression renderer and view renderer share the arithmetic decision.
 
 The expression image stores notation, procedure identity and arguments. Restore reads the same fields regardless of which backup contributed the image. The regression cases verify that scalar values, field names and the definitions of stored objects agree after a rename and after updates, deletions and insertions alongside unchanged rows.
+
+## Transaction age
+
+The selected procedure separates the integer result of `age(xid)` from the interval result of `age(timestamp)`. A read-only call requires a statement transaction for the same reason as a transaction-scoped snapshot. Its first non-NULL argument observes the outer transaction's own XID when assigned, or the allocator cursor under the same synchronization as allocation. Reading the cursor leaves it available to the next writer.
+
+The virtual transaction owns that observation. The first successful read supplies the value to every subsequent call in that transaction, including a call made below a savepoint and a call made after rollback to a savepoint. Ending the virtual transaction releases the observation. Subtracting the operand modulo 2^32 and interpreting the result as signed gives the distance across wraparound. Reserved IDs have the greatest signed age.
+
+Backup preserves the XID column and the stored expression's selected overload. The reference belongs to a running transaction and is computed anew after restore. Comparing the ages of two normal IDs in one query cancels that reference and checks that both restored IDs still represent the same distance.

@@ -57,6 +57,13 @@ pub trait EngineHook {
         Ok(control.check()?)
     }
 
+    /// The outer transaction's first observation of its own XID or of the next unassigned XID.
+    fn stable_latest_xid(&self) -> Result<u32> {
+        Err(SQLError::Unsupported(
+            "transaction IDs require a database session".into(),
+        ))
+    }
+
     /// Start of the current SQL transaction, in Unix microseconds.
     fn transaction_timestamp_micros(&self) -> Option<i64> {
         None

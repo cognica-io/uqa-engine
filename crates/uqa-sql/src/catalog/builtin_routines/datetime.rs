@@ -13,6 +13,7 @@ use crate::ast::FunctionBinding;
 pub(crate) enum DateTimeOperation {
     AgeBetween,
     AgeSinceMidnight,
+    TransactionAge,
     Bin,
     Epoch,
     ParseTimestamp,
@@ -26,11 +27,12 @@ pub(crate) struct DateTimeSignature {
 }
 
 macro_rules! datetime_routines {
-    ($($id:ident => ($operation:ident, $oid:literal, $name:literal, $inputs:expr, $output:literal, $volatility:literal, $source:literal)),+ $(,)?) => {
+    ($($id:ident => ($operation:ident, $oid:literal, $name:literal, $inputs:expr, $output:literal, $volatility:literal, $source:literal $(, $parallel:literal)?)),+ $(,)?) => {
         $(pub(crate) const $id: DateTimeSignature = DateTimeSignature {
             operation: DateTimeOperation::$operation,
             entry: BuiltinRoutineCatalogEntry {
                 source: $source,
+                $(parallel: $parallel,)?
                 ..super::strict_scalar($oid, $name, $inputs, $output, $volatility, false)
             },
         };)+
@@ -44,6 +46,7 @@ datetime_routines! {
     AGE_ZONED => (AgeBetween, 1199, "age", &[1184,1184], 1186, "i", "timestamptz_age"),
     AGE_TODAY => (AgeSinceMidnight, 2059, "age", &[1114], 1186, "s", ""),
     AGE_TODAY_ZONED => (AgeSinceMidnight, 1386, "age", &[1184], 1186, "s", ""),
+    AGE_XID => (TransactionAge, 1181, "age", &[28], 23, "s", "xid_age", "r"),
     BIN => (Bin, 6177, "date_bin", &[1186,1114,1114], 1114, "i", "timestamp_bin"),
     BIN_ZONED => (Bin, 6178, "date_bin", &[1186,1184,1184], 1184, "i", "timestamptz_bin"),
     EPOCH => (Epoch, 1158, "to_timestamp", &[701], 1184, "i", "float8_timestamptz"),

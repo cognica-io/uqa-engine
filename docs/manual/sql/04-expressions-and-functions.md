@@ -622,6 +622,17 @@ SELECT age(TIMESTAMP '2025-03-15 10:30:00', TIMESTAMP '2024-01-10 09:00:00') AS 
 
 The result is `1 year 2 mons 5 days 01:30:00`.
 
+Use `age(transaction_id)` with an `xid`, such as a row's `xmin`, to measure transaction ID distance. It returns an `integer` or NULL for a NULL input. The difference uses signed 32-bit arithmetic across wraparound. The reserved IDs 0, 1 and 2 have age 2147483647.
+
+The first call with a non-NULL ID uses the current top-level transaction's assigned ID, or the next unassigned ID if the transaction has none. This observation does not consume an ID. The reference stays fixed until the outer transaction ends, including across savepoints. Cast a string literal to `xid` to select this overload explicitly.
+
+```sql execute
+SELECT age('3'::xid) - age('4'::xid) AS distance,
+       age('2'::xid) AS frozen_age;
+```
+
+The result is `1` and `2147483647`.
+
 `now()` and `transaction_timestamp()` return the current transaction's start time. The SQL current date/time expressions use the same transaction clock, which survives subsequent statements, savepoints, rollback to a savepoint, and nested execution. `statement_timestamp()` returns the start time of the outer SQL message; statements in one Simple Query message share it. `clock_timestamp()` and `timeofday()` read the wall clock when evaluated. These expressions do not change transaction state.
 
 ```sql execute

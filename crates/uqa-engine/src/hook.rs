@@ -133,6 +133,10 @@ impl uqa_sql::expr::EngineHook for Engine {
         ).require_execute_with_control(binding, control)
     }
 
+    fn stable_latest_xid(&self) -> Result<u32, uqa_sql::SQLError> {
+        self.row_locks.stable_latest_xid(self.session_id)
+    }
+
     fn transaction_timestamp_micros(&self) -> Option<i64> {
         Some(Engine::transaction_timestamp_micros(self))
     }
