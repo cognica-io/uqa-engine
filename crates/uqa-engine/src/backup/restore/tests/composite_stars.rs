@@ -275,6 +275,10 @@ fn stored_range_definitions_reparse_after_restore(#[case] provider: Provider) {
                  INSERT INTO left_item VALUES (7);
                  INSERT INTO right_item VALUES (8);
                  CREATE VIEW picked AS SELECT x_1 FROM (SELECT 1 AS x,2 AS x,3 AS x_1);
+                 CREATE VIEW keyed AS SELECT x_1 FROM
+                    (SELECT 10 AS x,20 AS x,7 AS x_1) l JOIN left_item r(x_1) USING (x_1);
+                 CREATE VIEW nested_join AS SELECT j.a FROM
+                    (left_item AS j JOIN right_item AS r ON j.a < r.b) AS j;
                  CREATE FUNCTION joined_pair() RETURNS record LANGUAGE SQL BEGIN ATOMIC
                     SELECT j FROM (left_item CROSS JOIN right_item) j;
                  END;",
@@ -286,6 +290,7 @@ fn stored_range_definitions_reparse_after_restore(#[case] provider: Provider) {
             db.sql(
                 "DELETE FROM right_item;
                  INSERT INTO right_item VALUES (9);
+                 ALTER TABLE right_item RENAME COLUMN b TO next_b;
                  CREATE OR REPLACE VIEW picked AS WITH pairs AS
                    (SELECT 4 AS x,5 AS x,6 AS x_1) SELECT x_1 FROM pairs;",
                 &[],
@@ -307,6 +312,18 @@ fn stored_range_definitions_reparse_after_restore(#[case] provider: Provider) {
             let Value::Str(function) = &row["f"] else {
                 panic!("missing function definition")
             };
+            for name in ["keyed", "nested_join"] {
+                let stored = db.sql(&format!("SELECT * FROM {name}"), &[]).unwrap();
+                assert_eq!(stored.rows.len(), 1);
+                let sql = format!("SELECT pg_get_viewdef('{name}'::regclass) AS definition");
+                let result = db.sql(&sql, &[]).unwrap();
+                let definition = text(&result.rows[0]["definition"]);
+                assert_eq!(
+                    db.sql(&definition, &[]).unwrap().rows,
+                    stored.rows,
+                    "{definition}"
+                );
+            }
             let selected = db.sql(view, &[]).unwrap();
             assert_eq!(
                 selected.rows,

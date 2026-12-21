@@ -95,6 +95,8 @@ Duplicate or missing `USING` names, ambiguous common input names, and unsupporte
 
 An alias after a parenthesized join names the complete shaped output and hides every input relation and `USING` alias from the enclosing query level. Its optional column aliases apply positionally after `USING` or `NATURAL` has placed merged columns first, may rename only an initial prefix, and are visible to later joins and LATERAL sources.
 
+Inside the join, an `ON` condition still uses the input names. For a stored view, `pg_get_viewdef` preserves these references even when the join reuses an input alias. It also keeps the two sides of each `USING` key aligned. For example, a subquery with columns `x, x, x_1` joined on `x_1` prints the columns as `x, x_2, x_1` so the third column remains the key.
+
 ```sql execute
 SELECT joined.joined_id, joined.left_value, joined.right_value
 FROM ((VALUES (1, 'left')) AS l(id, left_value)

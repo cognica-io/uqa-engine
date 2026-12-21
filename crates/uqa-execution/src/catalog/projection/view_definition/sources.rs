@@ -6,7 +6,7 @@
 
 //! Query namespaces and catalog-visible relation names for view SQL.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use uqa_sql::ast::JoinKind;
 use uqa_sql::catalog::query_layout::unique_name;
@@ -32,6 +32,9 @@ struct JoinInputs<'a> {
     left: FromItem<'a>,
     right: FromItem<'a>,
     common: Vec<String>,
+    /// A join alias replaces its inputs only outside the join. Inside it,
+    /// ON and lateral sources still see the two input range entries.
+    namespace: Option<Vec<Column>>,
 }
 
 impl Deparser<'_> {
@@ -90,8 +93,10 @@ impl Deparser<'_> {
         source: &SourcePlan,
         scope: &Scope,
     ) -> Result<Vec<Column>, SQLError> {
-        self.layout_source(source, scope, &mut HashSet::new())
-            .map(|(columns, _)| columns)
+        Ok(self
+            .layout_source(source, scope, &mut HashSet::new())?
+            .finish(&HashMap::new())
+            .0)
     }
 
     pub(super) fn add_source<'a>(
@@ -105,7 +110,9 @@ impl Deparser<'_> {
             .chain(&scope.outer)
             .map(|column| column.rendered_qualifier.clone())
             .collect();
-        let (columns, item) = self.layout_source(source, scope, &mut used)?;
+        let (columns, item) = self
+            .layout_source(source, scope, &mut used)?
+            .finish(&HashMap::new());
         scope.columns.extend(columns);
         Ok(item)
     }
@@ -115,7 +122,7 @@ impl Deparser<'_> {
         source: &'a SourcePlan,
         scope: &Scope,
         used: &mut HashSet<String>,
-    ) -> Result<(Vec<Column>, FromItem<'a>), SQLError> {
+    ) -> Result<RangeLayout<'a>, SQLError> {
         let (names, declared, unaliased_table) = match source {
             SourcePlan::RetainedRows(_) => {
                 return Err(SQLError::Internal(
@@ -157,7 +164,31 @@ impl Deparser<'_> {
             SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
                 (self.range_columns(source)?.1, &[][..], None)
             }
-            SourcePlan::Join { .. } => return self.layout_join(source, scope, used),
+            SourcePlan::Join {
+                left,
+                right,
+                using,
+                natural,
+                alias,
+                column_aliases,
+                kind,
+                ..
+            } => {
+                let left = self.layout_source(left, scope, used)?;
+                let right = self.layout_source(right, scope, used)?;
+                let common = join_keys(using.as_ref(), *natural, || (left.names(), right.names()));
+                return Ok(RangeLayout {
+                    source,
+                    alias: alias.as_ref().map(|name| unique_name(name, used)),
+                    declared: column_aliases,
+                    fields: Fields::Join(Box::new(JoinLayout {
+                        left,
+                        right,
+                        common,
+                        kind: *kind,
+                    })),
+                });
+            }
         };
         let rendered = unique_name(
             unaliased_table
@@ -172,89 +203,12 @@ impl Deparser<'_> {
             (qualifier.into(), rendered.clone()),
             declared,
         );
-        let column_aliases = match source {
-            SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => columns
-                .iter()
-                .map(|column| column.output_name().to_owned())
-                .collect(),
-            _ => output_aliases(&columns, declared),
-        };
-        let alias = (unaliased_table.as_ref() != Some(&rendered) || !column_aliases.is_empty())
-            .then_some(rendered);
-        Ok((
-            columns,
-            FromItem {
-                source,
-                alias,
-                column_aliases,
-                inputs: None,
-            },
-        ))
-    }
-
-    fn layout_join<'a>(
-        &self,
-        source: &'a SourcePlan,
-        scope: &Scope,
-        used: &mut HashSet<String>,
-    ) -> Result<(Vec<Column>, FromItem<'a>), SQLError> {
-        let SourcePlan::Join {
-            left,
-            right,
-            kind,
-            using,
-            natural,
-            alias,
-            column_aliases,
-            ..
-        } = source
-        else {
-            unreachable!()
-        };
-
-        let (left_columns, left) = self.layout_source(left, scope, used)?;
-        let (right_columns, right) = self.layout_source(right, scope, used)?;
-        let common = using.as_ref().map_or_else(
-            || {
-                if *natural {
-                    natural_columns(&left_columns, &right_columns)
-                } else {
-                    Vec::new()
-                }
-            },
-            |using| using.columns.clone(),
-        );
-        let mut columns = merged_columns(&left_columns, &right_columns, &common, *kind);
-        let inputs = Some(Box::new(JoinInputs {
-            left,
-            right,
-            common,
-        }));
-        let mut item = FromItem {
+        Ok(RangeLayout {
             source,
-            alias: None,
-            column_aliases: Vec::new(),
-            inputs,
-        };
-        if let Some(alias) = alias {
-            let rendered = unique_name(alias, used);
-            columns.retain(|column| !column.hidden);
-            for (index, column) in columns.iter_mut().enumerate() {
-                column.qualifier.clone_from(alias);
-                column.rendered_qualifier.clone_from(&rendered);
-                column.merged = None;
-                column.range_relation = None;
-                column.inherits_name = false;
-                column.merged_expression = None;
-                if let Some(name) = column_aliases.get(index) {
-                    column.name.clone_from(name);
-                }
-            }
-            assign_output_names(&mut columns);
-            item.alias = Some(rendered);
-            item.column_aliases = output_aliases(&columns, column_aliases);
-        }
-        Ok((columns, item))
+            alias: (unaliased_table.as_ref() != Some(&rendered)).then_some(rendered),
+            declared,
+            fields: Fields::Leaf(columns),
+        })
     }
 
     pub(super) fn source(
@@ -322,6 +276,11 @@ impl Deparser<'_> {
             unreachable!()
         };
         let inputs = item.inputs.as_ref().expect("a join has two inputs");
+        let namespace = inputs
+            .namespace
+            .as_ref()
+            .map(|columns| scope.join_inputs(columns.clone()));
+        let scope = namespace.as_ref().unwrap_or(scope);
         let left_sql = self.source(&inputs.left, scope, subqueries)?;
         let right_sql = if matches!(right.as_ref(), SourcePlan::Join { comma: false, .. }) {
             self.join(&inputs.right, scope, subqueries, !*comma)?
@@ -347,7 +306,7 @@ impl Deparser<'_> {
         let qualification = if let Some(condition) = &condition {
             JoinQualification::On(condition)
         } else if let Some(using) = using {
-            JoinQualification::Using(&using.columns, using.alias.as_deref())
+            JoinQualification::Using(&inputs.common, using.alias.as_deref())
         } else if *natural && !inputs.common.is_empty() {
             JoinQualification::Using(&inputs.common, None)
         } else {
@@ -370,10 +329,188 @@ impl Deparser<'_> {
     }
 }
 
-fn natural_columns(left: &[Column], right: &[Column]) -> Vec<String> {
-    left.iter()
-        .filter(|column| right.iter().any(|other| column.name == other.name))
-        .map(|column| column.name.clone())
+/// Resolve input labels before choosing printable names. NATURAL joins use
+/// the original labels. A generated suffix cannot introduce another key.
+struct RangeLayout<'a> {
+    source: &'a SourcePlan,
+    alias: Option<String>,
+    declared: &'a [String],
+    fields: Fields<'a>,
+}
+
+enum Fields<'a> {
+    Leaf(Vec<Column>),
+    Join(Box<JoinLayout<'a>>),
+}
+
+struct JoinLayout<'a> {
+    left: RangeLayout<'a>,
+    right: RangeLayout<'a>,
+    common: Vec<String>,
+    kind: JoinKind,
+}
+
+pub(super) fn join_keys<'a>(
+    using: Option<&uqa_sql::ast::JoinUsing>,
+    natural: bool,
+    names: impl FnOnce() -> (Vec<&'a str>, Vec<&'a str>),
+) -> Vec<String> {
+    if let Some(using) = using {
+        return using.columns.clone();
+    }
+    if !natural {
+        return Vec::new();
+    }
+    let (left, right) = names();
+    left.into_iter()
+        .filter(|name| right.contains(name))
+        .map(str::to_owned)
+        .collect()
+}
+
+impl<'a> RangeLayout<'a> {
+    fn names(&self) -> Vec<&str> {
+        match &self.fields {
+            Fields::Leaf(columns) => visible_names(columns),
+            Fields::Join(join) => {
+                let keys = &join.common;
+                keys.iter()
+                    .map(String::as_str)
+                    .chain(
+                        join.left
+                            .names()
+                            .into_iter()
+                            .chain(join.right.names())
+                            .filter(|name| !keys.iter().any(|key| key == name)),
+                    )
+                    .enumerate()
+                    .map(|(i, name)| self.declared.get(i).map_or(name, String::as_str))
+                    .collect()
+            }
+        }
+    }
+
+    fn finish(self, required: &HashMap<String, String>) -> (Vec<Column>, FromItem<'a>) {
+        let mut item = FromItem {
+            source: self.source,
+            alias: self.alias,
+            column_aliases: Vec::new(),
+            inputs: None,
+        };
+        let mut columns = match self.fields {
+            Fields::Leaf(mut columns) => {
+                let mut used: HashSet<_> = required.values().cloned().collect();
+                for column in &mut columns {
+                    let label = required
+                        .get(&column.name)
+                        .cloned()
+                        .unwrap_or_else(|| unique_name(&column.name, &mut used));
+                    column.rendered_name = (label != column.name).then_some(label);
+                }
+                item.column_aliases = match self.source {
+                    SourcePlan::Function { .. } | SourcePlan::FunctionGroup { .. } => {
+                        output_names(&columns)
+                    }
+                    _ => output_aliases(&columns, self.declared),
+                };
+                if item.alias.is_none() && !item.column_aliases.is_empty() {
+                    item.alias = columns
+                        .first()
+                        .map(|column| column.rendered_qualifier.clone());
+                }
+                return (columns, item);
+            }
+            Fields::Join(join) => join.finish(&mut item, self.declared, required),
+        };
+        if let (
+            SourcePlan::Join {
+                alias: Some(alias), ..
+            },
+            Some(rendered),
+        ) = (self.source, &item.alias)
+        {
+            columns.retain(|column| !column.hidden);
+            let mut used: HashSet<_> = required.values().cloned().collect();
+            let mut changed = false;
+            for (index, column) in columns.iter_mut().enumerate() {
+                let declared = self.declared.get(index);
+                let original = declared.unwrap_or(&column.name);
+                let preferred = declared.map_or_else(|| column.output_name(), String::as_str);
+                let label = required
+                    .get(original)
+                    .cloned()
+                    .unwrap_or_else(|| unique_name(preferred, &mut used));
+                changed |= label != column.output_name();
+                if let Some(name) = declared {
+                    column.name.clone_from(name);
+                }
+                column.rendered_name = (label != column.name).then_some(label);
+                column.qualifier.clone_from(alias);
+                column.rendered_qualifier.clone_from(rendered);
+                column.merged = None;
+                column.range_relation = None;
+                column.inherits_name &= declared.is_none()
+                    && item
+                        .inputs
+                        .as_ref()
+                        .is_none_or(|inputs| index >= inputs.common.len());
+                column.merged_expression = None;
+            }
+            if changed {
+                item.column_aliases = output_names(&columns);
+            }
+        }
+        (columns, item)
+    }
+}
+
+impl<'a> JoinLayout<'a> {
+    fn finish(
+        self,
+        item: &mut FromItem<'a>,
+        declared: &[String],
+        required: &HashMap<String, String>,
+    ) -> Vec<Column> {
+        // An unnamed join forwards its inputs, including names required
+        // by ancestor USING clauses. A named join owns its output labels.
+        let mut keys = if item.alias.is_none() {
+            required.clone()
+        } else {
+            HashMap::new()
+        };
+        let mut used: HashSet<_> = required.values().cloned().collect();
+        let mut rendered_keys = Vec::with_capacity(self.common.len());
+        for (index, name) in self.common.iter().enumerate() {
+            let preferred = declared.get(index).unwrap_or(name);
+            let label = required
+                .get(preferred)
+                .cloned()
+                .unwrap_or_else(|| unique_name(preferred, &mut used));
+            keys.insert(name.clone(), label.clone());
+            rendered_keys.push(label);
+        }
+        let (mut left_columns, left) = self.left.finish(&keys);
+        let (right_columns, right) = self.right.finish(&keys);
+        let columns = merged_columns(&left_columns, &right_columns, &self.common, self.kind);
+        let namespace = item.alias.as_ref().map(|_| {
+            left_columns.extend(right_columns);
+            left_columns
+        });
+        item.inputs = Some(Box::new(JoinInputs {
+            left,
+            right,
+            common: rendered_keys,
+            namespace,
+        }));
+        columns
+    }
+}
+
+pub(super) fn visible_names(columns: &[Column]) -> Vec<&str> {
+    columns
+        .iter()
+        .filter(|column| !column.hidden)
+        .map(|column| column.name.as_str())
         .collect()
 }
 
@@ -397,7 +534,7 @@ fn merged_columns(
             left.clone()
         };
         if kind == JoinKind::Full {
-            column.merged = Some(quote_ident(name));
+            column.merged = Some(quote_ident(column.output_name()));
             column.merged_expression = Some(uqa_sql::ir::ScalarExpr::Func {
                 order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
                 name: "coalesce".into(),
@@ -436,7 +573,7 @@ fn source_scope_columns(
     (qualifier, rendered): (String, String),
     aliases: &[String],
 ) -> Vec<Column> {
-    let mut columns: Vec<_> = names
+    names
         .into_iter()
         .enumerate()
         .map(|(index, name)| Column {
@@ -453,25 +590,19 @@ fn source_scope_columns(
             merged_expression: None,
             hidden: false,
         })
-        .collect();
-    assign_output_names(&mut columns);
-    columns
+        .collect()
 }
 
-fn assign_output_names(columns: &mut [Column]) {
-    let mut used = std::collections::HashSet::with_capacity(columns.len());
-    for column in columns {
-        let label = unique_name(&column.name, &mut used);
-        column.rendered_name = (label != column.name).then_some(label);
-    }
+fn output_names(columns: &[Column]) -> Vec<String> {
+    columns
+        .iter()
+        .map(|column| column.output_name().to_owned())
+        .collect()
 }
 
 fn output_aliases(columns: &[Column], declared: &[String]) -> Vec<String> {
     if columns.iter().any(|column| column.rendered_name.is_some()) {
-        columns
-            .iter()
-            .map(|column| column.output_name().to_owned())
-            .collect()
+        output_names(columns)
     } else {
         declared.to_vec()
     }

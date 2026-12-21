@@ -210,22 +210,12 @@ impl Deparser<'_> {
                 // The condition of a `USING` or `NATURAL` join compares each merged column of the two inputs.
                 let left_columns = self.source_columns(left, scope)?;
                 let right_columns = self.source_columns(right, scope)?;
-                let merged = using.as_ref().map_or_else(
-                    || {
-                        if *natural {
-                            left_columns
-                                .iter()
-                                .filter(|column| {
-                                    right_columns.iter().any(|other| other.name == column.name)
-                                })
-                                .map(|column| column.name.clone())
-                                .collect()
-                        } else {
-                            Vec::new()
-                        }
-                    },
-                    |using| using.columns.clone(),
-                );
+                let merged = super::sources::join_keys(using.as_ref(), *natural, || {
+                    (
+                        super::sources::visible_names(&left_columns),
+                        super::sources::visible_names(&right_columns),
+                    )
+                });
                 for name in &merged {
                     for columns in [&left_columns, &right_columns] {
                         if let Some(column) = columns.iter().find(|column| column.name == *name) {
@@ -233,11 +223,14 @@ impl Deparser<'_> {
                         }
                     }
                 }
+                let mut columns = left_columns;
+                columns.extend(right_columns);
+                let inputs = scope.join_inputs(columns);
                 if let Some(on) = on {
-                    reference_expression(on, scope, references);
+                    reference_expression(on, &inputs, references);
                 }
-                self.reference_source(left, scope, references)?;
-                self.reference_source(right, scope, references)?;
+                self.reference_source(left, &inputs, references)?;
+                self.reference_source(right, &inputs, references)?;
             }
         }
         Ok(())
