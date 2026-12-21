@@ -477,3 +477,39 @@ fn distinct_grouping_selection_schedules_each_normalized_set_and_its_keys() {
         progress(64, 1, Some(interruption));
     }
 }
+
+#[test]
+fn grouping_targets_follow_the_complete_key_in_the_aggregate_input() {
+    use crate::semantics::sets::rewrite::{
+        prepare_aggregate_operator_projection, prepare_aggregate_output_projection,
+    };
+    for (query, slot) in [
+        (
+            "SELECT 42 AS marker, n, count(*) FROM t GROUP BY ROLLUP(n)",
+            0,
+        ),
+        (
+            "SELECT sum(n) + count(*) AS combined, n, max(n) FROM t GROUP BY ROLLUP(n)",
+            2,
+        ),
+    ] {
+        let mut statement = block(query);
+        statement.grouping_targets = vec![vec![Some(1)], Vec::new()];
+        let ordinary = prepare_aggregate_output_projection(&Catalog, &statement, &[]);
+        let memory = MemoryBudget::new(1 << 20);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&memory, &token, &token);
+        let controlled =
+            prepare_aggregate_operator_projection(&Catalog, &statement, &[], &control).unwrap();
+        for result in [&ordinary, &*controlled] {
+            assert_eq!(result.projections[1].1, ScalarExpr::Position(slot));
+            assert_eq!(
+                result.statement.grouping_targets,
+                [vec![Some(slot)], Vec::new()]
+            );
+        }
+        drop(controlled);
+        assert_eq!(memory.used(), 0);
+        assert_eq!(statement.grouping_targets[0], [Some(1)]);
+    }
+}
