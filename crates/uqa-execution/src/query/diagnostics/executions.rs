@@ -12,10 +12,7 @@ use uqa_core::{
     io_usage::IOUsage,
     memory::{BudgetedMap, BudgetedVec},
 };
-use uqa_sql::{
-    result::explain::{ExplainNodeExecution, IndexProjectionMetrics},
-    SQLError,
-};
+use uqa_sql::{result::explain::ExplainNodeExecution, SQLError};
 use uqa_storage::read_control::StorageReadControl;
 
 mod cycle;
@@ -34,64 +31,11 @@ pub(super) struct Executions {
     nodes: BudgetedMap<u64, Record>,
 }
 
-/// A projected source needs its own counters as soon as it is registered,
-/// including when an empty lookup never requests a document.
-#[derive(Clone, Copy)]
-pub(super) enum ExecutionKind {
-    Operator(&'static str),
-    IndexProjection,
-}
-
-impl From<&'static str> for ExecutionKind {
-    fn from(name: &'static str) -> Self {
-        Self::Operator(name)
-    }
-}
-
-pub(crate) const RELATION_SCAN: &str = "Relation Scan";
-
 struct Record {
     kind: &'static str,
     io: IOUsage,
-    projection: Option<IndexProjectionMetrics>,
     completed: NodeMetrics,
     running: Cycle,
-}
-
-/// The source counts rows only after the storage reader has selected a path.
-pub(crate) struct IndexProjection {
-    owner: super::scope::InvocationSource,
-    id: u64,
-}
-
-impl IndexProjection {
-    pub(crate) fn record(&self, indexed: bool, rows: usize) -> ExecResult<()> {
-        let Some(collector) = self.owner.capture() else {
-            return Ok(());
-        };
-        collector.visit_executions(|nodes| {
-            let record = nodes
-                .nodes
-                .get_mut(&self.id)
-                .ok_or_else(|| SQLError::Internal("index projection has no active scan".into()))?;
-            let projection = record.projection.as_mut().ok_or_else(|| {
-                SQLError::Internal("index read attributed to a non-projecting operator".into())
-            })?;
-            let count = if indexed {
-                &mut projection.index_rows
-            } else {
-                &mut projection.heap_fetches
-            };
-            *count = u64::try_from(rows)
-                .ok()
-                .and_then(|rows| count.checked_add(rows))
-                .ok_or_else(|| {
-                    SQLError::Internal("EXPLAIN index projection count overflowed".into())
-                })?;
-            Ok(())
-        })?;
-        Ok(())
-    }
 }
 
 #[derive(Clone)]
@@ -110,20 +54,13 @@ impl Executions {
         }
     }
 
-    fn register(&mut self, id: u64, kind: ExecutionKind) -> Result<(), SQLError> {
+    fn register(&mut self, id: u64, kind: &'static str) -> Result<(), SQLError> {
         if !self.nodes.contains_key(&id) {
-            let (kind, projection) = match kind {
-                ExecutionKind::Operator(label) => (label, None),
-                ExecutionKind::IndexProjection => {
-                    (RELATION_SCAN, Some(IndexProjectionMetrics::default()))
-                }
-            };
             self.nodes.insert(
                 id,
                 Record {
                     kind,
                     io: IOUsage::default(),
-                    projection,
                     completed: NodeMetrics::default(),
                     running: Cycle::default(),
                 },
@@ -179,7 +116,6 @@ impl Executions {
             accumulate(&mut metrics, record.running.snapshot()).map_err(physical_exec_error)?;
             nodes.push(ExplainNodeExecution {
                 kind: record.kind,
-                projection: record.projection,
                 io: record.io,
                 metrics,
             })?;
@@ -204,13 +140,8 @@ impl InvocationDiagnostics {
         false
     }
 
-    pub(super) fn register_execution(
-        &self,
-        id: u64,
-        kind: impl Into<ExecutionKind>,
-    ) -> Result<bool, SQLError> {
+    pub(super) fn register_execution(&self, id: u64, kind: &'static str) -> Result<bool, SQLError> {
         let mut timing = false;
-        let kind = kind.into();
         self.visit_executions(|nodes| {
             nodes.register(id, kind)?;
             timing |= nodes.timing;

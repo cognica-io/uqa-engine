@@ -722,3 +722,46 @@ fn mutation_target_visibility_matches_postgresql(
     let db = crate::open_test_provider(provider, &directory.path().join("targets"));
     crate::pg18_oracle::verify(&db, transcript);
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn unmatched_actions_keep_qualified_targets_and_resolve_hidden_names(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("ranges"));
+    for sql in [
+        "CREATE TABLE public.mt(i integer)",
+        "INSERT INTO mt VALUES (1)",
+        "MERGE INTO public.mt USING (VALUES (2)) AS s(i) ON mt.i = s.i WHEN NOT MATCHED BY SOURCE AND public.mt.i = 1 THEN DELETE",
+        "CREATE SCHEMA app",
+        "CREATE TABLE app.items(i integer)",
+        "CREATE TABLE public.items(i integer)",
+    ] {
+        db.sql(sql, &[]).unwrap_or_else(|e| panic!("{sql}: {e}"));
+    }
+    assert!(db.sql("SELECT * FROM mt", &[]).unwrap().rows.is_empty());
+    for (path, visible) in [("public, app", false), ("app, public", true)] {
+        db.sql(&format!("SET search_path TO {path}"), &[]).unwrap();
+        for (reference, expected) in [
+            ("app.items", true),
+            ("public.items", false),
+            ("items", visible),
+        ] {
+            for sql in [
+            &format!("MERGE INTO mt AS d USING app.items AS s ON d.i = s.i WHEN NOT MATCHED BY SOURCE THEN UPDATE SET i = {reference}.i"),
+            &format!("INSERT INTO app.items AS s VALUES ({reference}.i)"),
+        ] {
+            let error = db.sql(sql, &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("42P01"), "{sql}");
+            if expected {
+                assert_eq!(error.detail(), Some("There is an entry for table \"s\", but it cannot be referenced from this part of the query."));
+            } else {
+                assert_eq!(error.to_string(), "missing FROM-clause entry for table \"items\"");
+                assert_eq!(error.detail(), None);
+            }
+        }
+        }
+    }
+}

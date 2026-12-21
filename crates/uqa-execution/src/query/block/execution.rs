@@ -137,80 +137,138 @@ fn run_from_query_block<'a, S: Clone + Send + Sync + 'static>(
     // otherwise registry-backed predicates such as
     // `pool_positive_evidence(bayesian_match(...), knn_match(...))` fall
     // through to scalar expression evaluation.
-    if let Some(range) = DirectRange::from_block(stmt, ctes) {
-        let catalog = ctes.catalog_read_view()?;
-        let resolution = ctes.relation_name_resolution()?;
-        let name = range.name;
-        if let Some((foreign_name, _)) = catalog
-            .foreign_table_entry_resolved(&resolution, name)?
-            .filter(|_| !range.aliased)
-        {
-            validate_query_block_references(
-                context.ctes.routines,
-                stmt,
-                expression_schema,
-                params,
-                ctes,
-                outer,
-                &context.ctes.production_resources()?.control(),
-            )?;
-            ensure_select_privileges_for_query_block(stmt, from, ctes)?;
-            return run_single_foreign_select_output(
-                context,
-                SingleRelation {
-                    reference_name: name,
-                    relation_name: &foreign_name,
-                    qualifier: range.qualifier,
-                },
-                block,
-                stmt,
-                params,
-                ctes,
-                output_mode,
-            );
-        }
-        if let Some(local) = range.local_table(context, stmt, ctes, &catalog, &resolution)? {
-            let local_table = local.canonical.as_str();
-            let qualifier = local.qualifier;
-            let schemaless = local.schemaless();
-            if let Some(filter) = stmt.r#where.as_ref() {
-                uqa_sql::semantics::text_indexes::validate_expr_text_match_fields(
-                    context.text_indexes,
-                    local_table,
-                    filter,
+    if let SourcePlan::Table {
+        name,
+        qualifier,
+        alias,
+        column_aliases,
+        include_descendants,
+        ..
+    } = from
+    {
+        if !ctes.is_visible_cte(name) {
+            let catalog = ctes.catalog_read_view()?;
+            let resolution = ctes.relation_name_resolution()?;
+            let foreign_table = catalog.foreign_table_entry_resolved(&resolution, name)?;
+            if alias.is_none() && column_aliases.is_empty() && foreign_table.is_some() {
+                let foreign_name = foreign_table
+                    .as_ref()
+                    .map(|(canonical, _)| canonical.as_str())
+                    .expect("foreign table presence checked above");
+                validate_query_block_references(
+                    context.ctes.routines,
+                    stmt,
+                    expression_schema,
+                    params,
+                    ctes,
+                    outer,
+                    &context.ctes.production_resources()?.control(),
                 )?;
-            }
-            let reference_schema = if schemaless {
-                schemaless_reference_schema(context, stmt, from, qualifier, outer, ctes)?
-            } else {
-                expression_schema.clone()
-            };
-            validate_query_block_references(
-                context.ctes.routines,
-                stmt,
-                &reference_schema,
-                params,
-                ctes,
-                outer,
-                &context.ctes.production_resources()?.control(),
-            )?;
-            ensure_select_privileges_for_query_block(stmt, from, ctes)?;
-            return run_single_table_select_output(
-                context,
-                super::BoundSingleRelation {
-                    relation: SingleRelation {
+                ensure_select_privileges_for_query_block(stmt, from, ctes)?;
+                return run_single_foreign_select_output(
+                    context,
+                    SingleRelation {
                         reference_name: name,
-                        relation_name: local_table,
+                        relation_name: foreign_name,
                         qualifier,
                     },
-                    schema: &reference_schema,
-                },
-                block,
-                stmt,
-                params,
-                ctes,
-                output_mode,
-            );
+                    block,
+                    stmt,
+                    params,
+                    ctes,
+                    output_mode,
+                );
+            }
+            let resources = context.ctes.production_resources()?;
+            let control = resources.control();
+            let local = catalog.table_entry_resolved_with_control(&resolution, name, &control)?;
+            let local_table = local
+                .map(|(identity, _)| identity.qualified_name_with_control(&control))
+                .transpose()?;
+            let is_virtual =
+                name.contains('.') || (local_table.is_none() && foreign_table.is_none());
+            let local_definition = local.map(|(_, table)| table);
+            let schemaless = local_definition
+                .is_some_and(|table| table.columns.is_empty() && !table.columns_declared);
+            let policy_barrier = match local_definition.filter(|table| table.row_security.enabled) {
+                Some(table) => matches!(
+                    catalog.table_row_security(table, ctes.privilege_subject()?, &control,)?,
+                    uqa_sql::catalog::row_security::RowSecurityStatus::Enforced { .. }
+                ),
+                None => false,
+            };
+            // Only the overlay of this block's own table changes what it reads; changes of other tables leave its storage view as the single-table path reads it.
+            let command_overlay = match local_table.as_deref() {
+                Some(table) if ctes.reads_command_overlay() => {
+                    context.documents.command_overlay_holds(table)?
+                }
+                _ => false,
+            };
+            let has_hierarchy_descendants = local_table.is_some()
+                && catalog
+                    .hierarchy_scan_tables(&resolution, name, *include_descendants)?
+                    .len()
+                    > 1;
+            let subquery_lookup = if schemaless || stmt.subqueries.is_empty() {
+                false
+            } else if let Some(filter) = &stmt.r#where {
+                let key = SubqueryKeys::first_in_filter(
+                    filter,
+                    &context.ctes.production_resources()?.control(),
+                )?;
+                key.is_some() && !uqa_sql::semantics::contains_retrieval(filter)
+            } else {
+                false
+            };
+            if alias.is_none()
+                && !is_virtual
+                && !command_overlay
+                && !policy_barrier
+                && !has_hierarchy_descendants
+                && !subquery_lookup
+            {
+                let local_table = local_table
+                    .as_deref()
+                    .expect("single-table fast path requires a resolved table");
+                if let Some(filter) = stmt.r#where.as_ref() {
+                    uqa_sql::semantics::text_indexes::validate_expr_text_match_fields(
+                        context.text_indexes,
+                        local_table,
+                        filter,
+                    )?;
+                }
+                let reference_schema = if schemaless {
+                    schemaless_reference_schema(context, stmt, from, qualifier, outer, ctes)?
+                } else {
+                    expression_schema.clone()
+                };
+                validate_query_block_references(
+                    context.ctes.routines,
+                    stmt,
+                    &reference_schema,
+                    params,
+                    ctes,
+                    outer,
+                    &context.ctes.production_resources()?.control(),
+                )?;
+                ensure_select_privileges_for_query_block(stmt, from, ctes)?;
+                return run_single_table_select_output(
+                    context,
+                    super::BoundSingleRelation {
+                        relation: SingleRelation {
+                            reference_name: name,
+                            relation_name: local_table,
+                            qualifier,
+                        },
+                        schema: &reference_schema,
+                    },
+                    block,
+                    stmt,
+                    params,
+                    ctes,
+                    output_mode,
+                );
+            }
         }
     }
 
@@ -434,239 +492,4 @@ pub fn execute_query_block_output<'a, S: Clone + Send + Sync + 'static>(
         &bound.schema,
         bound.sources.as_ref(),
     )
-}
-
-struct DirectTable<'a> {
-    identity: &'a uqa_core::RelationIdentity,
-    definition: &'a crate::catalog::CatalogTableSnapshot,
-    qualifier: &'a str,
-    canonical: uqa_core::memory::Produced<String>,
-}
-
-impl DirectTable<'_> {
-    fn schemaless(&self) -> bool {
-        self.definition.columns.is_empty() && !self.definition.columns_declared
-    }
-}
-
-/// Execution and EXPLAIN share eligibility and the resolved range name.
-struct DirectRange<'a> {
-    name: &'a str,
-    qualifier: &'a str,
-    aliased: bool,
-    include_descendants: bool,
-}
-
-impl<'a> DirectRange<'a> {
-    fn from_block<S: Clone + Send + Sync + 'static>(
-        stmt: &'a QueryBlockPlan,
-        ctes: &CTEScope<S>,
-    ) -> Option<Self> {
-        let SourcePlan::Table {
-            name,
-            qualifier,
-            alias,
-            column_aliases,
-            include_descendants,
-            ..
-        } = stmt.from.as_ref()?
-        else {
-            return None;
-        };
-        // Column alias lists require a range projection to map physical fields.
-        if !column_aliases.is_empty() || ctes.is_visible_cte(name) {
-            return None;
-        }
-        Some(Self {
-            name,
-            qualifier: alias.as_deref().unwrap_or(qualifier),
-            aliased: alias.is_some(),
-            include_descendants: *include_descendants,
-        })
-    }
-
-    fn local_table<S: Clone + Send + Sync + 'static>(
-        self,
-        context: &SourceContext<'_, S>,
-        stmt: &QueryBlockPlan,
-        ctes: &CTEScope<S>,
-        catalog: &'a crate::catalog::CatalogReadView,
-        resolution: &uqa_sql::catalog::resolution::RelationNameResolution,
-    ) -> Result<Option<DirectTable<'a>>, SQLError> {
-        let name = self.name;
-        let resources = context.ctes.production_resources()?;
-        let control = resources.control();
-        let Some((identity, definition)) =
-            catalog.table_entry_resolved_with_control(resolution, name, &control)?
-        else {
-            return Ok(None);
-        };
-        if definition.row_security.enabled
-            && matches!(
-                catalog.table_row_security(definition, ctes.privilege_subject()?, &control)?,
-                uqa_sql::catalog::row_security::RowSecurityStatus::Enforced { .. }
-            )
-        {
-            return Ok(None);
-        }
-        let table = DirectTable {
-            identity,
-            definition,
-            qualifier: self.qualifier,
-            canonical: identity.qualified_name_with_control(&control)?,
-        };
-        // Only the overlay of the selected table changes this block's storage view.
-        if (ctes.reads_command_overlay()
-            && context.documents.command_overlay_holds(&table.canonical)?)
-            || catalog
-                .hierarchy_scan_tables(resolution, name, self.include_descendants)?
-                .len()
-                > 1
-        {
-            return Ok(None);
-        }
-        if !table.schemaless() && !stmt.subqueries.is_empty() {
-            if let Some(filter) = &stmt.r#where {
-                if SubqueryKeys::first_in_filter(filter, &control)?.is_some()
-                    && !uqa_sql::semantics::contains_retrieval(filter)
-                {
-                    return Ok(None);
-                }
-            }
-        }
-        Ok(Some(table))
-    }
-}
-
-/// Describe a base relation using the executable block and its selected SQL
-/// namespace. Source preparation never opens a result stream.
-pub(crate) fn relation_scan<S: Clone + Send + Sync + 'static>(
-    context: &SourceContext<'_, S>,
-    plan: &uqa_sql::plan::QueryPlan,
-    params: &[SQLParam],
-    ctes: &mut CTEScope<S>,
-    verbose: bool,
-    control: &uqa_core::memory::ProductionControl<'_>,
-) -> Result<Option<uqa_sql::result::explain::RelationScan>, SQLError> {
-    use uqa_sql::plan::RelationalPlan;
-    let RelationalPlan::QueryBlock(block) = &plan.root else {
-        return Ok(None);
-    };
-    let Some(range) = DirectRange::from_block(block, ctes).filter(|_| plan.ctes.is_empty()) else {
-        return Ok(None);
-    };
-    let catalog = ctes.catalog_read_view()?;
-    let resolution = ctes.relation_name_resolution()?;
-    let Some(local) = range.local_table(context, block, ctes, &catalog, &resolution)? else {
-        return Ok(None);
-    };
-    if local.schemaless()
-        || block
-            .r#where
-            .as_ref()
-            .is_some_and(uqa_sql::semantics::contains_retrieval)
-    {
-        return Ok(None);
-    }
-    let mut scope = ctes.enter_query_block_with_control(block, control)?;
-    scope.lock_identities = scope.lock_identities.for_block(block);
-    let bound = prepare_query_block(
-        context.ctes.routines,
-        block,
-        params,
-        &mut scope,
-        None,
-        control,
-    )?;
-    let schema =
-        uqa_sql::binding::query_expression_schema_with_control(&bound.schema, None, control)?;
-    let stmt = &bound.block;
-    let Some(access) = selected_access(context, stmt, &local, params, &scope, &schema, control)?
-    else {
-        return Ok(None);
-    };
-    let condition = crate::catalog::projection::scan_condition(
-        context.ctes.functions,
-        &catalog,
-        &resolution,
-        stmt,
-        crate::catalog::projection::ScanSource {
-            canonical: &local.canonical,
-            qualifier: local.qualifier,
-            definition: local.definition,
-        },
-        verbose,
-    )?;
-    Ok(Some(uqa_sql::result::explain::RelationScan {
-        relation: control.copy_text(&local.identity.name)?,
-        schema: control.copy_text(&local.identity.schema)?,
-        alias: control.copy_text(local.qualifier)?,
-        access,
-        condition: condition
-            .as_deref()
-            .map(|value| control.copy_text(value))
-            .transpose()?,
-    }))
-}
-
-fn selected_access<S: Clone + Send + Sync + 'static>(
-    context: &SourceContext<'_, S>,
-    stmt: &QueryBlockPlan,
-    local: &DirectTable<'_>,
-    params: &[SQLParam],
-    ctes: &CTEScope<S>,
-    schema: &crate::RowSchema,
-    control: &uqa_core::memory::ProductionControl<'_>,
-) -> Result<Option<uqa_sql::result::explain::ScanAccess>, SQLError> {
-    use super::{context::RetrievalOutput, table, AccessPathPlan, BoundSingleRelation};
-    use crate::query::table_read::ScanIndex;
-    use uqa_operators::OperatorTree;
-    use uqa_sql::result::explain::ScanAccess;
-    let table = local.canonical.as_str();
-    let tree = if matches!(stmt.access, AccessPathPlan::OperatorTree { .. }) {
-        context.relation_retrieval.plan_accelerated(
-            table,
-            stmt.r#where.as_ref(),
-            params,
-            RetrievalOutput::CompleteScores,
-        )?
-    } else {
-        None
-    };
-    let key = match &tree {
-        Some(OperatorTree::IndexScan { index_name, .. }) => ScanIndex::Catalog(index_name),
-        Some(OperatorTree::Filter {
-            field,
-            source: None,
-            ..
-        }) => ScanIndex::Field(field),
-        None => return Ok(Some(ScanAccess::Sequential)),
-        Some(_) => return Ok(None),
-    };
-    let reads = context.scans.tables;
-    let Some(name) = reads.value_index_name(table, local.definition, key, control)? else {
-        return Ok(None);
-    };
-    let table_state = reads.table(table)?;
-    let relation = SingleRelation {
-        reference_name: &local.identity.name,
-        relation_name: table,
-        qualifier: local.qualifier,
-    };
-    let (fields, _) = table::read_projection(
-        context,
-        stmt,
-        BoundSingleRelation { relation, schema },
-        ctes,
-        local.definition,
-        None,
-    )?;
-    let index_only = table::can_project_index(
-        reads,
-        table,
-        &table_state,
-        &fields,
-        ctes.lock_identities.emit,
-    )?;
-    Ok(Some(ScanAccess::Index { name, index_only }))
 }

@@ -347,8 +347,6 @@ pub struct ExplainAnalysis {
 /// Structured physical-plan output captured before execution. Method-specific properties are rendered by the owning planner; execution only carries this diagnostic result to the renderer.
 #[derive(Debug, Default)]
 pub struct ExplainPhysicalPlan {
-    /// Local relation access selected before opening the physical source.
-    pub scan: Option<explain::RelationScan>,
     pub nodes: Vec<explain::ExplainValue>,
     pub estimate: Option<explain::ExplainPlanEstimate>,
     /// Query and source costs captured together under their original CTE scopes.

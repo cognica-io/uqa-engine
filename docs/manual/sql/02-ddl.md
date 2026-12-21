@@ -1398,13 +1398,12 @@ For UQA document tables without declared columns, plain index fields and include
 
 `INCLUDE (column, ...)` names columns that a B-tree index carries beside its key, as in PostgreSQL. They take no part in ordering, uniqueness or search, may repeat, and may also be key columns. Other access methods reject them with `0A000`, as do an expression and a virtual generated column. An index holds the stored value of every plain key column and every included column for each row, including rows outside a partial index's predicate.
 
-For a single-table query that uses an index to select rows, UQA can read directly from index entries if the indexes contain all required columns. The columns can come from different indexes on the same table. A row lock, a virtual generated column, `xmin`, an uncovered column or a different transaction snapshot requires reading the row. A reader also fetches the row when the selected entries cannot supply the values, for example immediately after reopening a persistent database with a cold value index. `SET enable_indexonlyscan = off` disables index-only reads for the session. The query returns the same values in each case.
+A query over one table whose predicate selects rows through an index, and whose referenced columns are all held by the table's indexes, is answered from the index entries without reading the rows, as PostgreSQL's index-only scan does. Key columns alone are enough, and the columns may come from different indexes of the table. A row-locking query, a query that references a column no index holds, a virtual generated column or `xmin`, and a query on a transaction snapshot other than the session's current table state read the rows; the results are the same either way. `SET enable_indexonlyscan = off` turns index-only reads off for the session, with PostgreSQL's setting name, Boolean values and `pg_settings` row.
 
 ```sql execute
 CREATE TABLE covered_orders (order_id integer PRIMARY KEY, account_id integer, state text, total numeric(10, 2));
 CREATE INDEX covered_orders_account ON covered_orders (account_id) INCLUDE (total);
 INSERT INTO covered_orders VALUES (1, 7, 'open', 12.50), (2, 7, 'paid', 30.00), (3, 8, 'open', 4.25);
-EXPLAIN (COSTS OFF) SELECT total FROM covered_orders WHERE account_id = 7;
 SELECT sum(total) AS account_total FROM covered_orders WHERE account_id = 7;
 SELECT pg_get_indexdef('covered_orders_account'::regclass) AS definition;
 SET enable_indexonlyscan = off;

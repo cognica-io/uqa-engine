@@ -85,6 +85,22 @@ pub trait AnalysisCatalog: Send + Sync {
             .transpose()
     }
 
+    /// Check whether a local reference would select the same catalog row type.
+    fn row_type_visible_with_control(
+        &self,
+        resolution: &RelationNameResolution,
+        ty: &crate::ast::CompositeTypeReference,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        if resolution.lookup_mode() == crate::catalog::resolution::RelationLookupMode::Bound {
+            return Ok(false);
+        }
+        let local = crate::expr::quote_ident_with_control(&ty.name, control)?;
+        Ok(self
+            .relation_row_type_with_control(resolution, &local, control)?
+            .is_some_and(|selected| selected.oid == ty.oid))
+    }
+
     fn sequence_exists_with_control(
         &self,
         resolution: &RelationNameResolution,

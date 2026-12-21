@@ -8,7 +8,11 @@
 use crate::{
     ast::{ColumnDef, RuleEvent},
     catalog::events::definition::EventAnalysisContext,
-    schema::{columns::SystemAttribute, constraints::predicate_row_schema, RangeOrigin},
+    schema::{
+        columns::SystemAttribute,
+        constraints::{predicate_row_schema, PredicateRow},
+        RangeOrigin,
+    },
     ColumnType, RowSchema, SQLError,
 };
 use uqa_core::memory::ProductionControl;
@@ -82,39 +86,51 @@ impl EventPredicate {
             &[]
         };
         let control = ProductionControl::uncontrolled();
-        let row_type = context
-            .stored_routines
-            .with_scope_result(|scope| {
-                let binding = scope.binding_context()?;
-                binding
-                    .catalog
-                    .relation_row_type(&binding.resolution, table)
-            })?
-            .map(ColumnType::Composite);
+        let (row_type, visible) = context.stored_routines.with_scope_result(|scope| {
+            let binding = scope.binding_context()?;
+            let row = binding
+                .catalog
+                .relation_row_type(&binding.resolution, table)?;
+            // The event relation is already bound. A name in the written
+            // condition still resolves in the defining session's search path.
+            let lookup = crate::catalog::resolution::RelationNameResolution {
+                lookup_mode: crate::catalog::resolution::RelationLookupMode::Dynamic,
+                ..binding.resolution
+            };
+            let visible = row
+                .as_ref()
+                .map(|ty| {
+                    binding
+                        .catalog
+                        .row_type_visible_with_control(&lookup, ty, &control)
+                })
+                .transpose()?
+                .unwrap_or(false);
+            Ok((row.map(ColumnType::Composite), visible))
+        })?;
         let origin = match &row_type {
             Some(ColumnType::Composite(ty)) => RangeOrigin {
                 name: Some(&ty.name),
                 schema: Some(&ty.schema),
-                visible: true,
+                visible,
             },
             _ => RangeOrigin::default(),
         };
         let range = |input: TriggerInput| {
             let qualifier = input.qualifier();
-            let row =
-                predicate_row_schema(qualifier, columns, row_type.as_ref(), attributes, &control)?;
+            let row = predicate_row_schema(
+                qualifier,
+                columns,
+                row_type.as_ref().map(PredicateRow::Alias),
+                attributes,
+                &control,
+            )?;
             RowSchema::with_relation_diagnostic_namespace(&row, qualifier, origin, &control)
         };
         let old = range(TriggerInput::Old)?;
         let new = range(TriggerInput::New)?;
         let hide = |visible: &RowSchema, hidden: &RowSchema, input: TriggerInput| {
-            RowSchema::with_unavailable_relation(
-                visible,
-                hidden,
-                input.qualifier(),
-                Some(table),
-                &control,
-            )
+            RowSchema::with_unavailable_relation(visible, hidden, input.qualifier(), &control)
         };
         let visible = match (
             self.includes(TriggerInput::Old),

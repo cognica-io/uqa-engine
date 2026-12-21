@@ -263,7 +263,7 @@ fn inline<T>(value: T, control: &ProductionControl<'_>) -> Result<Produced<T>, S
     Ok(control.finish(value, control.empty_reservation())?)
 }
 
-fn optional_text(
+pub(in crate::schema) fn optional_text(
     value: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Option<Box<str>>>, SQLError> {

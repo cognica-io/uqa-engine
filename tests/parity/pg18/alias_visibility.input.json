@@ -1,0 +1,228 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "s0",
+      "sql": "CREATE TABLE t(i int)"
+    },
+    {
+      "id": "s1",
+      "sql": "CREATE TABLE other(i int)"
+    },
+    {
+      "id": "s2",
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS x"
+    },
+    {
+      "id": "s3",
+      "sql": "SELECT (SELECT t.i FROM other AS y) FROM t AS x"
+    },
+    {
+      "id": "s4",
+      "sql": "SELECT (SELECT public.t.i FROM other AS x) FROM t AS x"
+    },
+    {
+      "id": "s5",
+      "sql": "SELECT (SELECT t.* FROM other AS x) FROM t AS x"
+    },
+    {
+      "id": "s6",
+      "sql": "SELECT (SELECT t.i FROM t AS x) FROM t AS x"
+    },
+    {
+      "id": "s7",
+      "sql": "SELECT (SELECT t.i FROM (SELECT 5 AS i) x) FROM t AS x"
+    },
+    {
+      "id": "s8",
+      "sql": "SELECT (SELECT t.i FROM (VALUES(5)) x(i)) FROM t AS x"
+    },
+    {
+      "id": "s9",
+      "sql": "SELECT (SELECT (SELECT t.i FROM other AS y) FROM other AS x) FROM t AS x"
+    },
+    {
+      "id": "s10",
+      "sql": "SELECT (SELECT (SELECT t.i FROM other AS x) FROM other AS y) FROM t AS x"
+    },
+    {
+      "id": "s11",
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM (t AS x JOIN other AS y ON TRUE) z"
+    },
+    {
+      "id": "s12",
+      "sql": "SELECT t.i FROM (t AS x JOIN other AS y ON TRUE) z, other AS x"
+    },
+    {
+      "id": "s13",
+      "sql": "SELECT t.i FROM (t AS x JOIN other AS y ON TRUE) x"
+    },
+    {
+      "id": "s14",
+      "sql": "SELECT t.i FROM t AS x JOIN other AS y ON TRUE"
+    },
+    {
+      "id": "s15",
+      "sql": "SELECT (SELECT x.i FROM other AS x) FROM t AS x"
+    },
+    {
+      "id": "s16",
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t"
+    },
+    {
+      "id": "s17",
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS y"
+    },
+    {
+      "id": "s18",
+      "sql": "SELECT t.i FROM (t AS x JOIN other AS y ON TRUE) z"
+    },
+    {
+      "id": "s19",
+      "sql": "SELECT (SELECT t.i FROM x) FROM t AS x, other AS x"
+    },
+    {
+      "id": "s20",
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS x, t AS y"
+    },
+    {
+      "id": "s21",
+      "sql": "SELECT (SELECT t.i FROM other AS y) FROM t AS x, t AS y"
+    },
+    {
+      "id": "s22",
+      "sql": "SELECT (SELECT t.i FROM other AS x) FROM t AS y, t AS x"
+    },
+    {
+      "id": "d2",
+      "sql": "CREATE SCHEMA other_schema"
+    },
+    {
+      "id": "d3",
+      "sql": "CREATE TABLE other_schema.t(i int)"
+    },
+    {
+      "id": "d4",
+      "sql": "SELECT 1 FROM t x, other x"
+    },
+    {
+      "id": "d5",
+      "sql": "SELECT x.i FROM t x, other x"
+    },
+    {
+      "id": "d6",
+      "sql": "SELECT 1 FROM t x JOIN other x ON x.missing"
+    },
+    {
+      "id": "d7",
+      "sql": "SELECT 1 FROM t x JOIN other x USING(i)"
+    },
+    {
+      "id": "d8",
+      "sql": "SELECT 1 FROM t, t"
+    },
+    {
+      "id": "d9",
+      "sql": "SELECT 1 FROM t, other_schema.t"
+    },
+    {
+      "id": "d12",
+      "sql": "SELECT 1 FROM t t, other_schema.t"
+    },
+    {
+      "id": "d13",
+      "sql": "SELECT 1 FROM t, other_schema.t t"
+    },
+    {
+      "id": "d14",
+      "sql": "SELECT 1 FROM t, (VALUES(1)) t"
+    },
+    {
+      "id": "d15",
+      "sql": "SELECT 1 FROM t x, LATERAL (SELECT x.i) x"
+    },
+    {
+      "id": "d16",
+      "sql": "SELECT 1 FROM t x, (SELECT 1) x"
+    },
+    {
+      "id": "d17",
+      "sql": "SELECT 1 FROM t x, other x WHERE missing"
+    },
+    {
+      "id": "d18",
+      "sql": "SELECT 1 FROM t x, missing x"
+    },
+    {
+      "id": "d19",
+      "sql": "SELECT x.i FROM (t x JOIN other y ON true) z, t x"
+    },
+    {
+      "id": "d20",
+      "sql": "SELECT (SELECT t.i FROM other x) FROM t x"
+    },
+    {
+      "id": "d21",
+      "sql": "SELECT 1 FROM t x JOIN other x ON true JOIN t z ON true"
+    },
+    {
+      "id": "d22",
+      "sql": "SELECT 1 FROM (t x JOIN other y ON true) AS z, other AS z"
+    },
+    {
+      "id": "d23",
+      "sql": "SELECT 1 FROM t x, other y JOIN t x ON true"
+    },
+    {
+      "id": "d24",
+      "sql": "SELECT 1 FROM t x, other y JOIN t x ON z.missing"
+    },
+    {
+      "id": "d25",
+      "sql": "SELECT 1 FROM t x JOIN (other y JOIN t x ON TRUE) z ON TRUE"
+    },
+    {
+      "id": "peer0",
+      "sql": "CREATE SCHEMA third"
+    },
+    {
+      "id": "peer1",
+      "sql": "CREATE TABLE third.t(i int)"
+    },
+    {
+      "id": "peer2",
+      "sql": "SELECT 1 FROM t, other_schema.t, third.t"
+    },
+    {
+      "id": "peer3",
+      "sql": "SELECT 1 FROM t, other_schema.t, t"
+    },
+    {
+      "id": "peer4",
+      "sql": "SELECT 1 FROM t, other_schema.t, other_schema.t"
+    },
+    {
+      "id": "peer5",
+      "sql": "SELECT 1 FROM t, other_schema.t, third.t t"
+    },
+    {
+      "id": "peer6",
+      "sql": "SELECT 1 FROM (SELECT 1), (SELECT 2)"
+    },
+    {
+      "id": "peer7",
+      "sql": "SELECT 1 FROM (VALUES(1)), (VALUES(2))"
+    },
+    {
+      "id": "peer8",
+      "sql": "SELECT 1 FROM (t JOIN other_schema.t USING(i)) JOIN third.t USING(i)"
+    },
+    {
+      "id": "peer9",
+      "sql": "SELECT 1 FROM (t JOIN other_schema.t USING(i)) JOIN t USING(i)"
+    }
+  ]
+}
