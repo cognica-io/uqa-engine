@@ -819,6 +819,16 @@ impl<'a> StoredColumnBinder<'a> {
     ) -> Result<(), SQLError> {
         let mut bound = Vec::with_capacity(projections.len());
         for mut projection in projections.drain(..) {
+            // Positions refer to the captured join output. Compact them with
+            // the same physical attributes removed from the input descriptors.
+            if let (Expr::Position(slot), Some(scope)) = (&mut projection.expr, local) {
+                if let Some(dropped) = self.mode.dropped_dependencies() {
+                    let prior = scope.output.iter().take(*slot);
+                    *slot -= prior
+                        .filter(|c| !c.dependencies.is_disjoint(dropped))
+                        .count();
+                }
+            }
             let expanded = match &projection.expr {
                 Expr::Star => local.map(|scope| scope.output.as_slice()),
                 Expr::QualifiedStar(qualifier) => {
