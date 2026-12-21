@@ -4,7 +4,7 @@
 
 This ledger starts from all 112 issues open on 2026-10-22 after release 0.6.1, at main `79936592076a3d54315bc08bb5c1ab260da3d73d`. Every original issue appears once below. The linked issue retains its full report and acceptance requirements; grouping does not narrow that scope or establish that an old report still reproduces. Reproduce each outstanding case on current main and inspect its complete acceptance list before changing code or closing it.
 
-The 2026-12-21 review found 65 closed and 47 open reports in the original inventory. Another 13 open reports brought the total to 60. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
+At `7aec64b17` on 2026-12-21, 66 reports in the original inventory were closed and 46 were open. Another 13 open reports brought the total to 59. Counts describe this review. The [open issue list](https://github.com/cognica-io/uqa-engine/issues?q=is%3Aissue+is%3Aopen) shows subsequent changes. A link to a merged PR identifies implementation evidence. The linked issue records its acceptance results.
 
 Use one PR per coherent behavior group and logical commits for the individual corrections. Large independent features such as row-level security and event triggers remain their own substantial groups. While one completed group is under automatic qualification, at most one independent draft may advance the next group. Do not accumulate further delivery PRs; merge the preceding qualified group first and reconcile the independent draft with main before its final validation batch. Keep actual completion evidence, the group PR and the issue state synchronized. Resolve already-fixed reports only after verifying all remaining acceptance conditions, and use closing references for issues fully resolved by the group.
 
@@ -21,6 +21,8 @@ A group is complete only after implementation, affected PostgreSQL 18 or indepen
 - [x] Complete bounded COPY in [PR #1272](https://github.com/cognica-io/uqa-engine/pull/1272), merged as `1d750b08e7f8c2ebf2e8b93c9188bb5714928b44`; #714 is closed. The independent execution-latency/historical-noise requirements remain open above.
 
 [PR #1244](https://github.com/cognica-io/uqa-engine/pull/1244) merged as `f0c2196a0e6be30713f650241ee434ebf6e54ab8`, closing original #1002/#1003/#1016 and findings #1245/#1246 after complete qualification; its branch and worktree are removed. [PR #1247](https://github.com/cognica-io/uqa-engine/pull/1247) delivers projection and consumer demand, closing original #990/#1015/#1019 and findings #1248/#1249/#1250/#1251/#1252 with the final evidence recorded in [its plan](0025-projection-and-consumer-demand.md#final-automatic-qualification). Delivery priority is performance, PostgreSQL 18 compatibility, then other work.
+
+### Earlier inventory
 
 The refreshed inventory at main `6d29561518909c8b478a07b39c6b421fdb3a4605` contains 106 open issues and no open PRs: 103 original issues remain, while #1284/#1292/#1293 are additional requirements. Original #291/#1023 closed through [PR #1266](https://github.com/cognica-io/uqa-engine/pull/1266), merged as `6c155a68272f9ab8f3c65c99916afddea07bd0e5`, and #714 closed through PR #1272. Retain those completed entries in their original groups. The active group is [native planning memory](0029-native-planning-memory.md), covering #1292/#1293; its outstanding requirements do not replace #1117/#1108/#653. Main's unrelated parity README edit remains outside this worktree.
 
@@ -130,7 +132,7 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 | [#225](https://github.com/cognica-io/uqa-engine/issues/225) | Implement PostgreSQL access-method catalogs and index method identities | Closed. [PR #1521](https://github.com/cognica-io/uqa-engine/pull/1521). |
 | [#282](https://github.com/cognica-io/uqa-engine/issues/282) | EXPLAIN prints no scan nodes, so an index-only read is not visible in a plan | Open. |
 | [#283](https://github.com/cognica-io/uqa-engine/issues/283) | Implement pg_locks and pg_blocking_pids() | Closed. [PR #1544](https://github.com/cognica-io/uqa-engine/pull/1544), [PR #1553](https://github.com/cognica-io/uqa-engine/pull/1553). |
-| [#285](https://github.com/cognica-io/uqa-engine/issues/285) | Name relations in diagnostics as PostgreSQL does instead of schema-qualified | Open. |
+| [#285](https://github.com/cognica-io/uqa-engine/issues/285) | Name relations in diagnostics as PostgreSQL does instead of schema-qualified | Closed. [PR #1700](https://github.com/cognica-io/uqa-engine/pull/1700). |
 | [#286](https://github.com/cognica-io/uqa-engine/issues/286) | Implement the pg_sequence catalog | Closed. [PR #1538](https://github.com/cognica-io/uqa-engine/pull/1538). |
 | [#287](https://github.com/cognica-io/uqa-engine/issues/287) | Support CREATE TABLE ... (LIKE source ...) | Open. |
 | [#288](https://github.com/cognica-io/uqa-engine/issues/288) | Reject ALTER TABLE on a table the running statement is writing (55006) | Open. |
@@ -163,7 +165,7 @@ These titles preserve the initial inventory for reconciliation; the linked issue
 | [#323](https://github.com/cognica-io/uqa-engine/issues/323) | Support RAISE ... USING options | Open. |
 | [#325](https://github.com/cognica-io/uqa-engine/issues/325) | Allocate catalog OIDs in creation order | Open. |
 | [#327](https://github.com/cognica-io/uqa-engine/issues/327) | Implement event triggers | Open. |
-| [#333](https://github.com/cognica-io/uqa-engine/issues/333) | Report missing and invisible FROM-clause entries as PostgreSQL does | Open. |
+| [#333](https://github.com/cognica-io/uqa-engine/issues/333) | Report missing and invisible FROM-clause entries as PostgreSQL does | [PR #1700](https://github.com/cognica-io/uqa-engine/pull/1700) covers missing and invisible targets. Open for distinct unaliased relations with the same name in different schemas. |
 | [#334](https://github.com/cognica-io/uqa-engine/issues/334) | Resolve fields of composite parameters in SQL routine bodies | Closed. [PR #1696](https://github.com/cognica-io/uqa-engine/pull/1696). |
 | [#335](https://github.com/cognica-io/uqa-engine/issues/335) | Scope PL/pgSQL declarations to their block and qualify variables by block labels | Open. |
 | [#653](https://github.com/cognica-io/uqa-engine/issues/653) | Investigate inconclusive analytical qualification on the controlled runner | Closed. The [controlled report](https://github.com/cognica-io/uqa-engine/blob/29ef9b78f/docs/design/performance.md) records all 20 comparisons. |

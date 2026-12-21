@@ -8,7 +8,11 @@
 use crate::{
     ast::{ColumnDef, RuleEvent},
     catalog::events::definition::EventAnalysisContext,
-    schema::{columns::SystemAttribute, constraints::predicate_row_schema, RangeOrigin},
+    schema::{
+        columns::SystemAttribute,
+        constraints::{predicate_row_schema, PredicateRow},
+        RangeOrigin,
+    },
     ColumnType, RowSchema, SQLError,
 };
 use uqa_core::memory::ProductionControl;
@@ -114,8 +118,13 @@ impl EventPredicate {
         };
         let range = |input: TriggerInput| {
             let qualifier = input.qualifier();
-            let row =
-                predicate_row_schema(qualifier, columns, row_type.as_ref(), attributes, &control)?;
+            let row = predicate_row_schema(
+                qualifier,
+                columns,
+                row_type.as_ref().map(PredicateRow::Alias),
+                attributes,
+                &control,
+            )?;
             RowSchema::with_relation_diagnostic_namespace(&row, qualifier, origin, &control)
         };
         let old = range(TriggerInput::Old)?;

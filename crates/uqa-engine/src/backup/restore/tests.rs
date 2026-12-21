@@ -438,6 +438,7 @@ mod predefined_roles;
 mod prepared_transactions;
 mod providers;
 mod publications;
+mod qualified_relations;
 mod reindex;
 mod relation_statistics;
 mod replication_origins;

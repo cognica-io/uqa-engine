@@ -344,10 +344,17 @@ fn row_locking_distinguishes_a_join_alias_from_its_inputs() {
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn range_alias_visibility_matches_postgresql(#[case] provider: usize) {
-    crate::verify_with_reopen(
-        provider,
+fn range_alias_visibility_matches_postgresql(
+    #[case] provider: usize,
+    #[values(
         include_str!("../../../../tests/parity/pg18/range_alias_visibility.expected.json"),
-        crate::reopen_at_marker(),
-    );
+        include_str!("../../../../tests/parity/pg18/qualified_relation_scopes.expected.json"),
+        include_str!("../../../../tests/parity/pg18/qualified_relation_joins.expected.json"),
+        include_str!("../../../../tests/parity/pg18/qualified_relation_nested.expected.json"),
+        include_str!("../../../../tests/parity/pg18/qualified_relation_visibility.expected.json"),
+        include_str!("../../../../tests/parity/pg18/qualified_relation_outputs.expected.json")
+    )]
+    transcript: &str,
+) {
+    crate::verify_with_reopen(provider, transcript, crate::reopen_at_marker());
 }
