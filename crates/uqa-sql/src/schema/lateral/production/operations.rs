@@ -11,6 +11,27 @@ use super::{
 };
 
 impl<'a, 'c> Selection<'a, 'c> {
+    fn hide_alias(
+        &mut self,
+        entry: &'a super::DiagnosticNamespace,
+        lateral: bool,
+    ) -> Result<(), SQLError> {
+        if let Some(original) = entry.original.as_deref() {
+            if self.unavailable_qualifiers.get(original).is_none() {
+                self.unavailable_qualifiers.insert_copy(
+                    original,
+                    UnavailableQualifier::Aliased {
+                        alias: &entry.name,
+                        schema: entry.schema.as_deref(),
+                        visible: entry.visible,
+                        lateral,
+                    },
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     fn hide_columns(
         &mut self,
         namespace: &'a str,
@@ -37,26 +58,25 @@ impl RowSchema {
         input: &Self,
         relation: &Self,
         qualifier: &str,
-        aliased_table: Option<&str>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        let original = aliased_table
-            .and_then(crate::RelationIdentity::borrowed_reference)
-            .filter(|reference| reference.name != uqa_core::RelationName::decoded(qualifier))
-            .map(|reference| control.format(format_args!("{}", reference.name)))
-            .transpose()?;
+        let original = relation
+            .index
+            .cold
+            .lateral_restrictions
+            .as_deref()
+            .and_then(|scope| {
+                scope
+                    .namespaces
+                    .iter()
+                    .find(|entry| entry.name.as_ref() == qualifier)
+            });
         let mut selected = Selection::new(input, control)?;
         selected
             .unavailable_qualifiers
             .insert_copy(qualifier, UnavailableQualifier::Range { lateral: false })?;
-        if let Some(name) = &original {
-            selected.unavailable_qualifiers.insert_copy(
-                name.as_str(),
-                UnavailableQualifier::Aliased {
-                    alias: qualifier,
-                    lateral: false,
-                },
-            )?;
+        if let Some(entry) = original {
+            selected.hide_alias(entry, false)?;
         }
         selected.hide_columns(
             qualifier,
@@ -215,18 +235,7 @@ impl RowSchema {
             for namespace in &denied.namespaces {
                 let target =
                     denied.qualifiers.get(&namespace.name) == Some(&Denial::MutationTarget);
-                if let Some(original) = namespace.original.as_deref().filter(|_| namespace.visible)
-                {
-                    if selected.unavailable_qualifiers.get(original).is_none() {
-                        selected.unavailable_qualifiers.insert_copy(
-                            original,
-                            UnavailableQualifier::Aliased {
-                                alias: &namespace.name,
-                                lateral: lateral_hint && !target,
-                            },
-                        )?;
-                    }
-                }
+                selected.hide_alias(namespace, lateral_hint && !target)?;
                 selected.hide_columns(
                     &namespace.name,
                     namespace.columns.iter().map(AsRef::as_ref),

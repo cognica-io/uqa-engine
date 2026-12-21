@@ -567,7 +567,7 @@ fn merged_columns(
 }
 
 /// The columns of one `FROM` item under its qualifier, renamed by its column aliases.
-pub(super) fn source_scope_columns(
+fn source_scope_columns(
     base_relation: Option<String>,
     names: Vec<String>,
     (qualifier, rendered): (String, String),

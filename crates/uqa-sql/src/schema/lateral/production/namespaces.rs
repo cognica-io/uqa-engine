@@ -59,17 +59,10 @@ pub(super) fn produce(
     let name = boxed_text(name, control)?;
     let columns = columns.finish()?;
     let header = control.reserve(size_of::<DiagnosticNamespace>())?;
-    let component = |part: Option<&str>| -> Result<_, SQLError> {
-        Ok(match part {
-            Some(part) => {
-                let (value, memory) = boxed_text(part, control)?.into_parts();
-                (Some(value), memory)
-            }
-            None => (None, control.empty_reservation()),
-        })
-    };
-    let (original, original_memory) = component(origin.name)?;
-    let (schema, schema_memory) = component(origin.schema)?;
+    let (original, original_memory) =
+        crate::schema::production::copy::optional_text(origin.name, control)?.into_parts();
+    let (schema, schema_memory) =
+        crate::schema::production::copy::optional_text(origin.schema, control)?.into_parts();
     let header = control.combine(header, control.combine(original_memory, schema_memory));
     let (name, name_memory) = name.into_parts();
     let (columns, columns_memory) = columns.into_parts();

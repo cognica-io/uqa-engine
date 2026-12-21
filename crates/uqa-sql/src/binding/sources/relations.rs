@@ -73,7 +73,11 @@ impl SchemaScope {
                 visible,
             }
         } else {
-            RangeOrigin::default()
+            RangeOrigin {
+                name: original.as_deref().map(String::as_str),
+                schema: None,
+                visible: original.is_some(),
+            }
         };
         RowSchema::with_relation_diagnostic_namespace(&schema, alias, origin, &control)
     }

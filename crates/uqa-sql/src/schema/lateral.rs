@@ -24,16 +24,30 @@ enum Denial {
 /// diagnostic still identifies the entry by the alias in the query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UnavailableQualifier<T> {
-    Range { lateral: bool },
-    Aliased { alias: T, lateral: bool },
+    Range {
+        lateral: bool,
+    },
+    Aliased {
+        alias: T,
+        schema: Option<T>,
+        visible: bool,
+        lateral: bool,
+    },
 }
 
 impl UnavailableQualifier<Box<str>> {
     fn borrowed(&self) -> UnavailableQualifier<&str> {
         match self {
             Self::Range { lateral } => UnavailableQualifier::Range { lateral: *lateral },
-            Self::Aliased { alias, lateral } => UnavailableQualifier::Aliased {
+            Self::Aliased {
                 alias,
+                schema,
+                visible,
+                lateral,
+            } => UnavailableQualifier::Aliased {
+                alias,
+                schema: schema.as_deref(),
+                visible: *visible,
                 lateral: *lateral,
             },
         }
@@ -47,7 +61,10 @@ impl uqa_core::memory::ObserveAllocations for UnavailableQualifier<Box<str>> {
     ) -> Result<(), uqa_core::ValueRetentionError> {
         match self {
             Self::Range { .. } => Ok(()),
-            Self::Aliased { alias, .. } => alias.observe_allocations(observer),
+            Self::Aliased { alias, schema, .. } => {
+                alias.observe_allocations(observer)?;
+                schema.observe_allocations(observer)
+            }
         }
     }
 }
@@ -240,39 +257,13 @@ impl RowSchema {
         unavailable: &Self,
         lateral_hint: bool,
     ) -> Self {
-        let mut restrictions = input.restrictions();
-        let denied = unavailable.index.cold.lateral_restrictions.as_deref();
-        for qualifier in unavailable.relation_qualifiers() {
-            let target = denied
-                .is_some_and(|r| r.qualifiers.get(qualifier) == Some(&Denial::MutationTarget));
-            restrictions.unavailable_qualifiers.insert(
-                qualifier.into(),
-                UnavailableQualifier::Range {
-                    lateral: lateral_hint && !target,
-                },
-            );
-        }
-        if let Some(denied) = denied {
-            for namespace in &denied.namespaces {
-                let target =
-                    denied.qualifiers.get(&namespace.name) == Some(&Denial::MutationTarget);
-                let mut seen = SchemaSet::default();
-                for column in &namespace.columns {
-                    if !seen.insert(column.clone()) {
-                        restrictions
-                            .unavailable_ambiguous_columns
-                            .insert(column.clone());
-                        continue;
-                    }
-                    restrictions
-                        .unavailable_columns
-                        .entry(column.clone())
-                        .or_default()
-                        .push((namespace.name.clone(), lateral_hint && !target));
-                }
-            }
-        }
-        input.with_restrictions(restrictions)
+        Self::with_unavailable_names_with_control(
+            input,
+            unavailable,
+            lateral_hint,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary unavailable names")
     }
 
     pub(crate) fn require_lateral_qualifier(&self, qualifier: &str) -> Result<(), SQLError> {
@@ -302,7 +293,11 @@ impl RowSchema {
         Ok(())
     }
 
-    pub(crate) fn unavailable_qualifier_error(&self, qualifier: &str) -> Option<SQLError> {
+    fn unavailable_qualifier_error(
+        &self,
+        namespace: Option<&str>,
+        qualifier: &str,
+    ) -> Option<SQLError> {
         let entry = self
             .index
             .cold
@@ -312,7 +307,17 @@ impl RowSchema {
             .get(qualifier)?;
         let (display, lateral) = match entry {
             UnavailableQualifier::Range { lateral } => (qualifier, *lateral),
-            UnavailableQualifier::Aliased { alias, lateral } => (alias.as_ref(), *lateral),
+            UnavailableQualifier::Aliased {
+                alias,
+                schema,
+                visible,
+                lateral,
+            } => {
+                if !namespace.map_or(*visible, |owner| schema.as_deref() == Some(owner)) {
+                    return None;
+                }
+                (alias.as_ref(), *lateral)
+            }
         };
         Some(Self::inaccessible_reference(qualifier, display, lateral))
     }
@@ -373,7 +378,7 @@ impl RowSchema {
         if namespace.is_some() && self.has_qualifier(qualifier) {
             return Some(Self::inaccessible_qualifier(qualifier, false));
         }
-        self.unavailable_qualifier_error(qualifier)
+        self.unavailable_qualifier_error(namespace, qualifier)
     }
 
     fn invalid_range_message(qualifier: &str) -> String {
