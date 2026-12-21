@@ -140,8 +140,7 @@ fn rule_ddl_authority_is_derived_from_the_target_relation() {
         ),
         (
             "42704".into(),
-            "rule \"missing_rule\" for relation \"rule_privilege.missing_items\" does not exist"
-                .into(),
+            "rule \"missing_rule\" for relation \"missing_items\" does not exist".into(),
         )
     );
     exec(

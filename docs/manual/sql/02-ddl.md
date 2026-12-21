@@ -682,6 +682,8 @@ DROP ROLE catalog_acl_reader;
 
 A table owner can create, alter, rename and drop policies on ordinary and partitioned tables. A policy name is local to its table. `USING` declares a condition on existing rows and `WITH CHECK` declares a condition on proposed rows. A new table starts with row security disabled. Creating a policy records its definition independently of the table's activation setting.
 
+Duplicate and missing policies report `42710` and `42704` respectively and name the table without its schema. The notice for a missing policy in `DROP POLICY IF EXISTS` includes a schema only when the command supplies one.
+
 ```sql execute
 CREATE ROLE project_editor;
 CREATE TABLE projects (project_id integer, archived boolean);

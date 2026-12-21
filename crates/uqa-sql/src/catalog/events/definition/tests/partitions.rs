@@ -157,7 +157,7 @@ fn ancestor_names_are_checked_even_when_replacing_a_local_trigger() {
         )
         .unwrap_err();
     assert!(
-        matches!(error,crate::SQLError::Routine {sqlstate,message} if sqlstate=="42710" && message=="trigger \"same\" for relation \"public.child\" already exists")
+        matches!(error,crate::SQLError::Routine {sqlstate,message} if sqlstate=="42710" && message=="trigger \"same\" for relation \"child\" already exists")
     );
     let reads = partitions.reads.borrow();
     assert_eq!(reads.last().unwrap(), "triggers");
@@ -190,7 +190,7 @@ fn descendant_conflicts_report_the_descendant_relation() {
         )
         .unwrap_err();
     assert!(
-        matches!(error,crate::SQLError::Routine {sqlstate,message} if sqlstate=="42710" && message=="trigger \"same\" for relation \"public.child\" already exists")
+        matches!(error,crate::SQLError::Routine {sqlstate,message} if sqlstate=="42710" && message=="trigger \"same\" for relation \"child\" already exists")
     );
     assert_eq!(partitions.reads.borrow().last().unwrap(), "triggers");
 }

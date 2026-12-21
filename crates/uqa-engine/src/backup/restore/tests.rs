@@ -394,6 +394,7 @@ mod analyze_progress;
 mod analyzer_resources;
 mod anonymous_records;
 mod application_priority;
+mod attached_relation;
 mod backend_activity;
 mod backend_memory;
 mod base_backup_progress;

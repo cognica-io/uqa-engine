@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA site"
+    },
+    {
+      "id": "func",
+      "sql": "CREATE FUNCTION audit_row() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$"
+    },
+    {
+      "id": "tbl",
+      "sql": "CREATE TABLE site.\"Order.Items\"(id int PRIMARY KEY, qty int NOT NULL CHECK (qty > 0))"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE TABLE public.\"Order.Items\"(id int)"
+    },
+    {
+      "id": "set",
+      "sql": "SET search_path = site,public"
+    },
+    {
+      "id": "audit",
+      "sql": "CREATE TRIGGER log BEFORE INSERT ON \"Order.Items\" FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "dup",
+      "sql": "CREATE TRIGGER log BEFORE INSERT ON \"Order.Items\" FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "dup2",
+      "sql": "CREATE TRIGGER log2 BEFORE INSERT ON \"Order.Items\" FOR EACH ROW EXECUTE FUNCTION audit_row()"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TRIGGER log ON \"Order.Items\" RENAME TO log2"
+    },
+    {
+      "id": "ru",
+      "sql": "CREATE RULE prev AS ON DELETE TO \"Order.Items\" DO INSTEAD NOTHING"
+    },
+    {
+      "id": "ru2",
+      "sql": "CREATE RULE later AS ON INSERT TO \"Order.Items\" DO INSTEAD NOTHING"
+    },
+    {
+      "id": "ren_ru",
+      "sql": "ALTER RULE prev ON \"Order.Items\" RENAME TO later"
+    },
+    {
+      "id": "mis",
+      "sql": "DROP TRIGGER IF EXISTS nope ON \"Order.Items\""
+    },
+    {
+      "id": "mis_r",
+      "sql": "DROP RULE IF EXISTS nope ON \"Order.Items\""
+    },
+    {
+      "id": "mis_rel",
+      "sql": "DROP TRIGGER IF EXISTS nope ON site.\"No.Table\""
+    },
+    {
+      "id": "mis_rel2",
+      "sql": "DROP RULE IF EXISTS nope ON site.\"No.Table\""
+    },
+    {
+      "id": "misschema",
+      "sql": "DROP RULE IF EXISTS nope ON \"No.S\".\"No.Table\""
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT 1"
+    },
+    {
+      "id": "d",
+      "sql": "DROP TRIGGER IF EXISTS nope ON site.\"Order.Items\""
+    },
+    {
+      "id": "missing_qualified",
+      "sql": "DROP RULE IF EXISTS nope ON site.item"
+    },
+    {
+      "id": "mist",
+      "sql": "DROP TRIGGER nope ON site.\"No.Table\""
+    },
+    {
+      "id": "misr",
+      "sql": "DROP RULE nope ON site.\"No.Table\""
+    }
+  ]
+}

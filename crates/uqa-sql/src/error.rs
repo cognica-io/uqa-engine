@@ -6,10 +6,10 @@
 
 //! Error types surfaced by the SQL compiler and executor.
 
-/// `PostgreSQL` prints the decoded schema and relation in an undefined-table diagnostic.
-struct MissingRelationName<'a>(&'a str);
+/// Diagnostics for a written reference preserve explicit qualification and decode identifier quoting.
+pub(crate) struct RequestedRelationName<'a>(pub(crate) &'a str);
 
-impl std::fmt::Display for MissingRelationName<'_> {
+impl std::fmt::Display for RequestedRelationName<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Some(reference) = uqa_core::RelationIdentity::borrowed_reference(self.0) else {
             return formatter.write_str(self.0);
@@ -33,7 +33,7 @@ pub enum SQLError {
     /// The host configured this SQL session to require an independently owned notification subscription.
     #[error("LISTEN and UNLISTEN require a notification subscription")]
     NotificationRequiresSubscription,
-    #[error("relation \"{}\" does not exist", MissingRelationName(.0))]
+    #[error("relation \"{}\" does not exist", RequestedRelationName(.0))]
     UnknownTable(String),
     #[error("column \"{0}\" does not exist")]
     UnknownColumn(String),

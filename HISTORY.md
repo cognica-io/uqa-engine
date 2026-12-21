@@ -33,6 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - SQL diagnostics distinguish a missing table from an unavailable row in `INSERT` sources and unmatched `MERGE` actions. The error detail identifies the table by its range alias.
+- Trigger, rule and policy errors use the catalog name of the affected relation. Notices from `DROP ... IF EXISTS` preserve explicit schema qualification and decode quoted identifiers.
 - SQL routine bodies resolve fields of composite parameters after visible columns. Function qualification disambiguates shadowed arguments, and row constructors can supply named composite arguments.
 - SQL expands `(expression).*` in `SELECT`, `RETURNING`, `VALUES` and row constructors with the field types, collations and evaluation order of PostgreSQL 18.
 - Stored SQL definitions preserve keyword and ordinary function syntax. Pretty-printed views retain PostgreSQL grouping for comparisons, concatenation, arithmetic and nested Boolean expressions.
