@@ -6,7 +6,7 @@
 
 //! Lexical scope composition carries the invoking allowance through every newly constructed namespace.
 
-use super::{source_namespace, RowSchema, SQLError, SourceScope};
+use super::{RowSchema, SQLError, SourceScope};
 use crate::{
     ast::JoinKind,
     plan::{CommandPlan, SourcePlan},
@@ -69,7 +69,11 @@ impl SourceScope<'_> {
     ) -> Result<RowSchema, SQLError> {
         control.check()?;
         let left = if matches!(kind, JoinKind::Right | JoinKind::Full) {
-            RowSchema::without_lateral_access_with_control(left, source_namespace(source), control)?
+            RowSchema::without_lateral_access_with_control(
+                left,
+                source.range_entry_name(),
+                control,
+            )?
         } else {
             left.clone()
         };
@@ -109,14 +113,14 @@ impl SourceScope<'_> {
             SourcePlan::Join { alias: Some(_), .. } => {
                 RowSchema::with_join_diagnostic_namespace_with_control(
                     &schema,
-                    source_namespace(source),
+                    source.range_entry_name(),
                     control,
                 )
             }
             SourcePlan::Join { alias: None, .. } | SourcePlan::RetainedRows(_) => Ok(schema),
             _ => RowSchema::with_source_diagnostic_namespace_with_control(
                 &schema,
-                source_namespace(source),
+                source.range_entry_name(),
                 control,
             ),
         }

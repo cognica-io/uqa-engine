@@ -42,7 +42,7 @@ impl<'a> DefinitionImageReader<'a> {
                 }
                 self.push(Frame::Value(value))?;
             }
-            Expr::Param(index) => self.fields.count(*index),
+            Expr::Position(index) | Expr::Param(index) => self.fields.count(*index),
             Expr::Func { .. } => self.function(value)?,
             Expr::Array(values) | Expr::Row(values) | Expr::And(values) | Expr::Or(values) => {
                 self.fields.count(values.len());
@@ -184,6 +184,7 @@ fn tag(value: &Expr) -> Result<u8, SQLError> {
         Expr::Literal(_) => 6,
         Expr::TypedLiteral { .. } => 7,
         Expr::Param(_) => 8,
+        Expr::Position(_) => super::POSITION_TAG,
         Expr::Func { .. } => 9,
         Expr::Array(_) => 10,
         Expr::Row(_) => 11,

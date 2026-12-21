@@ -16,11 +16,12 @@ use crate::semantics::grouping_sets::group_slots;
 use crate::type_resolution::field_selection;
 
 pub(super) fn expands(block: &QueryBlockPlan) -> bool {
-    (!block.group_by.is_empty() || !block.grouping_sets.is_empty())
-        && block.projections.iter().any(|p| {
-            matches!(p.expr, ScalarExpr::Star | ScalarExpr::QualifiedStar(_))
-                || field_selection::expansion_base(&p.expr).is_some()
-        })
+    (!block.grouping_sets.is_empty() && block.grouping_targets.is_empty())
+        || (!block.group_by.is_empty() || !block.grouping_sets.is_empty())
+            && block.projections.iter().any(|p| {
+                matches!(p.expr, ScalarExpr::Star | ScalarExpr::QualifiedStar(_))
+                    || field_selection::expansion_base(&p.expr).is_some()
+            })
 }
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
@@ -120,43 +121,66 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 targets.push(target, &control)?;
             }
         }
-        install_targets(query, targets, &control)
+        let query = query.replace_projections(targets.into_iter(), &control)?;
+        install_targets(query, self.routines, &input, &params, &control)
     }
 }
 
 fn install_targets(
     query: MutableQueryPlan,
-    targets: AnalysisVec<OwnedProjection>,
+    routines: &dyn crate::routines::RoutineResolution,
+    input: &RowSchema,
+    params: &[crate::SQLParam],
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<MutableQueryPlan, SQLError> {
+    use uqa_core::memory::ProductionVec;
     let RelationalPlan::QueryBlock(block) = &query.root else {
         unreachable!("query block")
     };
     let mut slots = AnalysisVec::new(control);
+    let mut refs = ProductionVec::new(*control);
+    refs.reserve(block.grouping_sets.len())?;
+    for set in &block.grouping_sets {
+        let mut keys = ProductionVec::new(*control);
+        keys.reserve(set.len())?;
+        for expression in set {
+            control.check()?;
+            let target = crate::semantics::grouping_sets::target_position(
+                routines,
+                expression,
+                &block.projections,
+                input,
+                params,
+                control,
+            )?;
+            keys.push_copy(target)?;
+        }
+        refs.push_produced(keys.finish()?)?;
+    }
+    let refs = refs.finish()?;
     for slot in group_slots(block) {
-        if let Some(ScalarExpr::Literal(uqa_core::Value::Int(position))) = slot.in_block(block) {
-            let target = usize::try_from(*position)
-                .ok()
-                .and_then(|n| n.checked_sub(1))
-                .and_then(|index| targets.get(index))
-                .ok_or_else(|| {
-                    super::error(
-                        "42P10",
-                        format!("GROUP BY position {position} is not in select list"),
-                    )
-                })?;
+        let target = ordinal(
+            slot.in_block(block).expect("group key"),
+            block.projections.len(),
+        )?;
+        if let Some(index) = target {
             slots.push(
-                (slot, target.expression.copy_for_rewrite(control)?),
+                (
+                    slot,
+                    block.projections[index].expr.copy_for_rewrite(control)?,
+                ),
                 control,
             )?;
         }
     }
-    let mut query = query.replace_projections(targets.into_iter(), control)?;
+    let mut query = query;
     for (slot, value) in slots {
         query = query.map_scalar(slot, control, |_| Ok(value))?;
     }
-    Ok(query)
+    query.set_grouping_targets(refs, control)
 }
+
+use crate::semantics::grouping_sets::ordinal;
 
 type Targets = Option<AnalysisVec<super::super::fields::expansion::Field>>;
 

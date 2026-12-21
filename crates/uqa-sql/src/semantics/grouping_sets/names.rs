@@ -65,12 +65,34 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
     params: &[SQLParam],
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<&'a ScalarExpr, SQLError> {
+    resolve_grouping_reference(
+        routines,
+        expression,
+        projections,
+        schema,
+        outer,
+        params,
+        control,
+    )
+    .map(|(item, _)| item)
+}
+
+pub(super) fn resolve_grouping_reference<'a>(
+    routines: &dyn RoutineResolution,
+    expression: &'a ScalarExpr,
+    projections: &'a [ProjectionPlan],
+    schema: &RowSchema,
+    outer: Option<&RowSchema>,
+    params: &[SQLParam],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<(&'a ScalarExpr, Option<usize>), SQLError> {
     control.check()?;
     let mut resolved = expression;
+    let mut target = None;
     if let Some(name) = grouping_output_name(expression, schema, outer) {
         let mut first = None;
         let mut identity = None;
-        for projection in projections {
+        for (index, projection) in projections.iter().enumerate() {
             if !crate::semantics::with_projection_label(projection, control, |label| {
                 Ok(label == name)
             })? {
@@ -78,6 +100,7 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
             }
             let Some(selected) = first else {
                 first = Some(&projection.expr);
+                target = Some(index);
                 continue;
             };
             let first_identity = match &identity {
@@ -123,7 +146,7 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
             message: "window functions are not allowed in GROUP BY".into(),
         });
     }
-    Ok(resolved)
+    Ok((resolved, target))
 }
 
 /// A bare GROUP BY name can select an output only when no input column at this query level takes it. Compound expressions and enclosing columns do not select outputs.

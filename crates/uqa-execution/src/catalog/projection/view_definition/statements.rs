@@ -230,15 +230,16 @@ impl Deparser<'_> {
             include_descendants: update.include_descendants,
         };
         scope.columns = self.target_columns(&target, &scope)?;
-        if let Some(source) = &update.source {
-            let columns = self.source_columns(source, &scope)?;
-            scope.columns.extend(columns);
-        }
+        let from = update
+            .source
+            .as_ref()
+            .map(|source| self.add_source(source, &mut scope))
+            .transpose()?;
         rendered.push_str(if self.indent { " UPDATE " } else { "UPDATE " });
         rendered.push_str(&self.target_name(&target)?);
         rendered.push_str(" SET ");
         rendered.push_str(&self.assignments(&update.assignments, &scope, &update.subqueries)?);
-        if let Some(source) = &update.source {
+        if let Some(source) = &from {
             let source = self.source(source, &scope, &update.subqueries)?;
             self.clause(&mut rendered, "   FROM ", &source, scope.indent);
         }
@@ -264,17 +265,18 @@ impl Deparser<'_> {
             include_descendants: delete.include_descendants,
         };
         scope.columns = self.target_columns(&target, &scope)?;
-        if let Some(source) = &delete.source {
-            let columns = self.source_columns(source, &scope)?;
-            scope.columns.extend(columns);
-        }
+        let from = delete
+            .source
+            .as_ref()
+            .map(|source| self.add_source(source, &mut scope))
+            .transpose()?;
         rendered.push_str(if self.indent {
             " DELETE FROM "
         } else {
             "DELETE FROM "
         });
         rendered.push_str(&self.target_name(&target)?);
-        if let Some(source) = &delete.source {
+        if let Some(source) = &from {
             let source = self.source(source, &scope, &delete.subqueries)?;
             self.clause(&mut rendered, "   USING ", &source, scope.indent);
         }
@@ -300,15 +302,14 @@ impl Deparser<'_> {
             include_descendants: merge.include_descendants,
         };
         scope.columns = self.target_columns(&target, &scope)?;
-        let source_columns = self.source_columns(&merge.source, &scope)?;
-        scope.columns.extend(source_columns);
+        let from = self.add_source(&merge.source, &mut scope)?;
         rendered.push_str(if self.indent {
             " MERGE INTO "
         } else {
             "MERGE INTO "
         });
         rendered.push_str(&self.target_name(&target)?);
-        let source = self.source(&merge.source, &scope, &merge.subqueries)?;
+        let source = self.source(&from, &scope, &merge.subqueries)?;
         self.clause(&mut rendered, "   USING ", &source, scope.indent);
         let condition = self.expression(&merge.join_condition, &scope, &merge.subqueries)?;
         self.clause(&mut rendered, "   ON ", &condition, scope.indent);
@@ -546,11 +547,12 @@ pub(super) fn expand_stars(projections: &[ProjectionPlan], scope: &Scope) -> Vec
     projections
         .iter()
         .flat_map(|projection| {
-            let columns: Vec<&Column> = match &projection.expr {
+            let columns: Vec<_> = match &projection.expr {
                 ScalarExpr::Star => scope
                     .columns
                     .iter()
-                    .filter(|column| !column.hidden)
+                    .enumerate()
+                    .filter(|(_, column)| !column.hidden)
                     .collect(),
                 // An input of a USING join lists its columns in its own order among the hidden copies.
                 ScalarExpr::QualifiedStar(qualifier) => {
@@ -558,7 +560,8 @@ pub(super) fn expand_stars(projections: &[ProjectionPlan], scope: &Scope) -> Vec
                         scope
                             .columns
                             .iter()
-                            .filter(|column| {
+                            .enumerate()
+                            .filter(|(_, column)| {
                                 &column.qualifier == qualifier && column.hidden == hidden
                             })
                             .collect::<Vec<_>>()
@@ -574,12 +577,9 @@ pub(super) fn expand_stars(projections: &[ProjectionPlan], scope: &Scope) -> Vec
             };
             columns
                 .into_iter()
-                .map(|column| ProjectionPlan {
-                    expr: ScalarExpr::QualifiedColumn {
-                        qualifier: column.qualifier.clone(),
-                        column: column.name.clone().into(),
-                    },
-                    alias: None,
+                .map(|(position, column)| ProjectionPlan {
+                    expr: ScalarExpr::Position(position),
+                    alias: Some(column.name.clone()),
                 })
                 .collect()
         })

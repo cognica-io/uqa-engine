@@ -1,0 +1,1644 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT (ROW(2,2)).*,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f1",
+            "f2",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g0"
+    },
+    {
+      "sql": "SELECT (ROW(2,3)).*,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f1",
+            "f2",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g1"
+    },
+    {
+      "sql": "SELECT (ROW(2,2)).f1 AS a,(ROW(2,2)).f2 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g2"
+    },
+    {
+      "sql": "SELECT (ROW(2,3)).f1 AS a,(ROW(2,3)).f2 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g3"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g4"
+    },
+    {
+      "sql": "SELECT 2 AS a,3 AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g5"
+    },
+    {
+      "sql": "SELECT 2 AS a, (1+1) AS b,count(*) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g6"
+    },
+    {
+      "sql": "SELECT (s).*,count(*) FROM (VALUES (2,2)) s(x,y) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "y",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g7"
+    },
+    {
+      "sql": "SELECT (ROW(x,y)).*,count(*) FROM (VALUES (2,2)) s(x,y) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f1",
+            "f2",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g8"
+    },
+    {
+      "sql": "SELECT (ROW(x,x)).*,count(*) FROM (VALUES (2,2)) s(x,y) GROUP BY GROUPING SETS ((1,2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "f1",
+            "f2",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "g9"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) FROM (VALUES(1)) t(x) GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              null,
+              "2",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "one"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((2),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "two"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((2),(1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              "2",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "separate"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY DISTINCT GROUPING SETS ((2),(1),(2),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              "2",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sep_dist"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY GROUPING SETS ((a),(b),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              "2",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "alias"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY DISTINCT GROUPING SETS ((1),(a),(b),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              "2",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinal_alias"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY ROLLUP (1,2) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "roll"
+    },
+    {
+      "sql": "SELECT 2 AS a,2 AS b,count(*) GROUP BY CUBE (1,2) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "1"
+            ],
+            [
+              "2",
+              null,
+              "1"
+            ],
+            [
+              null,
+              "2",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cube"
+    },
+    {
+      "sql": "CREATE TABLE s(x int,y int)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "source"
+    },
+    {
+      "sql": "INSERT INTO s VALUES (2,2),(2,2),(2,3)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1,2),(1),(2),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "src0"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1,2),(2),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "src1"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((a),(b),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "src2"
+    },
+    {
+      "sql": "SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((x),()) ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "src3"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT x AS a,x AS b,count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1),(x),(b),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "src4"
+    },
+    {
+      "sql": "SELECT x+1 AS shifted, count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((shifted),(x+1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "shifted",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "3"
+            ],
+            [
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "aliaskey"
+    },
+    {
+      "sql": "SELECT x AS y, y AS x,count(*) FROM s GROUP BY GROUPING SETS ((x),(y),()) ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "y",
+            "x",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "2"
+            ],
+            [
+              null,
+              "3",
+              "1"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "alias_conflict"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT (ROW(x,x)).*,count(*) FROM s GROUP BY GROUPING SETS ((1,2),(1),(2),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT (ROW(x,x)).*,count(*) FROM s GROUP BY GROUPING SETS ((f1),(f2),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "samealias"
+    },
+    {
+      "sql": "SELECT * FROM (SELECT x+1, x+1, count(*) FROM s GROUP BY GROUPING SETS ((1),(2),())) AS q(a,b,n) ORDER BY a,b,n",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "3",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "special"
+    },
+    {
+      "sql": "CREATE VIEW equal_inputs AS SELECT x AS a,x AS b,count(*) AS n FROM s GROUP BY DISTINCT GROUPING SETS ((1),(2),(1),())",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "view"
+    },
+    {
+      "sql": "SELECT * FROM equal_inputs ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reopen"
+    },
+    {
+      "sql": "CREATE FUNCTION subtotals() RETURNS TABLE (a int,b int,n bigint) LANGUAGE SQL BEGIN ATOMIC SELECT 2 AS a,2 AS b,count(*) FROM s GROUP BY ROLLUP(1,2); END",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "routine"
+    },
+    {
+      "sql": "SELECT * FROM subtotals() ORDER BY 1,2,3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "b",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call"
+    },
+    {
+      "sql": "SELECT x,x,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "x",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_0"
+    },
+    {
+      "sql": "SELECT x+1,x+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "3",
+              "3",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_1"
+    },
+    {
+      "sql": "SELECT 1+1,1+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_2"
+    },
+    {
+      "sql": "SELECT x, x+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "?column?",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_3"
+    },
+    {
+      "sql": "SELECT coalesce(x,5),coalesce(x,5),count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "coalesce",
+            "coalesce",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_4"
+    },
+    {
+      "sql": "SELECT x,coalesce(x,5),count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "coalesce",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              "5",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_5"
+    },
+    {
+      "sql": "SELECT 2, 2+1,count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "3",
+              "3"
+            ],
+            [
+              null,
+              "3",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "active_6"
+    },
+    {
+      "sql": "SELECT s.x, x AS b, count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1),(s.x),(x),()) ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "x",
+            "b",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "distinct_unqualified"
+    },
+    {
+      "sql": "SELECT 1+1, 2, count(*) FROM s GROUP BY DISTINCT GROUPING SETS ((1),(2),()) ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              null,
+              "3"
+            ],
+            [
+              null,
+              "2",
+              "3"
+            ],
+            [
+              null,
+              null,
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "summed"
+    },
+    {
+      "sql": "SELECT 2, sum(2), count(*) FROM s GROUP BY GROUPING SETS ((1),()) ORDER BY 1",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "sum",
+            "count"
+          ],
+          "type_oids": [
+            23,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "6",
+              "3"
+            ],
+            [
+              null,
+              "6",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_target"
+    }
+  ]
+}

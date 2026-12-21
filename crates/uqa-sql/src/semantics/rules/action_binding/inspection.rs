@@ -158,6 +158,7 @@ impl Inspector<'_> {
             | Expr::Param(_)
             | Expr::InternalColumn(_)
             | Expr::QualifiedStar(_)
+            | Expr::Position(_)
             | Expr::Default
             | Expr::Literal(_)
             | Expr::TypedLiteral { .. }

@@ -225,6 +225,8 @@ type ParameterLookup<'a> = dyn Fn(&crate::ast::Expr) -> Option<usize> + Sync + '
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CopyPurpose {
     Executable,
+    /// Independent executable subtree whose constructor also owns its retirement stack.
+    Replacement,
     Definition,
     Stored,
     /// Construct a raw routine header field from its existing syntax shape. Its text and list entries advance in the stored declaration cursor.
@@ -321,6 +323,21 @@ impl<'a> Copying<'a> {
         }
     }
 
+    fn executable(&self) -> bool {
+        matches!(
+            self.purpose,
+            CopyPurpose::Executable | CopyPurpose::Replacement
+        )
+    }
+
+    pub(in crate::plan) fn track_replacement(
+        &mut self,
+        context: &super::retirement::construction::Context,
+    ) {
+        self.purpose = CopyPurpose::Replacement;
+        self.plan_retirement = Some(context.clone());
+    }
+
     fn reserve(&mut self, bytes: usize) -> Result<()> {
         if let Some(memory) = &mut self.memory {
             memory.grow(bytes)?;
@@ -368,7 +385,19 @@ impl<'a> Copying<'a> {
         self.fields.as_mut().expect("mutable copy").reserve(1)?;
         let mut child = Self::for_rewrite(self.control).expect("controlled rewrite");
         child.parameters = self.parameters;
-        child.plan_retirement.clone_from(&self.plan_retirement);
+        if self.purpose == CopyPurpose::Replacement {
+            // Every structural edge of a copied block enters at least one
+            // constructor field. Siblings reuse the same admitted frames.
+            child.track_replacement(
+                &self
+                    .plan_retirement
+                    .as_ref()
+                    .expect("replacement owner")
+                    .child(&self.control)?,
+            );
+        } else {
+            child.plan_retirement.clone_from(&self.plan_retirement);
+        }
         Ok(Some(child))
     }
 
@@ -534,7 +563,7 @@ impl<'a> Copying<'a> {
                 })?;
             return Ok(expression);
         }
-        let output = if self.purpose == CopyPurpose::Executable {
+        let output = if self.executable() {
             expression.clone_with_control(&self.control)?
         } else {
             let (output, children) = expression.capture_with_footprint(&self.control)?;

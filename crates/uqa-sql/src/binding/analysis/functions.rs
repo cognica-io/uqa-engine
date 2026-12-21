@@ -107,15 +107,7 @@ pub(super) fn validate_qualified_column(
         }
         return Err(candidate.missing_qualified_column(qualifier, column));
     }
-    for candidate in std::iter::once(schema).chain(fallback) {
-        if let Some(error) = candidate.unavailable_qualifier_error(qualifier) {
-            return Err(error);
-        }
-    }
-    Err(SQLError::Routine {
-        sqlstate: "42P01".into(),
-        message: format!("missing FROM-clause entry for table \"{qualifier}\""),
-    })
+    Err(schema.unknown_qualifier(qualifier, fallback))
 }
 
 fn pseudo_column_qualifiers(schema: &RowSchema, column: &str) -> BTreeSet<String> {

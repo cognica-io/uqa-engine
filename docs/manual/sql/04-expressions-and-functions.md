@@ -71,9 +71,11 @@ SELECT 'value=' || 7 AS label, ARRAY[1, 2] || ARRAY[3] AS items;
 
 Use `(expression).*` as a list item in `SELECT`, `RETURNING`, `VALUES` or `ROW(...)`. The expression can be a composite column, a whole row, a function call, a cast, a subscript or a nested field. A plain composite expression remains a single value. For example, `ROW(t.*)` includes each column of `t` and `ROW(t)` has one nested row.
 
-Expansion selects each live field in declaration order. Each field keeps its type and collation. In a select or returning list its name becomes the output label. Unnamed fields of a row constructor have labels `f1`, `f2` and so on. A typed NULL produces one NULL per field. A quoted `(expression)."*"` selects a single attribute named `*`.
+Expansion selects each live field in declaration order. Two fields can have the same label. Expanding the row selects both positions, including when a subquery or common table expression passes the row to the enclosing query. Each field keeps its type and collation. In a select or returning list its name becomes the output label. Unnamed fields of a row constructor have labels `f1`, `f2` and so on. A typed NULL produces one NULL per field. A quoted `(expression)."*"` selects a single attribute named `*`.
 
-Each selection can evaluate the expression separately. For a volatile function, use a `LATERAL` source and select its columns to share one invocation per input row. Stored views retain the selected fields and their output labels when an attribute is renamed.
+Each selection can evaluate the expression separately. For a volatile function, use a `LATERAL` source and select its columns to share one invocation per input row. Stored views and SQL-standard function bodies retain the selected fields and their output labels when an attribute is renamed. Adding a column later does not extend a stored row constructor.
+
+When rendering a stored query, UQA assigns distinct aliases to ranges and fields that would otherwise collide. For example, a subquery with the fields `x`, `x`, `x_1` can appear as `unnamed_subquery(x, x_1, x_1_1)`. An outer reference to the third field then reads `x_1_1 AS x_1`. A whole table row keeps its named composite type even with column aliases. A whole join row has the anonymous type `record` regardless of the types of its input tables.
 
 A noncomposite value reports `42809`. A star in a scalar context such as a function argument reports `0A000` with `row expansion via "*" is not supported here`.
 
@@ -81,6 +83,7 @@ A noncomposite value reports `42809`. A star in a scalar context such as a funct
 SELECT (ROW(1, 'a'::text)).*;
 VALUES ((ROW(1, 'a'::text)).*), (2, 'b');
 SELECT ROW((ROW(1, 'a'::text)).*, 9);
+SELECT (q.r).* FROM (SELECT s AS r FROM (SELECT 1 AS x, 'two'::text AS x) AS s) AS q;
 ```
 
 Composite values compare field by field: equality treats two NULL fields as equal, and ordering places NULL fields after all other values, as PostgreSQL's record operators do; anonymous rows compare with SQL's three-valued row comparison instead. `IS NULL` is true for a row or composite value whose fields are all NULL, and `IS NOT NULL` is true when none of its fields is NULL, so a value with both kinds of fields satisfies neither.

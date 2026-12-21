@@ -112,13 +112,30 @@ macro_rules! input_fields {
                 memory: &mut PlanMemory,
             ) -> Result<RelationalPlan, SQLError> {
                 Ok(match $read!(self.binary.array::<1>())?[0] {
-                    tag @ (0 | 3) => {
+                    tag @ (0 | 3 | 4) => {
                         memory.grow(size_of::<QueryBlockPlan>())?;
-                        let privilege_subqueries = if tag == 3 {
+                        let grouping_targets = if tag == 4 {
+                            let sets = input_list!($read, self, memory, |input, memory| {
+                                input_list!($read, input, memory, |input, _| {
+                                    Ok(if $read!(input.flag())? {
+                                        Some($read!(input.binary.count())?)
+                                    } else {
+                                        None
+                                    })
+                                })
+                            })?;
+                            if sets.is_empty() {
+                                return Err(invalid("empty grouping reference list"));
+                            }
+                            sets
+                        } else {
+                            Vec::new()
+                        };
+                        let privilege_subqueries = if tag == 3 || tag == 4 {
                             let slots = input_list!($read, self, memory, |input, _| {
                                 Ok($read!(input.binary.count())?)
                             })?;
-                            if slots.is_empty() {
+                            if tag == 3 && slots.is_empty() {
                                 return Err(invalid("empty projection privilege slot list"));
                             }
                             slots
@@ -136,6 +153,7 @@ macro_rules! input_fields {
                             compute: ComputePlan::Project,
                             group_by: Vec::new(),
                             grouping_sets: Vec::new(),
+                            grouping_targets,
                             group_distinct: false,
                             having: None,
                             order_by: Vec::new(),
@@ -192,7 +210,26 @@ macro_rules! input_fields {
                     }
                     5 => value.compute = $read!(self.plan_compute())?,
                     6 => value.group_by = $read!(self.plan_scalars(memory, references))?.take(),
-                    7 => value.grouping_sets = $read!(self.plan_rows(memory, references))?.take(),
+                    7 => {
+                        value.grouping_sets = $read!(self.plan_rows(memory, references))?.take();
+                        if !value.grouping_targets.is_empty() {
+                            if value.grouping_targets.len() != value.grouping_sets.len() {
+                                return Err(invalid("grouping set target count"));
+                            }
+                            for (set, targets) in value.grouping_sets.iter().zip(&value.grouping_targets) {
+                                $read!(self.checkpoint())?;
+                                if targets.len() != set.len() {
+                                    return Err(invalid("grouping key target count"));
+                                }
+                                for target in targets.iter().flatten() {
+                                    $read!(self.checkpoint())?;
+                                    if *target >= value.projections.len() {
+                                        return Err(invalid("grouping key target position"));
+                                    }
+                                }
+                            }
+                        }
+                    },
                     8 => value.group_distinct = $read!(self.flag())?,
                     9 => {
                         value.having =

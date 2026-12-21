@@ -14,7 +14,7 @@ pub fn validate_dml_expression_qualifiers(
 ) -> Result<(), SQLError> {
     for qualifier in super::expr_qualifiers(expression) {
         if !allowed.contains(&qualifier) {
-            return Err(SQLError::UnknownTable(qualifier));
+            return Err(SQLError::missing_from_entry(&qualifier));
         }
     }
     Ok(())

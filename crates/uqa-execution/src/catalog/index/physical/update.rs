@@ -106,7 +106,10 @@ impl PhysicalIndexDefinitions {
                         changed(column)
                     }
                 }
-                Expr::Star | Expr::QualifiedStar(_) | Expr::InternalColumn(_) => row_changed(),
+                Expr::Star
+                | Expr::QualifiedStar(_)
+                | Expr::InternalColumn(_)
+                | Expr::Position(_) => row_changed(),
                 _ => false,
             })
         };

@@ -35,6 +35,23 @@ pub(in crate::expr) fn select_with_control(
             return select_expanded_field(datum, layout, field, engine, control);
         }
     }
+    if field.is_record_field() {
+        let slots = match value {
+            Value::Record(record) => record.values(),
+            Value::Row(row) => row.as_slice(),
+            _ => {
+                return Err(SQLError::Internal(
+                    "anonymous field has no record value".into(),
+                ))
+            }
+        };
+        let value = usize::try_from(field.number)
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|i| slots.get(i))
+            .ok_or_else(|| SQLError::Internal("record attribute lies outside the input".into()))?;
+        return Ok(control.copy_value(value)?);
+    }
     let actual_oid = match value {
         Value::Record(record) => record.type_oid(),
         Value::Datum(datum) => Some(crate::expr::datums::record_type_oid(datum, control)?),

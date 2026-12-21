@@ -204,12 +204,11 @@ impl Deparser<'_> {
 
     pub(super) fn range_source(
         &self,
-        source: &SourcePlan,
+        item: &super::FromItem<'_>,
         scope: &Scope,
         subqueries: &[QueryPlan],
     ) -> Result<String, SQLError> {
-        let (qualifier, columns) = self.range_columns(source)?;
-        let (mut rendered, ordinality) = match source {
+        let (mut rendered, ordinality) = match item.source {
             SourcePlan::Function {
                 name,
                 binding,
@@ -222,7 +221,7 @@ impl Deparser<'_> {
                 let mut call = self.function(name, binding.as_ref(), args, scope, subqueries)?;
                 if !column_types.is_empty() {
                     if !ordinality {
-                        relation_alias(&mut call, Some(qualifier), &[]);
+                        relation_alias(&mut call, item.alias.as_deref(), &[]);
                         self.column_definitions(&mut call, column_aliases, column_types)?;
                         return Ok(call);
                     }
@@ -265,7 +264,7 @@ impl Deparser<'_> {
         if ordinality {
             rendered.push_str(" WITH ORDINALITY");
         }
-        relation_alias(&mut rendered, Some(qualifier), &columns);
+        relation_alias(&mut rendered, item.alias.as_deref(), &item.column_aliases);
         Ok(rendered)
     }
     fn column_definitions(

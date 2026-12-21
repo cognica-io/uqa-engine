@@ -791,6 +791,7 @@ fn validate_rule_expr_scopes(catalog: &dyn RuleSourceCatalog, expr: &Expr) -> Re
         | Expr::Column(_)
         | Expr::QualifiedColumn { .. }
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Param(_) => {}
     }
     Ok(())

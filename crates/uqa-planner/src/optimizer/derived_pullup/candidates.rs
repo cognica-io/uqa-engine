@@ -264,7 +264,9 @@ fn capture(
                                 .copy_for_rewrite(control)?,
                         ))
                     }
-                    ScalarExpr::Column(_) | ScalarExpr::InternalColumn(_) => {
+                    ScalarExpr::Column(_)
+                    | ScalarExpr::InternalColumn(_)
+                    | ScalarExpr::Position(_) => {
                         valid = false;
                         Ok(None)
                     }

@@ -139,6 +139,7 @@ impl StoredColumnBinder<'_> {
             | Expr::QualifiedStar(_)
             | Expr::Default
             | Expr::InternalColumn(_)
+            | Expr::Position(_)
             | Expr::Literal(_)
             | Expr::TypedLiteral { .. }
             | Expr::RetainedLiteral(_)

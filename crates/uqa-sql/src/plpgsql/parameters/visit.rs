@@ -48,6 +48,7 @@ impl Visitor<'_, '_> {
             | Expr::QualifiedColumn { .. }
             | Expr::Param(_)
             | Expr::InternalColumn(_)
+            | Expr::Position(_)
             | Expr::QualifiedStar(_)
             | Expr::Default
             | Expr::Literal(_)

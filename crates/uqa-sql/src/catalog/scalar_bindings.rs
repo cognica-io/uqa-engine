@@ -131,9 +131,11 @@ impl SchemaObserver for &NativeScalarContext<'_, '_> {
         work: &mut W,
     ) -> Result<(), SQLError> {
         match node {
-            Expr::Param(_) | Expr::Default | Expr::InternalColumn(_) | Expr::WindowCall { .. } => {
-                Err(self.invalid("non-scalar expression"))
-            }
+            Expr::Param(_)
+            | Expr::Default
+            | Expr::InternalColumn(_)
+            | Expr::Position(_)
+            | Expr::WindowCall { .. } => Err(self.invalid("non-scalar expression")),
             Expr::Cast { ty, .. } | Expr::TypedLiteral { ty, .. } => {
                 self.types.stored_name_with_work(ty, work).await
             }

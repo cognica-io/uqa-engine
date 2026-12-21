@@ -226,10 +226,16 @@ struct Deparser<'a> {
 #[derive(Clone)]
 struct Column {
     name: String,
+    /// A disambiguated alias affects SQL output only. Binding, privileges
+    /// and rename tracking use the name stored in the source.
+    rendered_name: Option<String>,
     qualifier: String,
     rendered_qualifier: String,
     merged: Option<String>,
-    relation: Option<String>,
+    /// Named composite type of the range. A join keeps its field origins
+    /// in base but has its own anonymous row type.
+    range_relation: Option<String>,
+    inherits_name: bool,
     merged_expression: Option<ScalarExpr>,
     /// The relation column this column reads, by relation name and column name, whatever alias names it.
     base: Option<(String, String)>,
@@ -259,6 +265,18 @@ struct Scope {
 }
 
 impl Scope {
+    /// The join condition binds against its inputs before the join alias
+    /// and its output column list replace them at the enclosing level.
+    fn join_inputs(&self, columns: Vec<Column>) -> Self {
+        Self {
+            columns,
+            outer: self.outer.clone(),
+            ctes: self.ctes.clone(),
+            windows: self.windows.clone(),
+            ..*self
+        }
+    }
+
     /// The scope of a subquery nested in this one, whose output column names do not matter.
     fn child(&self) -> Self {
         Self {
@@ -289,7 +307,11 @@ impl Scope {
 
     /// Whether a column reference names a column of this query level or an enclosing one.
     fn resolves(&self, qualifier: Option<&str>, name: &str) -> bool {
-        self.columns.iter().chain(&self.outer).any(|column| {
+        self.lookup(qualifier, name).is_some()
+    }
+
+    fn lookup(&self, qualifier: Option<&str>, name: &str) -> Option<&Column> {
+        self.columns.iter().chain(&self.outer).find(|column| {
             column.name == name && qualifier.is_none_or(|qualifier| column.qualifier == qualifier)
         })
     }
@@ -316,15 +338,28 @@ impl Scope {
     }
 }
 
+impl Column {
+    fn inherited_relation(&self) -> Option<&str> {
+        self.base
+            .as_ref()
+            .filter(|_| self.inherits_name)
+            .map(|(table, _)| table.as_str())
+    }
+
+    fn output_name(&self) -> &str {
+        self.rendered_name.as_deref().unwrap_or(&self.name)
+    }
+}
+
 fn render_column(column: &Column, qualified: bool) -> String {
     if qualified && !column.rendered_qualifier.is_empty() {
         format!(
             "{}.{}",
             quote_ident(&column.rendered_qualifier),
-            quote_ident(&column.name)
+            quote_ident(column.output_name())
         )
     } else {
-        quote_ident(&column.name)
+        quote_ident(column.output_name())
     }
 }
 
@@ -434,10 +469,12 @@ pub fn stored_domain_expression_definition(
     let scope = Scope {
         columns: vec![Column {
             name: "value".into(),
+            rendered_name: None,
             qualifier: String::new(),
             rendered_qualifier: String::new(),
             merged: Some("VALUE".into()),
-            relation: None,
+            range_relation: None,
+            inherits_name: false,
             merged_expression: None,
             base: None,
             hidden: false,

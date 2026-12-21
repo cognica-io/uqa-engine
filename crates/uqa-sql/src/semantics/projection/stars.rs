@@ -180,9 +180,7 @@ pub(crate) async fn visit_bound_projection_star_metadata_from<'a, W: Work + Send
                 )
             )?;
             if !found && !schema.has_qualifier(qualifier) {
-                return Err(schema
-                    .unavailable_qualifier_error(qualifier)
-                    .unwrap_or_else(|| SQLError::UnknownTable(qualifier.to_string())));
+                return Err(schema.unknown_qualifier(qualifier, None));
             }
         }
         _ => return Ok(false),

@@ -219,6 +219,15 @@ pub struct CompositeFieldBinding {
     pub changed_type: Option<super::ColumnType>,
 }
 
+impl CompositeFieldBinding {
+    /// A record descriptor belongs to the expression that produced it.
+    /// Its fields have positions but no named composite catalog entry.
+    pub(crate) fn is_record_field(&self) -> bool {
+        i64::from(self.type_oid)
+            == crate::catalog::type_metadata::pg_type_oid(&super::ColumnType::Record)
+    }
+}
+
 /// Static function-call failure discovered while binding declared argument types.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FunctionResolutionError {

@@ -164,6 +164,7 @@ fn collect_references<'a>(expression: &'a crate::ast::Expr, output: &mut Referen
         }
         Expr::Default
         | Expr::InternalColumn(_)
+        | Expr::Position(_)
         | Expr::Literal(_)
         | Expr::TypedLiteral { .. }
         | Expr::RetainedLiteral(_)
