@@ -839,6 +839,26 @@ CREATE TABLE readings (sensor_id INTEGER, taken_on DATE, value NUMERIC, PRIMARY 
 
 Adding a key by column name or creating a unique index builds the index from existing rows. A repeated key reports `23505`, `could not create unique index "t_a_key"`, with the detail `Key (a)=(1) is duplicated.`; for a partitioned table the index named is that of the leaf partition holding the rows, and the leaves are built in partition order. The key reported is that of the first row, in the table's physical order, that repeats the key of an earlier row. `ALTER TABLE ... ADD PRIMARY KEY` verifies the NOT NULL constraints of the key's columns after it has built the index, so a repeated key is reported before a NULL, which reports `23502`, `column "a" of relation "t" contains null values`. `ATTACH PARTITION` builds the indexes of the attached table before it checks its rows against the partition constraint and the inherited foreign keys.
 
+### Defer a key check
+
+A `PRIMARY KEY` or `UNIQUE` constraint normally checks each row as it changes. Declare the key `DEFERRABLE` to check it at the end of the statement. A single update can then swap two keys. The final values must be unique.
+
+```sql execute
+CREATE TABLE shifts (employee integer PRIMARY KEY, slot integer CONSTRAINT one_per_slot UNIQUE DEFERRABLE);
+INSERT INTO shifts VALUES (10, 1), (20, 2);
+UPDATE shifts SET slot = 3 - slot;
+BEGIN;
+SET CONSTRAINTS one_per_slot DEFERRED;
+UPDATE shifts SET slot = 1 WHERE employee = 10;
+UPDATE shifts SET slot = 2 WHERE employee = 20;
+SET CONSTRAINTS one_per_slot IMMEDIATE;
+COMMIT;
+```
+
+`INITIALLY DEFERRED` starts each transaction in deferred mode. A switch to `IMMEDIATE` checks pending changes straight away. Otherwise the check runs at commit. A remaining duplicate raises `23505`. The non-null requirement of a primary key still applies to every row.
+
+A foreign key needs an immediate unique key on the referenced columns. A deferrable key cannot serve as the arbiter for `ON CONFLICT`. Inspect `pg_constraint.condeferrable` and `pg_constraint.condeferred` for the declared mode. The enforcing index reports `pg_index.indimmediate` as false for either deferrable mode.
+
 ### Use an existing index for a key
 
 Use `ALTER TABLE ... ADD [CONSTRAINT name] PRIMARY KEY USING INDEX index_name` or `UNIQUE USING INDEX index_name` to make a unique index the enforcing index for a constraint. The index must belong to the target table. Give its local name, even when you qualify the table with a schema.

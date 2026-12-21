@@ -134,6 +134,7 @@ impl SystemIndex {
                     ..IndexDefinition::default()
                 },
                 constraint_kind,
+                deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
                 exclusion: false,
                 relkind: CatalogRelationKind::Index,
                 is_partition: false,

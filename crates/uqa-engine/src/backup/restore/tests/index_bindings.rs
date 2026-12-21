@@ -16,6 +16,7 @@ use uqa_sql::{
 };
 
 mod adoption;
+mod deferral;
 mod typed_rows;
 
 fn fixture(provider: Provider, path: &Path) -> Engine {

@@ -32,17 +32,17 @@ impl Engine {
             expressions: self,
             projection: self.catalog_execution(),
             runtime: self.query_runtime_view(),
-            foreign_keys: self,
+            checks: self,
         }
     }
 }
-impl uqa_execution::mutation::triggers::context::ForeignKeyCheckRunner for Engine {
-    fn run_foreign_key_check(
+impl uqa_execution::mutation::triggers::context::RowConstraintCheckRunner for Engine {
+    fn run_row_constraint_check(
         &self,
-        check: &uqa_execution::mutation::referential::checks::ForeignKeyCheck,
+        check: &uqa_execution::mutation::referential::checks::RowConstraintCheck,
         queue: &uqa_execution::mutation::triggers::queue::AfterTriggerQueue,
     ) -> Result<(), SQLError> {
-        uqa_execution::mutation::referential::checks::run_foreign_key_check(
+        uqa_execution::mutation::referential::checks::run_row_constraint_check(
             &self.mutation_statement_context().mutation,
             check,
             queue,

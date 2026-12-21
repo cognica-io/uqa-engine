@@ -20,24 +20,12 @@ struct DeferredForeignKeyValidation {
     cross_type_parent_keys: Option<super::parent_keys::ParentKeys>,
 }
 
-pub fn validate_deferred_foreign_key_checks(
+pub fn validate_deferred_constraint_checks(
     context: ConstraintContext<'_>,
-    checks: &[crate::mutation::deferred::DeferredForeignKeyCheck],
-    targets: Option<&std::collections::BTreeSet<uqa_sql::catalog::constraints::ConstraintIdentity>>,
+    checks: &[crate::mutation::deferred::DeferredConstraintCheck],
 ) -> Result<(), SQLError> {
     let mut validation_by_constraint = std::collections::BTreeMap::new();
     for check in checks {
-        let selected = targets.is_none_or(|targets| {
-            targets.iter().any(|target| {
-                uqa_sql::catalog::constraints::constraint_identities_match(
-                    target,
-                    &check.constraint,
-                )
-            })
-        });
-        if !selected {
-            continue;
-        }
         let Some(row) = check.row else {
             continue;
         };
@@ -46,6 +34,19 @@ pub fn validate_deferred_foreign_key_checks(
             .lock_manager()
             .table_name(row.table)
             .to_string();
+        if check.kind == crate::mutation::deferred::DeferredCheckKind::Unique {
+            super::keys::recheck_key(
+                context,
+                &table,
+                row.doc_id,
+                check
+                    .constraint
+                    .object_id
+                    .ok_or_else(|| SQLError::Internal("deferred key lost its identity".into()))?,
+                false,
+            )?;
+            continue;
+        }
         let cache_key = (check.constraint.clone(), table.clone());
         if !validation_by_constraint.contains_key(&cache_key) {
             let validation = prepare_deferred_foreign_key(context, &table, &check.constraint)?;
@@ -124,7 +125,7 @@ pub fn validate_deferred_foreign_key_checks(
 /// `ri_ReportViolation` for a deferred check: a check that a change to a referenced row fired reports the referenced side with the key it still references, as `PostgreSQL`'s deferred `NO ACTION` triggers do, and a referencing row's check the key missing from the referenced table.
 fn deferred_violation(
     context: ConstraintContext<'_>,
-    check: &crate::mutation::deferred::DeferredForeignKeyCheck,
+    check: &crate::mutation::deferred::DeferredConstraintCheck,
     validation: &DeferredForeignKeyValidation,
     table: &str,
     document: &uqa_storage::document_store::Document,

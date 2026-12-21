@@ -32,6 +32,8 @@ mod configuration_parameters;
 mod constraint_index_adoption;
 #[path = "catalog/constraint_violation_reports.rs"]
 mod constraint_violation_reports;
+#[path = "catalog/deferrable_keys.rs"]
+mod deferrable_keys;
 #[path = "catalog/diagnostic_fields.rs"]
 mod diagnostic_fields;
 #[path = "catalog/drop_dependencies.rs"]

@@ -119,12 +119,7 @@ pub struct ConstraintValidationState {
     validated: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum ConstraintDeferralState {
-    NotDeferrable,
-    InitiallyImmediate,
-    InitiallyDeferred,
-}
+pub use uqa_sql::ast::ConstraintDeferrability as ConstraintDeferralState;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ConstraintInheritanceState {
@@ -154,11 +149,11 @@ impl ConstraintCatalogState {
     }
 
     pub const fn deferrable(self) -> bool {
-        !matches!(self.deferral, ConstraintDeferralState::NotDeferrable)
+        self.deferral.is_deferrable()
     }
 
     pub const fn initially_deferred(self) -> bool {
-        matches!(self.deferral, ConstraintDeferralState::InitiallyDeferred)
+        self.deferral.is_initially_deferred()
     }
 
     pub const fn no_inherit(self) -> bool {
@@ -171,18 +166,6 @@ impl ConstraintValidationState {
         Self {
             enforced,
             validated,
-        }
-    }
-}
-
-impl ConstraintDeferralState {
-    pub const fn new(deferrable: bool, initially_deferred: bool) -> Self {
-        if !deferrable {
-            ConstraintDeferralState::NotDeferrable
-        } else if initially_deferred {
-            ConstraintDeferralState::InitiallyDeferred
-        } else {
-            ConstraintDeferralState::InitiallyImmediate
         }
     }
 }

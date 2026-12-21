@@ -17,6 +17,7 @@ fn index(keys: Vec<IndexKey>, definition: IndexDefinition) -> CatalogIndexRelati
         columns: keys,
         definition,
         constraint_kind: None,
+        deferrability: uqa_sql::ast::ConstraintDeferrability::NotDeferrable,
         exclusion: false,
         relkind: CatalogRelationKind::Index,
         is_partition: false,

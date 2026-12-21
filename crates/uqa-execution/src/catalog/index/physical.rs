@@ -34,6 +34,17 @@ pub fn column_value<'a>(document: &'a Document, column: &str) -> &'a Value {
     document.get(column).unwrap_or(&Value::Null)
 }
 
+/// A simple unique key uses the column's posting list. The same layout
+/// governs publication, the command overlay and conflict rechecks.
+pub(crate) fn key_requires_tuple(
+    keys: &[IndexKey],
+    unique: bool,
+    collations: &KeyCollations,
+) -> bool {
+    keys.iter().any(|key| key.column().is_none())
+        || (unique && (keys.len() > 1 || !collations.is_empty()))
+}
+
 struct PreparedIndex {
     name: String,
     table: String,
@@ -180,8 +191,7 @@ impl PreparedIndex {
     fn stores_tuple(&self, collations: &KeyCollations) -> bool {
         self.uses_comparator()
             || self.definition.predicate.is_some()
-            || self.keys.iter().any(|key| key.column().is_none())
-            || (self.definition.unique && (self.keys.len() > 1 || !collations.is_empty()))
+            || key_requires_tuple(&self.keys, self.definition.unique, collations)
     }
 }
 

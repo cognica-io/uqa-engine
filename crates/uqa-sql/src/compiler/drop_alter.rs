@@ -601,6 +601,10 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                                 nulls_not_distinct: constraint.nulls_not_distinct,
                                 without_overlaps: constraint.without_overlaps,
                                 partition_copy: false,
+                                deferrability: crate::ast::ConstraintDeferrability::new(
+                                    constraint.deferrable,
+                                    constraint.initdeferred,
+                                ),
                             },
                         }
                     }
