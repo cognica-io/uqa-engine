@@ -1,0 +1,39 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn composite_parameters_match_postgresql_across_reopen(
+    #[case] provider: usize,
+    #[values(
+        include_str!("../../../../tests/parity/pg18/composite_parameters.expected.json"),
+        include_str!("../../../../tests/parity/pg18/composite_parameter_names.expected.json")
+    )]
+    transcript: &str,
+) {
+    let mut reopened = false;
+    crate::verify_with_reopen(provider, transcript, |case| {
+        reopened |= case["id"] == "reopen";
+        reopened
+    });
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn row_arguments_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("arguments"));
+    crate::pg18_oracle::verify(
+        &db,
+        include_str!("../../../../tests/parity/pg18/composite_parameter_calls.expected.json"),
+    );
+}

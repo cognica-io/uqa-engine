@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "payload",
+      "sql": "CREATE TYPE payload AS (f int, caption text)"
+    },
+    {
+      "id": "plain",
+      "sql": "CREATE FUNCTION unbox(p payload) RETURNS int LANGUAGE SQL RETURN p.f"
+    },
+    {
+      "id": "qualified",
+      "sql": "CREATE FUNCTION unbox_qualified(p payload) RETURNS int LANGUAGE SQL RETURN unbox_qualified.p.f"
+    },
+    {
+      "id": "parens",
+      "sql": "CREATE FUNCTION unbox_parenthetical(p payload) RETURNS int LANGUAGE SQL RETURN (p).f"
+    },
+    {
+      "id": "string",
+      "sql": "CREATE FUNCTION from_body(p payload) RETURNS text LANGUAGE SQL AS $$SELECT p.caption$$"
+    },
+    {
+      "id": "shadow",
+      "sql": "CREATE FUNCTION via_table(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT p.f FROM (VALUES(31)) AS p(f); END"
+    },
+    {
+      "id": "scope",
+      "sql": "CREATE FUNCTION via_function(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT via_function.p.f FROM (VALUES(31)) AS p(f); END"
+    },
+    {
+      "id": "field_only",
+      "sql": "CREATE FUNCTION via_other(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT p.f FROM (VALUES(31)) AS p(k); END"
+    },
+    {
+      "id": "nested",
+      "sql": "CREATE TYPE wrapped AS (part payload)"
+    },
+    {
+      "id": "qualified_nested",
+      "sql": "CREATE FUNCTION pick(w wrapped) RETURNS text LANGUAGE SQL RETURN pick.w.part.caption"
+    },
+    {
+      "id": "unqualified_nested",
+      "sql": "CREATE FUNCTION pick_caption(w wrapped) RETURNS text LANGUAGE SQL RETURN w.part.caption"
+    },
+    {
+      "id": "explicit",
+      "sql": "SELECT unbox(ROW(4,NULL)::payload), unbox_qualified(ROW(4,NULL)::payload)"
+    },
+    {
+      "id": "invoke",
+      "sql": "SELECT unbox(ROW(5,'five')),unbox(NULL)"
+    },
+    {
+      "id": "invoke_qualified",
+      "sql": "SELECT unbox_qualified(ROW(5,'five')),unbox_qualified(NULL)"
+    },
+    {
+      "id": "invoke_parens",
+      "sql": "SELECT unbox_parenthetical(ROW(5,'five'))"
+    },
+    {
+      "id": "invoke_text",
+      "sql": "SELECT from_body(ROW(5,'five'))"
+    },
+    {
+      "id": "invoke_shadow",
+      "sql": "SELECT via_table(ROW(5,'five'))"
+    },
+    {
+      "id": "invoke_nested",
+      "sql": "SELECT pick(ROW(ROW(5,'nested')::payload)::wrapped)"
+    },
+    {
+      "id": "invoke_nested_direct",
+      "sql": "SELECT pick_caption(ROW(ROW(5,'nested')::payload)::wrapped)"
+    },
+    {
+      "id": "invoke_scope",
+      "sql": "SELECT via_function(ROW(5,'five'))"
+    },
+    {
+      "id": "invoke_other",
+      "sql": "SELECT via_other(ROW(5,'five'))"
+    },
+    {
+      "id": "missing",
+      "sql": "CREATE FUNCTION bad_field(p payload) RETURNS int LANGUAGE SQL RETURN p.unknown_field"
+    },
+    {
+      "id": "mistyped",
+      "sql": "CREATE FUNCTION bad_qual(p payload) RETURNS int LANGUAGE SQL RETURN different.p.f"
+    },
+    {
+      "id": "scalar",
+      "sql": "CREATE FUNCTION bad_scalar(p int) RETURNS int LANGUAGE SQL RETURN p.f"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_functiondef('unbox_qualified(payload)'::regprocedure)"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TYPE payload RENAME ATTRIBUTE f TO number"
+    },
+    {
+      "id": "invoke_renamed",
+      "sql": "SELECT unbox(ROW(2,'two'))"
+    },
+    {
+      "id": "renamed_definition",
+      "sql": "SELECT pg_get_functiondef('unbox(payload)'::regprocedure)"
+    },
+    {
+      "id": "star",
+      "sql": "CREATE FUNCTION unfold_param(p payload) RETURNS TABLE(number int,caption text) LANGUAGE SQL BEGIN ATOMIC SELECT (p).*; END"
+    },
+    {
+      "id": "qualified_star",
+      "sql": "CREATE FUNCTION unfold_qualified(p payload) RETURNS TABLE(number int,caption text) LANGUAGE SQL BEGIN ATOMIC SELECT (unfold_qualified.p).*; END"
+    },
+    {
+      "id": "after_star",
+      "sql": "SELECT * FROM unfold_param(ROW(7,'v')::payload)"
+    },
+    {
+      "id": "after_qualified_star",
+      "sql": "SELECT * FROM unfold_qualified(ROW(8,'u')::payload)"
+    }
+  ]
+}

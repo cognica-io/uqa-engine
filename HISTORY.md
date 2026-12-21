@@ -32,6 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- SQL routine bodies resolve fields of composite parameters after visible columns. Function qualification disambiguates shadowed arguments, and row constructors can supply named composite arguments.
 - SQL expands `(expression).*` in `SELECT`, `RETURNING`, `VALUES` and row constructors with the field types, collations and evaluation order of PostgreSQL 18.
 - Stored SQL definitions preserve keyword and ordinary function syntax. Pretty-printed views retain PostgreSQL grouping for comparisons, concatenation, arithmetic and nested Boolean expressions.
 - `TRIM` honors byte sets for `bytea` and removes only spaces by default for text. `OVERLAY` preserves byte and bit strings. Time zone conversions accept `time with time zone` values.

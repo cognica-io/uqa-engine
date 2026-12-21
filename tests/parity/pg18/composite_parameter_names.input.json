@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "type",
+      "sql": "CREATE TYPE payload AS (f int, caption text)"
+    },
+    {
+      "id": "read_both",
+      "sql": "CREATE FUNCTION read_both(p payload) RETURNS TABLE(f int, caption text) LANGUAGE SQL BEGIN ATOMIC SELECT p.f, read_both.p.caption; END"
+    },
+    {
+      "id": "qualified_shadow",
+      "sql": "CREATE FUNCTION range_test(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT p.f + range_test.p.f FROM (VALUES (30)) AS p(f); END"
+    },
+    {
+      "id": "typed",
+      "sql": "SELECT range_test(ROW(3,'r')::payload)"
+    },
+    {
+      "id": "text_shadow",
+      "sql": "CREATE FUNCTION deferred_test(p payload) RETURNS int LANGUAGE SQL AS 'SELECT p.f + deferred_test.p.f FROM (VALUES (30)) AS p(f)'"
+    },
+    {
+      "id": "deferred_call",
+      "sql": "SELECT deferred_test(ROW(2,'r')::payload)"
+    },
+    {
+      "id": "fn_first",
+      "sql": "CREATE FUNCTION dual(dual payload, f int) RETURNS int LANGUAGE SQL RETURN dual.f"
+    },
+    {
+      "id": "fn_call",
+      "sql": "SELECT dual(ROW(11,'q')::payload,2)"
+    },
+    {
+      "id": "same",
+      "sql": "CREATE FUNCTION self_name(self_name payload) RETURNS int LANGUAGE SQL RETURN self_name.f"
+    },
+    {
+      "id": "same_call",
+      "sql": "SELECT self_name(ROW(11,'q')::payload)"
+    },
+    {
+      "id": "output",
+      "sql": "SELECT * FROM read_both(ROW(3,'x')::payload)"
+    },
+    {
+      "id": "untyped",
+      "sql": "SELECT range_test(ROW(3,'r'))"
+    },
+    {
+      "id": "bad",
+      "sql": "SELECT range_test(ROW('x',3))"
+    },
+    {
+      "id": "field_source",
+      "sql": "CREATE FUNCTION expand_it(p payload) RETURNS TABLE(f int,caption text) LANGUAGE SQL BEGIN ATOMIC SELECT p.*; END"
+    },
+    {
+      "id": "field_source_qualified",
+      "sql": "CREATE FUNCTION expand_fn(p payload) RETURNS TABLE(f int,caption text) LANGUAGE SQL BEGIN ATOMIC SELECT expand_fn.p.*; END"
+    },
+    {
+      "id": "expand1",
+      "sql": "SELECT * FROM expand_it(ROW(2,'two')::payload)"
+    },
+    {
+      "id": "expand2",
+      "sql": "SELECT * FROM expand_fn(ROW(3,'three')::payload)"
+    },
+    {
+      "id": "create",
+      "sql": "CREATE SCHEMA qualified_range"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE qualified_range.p(f int)"
+    },
+    {
+      "id": "row",
+      "sql": "INSERT INTO qualified_range.p VALUES (51)"
+    },
+    {
+      "id": "precedence",
+      "sql": "CREATE FUNCTION qualified_range(p payload) RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT qualified_range.p.f FROM qualified_range.p; END"
+    },
+    {
+      "id": "value",
+      "sql": "SELECT qualified_range(ROW(11,'v')::payload)"
+    },
+    {
+      "id": "reopen",
+      "sql": "SELECT pg_get_functiondef('read_both(payload)'::regprocedure)"
+    },
+    {
+      "id": "still",
+      "sql": "SELECT * FROM read_both(ROW(4,'new')::payload)"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER TYPE payload RENAME ATTRIBUTE caption TO label"
+    },
+    {
+      "id": "after",
+      "sql": "SELECT * FROM read_both(ROW(5,'more')::payload)"
+    },
+    {
+      "id": "inspect",
+      "sql": "SELECT pg_get_functiondef('read_both(payload)'::regprocedure)"
+    }
+  ]
+}

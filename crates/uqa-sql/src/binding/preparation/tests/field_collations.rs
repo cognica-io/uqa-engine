@@ -303,3 +303,74 @@ fn declared_descriptors_keep_selected_legacy_and_type_default_collations() {
     let legacy: CompositeTypeDescriptor = serde_json::from_value(legacy).unwrap();
     assert_eq!(legacy.attributes[0].collation_oid(), 100);
 }
+
+#[test]
+fn owned_parameter_fields_and_stars_use_only_the_selected_input() {
+    use crate::binding::RoutineParameterScope;
+    use crate::plan::PlanRef;
+    use crate::type_resolution::field_selection::field_reference;
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken, Value,
+    };
+    let budget = MemoryBudget::new(8 << 20);
+    let cancel = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &cancel, &cancel);
+    let ty = pair("pair").column_type();
+    let parameters =
+        RoutineParameterScope::new("read_pair", vec!["p".into()], vec![Some(ty.clone())]);
+    let params = [crate::SQLParam::typed_scalar(Value::Null, ty)];
+    for (query, expected) in [
+        ("SELECT p.a, read_pair.p.b", &["a", "b"][..]),
+        (
+            "SELECT p.a, read_pair.p.b FROM (VALUES ('other')) AS p(a)",
+            &["b"][..],
+        ),
+        ("SELECT p.*, read_pair.p.*", &["a", "b", "a", "b"][..]),
+        (
+            "SELECT read_pair.p.* FROM (VALUES ('other')) AS p(a)",
+            &["a", "b"][..],
+        ),
+    ] {
+        let mut ordinary = UnifiedPlan::lower(crate::compile(query).unwrap().remove(0));
+        let owned = bind_routine_parameter_references_owned(
+            &Types,
+            ordinary.copy_for_rewrite(&control).unwrap(),
+            &params,
+            assignment_context().copy_with_control(&control).unwrap(),
+            &parameters,
+            &control,
+        )
+        .unwrap_or_else(|error| panic!("{query}: {error}"));
+        crate::binding::bind_routine_parameter_references(
+            &Types,
+            &mut ordinary,
+            &params,
+            &assignment_context(),
+            &parameters,
+        )
+        .unwrap();
+        let UnifiedPlan::Query(plain) = &ordinary else {
+            unreachable!()
+        };
+        let PlanRef::Query(bound) = owned.as_plan_ref() else {
+            unreachable!()
+        };
+        assert_eq!(
+            serde_json::to_value(plain).unwrap(),
+            serde_json::to_value(bound).unwrap(),
+            "{query}"
+        );
+        let mut labels = Vec::new();
+        crate::binding::syntax_sites::visit_definition(owned.as_plan_ref(), &mut |expr| {
+            if let Some((crate::ScalarExpr::Param(1), name)) = field_reference(expr) {
+                labels.push(name.to_owned());
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(labels, expected, "{query}");
+        drop(owned);
+        assert_eq!(budget.used(), 0, "{query}");
+    }
+}

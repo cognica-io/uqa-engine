@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "packet",
+      "sql": "CREATE TYPE packet AS (k integer, v text)"
+    },
+    {
+      "id": "receiver",
+      "sql": "CREATE FUNCTION consume_row(p packet) RETURNS int LANGUAGE SQL RETURN (p).k"
+    },
+    {
+      "id": "one",
+      "sql": "SELECT consume_row(ROW(10,'r'))"
+    },
+    {
+      "id": "from_select",
+      "sql": "SELECT consume_row((SELECT ROW(10,'r')))"
+    },
+    {
+      "id": "invalid_text",
+      "sql": "SELECT consume_row(ROW('bad','r'))"
+    },
+    {
+      "id": "short",
+      "sql": "SELECT consume_row(ROW(4))"
+    },
+    {
+      "id": "long",
+      "sql": "SELECT consume_row(ROW(4,'r',8))"
+    },
+    {
+      "id": "wrong",
+      "sql": "SELECT consume_row(ROW('4'::text,'r'))"
+    },
+    {
+      "id": "array_receiver",
+      "sql": "CREATE FUNCTION consume_rows(p packet[]) RETURNS int LANGUAGE SQL RETURN cardinality(p)"
+    },
+    {
+      "id": "array_arg",
+      "sql": "SELECT consume_rows(ARRAY[ROW(10,'r')])"
+    },
+    {
+      "id": "array_typed",
+      "sql": "SELECT consume_rows(ARRAY[ROW(10,'r')::packet])"
+    },
+    {
+      "id": "row_typed",
+      "sql": "SELECT consume_row(ROW(10,'r')::packet)"
+    },
+    {
+      "id": "implicit_bigint",
+      "sql": "SELECT consume_row(ROW(4::bigint,'yes'))"
+    },
+    {
+      "id": "explicit_text",
+      "sql": "SELECT consume_row(ROW('4'::text,'yes')::packet)"
+    },
+    {
+      "id": "literal_text",
+      "sql": "SELECT consume_row(ROW('5','yes'))"
+    },
+    {
+      "id": "record_cast",
+      "sql": "SELECT consume_row(ROW(2,'yes')::record)"
+    },
+    {
+      "id": "inner",
+      "sql": "SELECT consume_row(ROW(2,3))"
+    },
+    {
+      "id": "error_first",
+      "sql": "SELECT consume_row(ROW('w',3))"
+    },
+    {
+      "id": "range",
+      "sql": "SELECT consume_row(src) FROM (VALUES (7,'c')) AS src(k,v)"
+    },
+    {
+      "id": "record_column",
+      "sql": "SELECT consume_row(arg) FROM (SELECT ROW(2,'r') AS arg) AS sub"
+    },
+    {
+      "id": "typed_null",
+      "sql": "SELECT consume_row(NULL::record)"
+    },
+    {
+      "id": "bad_null",
+      "sql": "SELECT consume_row(ROW(NULL::text,'yes'))"
+    },
+    {
+      "id": "right_type",
+      "sql": "SELECT consume_row(ROW(13::smallint,'yes'))"
+    },
+    {
+      "id": "more",
+      "sql": "CREATE TYPE nested_packet AS (child packet)"
+    },
+    {
+      "id": "fn",
+      "sql": "CREATE FUNCTION nested_arg(q nested_packet) RETURNS int LANGUAGE SQL RETURN (q.child).k"
+    },
+    {
+      "id": "good_nested",
+      "sql": "SELECT nested_arg(ROW(ROW(14,'x')))"
+    },
+    {
+      "id": "bad_nested",
+      "sql": "SELECT nested_arg(ROW(ROW('4'::text,'x')))"
+    },
+    {
+      "id": "bad_sub",
+      "sql": "SELECT nested_arg(ROW((SELECT ROW(14,'x'))))"
+    },
+    {
+      "id": "keyword",
+      "sql": "SELECT consume_row(p=>ROW('4'::text,'x'))"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE TYPE envelope AS (k integer, v text)"
+    },
+    {
+      "id": "not_packet",
+      "sql": "SELECT consume_row(ROW(2,'e')::envelope)"
+    },
+    {
+      "id": "competing",
+      "sql": "CREATE FUNCTION consume_row(p envelope) RETURNS int LANGUAGE SQL RETURN (p).k+10"
+    },
+    {
+      "id": "ambiguous",
+      "sql": "SELECT consume_row(ROW(3,'a'))"
+    },
+    {
+      "id": "exact",
+      "sql": "SELECT consume_row(ROW(3,'a')::envelope), consume_row(ROW(3,'a')::packet)"
+    }
+  ]
+}

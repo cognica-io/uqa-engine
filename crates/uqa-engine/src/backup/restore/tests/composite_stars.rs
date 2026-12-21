@@ -25,7 +25,9 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                  INSERT INTO people VALUES (1, ROW('Paris',1)),(2, NULL),(3,ROW('Busan',3));
                  CREATE VIEW addresses AS SELECT id,(location).* FROM people;
                  CREATE FUNCTION address_fields(a address_value) RETURNS TABLE(city text,code int)
-                   LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;",
+                   LANGUAGE sql BEGIN ATOMIC SELECT (a).*; END;
+                 CREATE FUNCTION city_of(a address_value) RETURNS text
+                   LANGUAGE sql RETURN city_of.a.city;",
                 &[],
             )
             .unwrap();
@@ -35,7 +37,8 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
                 "UPDATE people SET location=ROW('Lisbon',5)::address_value WHERE id=1;
                  DELETE FROM people WHERE id=2;
                  INSERT INTO people VALUES(4,ROW('Seoul',6));
-                 ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;",
+                 ALTER TYPE address_value RENAME ATTRIBUTE city TO locality;
+                 CREATE FUNCTION town_of(a address_value) RETURNS text LANGUAGE sql RETURN a.locality;",
                 &[],
             )
             .unwrap();
@@ -53,7 +56,20 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
             let definitions = db.sql(
                 "SELECT pg_get_viewdef('addresses'::regclass) AS v, pg_get_functiondef('address_fields(address_value)'::regprocedure) AS f", &[]
             ).unwrap();
-            (rows.rows, output.rows, definitions.rows)
+            let cities = db
+                .sql(
+                    "SELECT city_of(location) AS place FROM people ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            let definition = db.sql("SELECT pg_get_functiondef('city_of(address_value)'::regprocedure) AS definition", &[]).unwrap();
+            (
+                rows.rows,
+                output.rows,
+                definitions.rows,
+                cities.rows,
+                definition.rows,
+            )
         },
     );
     let text = |v: &Value| format_postgres_text(v, &ColumnType::Text, None).unwrap();
@@ -66,6 +82,14 @@ fn composite_stars_preserve_attribute_names_and_positions(#[case] provider: Prov
     assert_eq!(text(&after.0[2]["city"]), "Seoul");
     assert_eq!(before.1, after.1);
     assert_eq!(text(&after.1[0]["city"]), "Rome");
+    for state in [&before, &after] {
+        assert_eq!(state.3.len(), state.0.len());
+        for (city, row) in state.3.iter().zip(&state.0) {
+            assert_eq!(city["place"], row["city"]);
+        }
+    }
+    assert!(text(&before.4[0]["definition"]).contains(".city"));
+    assert!(text(&after.4[0]["definition"]).contains(".locality"));
     for column in ["v", "f"] {
         assert!(text(&before.2[0][column]).contains(".city AS city"));
         assert!(text(&after.2[0][column]).contains(".locality AS city"));
