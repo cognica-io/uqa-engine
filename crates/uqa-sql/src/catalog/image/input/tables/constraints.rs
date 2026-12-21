@@ -124,7 +124,6 @@ impl Fields<'_> {
         let columns = self.texts(column_count, memory).await?;
         let included_columns = self.texts(included_count, memory).await?;
         Ok(TableKeyConstraint {
-            partition_copy,
             catalog_identity,
             index_identity,
             name,
@@ -133,6 +132,7 @@ impl Fields<'_> {
             included_columns,
             nulls_not_distinct,
             without_overlaps,
+            partition_copy,
         })
     }
 
@@ -168,7 +168,6 @@ impl Fields<'_> {
             memory,
         );
         Ok(ForeignKey {
-            partition_copy,
             referenced_index,
             referenced_key,
             name,
@@ -187,6 +186,7 @@ impl Fields<'_> {
             initially_deferred,
             period,
             referenced_partitions,
+            partition_copy,
         })
     }
 }

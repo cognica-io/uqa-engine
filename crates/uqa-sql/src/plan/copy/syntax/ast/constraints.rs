@@ -131,7 +131,6 @@ syntax_struct!(observe crate::ast::DeferredCreateTable {
 syntax_struct!(observe crate::ast::DetachedPartitionConstraint { spec, bound });
 
 syntax_struct!(observe crate::ast::ForeignKey {
-    partition_copy,
     referenced_index,
     referenced_key,
     name,
@@ -149,7 +148,8 @@ syntax_struct!(observe crate::ast::ForeignKey {
     deferrable,
     initially_deferred,
     period,
-    referenced_partitions
+    referenced_partitions,
+    partition_copy
 });
 
 syntax_enum!(observe crate::ast::ForeignKeyAction {
@@ -201,7 +201,6 @@ syntax_struct!(observe crate::ast::TableCheck {
 });
 
 syntax_struct!(observe crate::ast::TableKeyConstraint {
-    partition_copy,
     catalog_identity,
     index_identity,
     name,
@@ -209,7 +208,8 @@ syntax_struct!(observe crate::ast::TableKeyConstraint {
     columns,
     included_columns,
     nulls_not_distinct,
-    without_overlaps
+    without_overlaps,
+    partition_copy
 });
 
 syntax_enum!(observe crate::ast::TableKeyConstraintKind { PrimaryKey, Unique });

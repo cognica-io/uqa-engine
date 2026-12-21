@@ -149,7 +149,6 @@ pub(in crate::compiler) fn compile_create_table(
                     foreign_key_order
                         .push(crate::ast::DeclaredForeignKey::Table(foreign_keys.len()));
                     foreign_keys.push(ForeignKey {
-                        partition_copy: false,
                         referenced_key: None,
                         referenced_index: None,
                         name: cname,
@@ -168,6 +167,7 @@ pub(in crate::compiler) fn compile_create_table(
                         initially_deferred: cstr.initdeferred,
                         period: cstr.fk_with_period,
                         referenced_partitions: Vec::new(),
+                        partition_copy: false,
                     });
                 }
                 pg_query::protobuf::ConstrType::ConstrPrimary
@@ -187,7 +187,6 @@ pub(in crate::compiler) fn compile_create_table(
                         });
                     }
                     key_constraints.push(TableKeyConstraint {
-                        partition_copy: false,
                         catalog_identity: None,
                         index_identity: None,
                         name: constraint_name(&cstr.conname),
@@ -196,6 +195,7 @@ pub(in crate::compiler) fn compile_create_table(
                         included_columns: extract_strings(&cstr.including)?,
                         nulls_not_distinct: cstr.nulls_not_distinct,
                         without_overlaps: cstr.without_overlaps,
+                        partition_copy: false,
                     });
                 }
                 pg_query::protobuf::ConstrType::ConstrNotnull => {
@@ -272,7 +272,6 @@ pub(in crate::compiler) fn compile_column_key_constraints(
             _ => continue,
         };
         keys.push(TableKeyConstraint {
-            partition_copy: false,
             catalog_identity: None,
             index_identity: None,
             name: constraint_name(&constraint.conname),
@@ -281,6 +280,7 @@ pub(in crate::compiler) fn compile_column_key_constraints(
             included_columns: Vec::new(),
             nulls_not_distinct: constraint.nulls_not_distinct,
             without_overlaps: constraint.without_overlaps,
+            partition_copy: false,
         });
     }
     Ok(keys)

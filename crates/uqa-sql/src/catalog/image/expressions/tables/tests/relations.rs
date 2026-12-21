@@ -134,7 +134,6 @@ fn check() -> TableCheck {
 
 fn key() -> TableKeyConstraint {
     TableKeyConstraint {
-        partition_copy: true,
         catalog_identity: None,
         index_identity: None,
         name: None,
@@ -143,12 +142,12 @@ fn key() -> TableKeyConstraint {
         included_columns: vec!["v".into(), "v".into()],
         nulls_not_distinct: true,
         without_overlaps: false,
+        partition_copy: true,
     }
 }
 
 fn foreign() -> ForeignKey {
     ForeignKey {
-        partition_copy: true,
         referenced_index: None,
         referenced_key: None,
         name: None,
@@ -167,6 +166,7 @@ fn foreign() -> ForeignKey {
         initially_deferred: false,
         period: true,
         referenced_partitions: vec![],
+        partition_copy: true,
     }
 }
 

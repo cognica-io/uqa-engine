@@ -61,7 +61,6 @@ pub fn append_column_keys(columns: &[ColumnDef], constraints: &mut Vec<TableKeyC
             continue;
         }
         constraints.push(TableKeyConstraint {
-            partition_copy: false,
             catalog_identity: None,
             index_identity: None,
             name: None,
@@ -70,6 +69,7 @@ pub fn append_column_keys(columns: &[ColumnDef], constraints: &mut Vec<TableKeyC
             included_columns: Vec::new(),
             nulls_not_distinct: false,
             without_overlaps: false,
+            partition_copy: false,
         });
     }
 }

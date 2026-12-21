@@ -9,7 +9,6 @@ use crate::ast::{ForeignKeyAction, ForeignKeyMatch};
 
 fn foreign_key(name: &str) -> ForeignKey {
     ForeignKey {
-        partition_copy: false,
         referenced_index: None,
         referenced_key: None,
         name: Some(name.into()),
@@ -28,6 +27,7 @@ fn foreign_key(name: &str) -> ForeignKey {
         initially_deferred: false,
         period: false,
         referenced_partitions: Vec::new(),
+        partition_copy: false,
     }
 }
 

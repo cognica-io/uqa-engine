@@ -444,7 +444,6 @@ pub fn materialize_column_key_constraints(
             constraints
                 .key_constraints
                 .push(crate::ast::TableKeyConstraint {
-                    partition_copy: false,
                     catalog_identity: None,
                     index_identity: None,
                     name: None,
@@ -453,6 +452,7 @@ pub fn materialize_column_key_constraints(
                     included_columns: Vec::new(),
                     nulls_not_distinct: false,
                     without_overlaps: false,
+                    partition_copy: false,
                 });
             changed = true;
         }

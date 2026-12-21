@@ -589,7 +589,6 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                         }
                         AlterTableAction::AddKeyConstraint {
                             constraint: TableKeyConstraint {
-                                partition_copy: false,
                                 catalog_identity: None,
                                 index_identity: None,
                                 name,
@@ -598,6 +597,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                                 included_columns: extract_strings(&constraint.including)?,
                                 nulls_not_distinct: constraint.nulls_not_distinct,
                                 without_overlaps: constraint.without_overlaps,
+                                partition_copy: false,
                             },
                         }
                     }
@@ -650,7 +650,6 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             &constraint.fk_del_action,
                         )?;
                         let foreign_key = ForeignKey {
-                            partition_copy: false,
                             referenced_key: None,
                             referenced_index: None,
                             name,
@@ -669,6 +668,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             initially_deferred: constraint.initdeferred,
                             period: constraint.fk_with_period,
                             referenced_partitions: Vec::new(),
+                            partition_copy: false,
                         };
                         crate::schema::foreign_keys::validate_period_foreign_key_actions(
                             &foreign_key,

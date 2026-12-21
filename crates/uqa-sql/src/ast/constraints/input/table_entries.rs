@@ -94,7 +94,6 @@ impl<'a> Input<'a, '_> {
     ) -> Result<Produced<TableKeyConstraint>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut value = TableKeyConstraint {
-            partition_copy: false,
             catalog_identity: None,
             index_identity: None,
             name: None,
@@ -103,6 +102,7 @@ impl<'a> Input<'a, '_> {
             included_columns: Vec::new(),
             nulls_not_distinct: false,
             without_overlaps: false,
+            partition_copy: false,
         };
         self.fields_with_defaults(
             token,
